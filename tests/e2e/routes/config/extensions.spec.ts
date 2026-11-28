@@ -28,10 +28,15 @@ test.describe("Extension Management", () => {
 
   test("loads with tabs and plugins panel", async ({ page }) => {
     await goExtensions(page);
+    // The extensions page defaults to 'widgets' tab (commit 83f21c8a8+), so the plugins
+    // grid / plugin cards do not render until we click into them. Assert the panels that are
+    // actually visible first, then switch tabs and assert plugins-specific elements.
     await expect(page.getByTestId("extensions-tabs")).toBeVisible();
     await expect(page.getByTestId("extensions-tab-plugins")).toBeVisible();
     await expect(page.getByTestId("extensions-tab-widgets")).toBeVisible();
     await expect(page.getByTestId("extensions-tab-marketplace")).toBeVisible();
+    // Switch to plugins tab so the grid/cards render.
+    await page.getByTestId("extensions-tab-plugins").click({ timeout: 10_000 });
     await expect(page.getByTestId("extensions-panel-plugins")).toBeVisible();
     await expect(page.getByTestId("plugins-view")).toBeVisible();
   });
@@ -50,6 +55,8 @@ test.describe("Extension Management", () => {
 
   test("plugins grid or empty state is present", async ({ page }) => {
     await goExtensions(page);
+    // Switch to plugins tab first; activeTab defaults to 'widgets' so the plugin panel/cards are hidden.
+    await page.getByTestId("extensions-tab-plugins").click({ timeout: 10_000 });
     await expect(
       page.getByTestId("plugins-grid").or(page.getByTestId("plugins-empty")).first(),
     ).toBeVisible({ timeout: ACTION_TIMEOUT });

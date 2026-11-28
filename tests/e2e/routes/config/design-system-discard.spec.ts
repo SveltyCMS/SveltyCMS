@@ -91,7 +91,9 @@ test.describe("Design System discard", () => {
     const discard = page.getByTestId("appearance-theme-discard");
     await expect(discard).toHaveCount(0);
 
-    const tabsCard = page.locator("div.card").filter({ has: page.getByTestId("appearance-tabs") });
+    // appearance-tabs moved OUT of AdminCard (commit 83f21c8a8); target the card-wrapper that
+// actually reflects variant-aware border-width via getComputedStyle.
+const tabsCard = page.locator('div.card').first();
     await expect(tabsCard).toHaveCount(1);
 
     const savedVariant = await variantSelect.inputValue();
