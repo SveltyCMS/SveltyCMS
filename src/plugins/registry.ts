@@ -299,40 +299,42 @@ export class PluginRegistry implements IPluginService {
   async getSSRHooks(
     collectionId: string,
     tenantId?: string | null,
-    schema?: any,
+    schema?: unknown,
   ): Promise<PluginSSRHook[]> {
     const hooks: PluginSSRHook[] = [];
     const activeTenantId = tenantId || "default";
 
     for (const entry of this.plugins.values()) {
       const plugin = entry.plugin;
+      const pluginId = plugin.metadata.id;
 
-      // Check if plugin is enabled for this collection
-      if (
-        !(await this.isEnabledForCollection(
-          plugin.metadata.id,
-          collectionId,
-          activeTenantId,
-          schema,
-        ))
-      ) {
-        continue;
-      }
-
-      let ssrHook = plugin.ssrHook;
-      if (!ssrHook) {
-        const loader = pluginServerRegistry.getLoader(plugin.metadata.id);
-        if (loader) {
-          const serverMod = await loader();
-          ssrHook = serverMod.ssrHook;
+      try {
+        // Check if plugin is enabled for this collection
+        if (!(await this.isEnabledForCollection(pluginId, collectionId, activeTenantId, schema))) {
+          continue;
         }
-      }
 
-      if (!ssrHook) {
-        continue;
-      }
+        let ssrHook = plugin.ssrHook;
+        if (!ssrHook) {
+          const loader = pluginServerRegistry.getLoader(pluginId);
+          if (loader) {
+            const serverMod = await loader();
+            ssrHook = serverMod.ssrHook;
+          }
+        }
 
-      hooks.push(ssrHook);
+        if (!ssrHook) {
+          continue;
+        }
+
+        hooks.push(ssrHook);
+      } catch (error) {
+        logger.error(`[PluginRegistry] Failed to resolve SSR hook for plugin "${pluginId}"`, {
+          error,
+          pluginId,
+          collectionId,
+        });
+      }
     }
 
     return hooks;
@@ -515,7 +517,10 @@ export class PluginRegistry implements IPluginService {
     // disabled plugin here must also wire its server module, parts, and
     // migrations — otherwise the plugin stays enabled-but-inert until reboot.
     if (enabled) {
-      await this.activatePlugin(pluginId, tenantId, dbAdapter);
+      const activated = await this.activatePlugin(pluginId, tenantId, dbAdapter);
+      if (!activated) {
+        return false;
+      }
     }
 
     return await this.settingsService.setPluginState(pluginId, tenantId, enabled, userId);
@@ -526,44 +531,56 @@ export class PluginRegistry implements IPluginService {
    * hooks/migrations, resolve structured parts (routes, capabilities, sugar
    * types, settings), and run pending migrations. Idempotent — safe to re-run
    * when a plugin is toggled on more than once.
+   *
+   * Isolated in `try/catch` so a broken plugin logs an error and fails activation
+   * cleanly without crashing the request.
    */
   private async activatePlugin(
     pluginId: string,
     tenantId: string,
     dbAdapter?: IDBAdapter,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const plugin = this.plugins.get(pluginId)?.plugin;
     if (!plugin) {
       logger.warn(`[PluginRegistry] Cannot activate unknown plugin "${pluginId}"`);
-      return;
+      return false;
     }
 
-    // Merge server module (hooks/migrations) if not already merged at boot.
-    if (!plugin.hooks || !plugin.migrations || plugin.migrations.length === 0) {
-      const loader = pluginServerRegistry.getLoader(pluginId);
-      if (loader) {
-        const serverMod = await loader();
-        if (serverMod.hooks) {
-          plugin.hooks = { ...plugin.hooks, ...serverMod.hooks };
-        }
-        if ((!plugin.migrations || plugin.migrations.length === 0) && serverMod.migrations) {
-          plugin.migrations = serverMod.migrations;
-        }
-        if (serverMod.parts) {
-          plugin.parts = [...(plugin.parts || []), ...serverMod.parts];
+    try {
+      // Merge server module (hooks/migrations) if not already merged at boot.
+      if (!plugin.hooks || !plugin.migrations || plugin.migrations.length === 0) {
+        const loader = pluginServerRegistry.getLoader(pluginId);
+        if (loader) {
+          const serverMod = await loader();
+          if (serverMod.hooks) {
+            plugin.hooks = { ...plugin.hooks, ...serverMod.hooks };
+          }
+          if ((!plugin.migrations || plugin.migrations.length === 0) && serverMod.migrations) {
+            plugin.migrations = serverMod.migrations;
+          }
+          if (serverMod.parts) {
+            plugin.parts = [...(plugin.parts || []), ...serverMod.parts];
+          }
         }
       }
-    }
 
-    this.resolveParts(plugin);
+      this.resolveParts(plugin);
 
-    if (dbAdapter) {
-      const result = await this.runMigrations(pluginId, dbAdapter, tenantId);
-      if (!result.success) {
-        logger.error(`[PluginRegistry] Lazy migration failed for "${pluginId}"`, {
-          error: result.error,
-        });
+      if (dbAdapter) {
+        const result = await this.runMigrations(pluginId, dbAdapter, tenantId);
+        if (!result.success) {
+          logger.error(`[PluginRegistry] Lazy migration failed for "${pluginId}"`, {
+            error: result.error,
+          });
+        }
       }
+      return true;
+    } catch (error) {
+      logger.error(`[PluginRegistry] Failed to activate plugin "${pluginId}"`, {
+        error,
+        pluginId,
+      });
+      return false;
     }
   }
 

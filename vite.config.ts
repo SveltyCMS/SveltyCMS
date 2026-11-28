@@ -954,8 +954,9 @@ function postBuildPlugin(): Plugin {
         ]);
         await patchFile("build/server/adapter-node-handler.js", [
           {
-            pattern: /u\("BODY_SIZE_LIMIT","512K"\)/,
-            replacement: 'u("BODY_SIZE_LIMIT","100M")',
+            pattern: /(\b[A-Za-z_$][\w$]*)\("BODY_SIZE_LIMIT","512K"\)/,
+            replacement: '$1("BODY_SIZE_LIMIT","100M")',
+            warnIfMissing: "adapter-node handler patch: BODY_SIZE_LIMIT pattern not found",
           },
         ]);
         await patchFile("build/handler.js", [
@@ -967,15 +968,16 @@ function postBuildPlugin(): Plugin {
         ]);
         await patchFile("build/server/adapter-index.js", [
           {
-            pattern: /e\.on\("request"/,
+            pattern: /(\b[A-Za-z_$][\w$]*)\.on\("request"/,
             replacement:
-              'e.on("connection",__svelty_socket=>__svelty_socket.setNoDelay(!0));e.on("request"',
+              '$1.on("connection",__svelty_socket=>__svelty_socket.setNoDelay(!0));$1.on("request"',
             warnIfMissing: "adapter-node entry patch: http.createServer pattern not found",
           },
           {
-            pattern: /h\(a,s,\(\)=>\{s\.statusCode=404,s\.end\(\)\}\)/,
+            pattern:
+              /(\b[A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),\(\)=>\{\3\.statusCode=404[,;]\3\.end\(\)\}\)/,
             replacement:
-              '(()=>{const __svelty_next=()=>{s.statusCode=404;s.end()};const __svelty_lanes=globalThis["__SVELTY_FAST_LANES__"];const m=a.method;if(__svelty_lanes&&(m==="GET"||m==="HEAD"||m==="POST"||m==="PATCH"||m==="PUT")&&a.headers["x-fast-lane"]!=="off"){let __svelty_rb;if(m==="POST"||m==="PATCH"||m==="PUT"){__svelty_rb=()=>new Promise((resolve,reject)=>{const chunks=[];let size=0;a.on("data",c=>{size+=c.length;if(size>15728640){reject(new Error("Payload too large"));return}chunks.push(c)});a.on("end",()=>resolve(chunks.length===1?chunks[0]:Buffer.concat(chunks)));a.on("error",reject)})};__svelty_lanes({method:m,url:a.url||"/",origin:process.env.ORIGIN||("http://"+(a.headers.host||"localhost")),headers:a.headers,clientAddress:a.socket?.remoteAddress||"127.0.0.1",readBody:__svelty_rb}).then(__svelty_out=>{if(!__svelty_out){h(a,s,__svelty_next);return}s.writeHead(__svelty_out.status,__svelty_out.headers);s.end(__svelty_out.body)}).catch(()=>h(a,s,__svelty_next));return}h(a,s,__svelty_next)})()',
+              '(()=>{const __svelty_next=()=>{$3.statusCode=404;$3.end()};const __svelty_lanes=globalThis["__SVELTY_FAST_LANES__"];const __svelty_m=$2.method;if(__svelty_lanes&&(__svelty_m==="GET"||__svelty_m==="HEAD"||__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT")&&$2.headers["x-fast-lane"]!=="off"){let __svelty_rb;if(__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT"){__svelty_rb=()=>new Promise((resolve,reject)=>{const chunks=[];let size=0;$2.on("data",c=>{size+=c.length;if(size>15728640){reject(new Error("Payload too large"));return}chunks.push(c)});$2.on("end",()=>resolve(chunks.length===1?chunks[0]:Buffer.concat(chunks)));$2.on("error",reject)})};__svelty_lanes({method:__svelty_m,url:$2.url||"/",origin:process.env.ORIGIN||("http://"+($2.headers.host||"localhost")),headers:$2.headers,clientAddress:$2.socket?.remoteAddress||"127.0.0.1",readBody:__svelty_rb}).then(__svelty_out=>{if(!__svelty_out){$1($2,$3,__svelty_next);return}$3.writeHead(__svelty_out.status,__svelty_out.headers);$3.end(__svelty_out.body)}).catch(()=>$1($2,$3,__svelty_next));return}$1($2,$3,__svelty_next)})()',
             warnIfMissing: "adapter-node entry patch: request-listener pattern not found",
           },
         ]);

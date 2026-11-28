@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:table-large"
 author: "SveltyCMS Team"
 created: "2026-06-13"
-updated: "2026-10-11"
+updated: "2026-11-28"
 tags:
   - "testing"
   - "e2e"
@@ -286,12 +286,14 @@ Every chromium spec must match **exactly one** `--grep` group — a spec that ma
 
 ### Editorial & RBAC journeys (2026-10-23)
 
-| Journey               | Spec                                                          | What it proves                                                                                                            |
-| --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Composite entry flow  | `routes/collection-builder/kitchen-sink.spec.ts`              | Multi-field create → API write → reload hydration → edit → delete with `Input`/`Number`/`Checkbox`/`Email`                |
-| Editor boundary       | `routes/admin/editor-boundary.spec.ts`                        | Non-admin editor sees the profile surface, gets no admin nav, and a direct `/config/access-management` visit fails closed |
-| Real-browser vitality | `browser-vitality.spec.ts`                                    | Navigation Timing (TTFB/domInteractive), input latency, and SPA heap stability in Chromium                                |
-| Widget interaction    | `tests/unit/components/dom/widget-inputs-interaction.test.ts` | Native input/change events drive Svelte 5 widget state and `validationStore` errors                                       |
+| Journey                         | Spec                                                          | What it proves                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Composite entry flow            | `routes/collection-builder/kitchen-sink.spec.ts`              | Multi-field create → API write → reload hydration → edit → delete with `Input`/`Number`/`Checkbox`/`Email`                                                                           |
+| Editor boundary                 | `routes/admin/editor-boundary.spec.ts`                        | Non-admin editor sees the profile surface, gets no admin nav, and a direct `/config/access-management` visit fails closed                                                            |
+| Real-browser vitality           | `browser-vitality.spec.ts`                                    | Navigation Timing (TTFB/domInteractive), input latency, and SPA heap stability in Chromium                                                                                           |
+| Widget interaction              | `tests/unit/components/dom/widget-inputs-interaction.test.ts` | Native input/change events drive Svelte 5 widget state and `validationStore` errors                                                                                                  |
+| Production UX journey           | `routes/admin/production-ux-journey.spec.ts`                  | Real-user System Settings save/discard, Dashboard widget/density persistence, multi-widget CRUD + optimistic lock (`409`) + Trash restore, Editor RBAC `403`, Extensions live toggle |
+| Production delivery & migration | `routes/admin/production-delivery-migration.spec.ts`          | Pixel-verified Image Editor rotation (`sharp`), Smart Export/Import round-trip + idempotent skip, REST + GraphQL parity & draft isolation, Live Preview handshake (`Status: Synced`) |
 
 All four journeys attach `tests/e2e/helpers/zero-error-guard.ts`: an uncaught `pageerror`, a non-allowlisted `console.error`, or a failed same-origin request fails the test. The allowlist is limited to favicon/icon-CDN noise, aborted navigations, and expected `401/403/404` resource loads.
 

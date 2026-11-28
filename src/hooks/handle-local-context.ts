@@ -130,9 +130,9 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
       collections = contentSystem.getCollections(tenantId);
     }
 
-    if (pathname === "/") {
+    if (pathname === "/" && !event.url.searchParams.has("preview_token")) {
       if (collections.length > 0) {
-        const lang = (locals as any).language || "en";
+        const lang = (locals as { language?: string }).language || "en";
         const firstUrl = await contentSystem.getFirstCollectionRedirectUrl(lang, tenantId);
         if (firstUrl) throw redirect(302, firstUrl);
       }

@@ -66,7 +66,11 @@ export const load: PageServerLoad = async ({
     return redirectAuthenticatedUserToCms(locals, url);
   }
 
-  if (user && !(user as { isAnonymous?: boolean }).isAnonymous) {
+  // Do not redirect authenticated editors away from `/` when the request is a
+  // Live Preview iframe load (`?preview_token=...`) — let the site starter
+  // render the page so the bidirectional preview handshake can complete.
+  const isLivePreviewRequest = url.searchParams.has("preview_token");
+  if (!isLivePreviewRequest && user && !(user as { isAnonymous?: boolean }).isAnonymous) {
     try {
       return await redirectAuthenticatedUserToCms(locals, url);
     } catch (err) {

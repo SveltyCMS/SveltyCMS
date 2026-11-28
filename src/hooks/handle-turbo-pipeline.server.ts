@@ -460,7 +460,20 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         return buildHealthResponse(db, event.url.searchParams);
       }
 
-      return await resolve(event);
+      const response = await resolve(event);
+      if ((event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame) {
+        return withMutableHeaders(response, (headers) => {
+          headers.set("X-Frame-Options", "SAMEORIGIN");
+          const csp = headers.get("Content-Security-Policy");
+          if (csp) {
+            headers.set(
+              "Content-Security-Policy",
+              csp.replace(/frame-ancestors\s+'none'/i, "frame-ancestors 'self'"),
+            );
+          }
+        });
+      }
+      return response;
     }
   }
 
@@ -721,9 +734,15 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     // ── 10. POST-RESOLVE: Security Headers + Static Asset Caching ──────────
     // Consolidated here to reduce Promise chain depth by 2 hooks.
     // Always clone headers — resolve() Responses are often immutable.
+    // `(site)/+layout.server.ts` sets `allowSameOriginPreviewFrame` only after
+    // HMAC-SHA256 `previewService.validateToken(..., url.hostname)` succeeds.
+    const allowSameOriginFrame = Boolean(
+      (event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame,
+    );
+
     const out = withMutableHeaders(response, (headers) => {
       if (!STATIC_ASSET_REGEX.test(pathname)) {
-        applyAllSecurityHeaders(headers, isHttps, origin, pathname);
+        applyAllSecurityHeaders(headers, isHttps, origin, pathname, allowSameOriginFrame);
       } else {
         headers.set("Cache-Control", "public, max-age=31536000, immutable");
         // Static assets normally carry no isolation headers; the email logo is

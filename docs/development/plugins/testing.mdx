@@ -6,7 +6,7 @@ order: 11
 icon: "mdi:test-tube"
 author: "SveltyCMS Team"
 created: "2026-11-06"
-updated: "2026-11-06"
+updated: "2026-11-28"
 tags:
   - "plugins"
   - "testing"
@@ -19,8 +19,16 @@ tags:
 
 This guide is for plugin authors preparing a **marketplace listing**. It lists what to verify before submitting a package, how to run the checks with the test commands that exist in this repository, and how to size a CI matrix that covers the CMS versions, database engines, and tenancy modes your listing claims to support.
 
-> [!NOTE]
-> **Status (2026-11-06):** this page describes checks you can run with the current suites. A dedicated `@sveltycms/plugin-testkit` is the recommended next step, but it is **not published**; nothing below depends on it.
+> [!IMPORTANT]
+> **Marketplace & CMS Install Certification Gate (2026-11-28):** Every plugin, custom collection widget, and dashboard widget MUST pass `bun run test:extensions` (Vitest certification suite + standalone CLI `scripts/marketplace/certify-extension.ts`) before publishing to `marketplace.sveltycms.com` or adding to a SveltyCMS installation. Reusable test helpers live in `tests/extensions/extension-testkit.ts` (`createExtensionTestSandbox`, `assertPluginContract`, `assertCollectionWidgetContract`, `assertDashboardWidgetManifest`, `assertExtensionDirectorySafe`).
+>
+> Certify an external or custom extension directory directly:
+>
+> ```bash
+> bun run marketplace:certify -- --path=../my-extension --type=plugin --require-tests
+> bun run marketplace:certify -- --path=../my-widget --type=widget --json
+> bun run marketplace:certify -- --path=../my-dashboard-widget --type=dashboard
+> ```
 
 ## What to test
 

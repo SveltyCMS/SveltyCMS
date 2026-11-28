@@ -733,7 +733,9 @@ export class ContentPackageService {
     const strategy = options.duplicateStrategy ?? "skip";
     const planId = `import_${generateUUID()}`;
     const operations: ImportOperation[] = [];
-    const tenantId = options.tenantId ?? pkg.manifest.tenantId;
+    const rawTenant = options.tenantId ?? pkg.manifest.tenantId;
+    const effectiveTenant = rawTenant && rawTenant !== "global" ? rawTenant : undefined;
+    const tenantId = rawTenant;
 
     for (const [colName, ndjson] of Object.entries(pkg.collections ?? {})) {
       const lines = ndjson.split("\n").filter(Boolean);
@@ -748,9 +750,12 @@ export class ContentPackageService {
         })
         .filter(Boolean) as Record<string, unknown>[];
 
-      // Query existing entries for identity matching
-      const existingResult = await adapter.crud.findMany(colName, { tenantId } as any, {
-        tenantId: tenantId as any,
+      // Query existing entries for identity matching (omit tenantId filter in single-tenant mode)
+      const existingFilter: Record<string, unknown> = effectiveTenant
+        ? { tenantId: effectiveTenant }
+        : {};
+      const existingResult = await adapter.crud.findMany(colName, existingFilter as any, {
+        tenantId: effectiveTenant as any,
       });
       const existingEntries = existingResult.success
         ? ((existingResult.data as unknown as Record<string, unknown>[]) ?? [])
@@ -820,8 +825,11 @@ export class ContentPackageService {
       };
     }
     // 🛡️ TENANT ISOLATION: a plan built for a tenant must scope its writes even
-    // when applyImport() is called without an explicit tenantId.
-    const targetTenant = options.tenantId ?? plan.tenantId;
+    // when applyImport() is called without an explicit tenantId. Normalize
+    // "global" to undefined so single-tenant rows keep tenantId = null.
+    const rawTargetTenant = options.tenantId ?? plan.tenantId;
+    const targetTenant =
+      rawTargetTenant && rawTargetTenant !== "global" ? rawTargetTenant : undefined;
     if (plan.userId && options.userId && plan.userId !== options.userId) {
       return {
         success: false,
@@ -928,6 +936,8 @@ export class ContentPackageService {
           delete createData._id;
           if (targetTenant) {
             createData.tenantId = targetTenant;
+          } else {
+            delete createData.tenantId;
           }
           const result = await adapter.crud.insert(op.collection, createData as any, {
             tenantId: targetTenant as any,

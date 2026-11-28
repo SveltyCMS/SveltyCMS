@@ -193,7 +193,7 @@ class PreviewService {
 
     const slugValue = this.getFieldValue(entry, "slug", contentLanguage) || entry._id || "draft";
     const publicSlug = slugValue === "home" ? "" : String(slugValue);
-    resolvedPath = resolvedPath.replace(/{slug}/g, publicSlug || "home");
+    resolvedPath = resolvedPath.replace(/{slug}/g, publicSlug);
     resolvedPath = resolvedPath.replace(/{_id}/g, String(entry._id || "draft"));
     resolvedPath = resolvedPath.replace(/{id}/g, String(entry._id || "draft"));
     resolvedPath = resolvedPath.replace(/{lang}/g, contentLanguage);

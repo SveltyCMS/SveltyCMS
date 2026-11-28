@@ -27,9 +27,9 @@ describe("marketplace checksum", () => {
     expect(() => verifyPackageChecksum(plugin, actual)).toThrow(/Checksum mismatch/);
   });
 
-  it("skips verification when no checksum is published", async () => {
+  it("rejects packages when no checksum is published (fail-closed)", async () => {
     const files = { "index.ts": "export {}" };
     const actual = await hashPackageFiles(files);
-    expect(() => verifyPackageChecksum({ id: "demo" }, actual)).not.toThrow();
+    expect(() => verifyPackageChecksum({ id: "demo" }, actual)).toThrow(/missing|invalid/i);
   });
 });

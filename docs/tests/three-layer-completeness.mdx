@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:layers-triple"
 author: "SveltyCMS Team"
 created: "2026-07-15"
-updated: "2026-10-24"
+updated: "2026-11-28"
 tags:
   - "testing"
   - "strategy"
@@ -41,11 +41,14 @@ tags:
 └─────────────────────────────────────────────────────────────┘
 ```
 
-| Layer                         | Tooling                                       | Proves                                                        | Does **not** replace                |
-| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------- | ----------------------------------- |
-| **1 — White-box unit**        | Vitest (`bun run test:unit`)                  | Pure logic, fail-closed dispatcher, widgets, permissions math | Real cookies, multi-DB, browser     |
-| **2 — Black-box integration** | HTTP + preview (`test:integration` / harness) | Full middleware chain, auth sessions, adapter parity          | Click paths, layout a11y            |
-| **3 — E2E Playwright**        | Playwright (`test:e2e`)                       | Real user journeys, shell UX, smoke product paths             | Exhaustive API matrix, all adapters |
+| Layer                                       | Tooling                                                                      | Proves                                                                                                                                                        | Does **not** replace                |
+| ------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **1 — White-box unit**                      | Vitest (`bun run test:unit`)                                                 | Pure logic, fail-closed dispatcher, widgets, permissions math                                                                                                 | Real cookies, multi-DB, browser     |
+| **1b — Kernel & Fuzz**                      | Vitest + real `:memory:` SQLite + `fast-check` (`bun run test:kernel`)       | Zero-mock service/adapter seams, multi-tenant & single-tenant invariants, frozen upgrade-path fixtures, property fuzzing & fault injection                    | Full HTTP stack, browser UI         |
+| **1c — Real-Browser Component**             | Vitest Browser Mode + Playwright Chromium (`bun run test:browser`)           | Real Chromium Svelte 5 reactivity, CSS geometry, `<dialog>` focus/Escape, `structuredClone`/`postMessage` proxies                                             | Multi-route server workflows        |
+| **1d — Standalone Extension Certification** | Vitest + CLI gate (`bun run test:extensions`, `bun run marketplace:certify`) | 100% marketplace/install gate across all plugins, collection widgets & dashboard widgets (security scan, SemVer, SQLite lifecycle, tenant isolation, sandbox) | Core-only unit logic                |
+| **2 — Black-box integration**               | HTTP + preview (`test:integration` / harness)                                | Full middleware chain, auth sessions, adapter parity                                                                                                          | Click paths, layout a11y            |
+| **3 — E2E Playwright**                      | Playwright (`test:e2e`, `test:e2e:production`)                               | Real user journeys, shell UX, media pixels, Smart Export/Import, Live Preview handshake                                                                       | Exhaustive API matrix, all adapters |
 
 **Rule of placement**
 

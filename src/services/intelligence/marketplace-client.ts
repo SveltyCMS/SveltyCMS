@@ -9,7 +9,8 @@
  *
  * ### Features:
  * - Browse marketplace plugins/widgets with search and category filtering
- * - License verification (free, pro, enterprise tiers)
+ * - Fail-closed license verification (free, pro, enterprise tiers)
+ * - Trusted download origin enforcement + scoped license headers
  * - Version checking and update notifications
  * - Offline-first: caches listings locally, works without marketplace connectivity
  */
@@ -73,16 +74,58 @@ export interface LicenseCheckResponse {
 
 const MARKETPLACE_BASE = "https://marketplace.sveltycms.com/api";
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+const TEST_LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 let _listingsCache: MarketplacePlugin[] | null = null;
 let _cacheTime = 0;
 
+function readProcessEnv(): Record<string, string | undefined> | undefined {
+  return typeof process !== "undefined" ? process.env : undefined;
+}
+
+function isMarketplaceTestMode(env = readProcessEnv()): boolean {
+  if (!env) return false;
+  return (
+    env.TEST_MODE === "true" ||
+    env.TEST_MODE === "1" ||
+    env.PLAYWRIGHT_TEST === "true" ||
+    env.PLAYWRIGHT_TEST === "1" ||
+    env.VITEST === "true" ||
+    env.NODE_ENV === "test"
+  );
+}
+
+function parseAllowedHosts(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function hostMatchesAllowlist(hostname: string, allowlist: readonly string[]): boolean {
+  const normalized = hostname.toLowerCase();
+  for (const rule of allowlist) {
+    if (rule.startsWith("*.")) {
+      const suffix = rule.slice(1); // ".example.com"
+      if (normalized.endsWith(suffix) && normalized.length > suffix.length) {
+        return true;
+      }
+    } else if (normalized === rule) {
+      return true;
+    }
+  }
+  return false;
+}
+
 class MarketplaceClient {
   private baseUrl: string;
+  private baseOrigin: string;
   private licenseKey?: string;
 
   constructor(baseUrl = MARKETPLACE_BASE) {
     this.baseUrl = baseUrl;
+    this.baseOrigin = new URL(baseUrl).origin;
   }
 
   /** Set license key for pro/enterprise plugin access. */
@@ -144,6 +187,58 @@ class MarketplaceClient {
     return pkg.downloadUrl || `${this.baseUrl}/download/${encodeURIComponent(pkg.id)}`;
   }
 
+  /**
+   * Enforce that a remote package download URL targets a trusted origin:
+   * - Exact origin match with the configured marketplace base URL (HTTPS, or loopback HTTP in test mode)
+   * - Explicit HTTPS host match in `SVELTY_MARKETPLACE_ALLOWED_HOSTS`
+   * - Loopback HTTP (`127.0.0.1` / `localhost` / `[::1]`) only in test mode
+   */
+  assertTrustedDownloadUrl(targetUrl: string, allowedHostsOverride?: string): URL {
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      throw new Error(`[Security Violation] Invalid marketplace download URL: "${targetUrl}"`);
+    }
+
+    if (parsed.username || parsed.password) {
+      throw new Error("[Security Violation] Marketplace download URL must not contain credentials");
+    }
+
+    const env = readProcessEnv();
+    const testMode = isMarketplaceTestMode(env);
+
+    if (parsed.protocol === "http:") {
+      if (testMode && TEST_LOCAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return parsed;
+      }
+      throw new Error(
+        `[Security Violation] Untrusted non-HTTPS marketplace download URL: "${parsed.origin}"`,
+      );
+    }
+
+    if (parsed.protocol !== "https:") {
+      throw new Error(
+        `[Security Violation] Disallowed marketplace download protocol: "${parsed.protocol}"`,
+      );
+    }
+
+    if (parsed.origin === this.baseOrigin) {
+      return parsed;
+    }
+
+    const allowlist = parseAllowedHosts(
+      allowedHostsOverride ?? env?.SVELTY_MARKETPLACE_ALLOWED_HOSTS,
+    );
+    if (allowlist.length > 0 && hostMatchesAllowlist(parsed.hostname, allowlist)) {
+      return parsed;
+    }
+
+    throw new Error(
+      `[Security Violation] Untrusted marketplace download origin "${parsed.origin}" (expected ${this.baseOrigin})`,
+    );
+  }
+
   /** Get package details by slug. */
   async getPackage(slug: string): Promise<MarketplacePlugin> {
     const res = await fetch(`${this.baseUrl}/packages/${encodeURIComponent(slug)}`, {
@@ -154,10 +249,10 @@ class MarketplaceClient {
     return res.json();
   }
 
-  /** Verify license via marketplace License API v1. */
+  /** Verify license via marketplace License API v1 (fail-closed when no key is set). */
   async checkLicense(pluginId: string): Promise<LicenseCheckResponse> {
     if (!this.licenseKey) {
-      return { valid: true, tier: "free", pluginId };
+      return { valid: false, tier: "free", pluginId };
     }
 
     const res = await fetch(`${this.baseUrl}/v1/license/verify`, {
@@ -202,14 +297,29 @@ class MarketplaceClient {
 
   // ─── Public plumbing (shared with the server-side install path) ────────
 
-  /** Headers for authenticated marketplace requests (license key included). */
-  public authHeaders(): Record<string, string> {
+  /**
+   * Headers for authenticated marketplace requests.
+   * When `targetUrl` is supplied, `X-License-Key` is only attached if `targetUrl`
+   * matches the configured marketplace origin — preventing credential leakage to
+   * third-party download mirrors or CDNs.
+   */
+  public authHeaders(targetUrl?: string): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: "application/json",
       "X-SveltyCMS-Version": "2026.6",
     };
     if (this.licenseKey) {
-      headers["X-License-Key"] = this.licenseKey;
+      if (!targetUrl) {
+        headers["X-License-Key"] = this.licenseKey;
+      } else {
+        try {
+          if (new URL(targetUrl).origin === this.baseOrigin) {
+            headers["X-License-Key"] = this.licenseKey;
+          }
+        } catch {
+          // Malformed URL — omit license key
+        }
+      }
     }
     return headers;
   }
@@ -228,16 +338,31 @@ class MarketplaceClient {
     return results;
   }
 
-  private normalizeResponse(data: any, _params: MarketplaceSearchParams): MarketplaceListResponse {
+  private normalizeResponse(
+    data: unknown,
+    _params: MarketplaceSearchParams,
+  ): MarketplaceListResponse {
     if (Array.isArray(data)) {
-      return { plugins: data, total: data.length, page: 1, totalPages: 1 };
+      return {
+        plugins: data as MarketplacePlugin[],
+        total: data.length,
+        page: 1,
+        totalPages: 1,
+      };
     }
-    const list = data.packages || data.plugins || [];
+    const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    const list = (
+      Array.isArray(record.packages)
+        ? record.packages
+        : Array.isArray(record.plugins)
+          ? record.plugins
+          : []
+    ) as MarketplacePlugin[];
     return {
       plugins: list,
-      total: typeof data.total === "number" ? data.total : list.length,
-      page: data.page || 1,
-      totalPages: data.totalPages || 1,
+      total: typeof record.total === "number" ? record.total : list.length,
+      page: typeof record.page === "number" ? record.page : 1,
+      totalPages: typeof record.totalPages === "number" ? record.totalPages : 1,
     };
   }
 

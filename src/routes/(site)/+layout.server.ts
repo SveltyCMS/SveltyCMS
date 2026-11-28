@@ -22,6 +22,9 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     ? previewService.validateToken(candidateToken, undefined, url.hostname)
     : null;
   const isDraft = Boolean(validated?.valid);
+  if (isDraft) {
+    (locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame = true;
+  }
   const previewEntryId: string | undefined = validated?.valid ? validated.entryId : undefined;
 
   const contentLanguage =

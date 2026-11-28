@@ -149,6 +149,7 @@ export function applyAllSecurityHeaders(
   isHttps: boolean,
   origin: string | null,
   pathname: string,
+  allowSameOriginFrame = false,
 ) {
   const isApi = pathname.startsWith("/api/");
   const isPageRoute = !isApi;
@@ -158,6 +159,11 @@ export function applyAllSecurityHeaders(
   for (let i = 0; i < staticPairs.length; i++) {
     const pair = staticPairs[i];
     headers.set(pair[0], pair[1]);
+  }
+
+  // Signed same-origin Live Preview requests may be framed by the CMS editor itself.
+  if (isPageRoute && allowSameOriginFrame) {
+    headers.set("X-Frame-Options", "SAMEORIGIN");
   }
 
   // Email previews embed arbitrary template assets in a sandboxed iframe — see
@@ -198,6 +204,9 @@ export function applyAllSecurityHeaders(
   } else if (isApi) {
     headers.set("Content-Security-Policy", API_CONTENT_SECURITY_POLICY);
   } else if (svelteKitCsp) {
-    headers.set("Content-Security-Policy", svelteKitCsp);
+    const finalCsp = allowSameOriginFrame
+      ? svelteKitCsp.replace(/frame-ancestors\s+'none'/i, "frame-ancestors 'self'")
+      : svelteKitCsp;
+    headers.set("Content-Security-Policy", finalCsp);
   }
 }

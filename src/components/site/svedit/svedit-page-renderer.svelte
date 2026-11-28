@@ -84,7 +84,8 @@
 	const pageId = $derived(session.doc.document_id);
 
 	const blocks = $derived.by(() => {
-		const ids = (session.get([pageId, 'body']) ?? []) as string[];
+		const raw = session.get([pageId, 'body']);
+		const ids = Array.isArray(raw) ? (raw as string[]) : [];
 		return ids.map((id, index) => ({
 			id,
 			index,
@@ -115,7 +116,8 @@
 
 		const tr = session.tr;
 		tr.create(node as DocumentNode);
-		const body = (session.get([pageId, 'body']) ?? []) as string[];
+		const rawBody = session.get([pageId, 'body']);
+		const body = Array.isArray(rawBody) ? (rawBody as string[]) : [];
 		tr.set([pageId, 'body'], [...body, id]);
 		session.apply(tr);
 	}

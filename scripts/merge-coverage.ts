@@ -34,6 +34,15 @@ type Totals = { total: number; covered: number };
 const ROOT = join(import.meta.dirname, "..");
 const UNIT = join(ROOT, ".vitest", "coverage", "coverage-final.json");
 const DOM = join(ROOT, ".vitest", "coverage-dom", "coverage-final.json");
+const OPTIONAL_LAYERS: ReadonlyArray<{ name: "kernel" | "extensions" | "browser"; path: string }> =
+  [
+    { name: "kernel", path: join(ROOT, ".vitest", "coverage-kernel", "coverage-final.json") },
+    {
+      name: "extensions",
+      path: join(ROOT, ".vitest", "coverage-extensions", "coverage-final.json"),
+    },
+    { name: "browser", path: join(ROOT, ".vitest", "coverage-browser", "coverage-final.json") },
+  ];
 const OUT_DIR = join(ROOT, ".vitest", "coverage-merged");
 
 function load(path: string): Record<string, FileCoverage> {
@@ -94,7 +103,7 @@ const domByFile = new Map<string, FileCoverage>();
 for (const [path, file] of Object.entries(dom)) domByFile.set(rel(path), file);
 
 const union = new Map<string, FileCoverage>();
-const source = new Map<string, "unit" | "dom">();
+const source = new Map<string, "unit" | "dom" | "kernel" | "extensions" | "browser">();
 const keys = new Set([...unitByFile.keys(), ...domByFile.keys()]);
 let domPreferred = 0;
 
@@ -122,6 +131,33 @@ for (const key of keys) {
   union.set(key, useDom ? d : u);
   source.set(key, useDom ? "dom" : "unit");
   if (useDom) domPreferred += 1;
+}
+
+// Optionally fold in kernel / extensions / browser coverage when present (best-of-file).
+const activeExtraLayers: string[] = [];
+for (const layer of OPTIONAL_LAYERS) {
+  if (!existsSync(layer.path)) continue;
+  activeExtraLayers.push(layer.name);
+  const report = load(layer.path);
+  for (const [p, file] of Object.entries(report)) {
+    const key = rel(file.path ?? p);
+    if (!key.startsWith("src/")) continue;
+    const prev = union.get(key);
+    if (!prev) {
+      union.set(key, file);
+      source.set(key, layer.name);
+      continue;
+    }
+    const prevLines = metricsFor(prev).lines;
+    const nextLines = metricsFor(file).lines;
+    if (
+      nextLines.covered / Math.max(1, nextLines.total) >
+      prevLines.covered / Math.max(1, prevLines.total)
+    ) {
+      union.set(key, file);
+      source.set(key, layer.name);
+    }
+  }
 }
 
 const totals = {
@@ -152,7 +188,8 @@ for (const [path, file] of union) {
 
 const pct = (t: Totals) => (t.total === 0 ? "0.0" : ((t.covered / t.total) * 100).toFixed(2));
 
-console.log("\n== Merged coverage (unit ∪ component DOM, best measurement per file) ==");
+const layerLabel = ["unit", "component DOM", ...activeExtraLayers].join(" ∪ ");
+console.log(`\n== Merged coverage (${layerLabel}, best measurement per file) ==`);
 console.log(`Files: ${union.size} (${domPreferred} measured better by the DOM report)`);
 console.log(
   `Lines ${pct(totals.lines)}% · Statements ${pct(totals.statements)}% · ` +

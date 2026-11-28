@@ -6,7 +6,7 @@ order: 99
 icon: "mdi:map-clock-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-11-13"
+updated: "2026-11-28"
 tags:
   - "roadmap"
   - "backlog"
@@ -229,7 +229,8 @@ tags:
 - **TypeScript 7 blocked by svelte-check.** TS 7.0.2 publishes a native compiler and makes the root package.json export a version stub (`"exports": {"." : "./lib/version.cjs"}`); `require("typescript")` returns only `{version, versionMajorMinor}`, while the JS compiler API lives behind `typescripts/unstable/sync`. svelte-check 4.7.8 declares `peerDependencies typescript: "^5 || ^6"` (7 out of range) and imports the removed named exports (`ModuleKind`, `isImportClause`…), so `bun x svelte-kit sync`, the `svelte-check` gate, and scripts consuming ts-morph (^28) cannot run. Measured in PRs #564/#507: Bootstrap fails at `SyntaxError: Named export 'ModuleKind' not found`. Unblocked when svelte-check accepts `^7` + adapts to the native API (or an adapter ships); until then keep the pin at 6.0.3 and close duplicate bumps with a link here.
 - **Editorial Journey Matrix (next step for E2E)**:
   - [x] Composite multi-field journey (`kitchen-sink.spec.ts`) + zero-error guard + editor-boundary journey + browser-vitality benchmark + widget interaction matrix (2026-10-23, see [achievements 3.60](./achievements-2026.mdx)).
-  - [ ] Extend the composite journey to the remaining widget families: `RichText`, `Textarea`, `Select`, `Date`, `Tags`, `MediaUpload`, `Relation`, `Repeater` — include one uploaded image and one relation row. (The unsaved-changes guard is already asserted by AUD-002/016 in `kitchen-sink.spec.ts`; see [achievements 3.79](./achievements-2026.mdx).)
+  - [x] Real-user Production UX & Delivery journeys (2026-11-28): `production-ux-journey.spec.ts` (System Settings save/discard, Dashboard customization, multi-widget CRUD with `RichText`/`Slug`/`Select`/`Relation` + optimistic-lock `409` + Trash restore, RBAC `403`, Extensions live toggle) and `production-delivery-migration.spec.ts` (pixel-verified Image Editor rotation, Smart Export/Import round-trip migration, REST + GraphQL parity & draft isolation, Live Preview handshake).
+  - [ ] Extend the composite journey to the remaining widget families (`MediaUpload`, `Date`, `Tags`, `Repeater`) and add browser-mode component tests for `RichText` and repeater drag-and-drop.
   - [ ] Add a shared-harness `page.on('pageerror')` trap to the whole chromium project (not only the new journeys) once the current console-error allowlist is proven stable.
   - [ ] Tighten the browser-vitality budgets from a recorded baseline (domInteractive < 5 s / fill < 1 s / heap < 180 MB are placeholder ceilings) and add an INP measurement for rich-text typing.
   - [ ] Browser-mode component tests for `RichText`, repeater drag-and-drop, the date picker and the media picker (jsdom cannot exercise layout/pointer behaviour).

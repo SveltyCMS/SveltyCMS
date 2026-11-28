@@ -277,10 +277,12 @@
 		const frames = frameTargets();
 		if (frames.length === 0) return;
 
+		// Unwrap Svelte 5 $state proxies so structuredClone / postMessage never throws DataCloneError.
+		const snapshot = $state.snapshot(currentCollectionValue) as Record<string, unknown>;
 		const message: CmsUpdateMessage = {
 			type: 'svelty:update',
 			collection: resolvedSchema?.name || resolvedSchema?._id || 'unknown',
-			data: currentCollectionValue as Record<string, unknown>
+			data: snapshot
 		};
 		const editModeMsg: CmsEditModeMessage = {
 			type: 'svelty:edit-mode',

@@ -52,6 +52,28 @@ export const PROTECTED_COLLECTIONS = new Set([
 ]);
 
 const READ_OPS = new Set(["findOne", "findMany", "findById", "findByIds", "count", "streamMany"]);
+const BENIGN_PROXY_PROPS = new Set(["toString", "valueOf", "toJSON"]);
+
+/**
+ * Run hook work with a bounded timeout and deterministic timer cleanup so
+ * completed hooks never leak 5-second timers.
+ */
+function withHookTimeout<T>(
+  work: Promise<T> | T,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+  });
+
+  return Promise.race([Promise.resolve(work), timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
 const WRITE_OPS = new Set(["insert", "insertMany", "update", "updateMany", "upsert"]);
 const DELETE_OPS = new Set(["delete", "deleteMany"]);
 
@@ -232,7 +254,11 @@ export function createScopedDbAdapter(
   }
 
   const scopedCrud = new Proxy(dbAdapter.crud, {
-    get(target, prop: string) {
+    get(target, prop: string | symbol) {
+      if (typeof prop === "symbol") {
+        return Reflect.get(target, prop);
+      }
+      if (prop === "then") return undefined;
       const original = (target as unknown as Record<string, unknown>)[prop];
       if (typeof original !== "function") return original;
 
@@ -246,9 +272,23 @@ export function createScopedDbAdapter(
   });
 
   const sandboxedAdapter = new Proxy(dbAdapter, {
-    get(target, prop: string) {
+    get(target, prop: string | symbol) {
       if (prop === "crud") return scopedCrud;
-      return (target as unknown as Record<string, unknown>)[prop];
+      // Allow JS symbols (inspect, toStringTag, iterator), thenable probes, and
+      // benign Object serialization helpers without exposing raw DB namespaces.
+      if (typeof prop === "symbol") {
+        return Reflect.get(target, prop);
+      }
+      if (prop === "then") {
+        return undefined;
+      }
+      if (BENIGN_PROXY_PROPS.has(prop)) {
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      throw new Error(
+        `[Security Violation] Plugin "${pluginId}" denied access to dbAdapter.${prop} (only scoped dbAdapter.crud is permitted in sandbox)`,
+      );
     },
   }) as IDBAdapter;
 
@@ -295,20 +335,11 @@ export function wrapHook<K extends keyof PluginLifecycleHooks>(
     );
 
     try {
-      const result = await Promise.race([
+      const result = await withHookTimeout(
         (hookFn as (...a: unknown[]) => unknown)(sandboxedContext, ...args.slice(1)),
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `Plugin "${pluginId}" hook "${hookName}" timed out (${HOOK_TIMEOUT_MS}ms)`,
-                ),
-              ),
-            HOOK_TIMEOUT_MS,
-          ),
-        ),
-      ]);
+        HOOK_TIMEOUT_MS,
+        `Plugin "${pluginId}" hook "${hookName}" timed out (${HOOK_TIMEOUT_MS}ms)`,
+      );
 
       safeLog.trace(`Plugin ${pluginId}.${hookName} completed (${stats.queryCount} queries)`);
       return result;
@@ -339,16 +370,11 @@ export function wrapSSRHook(
     const { context: sandboxedContext } = createSandboxedContext(ctx, pluginId, manifest);
 
     try {
-      return await Promise.race([
+      return await withHookTimeout(
         hookFn(sandboxedContext, entries),
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(new Error(`Plugin "${pluginId}" SSR hook timed out (${HOOK_TIMEOUT_MS}ms)`)),
-            HOOK_TIMEOUT_MS,
-          ),
-        ),
-      ]);
+        HOOK_TIMEOUT_MS,
+        `Plugin "${pluginId}" SSR hook timed out (${HOOK_TIMEOUT_MS}ms)`,
+      );
     } catch (error) {
       safeLog.error(`Plugin "${pluginId}" SSR hook failed`, {
         error,

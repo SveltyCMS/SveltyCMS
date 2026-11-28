@@ -19,16 +19,34 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { togglePlugin } from './plugins-api';
 
+	interface PluginItem {
+		name: string;
+		displayName: string;
+		description?: string;
+		version?: string;
+		author?: string;
+		icon?: string;
+		enabled: boolean;
+		missingConfig?: boolean;
+		configUrl?: string;
+	}
+
 	interface Props {
 		data: {
-			plugins: any[];
-			[key: string]: any;
+			plugins: PluginItem[];
+			[key: string]: unknown;
 		};
 	}
 
 	let { data }: Props = $props();
+	// Reactive local copy so optimistic enabled toggles re-render immediately in Svelte 5
+	let plugins = $state<PluginItem[]>([]);
 
-	async function handleToggle(plugin: any) {
+	$effect(() => {
+		plugins = (data.plugins ?? []).map((p) => ({ ...p }));
+	});
+
+	async function handleToggle(plugin: PluginItem) {
 		const newEnabledState = !plugin.enabled;
 		plugin.enabled = newEnabledState;
 
@@ -48,7 +66,7 @@
 		}
 	}
 
-	function handleConfigure(plugin: any) {
+	function handleConfigure(plugin: PluginItem) {
 		if (plugin.configUrl) {
 			window.location.href = plugin.configUrl;
 			return;
@@ -64,13 +82,13 @@
 </div>
 
 <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="plugins-grid">
-	{#if !data.plugins || data.plugins.length === 0}
+	{#if plugins.length === 0}
 		<div class="col-span-full py-12 text-center text-surface-400" data-testid="plugins-empty">
 			<iconify-icon icon="mdi:help-circle" width="24"></iconify-icon>
 			<p>{plugins_no_plugins()}</p>
 		</div>
 	{:else}
-		{#each data.plugins as plugin (plugin.name)}
+		{#each plugins as plugin (plugin.name)}
 			<div
 				class="flex flex-col rounded border border-surface-500/30 bg-white p-5 shadow-sm transition-all hover:shadow-md dark:border-surface-500/40 dark:bg-surface-800"
 				data-testid={`plugin-card-${plugin.name}`}

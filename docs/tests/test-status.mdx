@@ -6,7 +6,7 @@ order: 2
 icon: "mdi:chart-box"
 author: "SveltyCMS Team"
 created: "2025-11-08"
-updated: "2026-11-14"
+updated: "2026-11-28"
 tags:
   - "testing"
   - "status"
@@ -22,7 +22,7 @@ tags:
 > **Live pass/fail counts = GitHub Actions** on this branch or PR. Numbers in docs drift; CI does not.  
 > This page is the **only** test-status dashboard — route maps, inventories, and deep strategy live in the linked docs below (no separate archive).
 
-**Snapshot refreshed 2026-11-14:** Unit **868 test files / 8,366 tests passed** (~53 s); component interaction **61 files / 302 tests passed** (~15 s); integration **87 files / 772 tests** (743 passed, 29 skipped because those adapter engines were unavailable locally, 0 failed); E2E **131 spec files** (includes the CI shards); **17 static AST/source gates** (`run-source-lints.ts` + `run-fast-checks.ts`, **100% file coverage across all 1,105 `src/` files**); P0 coverage **74.65 % statements / 65.12 % branches / 77.44 % functions / 76.72 % lines** (floors 72/72/60/70). The P0 figure is slightly below the 2026-10-18 snapshot (75.41 / 66.11 / 78.45 / 77.55) because new code landed after that measurement; the enforced floors still pass.
+**Snapshot refreshed 2026-11-28:** Unit **1,056 test files under `tests/unit/` (+17 co-located widget tests)**; component DOM interaction (`vitest.dom`) **86 files**; **Real-Chromium Browser Mode (`bun run test:browser`, `vitest.browser.config.ts`)** **1 file / 8 tests** (`3.56 s`, `105 ms` Chromium runtime); **Zero-mock SQLite Kernel + Upgrade-Path + `fast-check` Fuzzing (`bun run test:kernel`, `vitest.kernel.config.ts`)** **2 files / 17 tests** (`7.01 s`, property fuzz `189 ms`); **Standalone Extension Certification (`bun run test:extensions`, `vitest.extensions.config.ts` + `scripts/marketplace/certify-extension.ts`)** **2 files / 132 tests + 68/68 extensions certified** (13 plugins, 13 core widgets, 17 custom widgets, 25 dashboard widgets); integration **94 files**; E2E **89 `.spec.ts` files** (including the 9 real-user production journeys in `bun run test:e2e:production`); **40 mutation seams** (`scripts/test/mutate-core.ts`); **17 static AST/source gates** (`run-source-lints.ts` + `run-fast-checks.ts`, **100% file coverage across `src/`**); P0 coverage **74.65 % statements / 65.12 % branches / 77.44 % functions / 76.72 % lines** (floors 72/72/60/70, last measured 2026-11-06).
 
 The 2026-10-24 gate facts are kept as dated, not re-measured on 2026-11-06: **route-behaviour 139/139 applicable cells across 56 routes**; mutation **7/7 killed**; `bun run check` includes `check:routes` (floor 99), `lint:trivial-assertions` (**0 findings across 1,095 test files**) and the **`lint-duplicate-testids`** gate (a route may not pass a testid a child component already renders — the media-gallery wrapper that broke Playwright strict mode); the four-DB integration suite is green on sqlite/postgresql/mariadb/mongodb. Full 4-DB integration, Bench ×4 and the E2E matrix remain **CI-only**.
 
@@ -46,13 +46,13 @@ The 2026-10-24 gate facts are kept as dated, not re-measured on 2026-11-06: **ro
 
 Two different numbers exist; never quote one as the other.
 
-| Scope                                         | Lines     | Functions | Branches  | Statements | How measured                                          |
-| --------------------------------------------- | --------- | --------- | --------- | ---------- | ----------------------------------------------------- |
-| **P0 gate** (the enforced floor)              | **76.72** | **77.44** | **65.12** | **74.65**  | `bun run test:coverage` (floors 72/72/60/70)          |
-| **Merged unit ∪ DOM** (best/file, 2026-10-18) | **35.32** | 34.60     | 30.89     | 35.07      | `bun run test:coverage:all` (manual, no thresholds)   |
-| **Whole `src/`** (unit only, 2026-10-18)      | **32.61** | 29.73     | 29.33     | 31.98      | `COVERAGE_ALL=1 bun run test:coverage`                |
-| Whole `src/` — `.ts` logic only (2026-10-18)  | —         | —         | —         | 44.2       | same run, aggregated from `coverage-final.json`       |
-| Whole `src/` — `.svelte` files (2026-10-18)   | —         | —         | —         | 1.3        | unit config does not mount components (see DOM layer) |
+| Scope                                             | Lines     | Functions | Branches  | Statements | How measured                                                                              |
+| ------------------------------------------------- | --------- | --------- | --------- | ---------- | ----------------------------------------------------------------------------------------- |
+| **P0 gate** (the enforced floor)                  | **76.72** | **77.44** | **65.12** | **74.65**  | `bun run test:coverage` (floors 72/72/60/70)                                              |
+| **Merged unit ∪ DOM ∪ kernel ∪ ext** (2026-11-28) | **47.96** | **47.45** | **41.30** | **47.62**  | `bun run coverage:merge` (`1,570` files, best/file; up from `35.32%` lines on 2026-10-18) |
+| **Whole `src/`** (unit only, 2026-11-28)          | **42.11** | **37.75** | **37.83** | **41.20**  | `COVERAGE_ALL=1 bun run test:unit:coverage` (`1,009` files / `9,548` passed)              |
+| Whole `src/` — `.ts` logic only (2026-10-18)      | —         | —         | —         | 44.2       | same run, aggregated from `coverage-final.json`                                           |
+| Whole `src/` — `.svelte` files (2026-10-18)       | —         | —         | —         | 1.3        | unit config does not mount components (see DOM layer)                                     |
 
 Whole-`src/` unit coverage by area (statements): `hooks` **71.8 %**, `utils` **59.1 %**, `content` **52.3 %**, `services` **45.9 %**, `stores` **40.5 %**, `databases` **39.8 %**, `plugins` **35.0 %**, `widgets` **17.1 %**, `routes` **14.1 %**, `components` **7.8 %**. The merged report lifts the UI layers (`components` **17.63 %**, `routes` **19.83 %**, `widgets` **17.68 %** lines) because the DOM suite measures the Svelte client build; 61 files are measured better by the DOM report. The `.svelte` figure in the unit-only report is low by construction: that config forces SSR and the interaction suites run in `vitest.dom.config.ts`. The merge is **best-of-both per file** (never summed) because the two builds produce incompatible statement maps. Integration and E2E coverage are still not merged, so this is a floor for unit + component layers, not full product coverage.
 

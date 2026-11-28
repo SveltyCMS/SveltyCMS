@@ -138,7 +138,10 @@ pluginRegistry.setSettingsServiceFactory(
  *
  * Called during server startup from src/databases/db.ts
  */
-export async function initializePlugins(dbAdapter: any, tenantId = "default"): Promise<void> {
+export async function initializePlugins(
+  dbAdapter: IDBAdapter,
+  tenantId = "default",
+): Promise<void> {
   try {
     logger.info("🔌 Initializing plugin system...");
 
@@ -154,26 +157,34 @@ export async function initializePlugins(dbAdapter: any, tenantId = "default"): P
     const pluginStates = await pluginRegistry.getAllPluginStates(tenantId);
     const enabledById = new Map(pluginStates.map((s) => [String(s.pluginId), s.enabled === true]));
     const defaultEnabledById = new Map(
-      availablePlugins.map((p) => [p.metadata.id, p.metadata.enabled !== false]),
+      availablePlugins
+        .filter((p) => Boolean(p?.metadata?.id))
+        .map((p) => [p.metadata.id, p.metadata.enabled !== false]),
     );
     const isEnabled = (id: string): boolean =>
       enabledById.has(id) ? enabledById.get(id) === true : (defaultEnabledById.get(id) ?? false);
 
-    // 2. Register all available plugins. Only ENABLED plugins get their server
-    //    module merged, parts resolved, and migrations run — default-disabled
-    //    plugins (commerce, stripe, …) stay inert until `togglePlugin` activates
-    //    them lazily. `register` still runs for every plugin so the admin list,
-    //    `pluginRegistry.get()`, and metadata capabilities stay consistent.
-    const maxConcurrency = parseInt(process.env.EXTENSIONS_STORAGE_MAX_CONCURRENCY || "5", 10);
+    // 2. Register all available plugins with per-plugin crash isolation.
+    //    Only ENABLED plugins get their server module merged, parts resolved,
+    //    and migrations run — default-disabled plugins stay inert until
+    //    `togglePlugin` activates them lazily. If any plugin throws during
+    //    server-module load, registration, or part resolution, it is logged
+    //    and quarantined without aborting CMS boot.
+    const parsedConcurrency = parseInt(process.env.EXTENSIONS_STORAGE_MAX_CONCURRENCY || "5", 10);
+    const maxConcurrency =
+      Number.isFinite(parsedConcurrency) && parsedConcurrency > 0 ? parsedConcurrency : 5;
     const activeIds = new Set<string>();
 
     for (let i = 0; i < availablePlugins.length; i += maxConcurrency) {
       const chunk = availablePlugins.slice(i, i + maxConcurrency);
       await Promise.all(
         chunk.map(async (plugin) => {
-          const pluginId = plugin.metadata.id;
+          const pluginId = plugin?.metadata?.id;
+          if (!pluginId) {
+            logger.error("[PluginInit] Skipping malformed plugin without metadata.id");
+            return;
+          }
           const active = isEnabled(pluginId);
-          if (active) activeIds.add(pluginId);
 
           try {
             if (active) {
@@ -194,15 +205,27 @@ export async function initializePlugins(dbAdapter: any, tenantId = "default"): P
                 }
               }
             }
-          } catch {
-            /* UI-only plugin — no index.server.ts */
-          }
-          await pluginRegistry.register(plugin);
 
-          // Resolve discriminated-union parts (schema, routes, capabilities, settings, etc.)
-          // for active plugins only. Disabled plugins resolve lazily on enable.
-          if (active) {
-            pluginRegistry.resolveParts(plugin);
+            const regResult = await pluginRegistry.register(plugin);
+            if (!regResult.success) {
+              throw new Error(
+                regResult.error?.message || `Failed to register plugin "${pluginId}"`,
+              );
+            }
+
+            // Resolve discriminated-union parts (schema, routes, capabilities, settings, etc.)
+            // for active plugins only. Disabled plugins resolve lazily on enable.
+            if (active) {
+              pluginRegistry.resolveParts(plugin);
+              activeIds.add(pluginId);
+            }
+          } catch (error) {
+            activeIds.delete(pluginId);
+            pluginRegistry.unregister(pluginId);
+            logger.error(
+              `[PluginInit] Plugin "${pluginId}" failed during initialization and has been quarantined`,
+              { error, pluginId },
+            );
           }
         }),
       );
