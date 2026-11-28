@@ -18,10 +18,27 @@
 
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
-import { Renderer, toPlainText } from "@better-svelte-email/server";
 import type { TransportOptions, Transporter } from "nodemailer";
 import type { ComponentType } from "svelte";
 import type { IDBAdapter } from "@src/databases/db-interface";
+
+/**
+ * Memoized dynamic import for `@better-svelte-email/server`. Email rendering is
+ * a cold path (transactional mail + previews only); lazy-loading keeps the ~745 KB
+ * renderer & CSS-inliner chunk out of boot-time server bundles.
+ */
+let emailServerPromise: Promise<typeof import("@better-svelte-email/server")> | undefined;
+let cachedEmailRenderer:
+  | InstanceType<typeof import("@better-svelte-email/server").Renderer>
+  | undefined;
+async function loadEmailServer() {
+  const mod = await (emailServerPromise ??= import("@better-svelte-email/server").catch((err) => {
+    emailServerPromise = undefined;
+    throw err;
+  }));
+  if (!cachedEmailRenderer) cachedEmailRenderer = new mod.Renderer();
+  return { renderer: cachedEmailRenderer, toPlainText: mod.toPlainText };
+}
 
 /**
  * Memoized dynamic import for nodemailer. SMTP is a cold path (transactional
@@ -108,14 +125,13 @@ interface RenderedEmailContent {
   text: string;
 }
 
-const renderer = new Renderer();
-
 export const renderEmailToStrings = async (
   component: ComponentType,
   templateNameForLog: string,
   props?: EmailTemplateProps,
 ): Promise<RenderedEmailContent> => {
   try {
+    const { renderer, toPlainText } = await loadEmailServer();
     const html = await renderer.render(component, { props: props || {} });
     const text = toPlainText(html);
     return { html, text };

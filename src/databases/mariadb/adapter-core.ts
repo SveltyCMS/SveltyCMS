@@ -175,15 +175,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   /**
-   * Drizzle mysql2 dialect does not implement INSERT/UPDATE … RETURNING
-   * (MySQL protocol gap). Post-write re-read uses optimized findById instead.
-   * useDynamicSqlInFindMany matches Postgres/SQLite heavy-table path.
-   */
-  protected get useDynamicSqlInFindMany(): boolean {
-    return true;
-  }
-
-  /**
    * `JSON_MERGE_PATCH` is RFC 7396 — recursive, and a `null` in the patch deletes
    * the key. Nested-object / explicit-null patches are therefore hydrated and
    * merged in JS so the observable contract matches MongoDB's shallow `$set`.
@@ -268,15 +259,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
       return execResult[0];
     }
     return execResult;
-  }
-
-  /**
-   * Raw prepared-SQL findById: mysql2's pool.execute uses server-side prepared
-   * statements; a stable parameterized SELECT skips Drizzle's per-call AST
-   * building + escaping on the hottest read path.
-   */
-  protected override get updateCoalescingEnabled(): boolean {
-    return process.env.SVELTY_WRITE_COALESCE_UPDATE === "1";
   }
 
   protected override async rawExec<R = Record<string, unknown>>(
@@ -629,22 +611,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
       logger.info("Disconnected from MariaDB");
     }
     return { success: true, data: undefined };
-  }
-
-  public isConnected(): boolean {
-    return this.connected;
-  }
-
-  public async waitForConnection(): Promise<void> {
-    if (this.connected) return;
-    return new Promise((resolve) => {
-      const interval = setInterval(() => {
-        if (this.connected) {
-          clearInterval(interval);
-          resolve();
-        }
-      }, 100);
-    });
   }
 
   async getConnectionHealth(): Promise<

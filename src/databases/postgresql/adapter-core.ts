@@ -191,10 +191,6 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return true;
   }
 
-  protected get useDynamicSqlInFindMany(): boolean {
-    return true;
-  }
-
   /**
    * Tx-scoped postgres.js instance when inside a transaction started by the
    * PG TransactionModule (which stashes the begin()-scoped instance on
@@ -433,20 +429,6 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       logger.debug(`[PostgreSQL] rawInsertManyReturning error for ${collection}:`, err);
       return null;
     }
-  }
-
-  /**
-   * Phase 2 statement coalescing gate for updates. Opt-in (`=1`): the lever
-   * is profile-dependent — measured +11–15 % on the 100k-doc external harness
-   * (8–16-row batches amortize the VALUES join) but −41–54 % on the matrix's
-   * 10k-doc replica across two paired A/Bs (2026-10-09), so it must not ship
-   * as a default at that profile. The UNNEST join form lost −14 % — postgres.js
-   * pipeline mode already overlaps single UPDATE round trips and the casts cost
-   * more than they save at wave-sized batches.
-   * Insert coalescing stays on `SVELTY_WRITE_COALESCING` (measured +12–16 %).
-   */
-  protected override get updateCoalescingEnabled(): boolean {
-    return process.env.SVELTY_WRITE_COALESCE_UPDATE === "1";
   }
 
   /**
@@ -1961,10 +1943,6 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return { success: true, data: undefined };
   }
 
-  public isConnected(): boolean {
-    return this.connected;
-  }
-
   /**
    * Phase-1 statement warm-up (see statement-warmup.ts): crosses the planner's
    * custom-plan window on every pooled connection before traffic arrives, so
@@ -1988,18 +1966,6 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         `[PostgreSQL] Statement warm-up skipped: ${(err as Error)?.message ?? String(err)}`,
       );
     }
-  }
-
-  public async waitForConnection(): Promise<void> {
-    if (this.connected) return;
-    return new Promise((resolve) => {
-      const interval = setInterval(() => {
-        if (this.connected) {
-          clearInterval(interval);
-          resolve();
-        }
-      }, 100);
-    });
   }
 
   async getConnectionHealth(): Promise<

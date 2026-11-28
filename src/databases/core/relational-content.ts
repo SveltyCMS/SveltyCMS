@@ -811,7 +811,9 @@ export class RelationalContentModule implements IContentAdapter {
           const limit = options?.pageSize || 20;
           const offset = (page - 1) * limit;
           const revisions = this.schema.contentRevisions;
-          const whereClause = eq(revisions.contentId, contentId as string);
+          const conditions = [eq(revisions.contentId, contentId as string)];
+          applyTenantFilter(conditions, revisions.tenantId, options);
+          const whereClause = and(...conditions);
           const db = this.getDb(options);
 
           const [results, countRows] = await Promise.all([
@@ -859,15 +861,16 @@ export class RelationalContentModule implements IContentAdapter {
     ): Promise<DatabaseResult<ContentRevision | null>> => {
       return this.adapter.wrap(
         async () => {
+          const revisions = this.schema.contentRevisions;
+          const conditions = [
+            eq(revisions.contentId, contentId as string),
+            eq(revisions.version, version),
+          ];
+          applyTenantFilter(conditions, revisions.tenantId, options);
           const rows = await this.getDb(options)
-            .select(this.adapter.getPhysicalSelection(this.schema.contentRevisions))
-            .from(this.schema.contentRevisions)
-            .where(
-              and(
-                eq(this.schema.contentRevisions.contentId, contentId as string),
-                eq(this.schema.contentRevisions.version, version),
-              ),
-            )
+            .select(this.adapter.getPhysicalSelection(revisions))
+            .from(revisions)
+            .where(and(...conditions))
             .limit(1);
 
           const first = rows[0];

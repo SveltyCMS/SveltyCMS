@@ -214,6 +214,23 @@ class JobQueueService {
   }
 
   /**
+   * Ensure job payloads are always delivered as parsed objects regardless of
+   * adapter storage format (SQLite stores `svelty_jobs.payload` as TEXT JSON,
+   * whereas PostgreSQL/MariaDB/MongoDB return objects directly).
+   */
+  private normalizePayload(raw: unknown): unknown {
+    if (typeof raw === "string") {
+      try {
+        return JSON.parse(raw);
+      } catch (err) {
+        logger.debug("[JobQueue] Failed to JSON-parse string job payload; using empty object", err);
+        return {};
+      }
+    }
+    return raw ?? {};
+  }
+
+  /**
    * Execute a single job and update its state.
    */
   private async executeJob(job: Job, db: any) {
@@ -260,9 +277,12 @@ class JobQueueService {
     }
 
     const startedAt = Date.now();
+    const payload = this.normalizePayload(job.payload);
+    const normalizedJob: Job =
+      payload === job.payload ? job : { ...job, payload: payload as Record<string, unknown> };
     try {
       logger.debug(`[JobQueue] Executing job ${job._id} (${job.taskType})`);
-      await handler(job.payload, job);
+      await handler(payload, normalizedJob);
 
       // Mark as completed. `nextRunAt` is intentionally left untouched: the
       // column is NOT NULL on postgres/mariadb (schema default `now()`), so a
@@ -295,8 +315,9 @@ class JobQueueService {
       // If it's a webhook failure, we might want to emit an event for the UI
       if (job.taskType === "webhook-delivery" && status === "failed") {
         try {
+          const webhookPayload = payload as { webhook?: { id?: string } };
           pubSub.publish("webhook:failed", {
-            webhookId: (job.payload as any).webhook.id,
+            webhookId: webhookPayload?.webhook?.id ?? "",
             deliveryId: job._id as string,
             tenantId: job.tenantId as string,
             error: errMessage,

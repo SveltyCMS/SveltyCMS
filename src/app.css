@@ -9,9 +9,14 @@
 
 @source "../src/**/*.svelte";
 @source "../src/**/*.html";
-/* Shared class tokens live in .ts modules (e.g. content-classes.ts,
-   config-tile-classes.ts) — scan them or the utilities they name are purged. */
+/* Shared class tokens live in client .ts modules (e.g. content-classes.ts,
+   config-tile-classes.ts) — scan them, but exclude server-only / DB / hook /
+   service modules so SQL strings and server logs never bloat the client CSS. */
 @source "../src/**/*.ts";
+@source not "../src/**/*.server.ts";
+@source not "../src/databases/**";
+@source not "../src/hooks/**";
+@source not "../src/services/**";
 
 /* ------------------------------------------------------------------------
    SAFELIST — classes built by string concatenation at runtime

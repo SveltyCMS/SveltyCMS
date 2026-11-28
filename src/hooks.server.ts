@@ -924,6 +924,19 @@ function attachRouteSpec(event: { url: URL; locals: App.Locals }): void {
 
 // ─── Operational Request Lane Router ───────────────────────────────────────
 export const handle: Handle = async ({ event, resolve }) => {
+  // 🛡️ GRACEFUL SHUTDOWN: refuse new incoming requests immediately while
+  // in-flight requests drain and DB/WAL teardown runs.
+  if ((globalThis as { __SVELTY_SHUTTING_DOWN__?: boolean }).__SVELTY_SHUTTING_DOWN__) {
+    return new Response(JSON.stringify({ success: false, message: "Server is shutting down" }), {
+      status: 503,
+      headers: {
+        "Content-Type": "application/json",
+        Connection: "close",
+        "Retry-After": "5",
+      },
+    });
+  }
+
   const lane = classifyRequest(
     event.url,
     event.request.method,

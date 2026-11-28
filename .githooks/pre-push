@@ -263,6 +263,30 @@ elif run "🧩  Component interactions (CI parity)" pm_run test:unit:components;
   record_gate components
 fi
 
+# Step 4c — Extension certification & sandbox tests (when extension/widget/marketplace paths changed)
+if has_push_changes '^(src/plugins/|src/widgets/|scripts/marketplace/|tests/extensions/|vitest\.extensions\.config\.ts)'; then
+  TOTAL=$((TOTAL + 1))
+  if gate_cached extensions; then
+    info "Extension certification tests already passed for this tree — skipping"
+    OK=$((OK + 1))
+  elif run "🧩  Extension certification & sandbox tests" pm_run test:extensions; then
+    OK=$((OK + 1))
+    record_gate extensions
+  fi
+fi
+
+# Step 4d — SQLite kernel & property-fuzz tests (when DB/core/SDK/kernel paths changed)
+if has_push_changes '^(src/databases/|src/services/core/|src/services/sdk/|tests/kernel/|vitest\.kernel\.config\.ts)'; then
+  TOTAL=$((TOTAL + 1))
+  if gate_cached kernel; then
+    info "SQLite kernel tests already passed for this tree — skipping"
+    OK=$((OK + 1))
+  elif run "🧬  SQLite kernel & property-fuzz tests" pm_run test:kernel; then
+    OK=$((OK + 1))
+    record_gate kernel
+  fi
+fi
+
 # Mutation runs last (below the E2E gate): it rewrites source files in place, so
 # an interrupted run must not be followed by build, integration or browser steps
 # that would then fail on a mutated tree. The step verifies its own targets are

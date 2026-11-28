@@ -18,18 +18,22 @@ This layout provides the administrative shell, including sidebars and header con
 -->
 
 <script lang="ts">
-	import FloatingNav from '@src/components/system/floating-nav.svelte';
 	import HeaderEdit from '@src/components/header-edit.svelte';
 	import LeftSidebar from '@src/components/left-sidebar.svelte';
 	import PageFooter from '@src/components/page-footer.svelte';
 	import RightSidebar from '@src/components/right-sidebar.svelte';
-	import PluginWorkspaceOverlay from '@components/system/plugin-workspace-overlay.svelte';
 	import { activeInput } from '@src/stores/active-input-store.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	const loadCommandPalette = memoizeLazyLoader(
 		() => import('@src/components/command-palette.svelte')
 	);
 	const loadTokenPicker = memoizeLazyLoader(() => import('@src/components/token-picker.svelte'));
+	const loadFloatingNav = memoizeLazyLoader(
+		() => import('@src/components/system/floating-nav.svelte')
+	);
+	const loadPluginWorkspaceOverlay = memoizeLazyLoader(
+		() => import('@components/system/plugin-workspace-overlay.svelte')
+	);
 	// Type Imports
 	import type { User } from '@src/databases/auth/types';
 	import { isAdmin } from '@src/databases/auth/constants';
@@ -715,7 +719,11 @@ This layout provides the administrative shell, including sidebars and header con
 						<!-- Plugin workspaces (Smart Importer, Data Hub) render inside the content
 						     column so the shell + sidebars stay available. The overlay is
 						     `absolute inset-0` against this `relative` <main>. -->
-						<PluginWorkspaceOverlay />
+						{#if pluginWorkspace.isOpen}
+							{#await loadPluginWorkspaceOverlay() then { default: PluginWorkspaceOverlay }}
+								<PluginWorkspaceOverlay />
+							{/await}
+						{/if}
 
 						<!-- Sticky action bar (only rendered when content exists) -->
 						{#if !pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent}
@@ -819,7 +827,9 @@ This layout provides the administrative shell, including sidebars and header con
 
 		{#if screen.isMobile}
 			<Portal>
-				<FloatingNav />
+				{#await loadFloatingNav() then { default: FloatingNav }}
+					<FloatingNav />
+				{/await}
 			</Portal>
 		{/if}
 		<BackToTop />

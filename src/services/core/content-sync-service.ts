@@ -344,11 +344,8 @@ export class ContentSyncService {
       updatedAt: now,
     };
 
-    const result = await adapter.crud.update(
-      CHANNELS_COLLECTION,
-      existing.channelId as any,
-      merged as any,
-    );
+    const rowId = (existing as { _id?: string })._id ?? existing.channelId;
+    const result = await adapter.crud.update(CHANNELS_COLLECTION, rowId as any, merged as any);
     if (!result.success) {
       throw new Error(`Failed to update channel: ${result.message}`);
     }
@@ -363,7 +360,8 @@ export class ContentSyncService {
     const existing = await this.getChannel(channelId);
     if (!existing) throw new Error(`Channel not found: ${channelId}`);
 
-    const result = await adapter.crud.delete(CHANNELS_COLLECTION, channelId as any);
+    const rowId = (existing as { _id?: string })._id ?? existing.channelId;
+    const result = await adapter.crud.delete(CHANNELS_COLLECTION, rowId as any);
     if (!result.success) {
       throw new Error(`Failed to delete channel: ${result.message}`);
     }

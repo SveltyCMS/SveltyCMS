@@ -196,19 +196,19 @@ export default defineConfig({
       exclude: ["src/paraglide/**", "src/**/*.d.ts", "src/**/*.test.ts"],
       // Applied when running `bun run test:unit:coverage` — keeps P0 floors
       // honest without blocking full-suite unit runs that omit --coverage.
-      // Measured 2026-10-18 after the security-core suites (71+ files): lines
-      // 74.01, functions 74.84, branches 62.82, statements 72.14. Floors sit
-      // ~2 points below so ordinary refactors do not red the gate while a real
-      // coverage regression does.
+      // Measured 2026-11-28 after the deep P0 auth/hooks/KMS/dispatcher suites
+      // (1,023 files / 9,773 passed): lines 94.32, functions 94.20, branches 84.90,
+      // statements 92.03. Floors sit ~4 points below so ordinary refactors do not
+      // red the gate while every P0 metric stays locked well above 80%–90%.
       thresholds: coverageAll
         ? {}
         : coverageWritePath
           ? writePathThresholds
           : {
-              lines: 72,
-              functions: 72,
-              branches: 60,
-              statements: 70,
+              lines: 90,
+              functions: 90,
+              branches: 80,
+              statements: 88,
             },
     },
     pool: "forks",

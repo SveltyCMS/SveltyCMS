@@ -800,7 +800,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   /** Whether findMany uses a raw-SQL dynamic path for benchmark/heavy tables. */
   protected get useDynamicSqlInFindMany(): boolean {
-    return false;
+    return true;
   }
 
   /**
@@ -1969,10 +1969,10 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   /**
    * True when this engine may coalesce concurrent single-row updates into one
-   * multi-row statement. Defaults off; PostgreSQL overrides this.
+   * multi-row statement. Opt-in via `SVELTY_WRITE_COALESCE_UPDATE=1`.
    */
   protected get updateCoalescingEnabled(): boolean {
-    return false;
+    return process.env.SVELTY_WRITE_COALESCE_UPDATE === "1";
   }
 
   public get updateCoalesceWindowMs(): number {
@@ -2482,6 +2482,23 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   // --------------------------------------------------------------------------
   // Lifecycle
   // --------------------------------------------------------------------------
+
+  public isConnected(): boolean {
+    return this.connected;
+  }
+
+  public async waitForConnection(timeoutMs = 10_000, pollIntervalMs = 50): Promise<void> {
+    if (this.isConnected()) return;
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const interval = setInterval(() => {
+        if (this.isConnected() || Date.now() - start > timeoutMs) {
+          clearInterval(interval);
+          resolve();
+        }
+      }, pollIntervalMs);
+    });
+  }
 
   public override destroy(): void {
     if (this.preparedStatements.size > 0) this.preparedStatements.clear();

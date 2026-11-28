@@ -204,6 +204,13 @@ tags:
 
 ## 7. Quality Gates, Testing & Codebase Hygiene (Active Backlog)
 
+- **Stability & Verification Upgrades (2026-11-28, shipped)**:
+  - [x] **P0 Core coverage locked at `94.32%`**: Enforced Vitest P0 floors raised to `90 / 90 / 80 / 88` (lines / functions / branches / statements) with per-area budget at `92.04%`.
+  - [x] **Zero-mock SQLite kernel suite (`47` tests)**: Expanded `bun run test:kernel` with chaos/rollback/outbox/`BackupService`, concurrency, upgrade-path, and `fast-check` property fuzzing.
+  - [x] **Real-Chromium browser component tests (`35` tests)** & **Mutation corpus (`59` seams)**: Wired `bun run test:browser` (`vitest.browser.config.ts`) into CI and expanded `scripts/test/mutate-core.ts` to 59 seams (52 security + 7 write-path).
+  - [x] **Dedicated Multi-Tenant CI E2E shard (`e2e-demo-mt`) & Nightly Longevity Soak (`longevity-soak`)**: Full-tier CI runs `isolation.spec.ts`, `tenants.spec.ts`, and `demo-mt-smoke.spec.ts` under `MULTI_TENANT=true` + `DEMO=true`; nightly/manual CI runs `tests/benchmarks/longevity-soak.test.ts` (`LONG_SOAK_HOURS=0.35`, mixed profile) for noise-aware memory leak detection.
+  - [x] **Graceful shutdown verification & SQL adapter deduplication**: Verified clean shutdown drain paths and deduplicated shared SQL adapter plumbing.
+
 - **Duplicate plumbing consolidated (2026-11-06, shipped)**:
   - **One list normalizer.** `unwrapList<T>()` in `@utils/api` replaces `unwrapWebhookList`, `unwrapArray` and `unwrapFlowList`; pages import it directly (`tests/unit/utils/api-unwrap-list.test.ts`).
   - **One webhook deliverer.** Automation `webhook` operations now enqueue a durable `webhook-delivery` job through `WebhookService.dispatchDelivery()` instead of an inline `safeFetch`. They inherit retry/backoff, the dead-letter path and the delivery log (`Automation: <flow name>`); custom body/method, custom headers, HMAC secret and HTTPS-only egress are preserved in the job handler. The operation reports success at enqueue time, so a failed HTTP attempt is observable/retryable instead of aborting the remaining chain.

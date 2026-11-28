@@ -40,7 +40,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { dbAdapter } from "@src/databases/db";
-import type { IDBAdapter } from "@src/databases/db-interface";
+import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import { generateUUID } from "@utils/native-utils";
 import { raise } from "@utils/error-handling";
 import {
@@ -1084,7 +1084,7 @@ export class BackupService {
    */
   public async validateBackup(
     backupPath: string,
-    options: { storageDir?: string } = {},
+    options: { storageDir?: string; encryptionKey?: string } = {},
   ): Promise<BackupValidation> {
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -1127,10 +1127,17 @@ export class BackupService {
         };
       }
 
-      // Read manifest
+      // Read manifest (decrypt SCHB3 binary manifests when encryptionKey is provided)
       const manifestPath = path.join(resolvedPath, "manifest.json");
       try {
-        const manifestRaw = await fs.readFile(manifestPath, "utf-8");
+        const manifestBytes = await fs.readFile(manifestPath);
+        const manifestRaw = options.encryptionKey
+          ? await decryptBackupData(
+              manifestBytes,
+              options.encryptionKey,
+              backupArtifactAad("manifest.json"),
+            )
+          : manifestBytes.toString("utf-8");
         manifest = JSON.parse(manifestRaw) as BackupManifest;
 
         if (!manifest.schemaVersion || !manifest.operationType || !manifest.adapter) {
@@ -1242,6 +1249,7 @@ export class BackupService {
     // Validate first
     const validation = await this.validateBackup(resolvedPath, {
       storageDir: options.storageDir,
+      encryptionKey: (options as { decryptionKey?: string }).decryptionKey,
     });
     if (!validation.valid) {
       return {
@@ -1550,7 +1558,10 @@ export class BackupService {
     }
 
     // Validate backup
-    const validation = await this.validateBackup(resolvedPath, { storageDir: options.storageDir });
+    const validation = await this.validateBackup(resolvedPath, {
+      storageDir: options.storageDir,
+      encryptionKey: options.decryptionKey,
+    });
     if (!validation.valid) {
       return {
         success: false,
@@ -1985,19 +1996,46 @@ export class BackupService {
     const allCollections: string[] = [];
 
     try {
-      // Try to get collection names from the CRUD layer
-      const collectionsResult = await adapter.crud.findMany("collections", {} as any, {
-        tenantId: tenantId as any,
-      });
+      // Primary: query canonical content_nodes table (SQLite/PostgreSQL/MariaDB/MongoDB)
+      const nodesResult = await adapter.crud.findMany(
+        "content_nodes",
+        { nodeType: "collection" } as never,
+        { tenantId: tenantId as DatabaseId },
+      );
 
-      if (collectionsResult.success && collectionsResult.data) {
-        for (const col of collectionsResult.data as unknown as Array<{
+      if (nodesResult.success && nodesResult.data && nodesResult.data.length > 0) {
+        for (const col of nodesResult.data as unknown as Array<{
           name?: string;
           _id?: string;
         }>) {
           const name = String(col.name ?? col._id ?? "");
-          if (name && !SENSITIVE_COLLECTIONS.has(name.toLowerCase())) {
+          if (
+            name &&
+            !SENSITIVE_COLLECTIONS.has(name.toLowerCase()) &&
+            !allCollections.includes(name)
+          ) {
             allCollections.push(name);
+          }
+        }
+      } else {
+        // Fallback for legacy/mock adapters storing definitions in "collections"
+        const collectionsResult = await adapter.crud.findMany("collections", {} as never, {
+          tenantId: tenantId as DatabaseId,
+        });
+
+        if (collectionsResult.success && collectionsResult.data) {
+          for (const col of collectionsResult.data as unknown as Array<{
+            name?: string;
+            _id?: string;
+          }>) {
+            const name = String(col.name ?? col._id ?? "");
+            if (
+              name &&
+              !SENSITIVE_COLLECTIONS.has(name.toLowerCase()) &&
+              !allCollections.includes(name)
+            ) {
+              allCollections.push(name);
+            }
           }
         }
       }
@@ -2042,17 +2080,18 @@ export class BackupService {
     const settings: Record<string, unknown> = {};
 
     try {
-      const result = await (adapter as any).system?.preferences?.getMany?.(
-        { tenantId: tenantId as any },
-        { scope: "system" },
+      const prefsResult = await adapter.crud.findMany(
+        "system_preferences",
+        { scope: "system" } as never,
+        { tenantId: tenantId as DatabaseId },
       );
 
-      if (result?.success && result?.data) {
-        const allPreferences = Array.isArray(result.data)
-          ? result.data
-          : (result.data.preferences ?? []);
-
-        for (const pref of allPreferences) {
+      if (prefsResult.success && prefsResult.data) {
+        for (const pref of prefsResult.data as unknown as Array<{
+          key?: string;
+          name?: string;
+          value?: unknown;
+        }>) {
           const key = String(pref.key ?? pref.name ?? "");
           if (key && !this.isSensitiveSettingKey(key)) {
             settings[key] = pref.value;
@@ -2060,7 +2099,7 @@ export class BackupService {
         }
       }
 
-      // Fallback: try fetching settings as entities
+      // Fallback: try fetching legacy settings entities if system_preferences had none
       if (Object.keys(settings).length === 0) {
         const settingsResult = await adapter.crud.findMany("settings", {} as any, {
           tenantId: tenantId as any,
@@ -2190,14 +2229,20 @@ export class BackupService {
         try {
           const raw = await fs.readFile(fullPath);
 
-          // Try parsing as JSON first for proper checksum
+          // NDJSON files are hashed as raw UTF-8 text during backup creation (or base64 when encrypted).
           let matches: boolean;
-          try {
-            const parsed = JSON.parse(raw.toString("utf-8"));
-            matches = verifyChecksumWithProfile(expectedChecksum, parsed);
-          } catch {
-            // Binary or encrypted — checksum the raw buffer
-            matches = verifyChecksumWithProfile(expectedChecksum, raw.toString("base64"));
+          if (filePath.endsWith(".ndjson")) {
+            matches =
+              verifyChecksumWithProfile(expectedChecksum, raw.toString("utf-8")) ||
+              verifyChecksumWithProfile(expectedChecksum, raw.toString("base64"));
+          } else {
+            try {
+              const parsed = JSON.parse(raw.toString("utf-8"));
+              matches = verifyChecksumWithProfile(expectedChecksum, parsed);
+            } catch {
+              // Binary or encrypted — checksum the raw buffer
+              matches = verifyChecksumWithProfile(expectedChecksum, raw.toString("base64"));
+            }
           }
 
           if (!matches) {
@@ -2229,6 +2274,25 @@ export class BackupService {
     const settings: Record<string, unknown> = {};
 
     try {
+      const prefsResult = await adapter.crud.findMany(
+        "system_preferences",
+        { scope: "system" } as never,
+        { tenantId: tenantId as DatabaseId },
+      );
+
+      if (prefsResult.success && prefsResult.data && prefsResult.data.length > 0) {
+        for (const setting of prefsResult.data as unknown as Array<{
+          key?: string;
+          value?: unknown;
+        }>) {
+          const key = String(setting.key ?? "");
+          if (key) {
+            settings[key] = setting.value;
+          }
+        }
+        return settings;
+      }
+
       const result = await adapter.crud.findMany("settings", {} as any, {
         tenantId: tenantId as any,
       });
@@ -2286,8 +2350,26 @@ export class BackupService {
     tenantId: string,
   ): Promise<void> {
     try {
-      await adapter.crud.insert("settings", { key, value, tenantId } as any, {
-        tenantId: tenantId as any,
+      const prefSetter = (
+        adapter as unknown as {
+          system?: {
+            preferences?: {
+              set?: (
+                key: string,
+                value: unknown,
+                scope: string,
+                tenantId?: string,
+              ) => Promise<unknown>;
+            };
+          };
+        }
+      ).system?.preferences?.set;
+      if (typeof prefSetter === "function") {
+        await prefSetter(key, value, "system", tenantId);
+        return;
+      }
+      await adapter.crud.insert("settings", { key, value, tenantId } as never, {
+        tenantId: tenantId as DatabaseId,
       });
     } catch (err) {
       logger.error(`[BackupService] Failed to insert setting "${key}":`, err);
@@ -2304,6 +2386,24 @@ export class BackupService {
     tenantId: string,
   ): Promise<void> {
     try {
+      const prefSetter = (
+        adapter as unknown as {
+          system?: {
+            preferences?: {
+              set?: (
+                key: string,
+                value: unknown,
+                scope: string,
+                tenantId?: string,
+              ) => Promise<unknown>;
+            };
+          };
+        }
+      ).system?.preferences?.set;
+      if (typeof prefSetter === "function") {
+        await prefSetter(key, value, "system", tenantId);
+        return;
+      }
       // Find the existing setting to get its ID
       const result = await adapter.crud.findOne("settings", { key, tenantId } as any, {
         tenantId: tenantId as any,

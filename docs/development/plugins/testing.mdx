@@ -314,6 +314,39 @@ A dedicated package would remove most of the boilerplate above. The recommended 
 
 This package does not exist yet (2026-11-06). Until it is published, the checklist and commands in this guide are the supported path; do not add a dependency on the testkit to a marketplace listing.
 
+## 13. Creating an Extension & 7-Layer Safety Verification
+
+SveltyCMS supports three extension types — **Plugins** (`src/plugins/<kebab-id>/`), **Collection Widgets** (`src/widgets/custom/<kebab-id>/`), and **Dashboard Widgets** (`src/routes/(app)/dashboard/widgets/<kebab-id>/`) — all designed to be extracted into standalone packages distributed via `marketplace.sveltycms.com`.
+
+### Quick-start: creating a safe extension
+
+1. **Choose a single `kebab-case` directory name** (never `storage`, `wasm`, `core`, or `node_modules`).
+2. **Declare a minimal `plugin.json` (or `manifest.json` for widgets)** with `id`, `name`, `version` (SemVer), `author`, `description`, `type`, `license`, and exact `capabilities` (`db:read`, `db:write`, `network:fetch`, `ui:slot`, etc. — least privilege only).
+3. **Use only sandboxed runtime APIs** inside server hooks and routes:
+   - Use `ctx.db.crud` for collection data (never import `@databases/db`, `mongoose`, or raw SQL clients).
+   - Use `ctx.fetch` (egress-guarded) and `ctx.fs` (directory-confined) instead of `node:child_process`, `node:fs` escapes, `eval`, or `new Function`.
+   - Keep all files within the 13-extension allowlist (`.ts`, `.js`, `.mjs`, `.svelte`, `.json`, `.css`, `.svg`, `.md`, `.mdx`, `.txt`, `.png`, `.jpg`, `.webp`) with no dotfiles or symlinks.
+4. **Add co-located tests** using `tests/extensions/extension-testkit.ts` (`createExtensionTestSandbox`, `assertPluginContract`, `assertCollectionWidgetContract`, `assertDashboardWidgetManifest`, `assertExtensionDirectorySafe`).
+5. **Certify before publishing or installing:**
+
+```bash
+bun run marketplace:certify -- --path=../my-extension --type=plugin --require-tests
+bun run marketplace:certify -- --path=../my-widget --type=widget --json
+bun run marketplace:certify -- --path=../my-dashboard-widget --type=dashboard
+```
+
+### How SveltyCMS verifies extension safety (7-layer defense)
+
+| Layer                                        | Enforcement point                                                  | What it blocks                                                                                                                                                                                                     |
+| :------------------------------------------- | :----------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Trusted origin & license gate**         | `src/services/intelligence/marketplace-client.ts`                  | Rejects untrusted download origins (SSRF/protocol guard), scopes auth headers to trusted hosts only, and fails closed on license errors.                                                                           |
+| **2. Fail-closed SHA-256 checksum**          | `src/services/intelligence/marketplace-install.server.ts`          | Requires a 64-char hex SHA-256 digest from the registry — never trusts self-reported archive checksums.                                                                                                            |
+| **3. Archive confinement & atomic rollback** | `src/services/intelligence/marketplace-install.server.ts`          | Stages in `os.tmpdir()`, blocks `..` path traversal, symlinks, dotfiles, reserved subdirectories, prototype keys, and disallowed file extensions; sanitizes SVGs; rolls back atomically on failure.                |
+| **4. Static anti-code-hacking scanner**      | `scanExtensionFiles()` + `certify-extension.ts`                    | Single-pass pre-compiled scan blocking `eval`, `new Function`, `node:child_process`, `process.env` harvesting, direct `@databases/db` imports, and `globalThis` tampering.                                         |
+| **5. Runtime fail-closed DB & hook sandbox** | `src/plugins/sandbox.ts`                                           | Wraps DB access in a fail-closed Proxy exposing only scoped `db.crud` (denies `auth`, `system`, `raw`, `queryBuilder`, protected tables), enforces hook timeouts (`withHookTimeout`), and confines FS/network/env. |
+| **6. Boot & SSR crash quarantine**           | `src/plugins/init.server.ts`, `register-plugins.ts`, `registry.ts` | Isolates every plugin in per-plugin `try/catch` boundaries so a faulty extension can never crash CMS boot, activation, or SSR rendering.                                                                           |
+| **7. Mutation-verified security seams**      | `scripts/test/mutate-core.ts` (`59` seams, `52` security)          | Continuously mutates installer, sandbox, tenant-guard, preview, and header checks and requires `100%` of security mutations to be killed by tests in CI.                                                           |
+
 ## Related
 
 - [Plugin Development Guide](./development.mdx) — plugin interface, hooks, slots, migrations, and security boundaries

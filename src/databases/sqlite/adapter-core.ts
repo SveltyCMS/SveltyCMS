@@ -207,9 +207,6 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   public get shouldJsonSerializeInPrepare(): boolean {
     return true;
   }
-  protected get useDynamicSqlInFindMany(): boolean {
-    return true;
-  }
 
   /**
    * SQLite's only JSON merge primitive is `json_patch` (RFC 7396): it merges
@@ -378,10 +375,6 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       );
     }
     return this._wireStreamEngine.findListWireStream(this, table, tableName, options);
-  }
-
-  protected override get updateCoalescingEnabled(): boolean {
-    return process.env.SVELTY_WRITE_COALESCE_UPDATE === "1";
   }
 
   /**
@@ -1423,21 +1416,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     }
   }
 
-  public isConnected(): boolean {
+  public override isConnected(): boolean {
     return this.connected && this._sqlite !== null;
-  }
-
-  public async waitForConnection(): Promise<void> {
-    if (this.isConnected()) return;
-    return new Promise((resolve) => {
-      const start = Date.now();
-      const interval = setInterval(() => {
-        if (this.isConnected() || Date.now() - start > 10000) {
-          clearInterval(interval);
-          resolve();
-        }
-      }, 50);
-    });
   }
 
   /**

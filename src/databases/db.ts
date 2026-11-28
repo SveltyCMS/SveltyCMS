@@ -630,6 +630,16 @@ export async function shutdownSystem(): Promise<void> {
   // schedule competing auto-reconnections during intentional reinitialize.
   (globalThis as any).__SYSTEM_SHUTTING_DOWN__ = true;
 
+  // Stop outbox background polling before disconnecting the DB adapter
+  try {
+    const { outboxService } = await import("@src/services/outbox/outbox-service");
+    if (typeof (outboxService as { stopPolling?: () => void })?.stopPolling === "function") {
+      (outboxService as { stopPolling: () => void }).stopPolling();
+    }
+  } catch (err) {
+    logger.debug("[Shutdown] Outbox stop skipped:", err);
+  }
+
   const adapter = getGlobal<IDBAdapter>(ADAPTER_KEY);
   if (adapter && typeof adapter.disconnect === "function") {
     await adapter.disconnect();
