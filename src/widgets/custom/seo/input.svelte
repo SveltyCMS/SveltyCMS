@@ -224,6 +224,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 				<a
 					href="https://marketplace.sveltycms.com"
 					target="_blank"
+					rel="noopener noreferrer"
 					class="preset-filled-warning-500 rounded text-sm px-3 py-1 font-medium shadow-xs"
 					>{seo_input_get_license()}</a
 				>
@@ -292,6 +293,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 						<a
 							href="https://marketplace.sveltycms.com"
 							target="_blank"
+							rel="noopener noreferrer"
 							class="preset-filled-error-500 w-full text-center py-2 px-4 rounded font-medium shadow-xs"
 							>{seo_input_purchase_license()}</a
 						>

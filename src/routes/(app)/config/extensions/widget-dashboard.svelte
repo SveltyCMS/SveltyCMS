@@ -506,7 +506,7 @@ Features:
 						<span>{filter.label}</span>
 						<span
 							class="rounded-full px-1.5 py-0.2 text-xs font-semibold {activeFilter === filter.value
-								? 'bg-white/20 text-white'
+								? 'bg-surface-900/15 text-surface-950'
 								: 'bg-surface-500/20 text-(--admin-text-muted)'}"
 						>
 							{filter.count}

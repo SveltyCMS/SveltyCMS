@@ -128,7 +128,9 @@
 				<iconify-icon icon="mdi:view-dashboard" width="20" aria-hidden="true"></iconify-icon>
 			</div>
 			<div class="min-w-0">
-				<p class="truncate text-[11px] sm:text-xs font-medium text-surface-500">
+				<p
+					class="truncate text-[11px] sm:text-xs font-medium text-surface-600 dark:text-surface-400"
+				>
 					{dwv_total_widgets()}
 				</p>
 				<p class="text-lg sm:text-xl font-bold text-surface-900 dark:text-surface-100">
@@ -146,7 +148,9 @@
 				<iconify-icon icon="mdi:gift-outline" width="20" aria-hidden="true"></iconify-icon>
 			</div>
 			<div class="min-w-0">
-				<p class="truncate text-[11px] sm:text-xs font-medium text-surface-500">
+				<p
+					class="truncate text-[11px] sm:text-xs font-medium text-surface-600 dark:text-surface-400"
+				>
 					{dwv_free_tier()}
 				</p>
 				<p class="text-lg sm:text-xl font-bold text-surface-900 dark:text-surface-100">
@@ -164,7 +168,9 @@
 				<iconify-icon icon="mdi:star-outline" width="22" aria-hidden="true"></iconify-icon>
 			</div>
 			<div>
-				<p class="text-xs font-medium text-surface-500">{dwv_freemium_trial()}</p>
+				<p class="text-xs font-medium text-surface-600 dark:text-surface-400">
+					{dwv_freemium_trial()}
+				</p>
 				<p class="text-xl font-bold text-surface-900 dark:text-surface-100">{stats.freemium}</p>
 			</div>
 		</AdminCard>
@@ -178,7 +184,7 @@
 				<iconify-icon icon="mdi:chart-line" width="22" aria-hidden="true"></iconify-icon>
 			</div>
 			<div>
-				<p class="text-xs font-medium text-surface-500">{dwv_monitoring()}</p>
+				<p class="text-xs font-medium text-surface-600 dark:text-surface-400">{dwv_monitoring()}</p>
 				<p class="text-xl font-bold text-surface-900 dark:text-surface-100">{stats.monitoring}</p>
 			</div>
 		</AdminCard>
@@ -243,7 +249,7 @@
 			<iconify-icon icon="mdi:view-dashboard-outline" width="48" class="mb-2 opacity-50"
 			></iconify-icon>
 			<p class="text-base font-medium">{dwv_empty()}</p>
-			<p class="text-xs text-surface-500">
+			<p class="text-xs text-surface-600 dark:text-surface-400">
 				{dwv_empty_hint()}
 			</p>
 		</div>
@@ -360,7 +366,7 @@
 					<h3 class="text-base font-bold text-surface-900 dark:text-surface-100">
 						{detailWidget.name}
 					</h3>
-					<p class="text-xs text-surface-500">
+					<p class="text-xs text-surface-600 dark:text-surface-400">
 						ID: {detailWidget.id}
 						{dwv_version_sep()}
 						{detailWidget.version}

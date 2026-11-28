@@ -341,7 +341,7 @@
 					/>
 				</div>
 
-				<p class="text-xs text-surface-500" data-testid="redirects-count">
+				<p class="text-xs text-surface-600 dark:text-surface-400" data-testid="redirects-count">
 					{filteredRedirects.length}
 					{filteredRedirects.length === 1 ? redirects_count_singular() : redirects_count_plural()}
 					{#if searchQuery.trim()}

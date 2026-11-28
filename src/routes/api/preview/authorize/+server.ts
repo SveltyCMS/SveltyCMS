@@ -112,6 +112,7 @@ export const POST: RequestHandler = async (event) => {
       effectiveTenantId,
       String(user._id),
       safeTargetUrl,
+      url.origin,
     );
 
     if (!previewUrl) {

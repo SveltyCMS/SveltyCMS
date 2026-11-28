@@ -71,7 +71,12 @@ Selecting a template auto-creates the collections using the installTemplateColle
 	}
 </script>
 
-<div class="modal-quick-start space-y-5" role="dialog" aria-describedby="quick-start-desc">
+<div
+	class="modal-quick-start space-y-5"
+	role="dialog"
+	aria-label={builder_quickstart_template_aria()}
+	aria-describedby="quick-start-desc"
+>
 	<!-- Description -->
 	<p id="quick-start-desc" class="text-sm text-(--admin-text-muted)">
 		{builder_quickstart_intro_part1()}

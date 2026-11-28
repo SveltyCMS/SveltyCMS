@@ -19,7 +19,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowPage from "@src/routes/(app)/config/workflows/+page.svelte";
 import type { WorkflowDefinition } from "@src/types/workflow-types";
-import { click, press, renderPage, settle, typeText } from "./render";
+import { click, renderPage, settle, typeText } from "./render";
 
 function inputWithLabel(target: HTMLElement, text: string): HTMLInputElement | null {
   const label = [...target.querySelectorAll("label")].find((l) => l.textContent?.includes(text));
@@ -204,8 +204,13 @@ describe("Workflow Editor (DOM interaction)", () => {
       const draftCard = target.querySelector<HTMLElement>("[data-testid=workflow-state-draft]");
       expect(draftCard).toBeDefined();
 
-      // Activate the state card to select it
-      await press(draftCard, "Enter");
+      // Activate the state's label button to select it — the card itself is a
+      // non-interactive group so the inner controls stay valid
+      const draftLabel = [...(draftCard?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent?.trim() === "Draft",
+      );
+      expect(draftLabel).toBeDefined();
+      await click(draftLabel);
 
       // The properties inspector should now display the state properties
       const labelInput = target.querySelector<HTMLInputElement>("input#state-name");

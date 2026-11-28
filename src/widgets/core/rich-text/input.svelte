@@ -20,6 +20,7 @@
 	import { tokenTarget } from '@src/services/token/token-target';
 	// Stores
 	import { locale } from '@src/stores/locale-store.svelte';
+	import { toast } from '@src/stores/toast.svelte.ts';
 	import type { Editor } from '@tiptap/core';
 	import { getLocale } from '@src/paraglide/runtime';
 	import {
@@ -194,7 +195,7 @@
 			editor?.chain().focus().insertContent(text).run();
 		} catch (err) {
 			logger.error('Failed to read clipboard:', err);
-			alert('Could not access clipboard. Please check permissions.');
+			toast.error('Could not access clipboard. Please check permissions.');
 		}
 	}
 

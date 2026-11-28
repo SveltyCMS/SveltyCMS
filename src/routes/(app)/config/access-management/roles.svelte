@@ -161,9 +161,12 @@ It provides the following functionality:
 		}
 
 		if (/^(public|anonymous|guest)$/i.test(roleName.trim())) {
-			const proceed = confirm(
-				`"${roleName.trim()}" is a public role. People who are not signed in can receive its permissions. Save it anyway?`
-			);
+			const proceed = await modalState.showConfirm({
+				title: 'Save public role?',
+				body: `"${roleName.trim()}" is a public role. People who are not signed in can receive its permissions. Save it anyway?`,
+				confirmText: 'Save anyway',
+				theme: { variant: 'filled', color: 'warning' }
+			});
 			if (!proceed) return;
 		}
 

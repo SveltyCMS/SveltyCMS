@@ -17,6 +17,7 @@
 	} from '@src/paraglide/messages';
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
+	import { toast } from '@src/stores/toast.svelte.ts';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import { getFieldName } from '@utils/schema/field-utils';
 	import type { FieldType } from './index';
@@ -50,7 +51,7 @@
 
 	function getCurrentLocation() {
 		if (!navigator.geolocation) {
-			alert('Geolocation is not supported by your browser');
+			toast.warning('Geolocation is not supported by your browser');
 			return;
 		}
 
@@ -64,7 +65,7 @@
 			},
 			(error) => {
 				logger.error('Error getting location:', error);
-				alert(`Error: ${error.message}`);
+				toast.error(`Error: ${error.message}`);
 				isLocating = false;
 			}
 		);

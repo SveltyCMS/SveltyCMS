@@ -21,6 +21,8 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 <script lang="ts">
 	import { logger } from '@utils/logger';
 	import { registerHotkey } from '@utils/hotkeys';
+	import Modal from '@components/ui/modal.svelte';
+	import ConfirmDialog from '@components/system/confirm-dialog.svelte';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
 	import type { MediaImage, WatermarkOptions } from '@src/utils/media/media-models';
 	import { onMount, setContext } from 'svelte';
@@ -68,6 +70,9 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 	// Accessibility: store triggering element to restore focus on close
 	let triggerElement: HTMLElement | null = $state(null);
 	let modalContainer: HTMLDivElement | undefined = $state(undefined);
+	// The editor is hosted by the single-slot dialog manager, so a global
+	// showConfirm() would replace (unmount) it. Keep the discard prompt nested.
+	let discardConfirmOpen = $state(false);
 
 	// Provide watermark preset to child widgets via context
 	try {
@@ -105,6 +110,21 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 		const ro = new ResizeObserver(() => syncViewportWidthFromElement(el));
 		ro.observe(el);
 		return () => ro.disconnect();
+	});
+
+	// Native <dialog> closes on Escape via a cancelable `cancel` event, which no
+	// keydown handler can veto. While the editor is dirty, block that close so the
+	// discard confirm has a chance to run.
+	$effect(() => {
+		const dialogEl = modalContainer?.closest('dialog');
+		if (!dialogEl) return;
+
+		const onCancel = (event: Event) => {
+			if (imageEditorStore.isDirty) event.preventDefault();
+		};
+
+		dialogEl.addEventListener('cancel', onCancel);
+		return () => dialogEl.removeEventListener('cancel', onCancel);
 	});
 
 	// Session boundary — Editor (#key) owns store reset on load; avoid reset here
@@ -162,7 +182,8 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 
 	function handleCancelClick() {
 		if (imageEditorStore.isDirty) {
-			if (!window.confirm('Discard changes? These edits will not be saved.')) return;
+			discardConfirmOpen = true;
+			return;
 		}
 		closeModal();
 	}
@@ -191,12 +212,17 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 	registerHotkey('mod+shift+z', () => imageEditorStore.handleRedo(), 'Redo');
 	registerHotkey('mod+y', () => imageEditorStore.handleRedo(), 'Redo');
 	// The parent <Modal> (useDialog) also closes on Escape. Stop the event at the
-	// window-capture layer so this editor's discard confirm actually gates the
-	// close — otherwise a cancelled confirm would still dismiss the editor.
+	// window-capture layer AND suppress the native <dialog> close request so this
+	// editor's discard confirm actually gates the close — otherwise a cancelled
+	// confirm would still dismiss the editor.
 	registerHotkey(
 		'escape',
 		(event) => {
+			// The nested discard confirm owns Escape while it is open; otherwise
+			// the hotkey would immediately re-trigger the prompt.
+			if (discardConfirmOpen) return;
 			event.stopPropagation();
+			event.preventDefault();
 			handleCancelClick();
 		},
 		'Close editor'
@@ -362,6 +388,19 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 			{/key}
 		</main>
 	</div>
+
+	<Modal bind:open={discardConfirmOpen} title="Discard changes?" size="sm">
+		<ConfirmDialog
+			body="These edits will not be saved."
+			buttonTextConfirm="Discard"
+			buttonTextCancel="Cancel"
+			meta={{ buttonConfirmClasses: 'preset-filled-warning-500' }}
+			close={(confirmed) => {
+				discardConfirmOpen = false;
+				if (confirmed) closeModal();
+			}}
+		/>
+	</Modal>
 {/if}
 
 <style>

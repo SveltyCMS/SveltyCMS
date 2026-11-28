@@ -656,7 +656,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 		<button
 			type="button"
 			onclick={closePalette}
-			class="hidden shrink-0 cursor-pointer rounded border border-surface-500/30 bg-surface-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-surface-600 transition-colors hover:bg-surface-500/20 sm:inline dark:border-surface-600 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+			class="hidden shrink-0 rounded border border-surface-500/30 bg-surface-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-surface-600 transition-colors hover:bg-surface-500/20 sm:inline dark:border-surface-600 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
 			aria-label="Close search"
 			title="Close (Esc)"
 		>

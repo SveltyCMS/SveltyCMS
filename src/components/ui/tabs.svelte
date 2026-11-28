@@ -106,7 +106,7 @@
 				{disabled}
 				role="tab"
 				aria-selected={activeTab === tab.id}
-				aria-controls="tabpanel-{tab.id}"
+				aria-controls={activeTab === tab.id ? `tabpanel-${tab.id}` : undefined}
 				tabindex={activeTab === tab.id ? 0 : -1}
 				onclick={() => handleTabClick(tab.id)}
 				onkeydown={(e: KeyboardEvent) => handleKeyDown(e, i)}
@@ -117,12 +117,12 @@
 						? `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
 								activeTab === tab.id
 									? 'bg-white dark:bg-surface-700 shadow-sm text-(--admin-text-body)'
-									: 'text-surface-500 hover:text-surface-600 dark:hover:text-surface-400'
+									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 							}`
 						: `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
 								activeTab === tab.id
 									? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
-									: 'text-surface-500 hover:text-surface-600 dark:hover:text-surface-400'
+									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 							}`}
 			>
 				{#if tab.step !== undefined}

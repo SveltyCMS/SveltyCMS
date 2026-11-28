@@ -58,7 +58,7 @@ focus restoration.
 	let referenceEl = $state<HTMLElement | null>(null);
 	let floatingEl = $state<HTMLElement | null>(null);
 	let arrowEl = $state<HTMLElement | null>(null);
-	let hasFocusableDescendant = $state(false);
+	let hasFocusableDescendant = $state(true);
 
 	const floating = useFloating({
 		reference: () => referenceEl,

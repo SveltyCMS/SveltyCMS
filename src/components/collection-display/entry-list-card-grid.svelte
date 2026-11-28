@@ -169,7 +169,7 @@ Features:
 						: 'border-(--admin-border-default) bg-(--admin-bg-card) hover:border-primary-500/50 hover:shadow-md'}"
 					style="corner-shape: round;"
 					role="row"
-					tabindex={isFocused ? 0 : -1}
+					tabindex={isFocused || (focusedRowIndex < 0 && index === 0) ? 0 : -1}
 					onclick={(e) => {
 						const target = e.target as HTMLElement | null;
 						if (target?.closest('button, input, a, [data-prevent-row-click]')) return;

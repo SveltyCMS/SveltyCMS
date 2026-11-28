@@ -269,7 +269,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 					>
 						<button
 							type="button"
-							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) cursor-pointer bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
+							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
 							'rotation'
 								? 'bg-(--editor-chrome-elevated)'
 								: ''}"
@@ -282,7 +282,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 						</button>
 						<button
 							type="button"
-							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) cursor-pointer bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
+							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
 							'scale'
 								? 'bg-(--editor-chrome-elevated)'
 								: ''}"
@@ -403,7 +403,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 						/>
 						<button
 							type="button"
-							class="inline-flex flex-[0_0_auto] items-center justify-center w-7 h-7 p-0 text-[#0a0a0a] cursor-pointer bg-(--editor-accent) border-none rounded-full transition-[background,transform] duration-150 active:scale-[0.94] active:bg-(--editor-accent-hover)"
+							class="inline-flex flex-[0_0_auto] items-center justify-center w-7 h-7 p-0 text-[#0a0a0a] bg-(--editor-accent) border-none rounded-full transition-[background,transform] duration-150 active:scale-[0.94] active:bg-(--editor-accent-hover)"
 							onclick={handleAnnotateTextCommit}
 							aria-label={annotateProps?.hasSelection && annotateProps?.selectedType === 'text'
 								? 'Done editing text'
@@ -476,7 +476,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 					/>
 					<button
 						type="button"
-						class="flex-[0_0_auto] h-8 px-3 text-xs font-medium text-(--editor-chrome-text) cursor-pointer bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-full transition-[background] duration-150 active:bg-(--editor-chrome-elevated)"
+						class="flex-[0_0_auto] h-8 px-3 text-xs font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-full transition-[background] duration-150 active:bg-(--editor-chrome-elevated)"
 						onclick={() => watermarkProps?.onApplyText?.()}
 						aria-label="Apply watermark text"
 					>

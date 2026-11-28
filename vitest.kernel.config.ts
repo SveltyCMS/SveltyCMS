@@ -48,7 +48,7 @@ export default defineConfig({
     slowTestThreshold: 1000,
     testTimeout: 60_000,
     hookTimeout: 60_000,
-    include: ["tests/kernel/**/*.test.ts"],
+    include: ["tests/kernel/**/*.test.ts", "tests/integration/db-differential-equivalence.test.ts"],
     exclude: ["node_modules", ".svelte-kit"],
     reporters: isCI ? ["dot", "github-actions"] : ["default"],
     silent: "passed-only",

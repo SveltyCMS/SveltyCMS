@@ -316,7 +316,7 @@
   --admin-border-default: var(--color-surface-200);
   --admin-border-subtle: var(--color-surface-100);
   --admin-text-body: var(--color-surface-900);
-  --admin-text-muted: var(--color-surface-500);
+  --admin-text-muted: var(--color-surface-600);
 
   /* Form-control surfaces. Split out so a theme can restyle every input,
      select and textarea in the product from one place instead of the dual
@@ -360,7 +360,7 @@ html.dark [data-admin-theme] {
   --admin-border-default: var(--color-surface-600);
   --admin-border-subtle: var(--color-surface-700);
   --admin-text-body: var(--color-surface-100);
-  --admin-text-muted: var(--color-surface-400);
+  --admin-text-muted: var(--color-surface-300);
 
   --admin-bg-input: color-mix(in oklch, var(--color-surface-950) 50%, transparent);
   --admin-bg-input-hover: color-mix(in oklch, var(--color-surface-900) 80%, transparent);

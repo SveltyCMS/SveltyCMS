@@ -504,7 +504,7 @@ describe("Checkbox & Toggle (real Chromium click, Space keyboard, ARIA & geometr
       await settle();
       expect(state.get("checked")).toBe(true);
       expect(input?.checked).toBe(true);
-      expect(input?.getAttribute("aria-checked")).toBe("true");
+      expect(input?.getAttribute("aria-checked")).toBeNull();
       expect(onchange).toHaveBeenLastCalledWith(true);
 
       // Focusing native checkbox and pressing Space toggles true -> false -> true
@@ -513,13 +513,15 @@ describe("Checkbox & Toggle (real Chromium click, Space keyboard, ARIA & geometr
       input!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
       await settle();
       expect(state.get("checked")).toBe(false);
-      expect(input?.getAttribute("aria-checked")).toBe("false");
+      expect(input?.checked).toBe(false);
+      expect(input?.getAttribute("aria-checked")).toBeNull();
       expect(onchange).toHaveBeenLastCalledWith(false);
 
       input!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
       await settle();
       expect(state.get("checked")).toBe(true);
-      expect(input?.getAttribute("aria-checked")).toBe("true");
+      expect(input?.checked).toBe(true);
+      expect(input?.getAttribute("aria-checked")).toBeNull();
       expect(onchange).toHaveBeenCalledTimes(3);
     } finally {
       mounted.cleanup();
@@ -555,7 +557,7 @@ describe("Checkbox & Toggle (real Chromium click, Space keyboard, ARIA & geometr
       await settle();
 
       expect(input?.checked).toBe(false);
-      expect(input?.getAttribute("aria-checked")).toBe("false");
+      expect(input?.getAttribute("aria-checked")).toBeNull();
       expect(onchange).not.toHaveBeenCalled();
     } finally {
       disabledMounted.cleanup();

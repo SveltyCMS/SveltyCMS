@@ -341,7 +341,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 				></iconify-icon>
 				<h3 class="h3 font-bold">{automations_empty_title()}</h3>
 				<p class="mb-2 opacity-60">{automations_empty_intro()}</p>
-				<p class="mb-6 text-sm opacity-40">
+				<p class="mb-6 text-sm text-surface-600 dark:text-surface-400">
 					{automations_empty_example()}
 				</p>
 				<Button
@@ -522,7 +522,10 @@ Lists all configured workflow automations with status, trigger, and operation su
 							</AdminCard>
 						</div>
 					{:else}
-						<p class="text-center opacity-50 py-8" data-testid="automations-search-empty">
+						<p
+							class="text-center text-surface-600 dark:text-surface-400 py-8"
+							data-testid="automations-search-empty"
+						>
 							{automations_no_match()}
 						</p>
 					{/each}

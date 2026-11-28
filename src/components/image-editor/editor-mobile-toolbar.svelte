@@ -37,7 +37,7 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 			>
 				<button
 					type="button"
-					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent cursor-pointer transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) [&_iconify-icon]:block [&_iconify-icon]:leading-0"
+					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) [&_iconify-icon]:block [&_iconify-icon]:leading-0"
 					style="width:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2);height:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2)"
 					onclick={onclose}
 					aria-label="Close editor"
@@ -46,7 +46,7 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 				</button>
 				<button
 					type="button"
-					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent cursor-pointer transition-[background,color,opacity] duration-150 border-none disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) shadow-[inset_1px_0_0_var(--editor-chrome-border)] [&_iconify-icon]:block [&_iconify-icon]:leading-0 {isComparing
+					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent transition-[background,color,opacity] duration-150 border-none disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) shadow-[inset_1px_0_0_var(--editor-chrome-border)] [&_iconify-icon]:block [&_iconify-icon]:leading-0 {isComparing
 						? 'bg-(--editor-chrome-elevated) text-(--editor-chrome-text-active)'
 						: 'text-(--editor-chrome-text)'}"
 					style="width:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2);height:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2)"
@@ -65,7 +65,7 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 			>
 				<button
 					type="button"
-					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent cursor-pointer transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) [&_iconify-icon]:block [&_iconify-icon]:leading-0"
+					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) [&_iconify-icon]:block [&_iconify-icon]:leading-0"
 					style="width:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2);height:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2)"
 					onclick={() => imageEditorStore.handleUndo()}
 					disabled={!canUndo}
@@ -75,7 +75,7 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 				</button>
 				<button
 					type="button"
-					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent cursor-pointer transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) shadow-[inset_1px_0_0_var(--editor-chrome-border)] [&_iconify-icon]:block [&_iconify-icon]:leading-0"
+					class="inline-flex items-center justify-center shrink-0 p-0 rounded-full bg-transparent transition-[background,color,opacity] duration-150 border-none text-(--editor-chrome-text) disabled:opacity-[0.22] disabled:cursor-not-allowed hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) shadow-[inset_1px_0_0_var(--editor-chrome-border)] [&_iconify-icon]:block [&_iconify-icon]:leading-0"
 					style="width:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2);height:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2)"
 					onclick={() => imageEditorStore.handleRedo()}
 					disabled={!canRedo}
@@ -92,7 +92,7 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 			>
 				<button
 					type="button"
-					class="inline-flex items-center justify-center shrink-0 p-0 text-white cursor-pointer bg-(--editor-accent) border-none rounded-full shadow-none transition-[background,transform,opacity] duration-150 hover:not-disabled:bg-(--editor-accent-hover) active:not-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-65 [&_iconify-icon]:block [&_iconify-icon]:leading-0"
+					class="inline-flex items-center justify-center shrink-0 p-0 text-white bg-(--editor-accent) border-none rounded-full shadow-none transition-[background,transform,opacity] duration-150 hover:not-disabled:bg-(--editor-accent-hover) active:not-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-65 [&_iconify-icon]:block [&_iconify-icon]:leading-0"
 					style="width:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2);height:calc(var(--editor-control-h) - var(--editor-pill-pad) * 2)"
 					onclick={onsave}
 					disabled={isSaving}

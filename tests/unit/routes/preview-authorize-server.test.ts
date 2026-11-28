@@ -100,7 +100,15 @@ describe("POST /api/preview/authorize", () => {
 
     expect(response.status).toBe(200);
     expect(body.previewUrl).toBe("https://example.test/posts/draft?preview_token=signed-token");
-    expect(mockGenerate).toHaveBeenCalledWith(schema, entry, "en", "t1", "u1", "/posts/draft");
+    expect(mockGenerate).toHaveBeenCalledWith(
+      schema,
+      entry,
+      "en",
+      "t1",
+      "u1",
+      "/posts/draft",
+      "http://localhost",
+    );
   });
 
   it("rejects a failed CSRF check before authenticating", async () => {

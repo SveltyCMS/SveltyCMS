@@ -90,7 +90,7 @@ export function mapThemePropertiesToCss(properties: Record<string, string>): str
     css += "  --admin-border-default: var(--color-surface-200, var(--color-surface-500));\n";
     css += "  --admin-border-subtle: var(--color-surface-100, var(--color-surface-50));\n";
     css += "  --admin-text-body: var(--color-surface-900, var(--color-surface-500));\n";
-    css += "  --admin-text-muted: var(--color-surface-500);\n";
+    css += "  --admin-text-muted: var(--color-surface-600);\n";
   }
   css += "}\n";
   if (hasSurface) {
@@ -103,7 +103,7 @@ export function mapThemePropertiesToCss(properties: Record<string, string>): str
     css += "  --admin-border-default: var(--color-surface-600, var(--color-surface-500));\n";
     css += "  --admin-border-subtle: var(--color-surface-700, var(--color-surface-500));\n";
     css += "  --admin-text-body: var(--color-surface-100, var(--color-surface-50));\n";
-    css += "  --admin-text-muted: var(--color-surface-400, var(--color-surface-500));\n";
+    css += "  --admin-text-muted: var(--color-surface-300, var(--color-surface-400));\n";
     css += "}\n";
   }
   return css;

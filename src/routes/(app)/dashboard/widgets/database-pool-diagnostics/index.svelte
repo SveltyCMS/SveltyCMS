@@ -248,6 +248,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 					<a
 						href="https://marketplace.sveltycms.com"
 						target="_blank"
+						rel="noopener noreferrer"
 						class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
 						>{widget_dbpool_upgrade()}</a
 					>

@@ -64,8 +64,8 @@ This component provides a tooltip for any element.
 		wFull = false,
 		children: childrenProp,
 		positioning = { placement: 'top', gutter: 10 },
-		role = 'button',
-		tabindex = 0
+		role = null,
+		tabindex = null
 	}: Props = $props();
 
 	const TOOLTIP_CLASS =

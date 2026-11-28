@@ -314,7 +314,7 @@
 						</div>
 					{/each}
 					{#if tenants.length === 0}
-						<div class="py-10 text-center text-sm text-surface-500">No tenants found.</div>
+						<div class="py-10 text-center text-sm text-(--admin-text-muted)">No tenants found.</div>
 					{/if}
 				</div>
 
@@ -337,7 +337,7 @@
 							{#each tenants as tenant (tenant._id)}
 								{@const id = String(tenant._id)}
 								<tr
-									class="border-t border-surface-100 text-surface-600 dark:border-surface-500/40 dark:text-surface-400 {SMART_TABLE_ROW_HOVER}"
+									class="border-t border-surface-100 text-(--admin-text-muted) dark:border-surface-500/40 {SMART_TABLE_ROW_HOVER}"
 								>
 									<td class="{SMART_TABLE_TD} text-start! px-4! font-medium">{tenant.name}</td>
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
@@ -377,7 +377,7 @@
 										>{tenant.usage.collectionsCount} / {tenant.quota.maxCollections}</td
 									>
 									<td
-										class="{SMART_TABLE_TD} text-start! px-4! text-xs font-bold uppercase opacity-70"
+										class="{SMART_TABLE_TD} text-start! px-4! text-xs font-bold uppercase text-(--admin-text-muted)"
 										>{tenant.plan}</td
 									>
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
@@ -425,7 +425,7 @@
 							{/each}
 							{#if tenants.length === 0}
 								<tr>
-									<td colspan="8" class="{SMART_TABLE_TD} py-10! text-surface-500"
+									<td colspan="8" class="{SMART_TABLE_TD} py-10! text-(--admin-text-muted)"
 										>No tenants found.</td
 									>
 								</tr>

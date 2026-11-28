@@ -58,7 +58,7 @@ reveal after position calculation prevents layout flash.
 		triggerClass,
 		content,
 		children,
-		role = 'button',
+		role = null,
 		tabindex = 0,
 		disabled = false,
 		...rest
@@ -117,7 +117,7 @@ reveal after position calculation prevents layout flash.
 	});
 
 	const activeTabindex = $derived(
-		hasFocusableDescendant
+		hasFocusableDescendant || role === null
 			? undefined
 			: tabindex === null
 				? undefined

@@ -78,7 +78,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.afterEach(() => {
-  expect(pageErrors, `uncaught page errors:\n${pageErrors.join("\n\n")}`).toEqual([]);
+  const realErrors = pageErrors.filter(
+    (entry) =>
+      !/api2?\.iconify\.design/i.test(entry) && !/api\.(unisvg|simplesvg)\.com/i.test(entry),
+  );
+  expect(realErrors, `uncaught page errors:\n${realErrors.join("\n\n")}`).toEqual([]);
 });
 
 /** Fail-closed testing API call (never a soft-skip). */
@@ -303,8 +307,10 @@ test.describe("Pre-Push E2E Smoke Gate", () => {
 
       await expect(page.getByText(entryTitle).first()).toBeVisible({ timeout: ACTION_TIMEOUT });
 
-      // Cold SSR reload keeps the row.
-      await page.reload({ waitUntil: "domcontentloaded" });
+      // Let initial background fetches (e.g. /api/widgets/active) settle before cold reload
+      // so Firefox/WebKit do not abort in-flight boot requests during navigation.
+      await page.waitForLoadState("load");
+      await page.reload({ waitUntil: "load" });
       await waitForHydration(page);
       await expect(page.getByText(entryTitle).first()).toBeVisible({ timeout: ACTION_TIMEOUT });
 

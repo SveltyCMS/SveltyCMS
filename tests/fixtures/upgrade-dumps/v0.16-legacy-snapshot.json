@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "cmsVersion": "0.16.0",
+  "snapshotId": "v0.16-legacy-snapshot",
+  "dialect": "sqlite",
+  "frozenAt": "2026-01-15T10:30:00.000Z",
+  "description": "Frozen SveltyCMS v0.16.0 legacy SQLite schema and seed rows snapshot prior to v0.17 columns and composite indexes.",
+  "tables": [
+    {
+      "name": "auth_users",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"auth_users\" (\"_id\" TEXT PRIMARY KEY, \"email\" TEXT NOT NULL, \"username\" TEXT, \"password\" TEXT, \"emailVerified\" INTEGER NOT NULL DEFAULT 0, \"blocked\" INTEGER NOT NULL DEFAULT 0, \"roleIds\" TEXT NOT NULL DEFAULT '[]', \"role\" TEXT NOT NULL DEFAULT 'user', \"isAdmin\" INTEGER NOT NULL DEFAULT 0, \"isRegistered\" INTEGER NOT NULL DEFAULT 0, \"is2FAEnabled\" INTEGER NOT NULL DEFAULT 0, \"tenantId\" TEXT, \"createdAt\" INTEGER NOT NULL, \"updatedAt\" INTEGER NOT NULL);",
+      "columns": [
+        "_id",
+        "email",
+        "username",
+        "password",
+        "emailVerified",
+        "blocked",
+        "roleIds",
+        "role",
+        "isAdmin",
+        "isRegistered",
+        "is2FAEnabled",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": [
+        {
+          "name": "email_idx",
+          "sql": "CREATE INDEX IF NOT EXISTS \"email_idx\" ON \"auth_users\" (\"email\");"
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"roles\" (\"_id\" TEXT PRIMARY KEY, \"name\" TEXT NOT NULL, \"description\" TEXT, \"permissions\" TEXT NOT NULL DEFAULT '[]', \"isAdmin\" INTEGER NOT NULL DEFAULT 0, \"tenantId\" TEXT, \"createdAt\" INTEGER NOT NULL, \"updatedAt\" INTEGER NOT NULL);",
+      "columns": [
+        "_id",
+        "name",
+        "description",
+        "permissions",
+        "isAdmin",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": [
+        {
+          "name": "name_idx",
+          "sql": "CREATE INDEX IF NOT EXISTS \"name_idx\" ON \"roles\" (\"name\");"
+        }
+      ]
+    },
+    {
+      "name": "content_nodes",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"content_nodes\" (\"_id\" TEXT PRIMARY KEY, \"path\" TEXT NOT NULL, \"parentId\" TEXT, \"nodeType\" TEXT NOT NULL, \"status\" TEXT NOT NULL DEFAULT 'draft', \"name\" TEXT, \"slug\" TEXT, \"position\" INTEGER NOT NULL DEFAULT 0, \"isPublished\" INTEGER NOT NULL DEFAULT 0, \"tenantId\" TEXT, \"createdAt\" INTEGER NOT NULL, \"updatedAt\" INTEGER NOT NULL);",
+      "columns": [
+        "_id",
+        "path",
+        "parentId",
+        "nodeType",
+        "status",
+        "name",
+        "slug",
+        "position",
+        "isPublished",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "system_preferences",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"system_preferences\" (\"_id\" TEXT PRIMARY KEY, \"key\" TEXT NOT NULL, \"value\" TEXT, \"scope\" TEXT NOT NULL DEFAULT 'system', \"userId\" TEXT, \"tenantId\" TEXT, \"createdAt\" INTEGER NOT NULL, \"updatedAt\" INTEGER NOT NULL);",
+      "columns": ["_id", "key", "value", "scope", "userId", "tenantId", "createdAt", "updatedAt"],
+      "indexes": []
+    },
+    {
+      "name": "content_revisions",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"content_revisions\" (\"_id\" TEXT PRIMARY KEY, \"contentId\" TEXT NOT NULL, \"data\" TEXT NOT NULL, \"version\" INTEGER NOT NULL DEFAULT 1, \"commitMessage\" TEXT, \"authorId\" TEXT NOT NULL, \"tenantId\" TEXT, \"createdAt\" INTEGER NOT NULL, \"updatedAt\" INTEGER NOT NULL);",
+      "columns": [
+        "_id",
+        "contentId",
+        "data",
+        "version",
+        "commitMessage",
+        "authorId",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "collection_articles",
+      "createSql": "CREATE TABLE IF NOT EXISTS \"collection_articles\" (\"_id\" TEXT PRIMARY KEY, \"tenantId\" TEXT, \"collection\" TEXT, \"slug\" TEXT, \"status\" TEXT DEFAULT 'draft', \"isDeleted\" INTEGER DEFAULT 0, \"createdAt\" INTEGER, \"updatedAt\" INTEGER, \"data\" TEXT);",
+      "columns": [
+        "_id",
+        "tenantId",
+        "collection",
+        "slug",
+        "status",
+        "isDeleted",
+        "createdAt",
+        "updatedAt",
+        "data"
+      ],
+      "indexes": [
+        {
+          "name": "collection_articles_tenant_status_updated",
+          "sql": "CREATE INDEX IF NOT EXISTS \"collection_articles_tenant_status_updated\" ON \"collection_articles\" (\"tenantId\", \"status\", \"updatedAt\");"
+        }
+      ]
+    }
+  ],
+  "seedRows": {
+    "auth_users": [
+      {
+        "_id": "legacy-user-admin-01",
+        "email": "admin-v016@svelty.test",
+        "username": "legacy-admin",
+        "password": null,
+        "emailVerified": 1,
+        "blocked": 0,
+        "roleIds": "[\"legacy-role-admin\"]",
+        "role": "admin",
+        "isAdmin": 1,
+        "isRegistered": 1,
+        "is2FAEnabled": 0,
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      },
+      {
+        "_id": "legacy-user-editor-02",
+        "email": "editor-v016@svelty.test",
+        "username": "legacy-editor",
+        "password": null,
+        "emailVerified": 1,
+        "blocked": 0,
+        "roleIds": "[\"legacy-role-editor\"]",
+        "role": "editor",
+        "isAdmin": 0,
+        "isRegistered": 1,
+        "is2FAEnabled": 0,
+        "tenantId": "tenant-legacy-eu",
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      }
+    ],
+    "roles": [
+      {
+        "_id": "legacy-role-admin",
+        "name": "Administrator",
+        "description": "Legacy v0.16 full admin role",
+        "permissions": "[\"*\"]",
+        "isAdmin": 1,
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      },
+      {
+        "_id": "legacy-role-editor",
+        "name": "Editor",
+        "description": "Legacy v0.16 editorial role",
+        "permissions": "[\"content:read\",\"content:write\"]",
+        "isAdmin": 0,
+        "tenantId": "tenant-legacy-eu",
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      }
+    ],
+    "content_nodes": [
+      {
+        "_id": "articles",
+        "path": "/articles",
+        "parentId": null,
+        "nodeType": "collection",
+        "status": "publish",
+        "name": "Articles",
+        "slug": "articles",
+        "position": 0,
+        "isPublished": 1,
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      }
+    ],
+    "system_preferences": [
+      {
+        "_id": "legacy-pref-lang-01",
+        "key": "site.defaultLanguage",
+        "value": "\"en\"",
+        "scope": "system",
+        "userId": null,
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      },
+      {
+        "_id": "legacy-pref-theme-02",
+        "key": "ui.theme",
+        "value": "\"dark\"",
+        "scope": "user",
+        "userId": "legacy-user-admin-01",
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      }
+    ],
+    "content_revisions": [
+      {
+        "_id": "legacy-rev-001",
+        "contentId": "legacy-article-001",
+        "data": "{\"title\":\"Überraschung — 日本語 & Emoji 🚀\",\"slug\":\"ueberraschung-v016\",\"body\":\"Initial v0.16 revision\"}",
+        "version": 1,
+        "commitMessage": "Frozen v0.16 initial revision",
+        "authorId": "legacy-user-admin-01",
+        "tenantId": null,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000
+      }
+    ],
+    "collection_articles": [
+      {
+        "_id": "legacy-article-001",
+        "tenantId": null,
+        "collection": "articles",
+        "slug": "ueberraschung-v016",
+        "status": "publish",
+        "isDeleted": 0,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000,
+        "data": "{\"title\":\"Überraschung — 日本語 & Emoji 🚀\",\"body\":\"Canonical published body from v0.16.0.\",\"slug\":\"ueberraschung-v016\",\"syncId\":\"sync-v016-001\",\"metadata\":{\"seo\":{\"keywords\":[\"svelty\",\"upgrade-path\",\"日本語\"]},\"revision\":16}}"
+      },
+      {
+        "_id": "legacy-article-002",
+        "tenantId": "tenant-legacy-eu",
+        "collection": "articles",
+        "slug": "tenant-draft-v016",
+        "status": "draft",
+        "isDeleted": 0,
+        "createdAt": 1768473000000,
+        "updatedAt": 1768473000000,
+        "data": "{\"title\":\"Tenant Draft From v0.16\",\"body\":\"Multi-tenant draft row preserved across upgrade.\",\"slug\":\"tenant-draft-v016\",\"syncId\":\"sync-v016-002\",\"metadata\":{\"checklist\":[{\"step\":\"migrate\",\"done\":true}]}}"
+      }
+    ]
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "payloadSha256": "fd3683e9999c7a9ab6f54cf3d36d8d8df6a6c5324d853c433b4b9f2125cd1a8e",
+    "tableRowCounts": {
+      "auth_users": 2,
+      "collection_articles": 2,
+      "content_nodes": 1,
+      "content_revisions": 1,
+      "roles": 2,
+      "system_preferences": 2
+    },
+    "rowChecksums": {
+      "auth_users": {
+        "legacy-user-admin-01": "67a9ef6d61dd86aa5d9ba5b6e82b2bb4852a8645a95a171cde299671893239b7",
+        "legacy-user-editor-02": "ad5094bf4f3514efc812d83e4232451edf74a60c5c34ff52c803a04ff78c6aa9"
+      },
+      "collection_articles": {
+        "legacy-article-001": "b2df13a22aa3505d60a755be4bd5d23aa31ca415e30fd5ec9a19e16ebcdaec0d",
+        "legacy-article-002": "d4cbf6ed7f11b20d1f0383485468abe1eb8f5d10a7ef97ba330dc602c8ee8298"
+      },
+      "content_nodes": {
+        "articles": "7654f4460dd5dc2e13cd193974e48ce348d2b55aedf594d56523579f5bd62f3a"
+      },
+      "content_revisions": {
+        "legacy-rev-001": "c5792e799f5ab39b6d6845fd44251a25448d34a47761d32da772d26f6dfbc20e"
+      },
+      "roles": {
+        "legacy-role-admin": "3904365b28b309eeb2fddcb0a8094f7f3527cf875e584b3740a46c37d3bc9302",
+        "legacy-role-editor": "61dd543f305dde4f4496c4a3b5c928eb82640e35cf39d0127e7c704ab7a352d4"
+      },
+      "system_preferences": {
+        "legacy-pref-lang-01": "a68bfe7da0a23b1a1f13819cbd5b4cfdc17ca29ba00f077b4467993372ade308",
+        "legacy-pref-theme-02": "ea24c2c6cd6a541c7c84f6f234010e54bd4950d78b6f58beef94a9e34b474782"
+      }
+    }
+  }
+}

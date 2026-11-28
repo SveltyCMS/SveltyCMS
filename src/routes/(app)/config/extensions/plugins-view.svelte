@@ -138,8 +138,8 @@
 							data-testid={`plugin-toggle-${plugin.name}`}
 							aria-label="{plugin.enabled ? 'Disable' : 'Enable'} {plugin.displayName}"
 							class="inline-flex cursor-pointer items-center rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors {plugin.enabled
-								? 'bg-tertiary-500 dark:bg-primary-500 text-white hover:bg-tertiary-600'
-								: 'bg-surface-200 text-surface-600 hover:bg-surface-300 dark:bg-surface-700 dark:text-surface-400'}"
+								? 'bg-tertiary-500 dark:bg-primary-500 text-white dark:text-surface-950 hover:bg-tertiary-600'
+								: 'bg-surface-200 text-surface-600 hover:bg-surface-300 dark:bg-surface-700 dark:text-surface-300'}"
 						>
 							{plugin.enabled ? 'Active' : 'Disabled'}
 						</button>

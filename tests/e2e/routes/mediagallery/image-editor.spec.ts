@@ -245,12 +245,18 @@ test.describe("Image Editor", () => {
     await page.keyboard.press("Backslash");
     await expect(compare).toHaveAttribute("aria-pressed", "false");
 
-    page.once("dialog", (confirm) => confirm.dismiss());
+    // Discard changes uses the shared accessible confirm dialog (not
+    // window.confirm): cancel keeps the editor open, confirm closes it.
     await page.keyboard.press("Escape");
+    const confirmDiscard = page.getByTestId("modal-confirm");
+    await expect(confirmDiscard).toBeVisible({ timeout: ACTION_TIMEOUT });
+    await page.getByTestId("modal-cancel").click();
+    await expect(confirmDiscard).toBeHidden({ timeout: ACTION_TIMEOUT });
     await expect(dialog).toBeVisible();
 
-    page.once("dialog", (confirm) => confirm.accept());
     await page.keyboard.press("Escape");
+    await expect(confirmDiscard).toBeVisible({ timeout: ACTION_TIMEOUT });
+    await confirmDiscard.click();
     await expect(dialog).toBeHidden({ timeout: ACTION_TIMEOUT });
   });
 

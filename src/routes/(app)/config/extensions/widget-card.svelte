@@ -110,7 +110,9 @@ canManage: boolean;
 
 			<!-- 3-Pillar Architecture Indicators -->
 			{#if widget.pillar}
-				<div class="flex flex-wrap items-center gap-3 sm:gap-4 pt-0.5 text-xs text-surface-500">
+				<div
+					class="flex flex-wrap items-center gap-3 sm:gap-4 pt-0.5 text-xs text-surface-600 dark:text-surface-400"
+				>
 					<div class="flex items-center gap-1" title={widgetcard_input_title()}>
 						<iconify-icon icon="mdi:form-textbox" width="16"></iconify-icon>
 						<span>{widgetcard_input()}</span>
@@ -129,7 +131,9 @@ canManage: boolean;
 			<!-- Dependencies -->
 			{#if widget.dependencies && widget.dependencies.length > 0}
 				<div class="flex flex-wrap gap-1.5 pt-1">
-					<span class="text-xs text-surface-500">{widgetcard_depends_on()}</span>
+					<span class="text-xs text-surface-600 dark:text-surface-400"
+						>{widgetcard_depends_on()}</span
+					>
 					{#each widget.dependencies as dep (dep)}
 						<Badge variant="secondary" class="text-xs">{dep}</Badge>
 					{/each}

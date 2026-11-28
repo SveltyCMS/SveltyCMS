@@ -307,7 +307,8 @@
   @apply bg-tertiary-500 text-white;
 }
 @utility preset-filled-success-500 {
-  @apply bg-success-500 text-white;
+  /* Ink, not white: white on success-500 (oklch 69.59%) is ~2.5:1; surface-950 clears AA. */
+  @apply bg-success-500 text-surface-950;
 }
 @utility preset-filled-warning-500 {
   @apply bg-warning-500 text-surface-950;
@@ -349,46 +350,46 @@
 
 /* --- tonal: 10% wash of the colour, used for passive/informational surfaces --- */
 @utility preset-tonal-primary {
-  @apply bg-primary-500/10 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200;
+  @apply bg-primary-500/10 text-primary-900 dark:bg-primary-500/20 dark:text-primary-200;
 }
 @utility preset-tonal-primary-500 {
-  @apply bg-primary-500/10 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200;
+  @apply bg-primary-500/10 text-primary-900 dark:bg-primary-500/20 dark:text-primary-200;
 }
 @utility preset-tonal-secondary {
-  @apply bg-secondary-500/10 text-secondary-700 dark:bg-secondary-500/20 dark:text-secondary-200;
+  @apply bg-secondary-500/10 text-secondary-800 dark:bg-secondary-500/20 dark:text-secondary-200;
 }
 @utility preset-tonal-secondary-500 {
-  @apply bg-secondary-500/10 text-secondary-700 dark:bg-secondary-500/20 dark:text-secondary-200;
+  @apply bg-secondary-500/10 text-secondary-800 dark:bg-secondary-500/20 dark:text-secondary-200;
 }
 @utility preset-tonal-tertiary {
-  @apply bg-tertiary-500/10 text-tertiary-700 dark:bg-tertiary-500/20 dark:text-tertiary-200;
+  @apply bg-tertiary-500/10 text-tertiary-800 dark:bg-tertiary-500/20 dark:text-tertiary-200;
 }
 @utility preset-tonal-tertiary-500 {
-  @apply bg-tertiary-500/10 text-tertiary-700 dark:bg-tertiary-500/20 dark:text-tertiary-200;
+  @apply bg-tertiary-500/10 text-tertiary-800 dark:bg-tertiary-500/20 dark:text-tertiary-200;
 }
 @utility preset-tonal-success {
-  @apply bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-200;
+  @apply bg-success-500/10 text-success-900 dark:bg-success-500/20 dark:text-success-200;
 }
 @utility preset-tonal-success-500 {
-  @apply bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-200;
+  @apply bg-success-500/10 text-success-900 dark:bg-success-500/20 dark:text-success-200;
 }
 @utility preset-tonal-warning {
-  @apply bg-warning-500/10 text-warning-700 dark:bg-warning-500/20 dark:text-warning-200;
+  @apply bg-warning-500/10 text-warning-900 dark:bg-warning-500/20 dark:text-warning-200;
 }
 @utility preset-tonal-warning-500 {
-  @apply bg-warning-500/10 text-warning-700 dark:bg-warning-500/20 dark:text-warning-200;
+  @apply bg-warning-500/10 text-warning-900 dark:bg-warning-500/20 dark:text-warning-200;
 }
 @utility preset-tonal-error {
-  @apply bg-error-500/10 text-error-700 dark:bg-error-500/20 dark:text-error-200;
+  @apply bg-error-500/10 text-error-800 dark:bg-error-500/20 dark:text-error-200;
 }
 @utility preset-tonal-error-500 {
-  @apply bg-error-500/10 text-error-700 dark:bg-error-500/20 dark:text-error-200;
+  @apply bg-error-500/10 text-error-800 dark:bg-error-500/20 dark:text-error-200;
 }
 @utility preset-tonal-surface {
-  @apply bg-surface-500/10 text-surface-700 dark:bg-surface-500/20 dark:text-surface-200;
+  @apply bg-surface-500/10 text-surface-800 dark:bg-surface-500/20 dark:text-surface-200;
 }
 @utility preset-tonal-surface-500 {
-  @apply bg-surface-500/10 text-surface-700 dark:bg-surface-500/20 dark:text-surface-200;
+  @apply bg-surface-500/10 text-surface-800 dark:bg-surface-500/20 dark:text-surface-200;
 }
 
 /* --- outlined: 1px ring, transparent fill, used for secondary actions --- */

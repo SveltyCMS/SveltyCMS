@@ -129,7 +129,7 @@ Active tool uses a soft rounded square highlight only.
 				triggerClass="w-12 justify-center"
 			>
 				<button
-					class="tool-item flex flex-col gap-[0.3rem] items-center justify-center w-12 h-12 p-0 cursor-pointer bg-transparent border border-transparent rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) enabled:hover:text-(--editor-chrome-text-hover) enabled:hover:bg-(--editor-chrome-elevated) enabled:hover:border-(--editor-chrome-border) focus-visible:outline-2 focus-visible:outline-(--editor-accent) focus-visible:outline-offset-2"
+					class="tool-item flex flex-col gap-[0.3rem] items-center justify-center w-12 h-12 p-0 bg-transparent border border-transparent rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) enabled:hover:text-(--editor-chrome-text-hover) enabled:hover:bg-(--editor-chrome-elevated) enabled:hover:border-(--editor-chrome-border) focus-visible:outline-2 focus-visible:outline-(--editor-accent) focus-visible:outline-offset-2"
 					class:tool-active={selectedToolId === tool.id}
 					class:cursor-not-allowed={!hasImage}
 					class:opacity-40={!hasImage}

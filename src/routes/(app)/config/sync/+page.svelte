@@ -440,7 +440,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									<div class="flex items-center gap-1.5">
 										<label
 											for="safety-mode-select"
-											class="text-xs font-semibold uppercase tracking-wider text-surface-500"
+											class="text-xs font-semibold uppercase tracking-wider text-(--admin-text-muted)"
 										>
 											{sync_safety_mode()}
 										</label>
@@ -472,7 +472,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 											{modeDescriptions[selectedMode].badge}
 										</Badge>
 									</div>
-									<p class="text-xs text-surface-500 dark:text-surface-400">
+									<p class="text-xs text-(--admin-text-muted)">
 										{modeDescriptions[selectedMode].description}
 									</p>
 								</div>
@@ -487,7 +487,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 
 						{#if isLoading}
 							<div
-								class="flex flex-col items-center py-12 text-surface-500"
+								class="flex flex-col items-center py-12 text-(--admin-text-muted)"
 								data-testid="sync-loading"
 							>
 								<Loader
@@ -502,7 +502,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 								<iconify-icon icon="mdi:check-circle" class="mx-auto text-6xl text-success-500"
 								></iconify-icon>
 								<h2 class="text-xl font-semibold">{sync_in_sync()}</h2>
-								<p class="text-surface-500">{sync_in_sync_desc()}</p>
+								<p class="text-(--admin-text-muted)">{sync_in_sync_desc()}</p>
 							</div>
 						{:else}
 							<div class="mt-4 space-y-3" data-testid="sync-changes">
@@ -515,7 +515,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 										<iconify-icon icon="mdi:alert" class="text-warning-500"></iconify-icon>
 										{sync_changes_detected()}
 									</h3>
-									<p class="text-sm text-surface-500">
+									<p class="text-sm text-(--admin-text-muted)">
 										{sync_changes_summary({
 											newCount: changeSummary().new,
 											updatedCount: changeSummary().updated,

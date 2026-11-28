@@ -11,6 +11,7 @@
 <script lang="ts">
 	import FloatingInput from '@components/ui/floating-input.svelte';
 	import Button from '@components/ui/button.svelte';
+	import { toast } from '@src/stores/toast.svelte.ts';
 	import {
 		button_close,
 		widget_rt_add_video,
@@ -55,7 +56,7 @@
 				editor.chain().focus().setYoutubeVideo({ src: youtubeUrl }).run();
 				close();
 			} else {
-				alert('Invalid YouTube URL. Please use a valid youtube.com or youtu.be link.');
+				toast.error('Invalid YouTube URL. Please use a valid youtube.com or youtu.be link.');
 			}
 		} else {
 			close();

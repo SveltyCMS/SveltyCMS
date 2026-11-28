@@ -46,7 +46,9 @@
 	import { getPublicSetting, publicEnv } from '@src/stores/global-settings.svelte';
 	// Stores
 	import { systemLanguage } from '@src/stores/locale-store.svelte';
+	import { toast } from '@src/stores/toast.svelte.ts';
 	import { getLanguageName } from '@utils/language-utils';
+	import { showConfirm } from '@utils/modal.svelte';
 	// SvelteKit
 	// Components
 	import SignIn from './components/sign-in.svelte';
@@ -371,13 +373,19 @@
 							variant="warning"
 							type="button"
 							onclick={async () => {
-								if (confirm(db_error_reset_confirm())) {
+								const confirmed = await showConfirm({
+									title: db_error_reset_setup(),
+									body: db_error_reset_confirm(),
+									confirmText: db_error_reset_setup(),
+									theme: { variant: 'filled', color: 'warning' }
+								});
+								if (confirmed) {
 									const { resetSetup } = await import('./auth.remote');
 									const result = await resetSetup();
 									if (result.success) {
 										window.location.href = '/setup';
 									} else {
-										alert('Failed to reset setup: ' + (result.message || 'Unknown error'));
+										toast.error('Failed to reset setup: ' + (result.message || 'Unknown error'));
 									}
 								}
 							}}

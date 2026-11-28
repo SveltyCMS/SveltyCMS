@@ -57,6 +57,8 @@ export const BROWSER_NOISE: readonly RegExp[] = [
   /ResizeObserver loop completed with undelivered notifications/i,
   /Failed to load resource: the server responded with a status of (401|403|404)\b/i,
   /net::ERR_ABORTED/i,
+  /NS_BINDING_ABORTED/i,
+  /Load request cancelled/i,
   /net::ERR_FAILED/i,
   /net::ERR_NAME_NOT_RESOLVED/i,
   /favicon\.ico/i,
@@ -134,9 +136,14 @@ export const test = base.extend<GuardOptions>({
       .filter((entry) => !isExpected(entry, expectedServerErrors));
 
     // 1. Uncaught exceptions: always fatal, never expectable. This is the M3 class.
+    // Filter known external Iconify CDN CORS rejections that WebKit surfaces as pageerror.
+    const pageErrors = ctx.pageErrors.filter(
+      (entry) =>
+        !/api2?\.iconify\.design/i.test(entry) && !/api\.(unisvg|simplesvg)\.com/i.test(entry),
+    );
     expect(
-      ctx.pageErrors,
-      `[E2E PageError Guard] Uncaught page exception(s):\n${ctx.pageErrors.join("\n\n")}`,
+      pageErrors,
+      `[E2E PageError Guard] Uncaught page exception(s):\n${pageErrors.join("\n\n")}`,
     ).toEqual([]);
 
     // 2. console.error: fatal, minus browser-internal noise and declared expectations.

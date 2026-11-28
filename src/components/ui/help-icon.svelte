@@ -29,7 +29,7 @@ only; never wrap the field label (or the whole control) in <SystemTooltip>.
 	aria-label={ariaLabel}
 	rounded
 	class={cn(
-		'inline-flex h-auto w-auto min-w-0 shrink-0 items-center justify-center bg-transparent p-0! text-surface-400 transition-colors hover:bg-surface-500/10 hover:text-tertiary-500 dark:hover:bg-surface-500/20 dark:hover:text-primary-500',
+		'inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 items-center justify-center bg-transparent p-0! text-surface-400 transition-colors hover:bg-surface-500/10 hover:text-tertiary-500 dark:hover:bg-surface-500/20 dark:hover:text-primary-500',
 		className
 	)}
 >

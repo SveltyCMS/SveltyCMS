@@ -49,7 +49,7 @@ Pintura-style blur bottom dock — glass pills, aligned slider, no solid CMS but
 		>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap cursor-pointer bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
+				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
 				onclick={onAddRegion}
 				title="Add blur region"
 				aria-label="Add blur region"
@@ -102,7 +102,7 @@ Pintura-style blur bottom dock — glass pills, aligned slider, no solid CMS but
 		>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap cursor-pointer bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
+				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
 				onclick={onReset}
 				disabled={regionCount === 0}
 				title="Reset all regions"
@@ -113,7 +113,7 @@ Pintura-style blur bottom dock — glass pills, aligned slider, no solid CMS but
 			</button>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap cursor-pointer bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-error-400 hover:not-disabled:bg-error-500/10 hover:not-disabled:border-error-500/30 disabled:cursor-not-allowed disabled:opacity-35"
+				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-error-400 hover:not-disabled:bg-error-500/10 hover:not-disabled:border-error-500/30 disabled:cursor-not-allowed disabled:opacity-35"
 				onclick={onDeleteRegion}
 				disabled={!hasActiveRegion}
 				title="Delete selected region (Delete)"
@@ -124,7 +124,7 @@ Pintura-style blur bottom dock — glass pills, aligned slider, no solid CMS but
 			</button>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap cursor-pointer bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
+				class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
 				onclick={onCancel}
 				title="Cancel blur"
 				aria-label="Cancel blur"
@@ -136,7 +136,7 @@ Pintura-style blur bottom dock — glass pills, aligned slider, no solid CMS but
 
 		<button
 			type="button"
-			class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium whitespace-nowrap cursor-pointer rounded-full transition-[background,color,border-color] duration-150 disabled:cursor-not-allowed disabled:opacity-35 text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border-(--editor-chrome-border) hover:not-disabled:text-[#141414] hover:not-disabled:bg-(--editor-accent) hover:not-disabled:border-transparent shrink-0 editor-cta"
+			class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium whitespace-nowrap rounded-full transition-[background,color,border-color] duration-150 disabled:cursor-not-allowed disabled:opacity-35 text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border-(--editor-chrome-border) hover:not-disabled:text-[#141414] hover:not-disabled:bg-(--editor-accent) hover:not-disabled:border-transparent shrink-0 editor-cta"
 			onclick={onApply}
 			title="Apply blur"
 			aria-label="Apply blur"

@@ -326,7 +326,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 				aria-label={showPassword ? 'Hide password' : 'Show password'}
 				aria-pressed={showPassword}
 				class={cn(
-					'absolute inset-e-3 top-1/2 -translate-y-1/2 hover:opacity-75 focus:outline-none cursor-pointer',
+					'absolute inset-e-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500 rounded',
 					bgTransparent
 						? 'text-white'
 						: passwordIconColor
@@ -334,7 +334,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 							: 'text-surface-500 dark:text-surface-50'
 				)}
 				style={passwordIconColor ? `color: ${passwordIconColor}` : undefined}
-				width="20"
+				width="24"
 				onkeydown={handleIconKeyDown}
 				onclick={togglePasswordVisibility}
 			></iconify-icon>

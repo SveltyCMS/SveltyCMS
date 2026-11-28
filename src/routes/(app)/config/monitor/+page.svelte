@@ -122,12 +122,16 @@
 					<Badge variant="primary" size="sm">{common_active()}</Badge>
 				</div>
 				<div>
-					<h3 class="text-[11px] sm:text-sm font-bold uppercase tracking-wider opacity-50">
+					<h3
+						class="text-[11px] sm:text-sm font-bold uppercase tracking-wider text-(--admin-text-muted)"
+					>
 						{monitor_security()}
 					</h3>
 					<p class="text-xl sm:text-3xl font-black leading-tight">
 						{data.security?.incidentCount || 0}
-						<span class="text-xs sm:text-base font-normal opacity-50">{monitor_incidents()}</span>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
+							>{monitor_incidents()}</span
+						>
 					</p>
 				</div>
 				<div
@@ -137,7 +141,7 @@
 						>{monitor_blocked()}
 						<b class="text-error-500">{data.security?.blockedIpsCount || 0}</b></span
 					>
-					<span class="opacity-50">{monitor_24h()}</span>
+					<span class="text-(--admin-text-muted)">{monitor_24h()}</span>
 				</div>
 			</AdminCard>
 
@@ -158,7 +162,9 @@
 					>
 				</div>
 				<div>
-					<h3 class="text-[11px] sm:text-sm font-bold uppercase tracking-wider opacity-50">
+					<h3
+						class="text-[11px] sm:text-sm font-bold uppercase tracking-wider text-(--admin-text-muted)"
+					>
 						{monitor_system()}
 					</h3>
 					<p
@@ -166,14 +172,16 @@
 						data-testid="monitor-uptime"
 					>
 						{formatUptimeMs(system?.uptime ?? 0)}
-						<span class="text-xs sm:text-base font-normal opacity-50">{monitor_uptime()}</span>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
+							>{monitor_uptime()}</span
+						>
 					</p>
 				</div>
 				<div
 					class="flex justify-between border-t border-(--admin-border-default) pt-1.5 sm:pt-2 text-[11px] sm:text-xs"
 				>
 					<span>{monitor_services()} <b>{systemState?.services?.length ?? 0}</b></span>
-					<span class="opacity-50"
+					<span class="text-(--admin-text-muted)"
 						>{monitor_avg()}
 						{system?.requests?.avgResponseTime != null
 							? `${Math.round(system.requests.avgResponseTime)}ms`
@@ -197,12 +205,16 @@
 					<Badge preset="tonal" color="surface" size="sm">API</Badge>
 				</div>
 				<div>
-					<h3 class="text-[11px] sm:text-sm font-bold uppercase tracking-wider opacity-50">
+					<h3
+						class="text-[11px] sm:text-sm font-bold uppercase tracking-wider text-(--admin-text-muted)"
+					>
 						{monitor_requests()}
 					</h3>
 					<p class="text-xl sm:text-3xl font-black leading-tight">
 						{system?.requests?.total ?? 0}
-						<span class="text-xs sm:text-base font-normal opacity-50">{monitor_total()}</span>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
+							>{monitor_total()}</span
+						>
 					</p>
 				</div>
 				<div
@@ -211,7 +223,7 @@
 					<span
 						>{monitor_errors()} <b class="text-error-500">{system?.requests?.errors ?? 0}</b></span
 					>
-					<span class="opacity-50"
+					<span class="text-(--admin-text-muted)"
 						>{system?.requests?.errorRate != null
 							? `${system.requests.errorRate.toFixed(1)}%`
 							: 'N/A'}</span
@@ -236,12 +248,14 @@
 					<Badge preset="tonal" color="primary" size="sm">Queue</Badge>
 				</div>
 				<div>
-					<h3 class="text-[11px] sm:text-sm font-bold uppercase tracking-wider opacity-50">
+					<h3
+						class="text-[11px] sm:text-sm font-bold uppercase tracking-wider text-(--admin-text-muted)"
+					>
 						Background Tasks
 					</h3>
 					<p class="text-xl sm:text-3xl font-black leading-tight">
 						{webhooks?.active ?? 0}
-						<span class="text-xs sm:text-base font-normal opacity-50">Active</span>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)">Active</span>
 					</p>
 				</div>
 				<div class="border-t border-(--admin-border-default) pt-1.5 sm:pt-2">
@@ -273,15 +287,22 @@
 					<table class="w-full text-sm">
 						<thead>
 							<tr class="border-b border-surface-500/30 text-start dark:border-surface-500/40">
-								<th class="pb-2 text-xs font-bold uppercase opacity-50">{monitor_service()}</th>
-								<th class="pb-2 text-xs font-bold uppercase opacity-50">{monitor_status()}</th>
-								<th class="hidden pb-2 text-xs font-bold uppercase opacity-50 sm:table-cell"
+								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
+									>{monitor_service()}</th
+								>
+								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
+									>{monitor_status()}</th
+								>
+								<th
+									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) sm:table-cell"
 									>{monitor_init_time()}</th
 								>
-								<th class="hidden pb-2 text-xs font-bold uppercase opacity-50 md:table-cell"
+								<th
+									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) md:table-cell"
 									>{monitor_failures()}</th
 								>
-								<th class="hidden pb-2 text-xs font-bold uppercase opacity-50 lg:table-cell"
+								<th
+									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) lg:table-cell"
 									>{monitor_message()}</th
 								>
 							</tr>
@@ -306,11 +327,11 @@
 											{svc.status}
 										</Badge>
 									</td>
-									<td class="hidden py-2 opacity-50 sm:table-cell"
+									<td class="hidden py-2 text-(--admin-text-muted) sm:table-cell"
 										>{svc.initDuration != null ? svc.initDuration + 'ms' : '--'}</td
 									>
 									<td class="hidden py-2 md:table-cell">{svc.failures > 0 ? svc.failures : '0'}</td>
-									<td class="max-w-50 truncate py-2 text-xs opacity-50 lg:table-cell"
+									<td class="max-w-50 truncate py-2 text-xs text-(--admin-text-muted) lg:table-cell"
 										>{svc.message || '--'}</td
 									>
 								</tr>
@@ -319,7 +340,7 @@
 					</table>
 				</div>
 			{:else}
-				<p class="text-sm italic opacity-50">
+				<p class="text-sm italic text-(--admin-text-muted)">
 					{monitor_system_is()}
 					{systemState?.overallState || 'starting'}.
 				</p>
@@ -346,13 +367,17 @@
 								></iconify-icon>
 								<div class="flex-1 min-w-0">
 									<p class="text-sm font-bold truncate">{inc.type}</p>
-									<p class="text-xs opacity-50 truncate">{inc.message}</p>
+									<p class="text-xs text-(--admin-text-muted) truncate">
+										{inc.message}
+									</p>
 								</div>
-								<span class="text-xs opacity-30 shrink-0">{formatTime(inc.timestamp)}</span>
+								<span class="text-xs text-(--admin-text-muted) shrink-0"
+									>{formatTime(inc.timestamp)}</span
+								>
 							</div>
 						{/each}
 					{:else}
-						<div class="py-8 text-center italic opacity-30">
+						<div class="py-8 text-center italic text-(--admin-text-muted)">
 							<iconify-icon icon="mdi:shield-check" width="40" class="mb-1"></iconify-icon>
 							<p class="text-xs">{monitor_all_secured()}</p>
 						</div>
@@ -367,7 +392,7 @@
 					<h2 class="mb-3 text-base font-bold">{monitor_webhook_status()}</h2>
 					<div class="space-y-3">
 						<div class="flex items-center justify-between text-sm">
-							<span class="opacity-50">{monitor_active_hooks()}</span>
+							<span class="text-(--admin-text-muted)">{monitor_active_hooks()}</span>
 							<span class="font-bold">{webhooks?.active || 0}</span>
 						</div>
 						<div
@@ -379,7 +404,7 @@
 							></div>
 						</div>
 						<div class="flex items-center justify-between text-sm">
-							<span class="opacity-50">{monitor_error_rate()}</span>
+							<span class="text-(--admin-text-muted)">{monitor_error_rate()}</span>
 							<span class="font-bold text-tertiary-500 dark:text-primary-500"
 								>{webhooks?.total > 0 ? '0%' : 'N/A'}</span
 							>
@@ -396,7 +421,7 @@
 			<div class="mb-4 flex items-center justify-between">
 				<div>
 					<h2 class="text-base font-bold">{monitor_audit_trail()}</h2>
-					<p class="text-xs text-surface-500 dark:text-surface-400">
+					<p class="text-xs text-(--admin-text-muted)">
 						{monitor_audit_trail_desc()}
 					</p>
 				</div>
@@ -413,7 +438,7 @@
 					<table class="w-full text-sm text-start border-collapse table-auto">
 						<thead>
 							<tr
-								class="border-b border-surface-500/30 text-start dark:border-surface-500/40 opacity-50 text-xs font-bold uppercase"
+								class="border-b border-surface-500/30 text-start dark:border-surface-500/40 text-(--admin-text-muted) text-xs font-bold uppercase"
 							>
 								<th class="pb-2 text-start">{monitor_audit_timestamp()}</th>
 								<th class="pb-2 text-start">{monitor_audit_user()}</th>
@@ -445,7 +470,9 @@
 									<td class="py-2.5 max-w-xs truncate hidden md:table-cell opacity-70">
 										{JSON.stringify(log.details)}
 									</td>
-									<td class="py-2.5 text-end font-mono hidden lg:table-cell text-xs opacity-40">
+									<td
+										class="py-2.5 text-end font-mono hidden lg:table-cell text-xs text-(--admin-text-muted)"
+									>
 										{(log.chainHash ?? log.hash)
 											? String(log.chainHash ?? log.hash).substring(0, 12) + '...'
 											: '--'}

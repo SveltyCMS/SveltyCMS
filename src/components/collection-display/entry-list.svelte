@@ -473,6 +473,60 @@ bulk actions, and predictive preloading.
 		});
 	}
 
+	function handleCellActivate(header: TableHeader, entry: CollectionEntry) {
+		if (header.name === 'status') {
+			// Handle single entry status change with modal (same style as multibutton)
+			const currentStatus = entry.status || entry.raw_status || 'draft';
+			let nextStatus: (typeof StatusTypes)[keyof typeof StatusTypes];
+
+			// Define status progression logic using StatusTypes
+			switch (currentStatus) {
+				case StatusTypes.draft:
+					nextStatus = StatusTypes.publish;
+					break;
+				case StatusTypes.publish:
+					nextStatus = StatusTypes.unpublish;
+					break;
+				case StatusTypes.unpublish:
+					nextStatus = StatusTypes.publish;
+					break;
+				case StatusTypes.schedule:
+					nextStatus = StatusTypes.publish;
+					break;
+				default:
+					nextStatus = StatusTypes.publish;
+					break;
+			}
+
+			// Create modal with same styling as multibutton modals
+			showStatusChangeConfirm({
+				status: String(nextStatus),
+				count: 1,
+				onConfirm: async () => {
+					try {
+						const collId = collections.active?._id;
+						if (!collId) return;
+						const result = await updateEntryStatus(collId, entry._id as string, String(nextStatus));
+						if (result.success) {
+							toast.success(`Entry status updated to ${nextStatus}`);
+							onActionSuccess();
+						} else {
+							toast.error(result.error || 'Failed to update entry status');
+						}
+					} catch (error) {
+						logger.error('Error updating entry status:', error);
+						toast.error('An error occurred while updating entry status');
+					}
+				}
+			});
+		} else {
+			// Open the entry from the stored document (see openEntryForEdit):
+			// list rows are one-language display projections.
+			const originalEntry = tableData.find((e: CollectionEntry) => e._id === entry._id);
+			if (originalEntry) void openEntryForEdit(originalEntry);
+		}
+	}
+
 	async function onActionSuccess() {
 		smartTable.clearSelection();
 		await refreshAll();
@@ -1784,68 +1838,20 @@ bulk actions, and predictive preloading.
 																? 'group-focus-visible:ring-2 group-focus-visible:ring-primary-500 group-focus-visible:ring-inset'
 																: ''}"
 															style={smartTable.getColumnWidthStyle(cellKey)}
-															onclick={async () => {
-																if ((header as TableHeader).name === 'status') {
-																	// Handle single entry status change with modal (same style as multibutton)
-																	const currentStatus = entry.status || entry.raw_status || 'draft';
-																	let nextStatus;
-
-																	// Define status progression logic using StatusTypes
-																	switch (currentStatus) {
-																		case StatusTypes.draft:
-																			nextStatus = StatusTypes.publish;
-																			break;
-																		case StatusTypes.publish:
-																			nextStatus = StatusTypes.unpublish;
-																			break;
-																		case StatusTypes.unpublish:
-																			nextStatus = StatusTypes.publish;
-																			break;
-																		case StatusTypes.schedule:
-																			nextStatus = StatusTypes.publish;
-																			break;
-																		default:
-																			nextStatus = StatusTypes.publish;
-																			break;
-																	}
-
-																	// Create modal with same styling as multibutton modals
-																	showStatusChangeConfirm({
-																		status: String(nextStatus),
-																		count: 1,
-																		onConfirm: async () => {
-																			try {
-																				const collId = collections.active?._id;
-																				if (!collId) return;
-																				const result = await updateEntryStatus(
-																					collId,
-																					entry._id as string,
-																					String(nextStatus)
-																				);
-																				if (result.success) {
-																					toast.success(`Entry status updated to ${nextStatus}`);
-																					onActionSuccess();
-																				} else {
-																					toast.error(
-																						result.error || 'Failed to update entry status'
-																					);
-																				}
-																			} catch (error) {
-																				logger.error('Error updating entry status:', error);
-																				toast.error(
-																					'An error occurred while updating entry status'
-																				);
-																			}
-																		}
-																	});
-																} else {
-																	// Open the entry from the stored document (see openEntryForEdit):
-																	// list rows are one-language display projections.
-																	const originalEntry = tableData.find(
-																		(e: CollectionEntry) => e._id === entry._id
-																	);
-																	if (originalEntry) void openEntryForEdit(originalEntry);
+															onclick={() => handleCellActivate(header as TableHeader, entry)}
+															onkeydown={(e) => {
+																if (e.key !== 'Enter') return;
+																const target = e.target as HTMLElement | null;
+																if (
+																	target?.closest(
+																		'button, input, a, select, textarea, [data-prevent-row-click]'
+																	)
+																) {
+																	return;
 																}
+																e.preventDefault();
+																e.stopPropagation();
+																handleCellActivate(header as TableHeader, entry);
 															}}
 														>
 															{#if (header as TableHeader).name === 'status'}

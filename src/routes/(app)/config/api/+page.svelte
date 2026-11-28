@@ -381,7 +381,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			/>
 		</div>
 
-		<div class="min-h-0 flex-1 overflow-y-auto pb-4 pe-0.5">
+		<div
+			id={`tabpanel-${activeTab}`}
+			role="tabpanel"
+			class="min-h-0 flex-1 overflow-y-auto pb-4 pe-0.5"
+		>
 			<!-- TAB 0: Visual Query Builder -->
 			{#if activeTab === 'builder'}
 				<VisualQueryBuilder
@@ -422,7 +426,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 							<!-- Presets for fast testing -->
 							<div class="flex flex-wrap items-center gap-1.5">
-								<span class="inline-flex items-center gap-1.5 text-xs text-surface-500">
+								<span
+									class="inline-flex items-center gap-1.5 text-xs text-surface-600 dark:text-surface-400"
+								>
 									{api_quick_presets()}
 									{@render helpTrigger(api_help_presets(), 'Quick presets')}
 								</span>
@@ -467,7 +473,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 							{#if restMethod === 'POST'}
 								<div class="space-y-1">
 									<div class="flex items-center gap-1.5">
-										<label for="rest-body-input" class="block text-xs font-medium text-surface-500">
+										<label
+											for="rest-body-input"
+											class="block text-xs font-medium text-surface-600 dark:text-surface-400"
+										>
 											{api_request_body()}
 										</label>
 										{@render helpTrigger(api_help_body(), api_request_body())}
@@ -525,14 +534,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 							class="relative min-h-65 rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if restLoading}
-								<div class="flex h-full min-h-55 items-center justify-center text-surface-400">
+								<div
+									class="flex h-full min-h-55 items-center justify-center text-surface-600 dark:text-surface-400"
+								>
 									<iconify-icon icon="mdi:loading" width="28" class="animate-spin"></iconify-icon>
 								</div>
 							{:else if restResponse}
 								<pre>{restResponse}</pre>
 							{:else}
 								<div
-									class="flex h-full min-h-55 items-center justify-center text-surface-500 italic"
+									class="flex h-full min-h-55 items-center justify-center text-surface-600 dark:text-surface-400 italic"
 								>
 									{api_response_hint()}
 								</div>
@@ -552,7 +563,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 								{api_gql_query()}
 							</h3>
 							<div class="flex flex-wrap items-center gap-2">
-								<code class="font-mono text-xs text-surface-500">{data.graphqlEndpoint}</code>
+								<code class="font-mono text-xs text-surface-600 dark:text-surface-400"
+									>{data.graphqlEndpoint}</code
+								>
 								{#if data.graphqlPlaygroundEnabled}
 									<a
 										href={data.graphqlEndpoint}
@@ -569,13 +582,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 						</div>
 
 						{#if data.graphqlPlaygroundEnabled}
-							<p class="mb-4 text-xs text-surface-500">
+							<p class="mb-4 text-xs text-surface-600 dark:text-surface-400">
 								The Yoga explorer opens the full GraphiQL IDE (schema docs, autocomplete, history)
 								in a new tab. Use the console below to run an operation without leaving the admin
 								UI.
 							</p>
 						{:else}
-							<p class="mb-4 text-xs text-surface-500">
+							<p class="mb-4 text-xs text-surface-600 dark:text-surface-400">
 								The Yoga explorer is development-only: production blocks its CDN assets and schema
 								introspection. The console below still runs operations.
 							</p>
@@ -584,7 +597,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 						<div class="space-y-4">
 							<div class="space-y-1">
 								<div class="flex items-center gap-1.5">
-									<label for="gql-query-input" class="block text-xs font-medium text-surface-500">
+									<label
+										for="gql-query-input"
+										class="block text-xs font-medium text-surface-600 dark:text-surface-400"
+									>
 										{api_gql_operation()}
 									</label>
 									{@render helpTrigger(api_help_gql_query(), api_gql_operation())}
@@ -600,7 +616,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 							<div class="space-y-1">
 								<div class="flex items-center gap-1.5">
-									<label for="gql-vars-input" class="block text-xs font-medium text-surface-500">
+									<label
+										for="gql-vars-input"
+										class="block text-xs font-medium text-surface-600 dark:text-surface-400"
+									>
 										{api_gql_variables()}
 									</label>
 									{@render helpTrigger(api_help_gql_variables(), api_gql_variables())}
@@ -654,13 +673,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 							class="relative min-h- rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if gqlLoading}
-								<div class="flex h-full min-h- items-center justify-center text-surface-400">
+								<div
+									class="flex h-full min-h- items-center justify-center text-surface-600 dark:text-surface-400"
+								>
 									<iconify-icon icon="mdi:loading" width="28" class="animate-spin"></iconify-icon>
 								</div>
 							{:else if gqlResponse}
 								<pre>{gqlResponse}</pre>
 							{:else}
-								<div class="flex h-full min-h- items-center justify-center text-surface-500 italic">
+								<div
+									class="flex h-full min-h- items-center justify-center text-surface-600 dark:text-surface-400 italic"
+								>
 									{api_gql_hint()}
 								</div>
 							{/if}
@@ -679,7 +702,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 							<h3 class="text-base font-semibold text-surface-900 dark:text-surface-50">
 								{api_codegen_heading()}
 							</h3>
-							<p class="text-xs text-surface-500">
+							<p class="text-xs text-surface-600 dark:text-surface-400">
 								{api_codegen_intro()}
 							</p>
 						</div>
@@ -687,7 +710,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 						<div class="flex flex-wrap items-center gap-3">
 							<!-- Target Collection -->
 							<div class="flex items-center gap-2">
-								<span class="inline-flex items-center gap-1.5 text-xs text-surface-500">
+								<span
+									class="inline-flex items-center gap-1.5 text-xs text-surface-600 dark:text-surface-400"
+								>
 									{api_collection_label()}
 									{@render helpTrigger(api_vqb_help_collection(), api_collection_label())}
 								</span>

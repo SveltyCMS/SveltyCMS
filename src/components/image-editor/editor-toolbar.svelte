@@ -49,7 +49,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 			<Tooltip title="Compare before / after (\)" positioning={{ placement: 'bottom' }}>
 				<button
 					type="button"
-					class="editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) cursor-pointer bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)"
+					class="editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)"
 					class:editor-toolbar-solo-btn-active={isComparing}
 					onclick={toggleCompare}
 					aria-pressed={isComparing}
@@ -68,7 +68,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 				<Tooltip title="Undo (Mod+Z)" positioning={{ placement: 'bottom' }}>
 					<button
 						type="button"
-						class="inline-flex items-center justify-center size-(--editor-control-h) p-0 text-(--editor-chrome-text) cursor-pointer bg-transparent border-none rounded-full transition-[background,color,opacity] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) disabled:cursor-not-allowed disabled:opacity-28"
+						class="inline-flex items-center justify-center size-(--editor-control-h) p-0 text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color,opacity] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) disabled:cursor-not-allowed disabled:opacity-28"
 						onclick={() => imageEditorStore.handleUndo()}
 						disabled={!canUndo}
 						aria-label="Undo last change"
@@ -80,7 +80,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 				<Tooltip title="Redo (Mod+Shift+Z)" positioning={{ placement: 'bottom' }}>
 					<button
 						type="button"
-						class="inline-flex items-center justify-center size-(--editor-control-h) p-0 text-(--editor-chrome-text) cursor-pointer bg-transparent border-none rounded-full transition-[background,color,opacity] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) disabled:cursor-not-allowed disabled:opacity-28"
+						class="inline-flex items-center justify-center size-(--editor-control-h) p-0 text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color,opacity] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) disabled:cursor-not-allowed disabled:opacity-28"
 						onclick={() => imageEditorStore.handleRedo()}
 						disabled={!canRedo}
 						aria-label="Redo last undone change"
@@ -104,7 +104,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 					<Tooltip title="Zoom out (-)" positioning={{ placement: 'bottom' }} triggerClass="h-full">
 						<button
 							type="button"
-							class="zoom-pill-btn inline-flex items-center justify-center w-7 h-full cursor-pointer bg-transparent border-none transition-[background,color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-active) hover:bg-(--editor-chrome-elevated) hover:rounded-full"
+							class="zoom-pill-btn inline-flex items-center justify-center w-7 h-full bg-transparent border-none transition-[background,color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-active) hover:bg-(--editor-chrome-elevated) hover:rounded-full"
 							onclick={onZoomOut}
 							aria-label="Zoom out"
 							aria-keyshortcuts="-"
@@ -119,7 +119,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 					>
 						<button
 							type="button"
-							class="zoom-pill-value min-w-12 px-1 text-xs font-medium tabular-nums text-center cursor-pointer bg-transparent border-none border-x border-(--editor-chrome-border-subtle) text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) hover:rounded"
+							class="zoom-pill-value min-w-12 px-1 text-xs font-medium tabular-nums text-center bg-transparent border-none border-x border-(--editor-chrome-border-subtle) text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated) hover:rounded"
 							onclick={onZoomReset}
 							aria-label="Fit image in view"
 							aria-keyshortcuts="Mod+0"
@@ -130,7 +130,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 					<Tooltip title="Zoom in (+)" positioning={{ placement: 'bottom' }} triggerClass="h-full">
 						<button
 							type="button"
-							class="zoom-pill-btn inline-flex items-center justify-center w-7 h-full cursor-pointer bg-transparent border-none transition-[background,color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-active) hover:bg-(--editor-chrome-elevated) hover:rounded-full"
+							class="zoom-pill-btn inline-flex items-center justify-center w-7 h-full bg-transparent border-none transition-[background,color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-active) hover:bg-(--editor-chrome-elevated) hover:rounded-full"
 							onclick={onZoomIn}
 							aria-label="Zoom in"
 							aria-keyshortcuts="+"
@@ -147,7 +147,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 				<Tooltip title="Close editor (Esc)" positioning={{ placement: 'bottom' }}>
 					<button
 						type="button"
-						class="editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) cursor-pointer bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)"
+						class="editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)"
 						onclick={onclose}
 						aria-label="Close image editor"
 						aria-keyshortcuts="Escape"
@@ -163,7 +163,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 			>
 				<button
 					type="button"
-					class="inline-flex gap-1.5 items-center justify-center min-w-20 h-(--editor-control-h) px-4 text-[13px] font-semibold tracking-[0.01em] cursor-pointer rounded-(--editor-radius-control) shadow-xs transition-[background,color,transform,opacity] duration-150 active:not-disabled:scale-[0.98] disabled:cursor-not-allowed {isDirty
+					class="inline-flex gap-1.5 items-center justify-center min-w-20 h-(--editor-control-h) px-4 text-[13px] font-semibold tracking-[0.01em] rounded-(--editor-radius-control) shadow-xs transition-[background,color,transform,opacity] duration-150 active:not-disabled:scale-[0.98] disabled:cursor-not-allowed {isDirty
 						? 'bg-(--editor-accent) text-white hover:bg-(--editor-accent-hover)'
 						: 'bg-(--editor-chrome-elevated) text-(--editor-chrome-text) border border-(--editor-chrome-border) opacity-50'}"
 					onclick={onsave}
@@ -194,7 +194,7 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 			<span>{imageEditorStore.state.error}</span>
 			<button
 				type="button"
-				class="editor-toolbar-error-dismiss inline-flex p-0.5 text-inherit cursor-pointer bg-transparent border-none rounded-full opacity-85 hover:opacity-100 hover:bg-white/15"
+				class="editor-toolbar-error-dismiss inline-flex p-0.5 text-inherit bg-transparent border-none rounded-full opacity-85 hover:opacity-100 hover:bg-white/15"
 				onclick={() => imageEditorStore.setError(null)}
 				aria-label="Dismiss error"
 			>

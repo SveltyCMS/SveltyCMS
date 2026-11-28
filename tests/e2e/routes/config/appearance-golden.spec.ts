@@ -74,14 +74,16 @@ test.describe("Appearance — theme golden", () => {
       });
     }).toPass({ timeout: 45_000, intervals: [1_000, 2_000, 3_000] });
 
-    // Delete (native confirm dialog)
-    page.once("dialog", (d) => d.accept());
+    // Delete (accessible confirm modal, not window.confirm)
     const card = page.locator(`[data-theme-name="${name}"]`);
     await runAfterHydration(
       page,
       () => card.getByRole("button", { name: new RegExp(`Delete ${name}`, "i") }).click(),
       { selector: card },
     );
+    const confirmDelete = page.getByTestId("modal-confirm");
+    await expect(confirmDelete).toBeVisible({ timeout: ACTION_TIMEOUT });
+    await confirmDelete.click();
 
     await expect(async () => {
       await page.reload({ waitUntil: "domcontentloaded" });

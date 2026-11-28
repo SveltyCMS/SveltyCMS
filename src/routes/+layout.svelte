@@ -312,7 +312,17 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 					installWebMCP();
 					await initWebMCP();
 				} catch (err) {
-					logger.error('[WebMCP] init failed:', err);
+					const isAbort =
+						err instanceof Error &&
+						(err.name === 'AbortError' ||
+							err.message.includes('NetworkError') ||
+							err.message.includes('Load failed') ||
+							err.message.includes('Failed to fetch dynamically imported module'));
+					if (isAbort) {
+						logger.debug('[WebMCP] init aborted by navigation:', err);
+					} else {
+						logger.error('[WebMCP] init failed:', err);
+					}
 				}
 			}, 100);
 		}

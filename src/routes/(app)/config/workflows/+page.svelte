@@ -884,8 +884,7 @@ Professional free-form canvas with:
 							{@const isSelected = selectedNodeId === state.id}
 							<div
 								use:registerState={state.id}
-								role="button"
-								tabindex="0"
+								role="group"
 								data-testid={`workflow-state-${state.id}`}
 								data-wf-state-id={state.id}
 								aria-label={`State: ${state.label}`}
@@ -898,12 +897,6 @@ Professional free-form canvas with:
 								onpointermove={onCardPointerMove}
 								onpointerup={endCardDrag}
 								onpointercancel={endCardDrag}
-								onkeydown={(event) => {
-									if (event.key === 'Enter' || event.key === ' ') {
-										event.preventDefault();
-										selectNode(state.id);
-									}
-								}}
 							>
 								<!-- Left accent bar -->
 								<div
@@ -926,11 +919,13 @@ Professional free-form canvas with:
 								<div class="flex items-start gap-2.5 py-3 ps-4 pe-3">
 									<div class="min-w-0 flex-1 pt-0.5">
 										<div class="flex flex-wrap items-center gap-1.5">
-											<span
-												class="truncate text-sm font-semibold text-surface-900 dark:text-surface-50"
+											<button
+												type="button"
+												class="truncate text-start text-sm font-semibold text-surface-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 rounded-xs dark:text-surface-50"
+												onclick={() => selectNode(state.id)}
 											>
 												{state.label}
-											</span>
+											</button>
 											{#if state.isInitial}
 												<span
 													class="rounded-full bg-primary-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-600 dark:text-primary-400"
@@ -991,7 +986,7 @@ Professional free-form canvas with:
 														selectTransition(trans.id);
 													}}
 												>
-													<span class="text-surface-400">→</span>
+													<span class="text-(--admin-text-muted)">→</span>
 													<span class="min-w-0 flex-1 truncate font-medium">
 														{states.find((s) => s.id === trans.to)?.label ?? trans.to}
 													</span>
@@ -999,9 +994,7 @@ Professional free-form canvas with:
 											{/each}
 										</div>
 									{:else}
-										<p
-											class="py-1 text-center text-[10px] text-surface-400/80 dark:text-surface-500"
-										>
+										<p class="py-1 text-center text-[10px] text-(--admin-text-muted)">
 											No outgoing transitions
 										</p>
 									{/if}
@@ -1024,7 +1017,7 @@ Professional free-form canvas with:
 								<iconify-icon icon="mdi:minus" width="16"></iconify-icon>
 							</button>
 						</Tooltip>
-						<span class="px-1.5 text-xs font-mono font-medium text-surface-500">
+						<span class="px-1.5 text-xs font-mono font-medium text-(--admin-text-muted)">
 							{Math.round(zoom * 100)}%
 						</span>
 						<Tooltip title="Zoom in">
@@ -1064,7 +1057,7 @@ Professional free-form canvas with:
 							type="button"
 							onclick={() => (propertiesOpen = !propertiesOpen)}
 							aria-expanded={propertiesOpen}
-							class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-surface-400 lg:pointer-events-none"
+							class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-(--admin-text-muted) lg:pointer-events-none"
 						>
 							<span>{workflows_properties()}</span>
 							<iconify-icon
@@ -1087,7 +1080,7 @@ Professional free-form canvas with:
 							>
 								<iconify-icon icon="mdi:minus" width="15"></iconify-icon>
 							</button>
-							<span class="px-1 text-[11px] font-mono font-medium text-surface-500">
+							<span class="px-1 text-[11px] font-mono font-medium text-(--admin-text-muted)">
 								{Math.round(zoom * 100)}%
 							</span>
 							<button
@@ -1235,7 +1228,7 @@ Professional free-form canvas with:
 									<p class="mb-3 text-sm font-semibold text-surface-600 dark:text-surface-100">
 										{workflowName || 'Untitled workflow'}
 									</p>
-									<ul class="space-y-1.5 text-xs text-surface-500">
+									<ul class="space-y-1.5 text-xs text-(--admin-text-muted)">
 										<li class="flex items-center gap-2">
 											<span class="inline-block h-1.5 w-1.5 rounded-full bg-surface-400"></span>
 											{states.length}
@@ -1262,21 +1255,26 @@ Professional free-form canvas with:
 									<div
 										class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-500/10 dark:bg-surface-800"
 									>
-										<iconify-icon icon="mdi:gesture-tap" width="28" class="text-surface-400"
+										<iconify-icon
+											icon="mdi:gesture-tap"
+											width="28"
+											class="text-(--admin-text-muted)"
 										></iconify-icon>
 									</div>
-									<p class="text-sm font-medium text-surface-600 dark:text-surface-400">
+									<p class="text-sm font-medium text-(--admin-text-muted)">
 										{workflows_inspector_hint()}
 									</p>
-									<p class="mt-1 max-w-56 text-balance text-xs text-surface-400">
+									<p class="mt-1 max-w-56 text-balance text-xs text-(--admin-text-muted)">
 										Click a state or transition arrow to edit its properties
 									</p>
 								</div>
 
 								<div
-									class="border-t border-surface-500/30 dark:border-surface-500/40 pt-3 text-[11px] text-surface-400 space-y-2"
+									class="border-t border-surface-500/30 dark:border-surface-500/40 pt-3 text-[11px] text-(--admin-text-muted) space-y-2"
 								>
-									<p class="font-semibold text-surface-500 uppercase tracking-wider text-[10px]">
+									<p
+										class="font-semibold text-(--admin-text-muted) uppercase tracking-wider text-[10px]"
+									>
 										Shortcuts
 									</p>
 									<div class="grid grid-cols-2 gap-x-2 gap-y-1.5">

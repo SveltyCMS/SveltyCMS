@@ -327,6 +327,16 @@ class WidgetState {
           );
         }
       } catch (e) {
+        const isAbort =
+          e instanceof Error &&
+          (e.name === "AbortError" ||
+            e.message.includes("NetworkError") ||
+            e.message.includes("Load failed") ||
+            e.message.includes("Fetch API cannot load"));
+        if (isAbort) {
+          logger.debug("[WidgetStore] Initialization aborted by navigation:", e);
+          return;
+        }
         this.healthStatus = "unhealthy";
         this.isLoaded = true; // Prevent infinite spinner — show empty state
         logger.error("[WidgetStore] Initialization failed:", e);

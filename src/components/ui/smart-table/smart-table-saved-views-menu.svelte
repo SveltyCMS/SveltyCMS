@@ -71,7 +71,7 @@
 		toast.success(`Applied “${view.name}”`);
 	}
 
-	function handleDelete(id: string, e: MouseEvent) {
+	function handleDelete(id: string, e: Event) {
 		e.stopPropagation();
 		deleteSavedView(scope, id);
 		refresh();
@@ -136,29 +136,24 @@
 			{:else}
 				<ul class="max-h-48 space-y-0.5 overflow-auto">
 					{#each views as view (view.id)}
-						<li>
+						<li
+							class="flex w-full items-center justify-between gap-1 rounded-(--admin-radius-input) hover:bg-surface-500/10 dark:hover:bg-surface-800"
+						>
 							<button
 								type="button"
-								class="flex w-full items-center justify-between gap-2 rounded-(--admin-radius-input) px-2 py-1.5 text-start text-xs hover:bg-surface-500/10 dark:hover:bg-surface-800"
+								class="min-w-0 flex-1 truncate px-2 py-1.5 text-start text-xs font-medium"
 								role="menuitem"
 								onclick={() => handleApply(view)}
 							>
-								<span class="truncate font-medium">{view.name}</span>
-								<span
-									role="button"
-									tabindex="0"
-									class="shrink-0 rounded-(--admin-radius-button) p-0.5 text-surface-400 hover:bg-error-500/10 hover:text-error-500 cursor-pointer"
-									aria-label="Delete view {view.name}"
-									onclick={(e) => handleDelete(view.id, e)}
-									onkeydown={(e) => {
-										if (e.key === 'Enter' || e.key === ' ') {
-											e.stopPropagation();
-											handleDelete(view.id, e as unknown as MouseEvent);
-										}
-									}}
-								>
-									<iconify-icon icon="mdi:close" width={14}></iconify-icon>
-								</span>
+								{view.name}
+							</button>
+							<button
+								type="button"
+								class="me-1 shrink-0 rounded-(--admin-radius-button) p-0.5 text-surface-400 hover:bg-error-500/10 hover:text-error-500"
+								aria-label="Delete view {view.name}"
+								onclick={(e) => handleDelete(view.id, e)}
+							>
+								<iconify-icon icon="mdi:close" width={14} aria-hidden="true"></iconify-icon>
 							</button>
 						</li>
 					{/each}

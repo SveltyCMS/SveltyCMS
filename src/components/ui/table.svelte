@@ -234,7 +234,14 @@ placeholders, and empty state.
 											? 'ascending'
 											: 'descending'
 										: undefined}
+									tabindex={col.sortable ? 0 : undefined}
 									onclick={() => col.sortable && handleSort(col.key)}
+									onkeydown={(e) => {
+										if (col.sortable && (e.key === 'Enter' || e.key === ' ')) {
+											e.preventDefault();
+											handleSort(col.key);
+										}
+									}}
 								>
 									<div class="flex items-center gap-2">
 										<span>{col.label}</span>
@@ -266,10 +273,15 @@ placeholders, and empty state.
 										selectedIds.has(row._id || row.id) && 'bg-tertiary-500 dark:bg-primary-500',
 										onrowclick
 									)}
+									tabindex={onrowclick || selectable ? 0 : undefined}
 									onclick={() => onrowclick?.(row)}
 									onkeydown={(e) => {
-										if (e.key === 'Enter') onrowclick?.(row);
-										if (e.key === ' ') {
+										const target = e.target as HTMLElement | null;
+										if (target?.closest('button, input, a, select, textarea')) return;
+										if (e.key === 'Enter' && onrowclick) {
+											e.preventDefault();
+											onrowclick(row);
+										} else if (e.key === ' ' && selectable) {
 											e.preventDefault();
 											toggleSelectRow(row._id || row.id);
 										}
@@ -345,7 +357,14 @@ placeholders, and empty state.
 										? 'ascending'
 										: 'descending'
 									: undefined}
+								tabindex={col.sortable ? 0 : undefined}
 								onclick={() => col.sortable && handleSort(col.key)}
+								onkeydown={(e) => {
+									if (col.sortable && (e.key === 'Enter' || e.key === ' ')) {
+										e.preventDefault();
+										handleSort(col.key);
+									}
+								}}
 							>
 								<div class="flex items-center gap-2">
 									<span>{col.label}</span>
@@ -400,10 +419,15 @@ placeholders, and empty state.
 										selectedIds.has(row._id || row.id) && 'bg-tertiary-500 dark:bg-primary-500',
 										onrowclick
 									)}
+									tabindex={onrowclick || selectable ? 0 : undefined}
 									onclick={() => onrowclick?.(row)}
 									onkeydown={(e) => {
-										if (e.key === 'Enter') onrowclick?.(row);
-										if (e.key === ' ') {
+										const target = e.target as HTMLElement | null;
+										if (target?.closest('button, input, a, select, textarea')) return;
+										if (e.key === 'Enter' && onrowclick) {
+											e.preventDefault();
+											onrowclick(row);
+										} else if (e.key === ' ' && selectable) {
 											e.preventDefault();
 											toggleSelectRow(row._id || row.id);
 										}

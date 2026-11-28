@@ -185,7 +185,7 @@
 					<h3 class="text-base font-bold text-surface-900 dark:text-surface-100">
 						{api_vqb_heading()}
 					</h3>
-					<p class="text-xs text-surface-600 dark:text-surface-400">
+					<p class="text-xs text-(--admin-text-muted)">
 						{api_vqb_intro()}
 					</p>
 				</div>
@@ -195,7 +195,7 @@
 					<div class="flex items-center gap-1.5">
 						<label
 							for="query-collection-select"
-							class="block text-xs font-semibold text-surface-600 dark:text-surface-400"
+							class="block text-xs font-semibold text-(--admin-text-muted)"
 						>
 							{api_vqb_target_collection()}
 						</label>
@@ -213,7 +213,7 @@
 				<div class="space-y-3">
 					<div class="flex items-center justify-between">
 						<span
-							class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-surface-500"
+							class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-(--admin-text-muted)"
 						>
 							{api_vqb_filter_conditions()}
 							{@render helpTrigger(api_vqb_help_filters(), api_vqb_filter_conditions())}
@@ -265,7 +265,7 @@
 
 						{#if filters.length === 0}
 							<div
-								class="p-4 text-center rounded-lg border border-dashed border-surface-500/30 text-xs text-surface-500"
+								class="p-4 text-center rounded-lg border border-dashed border-surface-500/30 text-xs text-(--admin-text-muted)"
 							>
 								{api_vqb_no_filters()}
 							</div>
@@ -279,7 +279,7 @@
 						<div class="flex items-center gap-1.5">
 							<label
 								for="query-sort-field"
-								class="block text-xs font-semibold text-surface-600 dark:text-surface-400"
+								class="block text-xs font-semibold text-(--admin-text-muted)"
 							>
 								{api_vqb_sort_field()}
 							</label>
@@ -292,7 +292,7 @@
 						<div class="flex items-center gap-1.5">
 							<label
 								for="query-sort-order"
-								class="block text-xs font-semibold text-surface-600 dark:text-surface-400"
+								class="block text-xs font-semibold text-(--admin-text-muted)"
 							>
 								{api_vqb_order()}
 							</label>
@@ -313,7 +313,7 @@
 						<div class="flex items-center gap-1.5">
 							<label
 								for="query-limit-input"
-								class="block text-xs font-semibold text-surface-600 dark:text-surface-400"
+								class="block text-xs font-semibold text-(--admin-text-muted)"
 							>
 								{api_vqb_limit()}
 							</label>
@@ -420,7 +420,7 @@
 					{:else if executeResponse}
 						<pre>{executeResponse}</pre>
 					{:else}
-						<div class="text-center py-8 text-surface-500 italic">
+						<div class="text-center py-8 text-surface-300 italic">
 							{api_vqb_response_hint()}
 						</div>
 					{/if}

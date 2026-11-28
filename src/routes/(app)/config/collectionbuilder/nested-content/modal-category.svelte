@@ -41,6 +41,7 @@ Features:
 	// Stores
 	import { collections } from '@src/stores/collection-store.svelte';
 	import { logger } from '@utils/logger';
+	import { showConfirm } from '@utils/modal.svelte';
 
 	import type { ContentNode } from '@root/src/databases/db-interface';
 	import Button from '@components/ui/button.svelte';
@@ -179,7 +180,12 @@ Features:
 				? `Remove category "${existingCategory?.name}" and all ${attachedCount} attached collection(s) and sub-categories? Click Save to persist. This action cannot be undone.`
 				: `Remove category "${existingCategory?.name}"? Click Save to persist. This action cannot be undone.`;
 
-		const confirmed = confirm(bodyText);
+		const confirmed = await showConfirm({
+			title: 'Delete Category',
+			body: bodyText,
+			confirmText: button_delete(),
+			theme: { variant: 'filled', color: 'error' }
+		});
 		if (!confirmed) return;
 
 		// Stage only — the board's Save button is the commit point.

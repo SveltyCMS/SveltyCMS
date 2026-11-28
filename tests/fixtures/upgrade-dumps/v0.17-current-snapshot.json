@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 2,
+  "cmsVersion": "0.17.0",
+  "snapshotId": "v0.17.0-current-snapshot",
+  "dialect": "sqlite",
+  "frozenAt": "2026-04-01T00:00:00.000Z",
+  "description": "Frozen SveltyCMS 0.17.0 SQLite golden upgrade-path snapshot.",
+  "tables": [
+    {
+      "name": "auth_users",
+      "createSql": "CREATE TABLE \"auth_users\" (\n\"_id\" TEXT PRIMARY KEY,\n\"email\" TEXT NOT NULL,\n\"username\" TEXT,\n\"password\" TEXT,\n\"emailVerified\" INTEGER DEFAULT 0,\n\"blocked\" INTEGER DEFAULT 0,\n\"firstName\" TEXT,\n\"lastName\" TEXT,\n\"avatar\" TEXT,\n\"roleIds\" TEXT DEFAULT '[]',\n\"role\" TEXT NOT NULL DEFAULT 'user',\n\"isAdmin\" INTEGER DEFAULT 0,\n\"isRegistered\" INTEGER DEFAULT 0,\n\"is2FAEnabled\" INTEGER DEFAULT 0,\n\"totpSecret\" TEXT,\n\"backupCodes\" TEXT,\n\"last2FAVerification\" INTEGER,\n\"authenticators\" TEXT,\n\"preferences\" TEXT,\n\"failedAttempts\" INTEGER DEFAULT 0,\n\"lockoutUntil\" INTEGER,\n\"tenantId\" TEXT,\n\"createdAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n\"updatedAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000)\n)",
+      "columns": [
+        "_id",
+        "email",
+        "username",
+        "password",
+        "emailVerified",
+        "blocked",
+        "firstName",
+        "lastName",
+        "avatar",
+        "roleIds",
+        "role",
+        "isAdmin",
+        "isRegistered",
+        "is2FAEnabled",
+        "totpSecret",
+        "backupCodes",
+        "last2FAVerification",
+        "authenticators",
+        "preferences",
+        "failedAttempts",
+        "lockoutUntil",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": [
+        {
+          "name": "idx_auth_users_email",
+          "sql": "CREATE UNIQUE INDEX \"idx_auth_users_email\"\n        ON \"auth_users\" (\"email\") WHERE \"tenantId\" IS NULL"
+        },
+        {
+          "name": "idx_auth_users_email_tenant",
+          "sql": "CREATE UNIQUE INDEX \"idx_auth_users_email_tenant\"\n        ON \"auth_users\" (\"email\", \"tenantId\") WHERE \"tenantId\" IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "createSql": "CREATE TABLE \"roles\" (\n\"_id\" TEXT PRIMARY KEY,\n\"name\" TEXT NOT NULL,\n\"description\" TEXT,\n\"permissions\" TEXT DEFAULT '[]',\n\"isAdmin\" INTEGER DEFAULT 0,\n\"mfaRequired\" INTEGER DEFAULT 0,\n\"icon\" TEXT,\n\"color\" TEXT,\n\"tenantId\" TEXT,\n\"createdAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n\"updatedAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000)\n)",
+      "columns": [
+        "_id",
+        "name",
+        "description",
+        "permissions",
+        "isAdmin",
+        "mfaRequired",
+        "icon",
+        "color",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "content_nodes",
+      "createSql": "CREATE TABLE \"content_nodes\" (\n\"_id\" TEXT PRIMARY KEY,\n\"path\" TEXT NOT NULL,\n\"parentId\" TEXT,\n\"nodeType\" TEXT NOT NULL,\n\"status\" TEXT NOT NULL DEFAULT 'draft',\n\"name\" TEXT,\n\"slug\" TEXT,\n\"icon\" TEXT,\n\"description\" TEXT,\n\"data\" TEXT DEFAULT '{}',\n\"metadata\" TEXT DEFAULT '{}',\n\"translations\" TEXT DEFAULT '[]',\n\"position\" INTEGER DEFAULT 0,\n\"isPublished\" INTEGER DEFAULT 0,\n\"publishedAt\" INTEGER,\n\"collectionDef\" TEXT DEFAULT '{}',\n\"isDeleted\" INTEGER DEFAULT 0,\n\"deletedAt\" INTEGER,\n\"source\" TEXT NOT NULL DEFAULT 'filesystem',\n\"tenantId\" TEXT,\n\"createdAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n\"updatedAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n        UNIQUE(\"path\", \"tenantId\")\n)",
+      "columns": [
+        "_id",
+        "path",
+        "parentId",
+        "nodeType",
+        "status",
+        "name",
+        "slug",
+        "icon",
+        "description",
+        "data",
+        "metadata",
+        "translations",
+        "position",
+        "isPublished",
+        "publishedAt",
+        "collectionDef",
+        "isDeleted",
+        "deletedAt",
+        "source",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": [
+        {
+          "name": "idx_content_nodes_path_tenant",
+          "sql": "CREATE UNIQUE INDEX \"idx_content_nodes_path_tenant\" ON \"content_nodes\" (\"path\", \"tenantId\")"
+        }
+      ]
+    },
+    {
+      "name": "system_preferences",
+      "createSql": "CREATE TABLE \"system_preferences\" (\n\"_id\" TEXT PRIMARY KEY,\n\"key\" TEXT NOT NULL,\n\"value\" TEXT DEFAULT '{}',\n\"category\" TEXT DEFAULT 'general',\n\"scope\" TEXT DEFAULT 'system',\n\"userId\" TEXT,\n\"visibility\" TEXT DEFAULT 'private',\n\"tenantId\" TEXT,\n\"createdAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n\"updatedAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000)\n)",
+      "columns": [
+        "_id",
+        "key",
+        "value",
+        "category",
+        "scope",
+        "userId",
+        "visibility",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": [
+        {
+          "name": "idx_system_prefs_key_tenant",
+          "sql": "CREATE UNIQUE INDEX \"idx_system_prefs_key_tenant\" ON \"system_preferences\" (\"key\", \"tenantId\")"
+        }
+      ]
+    },
+    {
+      "name": "content_revisions",
+      "createSql": "CREATE TABLE \"content_revisions\" (\n\"_id\" TEXT PRIMARY KEY,\n\"contentId\" TEXT NOT NULL,\n\"data\" TEXT NOT NULL,\n\"version\" INTEGER DEFAULT 1,\n\"commitMessage\" TEXT,\n\"authorId\" TEXT NOT NULL,\n\"tenantId\" TEXT,\n\"createdAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000),\n\"updatedAt\" INTEGER DEFAULT (strftime('%s', 'now') * 1000)\n)",
+      "columns": [
+        "_id",
+        "contentId",
+        "data",
+        "version",
+        "commitMessage",
+        "authorId",
+        "tenantId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "collection_articles",
+      "createSql": "CREATE TABLE \"collection_articles\" (\"_id\" TEXT PRIMARY KEY, \"tenantId\" TEXT, \"collection\" TEXT, \"slug\" TEXT, \"locale\" TEXT, \"status\" TEXT DEFAULT 'draft', \"publishedAt\" INTEGER, \"isDeleted\" INTEGER DEFAULT 0, \"deletedAt\" INTEGER, \"deletedBy\" TEXT, \"createdAt\" INTEGER, \"updatedAt\" INTEGER, \"data\" TEXT)",
+      "columns": [
+        "_id",
+        "tenantId",
+        "collection",
+        "slug",
+        "locale",
+        "status",
+        "publishedAt",
+        "isDeleted",
+        "deletedAt",
+        "deletedBy",
+        "createdAt",
+        "updatedAt",
+        "data"
+      ],
+      "indexes": [
+        {
+          "name": "collection_articles_collection_idx",
+          "sql": "CREATE INDEX \"collection_articles_collection_idx\" ON \"collection_articles\" (\"collection\")"
+        },
+        {
+          "name": "collection_articles_locale_idx",
+          "sql": "CREATE INDEX \"collection_articles_locale_idx\" ON \"collection_articles\" (\"locale\")"
+        },
+        {
+          "name": "collection_articles_publishedAt_idx",
+          "sql": "CREATE INDEX \"collection_articles_publishedAt_idx\" ON \"collection_articles\" (\"publishedAt\")"
+        },
+        {
+          "name": "collection_articles_slug_idx",
+          "sql": "CREATE INDEX \"collection_articles_slug_idx\" ON \"collection_articles\" (\"slug\")"
+        },
+        {
+          "name": "collection_articles_tenant_status_publishedAt_id",
+          "sql": "CREATE INDEX \"collection_articles_tenant_status_publishedAt_id\" ON \"collection_articles\" (\"tenantId\", \"status\", \"publishedAt\", \"_id\")"
+        },
+        {
+          "name": "collection_articles_tenant_status_updated_id",
+          "sql": "CREATE INDEX \"collection_articles_tenant_status_updated_id\" ON \"collection_articles\" (\"tenantId\", \"status\", \"updatedAt\", \"_id\")"
+        },
+        {
+          "name": "collection_articles_tenant_updated_id",
+          "sql": "CREATE INDEX \"collection_articles_tenant_updated_id\" ON \"collection_articles\" (\"tenantId\", \"updatedAt\", \"_id\")"
+        }
+      ]
+    }
+  ],
+  "seedRows": {
+    "auth_users": [
+      {
+        "_id": "user-current-admin-01",
+        "email": "admin@svelty.test",
+        "username": "admin",
+        "role": "admin",
+        "isAdmin": 1,
+        "emailVerified": 1,
+        "blocked": 0,
+        "isRegistered": 1,
+        "is2FAEnabled": 0,
+        "failedAttempts": 0,
+        "roleIds": "[\"role-current-admin\"]",
+        "tenantId": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000
+      }
+    ],
+    "roles": [
+      {
+        "_id": "role-current-admin",
+        "name": "Administrator",
+        "description": "Full system administrator role",
+        "permissions": "[\"*\"]",
+        "isAdmin": 1,
+        "mfaRequired": 0,
+        "icon": "mdi:shield-crown",
+        "color": "primary",
+        "tenantId": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000
+      }
+    ],
+    "content_nodes": [
+      {
+        "_id": "articles",
+        "path": "/articles",
+        "parentId": null,
+        "nodeType": "collection",
+        "status": "publish",
+        "name": "Articles",
+        "slug": "articles",
+        "position": 0,
+        "isPublished": 1,
+        "isDeleted": 0,
+        "source": "filesystem",
+        "tenantId": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000
+      }
+    ],
+    "system_preferences": [
+      {
+        "_id": "pref-current-site-01",
+        "key": "site.defaultLanguage",
+        "value": "\"en\"",
+        "scope": "system",
+        "userId": null,
+        "tenantId": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000
+      }
+    ],
+    "content_revisions": [
+      {
+        "_id": "rev-current-001",
+        "contentId": "article-current-001",
+        "data": "{\"title\":\"Golden v0.17 Canonical Article\",\"slug\":\"golden-v017-article\",\"body\":\"Verified canonical body for current release snapshot.\"}",
+        "version": 1,
+        "commitMessage": "Initial golden snapshot revision",
+        "authorId": "user-current-admin-01",
+        "tenantId": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000
+      }
+    ],
+    "collection_articles": [
+      {
+        "_id": "article-current-001",
+        "tenantId": null,
+        "collection": "articles",
+        "slug": "golden-v017-article",
+        "locale": "en",
+        "status": "publish",
+        "publishedAt": 1775001600000,
+        "isDeleted": 0,
+        "deletedAt": null,
+        "deletedBy": null,
+        "createdAt": 1775001600000,
+        "updatedAt": 1775001600000,
+        "data": "{\"title\":\"Golden v0.17 Canonical Article\",\"body\":\"Verified canonical body for current release snapshot.\",\"slug\":\"golden-v017-article\",\"syncId\":\"sync-v017-001\",\"metadata\":{\"release\":\"0.17.0\",\"verified\":true}}"
+      }
+    ]
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "payloadSha256": "a692f7b99debabf47a7004b70146ee5bef1b96381a5b45b1103e6008f6c2785d",
+    "tableRowCounts": {
+      "auth_users": 1,
+      "collection_articles": 1,
+      "content_nodes": 1,
+      "content_revisions": 1,
+      "roles": 1,
+      "system_preferences": 1
+    },
+    "rowChecksums": {
+      "auth_users": {
+        "user-current-admin-01": "d1f288e87d5f36b1ea54ab3b04e5effbb7dd160681fa28e163fb9a3a22069065"
+      },
+      "collection_articles": {
+        "article-current-001": "3c1e531c9ebba8a1ee3408d5f1ff8623bde8ace017ba10303b3119c1e674ba50"
+      },
+      "content_nodes": {
+        "articles": "ef0377cf1f9fc4e042daa9a1a91cddee29b623d32b2d0f8396fd259434b7cd99"
+      },
+      "content_revisions": {
+        "rev-current-001": "2d58ae85bd7dbc26358c916cd52b4229027aa7cd04a84744423a05c2dfdf9227"
+      },
+      "roles": {
+        "role-current-admin": "028c2f1ef01a04b93c7a908fa1dc08b166abe50779d12fee06b126e787d38517"
+      },
+      "system_preferences": {
+        "pref-current-site-01": "948790d9ead394cbac2e81c75f1be86840b143d87d8a6d0d2d522a30aa75de92"
+      }
+    }
+  }
+}

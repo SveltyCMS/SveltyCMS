@@ -152,6 +152,7 @@
 			<a
 				href="https://marketplace.sveltycms.com"
 				target="_blank"
+				rel="noopener noreferrer"
 				class="text-xs font-medium text-primary-600 hover:text-primary-600 dark:text-primary-500"
 				>{widget_premium_upgrade_license()}</a
 			>

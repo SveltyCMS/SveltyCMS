@@ -48,16 +48,23 @@ class PreviewService {
     tenantId?: string | null,
     userId?: string,
     previewTargetUrl?: string,
+    requestOrigin?: string,
   ): string {
     let base = "";
     if (previewTargetUrl) {
-      base = this.resolveUrlPattern(previewTargetUrl, entry, contentLanguage, tenantId);
+      base = this.resolveUrlPattern(
+        previewTargetUrl,
+        entry,
+        contentLanguage,
+        tenantId,
+        requestOrigin,
+      );
     } else if (schema.livePreview === true) {
       const slug = this.getFieldValue(entry, "slug", contentLanguage) || entry._id || "draft";
       const path = slug === "home" ? "/" : `/${slug}`;
-      base = this.resolveUrlPattern(path, entry, contentLanguage, tenantId);
+      base = this.resolveUrlPattern(path, entry, contentLanguage, tenantId, requestOrigin);
     } else {
-      base = this.resolveBasePattern(schema, entry, contentLanguage, tenantId);
+      base = this.resolveBasePattern(schema, entry, contentLanguage, tenantId, requestOrigin);
     }
     if (!base) return "";
 
@@ -172,10 +179,11 @@ class PreviewService {
     entry: CollectionEntry,
     contentLanguage: string,
     tenantId?: string | null,
+    requestOrigin?: string,
   ): string {
     const pattern = schema.livePreview;
     if (!pattern || typeof pattern !== "string") return "";
-    return this.resolveUrlPattern(pattern, entry, contentLanguage, tenantId);
+    return this.resolveUrlPattern(pattern, entry, contentLanguage, tenantId, requestOrigin);
   }
 
   private resolveUrlPattern(
@@ -183,8 +191,10 @@ class PreviewService {
     entry: CollectionEntry,
     contentLanguage: string,
     tenantId?: string | null,
+    requestOrigin?: string,
   ): string {
     const baseUrl =
+      requestOrigin ||
       getPublicSettingSync("PREVIEW_BASE_URL") ||
       getPublicSettingSync("HOST_PROD") ||
       getPublicSettingSync("HOST_DEV") ||

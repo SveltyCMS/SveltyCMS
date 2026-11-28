@@ -8,9 +8,13 @@
  * - auth-setup: Seed users + login test + save auth state (serial)
  * - chromium:   All CMS routes — fully parallel, sharded in CI
  * - mobile:     Phone viewport (touch + mobile UA) for the admin shell/mobile specs
- * - webkit:     Opt-in (`PW_WEBKIT=1`, after `bun x playwright install webkit`) —
- *               runs the smoke contract on Safari's engine, where :has(), container
- *               queries and touch-pointer synthesis diverge from Chromium
+ * - webkit:        Opt-in (`PW_WEBKIT=1`, after `bun x playwright install webkit`) —
+ *                  runs the smoke contract on Safari's engine, where :has(), container
+ *                  queries and touch-pointer synthesis diverge from Chromium
+ * - firefox-smoke: Opt-in (`CROSS_BROWSER=true`, after `bun x playwright install firefox`) —
+ *                  runs core smoke + login/dashboard accessibility contracts on Gecko
+ * - webkit-smoke:  Opt-in (`CROSS_BROWSER=true`, after `bun x playwright install webkit`) —
+ *                  runs core smoke + login/dashboard accessibility contracts on WebKit
  *
  * Projects run in dependency order. In CI, e2e-prep runs wizard →
  * firstuser → auth-setup sequentially, then chromium is sharded N ways.
@@ -231,6 +235,45 @@ export default defineConfig({
             use: {
               ...devices["Desktop Safari"],
               headless: true,
+              ...(existsSync(join(authDir, "admin.json"))
+                ? { storageState: join(authDir, "admin.json") }
+                : {}),
+            },
+            dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
+          },
+        ]
+      : []),
+    // Opt-in cross-browser matrix (Firefox + WebKit) for core smoke and accessibility
+    // contracts. Gated behind CROSS_BROWSER=true so default Chromium runs stay fast
+    // and don't require Firefox/WebKit binaries locally.
+    ...(process.env.CROSS_BROWSER === "true"
+      ? [
+          {
+            name: "firefox-smoke",
+            testMatch: [
+              "smoke.spec.ts",
+              "routes/login/accessibility.spec.ts",
+              "routes/dashboard/accessibility.spec.ts",
+            ],
+            use: {
+              ...devices["Desktop Firefox"],
+              headless: !!process.env.CI,
+              ...(existsSync(join(authDir, "admin.json"))
+                ? { storageState: join(authDir, "admin.json") }
+                : {}),
+            },
+            dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
+          },
+          {
+            name: "webkit-smoke",
+            testMatch: [
+              "smoke.spec.ts",
+              "routes/login/accessibility.spec.ts",
+              "routes/dashboard/accessibility.spec.ts",
+            ],
+            use: {
+              ...devices["Desktop Safari"],
+              headless: !!process.env.CI,
               ...(existsSync(join(authDir, "admin.json"))
                 ? { storageState: join(authDir, "admin.json") }
                 : {}),

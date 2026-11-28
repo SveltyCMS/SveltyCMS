@@ -801,7 +801,13 @@ Advanced icon picker with search, pagination, and favorites.
 							{const isSelectedIcon = iconselected === fullIconName}
 							<div
 								onclick={() => selectIcon(icon)}
-								onkeydown={(e) => e.key === 'Enter' && selectIcon(icon)}
+								onkeydown={(e) => {
+									if (e.target !== e.currentTarget) return;
+									if (e.key === 'Enter' || e.key === ' ') {
+										e.preventDefault();
+										selectIcon(icon);
+									}
+								}}
 								role="option"
 								aria-selected={isSelectedIcon || index === selectedIndex}
 								tabindex="0"

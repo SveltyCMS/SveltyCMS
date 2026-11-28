@@ -150,7 +150,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	} from '@utils/layout-state-prefs';
 	import { untrack, onMount } from 'svelte';
 	import { beforeNavigate, goto, invalidate } from '$app/navigation';
-	import { createUnsavedLeaveHandler } from '@utils/modal.svelte';
+	import { createUnsavedLeaveHandler, showConfirm } from '@utils/modal.svelte';
 	import { page } from '$app/state';
 	import { browser } from '$app/env';
 	import {
@@ -786,7 +786,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 
 	async function handleDelete(id: string) {
 		const t = themes.find((x) => x.id === id);
-		if (!confirm(`Delete "${t?.name}" permanently?`)) return;
+		const confirmed = await showConfirm({
+			title: 'Delete Theme',
+			body: `Delete "${t?.name}" permanently?`,
+			confirmText: 'Delete',
+			theme: { variant: 'filled', color: 'error' }
+		});
+		if (!confirmed) return;
 		try {
 			const res = await apiDeleteTheme(id);
 			if (!res.success) throw new Error(res.message || res.error || 'Delete failed');
@@ -827,7 +833,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	}
 
 	async function resetToDefaults() {
-		if (!confirm('Reset to defaults?')) return;
+		const confirmed = await showConfirm({
+			title: theme_reset_defaults(),
+			body: 'Reset to defaults?',
+			confirmText: theme_reset_defaults(),
+			theme: { variant: 'filled', color: 'warning' }
+		});
+		if (!confirmed) return;
 		try {
 			await apiResetAdminTheme();
 			density = 'cozy';

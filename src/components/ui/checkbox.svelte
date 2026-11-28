@@ -184,7 +184,8 @@ keyboard navigation, and motion-respecting transitions.
 			{required}
 			{disabled}
 			checked={internalChecked}
-			aria-checked={isIndeterminate ? 'mixed' : internalChecked}
+			indeterminate={isIndeterminate}
+			aria-checked={isIndeterminate ? 'mixed' : undefined}
 			aria-invalid={invalid || !!error}
 			aria-describedby={describedBy}
 			aria-required={required}
