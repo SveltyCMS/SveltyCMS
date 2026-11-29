@@ -28,6 +28,12 @@ vi.mock("@src/hooks/handle-authentication", () => ({
   resolveBearerTokenForWebSocket: vi.fn().mockResolvedValue({ ok: false }),
 }));
 
+// Single-tenant by default: the hostname cannot select a tenant, so any tenant
+// chosen by an upgrade must come from the resolved session or the test bypass.
+vi.mock("@utils/tenant-isolation.server", () => ({
+  isMultiTenantEnabled: vi.fn().mockReturnValue(false),
+}));
+
 describe("WebSocket IP Resolution & Rate Limiting", () => {
   beforeEach(() => {
     closeAllConnections();
@@ -38,6 +44,66 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
 
   afterEach(() => {
     closeAllConnections();
+    process.env.TEST_MODE = "false";
+  });
+
+  it("prefers a transport-supplied clientIp over other address sources", async () => {
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws",
+      headers: {
+        origin: "http://localhost",
+        cookie: "auth_sessions=valid-session",
+      },
+      clientIp: "203.0.113.7",
+      getClientAddress: () => "198.51.100.5",
+      socket: { remoteAddress: "198.51.100.6" },
+    };
+
+    const result = await upgrade(ctx);
+    expect(result).not.toBe(false);
+    if (result) {
+      expect(result.clientIp).toBe("203.0.113.7");
+    }
+  });
+
+  it("ignores the x-tenant-id header outside the authorized test bypass", async () => {
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws",
+      headers: {
+        origin: "http://localhost",
+        cookie: "auth_sessions=valid-session",
+        "x-tenant-id": "attacker-tenant",
+      },
+      clientIp: "203.0.113.8",
+    };
+
+    const result = await upgrade(ctx);
+    expect(result).not.toBe(false);
+    if (result) {
+      expect(result.tenantId).toBe("default");
+      expect(result.tenantId).not.toBe("attacker-tenant");
+    }
+  });
+
+  it("still honours the x-tenant-id header with a valid test secret", async () => {
+    process.env.TEST_MODE = "true";
+
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws",
+      headers: {
+        origin: "http://localhost",
+        cookie: "auth_sessions=valid-session",
+        "x-tenant-id": "tenant-a",
+        "x-test-secret": "secret-123",
+      },
+      clientIp: "203.0.113.9",
+    };
+
+    const result = await upgrade(ctx);
+    expect(result).not.toBe(false);
+    if (result) {
+      expect(result.tenantId).toBe("tenant-a");
+    }
   });
 
   it("does not trust spoofed x-forwarded-for header and uses transport address", async () => {

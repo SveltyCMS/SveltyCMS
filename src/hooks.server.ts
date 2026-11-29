@@ -80,7 +80,10 @@ import { handleTurboPipeline } from "./hooks/handle-turbo-pipeline.server";
 import { handleTurboGet } from "./hooks/handle-turbo-get";
 import { handleCompression } from "./hooks/handle-compression";
 import { applyAllSecurityHeaders } from "./hooks/handle-security-headers";
-import { registerWsAuthenticator } from "@src/services/collaboration/ws-auth-registry";
+import {
+  registerWsAuthenticator,
+  registerWsConnectionTracker,
+} from "@src/services/collaboration/ws-auth-registry";
 import { routeResourceStateMachine } from "@src/services/core/route-resource-state-machine";
 import {
   initHardwareProfile,
@@ -95,6 +98,7 @@ import { installFastLanes } from "./hooks/fast-lane.server";
 import { Policy, hasPolicy } from "./hooks/policy";
 import { resolveRoutePolicy } from "./hooks/route-table";
 import { assertProductionPreflight } from "@src/server/preflight";
+import { IS_TEST_MODE } from "@utils/hook-utils";
 import { EventLoopShedder, type RequestPriority } from "@utils/event-loop-shedder";
 
 const eventLoopShedder = new EventLoopShedder();
@@ -183,16 +187,31 @@ installFastLanes();
 // time. Reuses hooks.ws `upgrade()` — the same session pipeline as HTTP
 // (LRU→store→Redis→DB, negative cache, test-mode bypass). Fail-closed: a
 // missing/failing authenticator rejects the upgrade.
+//
+// 🔁 CONNECTION TRACKING: the same bundle feeds sockets it opens into the app's
+// `activeConnections` set (per-IP limit + graceful shutdown). Registered lazily
+// on the first upgrade, once per process.
+let wsConnectionTrackerRegistered = false;
+
 registerWsAuthenticator(async (request) => {
   try {
-    const { upgrade } = await import("./hooks.ws");
+    const { upgrade, open, close } = await import("./hooks.ws");
+    if (!wsConnectionTrackerRegistered) {
+      registerWsConnectionTracker({ open, close });
+      wsConnectionTrackerRegistered = true;
+    }
     const result = await upgrade({
       url: request.url,
       headers: request.headers,
       req: { headers: request.headers },
+      clientIp: request.clientIp,
     });
     if (!result) return null;
-    return { userId: String(result.profile._id), tenantId: result.tenantId };
+    return {
+      userId: String(result.profile._id),
+      tenantId: result.tenantId,
+      clientIp: result.clientIp,
+    };
   } catch (err) {
     logger.warn("[WsAuth] Authenticator failed — rejecting upgrade:", err);
     return null;
@@ -760,7 +779,7 @@ const getPipeline = async (lane?: RequestLane): Promise<Handle> => {
     if (!fullMiddlewareInitialized) {
       await ensureFullMiddleware();
     }
-    const isTestMode = process.env.TEST_MODE === "true";
+    const isTestMode = IS_TEST_MODE;
 
     // API lanes skip page-only hooks (redirects / AEO / user-preferences).
     // Auth, WAF, rate-limit, and RBAC stay in place.
@@ -882,7 +901,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.request.headers,
     event.locals,
   );
-  (event.locals as any).lane = lane;
+  event.locals.lane = lane;
 
   // 📊 Request counter on the hot path (SV-079). One integer increment — no
   // allocation, no string building, O(1). Static asset lanes are skipped so the
@@ -948,6 +967,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       // (which the benchmark/probe harnesses already send).
       const internalDiagnosticsAllowed =
         process.env.NODE_ENV !== "production" ||
+        IS_TEST_MODE ||
         process.env.BENCHMARK === "true" ||
         process.env.BENCHMARK_PROFILE !== undefined ||
         process.env.HEALTH_DIAGNOSTICS === "true" ||
@@ -1151,12 +1171,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   // generateRequestId() anyway, so a pre-pipeline UUID is only needed when
   // tracing is enabled (99.9% of traffic gets a cheap sequential id).
   const traceId =
-    (event.locals as any).requestId ||
-    (traceEnabled ? generateUUID() : `r${(requestSeq++).toString(36)}`);
+    event.locals.requestId || (traceEnabled ? generateUUID() : `r${(requestSeq++).toString(36)}`);
 
   // 🚀 Fast path: skip ALL trace/context overhead when tracing is disabled (99.9% of traffic)
   if (!traceEnabled) {
-    (event.locals as any).requestId = traceId;
+    event.locals.requestId = traceId;
     try {
       const pipeline = await getPipeline(lane);
       const res = await pipeline({ event, resolve });

@@ -58,6 +58,13 @@ describe("signOAuthState / verifyOAuthState", () => {
     expect(verifyOAuthState(signed)).toBe("tenant-token");
   });
 
+  it("signs the state with a 64-char lowercase hex HMAC-SHA-256", () => {
+    const signed = signOAuthState("tenant-token")!;
+    const [, signature] = decodeURIComponent(signed).split(".");
+
+    expect(signature).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it("returns undefined for empty tokens", () => {
     expect(signOAuthState(null)).toBeUndefined();
     expect(signOAuthState(undefined)).toBeUndefined();
@@ -74,8 +81,9 @@ describe("signOAuthState / verifyOAuthState", () => {
     const signed = signOAuthState("token-1")!;
     const decoded = decodeURIComponent(signed);
     const [token, signature] = decoded.split(".");
+    const flipped = `${signature[0] === "0" ? "1" : "0"}${signature.slice(1)}`;
 
-    expect(verifyOAuthState(`${token}.${signature.slice(0, -1)}0`)).toBeNull();
+    expect(verifyOAuthState(`${token}.${flipped}`)).toBeNull();
     expect(verifyOAuthState(`${token}.${signature}`.replace(token, "token-2"))).toBeNull();
   });
 
@@ -84,6 +92,7 @@ describe("signOAuthState / verifyOAuthState", () => {
     expect(verifyOAuthState("")).toBeNull();
     expect(verifyOAuthState("no-signature")).toBeNull();
     expect(verifyOAuthState("a.b.c")).toBeNull();
+    expect(verifyOAuthState("token.short")).toBeNull();
     expect(verifyOAuthState("%E0%A4%A")).toBeNull();
   });
 
@@ -92,6 +101,11 @@ describe("signOAuthState / verifyOAuthState", () => {
     expect(signed).not.toContain(" ");
     expect(signed).not.toContain("+");
     expect(verifyOAuthState(signed)).toBe("tenant/a b+c");
+  });
+
+  it("round-trips a payload containing dots (split on the last dot only)", () => {
+    const signed = signOAuthState("tenant:a.b/c.d")!;
+    expect(verifyOAuthState(signed)).toBe("tenant:a.b/c.d");
   });
 });
 

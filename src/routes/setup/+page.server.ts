@@ -21,6 +21,14 @@ import {
   testEmailConnection,
   testRedisConnection,
 } from "@src/services/setup/setup.server";
+import {
+  SETUP_TOKEN_COOKIE,
+  SETUP_TOKEN_COOKIE_MAX_AGE,
+  createSetupTokenProof,
+  isSetupTokenRequired,
+  readSetupTokenFromRequest,
+  verifySetupToken,
+} from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
 
 // Database driver mapping
@@ -40,8 +48,27 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
     throw redirect(302, "/login");
   }
 
-  const { clearAllSessionCookies } = await loadAuthConstantsModule();
+  const { clearAllSessionCookies, isSecureCookieContext } = await loadAuthConstantsModule();
   clearAllSessionCookies(cookies, "/");
+
+  const setupTokenRequired = isSetupTokenRequired();
+  const providedToken = url.searchParams.get("setup_token");
+  if (setupTokenRequired && providedToken && verifySetupToken(providedToken)) {
+    // Unlock flow: `/setup?setup_token=<SETUP_TOKEN>` is exchanged once for an
+    // HttpOnly proof cookie, so later wizard POSTs carry the credential without
+    // putting the secret in every payload. Returning normally (not a redirect)
+    // keeps the load contract stable; the cookie is the credential from now on.
+    cookies.set(SETUP_TOKEN_COOKIE, createSetupTokenProof(providedToken), {
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: isSecureCookieContext(url.protocol, url.hostname),
+      maxAge: SETUP_TOKEN_COOKIE_MAX_AGE,
+    });
+    // Strip the secret from the address bar, browser history and Referer
+    // headers; the HttpOnly proof cookie is the credential from here on.
+    throw redirect(303, url.pathname);
+  }
 
   const availableLanguages: string[] = inlangSettings.locales || ["en", "de"];
 
@@ -52,6 +79,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
     // hard-coded localhost default (the browser and server share this origin).
     origin: url.origin,
     availableLanguages,
+    // Non-secret hint only — never return the token or its proof.
+    setupTokenRequired,
     settings: {
       PKG_VERSION: pkgVersion,
     },
@@ -79,8 +108,16 @@ function parseJsonField<T>(
 }
 
 export const actions: Actions = {
-  testDatabase: async ({ request }) => {
+  testDatabase: async ({ request, cookies }) => {
     const fd = await request.formData();
+    const formToken = fd.get("setupToken");
+    const setupToken =
+      typeof formToken === "string" && formToken.length > 0
+        ? formToken
+        : readSetupTokenFromRequest(request, cookies);
+    if (!verifySetupToken(setupToken)) {
+      return fail(403, { success: false, error: "Invalid setup token" });
+    }
     const parsedConfig = parseJsonField<Parameters<typeof testDatabaseConnection>[0]>(fd, "config");
     if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     const createIfMissing = fd.get("createIfMissing") === "true";
@@ -93,8 +130,16 @@ export const actions: Actions = {
       ownsDatabase,
     );
   },
-  seedDatabase: async ({ request }) => {
+  seedDatabase: async ({ request, cookies }) => {
     const fd = await request.formData();
+    const formToken = fd.get("setupToken");
+    const setupToken =
+      typeof formToken === "string" && formToken.length > 0
+        ? formToken
+        : readSetupTokenFromRequest(request, cookies);
+    if (!verifySetupToken(setupToken)) {
+      return fail(403, { success: false, error: "Invalid setup token" });
+    }
     const parsedConfig = parseJsonField<Parameters<typeof seedDatabase>[0]>(fd, "config");
     if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     const parsedSystem = parseJsonField<Parameters<typeof seedDatabase>[1]>(fd, "system", {});
@@ -111,11 +156,24 @@ export const actions: Actions = {
     }>(fd, "data");
     if (!parsedPayload.ok) return fail(400, { success: false, error: parsedPayload.error });
     const payload = parsedPayload.value;
+
+    // Explicit form field wins (headless submissions); otherwise the header /
+    // proof cookie path from readSetupTokenFromRequest supplies the credential.
+    const formToken = fd.get("setupToken");
+    const setupToken =
+      typeof formToken === "string" && formToken.length > 0
+        ? formToken
+        : readSetupTokenFromRequest(request, cookies);
+    if (!verifySetupToken(setupToken)) {
+      return fail(403, { success: false, error: "Invalid setup token" });
+    }
+
     const result = await completeSetup(
       payload.database,
       payload.admin,
       payload.system || {},
       payload.emailSettings || {},
+      { setupToken: setupToken ?? undefined },
     );
     if (result.success && result.sessionCookie) {
       const { getSessionCookieName, isSecureCookieContext } = await loadAuthConstantsModule();

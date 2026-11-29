@@ -1469,7 +1469,7 @@ export async function handleCollectionSearch(
       sortDirection,
       filter,
       status,
-      isAdmin: (locals as any).isAdmin,
+      isAdmin: locals.isAdmin,
     }),
   );
 }

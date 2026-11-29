@@ -956,6 +956,7 @@ To cement its position as the undisputed category leader against platforms like 
 - **Multi-tenant/demo mode hardening**, competitor-commit audit (permission dry-run, deadlock retry), case-insensitive indexed filters, DB-side media analytics, and WebMCP OAuth tokens.
 - **Plan-proofed filters, MCP transport, edge resilience, governance rules, and the standalone workspace SDK** (`@sveltycms/sdk`).
 - **Verification pillars wired**: API/GraphQL contract gate in `bun run check`; asserting all-route UX audit with a per-route contrast ratchet; kernel/extension inventory ratchets; 4-DB differential equivalence, frozen upgrade-path dumps, rolling-restart chaos soak, opt-in Firefox/WebKit projects, and the release trust-manifest generator. Open follow-ups stay in the [roadmap](./roadmap-2026.mdx).
+- **Security hardening (2026-11-29)**: optional `SETUP_TOKEN` with a process-wide completion lock; SAML single-use assertion cache plus email-claim/domain enforcement; OAuth state MAC moved from synchronous scrypt to HMAC-SHA-256; WebSocket tenant selection no longer trusts `x-tenant-id` and the yjs server supplies the real peer address; SQLite JSON patch paths quote non-identifier keys; a production boot now rejects test-mode flags without an explicit harness opt-in. Pinned by the unit suites listed in [Authentication & Session](../reference/security/threat-models/auth-session.mdx) and [System Operations](../reference/security/threat-models/system-ops.mdx).
 
 ## Related
 

@@ -29,6 +29,8 @@ import { setupAdminSchema } from "@utils/schemas";
 import { SESSION_COOKIE_NAME, isAdmin } from "@src/databases/auth/constants";
 import type { ISODateString } from "@src/databases/db-interface";
 import { setupManager } from "@src/services/setup/setup-manager";
+import { resolveTestMode } from "@utils/hook-utils";
+import { assertSetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
@@ -54,7 +56,7 @@ export async function handleSetupRoutes(
     const suppliedTestSecret = request.headers.get("x-test-secret") ?? "";
     const isTestReq =
       Boolean(testSecret) &&
-      (process.env.TEST_MODE === "true" || process.env.VITE_TEST_MODE === "true") &&
+      resolveTestMode(process.env) &&
       constantTimeCompare(suppliedTestSecret, testSecret ?? "");
     const setupDone = await isSetupCompleteAsync();
     const caller = event.locals.user;
@@ -126,7 +128,11 @@ async function handleSetupStatus(event: RequestEvent) {
  * checking health, and cleanly disconnecting.
  */
 async function handleTestDatabase(event: RequestEvent) {
+  // Body is consumed exactly once — the setup token may be in the payload.
   const configData = await event.request.json();
+  assertSetupToken(readSetupTokenFromBody(event, configData));
+  // Never forward the credential into the adapter config validator.
+  delete configData.setupToken;
 
   // Normalize port
   if (configData.port === "" || configData.port === null) {
@@ -173,7 +179,9 @@ async function handleTestDatabase(event: RequestEvent) {
  * adapter, and starts the critical seeding process with background task support.
  */
 async function handleSeedDatabase(event: RequestEvent) {
-  const { config: dbConfig } = await event.request.json();
+  const body = await event.request.json();
+  assertSetupToken(readSetupTokenFromBody(event, body));
+  const { config: dbConfig } = body;
 
   // Validate that the target database is not already seeded with admins (Setup Hijack Protection)
   await verifyDatabaseUnseeded(dbConfig);
@@ -226,8 +234,37 @@ async function handleCompleteSetup(event: RequestEvent, _cms: LocalCMS, url: URL
     );
   }
 
-  const { database, admin, system = {} } = await event.request.json();
+  // The body is consumed exactly once: the setup token may travel in the JSON
+  // payload, and `Request.json()` cannot be read twice.
+  const body = await event.request.json();
+  assertSetupToken(readSetupTokenFromBody(event, body));
+  const { database, admin, system = {} } = body;
 
+  // The admin-count check and createUserAndSession are not atomic. Serialize the
+  // whole critical section with the remote-command path through the process-wide
+  // lock so two concurrent completions cannot both pass the check.
+  return withSetupCompletionLock(async () => {
+    // Re-check after waiting: a concurrent completion may have committed while
+    // this request was queued on the lock.
+    if (isSetupComplete()) {
+      raise(
+        403,
+        "Setup is already complete. Use the Admin panel for further configuration.",
+        "SETUP_ALREADY_COMPLETE",
+      );
+    }
+    return completeSetupCriticalSection(event, database, admin, system, url);
+  });
+}
+
+/** Runs inside {@link withSetupCompletionLock} — never call it directly. */
+async function completeSetupCriticalSection(
+  event: RequestEvent,
+  database: DatabaseConfig,
+  admin: unknown,
+  system: Record<string, unknown>,
+  url: URL,
+) {
   // Wait for critical seeding to finish
   await setupManager.waitTillDone();
 
@@ -247,6 +284,7 @@ async function handleCompleteSetup(event: RequestEvent, _cms: LocalCMS, url: URL
     await dbAdapter.disconnect();
     throw new AppError("Invalid administrator data provided", 400, "ADMIN_VALIDATION_FAILED");
   }
+  const adminData = adminValidation.output;
 
   // Create admin user and session
   const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
@@ -257,9 +295,9 @@ async function handleCompleteSetup(event: RequestEvent, _cms: LocalCMS, url: URL
 
   const authResult = await setupAuth.createUserAndSession(
     {
-      username: admin.username,
-      email: admin.email,
-      password: admin.password,
+      username: adminData.username,
+      email: adminData.email,
+      password: adminData.password,
       role: "admin" as any,
       isAdmin: true,
       isRegistered: true,
@@ -322,6 +360,22 @@ async function handleReinitialize(event: RequestEvent, cms: LocalCMS) {
 
 function notAllowed(): never {
   throw new AppError("Method not allowed", 405);
+}
+
+/**
+ * Extracts the setup credential from an already-parsed JSON body. The header
+ * wins so infrastructure can inject the secret without rewriting the payload.
+ * Callers must parse the request body once and pass it in — `Request.json()`
+ * cannot be consumed twice.
+ */
+function readSetupTokenFromBody(event: RequestEvent, body: unknown): string | null {
+  const headerToken = event.request.headers.get("x-setup-token");
+  if (headerToken) return headerToken;
+  if (body && typeof body === "object") {
+    const value = (body as { setupToken?: unknown }).setupToken;
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  return null;
 }
 
 // Check database state to verify no existing administrators are registered.

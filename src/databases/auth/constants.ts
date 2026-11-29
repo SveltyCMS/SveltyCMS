@@ -16,6 +16,7 @@ import {
   type CookieReader,
   type CookieDeleter,
 } from "@src/utils/security/session-cookie";
+import { resolveTestMode } from "@utils/security/test-mode";
 
 export {
   SESSION_COOKIE_NAME,
@@ -55,8 +56,9 @@ export function isSecureCookieContext(
     host === "[::1]" ||
     host.endsWith(".localhost");
   if (isLoopback) return false;
-  // TEST_MODE / non-production: never force Secure cookies on http
-  if (process.env.TEST_MODE === "true" || process.env.NODE_ENV !== "production") {
+  // TEST_MODE / non-production: never force Secure cookies on http.
+  // `resolveTestMode` keeps a stray production flag from disabling Secure.
+  if (resolveTestMode(process.env) || process.env.NODE_ENV !== "production") {
     return false;
   }
   return true;

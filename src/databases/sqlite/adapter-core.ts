@@ -24,6 +24,7 @@ import type {
   ISqlAdapter,
 } from "../db-interface";
 import { shouldMaterializeField } from "../core/drizzle-sql-helpers";
+import { buildSqliteJsonPath } from "./json-path";
 import { resolveSqliteAdapterPath } from "./path-resolver";
 import { provisionSqliteTable } from "./schema-sync";
 import { FastLRU, generateUUID } from "@utils/native-utils";
@@ -235,6 +236,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * different key survives the write. `json(?)` parses the bound text first —
    * without it the value would be stored as a JSON *string*; and a JSON `null`
    * stays a value (SQL NULL would drop the key). `COALESCE` covers a NULL column.
+   * `buildSqliteJsonPath` quotes keys whose stored name contains `.`, `[` or `"`,
+   * so the patch cannot be redirected into a nested member.
    */
   public override jsonKeyPatchExpression(
     colSql: string,
@@ -242,7 +245,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   ): SQL {
     let expr: SQL = sql`COALESCE(${sql.raw(colSql)}, '{}')`;
     for (const [key, jsonText] of entries) {
-      expr = sql`json_set(${expr}, ${`$.${key}`}, json(${jsonText}))`;
+      expr = sql`json_set(${expr}, ${buildSqliteJsonPath(key)}, json(${jsonText}))`;
     }
     return expr;
   }

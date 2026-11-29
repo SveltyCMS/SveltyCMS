@@ -492,7 +492,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "security-test-mode-prod-gate",
-    file: "src/utils/hook-utils.ts",
+    file: "src/utils/security/test-mode.ts",
     description:
       "resolveTestMode: a production server accepts TEST_MODE without a non-empty secret",
     find: '  return !isProd || Boolean(env.TEST_API_SECRET) || env.ALLOW_TEST_MODE_IN_PROD === "true";',

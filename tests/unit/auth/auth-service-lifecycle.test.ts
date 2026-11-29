@@ -1491,12 +1491,26 @@ describe("Auth service lifecycle & full method surface", () => {
         },
       });
 
-      // Default branch: TEST_MODE=true -> secure: false
+      // A stray TEST_MODE in production must NOT disable Secure cookies.
       process.env.TEST_MODE = "true";
+      delete process.env.TEST_API_SECRET;
       expect(auth.createSessionCookie("s4" as DatabaseId).attributes).toMatchObject({
-        secure: false,
+        secure: true,
         sameSite: "strict",
       });
+
+      // Only the explicit production harness opt-in allows an insecure cookie.
+      const priorSecret = process.env.TEST_API_SECRET;
+      process.env.TEST_API_SECRET = "unit-test-secret";
+      try {
+        expect(auth.createSessionCookie("s5" as DatabaseId).attributes).toMatchObject({
+          secure: false,
+          sameSite: "strict",
+        });
+      } finally {
+        if (priorSecret === undefined) delete process.env.TEST_API_SECRET;
+        else process.env.TEST_API_SECRET = priorSecret;
+      }
     });
 
     it("returns status:false when updateUserPassword cannot find email and validates assertPasswordStrength", async () => {

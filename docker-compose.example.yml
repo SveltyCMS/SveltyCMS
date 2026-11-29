@@ -13,10 +13,18 @@ services:
     image: ${SVELTYCMS_IMAGE:-sveltycms:latest}
     restart: unless-stopped
     ports:
-      - "${PORT:-4173}:4173"
+      # Loopback by default: a fresh install is not remotely claimable before
+      # setup completes. Set BIND_ADDRESS=0.0.0.0 when a containerized reverse
+      # proxy (another container/network namespace) must reach the app.
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-4173}:4173"
     environment:
       NODE_ENV: production
       ORIGIN: ${ORIGIN:?ORIGIN must be set (e.g. https://your-domain.com)}
+
+      # Optional but strongly recommended for the first boot: when set, the
+      # setup wizard requires /setup?setup_token=<value> (or the x-setup-token
+      # header). Unset it after setup completes.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
 
       # Database
       DB_TYPE: ${DB_TYPE:-postgresql}

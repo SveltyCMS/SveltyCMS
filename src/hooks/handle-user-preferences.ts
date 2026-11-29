@@ -33,7 +33,7 @@ export const handleUserPreferences: Handle = async ({ event, resolve }) => {
   if ((locals as any).__testBypass) return resolve(event);
 
   // 🚀 FAST-PATH: Skip entirely for static assets using pre-computed flags
-  const flags = getRequestFlags(locals as any);
+  const flags = getRequestFlags(locals);
   if (flags.isApi || flags.isStatic) return resolve(event);
 
   // --- 1. LOCALE LOGIC ---

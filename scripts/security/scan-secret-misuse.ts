@@ -390,6 +390,8 @@ const SAFE_STRINGS = new Set([
   // Public SAML 2.0 binding URNs — protocol identifiers, not secrets.
   "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect",
   "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST",
+  // HMAC domain separator for the setup-token proof cookie — public constant, not a secret.
+  "sveltycms:setup-token-proof:v1",
 ]);
 
 function isKnownSafe(str: string): boolean {

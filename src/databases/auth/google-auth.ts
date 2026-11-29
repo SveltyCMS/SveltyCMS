@@ -9,7 +9,7 @@
  * - Shared OAuth state signing/verification helpers
  */
 
-import { scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 // System Logger
@@ -69,14 +69,26 @@ async function setCredentials(credentials: Credentials): Promise<void> {
   }
 }
 
+/**
+ * RFC 6749 §10.12 OAuth state MAC.
+ *
+ * HMAC-SHA-256 is the correct primitive for state integrity — a keyed MAC over
+ * the payload. The previous `scryptSync` KDF is memory-hard and synchronous, so
+ * every login/callback blocked the event loop for an operation that must be
+ * cheap. States signed before this change no longer verify, which is accepted:
+ * they are short-lived in-flight CSRF tokens, so no compatibility path exists.
+ */
+function computeOAuthStateSignature(statePayload: string, secret: string): string {
+  return createHmac("sha256", `oauth-state:${secret}`).update(statePayload).digest("hex");
+}
+
 function signOAuthState(statePayload: string | null | undefined): string | undefined {
   if (!statePayload) return undefined;
   const secret = getPrivateSettingSync("JWT_SECRET_KEY") as string;
   // 🔴 FIX: without a secret we cannot sign the state — fail closed (throw) rather
   // than emit an unsigned token that an attacker can replay/forge.
   if (!secret) throw new Error("OAuth state signing requires JWT_SECRET_KEY");
-  // RFC 6749 §10.12 OAuth state anti-CSRF parameter signature via scrypt KDF.
-  const signature = scryptSync(statePayload, `oauth-state:${secret}`, 32).toString("hex");
+  const signature = computeOAuthStateSignature(statePayload, secret);
   return encodeURIComponent(`${statePayload}.${signature}`);
 }
 
@@ -90,17 +102,20 @@ export function verifyOAuthState(state: string | null | undefined): string | nul
     logger.warn("OAuth state could not be decoded");
     return null;
   }
-  const parts = decoded.split(".");
-  if (parts.length !== 2) {
+  // Split on the LAST dot: the payload is an opaque token and may legitimately
+  // contain dots. A naive split would reject valid states or mis-split the MAC.
+  const splitAt = decoded.lastIndexOf(".");
+  if (splitAt <= 0 || splitAt === decoded.length - 1) {
     logger.warn("OAuth state missing HMAC signature");
     return null;
   }
-  const [statePayload, signature] = parts;
+  const statePayload = decoded.slice(0, splitAt);
+  const signature = decoded.slice(splitAt + 1);
   const secret = getPrivateSettingSync("JWT_SECRET_KEY") as string;
   // 🔴 FIX: fail closed — never return an unverified token.
   if (!secret) return null;
-  // RFC 6749 §10.12 anti-CSRF state verification via scrypt KDF.
-  const expected = scryptSync(statePayload, `oauth-state:${secret}`, 32).toString("hex");
+  // RFC 6749 §10.12 anti-CSRF state verification: recompute the HMAC.
+  const expected = computeOAuthStateSignature(statePayload, secret);
   // 🔴 FIX: constant-time comparison to avoid timing side-channels.
   const a = Buffer.from(signature);
   const b = Buffer.from(expected);

@@ -11,6 +11,10 @@ import { logger } from "@utils/logger";
 import * as v from "valibot";
 import type { AdminUser, DbConfig, SystemSettings } from "./setup-types";
 import { lazyModule } from "@utils/lazy-module";
+import {
+  assertSetupToken,
+  readSetupTokenFromRequest,
+} from "@src/services/setup/setup-token.server";
 
 const optionalEmptySchema = v.optional(v.object({}), {});
 const dbConfigSchema = v.looseObject({
@@ -120,12 +124,16 @@ export const readSetupHints = query(optionalEmptySchema, async () => {
 export const testDatabaseConnection = command(
   testDatabaseConnectionSchema,
   async ({ configData, createIfMissing = false, allowOverwrite = false, ownsDatabase = false }) => {
+    const event = getRequestEvent();
+    assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
     const { testDatabaseConnection: fn } = await loadSetupServerModule();
     return fn(configData as DbConfig, createIfMissing, allowOverwrite, ownsDatabase);
   },
 );
 
 export const seedDatabase = command(seedDatabaseSchema, async ({ configData, systemData = {} }) => {
+  const event = getRequestEvent();
+  assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { seedDatabase: fn } = await loadSetupServerModule();
   return fn(configData as DbConfig, systemData as SystemSettings);
 });
@@ -133,17 +141,21 @@ export const seedDatabase = command(seedDatabaseSchema, async ({ configData, sys
 export const completeSetup = command(
   completeSetupSchema,
   async ({ database, admin, system = {}, emailSettings = {} }) => {
+    const event = getRequestEvent();
+    // The credential stays out of the command schema/output: it travels via the
+    // `x-setup-token` header or the HttpOnly proof cookie set by `/setup?setup_token=…`.
+    const setupToken = readSetupTokenFromRequest(event.request, event.cookies);
     const { completeSetup: fn } = await loadSetupServerModule();
     const result = await fn(
       database as DbConfig,
       admin as AdminUser,
       system as SystemSettings,
       emailSettings,
+      { setupToken: setupToken ?? undefined },
     );
 
     if (result.success && result.sessionCookie) {
       try {
-        const event = getRequestEvent();
         const [{ getSessionCookieName, isSecureCookieContext }, { invalidateSetupCache }] =
           await Promise.all([loadAuthConstantsModule(), import("@src/utils/server/setup-check")]);
         const isSecure = isSecureCookieContext(event.url.protocol, event.url.hostname);

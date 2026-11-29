@@ -7,19 +7,34 @@
  * - should create SAML connections from explicit fields or raw IdP metadata
  * - should reject malformed/unsafe metadata and invalid certificates
  * - should process SAML responses and enforce InResponseTo
+ * - should reject replayed assertions and non-email nameIDs
  */
 
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 
 // ============================================================================
 // 1. Vitest Mock Registrations (Static / Hoisted)
 // ============================================================================
 
-const samlMockState = vi.hoisted(() => ({
-  lastOptions: null as Record<string, unknown> | null,
-  lastValidateContainer: null as Record<string, string> | null,
-  authorizeUrl: "https://idp.example.com/sso?SAMLRequest=...",
-}));
+const samlMockState = vi.hoisted(() => {
+  const createDefaultProfile = () => ({
+    nameID: "user@test.com",
+    attributes: {
+      "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress": "user@test.com",
+      "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname": "Test",
+      "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname": "User",
+    } as Record<string, unknown>,
+  });
+
+  return {
+    lastOptions: null as Record<string, unknown> | null,
+    lastValidateContainer: null as Record<string, string> | null,
+    authorizeUrl: "https://idp.example.com/sso?SAMLRequest=...",
+    settings: new Map<string, unknown>(),
+    createDefaultProfile,
+    profile: createDefaultProfile() as Record<string, unknown>,
+  };
+});
 
 vi.mock("@src/databases/db", () => ({
   dbAdapter: {
@@ -42,6 +57,7 @@ vi.mock("@src/databases/db", () => ({
 
 vi.mock("@src/services/core/settings-service", () => ({
   getPrivateSettingSync: (key: string) => {
+    if (samlMockState.settings.has(key)) return samlMockState.settings.get(key);
     if (key === "DB_TYPE") return "postgresql";
     if (key === "SAML_ENTRY_POINT") return "https://idp.example.com/sso";
     if (key === "SAML_IDP_CERT")
@@ -58,16 +74,7 @@ vi.mock("@node-saml/node-saml", () => ({
     this.getAuthorizeMessageAsync = vi.fn(async () => ({ SAMLRequest: "..." }));
     this.validatePostResponseAsync = vi.fn(async (container: Record<string, string>) => {
       samlMockState.lastValidateContainer = container;
-      return {
-        profile: {
-          nameID: "user@test.com",
-          attributes: {
-            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress": "user@test.com",
-            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname": "Test",
-            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname": "User",
-          },
-        },
-      };
+      return { profile: samlMockState.profile };
     });
   }),
 }));
@@ -108,6 +115,15 @@ function encodeSAMLResponse(inResponseTo?: string): string {
   ).toString("base64");
 }
 
+/** Envelope whose signed Assertion carries an explicit ID (profile has none). */
+function encodeSAMLResponseWithAssertionId(assertionId: string, padding = ""): string {
+  return Buffer.from(
+    `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol">` +
+      `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="${assertionId}">` +
+      `${padding}</saml:Assertion></samlp:Response>`,
+  ).toString("base64");
+}
+
 describe("SAML Authentication Service", () => {
   let samlModule: any;
   let dbModule: any;
@@ -120,6 +136,12 @@ describe("SAML Authentication Service", () => {
     settingsModule = await import("@src/services/core/settings-service");
     // Reset cache from any previous test runs
     samlModule._resetSAMLCache();
+  });
+
+  beforeEach(() => {
+    samlMockState.settings.clear();
+    samlMockState.profile = samlMockState.createDefaultProfile() as Record<string, unknown>;
+    samlModule.resetSAMLReplayCacheForTests();
   });
 
   it("should generate a SAML redirect URL and pin the request ID", async () => {
@@ -259,5 +281,137 @@ describe("SAML Authentication Service", () => {
         "expected-request",
       ),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  // ─── Assertion replay protection ─────────────────────────────────
+
+  it("rejects a replayed response after the assertion was consumed", async () => {
+    const samlResponse = encodeSAMLResponse();
+
+    const first = await samlModule.processSAMLResponse(samlResponse, "valid-state");
+    expect(first.user).toBeDefined();
+
+    await expect(samlModule.processSAMLResponse(samlResponse, "valid-state")).rejects.toMatchObject(
+      {
+        status: 403,
+        code: "SAML_REPLAY_DETECTED",
+      },
+    );
+  });
+
+  it("rejects a replayed response whose profile exposes an assertion ID", async () => {
+    samlMockState.profile = {
+      ...samlMockState.createDefaultProfile(),
+      ID: "_assertion-replay-1",
+    };
+    const samlResponse = encodeSAMLResponse();
+
+    await expect(
+      samlModule.processSAMLResponse(samlResponse, "valid-state"),
+    ).resolves.toBeDefined();
+    await expect(samlModule.processSAMLResponse(samlResponse, "valid-state")).rejects.toMatchObject(
+      {
+        status: 403,
+        code: "SAML_REPLAY_DETECTED",
+      },
+    );
+  });
+
+  it("uses the signed Assertion ID so a re-encoded envelope cannot replay it", async () => {
+    // The profile exposes no ID, so only the XML-level assertion ID can catch
+    // this replay. The two envelopes differ, so a raw-digest key would miss it.
+    const first = encodeSAMLResponseWithAssertionId("_assertion-xml-1", "<!-- first -->");
+    const second = encodeSAMLResponseWithAssertionId("_assertion-xml-1", "<!-- second -->");
+
+    await expect(samlModule.processSAMLResponse(first, "valid-state")).resolves.toBeDefined();
+    await expect(samlModule.processSAMLResponse(second, "valid-state")).rejects.toMatchObject({
+      status: 403,
+      code: "SAML_REPLAY_DETECTED",
+    });
+  });
+
+  it("rejects a replayed IdP-initiated response", async () => {
+    const samlResponse = encodeSAMLResponse();
+
+    await expect(
+      samlModule.processSAMLResponse(samlResponse, "", undefined, undefined, {
+        idpInitiated: true,
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      samlModule.processSAMLResponse(samlResponse, "", undefined, undefined, {
+        idpInitiated: true,
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "SAML_REPLAY_DETECTED",
+    });
+  });
+
+  // ─── Email extraction ────────────────────────────────────────────
+
+  it("rejects a profile that only asserts a nameID (no email attribute)", async () => {
+    samlMockState.profile = { nameID: "opaque-transient-id", attributes: {} };
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: "SAML_EMAIL_INVALID",
+    });
+  });
+
+  it("normalizes an uppercase email attribute before lookup and JIT provisioning", async () => {
+    const getUserByEmail = vi.mocked(dbModule.dbAdapter.auth.getUserByEmail);
+    const createUser = vi.mocked(dbModule.dbAdapter.auth.createUser);
+    getUserByEmail.mockClear();
+    createUser.mockClear();
+    samlMockState.settings.set("SAML_JIT_PROVISIONING", true);
+    getUserByEmail.mockResolvedValueOnce({ success: true, data: null });
+    samlMockState.profile = {
+      nameID: "User@TEST.com",
+      attributes: {
+        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress": "User@TEST.com",
+      },
+    };
+
+    await samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state", "tenant-upper");
+
+    expect(getUserByEmail).toHaveBeenCalledWith({
+      email: "user@test.com",
+      tenantId: "tenant-upper",
+    });
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "user@test.com", username: "user" }),
+    );
+  });
+
+  it("accepts an email inside the configured domain allowlist", async () => {
+    samlMockState.settings.set("SAML_EMAIL_DOMAINS", "@Example.com, partner.test");
+    samlMockState.profile = {
+      nameID: "opaque-transient-id",
+      attributes: { mail: "user@example.com" },
+    };
+
+    const result = await samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state");
+    expect(result.user).toBeDefined();
+  });
+
+  it("rejects an email outside the configured domain allowlist with 403", async () => {
+    samlMockState.settings.set("SAML_EMAIL_DOMAINS", "example.com");
+    samlMockState.profile = {
+      nameID: "opaque-transient-id",
+      attributes: { mail: "user@evil.test" },
+    };
+    const getUserByEmail = vi.mocked(dbModule.dbAdapter.auth.getUserByEmail);
+    getUserByEmail.mockClear();
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "SAML_EMAIL_DOMAIN_NOT_ALLOWED",
+    });
+    expect(getUserByEmail).not.toHaveBeenCalled();
   });
 });

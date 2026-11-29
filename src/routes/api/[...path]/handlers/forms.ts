@@ -37,6 +37,7 @@ import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { successResponse, createdResponse } from "./base";
 import { createHash } from "node:crypto";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { resolveTestMode } from "@utils/hook-utils";
 
 const HONEYPOT_FIELDS = ["_hp", "_gotcha", "honeypot", "_honey"];
 
@@ -337,7 +338,7 @@ async function handleFormSubmit(
   const schema = await resolveFormCollection(cms, collectionName, tenantId);
 
   // 🛡️ Rate limit public form submissions
-  if (process.env.TEST_MODE !== "true" && (await formSubmissionLimiter.isLimited(event))) {
+  if (!resolveTestMode(process.env) && (await formSubmissionLimiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {

@@ -75,6 +75,32 @@ describe("/setup +page.server load", () => {
     expect(h.clearAllSessionCookies).not.toHaveBeenCalled();
   });
 
+  it("exchanges a valid setup token for a proof cookie and strips it from the URL", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+    const set = vi.fn();
+    try {
+      const event = {
+        ...makeLoadEvent(),
+        cookies: { set },
+        url: new URL(`https://cms.example.test/setup?setup_token=${process.env.SETUP_TOKEN}`),
+      } as unknown as SetupLoadEvent;
+
+      await expect(load(event)).rejects.toMatchObject({ status: 303, location: "/setup" });
+      expect(set).toHaveBeenCalledWith(
+        "setup_token",
+        expect.any(String),
+        expect.objectContaining({
+          path: "/",
+          httpOnly: true,
+          sameSite: "strict",
+          secure: true,
+        }),
+      );
+    } finally {
+      delete process.env.SETUP_TOKEN;
+    }
+  });
+
   it("returns the setup page contract while setup is incomplete", async () => {
     const data = (await load(makeLoadEvent())) as {
       theme: string;

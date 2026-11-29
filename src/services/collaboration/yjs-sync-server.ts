@@ -14,6 +14,7 @@
  * - Multi-document support (keyed by docId)
  * - Tenant-aware document isolation (tenantId:docId keys)
  * - Per-document client set for broadcast (excluding sender)
+ * - App-side connection tracking bridge (per-IP limit + graceful shutdown)
  * - Graceful shutdown
  */
 
@@ -35,7 +36,7 @@ import { createDecoder, readVarUint } from "lib0/decoding";
 import { createEncoder, toUint8Array, writeUint8Array, writeVarUint } from "lib0/encoding";
 import type { Server, IncomingMessage } from "node:http";
 import { logger } from "@utils/logger";
-import { getWsAuthenticator, type WsAuthResult } from "./ws-auth-registry";
+import { getWsAuthenticator, getWsConnectionTracker, type WsAuthResult } from "./ws-auth-registry";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -235,10 +236,13 @@ export function startYjsSyncServer(options: YjsSyncServerOptions): () => void {
     const authenticate = getWsAuthenticator();
     let auth: WsAuthResult | null = null;
     if (authenticate) {
+      // Peer address comes from the transport only — never trust x-forwarded-for.
+      const clientIp = (socket as { remoteAddress?: string }).remoteAddress;
       try {
         auth = await authenticate({
           url: request.url,
           headers: request.headers,
+          clientIp,
         });
       } catch (err) {
         logger.warn("[YjsSync] Authenticator threw — rejecting upgrade:", err);
@@ -274,6 +278,10 @@ export function startYjsSyncServer(options: YjsSyncServerOptions): () => void {
     entry.clients.add(ws);
     entry.controlledIds.set(ws, new Set());
     alive.set(ws, true);
+
+    // Feed the app-side connection registry so the per-IP limit and graceful
+    // shutdown see sockets opened by this separately-bundled server.
+    getWsConnectionTracker()?.open(ws, auth.clientIp);
 
     ws.on("pong", () => alive.set(ws, true));
 
@@ -324,6 +332,8 @@ export function startYjsSyncServer(options: YjsSyncServerOptions): () => void {
     };
 
     ws.on("close", cleanupClient);
+    // Registered exactly once per socket; the tracker's `close` is idempotent.
+    ws.on("close", () => getWsConnectionTracker()?.close(ws));
     ws.on("error", (err) => {
       logger.warn(`[YjsSync] WebSocket error: docId=${docId}`, err.message);
       cleanupClient();

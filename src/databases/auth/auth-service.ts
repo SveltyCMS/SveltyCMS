@@ -12,6 +12,7 @@
 import type { ISODateString, DatabaseId } from "@src/content/types";
 import { lazyModule } from "@utils/lazy-module";
 import { toPersistablePermMask } from "./permission-bitmask";
+import { resolveTestMode } from "@utils/security/test-mode";
 import type {
   DatabaseAdapter,
   DatabaseResult,
@@ -1257,7 +1258,7 @@ export class Auth {
         secure:
           process.env.NODE_ENV !== "development" &&
           process.env.NODE_ENV !== "test" &&
-          process.env.TEST_MODE !== "true",
+          !resolveTestMode(process.env),
         sameSite: "strict",
         maxAge: 24 * 60 * 60,
         path: "/",

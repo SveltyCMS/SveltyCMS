@@ -15,6 +15,7 @@ declare global {
     interface Locals {
       // Setup hook caching
       __setupConfigExists?: boolean;
+      __setupState?: import("@utils/server/setup-check").SetupState;
       __setupLogged?: boolean;
       __setupLoginRedirectLogged?: boolean;
       __setupRedirectLogged?: boolean;
@@ -22,10 +23,27 @@ declare global {
       // (with tags) for a stashed-body GET, so handle-api-requests skips its
       // duplicate write unless a super-admin `?tenantId=` override re-scoped it.
       __dispatcherTurboWrite?: boolean;
+      /** Verified test-secret request; skips normal auth/rate-limit gates. */
+      __testBypass?: boolean;
+      /** Warm turbo-auth context was already validated for this request. */
+      __turboAuth?: boolean;
       __flags?: import("@src/utils/hook-utils").RequestFlags;
       allTokens: Token[];
       allUsers: User[];
       collections?: unknown;
+
+      // API pipeline hand-off fields (parsed bodies, wire payloads, GraphQL AST).
+      __parsedJsonBody?: Record<string, unknown> | null;
+      __graphqlParsedBody?: Record<string, unknown>;
+      __graphqlBodyText?: string;
+      __graphqlAst?: import("graphql").DocumentNode;
+      apiData?: unknown;
+      __apiData?: unknown;
+      apiBody?: string;
+      apiDataHash?: string;
+      dbInitializationError?: string;
+      /** Resolved system actor (scheduler / internal token). */
+      isSystem?: boolean;
 
       // High-performance Local API (Payload style)
       cms?: import("@src/services/sdk").LocalsFacade;
@@ -80,6 +98,8 @@ declare global {
       requestId: string;
       /** Classified by routeResourceStateMachine in hooks.server.ts. */
       routeSpec?: import("@src/services/core/route-resource-state-machine").RouteResourceSpec;
+      /** Request lane selected by the pipeline. */
+      lane?: string;
     }
   }
 

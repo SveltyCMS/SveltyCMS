@@ -15,7 +15,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-11-29",
-      "fingerprint": "8af56e5077e39bb19412d8039720b2cb33d611a66558399ed9f8f31e4ef6cee3"
+      "fingerprint": "0a09a5abf2942f28b5a264f3e7ff6f2c130d29f468eb38598c60f453cd9df17e"
     },
     {
       "id": "auth-session",
@@ -38,7 +38,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-11-29",
-      "fingerprint": "f65fb11eeb28882b61e1e40fdb257cfbaa583cbc2fe649b88807df6f273ec584"
+      "fingerprint": "e21b6bab425c70953ee56978e377c8c9431623f06cc40aa23c319d800a126e24"
     },
     {
       "id": "content-write",
@@ -58,7 +58,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-11-29",
-      "fingerprint": "037588149588ff55e12f389d5d1f1d2ebaa3a7dfba4ed58d24b2651a2263cd16"
+      "fingerprint": "06e1eee50860a52a57f4fa75e327462a948773b5d8ce3bac6875eae016a469ba"
     },
     {
       "id": "media-files",
@@ -131,7 +131,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-11-29",
-      "fingerprint": "f02ccbfbf8af994b7bd9913cd4eae1423395ff631520ac9722414fde2470ff82"
+      "fingerprint": "6d84e7dc7b109cd89a89171433c9d2b7dd3fb95013f27ae85a0ca76b9f1b4da0"
     }
   ]
 }

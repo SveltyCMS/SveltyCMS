@@ -6,7 +6,7 @@ order: 2
 icon: "mdi:wizard-hat"
 author: "SveltyCMS Team"
 created: "2025-10-30"
-updated: "2026-11-01"
+updated: "2026-11-29"
 tags:
   - "setup"
   - "wizard"
@@ -54,6 +54,12 @@ The setup wizard is a multi-step form that guides users through initial SveltyCM
 - **The administrator account**: username, email, and a password that meets the rules in [Step 2](#step-2-admin-account-creation).
 - **SMTP details** if the CMS should send mail — optional, and changeable later in settings.
 - **A willingness to overwrite an existing database.** If the target already contains tables, the wizard detects that and asks before it drops anything.
+- **An optional one-time `SETUP_TOKEN`.** Recommended whenever the instance is reachable before setup completes. Use at least 16 characters (32 random bytes recommended). Start the server with the environment variable set, then open `/setup?setup_token=<value>`. The token is exchanged for a short-lived HttpOnly proof cookie and the page redirects to `/setup`, removing the query from the address bar and history. It is never returned in page data. Headless clients send `x-setup-token` or a `setupToken` field instead. Unset the variable after setup.
+
+> [!IMPORTANT]
+> Without `SETUP_TOKEN`, the first visitor who completes the wizard becomes the
+> administrator. Bind the instance to loopback or set the token on any host that
+> is publicly reachable during installation.
 
 ### Setup Wizard Flow
 

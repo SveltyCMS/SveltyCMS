@@ -13,6 +13,7 @@
  * - Test-mode authentication bypass
  * - Tenant isolation verification
  * - Active-connection tracking for graceful shutdown (1001 Going Away)
+ * - Transport-supplied peer address (yjs server passes `socket.remoteAddress`)
  */
 
 import { isSecureCookieContext } from "@src/databases/auth/constants";
@@ -37,6 +38,8 @@ import type { DatabaseId } from "@src/content/types";
  * `end(code, reason)` / `close()` sockets).
  */
 interface WsSocket {
+  /** Verified peer address attached at open() for the per-IP ceiling. */
+  clientIp?: string;
   close?: () => void;
   end?: (code?: number, reason?: string) => void;
 }
@@ -48,7 +51,7 @@ interface WsSocket {
 const activeConnections = new Set<WsSocket>();
 
 export function open(ws: WsSocket, clientIp?: string) {
-  if (clientIp) (ws as any).clientIp = clientIp;
+  if (clientIp) ws.clientIp = clientIp;
   activeConnections.add(ws);
 }
 
@@ -88,6 +91,12 @@ export interface WsUpgradeContext {
   };
   socket?: { remoteAddress?: string };
   getClientAddress?: () => string;
+  /**
+   * Verified peer address supplied by the transport layer (never a client
+   * header). The standalone yjs server passes `socket.remoteAddress` here so
+   * the per-IP limit sees real addresses instead of "unknown".
+   */
+  clientIp?: string;
 }
 
 interface WsAuthResult {
@@ -102,6 +111,10 @@ interface WsAuthResult {
  * Never defaults to "127.0.0.1" (which would grant unauthorized rate limit exemption).
  */
 function getWsClientIp(ctx: WsUpgradeContext): string {
+  // Transport-supplied address wins (validated non-empty string).
+  const explicitIp = typeof ctx.clientIp === "string" ? ctx.clientIp.trim() : "";
+  if (explicitIp.length > 0) return explicitIp;
+
   if (typeof ctx.getClientAddress === "function") {
     try {
       const ip = ctx.getClientAddress();
@@ -263,7 +276,10 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
     const isMultiTenant = isMultiTenantEnabled();
     const hostTenant = isMultiTenant ? getTenantIdFromHostname(url.hostname, true) : null;
     let profile: User | null = null;
-    let tenantId: string | null = tenantIdHeader || hostTenant;
+    // Tenant selection is hostname/session-derived only. The `x-tenant-id`
+    // header is client-controlled and is honoured exclusively by the
+    // secret-gated test-mode override below.
+    let tenantId: string | null = hostTenant;
 
     if (sessionId) {
       const resolved = await resolveSessionForWebSocket(sessionId, {
@@ -316,7 +332,7 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
 
     if (!isLocalExempt) {
       const activeFromIp = Array.from(activeConnections).filter(
-        (ws) => (ws as any).clientIp === clientIp,
+        (ws) => ws.clientIp === clientIp,
       ).length;
       if (activeFromIp >= maxConnsPerIp) {
         logger.warn(

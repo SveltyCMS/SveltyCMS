@@ -497,7 +497,7 @@ async function executeWarmCollectionWrite(
     return finishWarmWrite(event, extended, marks, srvT0, t0);
   }
   const tParse = STAMP_WRITE_SPLIT ? performance.now() : 0;
-  const raw = (locals as any).__parsedJsonBody || (await request.json());
+  const raw = locals.__parsedJsonBody || (await request.json());
   try {
     assertSafeJsonObject(raw);
   } catch (err) {

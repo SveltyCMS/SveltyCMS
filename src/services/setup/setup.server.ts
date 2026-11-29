@@ -35,6 +35,7 @@ import { setupAdminSchema, smtpConfigSchema } from "@utils/schemas";
 import { safeParse } from "valibot";
 import type { DatabaseId, ISODateString, IDBAdapter } from "@src/databases/db-interface";
 import { lazyModule } from "@utils/lazy-module";
+import { verifySetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
 
 export interface DbConfig {
   type: string;
@@ -458,7 +459,27 @@ export async function seedDatabase(configData: DbConfig, systemData: SystemSetti
   }
 }
 
+/**
+ * Public setup-completion entry point. Gates on `SETUP_TOKEN` (when configured)
+ * and serializes the admin-count check + admin creation with every other
+ * completion path in this process. Callers must NOT take the lock themselves.
+ */
 export async function completeSetup(
+  database: DbConfig,
+  admin: AdminUser,
+  system: SystemSettings = {},
+  emailSettings: Record<string, unknown> = {},
+  options?: { setupToken?: string },
+) {
+  if (!verifySetupToken(options?.setupToken)) {
+    return { success: false, error: "Invalid setup token", code: "SETUP_TOKEN_INVALID" };
+  }
+  return withSetupCompletionLock(() =>
+    completeSetupInternal(database, admin, system, emailSettings),
+  );
+}
+
+async function completeSetupInternal(
   database: DbConfig,
   admin: AdminUser,
   system: SystemSettings = {},

@@ -83,8 +83,8 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
     // standard API response. Prefer those over re-reading the body — cloning +
     // text() re-serializes the entire payload on every request (token-free ones
     // included), a pure cost for a check that almost always returns early.
-    const apiBody = (event.locals as any).apiBody;
-    const apiData = (event.locals as any).apiData ?? (event.locals as any).__apiData;
+    const apiBody = event.locals.apiBody;
+    const apiData = event.locals.apiData ?? event.locals.__apiData;
     let responseText: string;
 
     if (typeof apiBody === "string") {
@@ -100,7 +100,7 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
 
     const hasTokens = responseText.includes("{{");
     const collectionName = getCollectionFromPath(pathname);
-    const isAdminUser = (event.locals as any).isAdmin === true;
+    const isAdminUser = event.locals.isAdmin === true;
     // FLAC redaction is independent of {{token}} replacement: a non-admin
     // response with no tokens must still have restricted fields stripped.
     const needsFlacCheck = !isAdminUser && Boolean(collectionName);
@@ -124,22 +124,17 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
     // FIELD_PERMISSIONS policy exists for this collection+role — otherwise the
     // body passes through untouched with zero cost.
     const fieldFiltered = needsFlacCheck
-      ? applyFieldPermissionsToBody(
-          body,
-          collectionName,
-          (event.locals as any).user?.role,
-          isAdminUser,
-        )
+      ? applyFieldPermissionsToBody(body, collectionName, event.locals.user?.role, isAdminUser)
       : body;
 
     const processed = hasTokens
       ? await processTokensInResponse(
           fieldFiltered,
           event.locals.user || undefined,
-          (event.locals as any).contentLanguage || "en",
+          event.locals.contentLanguage || "en",
           {
-            tenantId: (event.locals as any).tenantId,
-            roles: (event.locals as any).roles,
+            tenantId: event.locals.tenantId,
+            roles: event.locals.roles,
           },
         )
       : fieldFiltered;

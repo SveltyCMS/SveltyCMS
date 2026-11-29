@@ -12,7 +12,7 @@
 import type { SAML } from "@node-saml/node-saml";
 import type { Document as XmlDomDocument, Element as XmlDomElement } from "@xmldom/xmldom";
 import { DOMParser } from "@xmldom/xmldom";
-import { X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadNodeSaml = /* @__PURE__ */ lazyModule(() => import("@node-saml/node-saml"));
@@ -433,11 +433,181 @@ function extractInResponseTo(samlResponse: string): string | null {
   return root.getAttribute("InResponseTo")?.trim() || null;
 }
 
+/**
+ * Reads the first `Assertion ID` from a base64-encoded SAMLResponse.
+ *
+ * Preferring the signed assertion ID over a digest of the raw envelope keeps
+ * replay protection stable when an IdP re-encodes or re-signs the envelope: the
+ * assertion itself is what must be single-use.
+ */
+function extractAssertionId(samlResponse: string): string | null {
+  const document = decodeSamlXml(samlResponse);
+  if (!document) return null;
+  for (const assertion of findElements(document, "Assertion")) {
+    const id = assertion.getAttribute("ID")?.trim();
+    if (id) return id;
+  }
+  return null;
+}
+
 function assertInResponseTo(samlResponse: string, requestId: string): void {
   const inResponseTo = extractInResponseTo(samlResponse);
   if (!inResponseTo || inResponseTo !== requestId) {
     logger.error("SAML Authentication Failed: InResponseTo request ID mismatch");
     raise(403, "SAML InResponseTo mismatch", "SAML_IN_RESPONSE_TO_MISMATCH");
+  }
+}
+
+// ─── Consumed-assertion replay cache ─────────────────────────────────
+
+/**
+ * How long a consumed assertion ID is remembered. Normal SAML assertion
+ * lifetimes are minutes, so 10 minutes comfortably covers `NotOnOrAfter`
+ * plus IdP/SP clock skew.
+ */
+const CONSUMED_ASSERTION_TTL_MS = 10 * 60_000;
+
+/** Upper bound for the process-local replay cache (oldest entries evicted). */
+const MAX_CONSUMED_ASSERTIONS = 10_000;
+
+/**
+ * Single-use registry for validated SAML assertions, keyed by tenant+ID.
+ * Map insertion order is used as the eviction order.
+ *
+ * IdP-initiated responses carry no `InResponseTo`, so this cache is what makes
+ * a captured signed response unusable after its first successful validation.
+ */
+const consumedAssertions = new Map<string, number>();
+
+/**
+ * Records a validated assertion as consumed. Returns `false` when the same
+ * tenant+ID was already consumed inside the TTL window.
+ *
+ * Call only *after* signature validation succeeds — an unverified response
+ * must never poison the cache for a legitimate one.
+ */
+function consumeAssertionId(tenantId: string | null | undefined, assertionId: string): boolean {
+  const key = `${tenantId ?? "global"}:${assertionId}`;
+  const now = Date.now();
+
+  const existingExpiry = consumedAssertions.get(key);
+  if (existingExpiry !== undefined && existingExpiry > now) return false;
+
+  if (consumedAssertions.size >= MAX_CONSUMED_ASSERTIONS) {
+    for (const [candidate, expiresAt] of consumedAssertions) {
+      if (expiresAt <= now) consumedAssertions.delete(candidate);
+    }
+    // Still at capacity: drop the oldest insertion (Map preserves insertion order).
+    while (consumedAssertions.size >= MAX_CONSUMED_ASSERTIONS) {
+      const oldest = consumedAssertions.keys().next();
+      if (oldest.done) break;
+      consumedAssertions.delete(oldest.value);
+    }
+  }
+
+  consumedAssertions.set(key, now + CONSUMED_ASSERTION_TTL_MS);
+  return true;
+}
+
+/**
+ * Clears the consumed-assertion replay cache.
+ * @internal Unit tests only — never call this from runtime code, and never
+ * expose it as a route: clearing it re-opens the replay window.
+ */
+export function resetSAMLReplayCacheForTests(): void {
+  consumedAssertions.clear();
+}
+
+/**
+ * Derives the single-use identifier of a validated response. Prefers the
+ * assertion `ID` (node-saml exposes it as `profile.ID`); when the IdP does not
+ * surface one, a digest of the raw response is used so every response is still
+ * accepted at most once.
+ */
+function deriveAssertionId(profile: unknown, samlResponse: string): string {
+  // 1. The signed Assertion ID from the XML is the canonical single-use key.
+  const assertionId = extractAssertionId(samlResponse);
+  if (assertionId) return assertionId;
+  // 2. node-saml may surface the assertion ID on the profile.
+  const profileId = (profile as { ID?: unknown } | null | undefined)?.ID;
+  if (typeof profileId === "string" && profileId.trim()) return profileId.trim();
+  // 3. Last resort: a digest of the raw response (still single-use, but an
+  // equivalent re-encoded envelope would hash differently).
+  return createHash("sha256").update(samlResponse).digest("hex");
+}
+
+// ─── Profile email extraction ────────────────────────────────────────
+
+/** SAML attributes an IdP may use to assert an email address, in precedence order. */
+const SAML_EMAIL_ATTRIBUTE_KEYS = [
+  "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+  "urn:oid:0.9.2342.19200300.100.1.3",
+  "urn:oid:1.2.840.113549.1.9.1",
+  "mail",
+  "email",
+] as const;
+
+/** Basic shape check — the IdP is the authority, this only rejects garbage. */
+const SAML_EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Reads the first non-empty string from a SAML attribute value. IdPs emit a
+ * single string, a `string[]`, or nothing at all.
+ */
+function firstAttributeString(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      if (typeof entry === "string" && entry.trim()) return entry.trim();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Extracts and normalizes the email address a SAML profile asserts.
+ *
+ * `nameID` is deliberately NOT a source: it may be opaque/transient (or simply
+ * not an email), and accounts are matched by email — trusting it would let an
+ * IdP-provided unverified identifier take over a local account.
+ */
+function extractSAMLProfileEmail(profile: {
+  email?: unknown;
+  attributes?: unknown;
+}): string | undefined {
+  const attributes =
+    profile.attributes && typeof profile.attributes === "object"
+      ? (profile.attributes as Record<string, unknown>)
+      : {};
+
+  const candidates: unknown[] = [profile.email];
+  for (const key of SAML_EMAIL_ATTRIBUTE_KEYS) candidates.push(attributes[key]);
+
+  for (const candidate of candidates) {
+    const normalized = firstAttributeString(candidate)?.toLowerCase();
+    if (normalized && SAML_EMAIL_SHAPE.test(normalized)) return normalized;
+  }
+  return undefined;
+}
+
+/**
+ * Enforces the optional per-tenant `SAML_EMAIL_DOMAINS` allowlist.
+ * Absent/empty keeps the default behaviour: any domain the IdP asserts.
+ */
+function assertEmailDomainAllowed(email: string, tenant?: string | null): void {
+  const configured = readPrivateSetting("SAML_EMAIL_DOMAINS", tenant);
+  if (!configured) return;
+
+  const allowedDomains = configured
+    .split(",")
+    .map((domain) => domain.trim().toLowerCase().replace(/^@/, ""))
+    .filter(Boolean);
+  if (allowedDomains.length === 0) return;
+
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  if (!allowedDomains.includes(domain)) {
+    logger.error("SAML Authentication Failed: email domain is not allowlisted");
+    raise(403, "SAML email domain is not allowed", "SAML_EMAIL_DOMAIN_NOT_ALLOWED");
   }
 }
 
@@ -502,18 +672,24 @@ export async function processSAMLResponse(
     throw new Error("Invalid SAML profile");
   }
 
-  // Extract email from SAML attributes (node-saml uses claims-format keys)
-  const email: string | undefined =
-    (profile as any).email ||
-    profile.nameID ||
-    (profile.attributes as any)?.[
-      "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
-    ] ||
-    (profile.attributes as any)?.["urn:oid:0.9.2342.19200300.100.1.3"];
-
-  if (!email) {
-    throw new Error("Invalid SAML profile or missing email");
+  // A validated assertion is single-use for BOTH IdP-initiated and
+  // SP-initiated flows. IdP-initiated responses carry no InResponseTo, so
+  // without this a captured signed response could be replayed until
+  // NotOnOrAfter. Record it only after signature validation — a forged
+  // response must never poison the cache for a legitimate one.
+  if (!consumeAssertionId(tenantId, deriveAssertionId(profile, samlResponse))) {
+    logger.error("SAML Authentication Failed: assertion has already been used");
+    raise(403, "SAML assertion has already been used", "SAML_REPLAY_DETECTED");
   }
+
+  // Extract email from SAML attributes (node-saml uses claims-format keys).
+  // `nameID` is never a fallback — see extractSAMLProfileEmail().
+  const email = extractSAMLProfileEmail(profile);
+  if (!email) {
+    logger.error("SAML Authentication Failed: profile did not assert a valid email address");
+    raise(401, "SAML profile did not assert a valid email address", "SAML_EMAIL_INVALID");
+  }
+  assertEmailDomainAllowed(email, tenantId);
 
   const firstName: string =
     (profile.attributes as any)?.[

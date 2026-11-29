@@ -115,7 +115,7 @@ function quickComplexityCheck(query: string): number | null {
 
 interface GraphqlComplexityResult {
   complexity: number;
-  ast?: unknown;
+  ast?: import("graphql").DocumentNode;
 }
 
 const GRAPHQL_COMPLEXITY_CACHE_MAX = 512;
@@ -224,7 +224,7 @@ async function calculateGraphqlComplexity(query: string): Promise<GraphqlComplex
 }
 
 export const handleSecurity: Handle = async ({ event, resolve }) => {
-  if ((event.locals as any).__testBypass) return resolve(event);
+  if (event.locals.__testBypass) return resolve(event);
   const { request, url } = event;
   const forceSecurity = request.headers.get("x-test-security") === "true";
   const flags = (event.locals as any).__flags;
@@ -402,8 +402,8 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
           body = {};
         }
         payloadSnapshot = { json: body, text: bodyText };
-        (event.locals as any).__graphqlBodyText = bodyText;
-        (event.locals as any).__graphqlParsedBody = body;
+        event.locals.__graphqlBodyText = bodyText;
+        event.locals.__graphqlParsedBody = body;
         if (typeof body.query === "string") queryText = body.query;
       } else {
         // GET /api/graphql?query=... — same complexity gate as POST, so a
@@ -422,7 +422,7 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
         const t0 = PROFILE_WRITE_ENABLED ? performance.now() : 0;
         const result = await calculateGraphqlComplexity(queryText);
         if (result.ast) {
-          (event.locals as any).__graphqlAst = result.ast;
+          event.locals.__graphqlAst = result.ast;
         }
         if (PROFILE_WRITE_ENABLED) {
           process.stderr.write(

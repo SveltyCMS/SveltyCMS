@@ -28,6 +28,7 @@ import {
   MUTATION_HTTP_METHODS,
   WRITE_HTTP_METHODS,
   isGraphqlReadOperation,
+  resolveTestMode,
 } from "@utils/hook-utils";
 import {
   responseCache,
@@ -195,10 +196,12 @@ function schedulePatternClear(pattern: string, tenantId?: DatabaseId | null) {
 
 export const handleApiRequests: Handle = async ({ event, resolve }) => {
   const { url, locals, request } = event;
-  if ((locals as any).__testBypass) return resolve(event);
+  if (locals.__testBypass) return resolve(event);
   if (!url.pathname.startsWith("/api/")) return resolve(event);
 
-  const testMode = process.env.TEST_MODE === "true";
+  // Runtime env read: harnesses toggle TEST_MODE without a module reload; the
+  // resolver keeps the production gate on TEST_API_SECRET / ALLOW_TEST_MODE_IN_PROD.
+  const testMode = resolveTestMode(process.env);
   if (isPublicRoute(url.pathname, testMode) || isBootstrapRoute(url.pathname))
     return resolve(event);
 
@@ -276,8 +279,8 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
               // 🚀 Stash the cache entry's already-serialized payload into locals so
               // the downstream token-resolution hook reuses it instead of
               // response.clone().text() on the cache-HIT body (its #1 hot-path cost).
-              (locals as any).apiData = cached?.data ?? (locals as any).apiData;
-              if (typeof cached?.body === "string") (locals as any).apiBody = cached.body;
+              locals.apiData = cached?.data ?? locals.apiData;
+              if (typeof cached?.body === "string") locals.apiBody = cached.body;
               return serveCachedEntry(cached, request);
             }
           }
@@ -302,8 +305,8 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             // 🚀 Same locals stash as the L2 cache-HIT path above — let the
             // downstream token-resolution hook reuse the serialized payload
             // instead of re-cloning/reading the body.
-            (locals as any).apiData = entry?.data ?? (locals as any).apiData;
-            if (typeof entry?.body === "string") (locals as any).apiBody = entry.body;
+            locals.apiData = entry?.data ?? locals.apiData;
+            if (typeof entry?.body === "string") locals.apiBody = entry.body;
             return serveCachedEntry(entry, request);
           }
           // Leader produced no cacheable entry (GraphQL bypass / error) —
@@ -329,8 +332,8 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
           if (contentType?.includes("application/json")) {
             const ifNoneMatch = request.headers.get("if-none-match");
 
-            const apiBody = (locals as any).apiBody;
-            const apiData = (locals as { apiData?: unknown }).apiData || (locals as any).__apiData;
+            const apiBody = locals.apiBody;
+            const apiData = locals.apiData || locals.__apiData;
             let responseBody: string | null = typeof apiBody === "string" ? apiBody : null;
             let responseData: unknown = apiData || null;
 
@@ -524,7 +527,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             .clone()
             .json()
             .catch(() => null)) as Record<string, unknown> | null;
-          (locals as any).__parsedJsonBody = body;
+          locals.__parsedJsonBody = body;
           if (body && typeof body === "object") {
             await assertWriteAllowed(fields, body, locals.user, {
               collectionName: collection,
@@ -536,7 +539,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       }
     }
 
-    const gqlParsed = (locals as any).__graphqlParsedBody;
+    const gqlParsed = locals.__graphqlParsedBody;
     const graphqlIsRead =
       apiEndpoint === "graphql" &&
       isGraphqlReadOperation(typeof gqlParsed?.query === "string" ? gqlParsed.query : "");

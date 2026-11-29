@@ -167,7 +167,7 @@ async function handleCollectionsRefresh(event: RequestEvent, cms: LocalCMS, tena
     const updatedAt = (c as { updatedAt?: string } | null)?.updatedAt;
     if (typeof updatedAt === "string" && updatedAt > maxTs) maxTs = updatedAt;
   }
-  (event.locals as any).apiDataHash = maxTs || `collections:${rows.length}`;
+  event.locals.apiDataHash = maxTs || `collections:${rows.length}`;
 
   return successResponse(event, {
     success: true,
@@ -203,7 +203,7 @@ async function handleGetContentStructure(
       ? persisted
       : await cms.collections.getStructure(tenantId);
   // Weak ETag: use content version as lightweight token
-  (event.locals as any).apiDataHash = `structure:${(cms as any).version || "0.0.8"}`;
+  event.locals.apiDataHash = `structure:${(cms as any).version || "0.0.8"}`;
 
   return successResponse(event, {
     contentNodes: nodes,

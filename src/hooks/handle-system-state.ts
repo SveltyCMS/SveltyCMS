@@ -26,7 +26,7 @@ import { error } from "@sveltejs/kit";
 import { AppError, handleApiError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { getSetupState, peekSetupState, SetupState } from "@utils/server/setup-check";
-import { isBootstrapRoute, getRequestFlags } from "@utils/hook-utils";
+import { isBootstrapRoute, getRequestFlags, resolveTestMode } from "@utils/hook-utils";
 
 const dev = (() => {
   try {
@@ -153,7 +153,7 @@ function isTrustedHost(event: RequestEvent, setupComplete: boolean): boolean {
 
 export const handleSystemState: Handle = ({ event, resolve }) => {
   const { pathname, search } = event.url;
-  const flags = getRequestFlags(event.locals as any);
+  const flags = getRequestFlags(event.locals);
   if (flags.isStatic) return resolve(event);
 
   const systemState = getSystemState();
@@ -164,7 +164,8 @@ export const handleSystemState: Handle = ({ event, resolve }) => {
     );
   }
 
-  if (process.env.TEST_MODE === "true" && process.env.SKIP_GATEKEEPER === "true") {
+  // Production-gated: a stray TEST_MODE must not expose the gatekeeper bypass.
+  if (resolveTestMode(process.env) && process.env.SKIP_GATEKEEPER === "true") {
     if (!testModeWarned) {
       logger.debug(`[Gatekeeper] SKIP_GATEKEEPER=true`);
       testModeWarned = true;
@@ -174,7 +175,7 @@ export const handleSystemState: Handle = ({ event, resolve }) => {
 
   const peeked = peekSetupState();
   if (peeked === SetupState.COMPLETE && isSystemReady()) {
-    (event.locals as any).__setupState = peeked;
+    event.locals.__setupState = peeked;
     if (
       pathname === "/setup" ||
       pathname.startsWith("/setup/") ||
@@ -199,7 +200,7 @@ const handleSystemStateSlow: Handle = async ({ event, resolve }) => {
   const systemState = getSystemState();
   try {
     const setupState = await getSetupState();
-    (event.locals as any).__setupState = setupState;
+    event.locals.__setupState = setupState;
     const setupComplete = setupState === SetupState.COMPLETE;
 
     if (systemState.overallState === "IDLE" && initializationState === "pending" && setupComplete) {

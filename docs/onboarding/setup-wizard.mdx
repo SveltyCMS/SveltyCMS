@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:wizard-hat"
 author: "SveltyCMS Team"
 created: "2026-08-20"
-updated: "2026-11-01"
+updated: "2026-11-29"
 tags:
   - "installer"
   - "database"
@@ -17,6 +17,8 @@ tags:
 # Setup wizard walkthrough
 
 You are on `/setup`. Install commands are [Getting started](../getting-started.mdx). Field rules, error text, and the seven blueprints are the [setup wizard guide](../guides/configuration/setup-wizard.mdx).
+
+If the deployment sets `SETUP_TOKEN`, open `/setup?setup_token=<value>` once to unlock the wizard. The token becomes a short-lived HttpOnly proof cookie; it is not shown in the page or repeated in later requests. Unset `SETUP_TOKEN` after the administrator account exists.
 
 ## 1. Database
 

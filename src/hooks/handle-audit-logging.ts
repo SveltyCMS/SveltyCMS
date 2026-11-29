@@ -14,7 +14,7 @@
 import { logger } from "@utils/logger";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { getClientIp, MUTATION_HTTP_METHODS } from "@utils/hook-utils";
+import { getClientIp, MUTATION_HTTP_METHODS, resolveTestMode } from "@utils/hook-utils";
 import { getAuditFlagsSync, isAuditDisabledByEnv } from "@utils/security/audit-flags";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
 import { nowISODateString } from "@src/utils/date";
@@ -121,22 +121,18 @@ export function recordAuditEntry(
   executionError?: unknown,
 ): void {
   // Fast exit for benchmark and testing contexts
-  if ((event.locals as any)?.__testBypass) return;
+  if (event.locals.__testBypass) return;
 
-  // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles
-  if (
-    isAuditDisabledByEnv() ||
-    (process.env.TEST_MODE === "true" &&
-      (process.env.NODE_ENV !== "production" ||
-        Boolean(process.env.TEST_API_SECRET) ||
-        process.env.ALLOW_TEST_MODE_IN_PROD === "true"))
-  ) {
+  // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles.
+  // Resolve per call (production-gated): harnesses and unit tests toggle TEST_MODE
+  // at runtime, so a module-load constant would freeze the harness state.
+  if (isAuditDisabledByEnv() || resolveTestMode(process.env)) {
     return;
   }
   const flags = getAuditFlagsSync();
   if (flags.disabled) return;
 
-  const userId = (event.locals?.user as any)?._id ?? "anonymous";
+  const userId = event.locals.user?._id ?? "anonymous";
   const tenantId = (event.locals?.tenantId as string) ?? "global";
   const method = event.request.method;
   const path = event.url.pathname;
@@ -166,16 +162,12 @@ export const handleAuditLogging: Handle = async ({ event, resolve }) => {
   if (!MUTATION_HTTP_METHODS.has(method)) return resolve(event);
 
   // Fast exit for benchmark and testing contexts
-  if ((event.locals as any)?.__testBypass) return resolve(event);
+  if (event.locals.__testBypass) return resolve(event);
 
-  // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles
-  if (
-    isAuditDisabledByEnv() ||
-    (process.env.TEST_MODE === "true" &&
-      (process.env.NODE_ENV !== "production" ||
-        Boolean(process.env.TEST_API_SECRET) ||
-        process.env.ALLOW_TEST_MODE_IN_PROD === "true"))
-  ) {
+  // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles.
+  // Resolve per call (production-gated): harnesses and unit tests toggle TEST_MODE
+  // at runtime, so a module-load constant would freeze the harness state.
+  if (isAuditDisabledByEnv() || resolveTestMode(process.env)) {
     return resolve(event);
   }
   const flags = getAuditFlagsSync();

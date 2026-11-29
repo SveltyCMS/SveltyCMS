@@ -65,10 +65,19 @@ describe("isSecureCookieContext", () => {
     expect(isSecureCookieContext("https:", "example.com", { forceInsecure: true })).toBe(false);
   });
 
-  it("is insecure on http + TEST_MODE for non-loopback", () => {
-    withEnv({ TEST_MODE: "true", NODE_ENV: "production" }, () => {
-      expect(isSecureCookieContext("http:", "cms.internal")).toBe(false);
+  it("stays secure on http + a stray TEST_MODE in production", () => {
+    withEnv({ TEST_MODE: "true", NODE_ENV: "production", TEST_API_SECRET: undefined }, () => {
+      expect(isSecureCookieContext("http:", "cms.internal")).toBe(true);
     });
+  });
+
+  it("is insecure on http + TEST_MODE when the production harness secret is present", () => {
+    withEnv(
+      { TEST_MODE: "true", NODE_ENV: "production", TEST_API_SECRET: "unit-test-secret" },
+      () => {
+        expect(isSecureCookieContext("http:", "cms.internal")).toBe(false);
+      },
+    );
   });
 
   it("is secure on http production non-loopback without TEST_MODE", () => {

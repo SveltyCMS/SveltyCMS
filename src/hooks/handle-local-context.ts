@@ -25,7 +25,7 @@ const tenantInitializationFlights = new Map<string, Promise<void>>();
 export const handleLocalContext: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
   const { locals } = event;
-  const flags = getRequestFlags(locals as any);
+  const flags = getRequestFlags(locals);
 
   // Short-circuit for static assets and health checks
   if (flags.isStatic || pathname === "/api/system/health" || pathname === "/health") {
@@ -33,22 +33,22 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
   }
 
   // 1. Bind LocalCMS SDK (locals.cms)
-  if (!(locals as any).cms) {
+  if (!locals.cms) {
     try {
       if (dbAdapter) {
-        const activeAdapter = (locals as any).dbAdapter || dbAdapter;
-        (locals as any).cms = LocalCMS.getLocals(activeAdapter, locals);
+        const activeAdapter = locals.dbAdapter || dbAdapter;
+        locals.cms = LocalCMS.getLocals(activeAdapter, locals);
       } else {
         await getDbInitPromise();
         if (dbAdapter) {
-          const activeAdapter = (locals as any).dbAdapter || dbAdapter;
-          (locals as any).cms = LocalCMS.getLocals(activeAdapter, locals);
+          const activeAdapter = locals.dbAdapter || dbAdapter;
+          locals.cms = LocalCMS.getLocals(activeAdapter, locals);
         }
       }
     } catch (dbError: any) {
       logger.error(`[LocalContext] Database boot failed: ${dbError.message}`);
       if (!pathname.startsWith("/api/")) {
-        (locals as any).dbInitializationError = dbError.message || String(dbError);
+        locals.dbInitializationError = dbError.message || String(dbError);
       } else {
         // 🚀 Declare the length of this 62 B envelope: `handleCompression`
         // size-gates on `content-length`, so without it every 503 was negotiated
@@ -73,8 +73,8 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
   const tenantId = locals.tenantId ? String(locals.tenantId) : null;
   // `__setupState` is set by handleSystemState; the sync `peekSetupState()` is
   // the fallback so a known state never pays the async fs/DB read here.
-  const setupState = (locals as any).__setupState || peekSetupState() || (await getSetupState());
-  (locals as any).__setupConfigExists = setupState !== SetupState.MISSING_CONFIG;
+  const setupState = locals.__setupState || peekSetupState() || (await getSetupState());
+  locals.__setupConfigExists = setupState !== SetupState.MISSING_CONFIG;
 
   if (setupState !== SetupState.COMPLETE) {
     return resolve(event);

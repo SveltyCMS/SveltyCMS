@@ -15,7 +15,7 @@ import { isAdmin, getRequestFlags, isPublicRoute, IS_TEST_MODE } from "@utils/ho
 import { SetupState } from "@utils/server/setup-check";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
-import type { Role } from "@src/databases/auth/types";
+import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "../content/types";
 import {
   cacheService,
@@ -323,26 +323,26 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     throw redirect(302, "/login?reason=step-up");
   }
 
-  if ((locals as any).__testBypass) {
-    locals.isAdmin = isAdmin(user) || (user as any)?.isAdmin === true;
+  if (locals.__testBypass) {
+    locals.isAdmin = isAdmin(user) || user?.isAdmin === true;
     if (!pathname.startsWith("/api/") && user) {
       const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
       if (roles.length > 0) event.locals.roles = roles;
-      else if ((locals as any).__setupConfigExists !== false) {
+      else if (locals.__setupConfigExists !== false) {
         const { getDefaultRoles: getDefaultRolesMod } = await getDefaultRoles();
         event.locals.roles = getDefaultRolesMod();
       }
       const userRole = findMatchingRole(event.locals.roles || [], user.role);
       if (userRole?.isAdmin) {
         locals.isAdmin = true;
-        (user as any).isAdmin = true;
+        user.isAdmin = true;
       }
     }
     return resolve(event);
   }
 
-  if ((locals as any).__turboAuth === true) {
-    locals.isAdmin = isAdmin(user) || (user as any)?.isAdmin;
+  if (locals.__turboAuth === true) {
+    locals.isAdmin = isAdmin(user) || user?.isAdmin === true;
     // 🛡️ The turbo fast path skips full role hydration — but page loaders
     // (access-management, media, dashboard) read locals.roles to render
     // role/permission matrices. A warm turbo context populated during an early
@@ -359,11 +359,11 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     return resolve(event);
   }
 
-  const flags = getRequestFlags(locals as any);
+  const flags = getRequestFlags(locals);
   if (flags.isStatic) return resolve(event);
 
-  const setupState = (locals as any).__setupState || SetupState.COMPLETE;
-  (locals as any).__setupConfigExists = setupState !== SetupState.MISSING_CONFIG;
+  const setupState = locals.__setupState || SetupState.COMPLETE;
+  locals.__setupConfigExists = setupState !== SetupState.MISSING_CONFIG;
 
   if (setupState !== SetupState.COMPLETE) {
     locals.isAdmin = false;
@@ -413,7 +413,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     return resolve(event);
   }
 
-  if (user && (isAdmin(user) || (user as any).isAdmin)) {
+  if (user && (isAdmin(user) || user.isAdmin)) {
     locals.isAdmin = true;
     locals.hasAdminPermission = true;
     locals.hasManageUsersPermission = true;
@@ -427,7 +427,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
         event.locals.roles = event.locals.roles || [];
       }
     } else {
-      event.locals.roles = (user as any).roles || event.locals.roles || [];
+      event.locals.roles = (user as User & { roles?: Role[] }).roles || event.locals.roles || [];
     }
     const adminRole = findMatchingRole(event.locals.roles || [], user.role);
     checkMfaRequirement(user, adminRole, pathname, isApi, event.locals.sessionAmr);
@@ -459,7 +459,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
       const userRole = findMatchingRole(activeRoles, user.role);
       checkMfaRequirement(user, userRole, pathname, isApi, event.locals.sessionAmr);
       const isAdminUser = !!userRole?.isAdmin || isAdmin(user);
-      (user as any).isAdmin = isAdminUser;
+      user.isAdmin = isAdminUser;
       locals.isAdmin = isAdminUser;
       locals.hasAdminPermission = isAdminUser;
       locals.hasManageUsersPermission =

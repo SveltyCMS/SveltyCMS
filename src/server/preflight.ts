@@ -7,7 +7,10 @@
  * - Enforces distinct RATE_LIMIT_SECRET in production
  * - Validates ORIGIN when running under Node adapter
  * - Requires explicit opt-in for unbounded sessions (SESSION_MAX_PER_USER=0)
+ * - Rejects production test-mode flags without TEST_API_SECRET / ALLOW_TEST_MODE_IN_PROD
  */
+
+import { resolveTestMode } from "@utils/hook-utils";
 
 export interface PreflightEnv {
   NODE_ENV?: string;
@@ -20,6 +23,10 @@ export interface PreflightEnv {
   ALLOW_UNBOUNDED_SESSIONS?: string;
   TEST_MODE?: string;
   PLAYWRIGHT_TEST?: string;
+  VITE_TEST_MODE?: string;
+  SETUP_TOKEN?: string;
+  TEST_API_SECRET?: string;
+  ALLOW_TEST_MODE_IN_PROD?: string;
   BENCHMARK?: string;
   SVELTY_STRICT_PREFLIGHT?: string;
 }
@@ -58,16 +65,34 @@ export function checkProductionPreflight(
   env: PreflightEnv = process.env,
   options: PreflightOptions = {},
 ): PreflightResult {
-  if (
-    env.NODE_ENV !== "production" ||
-    env.TEST_MODE === "true" ||
-    env.PLAYWRIGHT_TEST === "true" ||
-    env.BENCHMARK === "true"
-  ) {
+  if (env.NODE_ENV !== "production" || env.BENCHMARK === "true") {
     return { ok: true, errors: [] };
   }
 
   const errors: string[] = [];
+
+  // 🛡️ PRODUCTION TEST-MODE GUARD: a test flag alone must never disable the
+  // production invariants below. The E2E harness runs a production preview with
+  // a real TEST_API_SECRET; the explicit ALLOW_TEST_MODE_IN_PROD opt-in also
+  // passes. Anything else is a misconfiguration, not a harness.
+  const hasTestFlag =
+    env.TEST_MODE === "true" || env.PLAYWRIGHT_TEST === "true" || env.VITE_TEST_MODE === "true";
+  if (hasTestFlag) {
+    if (resolveTestMode(env as Record<string, string | undefined>)) {
+      return { ok: true, errors: [] };
+    }
+    errors.push(
+      "TEST_MODE/PLAYWRIGHT_TEST must not be enabled in production without TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD=true.",
+    );
+  }
+  // A configured setup token is a first-install credential; a short or blank
+  // value is trivially guessable and must not gate an exposed instance.
+  if (env.SETUP_TOKEN !== undefined && env.SETUP_TOKEN.length > 0) {
+    if (env.SETUP_TOKEN.trim().length < 16) {
+      errors.push("SETUP_TOKEN must be at least 16 characters when set.");
+    }
+  }
+
   const setupComplete = options.setupComplete ?? true;
   const requireEnvSecrets =
     setupComplete && (!options.allowConfigFileSecrets || env.SVELTY_STRICT_PREFLIGHT === "true");

@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:rocket-launch"
 author: "SveltyCMS Team"
 created: "2025-10-30"
-updated: "2026-11-21"
+updated: "2026-11-29"
 tags:
   - "production"
   - "deployment"
@@ -1089,6 +1089,33 @@ CMD ["node", "build/index.js"]
    ```bash
    docker compose up -d --build
    ```
+
+### First-boot safety {#first-boot-safety}
+
+The example compose file binds the app to `127.0.0.1` by default, so a fresh
+install cannot be claimed remotely before setup completes. Set
+`BIND_ADDRESS=0.0.0.0` only when a reverse proxy in another container or network
+namespace must reach the app.
+
+For any instance reachable during first boot, also set a one-time
+`SETUP_TOKEN`:
+
+```bash
+SETUP_TOKEN="$(openssl rand -hex 32)" docker compose up -d --build
+```
+
+Use at least 16 characters (32 random bytes, e.g. the `openssl rand -hex 32`
+value above, is recommended). Open
+`https://your-domain.com/setup?setup_token=<value>` once. The server verifies the
+token, exchanges it for a short-lived HttpOnly proof cookie, and redirects to
+`/setup` so the secret is removed from the address bar and browser history. It
+is not repeated in wizard payloads. Headless callers send `x-setup-token` or a
+`setupToken` JSON field. Remove `SETUP_TOKEN` and restart after the administrator
+account exists — the setup routes are closed post-install regardless, and the
+token must not remain in the environment.
+
+Concurrent completion attempts are serialized in-process, and the post-lock
+re-check refuses a second administrator creation with `SETUP_ALREADY_COMPLETE`.
 
 ---
 

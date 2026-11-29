@@ -158,7 +158,7 @@ function getCookiePath(): string {
   return "/";
 }
 
-import { getClientIp, getRequestFlags } from "@utils/hook-utils";
+import { getClientIp, getRequestFlags, resolveTestMode } from "@utils/hook-utils";
 import { getPrivateSettingSync, getPublicSettingSync } from "@src/services/core/settings-service";
 import { getTenantIdFromHostname } from "@utils/tenant";
 import {
@@ -211,8 +211,7 @@ function initRotationRateLimiter() {
   // the secret missing — it arrives via env in every env-based deployment.
   const secret = (getPrivateSettingSync("JWT_SECRET_KEY") as string) || process.env.JWT_SECRET_KEY;
   const isTestMode =
-    process.env.TEST_MODE === "true" ||
-    process.env.PLAYWRIGHT_TEST === "true" ||
+    resolveTestMode(process.env) ||
     process.env.BENCHMARK === "true" ||
     process.env.SVELTY_BENCHMARK_SUITE === "true";
   if (!secret && !dev && !isTestMode) {
@@ -644,8 +643,10 @@ async function getUserFromSession(
   clientIp?: string | null,
   userAgent?: string | null,
 ): Promise<SessionResolution> {
+  // Resolve per call: unit/harness code toggles TEST_MODE at runtime, and the
+  // resolver keeps the production gate on TEST_API_SECRET / ALLOW_TEST_MODE_IN_PROD.
+  const isTestMode = resolveTestMode(process.env);
   // --- Performance Tweak: Negative Caching (deterministic Map, not Bloom) ---
-  const isTestMode = process.env.TEST_MODE === "true";
   if (!isTestMode && isNegativeSessionHit(sessionId, tenantId)) return { status: "invalid" };
 
   const now = Date.now();
@@ -1183,7 +1184,7 @@ async function handleSessionRotation(
   oldSessionId: string,
 ): Promise<void> {
   const now = Date.now();
-  if (process.env.TEST_MODE === "true") return; // Disable rotation in test mode to prevent cookie invalidation
+  if (resolveTestMode(process.env)) return; // Disable rotation in test mode to prevent cookie invalidation
   const rotationTenant = event.locals.tenantId as DatabaseId | null | undefined;
   const lastRotation = lastRotationAttempt.get(memSessionKey(oldSessionId, rotationTenant));
   if (lastRotation && now - lastRotation < SESSION_ROTATION_INTERVAL_MS) return;
@@ -1352,12 +1353,12 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
 
   // 🚀 TURBO GET FAST-PATH: Auth context already resolved by handleTurboGet.
   // User, roles, and tenantId are pre-injected — skip session validation entirely.
-  if ((locals as any).__turboAuth === true) {
+  if (locals.__turboAuth === true) {
     // Keep locals.dbAdapter populated — downstream handlers (GraphQL route,
     // dispatcher) must not see an undefined adapter and fall back to getDb()
     // (identity flips between proxy and raw break schema caches).
     locals.dbAdapter = dbAdapter;
-    (locals as any).dbAdapterUnscoped = dbAdapter;
+    locals.dbAdapterUnscoped = dbAdapter;
     const tenantP = applyAdapterTenantContext(dbAdapter, locals.tenantId ?? null);
     if (tenantP) await tenantP;
     // 🔒 Tenant fail-closed: this path is pre-authenticated, so a tenant-owned API
@@ -1368,7 +1369,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   }
 
   // 🚀 PERFORMANCE: Ultra-fast exit for static assets using pre-computed flags
-  const flags = getRequestFlags(locals as any);
+  const flags = getRequestFlags(locals);
   if (flags.isStatic) return resolve(event);
 
   // ── Compute cookie config once (used by turbo check + normal flow) ─────
@@ -1387,7 +1388,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     turboCtx: NonNullable<ReturnType<typeof getTurboAuthContext>>,
   ): Promise<void> => {
     const { multiTenant, isDemoMode } = getCachedSettings();
-    const testMode = process.env.TEST_MODE === "true" || process.env.PLAYWRIGHT_TEST === "true";
+    const testMode = resolveTestMode(process.env);
     let baseTenant: DatabaseId | null = null;
     if (multiTenant || isDemoMode || testMode) {
       baseTenant =
@@ -1410,7 +1411,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
       }
     }
     const resolved = resolveRequestTenant(event.request, baseTenant);
-    (locals as any).tenantId = resolved;
+    locals.tenantId = resolved;
     if (resolved && !turboCtx.tenantId) {
       turboCtx.tenantId = resolved;
     }
@@ -1434,7 +1435,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
       (locals.tenantId as string | null | undefined) ?? null,
     );
     const { multiTenant, isDemoMode } = getCachedSettings();
-    const testMode = process.env.TEST_MODE === "true" || process.env.PLAYWRIGHT_TEST === "true";
+    const testMode = resolveTestMode(process.env);
     const bound = bindRequestDbAdapter(
       dbAdapter,
       (locals.tenantId as DatabaseId | null | undefined) ?? null,
@@ -1476,7 +1477,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   // --- Phase 1: Gated Initialization ---
   // 🚀 Zero-import: setup state is always pre-set by handleTurboPipeline.
   // Use string literals to avoid the dynamic import overhead on every request.
-  const setupState = (locals as any).__setupState || "COMPLETE";
+  const setupState = locals.__setupState || "COMPLETE";
 
   if (setupState !== "COMPLETE") {
     if (setupState === "MISSING_CONFIG") locals.__setupConfigExists = false;
@@ -1509,11 +1510,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     await getDbInitPromise(false, "CORE");
   }
 
-  const isSystemUser = (locals as any).user?._id === "system";
+  const isSystemUser = locals.user?._id === "system";
   if (isSystemUser) return resolve(event);
 
   // 🚀 REUSE UPSTREAM VALIDATED USER: If handleTurboPipeline or test bypass already validated this user
-  if (locals.user && (locals.user as any)._id) {
+  if (locals.user && locals.user._id) {
     if (!locals.session_id && turboSessionId) {
       locals.session_id = turboSessionId as DatabaseId;
     }
@@ -1525,7 +1526,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     }
     const { multiTenant, isDemoMode } = getCachedSettings();
     const tenantIsolation = multiTenant || isDemoMode;
-    const testMode = process.env.TEST_MODE === "true" || process.env.PLAYWRIGHT_TEST === "true";
+    const testMode = resolveTestMode(process.env);
     const explicitTestTenant = testMode ? event.request.headers.get("x-test-tenant-id") : null;
     if (
       isDemoMode &&
@@ -1546,12 +1547,12 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         tenantIsolation || testMode,
       );
       locals.dbAdapter = bound.dbAdapter as any;
-      (locals as any).dbAdapterUnscoped = bound.dbAdapterUnscoped;
+      locals.dbAdapterUnscoped = bound.dbAdapterUnscoped;
       const tenantP = applyAdapterTenantContext(bound.dbAdapterUnscoped, locals.tenantId ?? null);
       if (tenantP) await tenantP;
     } else {
       locals.dbAdapter = dbAdapter;
-      (locals as any).dbAdapterUnscoped = dbAdapter;
+      locals.dbAdapterUnscoped = dbAdapter;
     }
     return await resolve(event);
   }
@@ -1559,7 +1560,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   try {
     // Raw adapter first; re-bound after tenant resolution (forTenant inject).
     locals.dbAdapter = dbAdapter;
-    (locals as any).dbAdapterUnscoped = dbAdapter;
+    locals.dbAdapterUnscoped = dbAdapter;
     if (!dbAdapter) return await resolve(event);
 
     const { multiTenant, isDemoMode } = getCachedSettings();
@@ -1578,7 +1579,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
 
     // TEST_MODE: allow black-box multi-tenant isolation tests without flipping
     // MULTI_TENANT for the whole process. Header is ignored outside test mode.
-    const testMode = process.env.TEST_MODE === "true" || process.env.PLAYWRIGHT_TEST === "true";
+    const testMode = resolveTestMode(process.env);
     if (testMode) {
       const explicitTenant = event.request.headers.get("x-test-tenant-id");
       if (explicitTenant && explicitTenant.length > 0 && explicitTenant !== "null") {
@@ -1599,7 +1600,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         tenantIsolation || testMode,
       );
       locals.dbAdapter = bound.dbAdapter as any;
-      (locals as any).dbAdapterUnscoped = bound.dbAdapterUnscoped;
+      locals.dbAdapterUnscoped = bound.dbAdapterUnscoped;
       const tenantP = applyAdapterTenantContext(bound.dbAdapterUnscoped, locals.tenantId ?? null);
       if (tenantP) await tenantP;
     }
@@ -1653,7 +1654,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         (locals as any).roles = ["guest"];
       } else {
         locals.user = null;
-        (locals as any).roles = [];
+        locals.roles = [];
         locals.permissions = [];
       }
       return await resolve(event);
@@ -1690,7 +1691,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             boundIp: turboCtx.boundIp,
             boundUserAgent: turboCtx.boundUserAgent,
           };
-          (locals as any).roles = turboCtx.roles;
+          locals.roles = turboCtx.roles;
         } else {
           resolution = await getUserFromSession(
             sessionId as string,
@@ -1800,7 +1801,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             locals.tenantId !== preUserTenant
           ) {
             const bound = bindRequestDbAdapter(
-              (locals as any).dbAdapterUnscoped || dbAdapter,
+              locals.dbAdapterUnscoped || dbAdapter,
               locals.tenantId as DatabaseId,
               true,
             );

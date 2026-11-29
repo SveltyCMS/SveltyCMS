@@ -79,7 +79,7 @@ import {
   applyUserAttributeUpdate,
   assertNonAdminTargetsForCaller,
 } from "@utils/server/user-attribute-update.server";
-import { getClientIp } from "@utils/hook-utils";
+import { getClientIp, resolveTestMode } from "@utils/hook-utils";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";
 import { recordListQuery } from "@utils/list-query-metrics";
 import { nowISODateString } from "@utils/date";
@@ -385,7 +385,7 @@ export async function handleLogin(
     result = await handleTestLoginBypass(cms, email || "admin@example.com", tenantId);
   } else {
     // 🛡️ HARDENING: Rate limit password verification attempts
-    if (process.env.TEST_MODE !== "true" && (await apiLoginLimiter.isLimited(event))) {
+    if (!resolveTestMode(process.env) && (await apiLoginLimiter.isLimited(event))) {
       try {
         event.setHeaders({ "Retry-After": "60" });
       } catch (error) {
@@ -1538,7 +1538,7 @@ export async function handle2FARoutes(
       if (!verifyPending2faToken(pending2faToken, userId)) {
         throw new AppError("Session expired. Please sign in again.", 401);
       }
-      if (process.env.TEST_MODE !== "true" && (await twoFaLimiter.isLimited(event))) {
+      if (!resolveTestMode(process.env) && (await twoFaLimiter.isLimited(event))) {
         try {
           event.setHeaders({ "Retry-After": "60" });
         } catch (error) {

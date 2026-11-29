@@ -43,6 +43,7 @@ import {
   type StaleWindowPolicy,
 } from "@src/services/cache/stale-window";
 import { PROFILE_WRITE_ENABLED, profileSpan, profileMark } from "@utils/write-profiler";
+import { resolveTestMode } from "@utils/hook-utils";
 import { metricsService } from "@src/services/observability/metrics-service";
 import { pubSub } from "@src/services/background/pub-sub";
 import {
@@ -1102,7 +1103,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   const publicationFilterParam = hasSearch ? url.searchParams.get("publicationFilter") : null;
   const publicationFilterHeader = request.headers.get("x-publication-filter");
   const publicationFilter = resolvePublicationFilter(
-    { user: locals.user, system: (locals as any).isSystem },
+    { user: locals.user, system: locals.isSystem },
     publicationFilterParam || publicationFilterHeader,
   );
 
@@ -1113,7 +1114,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   let parsedBody: Record<string, any> | null = null;
 
   if (request.method === "POST") {
-    const bodyFromSecurity = (locals as any).__graphqlBodyText;
+    const bodyFromSecurity = locals.__graphqlBodyText;
     bodyText =
       typeof bodyFromSecurity === "string"
         ? bodyFromSecurity
@@ -1209,7 +1210,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   const isQuery = isReadOnlyQuery(query);
   (locals as { __graphqlIsRead?: boolean }).__graphqlIsRead = isQuery;
 
-  if (!isQuery && request.method === "POST" && process.env.TEST_MODE !== "true") {
+  if (!isQuery && request.method === "POST" && !resolveTestMode(process.env)) {
     const idempotencyKey =
       request.headers.get("x-idempotency-key") || request.headers.get("x-mutation-id");
     if (idempotencyKey) {
@@ -1392,7 +1393,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         cacheSlot: { value: null as string | null },
         dbAdapter: adapter,
         cms,
-        parsedDocument: (locals as any).__graphqlAst as DocumentNode | undefined,
+        parsedDocument: locals.__graphqlAst,
         get loaders() {
           if (!_loaders) {
             _loaders = createLoaders(adapter, (locals.tenantId as any) || null, publicationFilter);

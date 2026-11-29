@@ -207,7 +207,7 @@ const redirectIndexService = new RedirectIndexService();
 export const handleRedirects: Handle = async ({ event, resolve }) => {
   const path = event.url.pathname;
 
-  const flags = getRequestFlags(event.locals as any);
+  const flags = getRequestFlags(event.locals);
   if (
     flags.isStatic ||
     path.startsWith("/api") ||
@@ -220,9 +220,7 @@ export const handleRedirects: Handle = async ({ event, resolve }) => {
   }
 
   const tenantId =
-    (event.locals as any).tenantId ||
-    getTenantIdFromHostname(event.url.hostname, false) ||
-    "global";
+    event.locals.tenantId || getTenantIdFromHostname(event.url.hostname, false) || "global";
 
   const cacheKey = `redirect:${path}`;
   let cached = cacheService.getSync<any>(cacheKey, tenantId);

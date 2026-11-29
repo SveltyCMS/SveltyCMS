@@ -26,7 +26,8 @@ import { getOverallState, getSystemState, isSystemReady } from "@src/stores/syst
 import { generateUUID, timingSafeStringEqual } from "@utils/native-utils";
 import { isRedirect, isHttpError, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import type { DatabaseAdapter } from "@src/databases/db-interface";
+import type { DatabaseAdapter, DatabaseId } from "@src/databases/db-interface";
+import type { User } from "@src/databases/auth/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import {
@@ -38,6 +39,7 @@ import {
   restrictedResponse,
   boundaryResponse,
   withMutableHeaders,
+  resolveTestMode,
 } from "@src/utils/hook-utils";
 import {
   API_CONTENT_SECURITY_POLICY,
@@ -175,7 +177,7 @@ function buildHealthResponse(db: DatabaseAdapter | null, searchParams: URLSearch
   if (includeDiagnostics) {
     if (
       searchParams.has("gc") &&
-      (IS_TEST_MODE || (globalThis as any).process?.env?.NODE_ENV !== "production")
+      (resolveTestMode(process.env) || (globalThis as any).process?.env?.NODE_ENV !== "production")
     ) {
       if (typeof global !== "undefined" && (global as any).gc) (global as any).gc();
       if (typeof (globalThis as any).Bun !== "undefined" && (globalThis as any).Bun.gc) {
@@ -277,18 +279,10 @@ async function getCorsHeadersInline(
   return headers;
 }
 
-// ✨ PERFORMANCE: Cache environment lookups to avoid process.env overhead on every request
-// 🛡️ PRODUCTION GUARD: Test mode is disabled in NODE_ENV === "production" unless an explicit
-// non-empty TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD=true is configured for the benchmark harness.
+// ✨ PERFORMANCE: Cache environment lookups to avoid process.env overhead on every request.
+// 🛡️ The test-mode flag comes from `hook-utils` (single source of truth): it is
+// production-gated on a non-empty TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD=true.
 const IS_PROD_ENV = typeof process !== "undefined" && process.env?.NODE_ENV === "production";
-const IS_TEST_MODE =
-  typeof process !== "undefined" &&
-  (process.env?.TEST_MODE === "true" ||
-    process.env?.VITE_TEST_MODE === "true" ||
-    process.env?.PLAYWRIGHT_TEST === "true") &&
-  (!IS_PROD_ENV ||
-    Boolean(process.env?.TEST_API_SECRET) ||
-    process.env?.ALLOW_TEST_MODE_IN_PROD === "true");
 const DB_TYPE =
   typeof globalThis !== "undefined" ? (globalThis as any).process?.env?.DB_TYPE : "unknown";
 const IS_STRICT_SETUP_CHECK =
@@ -333,7 +327,10 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
   }
 
   // ── 0a. TERMINAL TEST BYPASS ──────────────────────────────────────────
-  const isTest = IS_TEST_MODE;
+  // Resolve per request: harnesses and unit tests toggle TEST_MODE without a
+  // module reload. The resolver keeps the production gate on TEST_API_SECRET /
+  // ALLOW_TEST_MODE_IN_PROD.
+  const isTest = resolveTestMode(process.env);
 
   // `Headers.get` is case-insensitive: the second lookup was dead, and off-test the
   // read itself is skipped.
@@ -398,14 +395,14 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
           // (tenant-isolation tests), and propagate roles + bitset the cache
           // already carries so RBAC-aware endpoints see the same privileges as
           // a normal request.
-          (event.locals as any).user = user;
-          (event.locals as any).session_id = sessionId;
-          (event.locals as any).tenantId = resolveRequestTenant(
+          event.locals.user = user;
+          event.locals.session_id = sessionId as DatabaseId;
+          event.locals.tenantId = resolveRequestTenant(
             event.request,
-            (turboCtx?.tenantId ?? user.tenantId ?? null) as any,
+            (turboCtx?.tenantId ?? user.tenantId ?? null) as DatabaseId | null,
           );
           if (turboCtx) {
-            (event.locals as any).roles = turboCtx.roles;
+            event.locals.roles = turboCtx.roles;
           }
           logger.debug(
             `[Turbo] Resolved ${turboCtx ? "user from turbo-auth cache" : "REAL user"}: ${user.email}`,
@@ -429,16 +426,16 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
           pathname === "/api/user/login"; // Allow login bypass to proceed
 
         if (isManagement) {
-          (event.locals as any).user = {
+          event.locals.user = {
             _id: "system",
             role: "admin",
             isAdmin: true,
             email: "system@sveltycms",
-          };
+          } as User;
 
           // 🚀 TENANT SYNC: Extract validated tenantId from header if provided in test mode
           const headerTenant = resolveRequestTenant(event.request, null);
-          (event.locals as any).tenantId = headerTenant;
+          event.locals.tenantId = headerTenant;
 
           logger.debug(
             `[Turbo] Fallback to SYSTEM user for ${pathname} (Tenant: ${headerTenant || "null"})`,
@@ -448,12 +445,12 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         }
       }
 
-      (event.locals as any).isAdmin = isAdmin(event.locals.user);
-      (event.locals as any).dbAdapter = db;
+      event.locals.isAdmin = isAdmin(event.locals.user);
+      event.locals.dbAdapter = db;
       // 🛡️ HARDENING: Only set testBypass when explicitly requested — never in benchmarks.
       if (event.request.headers.get("x-test-security") !== "true") {
         if (event.locals.user) {
-          (event.locals as any).__testBypass = true;
+          event.locals.__testBypass = true;
         }
       }
 
@@ -513,7 +510,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       overallState === "WARMING" ||
       overallState === "DEGRADED";
 
-    const isTestMode = process.env.TEST_MODE === "true" || process.env.VITE_TEST_MODE === "true";
+    const isTestMode = resolveTestMode(process.env);
 
     let setupState: SetupState;
 
@@ -587,7 +584,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         setupState = await getSetupState();
       }
     }
-    (event.locals as any).__setupState = setupState;
+    event.locals.__setupState = setupState;
 
     // ── 4. DEPRECATED HEALTH CHECK BYPASS (Now at top) ──────────────────────
 
@@ -596,7 +593,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
 
     if (isBootstrapRoute(pathname) && !isLoginDuringSetup) {
       // Security Gate: Block /setup routes if setup is already complete
-      const isTestMode = process.env.TEST_MODE === "true" || process.env.VITE_TEST_MODE === "true";
+      const isTestMode = resolveTestMode(process.env);
       const shouldEnforceCompletedSetupRedirect = !isTestMode || IS_STRICT_SETUP_CHECK;
 
       if (

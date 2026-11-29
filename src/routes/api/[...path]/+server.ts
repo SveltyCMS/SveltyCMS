@@ -749,7 +749,7 @@ export const _handler = async (event: RequestEvent) => {
 
   // ⚡ CONTENT-BASED ETag & Turbo Cache: single unified path for stashed + streamed GET 200s.
   if (request.method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
-    const stashedBody = (locals as any).apiBody as string | undefined;
+    const stashedBody = locals.apiBody;
     if (stashedBody) {
       const existingEtag = response.headers.get("etag") || response.headers.get("ETag") || "";
       const hasCollectionEtag = existingEtag.startsWith('W/"cv1|');

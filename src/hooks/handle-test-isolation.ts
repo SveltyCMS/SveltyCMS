@@ -18,7 +18,7 @@ import { testWorkerContext } from "@utils/test-worker-context";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { logger } from "@utils/logger";
-import { getRequestFlags } from "@utils/hook-utils";
+import { getRequestFlags, resolveTestMode } from "@utils/hook-utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lazyModule } from "@utils/lazy-module";
@@ -57,13 +57,13 @@ function resolveMasterSecret(): string | null {
 const inflightWorkerInits = new Map<string, Promise<void>>();
 
 export const handleTestIsolation: Handle = async ({ event, resolve }) => {
-  if (process.env.TEST_MODE !== "true") return resolve(event);
+  if (!resolveTestMode(process.env)) return resolve(event);
 
   const { request, url, locals } = event;
   const pathname = url.pathname;
 
   // Short-circuit for static assets to speed up Playwright runs
-  const flags = getRequestFlags(locals as any);
+  const flags = getRequestFlags(locals);
   if (flags.isStatic || pathname.includes(".")) return resolve(event);
 
   const workerIndex = request.headers.get("x-test-worker-index");

@@ -51,6 +51,22 @@ describe("checkProductionPreflight", () => {
     expect(res.errors.some((e) => e.includes("ALLOW_UNBOUNDED_SESSIONS"))).toBe(true);
   });
 
+  it("rejects a blank or short SETUP_TOKEN when one is configured", () => {
+    const base = {
+      NODE_ENV: "production",
+      JWT_SECRET_KEY: VALID_32,
+      ENCRYPTION_KEY: VALID_32_ENC,
+      RATE_LIMIT_SECRET: VALID_32_ALT,
+    };
+    expect(checkProductionPreflight({ ...base, SETUP_TOKEN: "short" }).ok).toBe(false);
+    expect(
+      checkProductionPreflight({ ...base, SETUP_TOKEN: "   " }).errors.some((e) =>
+        e.includes("SETUP_TOKEN"),
+      ),
+    ).toBe(true);
+    expect(checkProductionPreflight({ ...base, SETUP_TOKEN: "a".repeat(32) }).ok).toBe(true);
+  });
+
   it("passes when all production invariants are satisfied", () => {
     const res = checkProductionPreflight({
       NODE_ENV: "production",
@@ -78,6 +94,58 @@ describe("checkProductionPreflight", () => {
         { allowConfigFileSecrets: true },
       ).ok,
     ).toBe(false);
-    expect(checkProductionPreflight({ NODE_ENV: "production", TEST_MODE: "true" }).ok).toBe(true);
+    expect(checkProductionPreflight({ NODE_ENV: "production", TEST_MODE: "true" }).ok).toBe(false);
+  });
+
+  it("rejects a production test flag without a test secret or explicit override", () => {
+    const base = {
+      NODE_ENV: "production",
+      ADAPTER: "node",
+      ORIGIN: "https://cms.example.com",
+      JWT_SECRET_KEY: VALID_32,
+      ENCRYPTION_KEY: VALID_32_ENC,
+      RATE_LIMIT_SECRET: VALID_32_ALT,
+      SESSION_MAX_PER_USER: "5",
+    };
+
+    for (const flag of ["TEST_MODE", "PLAYWRIGHT_TEST", "VITE_TEST_MODE"] as const) {
+      const res = checkProductionPreflight({ ...base, [flag]: "true" });
+      expect(res.ok).toBe(false);
+      expect(
+        res.errors.some((e) => e.includes("TEST_MODE/PLAYWRIGHT_TEST must not be enabled")),
+      ).toBe(true);
+    }
+  });
+
+  it("allows a production test flag with TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD", () => {
+    const base = {
+      NODE_ENV: "production",
+      ADAPTER: "node",
+      ORIGIN: "https://cms.example.com",
+      JWT_SECRET_KEY: VALID_32,
+      ENCRYPTION_KEY: VALID_32_ENC,
+      RATE_LIMIT_SECRET: VALID_32_ALT,
+      SESSION_MAX_PER_USER: "5",
+    };
+
+    expect(
+      checkProductionPreflight({ ...base, TEST_MODE: "true", TEST_API_SECRET: "s3cret" }).ok,
+    ).toBe(true);
+    expect(
+      checkProductionPreflight({ ...base, PLAYWRIGHT_TEST: "true", TEST_API_SECRET: "s3cret" }).ok,
+    ).toBe(true);
+    expect(
+      checkProductionPreflight({ ...base, TEST_MODE: "true", ALLOW_TEST_MODE_IN_PROD: "true" }).ok,
+    ).toBe(true);
+  });
+
+  it("keeps the BENCHMARK early return", () => {
+    expect(
+      checkProductionPreflight({
+        NODE_ENV: "production",
+        BENCHMARK: "true",
+        TEST_MODE: "true",
+      }).ok,
+    ).toBe(true);
   });
 });
