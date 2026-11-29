@@ -251,7 +251,7 @@ if ! has_push_changes '^(src/|tests/|vitest\.config\.ts|vitest\.dom\.config\.ts|
 elif gate_cached coverage; then
   info "Coverage already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🧪  Unit coverage + budget (CI parity)" pm_run test:coverage; then
+elif run "🧪  Unit coverage + budget (P0 fast)" pm_run test:coverage:p0; then
   OK=$((OK + 1))
   record_gate coverage
 fi
@@ -405,7 +405,7 @@ if [ "${SKIP_E2E_SMOKE:-false}" != "true" ]; then
   fi
   if has_push_changes '^(src/components/ui/|src/app\.css|src/routes/\(app\)/config/design-system/)'; then
     info "Design-system changes detected — adding the admin theme visual regression"
-    E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/admin-theme/visual-regression.spec.ts"
+    E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/admin-theme/visual-regression.spec.ts tests/e2e/routes/admin-theme/all-routes-ux-audit.spec.ts tests/e2e/routes/admin-theme/ux-feel-and-layout.spec.ts"
   fi
   if has_push_changes '^(src/routes/\(app\)/mediagallery/|src/components/media/)'; then
     info "Media UI changes detected — adding the behavioral gallery suite and the theme visual audit"

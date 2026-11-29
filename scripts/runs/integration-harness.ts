@@ -603,6 +603,9 @@ export async function runProductionBuild(root: string): Promise<void> {
       env: {
         ...process.env,
         COMPILE_ALL_ADAPTERS: "true",
+        // Test-harness builds skip sourcemaps by default to avoid multi-minute cold rebuilds;
+        // release builds still emit sourcemaps and callers can opt in with BUILD_SOURCEMAP=true.
+        BUILD_SOURCEMAP: process.env.BUILD_SOURCEMAP ?? "false",
       },
     });
     child.on("error", reject);

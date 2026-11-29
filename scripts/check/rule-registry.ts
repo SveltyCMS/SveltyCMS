@@ -152,6 +152,12 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     owner: "ci",
   },
   {
+    id: "check-api-breaking",
+    script: "scripts/check/check-api-breaking-changes.ts",
+    kind: "policy",
+    owner: "api",
+  },
+  {
     id: "check-source-lints",
     script: "scripts/check/run-source-lints.ts",
     kind: "ast",

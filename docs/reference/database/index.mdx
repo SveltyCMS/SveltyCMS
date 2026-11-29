@@ -147,7 +147,7 @@ Details and measured gains: [Performance Architecture](./performance-architectur
 | Multi-row insert coalescing                                         | PostgreSQL, MariaDB  | concurrent creates share one statement; `SVELTY_WRITE_COALESCING=0` opts out              |
 | Lane-lean rate limit (local bucket + async Redis ledger)            | all                  | warm create/update srv-dur **1.86/1.49 → 0.36/0.31 ms (−79–81 %)** with Redis up (SQLite) |
 
-Details, harness commands, and the measured-and-declined experiments: [Achievements §3.45](/docs/project/achievements-2026). The PostgreSQL commit (~2.4–2.8 ms) remains the documented write floor.
+Details, harness commands, and the measured-and-declined experiments: [Achievements log — October 2026](/docs/project/achievements-2026#october-2026). The PostgreSQL commit (~2.4–2.8 ms) remains the documented write floor.
 
 ### 3. Distributed Cache Layer (Optional)
 

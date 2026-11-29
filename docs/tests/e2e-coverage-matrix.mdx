@@ -241,11 +241,13 @@ while removing the hydration race that consumed the Builder shard's flake budget
 
 ## 10. Additional covered routes (current suite)
 
-| Route              | Feature                          | Test File                               | CI Project | Status                                           |
-| ------------------ | -------------------------------- | --------------------------------------- | ---------- | ------------------------------------------------ |
-| `/` (site starter) | Seed-backed starter page smoke   | `site/site-starter.spec.ts`             | chromium   | ✅                                               |
-| `/admin-theme`     | Visual regression screenshots    | `admin-theme/visual-regression.spec.ts` | chromium   | ⚠️ env-gated (`RUN_VISUAL` / `UPDATE_SNAPSHOTS`) |
-| `/login`           | Keyboard-focus smoke (root spec) | `accessibility.spec.ts`                 | chromium   | ✅                                               |
+| Route                                    | Feature                                                | Test File                                 | CI Project | Status                                                     |
+| ---------------------------------------- | ------------------------------------------------------ | ----------------------------------------- | ---------- | ---------------------------------------------------------- |
+| `/` (site starter)                       | Seed-backed starter page smoke                         | `site/site-starter.spec.ts`               | chromium   | ✅                                                         |
+| `/admin-theme`                           | Visual regression screenshots                          | `admin-theme/visual-regression.spec.ts`   | chromium   | ⚠️ env-gated (`RUN_VISUAL` / `UPDATE_SNAPSHOTS`)           |
+| `/config/*` (21 admin routes)            | Live Axe WCAG 2.2 AA sweep, light + dark, overflow     | `admin-theme/all-routes-ux-audit.spec.ts` | chromium   | ✅ (status/overflow/critical + per-route contrast ratchet) |
+| `/dashboard`, `/config`, `/mediagallery` | UX feel: overflow, CLS, reduced motion, keyboard focus | `admin-theme/ux-feel-and-layout.spec.ts`  | chromium   | ✅                                                         |
+| `/login`                                 | Keyboard-focus smoke (root spec)                       | `accessibility.spec.ts`                   | chromium   | ✅                                                         |
 
 ---
 
@@ -268,19 +270,22 @@ while removing the hydration race that consumed the Builder shard's flake budget
 >
 > See [Next Steps](#next-steps) for prioritized action items.
 
-## CI Playwright Projects (5)
+## CI Playwright Projects
 
-Source of truth: [`playwright.config.ts`](../../playwright.config.ts) — 5 projects; `chromium` carries all route specs.
+Source of truth: [`playwright.config.ts`](../../playwright.config.ts) — the default matrix is `wizard`, `firstuser`, `oauth`, `auth-setup`, `chromium` and `mobile`; `firefox-smoke` and `webkit-smoke` are opt-in via `CROSS_BROWSER=true`.
 
-| Project      | Runs (testMatch)                                                                 | Depends on   |
-| ------------ | -------------------------------------------------------------------------------- | ------------ |
-| `wizard`     | `routes/setup/setup-wizard.spec.ts` (serial, 1 worker)                           | —            |
-| `firstuser`  | `routes/login/signup.spec.ts` (serial, 1 worker)                                 | —            |
-| `oauth`      | `routes/login/oauth.spec.ts` (CI only when `OAUTH_ENABLED=true`)                 | —            |
-| `auth-setup` | `auth.setup.ts` + `routes/login/login.spec.ts` (serial, 1 worker)                | `firstuser`  |
-| `chromium`   | all remaining route specs — fully parallel, CI-sharded via named `--grep` groups | `auth-setup` |
+| Project         | Runs (testMatch)                                                                 | Depends on   |
+| --------------- | -------------------------------------------------------------------------------- | ------------ |
+| `wizard`        | `routes/setup/setup-wizard.spec.ts` (serial, 1 worker)                           | —            |
+| `firstuser`     | `routes/login/signup.spec.ts` (serial, 1 worker)                                 | —            |
+| `oauth`         | `routes/login/oauth.spec.ts` (CI only when `OAUTH_ENABLED=true`)                 | —            |
+| `auth-setup`    | `auth.setup.ts` + `routes/login/login.spec.ts` (serial, 1 worker)                | `firstuser`  |
+| `chromium`      | all remaining route specs — fully parallel, CI-sharded via named `--grep` groups | `auth-setup` |
+| `mobile`        | `routes/mobile/**` (Pixel 7 viewport)                                            | `auth-setup` |
+| `firefox-smoke` | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
+| `webkit-smoke`  | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
 
-CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into 8 disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Builder & Content · Users & Profile · RBAC & Enforcement · User Journeys · Media & Dashboard · Auth & Branding · Admin & Catch-All.
+CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into **11** disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media & Dashboard · Auth & Branding · Admin & Catch-All.
 
 Every chromium spec must match **exactly one** `--grep` group — a spec that matches none never runs, and a spec that matches two runs twice. New journeys are registered in `tests/route-test-coverage.ts` and `tests/critical-test-paths.ts` at the same time.
 

@@ -2,10 +2,10 @@
   "version": 1,
   "layers": {
     "unit": {
-      "generatedAt": "2026-11-09T20:37:06.855Z",
+      "generatedAt": "2026-11-29T09:54:51.358Z",
       "totals": {
-        "files": 882,
-        "tests": 8301
+        "files": 1027,
+        "tests": 9797
       },
       "areas": {
         "unit": {
@@ -13,12 +13,12 @@
           "tests": 79
         },
         "unit/api": {
-          "files": 55,
-          "tests": 529
+          "files": 62,
+          "tests": 589
         },
         "unit/auth": {
-          "files": 32,
-          "tests": 314
+          "files": 47,
+          "tests": 456
         },
         "unit/bench": {
           "files": 1,
@@ -28,9 +28,13 @@
           "files": 5,
           "tests": 42
         },
+        "unit/cache": {
+          "files": 2,
+          "tests": 5
+        },
         "unit/ci": {
-          "files": 6,
-          "tests": 50
+          "files": 8,
+          "tests": 57
         },
         "unit/collaboration": {
           "files": 1,
@@ -45,12 +49,12 @@
           "tests": 13
         },
         "unit/compilation": {
-          "files": 3,
-          "tests": 17
+          "files": 4,
+          "tests": 18
         },
         "unit/components": {
-          "files": 21,
-          "tests": 190
+          "files": 22,
+          "tests": 194
         },
         "unit/config": {
           "files": 12,
@@ -58,35 +62,35 @@
         },
         "unit/content": {
           "files": 17,
-          "tests": 184
+          "tests": 186
         },
         "unit/core": {
           "files": 11,
-          "tests": 128
+          "tests": 130
         },
         "unit/dashboard": {
           "files": 7,
-          "tests": 51
+          "tests": 57
         },
         "unit/databases": {
-          "files": 103,
-          "tests": 800
+          "files": 116,
+          "tests": 915
         },
         "unit/graphql": {
           "files": 4,
           "tests": 37
         },
         "unit/hooks": {
-          "files": 37,
-          "tests": 575
+          "files": 49,
+          "tests": 731
         },
         "unit/live": {
           "files": 1,
           "tests": 2
         },
         "unit/media": {
-          "files": 25,
-          "tests": 294
+          "files": 30,
+          "tests": 364
         },
         "unit/multi-tenancy": {
           "files": 7,
@@ -101,44 +105,48 @@
           "tests": 41
         },
         "unit/plugins": {
-          "files": 59,
-          "tests": 438
+          "files": 63,
+          "tests": 501
         },
         "unit/rate-limit": {
           "files": 11,
           "tests": 86
         },
         "unit/routes": {
-          "files": 64,
-          "tests": 369
+          "files": 67,
+          "tests": 400
         },
         "unit/scripts": {
-          "files": 49,
-          "tests": 626
+          "files": 75,
+          "tests": 986
         },
         "unit/sdk": {
-          "files": 25,
-          "tests": 203
+          "files": 26,
+          "tests": 206
         },
         "unit/security": {
-          "files": 39,
-          "tests": 533
+          "files": 51,
+          "tests": 681
+        },
+        "unit/server": {
+          "files": 3,
+          "tests": 15
         },
         "unit/services": {
-          "files": 84,
-          "tests": 757
+          "files": 105,
+          "tests": 945
         },
         "unit/setup": {
-          "files": 6,
-          "tests": 28
+          "files": 7,
+          "tests": 33
         },
         "unit/site": {
           "files": 1,
           "tests": 5
         },
         "unit/stores": {
-          "files": 13,
-          "tests": 160
+          "files": 14,
+          "tests": 172
         },
         "unit/test-harness": {
           "files": 3,
@@ -149,12 +157,12 @@
           "tests": 143
         },
         "unit/utils": {
-          "files": 102,
-          "tests": 967
+          "files": 116,
+          "tests": 1061
         },
         "unit/widgets": {
-          "files": 28,
-          "tests": 300
+          "files": 29,
+          "tests": 307
         },
         "widgets": {
           "files": 17,
@@ -163,15 +171,45 @@
       }
     },
     "components": {
-      "generatedAt": "2026-11-07T18:20:20.153Z",
+      "generatedAt": "2026-11-29T09:54:51.398Z",
       "totals": {
-        "files": 53,
-        "tests": 238
+        "files": 64,
+        "tests": 269
       },
       "areas": {
         "unit/components": {
-          "files": 53,
-          "tests": 238
+          "files": 64,
+          "tests": 269
+        }
+      }
+    },
+    "kernel": {
+      "generatedAt": "2026-11-29T09:52:22.249Z",
+      "totals": {
+        "files": 7,
+        "tests": 54
+      },
+      "areas": {
+        "integration": {
+          "files": 1,
+          "tests": 2
+        },
+        "kernel": {
+          "files": 6,
+          "tests": 52
+        }
+      }
+    },
+    "extensions": {
+      "generatedAt": "2026-11-29T09:52:33.340Z",
+      "totals": {
+        "files": 2,
+        "tests": 132
+      },
+      "areas": {
+        "extensions": {
+          "files": 2,
+          "tests": 132
         }
       }
     }
