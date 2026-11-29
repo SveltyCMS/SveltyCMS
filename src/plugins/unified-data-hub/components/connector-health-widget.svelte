@@ -6,6 +6,7 @@
 	import AdminCard from '@components/admin-card.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
 
 	interface ConnectorSummary {
 		id: string;
@@ -14,34 +15,28 @@
 		type: string;
 	}
 
-	let summary = $state<{
+	interface HealthSummaryPayload {
 		connectorCount: number;
 		virtualCollectionCount: number;
 		connectors: ConnectorSummary[];
-	} | null>(null);
-
-	let loading = $state(true);
-
-	async function loadHealth() {
-		loading = true;
-		try {
-			const res = await fetch('/api/plugins/unified-data-hub?action=getHealthSummary', {
-				method: 'POST',
-				credentials: 'include',
-				headers: { ...clientJsonHeaders(), 'x-plugin-action': 'getHealthSummary' },
-				body: JSON.stringify({})
-			});
-			if (res.ok) summary = await res.json();
-		} catch {
-			summary = null;
-		} finally {
-			loading = false;
-		}
 	}
 
-	$effect(() => {
-		loadHealth();
-	});
+	const healthResource = createAsyncResource(
+		() => 'getHealthSummary',
+		async (action, signal): Promise<HealthSummaryPayload | null> => {
+			const res = await fetch(`/api/plugins/unified-data-hub?action=${action}`, {
+				method: 'POST',
+				credentials: 'include',
+				headers: { ...clientJsonHeaders(), 'x-plugin-action': action },
+				body: JSON.stringify({}),
+				signal
+			});
+			return res.ok ? ((await res.json()) as HealthSummaryPayload) : null;
+		}
+	);
+
+	const summary = $derived(healthResource.data ?? null);
+	const loading = $derived(healthResource.loading && summary === null);
 
 	function healthVariant(h: string): 'success' | 'warning' | 'error' | 'surface' {
 		if (h === 'ok') return 'success';

@@ -18,11 +18,7 @@ import type { User } from "@src/databases/auth/types";
 import { raise, rethrow } from "@utils/error-handling";
 import type { Actions, RequestEvent } from "./$types";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // System Logger
 import { logger } from "@utils/logger";
@@ -31,6 +27,7 @@ import { createEmail, emailList, sendEmail } from "@better-svelte-email/preview"
 import { LocalCMS } from "@src/services/sdk";
 import { preparePreviewHtml } from "@utils/email-preview.server";
 import { publicEnv } from "@src/stores/global-settings.svelte";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Template directory, relative to the project root. */
 const EMAILS_PATH = "src/components/emails";

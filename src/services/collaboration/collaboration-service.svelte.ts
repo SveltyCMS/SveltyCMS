@@ -10,11 +10,9 @@ import { collections } from "@src/stores/collection-store.svelte";
 import { logger } from "@utils/logger";
 import type { Doc as YDoc } from "yjs";
 import { untrack } from "svelte";
+import { lazyModule } from "@utils/lazy-module";
 
-let yjsModulePromise: Promise<typeof import("yjs")> | undefined;
-function loadYjsModule(): Promise<typeof import("yjs")> {
-  return (yjsModulePromise ??= import("yjs"));
-}
+const loadYjsModule = /* @__PURE__ */ lazyModule(() => import("yjs"));
 
 export interface CollaborativeUser {
   clientId: number;

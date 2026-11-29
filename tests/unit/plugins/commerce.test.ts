@@ -23,7 +23,7 @@ import {
 } from "../../../src/plugins/commerce/cart-service";
 import type { CommerceStore } from "../../../src/plugins/commerce/store";
 import { orderAnalytics } from "../../../src/plugins/commerce/analytics";
-import { resolveDownloadFiles } from "../../../src/routes/api/[...path]/handlers/commerce";
+import { resolveDownloadFiles } from "../../../src/plugins/commerce/download-files.server";
 import { handleCollectionFind } from "../../../src/routes/api/[...path]/handlers/collections";
 import type { LocalCMS } from "../../../src/services/sdk";
 import type { DatabaseId } from "../../../src/content/types";

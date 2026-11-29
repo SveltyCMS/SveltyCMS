@@ -16,25 +16,25 @@ import type { ContentPackage, DuplicateStrategy } from "@src/services/core/conte
 import type { LocalApiOptions } from "./types";
 import { lazyModule } from "@src/utils/lazy-module";
 
-const getConfigServiceLazy = lazyModule(() =>
+const getConfigServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/config-service").then((m) => m.configService),
 );
-const getContentPackageServiceLazy = lazyModule(() =>
+const getContentPackageServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/content-package-service").then((m) => m.contentPackageService),
 );
-const getMigrationEngineLazy = lazyModule(() =>
+const getMigrationEngineLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/migration-engine").then((m) => m.MigrationEngine),
 );
-const getBackupServiceLazy = lazyModule(() =>
+const getBackupServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/backup-service").then((m) => m.backupService),
 );
-const getContentSyncServiceLazy = lazyModule(() =>
+const getContentSyncServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/content-sync-service").then((m) => m.contentSyncService),
 );
-const getSyncContentStateLazy = lazyModule(() =>
+const getSyncContentStateLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/content/index.server").then((m) => m.syncContentState),
 );
-const getContentServiceLazy = lazyModule(() =>
+const getContentServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/content/engine.server").then((m) => m.contentService),
 );
 

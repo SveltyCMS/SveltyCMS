@@ -34,7 +34,9 @@
 		builder_tip_save_need_name,
 		builder_tip_save_need_widgets,
 		button_delete,
-		button_save
+		button_retry,
+		button_save,
+		dashboard_widget_failed_load
 	} from '@src/paraglide/messages';
 	import { collections, setCollection } from '@src/stores/collection-store.svelte';
 	import { ui } from '@src/stores/ui-store.svelte';
@@ -58,8 +60,11 @@
 	import type { MigrationPlan } from '@src/services/core/migration-engine';
 	import CollectionForm from './tabs/collection-form.svelte';
 	import { DEFAULT_REVISION_LIMIT } from '@src/content/revision-defaults';
-	import CollectionWidget from './tabs/collection-widget.svelte';
-	import CollectionPermissions from './tabs/collection-permissions.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	const loadCollectionWidget = memoizeLazyLoader(() => import('./tabs/collection-widget.svelte'));
+	const loadCollectionPermissions = memoizeLazyLoader(
+		() => import('./tabs/collection-permissions.svelte')
+	);
 	import { validateMinimumCollectionFields } from '../../collectionbuilder-utils';
 	import Tabs from '@src/components/ui/tabs.svelte';
 	import Button from '@components/ui/button.svelte';
@@ -187,7 +192,13 @@
 			label: s.label,
 			shortLabel: s.label,
 			icon: s.icon,
-			done: s.done
+			done: s.done,
+			preload:
+				s.id === 'widgets'
+					? () => void loadCollectionWidget()
+					: s.id === 'permissions'
+						? () => void loadCollectionPermissions()
+						: undefined
 		}))
 	);
 
@@ -221,9 +232,9 @@
 		widgets.initialize();
 		ui.setRouteContext({ isCollectionBuilder: true });
 
-		// Hide global header but SHOW layout footer (v4 Studio integration)
+		// Hide global entry header/footer chrome so the sticky action bar owns the bottom edge.
 		ui.toggle('pageheader', 'hidden');
-		ui.toggle('pagefooter', 'full');
+		ui.toggle('pagefooter', 'hidden');
 
 		// Centralized Hotkeys
 		registerHotkey('mod+s', () => handleCollectionSave(), {
@@ -444,15 +455,28 @@
 					method: 'POST',
 					body: obj2formData({ name: collections.active?.name ?? '' })
 				});
-				const result = await res.json().catch(() => ({}) as { type?: string });
-				if (res.ok && result?.type !== 'failure') {
+				let result: ReturnType<
+					typeof deserialize<{ success?: boolean; error?: string }, { error?: string }>
+				> | null = null;
+				try {
+					result = deserialize<{ success?: boolean; error?: string }, { error?: string }>(
+						await res.text()
+					);
+				} catch {
+					// catch-allow: non-ActionResult proxy error falls through to fallback toast
+				}
+				if (res.ok && result?.type === 'success') {
 					toast.success('Collection Deleted');
 					goto('/config/collectionbuilder');
 				} else {
 					const msg =
-						(result as { data?: { error?: string }; error?: string })?.data?.error ||
-						(result as { error?: string }).error ||
-						'Failed to delete collection';
+						(result?.type === 'failure' || result?.type === 'success'
+							? result.data?.error
+							: result?.type === 'error'
+								? typeof result.error?.message === 'string'
+									? result.error.message
+									: undefined
+								: undefined) || 'Failed to delete collection';
 					toast.error(msg);
 				}
 			}
@@ -685,97 +709,122 @@
 						? 'flex lg:h-full lg:min-h-128 flex-col p-0'
 						: 'w-full max-w-7xl mx-auto px-2 py-2 sm:p-6 lg:p-8'}"
 			>
-				{#if activeTab === 'define'}
-					<div
-						class="animate-in fade-in duration-200 motion-reduce:animate-none"
-						role="tabpanel"
-						id="tabpanel-define"
-						aria-labelledby="tab-define"
-					>
-						<CollectionForm bind:data={collections.active} syncKey={editorSyncKey} />
-					</div>
-				{:else if activeTab === 'widgets'}
-					<div
-						class="flex h-full min-h-0 flex-1 flex-col animate-in fade-in duration-200 motion-reduce:animate-none"
-						role="tabpanel"
-						id="tabpanel-widgets"
-						aria-labelledby="tab-widgets"
-					>
-						<CollectionWidget
-							fields={(collections.active?.fields as FieldInstance[]) || []}
-							roles={data.roles || []}
-							bind:viewMode
-						/>
-					</div>
-				{:else if activeTab === 'permissions'}
-					<div
-						class="animate-in fade-in duration-200 motion-reduce:animate-none"
-						role="tabpanel"
-						id="tabpanel-permissions"
-						aria-labelledby="tab-permissions"
-					>
-						<CollectionPermissions roles={(data.roles as any) || []} />
-					</div>
-				{/if}
+				<svelte:boundary>
+					{#if activeTab === 'define'}
+						<div
+							class="animate-in fade-in duration-200 motion-reduce:animate-none"
+							role="tabpanel"
+							id="tabpanel-define"
+							aria-labelledby="tab-define"
+						>
+							<CollectionForm bind:data={collections.active} syncKey={editorSyncKey} />
+						</div>
+					{:else if activeTab === 'widgets'}
+						<div
+							class="flex h-full min-h-0 flex-1 flex-col animate-in fade-in duration-200 motion-reduce:animate-none"
+							role="tabpanel"
+							id="tabpanel-widgets"
+							aria-labelledby="tab-widgets"
+						>
+							{#await loadCollectionWidget() then { default: CollectionWidget }}
+								<CollectionWidget
+									fields={(collections.active?.fields as FieldInstance[]) || []}
+									roles={data.roles || []}
+									bind:viewMode
+								/>
+							{/await}
+						</div>
+					{:else if activeTab === 'permissions'}
+						<div
+							class="animate-in fade-in duration-200 motion-reduce:animate-none"
+							role="tabpanel"
+							id="tabpanel-permissions"
+							aria-labelledby="tab-permissions"
+						>
+							{#await loadCollectionPermissions() then { default: CollectionPermissions }}
+								<CollectionPermissions roles={(data.roles as any) || []} />
+							{/await}
+						</div>
+					{/if}
+
+					{#snippet failed(_error, reset)}
+						<div
+							class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+							role="alert"
+						>
+							<p class="text-sm text-(--admin-text-body)">
+								{dashboard_widget_failed_load({
+									component: editorTabs.find((t) => t.id === activeTab)?.label ?? activeTab
+								})}
+							</p>
+							<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+						</div>
+					{/snippet}
+				</svelte:boundary>
 			</div>
 		</div>
 	</div>
 
 	<StickyActions>
-		<div class="flex w-full items-center justify-center sm:justify-end gap-2">
-			{#if action === 'edit'}
-				<SystemTooltip
-					title={builder_editor_delete_aria()}
-					role={null}
-					tabindex={null}
-					positioning={{ placement: 'top', gutter: 8 }}
-				>
-					<Button
-						variant="error"
-						onclick={handleCollectionDelete}
-						disabled={isLoading}
-						aria-label={builder_editor_delete_aria()}
-						class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1"
+		<div class="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+			<div class="flex w-full items-center gap-2 sm:contents">
+				{#if action === 'edit'}
+					<SystemTooltip
+						title={builder_editor_delete_aria()}
+						role={null}
+						tabindex={null}
+						positioning={{ placement: 'top', gutter: 8 }}
 					>
-						<iconify-icon icon="mdi:delete" width="18"></iconify-icon>
-						<span class="hidden sm:inline">{button_delete()}</span>
-					</Button>
-				</SystemTooltip>
-			{/if}
+						<Button
+							variant="error"
+							onclick={handleCollectionDelete}
+							disabled={isLoading}
+							aria-label={builder_editor_delete_aria()}
+							class="size-10 shrink-0 min-w-0! p-0! sm:w-auto sm:px-3 justify-center gap-1"
+						>
+							<iconify-icon icon="mdi:delete" width="18"></iconify-icon>
+							<span class="hidden sm:inline">{button_delete()}</span>
+						</Button>
+					</SystemTooltip>
+				{/if}
 
-			{#if activeTab !== 'define'}
-				<SystemTooltip
-					title={builder_editor_previous_aria()}
-					role={null}
-					tabindex={null}
-					positioning={{ placement: 'top', gutter: 8 }}
-				>
-					<Button
-						variant="outline"
-						onclick={goBack}
-						aria-label={builder_editor_previous_aria()}
-						data-testid="collection-step-back"
-						class="h-9 sm:h-10 px-3 text-xs sm:text-sm flex items-center justify-center gap-1"
+				{#if activeTab !== 'define'}
+					<SystemTooltip
+						title={builder_editor_previous_aria()}
+						role={null}
+						tabindex={null}
+						triggerClass="flex-1 sm:flex-none"
+						positioning={{ placement: 'top', gutter: 8 }}
 					>
-						<iconify-icon icon="mdi:arrow-left" width="16"></iconify-icon>
-						<span>{builder_editor_back()}</span>
-					</Button>
-				</SystemTooltip>
-			{/if}
+						<Button
+							variant="outline"
+							onclick={goBack}
+							aria-label={builder_editor_previous_aria()}
+							data-testid="collection-step-back"
+							class="h-10 w-full sm:w-auto px-3 text-xs sm:text-sm justify-center gap-1"
+						>
+							<iconify-icon icon="mdi:arrow-left" width="16" class="shrink-0 rtl:-scale-x-100"
+							></iconify-icon>
+							<span>{builder_editor_back()}</span>
+						</Button>
+					</SystemTooltip>
+				{/if}
 
-			{#if activeTab !== 'permissions'}
-				<Button
-					variant="tertiary"
-					onclick={goNext}
-					disabled={activeTab === 'define' && !canGoNext}
-					aria-label={activeTab === 'define' ? 'Continue to Widgets' : 'Next step'}
-					data-testid={activeTab === 'define' ? 'collection-define-next' : 'collection-step-next'}
-					class="h-9 sm:h-10 px-3 text-xs sm:text-sm flex items-center gap-1.5 dark:bg-primary-500 dark:text-white"
-				>
-					<span>{activeTab === 'define' ? 'Continue to Widgets' : 'Next'}</span>
-					<iconify-icon icon="mdi:arrow-right" width="16"></iconify-icon>
-				</Button>
-			{/if}
+				{#if activeTab !== 'permissions'}
+					<Button
+						variant="tertiary"
+						onclick={goNext}
+						disabled={activeTab === 'define' && !canGoNext}
+						aria-label={activeTab === 'define' ? 'Continue to Widgets' : 'Next step'}
+						data-testid={activeTab === 'define' ? 'collection-define-next' : 'collection-step-next'}
+						class="h-10 flex-1 sm:flex-none px-3 text-xs sm:text-sm justify-center gap-1.5 dark:bg-primary-500 dark:text-white"
+					>
+						<span class="truncate">{activeTab === 'define' ? 'Continue to Widgets' : 'Next'}</span>
+						<iconify-icon icon="mdi:arrow-right" width="16" class="shrink-0 rtl:-scale-x-100"
+						></iconify-icon>
+					</Button>
+				{/if}
+			</div>
 
 			<Button
 				variant="primary"
@@ -783,7 +832,7 @@
 				disabled={isLoading || !stepProgress.allRequiredDone}
 				aria-label={builder_editor_save_aria()}
 				data-testid="save-collection-button"
-				class="h-9 sm:h-10 px-3.5 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5"
+				class="h-10 w-full sm:w-auto px-4 text-sm justify-center gap-1.5"
 				title={!stepProgress.defineOk
 					? builder_tip_save_need_name()
 					: !stepProgress.widgetsOk

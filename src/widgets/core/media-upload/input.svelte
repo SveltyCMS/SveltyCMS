@@ -19,7 +19,13 @@
 -->
 
 <script lang="ts">
-	import MediaLibraryModal from '@components/media-library-modal.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	const loadMediaLibraryModal = memoizeLazyLoader(
+		() => import('@components/media-library-modal.svelte')
+	);
+	const loadAspectPreviewModal = memoizeLazyLoader(
+		() => import('@components/media/aspect-preview-modal.svelte')
+	);
 	import {
 		builder_remove,
 		common_drag_reorder,
@@ -42,7 +48,6 @@
 	import type { FieldType } from './';
 	import type { MediaFile } from './types';
 	import { loadMediaDocs, mediaCache } from './media-cache';
-	import AspectPreviewModal from '@components/media/aspect-preview-modal.svelte';
 	import {
 		IMAGE_EDITOR_MODAL_CLASSES,
 		IMAGE_EDITOR_MODAL_SIZE
@@ -511,6 +516,7 @@
 
 	<button
 		type="button"
+		onpointerenter={() => void loadMediaLibraryModal()}
 		onclick={openMediaLibrary}
 		class="w-full rounded border-none bg-surface-500/10 p-3 text-start transition-colors hover:bg-(--admin-bg-chip) dark:hover:bg-surface-600"
 	>
@@ -534,34 +540,38 @@
 			<div
 				class="flex h-full w-full overflow-hidden rounded-2xl border border-surface-500 bg-surface-500/10 shadow-2xl dark:bg-surface-900"
 			>
-				<MediaLibraryModal
-					standalone={true}
-					allowedTypes={(field.allowedTypes as string[] | undefined) ?? []}
-					folder={((field as { folder?: string }).folder ??
-						(collectionName
-							? `collections/${collectionName.toLowerCase()}`
-							: tenantId || 'global')) as string}
-					onConfirm={handleMediaSelection}
-					onClose={closeMediaLibrary}
-				/>
+				{#await loadMediaLibraryModal() then { default: MediaLibraryModal }}
+					<MediaLibraryModal
+						standalone={true}
+						allowedTypes={(field.allowedTypes as string[] | undefined) ?? []}
+						folder={((field as { folder?: string }).folder ??
+							(collectionName
+								? `collections/${collectionName.toLowerCase()}`
+								: tenantId || 'global')) as string}
+						onConfirm={handleMediaSelection}
+						onClose={closeMediaLibrary}
+					/>
+				{/await}
 			</div>
 		</div>
 	</Portal>
 {/if}
 
 {#if focalPointPluginEnabled && aspectPreviewFile}
-	<AspectPreviewModal
-		media={{
-			_id: aspectPreviewFile._id,
-			url: aspectPreviewFile.url,
-			thumbnails: { md: { url: aspectPreviewFile.thumbnailUrl } },
-			filename: aspectPreviewFile.name
-		}}
-		show={aspectPreviewFile !== null}
-		onClose={() => {
-			aspectPreviewFile = null;
-		}}
-	/>
+	{#await loadAspectPreviewModal() then { default: AspectPreviewModal }}
+		<AspectPreviewModal
+			media={{
+				_id: aspectPreviewFile._id,
+				url: aspectPreviewFile.url,
+				thumbnails: { md: { url: aspectPreviewFile.thumbnailUrl } },
+				filename: aspectPreviewFile.name
+			}}
+			show={aspectPreviewFile !== null}
+			onClose={() => {
+				aspectPreviewFile = null;
+			}}
+		/>
+	{/await}
 {/if}
 
 <style>

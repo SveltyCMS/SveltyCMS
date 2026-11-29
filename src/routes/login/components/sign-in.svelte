@@ -70,6 +70,9 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 	import OauthLogin from './oauth-login.svelte';
 	import { fade } from 'svelte/transition';
 	import { base64UrlToBuffer, bufferToBase64Url } from '@utils/webauthn-client';
+	import { lazyModule } from '@utils/lazy-module';
+
+	const loadAuthRemote = lazyModule(() => import('../auth.remote'));
 
 	// Props
 	const {
@@ -186,7 +189,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				return;
 			}
 			try {
-				const { checkAuthMethods } = await import('../auth.remote');
+				const { checkAuthMethods } = await loadAuthRemote();
 				const res = await checkAuthMethods(email);
 				if (res.success) {
 					allowedMethods = { ...allowedMethods, ...res };
@@ -235,7 +238,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		globalLoadingStore.startLoading(loadingOperations.authentication);
 
 		try {
-			const { signIn: remoteSignIn } = await import('../auth.remote');
+			const { signIn: remoteSignIn } = await loadAuthRemote();
 			const result = (await remoteSignIn({
 				email: loginForm.data.email,
 				password: loginForm.data.password,
@@ -322,7 +325,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 
 		isPasskeyLoading = true;
 		try {
-			const { getPasskeyAuthOptions, verifyPasskeyAuth } = await import('../auth.remote');
+			const { getPasskeyAuthOptions, verifyPasskeyAuth } = await loadAuthRemote();
 			const opts = await getPasskeyAuthOptions({ email });
 			if (!opts.success || !opts.options) {
 				toast.error({
@@ -394,7 +397,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		isSubmitting = true;
 
 		try {
-			const { requestMagicLink } = await import('../auth.remote');
+			const { requestMagicLink } = await loadAuthRemote();
 			const result = await requestMagicLink({ email: magicForm.data.email });
 			isSubmitting = false;
 			if (result.success) {
@@ -434,7 +437,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		isSubmitting = true;
 
 		try {
-			const { forgotPW: remoteForgotPW } = await import('../auth.remote');
+			const { forgotPW: remoteForgotPW } = await loadAuthRemote();
 			const result: any = await remoteForgotPW({ email: forgotForm.data.email });
 			isSubmitting = false;
 
@@ -505,7 +508,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		isSubmitting = true;
 		globalLoadingStore.startLoading(loadingOperations.authentication);
 		try {
-			const { resetPW: remoteResetPW } = await import('../auth.remote');
+			const { resetPW: remoteResetPW } = await loadAuthRemote();
 			const result = (await remoteResetPW({
 				password: resetForm.data.password,
 				confirmPassword: resetForm.data.confirmPassword,
@@ -570,7 +573,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 
 		isVerifying2FA = true;
 		try {
-			const { verify2FA } = await import('../auth.remote');
+			const { verify2FA } = await loadAuthRemote();
 			const result = (await verify2FA({
 				userId: twoFAUserId,
 				code: twoFACode,

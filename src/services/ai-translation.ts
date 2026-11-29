@@ -21,7 +21,7 @@ import { lazyModule } from "@utils/lazy-module";
 import type { DatabaseId } from "@src/databases/db-interface";
 
 /** Cached lazy handle — one module-registry lookup instead of one per translation. */
-const loadBenchmarkRuntime = lazyModule(() => import("@utils/benchmark-runtime"));
+const loadBenchmarkRuntime = /* @__PURE__ */ lazyModule(() => import("@utils/benchmark-runtime"));
 
 interface TranslationCacheEntry {
   translatedText: string;

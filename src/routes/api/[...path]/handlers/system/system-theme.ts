@@ -9,16 +9,11 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { rawResponse, successResponse, validateRequestBody } from "../base";
 import { any, minLength, object, optional, pipe, string } from "valibot";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the admin theme service — one module-registry lookup instead of one per call. */
-let adminThemeServiceModulePromise:
-  | Promise<typeof import("@src/services/core/admin-theme-service")>
-  | undefined;
-function loadAdminThemeServiceModule(): Promise<
-  typeof import("@src/services/core/admin-theme-service")
-> {
-  return (adminThemeServiceModulePromise ??= import("@src/services/core/admin-theme-service"));
-}
+const loadAdminThemeServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/admin-theme-service"),
+);
 
 const ImportPresetSchema = object({
   presetJson: pipe(string(), minLength(1, "presetJson is required")),

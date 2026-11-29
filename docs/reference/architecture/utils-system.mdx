@@ -6,7 +6,7 @@ order: 28
 icon: "mdi:tools"
 author: "SveltyCMS Team"
 created: "2026-06-25"
-updated: "2026-11-01"
+updated: "2026-11-29"
 tags:
   - "architecture"
   - "utilities"
@@ -42,24 +42,26 @@ src/utils/                          (counts verified 2026-11-05)
 
 ### Data & Strings
 
-| File            | Key exports                                                                |
-| --------------- | -------------------------------------------------------------------------- |
-| `string.ts`     | `pluralize`, `englishPlural`, `getTextDirection`, `getEditDistance`, `str` |
-| `file.ts`       | `formatBytes`                                                              |
-| `data-utils.ts` | `deepCopy`, `uniqueItems`, `copyDataWithFreshRowIds`                       |
-| `diff-utils.ts` | `computeFieldDiff`, `DiffEntry`                                            |
+| File            | Key exports                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string.ts`     | `pluralize`, `englishPlural`, `getTextDirection`, `getEditDistance`, `str`                                                                   |
+| `file.ts`       | `formatBytes`                                                                                                                                |
+| `data-utils.ts` | `deepCopy`, `uniqueItems`, `copyDataWithFreshRowIds`                                                                                         |
+| `diff-utils.ts` | `computeFieldDiff`, `DiffEntry`                                                                                                              |
+| `locale-map.ts` | `isLocaleMap()`, `unwrapLocaleLayers()` — zero-allocation synchronous BCP 47 locale-map detection & nested unwrap (`en`, `en-US`, `zh-Hans`) |
 
 > `object-utils.ts` and `array-utils.ts` no longer exist; their helpers live in `data-utils.ts`.
 
 ### Async & Performance
 
-| File                     | Key exports                                                                                                                                                                  |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `debounce.ts`            | `debounce()`, `debounce.create()`                                                                                                                                            |
-| `lazy-module.ts`         | `lazyModule()` — memoized dynamic `import()` singleton that is self-healing (a rejected load clears the memo and retries); `memoizeLazyLoader` is the component-loader alias |
-| `server/batch-loader.ts` | `BatchLoader`, `BatchFunction`                                                                                                                                               |
-| `mutex.ts`               | Async mutex for concurrent access                                                                                                                                            |
-| `predictive-preload.ts`  | `initPredictivePreload` — MutationObserver-based preloading                                                                                                                  |
+| File                       | Key exports                                                                                                                                                                                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async-resource.svelte.ts` | `createAsyncResource()`, `runParallelAsync()` — controlled Async Svelte reactive resource primitive with `AbortController` superseding, `keepPreviousData`, and zero module-level mutable state                                                                                                |
+| `debounce.ts`              | `debounce()`, `debounce.create()`                                                                                                                                                                                                                                                              |
+| `lazy-module.ts`           | `lazyModule()` — self-healing memoized dynamic `import()` singleton (a rejected load clears the memo and retries; pair with `/* @__PURE__ */` in `.ts` modules so Rolldown tree-shakes unused server loaders out of browser bundles); `memoizeLazyLoader` is the Svelte component-loader alias |
+| `server/batch-loader.ts`   | `BatchLoader`, `BatchFunction`                                                                                                                                                                                                                                                                 |
+| `mutex.ts`                 | Async mutex for concurrent access                                                                                                                                                                                                                                                              |
+| `predictive-preload.ts`    | `initPredictivePreload` — MutationObserver-based preloading                                                                                                                                                                                                                                    |
 
 ### Date & Time
 

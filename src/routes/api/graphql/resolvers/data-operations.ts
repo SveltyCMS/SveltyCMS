@@ -19,59 +19,29 @@ import { GraphQLScalarType, Kind } from "graphql";
 import type { IDBAdapter } from "@databases/db-interface";
 import type { PublicationFilter } from "@src/utils/security/publication-policy";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the content sync service — one module-registry lookup instead of one per call. */
-let contentSyncServiceModulePromise:
-  | Promise<typeof import("@src/services/core/content-sync-service")>
-  | undefined;
-function loadContentSyncServiceModule(): Promise<
-  typeof import("@src/services/core/content-sync-service")
-> {
-  return (contentSyncServiceModulePromise ??= import("@src/services/core/content-sync-service"));
-}
+const loadContentSyncServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/content-sync-service"),
+);
 
-/** Cached lazy handle to the content package service — one module-registry lookup instead of one per call. */
-let contentPackageServiceModulePromise:
-  | Promise<typeof import("@src/services/core/content-package-service")>
-  | undefined;
-function loadContentPackageServiceModule(): Promise<
-  typeof import("@src/services/core/content-package-service")
-> {
-  return (contentPackageServiceModulePromise ??=
-    import("@src/services/core/content-package-service"));
-}
+const loadContentPackageServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/content-package-service"),
+);
 
-/** Cached lazy handle to the config service — one module-registry lookup instead of one per call. */
-let configServiceModulePromise:
-  | Promise<typeof import("@src/services/core/config-service")>
-  | undefined;
-function loadConfigServiceModule(): Promise<typeof import("@src/services/core/config-service")> {
-  return (configServiceModulePromise ??= import("@src/services/core/config-service"));
-}
+const loadConfigServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/config-service"),
+);
 
-/** Cached lazy handle to the backup service — one module-registry lookup instead of one per call. */
-let backupServiceModulePromise:
-  | Promise<typeof import("@src/services/core/backup-service")>
-  | undefined;
-function loadBackupServiceModule(): Promise<typeof import("@src/services/core/backup-service")> {
-  return (backupServiceModulePromise ??= import("@src/services/core/backup-service"));
-}
+const loadBackupServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/backup-service"),
+);
 
-/** Cached lazy handle to the migration engine — one module-registry lookup instead of one per call. */
-let migrationEngineModulePromise:
-  | Promise<typeof import("@src/services/core/migration-engine")>
-  | undefined;
-function loadMigrationEngineModule(): Promise<
-  typeof import("@src/services/core/migration-engine")
-> {
-  return (migrationEngineModulePromise ??= import("@src/services/core/migration-engine"));
-}
+const loadMigrationEngineModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/migration-engine"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // ---------------------------------------------------------------------------
 // JSON Scalar

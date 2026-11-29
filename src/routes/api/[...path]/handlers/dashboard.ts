@@ -35,6 +35,36 @@ import {
   type MetricMeasure,
 } from "@src/services/analytics/collection-analytics-service";
 import { nowISODateString } from "@utils/date";
+import { contentStore } from "@stores/content-registry.svelte";
+
+async function listDashboardCollections(
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+): Promise<Array<{ _id?: unknown; name?: unknown }>> {
+  // 1. O(1) warm in-memory registry fast-path (zero DB query when initialized)
+  const cached = contentStore.getCollections((tenantId as string | null) ?? null);
+  if (cached.length > 0) {
+    return cached.map((s) => ({ _id: s._id, name: s.name }));
+  }
+  // 2. Canonical DB adapter API across all 4 engines (SQLite, PostgreSQL, MariaDB, MongoDB)
+  if (typeof cms.db?.collection?.listSchemas === "function") {
+    const res = await cms.db.collection.listSchemas(tenantId);
+    return res?.success && Array.isArray(res.data)
+      ? res.data.map((s) => ({ _id: s._id, name: s.name }))
+      : [];
+  }
+  // 3. Fallback for unit mocks that stub crud.listCollections
+  const crud = cms.db?.crud as {
+    listCollections?: (tid: DatabaseId) => Promise<{ success?: boolean; data?: unknown[] }>;
+  };
+  if (typeof crud?.listCollections === "function") {
+    const res = await crud.listCollections(tenantId);
+    return res?.success && Array.isArray(res.data)
+      ? (res.data as Array<{ _id?: unknown; name?: unknown }>)
+      : [];
+  }
+  return [];
+}
 
 export const DASHBOARD_ENDPOINT_LICENSE: Readonly<Record<string, string>> = {
   audit: "audit-log",
@@ -172,14 +202,14 @@ export async function handleDashboardRoutes(
         if (cachedStats) return rawResponse(event, cachedStats);
 
         const fetchStats = async () => {
-          const [collectionsRes, usersRes, mediaRes] = await Promise.all([
-            (cms.db.crud as any).listCollections(tenantId),
+          const [collections, usersRes, mediaRes] = await Promise.all([
+            listDashboardCollections(cms, tenantId),
             cms.auth.listUsers({ tenantId, limit: 1 }),
             cms.media.find({ tenantId, limit: 1 }),
           ]);
 
           const statsPayload = {
-            contentCount: collectionsRes.success ? collectionsRes.data.length : 0,
+            contentCount: collections.length,
             userCount: usersRes?.success ? (usersRes.data?.pagination?.totalItems ?? 0) : 0,
             mediaCount: mediaRes.success ? (mediaRes.data?.total ?? 0) : 0,
             storageUsed: "0 MB",
@@ -201,54 +231,61 @@ export async function handleDashboardRoutes(
         if (cachedAnalytics) return rawResponse(event, cachedAnalytics);
 
         const fetchAnalytics = async () => {
-          const [collectionsRes, usersRes, mediaCountRes] = await Promise.all([
-            (cms.db.crud as any).listCollections(tenantId),
+          // Dispatch all independent queries concurrently (eliminates 4-stage sequential waterfall).
+          // Collection entry counts start as soon as listCollections resolves, in parallel with
+          // users, media count/size, and 24h audit log queries.
+          const collectionsAndEntriesPromise = (async () => {
+            const collections = await listDashboardCollections(cms, tenantId);
+            const contentEntryCount = await countCollectionEntries(
+              (collection) => cms.db.crud.count(collection, {}, { tenantId }),
+              collections,
+            );
+            return { collectionCount: collections.length, contentEntryCount };
+          })();
+
+          const [
+            { collectionCount, contentEntryCount },
+            usersRes,
+            mediaCountRes,
+            mediaListRes,
+            auditResult,
+          ] = await Promise.all([
+            collectionsAndEntriesPromise,
             cms.auth.listUsers({ tenantId, limit: 1 }),
             cms.db.crud.count("media", {}, { tenantId }),
+            cms.media.find({ tenantId, limit: 2000 }).catch((error) => {
+              logger.debug("[dashboard] suppressed error", error);
+              return null;
+            }),
+            auditLogService
+              .queryLogs({ limit: 1000, tenantId: tenantId || undefined })
+              .catch((error) => {
+                logger.debug("[dashboard] suppressed error", error);
+                return null;
+              }),
           ]);
 
-          const collections = collectionsRes.success ? collectionsRes.data || [] : [];
-          const collectionCount = collections.length;
           const userCount = usersRes?.success ? (usersRes.data?.pagination?.totalItems ?? 0) : 0;
           const mediaCount = mediaCountRes.success ? (mediaCountRes.data ?? 0) : 0;
 
           let totalStorageBytes = 0;
-          try {
-            const mediaListRes = await cms.media.find({ tenantId, limit: 2000 });
-            const mediaItems =
-              mediaListRes.success && mediaListRes.data?.items ? mediaListRes.data.items : [];
-            totalStorageBytes = mediaItems.reduce(
-              (sum: number, item: any) => sum + (item.size || 0),
-              0,
-            );
-
-            if (mediaCount > 2000 && mediaItems.length > 0) {
-              const avgSize = totalStorageBytes / mediaItems.length;
-              totalStorageBytes = Math.round(avgSize * mediaCount);
-            }
-          } catch (error) {
-            logger.debug("[dashboard] suppressed error", error);
+          const mediaItems =
+            mediaListRes?.success && mediaListRes.data?.items ? mediaListRes.data.items : [];
+          for (let i = 0; i < mediaItems.length; i++) {
+            totalStorageBytes += (mediaItems[i] as { size?: number }).size || 0;
+          }
+          if (mediaCount > 2000 && mediaItems.length > 0) {
+            totalStorageBytes = Math.round((totalStorageBytes / mediaItems.length) * mediaCount);
           }
 
-          const contentEntryCount = await countCollectionEntries(
-            (collection) => cms.db.crud.count(collection, {}, { tenantId }),
-            collections,
-          );
-
           let recentRequestCount = 0;
-          try {
-            const auditResult = await auditLogService.queryLogs({
-              limit: 1000,
-              tenantId: tenantId || undefined,
-            });
-            if (auditResult.success && Array.isArray(auditResult.data)) {
-              const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-              recentRequestCount = auditResult.data.filter(
-                (log: any) => log.timestamp >= oneDayAgo,
-              ).length;
+          if (auditResult?.success && Array.isArray(auditResult.data)) {
+            const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+            for (let i = 0; i < auditResult.data.length; i++) {
+              if ((auditResult.data[i] as { timestamp: string }).timestamp >= oneDayAgo) {
+                recentRequestCount++;
+              }
             }
-          } catch (error) {
-            logger.debug("[dashboard] suppressed error", error);
           }
 
           const units = ["B", "KB", "MB", "GB", "TB"];
@@ -400,20 +437,22 @@ export async function handleDashboardRoutes(
           };
         }
 
-        const sysInfo = await getSystemInfo().catch(() => ({}));
-        const payload = query.detailed
-          ? {
-              ...report,
-              system: {
-                memory: {
-                  used: (sysInfo as any).memory?.usedBytes || 0,
-                  total: (sysInfo as any).memory?.totalBytes || 0,
-                },
-                uptime: (sysInfo as any).os?.uptime ?? process.uptime(),
-                nodeVersion: process.version,
+        // Skip expensive OS/CPU/disk probes when `detailed` is not requested.
+        let payload: unknown = report;
+        if (query.detailed) {
+          const sysInfo = await getSystemInfo().catch(() => ({}));
+          payload = {
+            ...report,
+            system: {
+              memory: {
+                used: (sysInfo as any).memory?.usedBytes || 0,
+                total: (sysInfo as any).memory?.totalBytes || 0,
               },
-            }
-          : report;
+              uptime: (sysInfo as any).os?.uptime ?? process.uptime(),
+              nodeVersion: process.version,
+            },
+          };
+        }
         cacheService.set(cacheKey, payload, 5, tid);
         return rawResponse(event, payload);
       }
@@ -483,23 +522,34 @@ export async function handleDashboardRoutes(
             const users = usersRes.data!.data;
             activeUsers = users.length;
 
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            syncedToday = users.filter((u) => u.createdAt && new Date(u.createdAt) >= today).length;
+            const todayMs = new Date().setHours(0, 0, 0, 0);
+            let latestCreatedAt: string | Date | undefined;
+            let latestMs = -1;
+            let firstScimEmail: string | undefined;
 
-            const sortedUsers = [...users].sort(
-              (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
-            );
-            const lastUser = sortedUsers[0];
-            if (lastUser && lastUser.createdAt) {
-              lastSync = getRelativeTime(lastUser.createdAt);
+            for (let i = 0; i < users.length; i++) {
+              const u = users[i];
+              if (u.createdAt) {
+                const ts = new Date(u.createdAt).getTime();
+                if (ts >= todayMs) syncedToday++;
+                if (ts > latestMs) {
+                  latestMs = ts;
+                  latestCreatedAt = u.createdAt;
+                }
+              }
+              if (firstScimEmail === undefined && (u as { externalId?: unknown }).externalId) {
+                firstScimEmail = (u as { email?: string }).email ?? "";
+              }
             }
-
-            const firstScimUser = users.find((u) => (u as any).externalId) as
-              | { email?: string }
-              | undefined;
-            if (firstScimUser) {
-              provider = firstScimUser.email?.includes("okta") ? "Okta" : "Azure AD";
+            if (latestCreatedAt) {
+              lastSync = getRelativeTime(
+                typeof latestCreatedAt === "string"
+                  ? latestCreatedAt
+                  : latestCreatedAt.toISOString(),
+              );
+            }
+            if (firstScimEmail !== undefined) {
+              provider = firstScimEmail.includes("okta") ? "Okta" : "Azure AD";
             }
           }
         } catch {
@@ -775,15 +825,14 @@ export async function handleDashboardRoutes(
 
       case "security": {
         const { securityResponseService } = await import("@src/services/security/response-service");
-        const [statsRes, activeIncidents] = await Promise.all([
+        const [statsRes, activeIncidents, blockedIPs, throttledIPs] = await Promise.all([
           securityResponseService.getSecurityStats(tenantId || undefined),
           securityResponseService.getActiveIncidents(tenantId || undefined),
+          getBlockedIpsCount(tenantId || null),
+          getThrottledIpsCount(tenantId || null),
         ]);
 
         const report = metricsService.getReport(tenantId as string);
-
-        const blockedIPs = await getBlockedIpsCount(tenantId || null);
-        const throttledIPs = await getThrottledIpsCount(tenantId || null);
 
         return rawResponse(event, {
           stats: {

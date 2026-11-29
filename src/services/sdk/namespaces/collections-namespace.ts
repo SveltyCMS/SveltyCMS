@@ -137,12 +137,9 @@ import {
 } from "./collections/find-many";
 import { executeFindById } from "./collections/find-one";
 import { executeDelete } from "./collections/delete-entry";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 type ContentSystem = typeof serverContentSystem;
 

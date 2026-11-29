@@ -15,7 +15,12 @@ import { logger } from "@utils/logger";
 import { FastLRU } from "@utils/native-utils";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
 import { safeFetch, validateEgressUrl } from "../egress-guard";
+import { lazyModule } from "@utils/lazy-module";
 import type { StorageType } from "./media-models";
+
+const loadS3Sdk = /* @__PURE__ */ lazyModule(() => import("@aws-sdk/client-s3"));
+const loadNodeHttpHandler = /* @__PURE__ */ lazyModule(() => import("@smithy/node-http-handler"));
+const loadSlimSniffer = /* @__PURE__ */ lazyModule(() => import("./slim-sniffer.server"));
 
 // SSRF Protection: blocked IP ranges and hostnames for S3 endpoint validation
 const BLOCKED_ENDPOINT_IPS = [
@@ -337,10 +342,13 @@ export class S3StorageAdapter implements StorageAdapter {
   private async getS3Client() {
     if (this.s3Client) return this.s3Client;
 
-    const { S3Client } = await import("@aws-sdk/client-s3");
-    const { NodeHttpHandler } = await import("@smithy/node-http-handler");
-    const { Agent: HTTPS_AGENT } = await import("node:https");
-    const { Agent: HTTP_AGENT } = await import("node:http");
+    const [{ S3Client }, { NodeHttpHandler }, { Agent: HTTPS_AGENT }, { Agent: HTTP_AGENT }] =
+      await Promise.all([
+        loadS3Sdk(),
+        loadNodeHttpHandler(),
+        import("node:https"),
+        import("node:http"),
+      ]);
 
     if (!(this.config.accessKeyId && this.config.secretAccessKey)) {
       throw error(500, "S3/R2 credentials missing");
@@ -380,9 +388,11 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async upload(data: Buffer | ReadableStream | Readable, relativePath: string): Promise<string> {
-    const client = await this.getS3Client();
-    const { PutObjectCommand } = await import("@aws-sdk/client-s3");
-    const { resolveMimeType } = await import("./slim-sniffer.server");
+    const [client, { PutObjectCommand }, { resolveMimeType }] = await Promise.all([
+      this.getS3Client(),
+      loadS3Sdk(),
+      loadSlimSniffer(),
+    ]);
     const mime = resolveMimeType({
       name: relativePath,
       buffer: Buffer.isBuffer(data) ? data : null,
@@ -403,8 +413,7 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async download(relativePath: string): Promise<Buffer> {
-    const client = await this.getS3Client();
-    const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+    const [client, { GetObjectCommand }] = await Promise.all([this.getS3Client(), loadS3Sdk()]);
     const fullPath = getPath(this.config, relativePath);
 
     logger.debug("S3 download start", { path: fullPath });
@@ -429,8 +438,7 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async remove(relativePath: string): Promise<void> {
-    const client = await this.getS3Client();
-    const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+    const [client, { DeleteObjectCommand }] = await Promise.all([this.getS3Client(), loadS3Sdk()]);
     const fullPath = getPath(this.config, relativePath);
     try {
       await client.send(new DeleteObjectCommand({ Bucket: this.config.bucketName, Key: fullPath }));
@@ -440,8 +448,7 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async exists(relativePath: string): Promise<boolean> {
-    const client = await this.getS3Client();
-    const { HeadObjectCommand } = await import("@aws-sdk/client-s3");
+    const [client, { HeadObjectCommand }] = await Promise.all([this.getS3Client(), loadS3Sdk()]);
     const fullPath = getPath(this.config, relativePath);
     try {
       await client.send(new HeadObjectCommand({ Bucket: this.config.bucketName, Key: fullPath }));
@@ -452,8 +459,7 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async getMetadata(relativePath: string): Promise<StorageMetadata | null> {
-    const client = await this.getS3Client();
-    const { HeadObjectCommand } = await import("@aws-sdk/client-s3");
+    const [client, { HeadObjectCommand }] = await Promise.all([this.getS3Client(), loadS3Sdk()]);
     const fullPath = getPath(this.config, relativePath);
     try {
       const res = await client.send(

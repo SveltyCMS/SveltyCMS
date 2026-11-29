@@ -30,22 +30,13 @@ import { createChecksum } from "@utils/security/checksum";
 import { generateUUID } from "@utils/native-utils";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // ---------------------------------------------------------------------------
 // Constants

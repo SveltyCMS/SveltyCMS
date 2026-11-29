@@ -28,7 +28,7 @@
 	import { mediaDisplayUrl, mediaUrl } from '@utils/media/media-utils';
 	import { modalState } from '@utils/modal.svelte';
 	import { formatBytes } from '@utils/file';
-	import { onMount } from 'svelte';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
 	import type { ISODateString } from '@src/content/types';
 	import {
 		button_retry,
@@ -93,10 +93,50 @@
 	let density = $state<Density>('comfortable');
 	let searchQuery = $state('');
 	let typeFilter = $state<TypeFilter>('all');
-	let files = $state<(MediaBase | MediaImage)[]>([]);
 	const selectedFiles = new SvelteSet<string>();
-	let isLoading = $state(false);
-	let error = $state<string | null>(null);
+
+	const mediaResource = createAsyncResource(
+		() => allowedTypes.join(','),
+		async (typesKey, signal): Promise<(MediaBase | MediaImage)[]> => {
+			const typesQuery = typesKey ? `&types=${encodeURIComponent(typesKey)}` : '';
+			const response = await fetch(`/api/media?limit=100&recursive=true${typesQuery}`, { signal });
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}`);
+			}
+			const data = await response.json();
+			logger.debug('Fetched media files:', data);
+			const mediaItems: unknown[] = Array.isArray(data)
+				? data
+				: Array.isArray(data?.data)
+					? data.data
+					: Array.isArray(data?.data?.items)
+						? data.data.items
+						: [];
+			let normalized = mediaItems
+				.map((mediaItem: unknown) => normalizeMediaItem(mediaItem))
+				.filter((item): item is MediaBase | MediaImage => item !== null);
+
+			// `/api/media` does not implement the `types` query, so enforce the
+			// field restriction here — an image-only field must not offer PDFs.
+			if (allowedTypes.length > 0) {
+				normalized = normalized.filter((file) => {
+					const mime = (file as { mimeType?: string }).mimeType ?? '';
+					return allowedTypes.some((allowed) =>
+						allowed.endsWith('/*') ? mime.startsWith(allowed.slice(0, -1)) : mime === allowed
+					);
+				});
+			}
+			return normalized;
+		},
+		{
+			initialData: [],
+			onError: (e) => logger.error('Error fetching media for modal:', e)
+		}
+	);
+
+	const files = $derived(mediaResource.data ?? []);
+	const isLoading = $derived(mediaResource.loading);
+	const error = $derived(mediaResource.error ? 'Failed to load media library.' : null);
 
 	function getFileId(file: MediaBase | MediaImage) {
 		return file._id?.toString() || file.filename;
@@ -237,49 +277,9 @@
 		} as MediaBase | MediaImage;
 	}
 
-	async function fetchMedia() {
-		isLoading = true;
-		error = null;
-		try {
-			const typesQuery = allowedTypes.length > 0 ? `&types=${allowedTypes.join(',')}` : '';
-			const response = await fetch(`/api/media?limit=100&recursive=true${typesQuery}`);
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}`);
-			}
-			const data = await response.json();
-			logger.debug('Fetched media files:', data);
-			const mediaItems: unknown[] = Array.isArray(data)
-				? data
-				: Array.isArray(data?.data)
-					? data.data
-					: Array.isArray(data?.data?.items)
-						? data.data.items
-						: [];
-			files = mediaItems
-				.map((mediaItem: unknown) => normalizeMediaItem(mediaItem))
-				.filter((item): item is MediaBase | MediaImage => item !== null);
-
-			// `/api/media` does not implement the `types` query, so enforce the
-			// field restriction here — an image-only field must not offer PDFs.
-			if (allowedTypes.length > 0) {
-				files = files.filter((file) => {
-					const mime = (file as { mimeType?: string }).mimeType ?? '';
-					return allowedTypes.some((allowed) =>
-						allowed.endsWith('/*') ? mime.startsWith(allowed.slice(0, -1)) : mime === allowed
-					);
-				});
-			}
-		} catch (e) {
-			logger.error('Error fetching media for modal:', e);
-			error = 'Failed to load media library.';
-		} finally {
-			isLoading = false;
-		}
+	function fetchMedia() {
+		mediaResource.refresh();
 	}
-
-	onMount(() => {
-		void fetchMedia();
-	});
 
 	function handleConfirm() {
 		const selectedItems = files.filter((f) => selectedFiles.has(f._id?.toString() || f.filename));

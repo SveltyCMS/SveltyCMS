@@ -57,7 +57,10 @@ describe("Login page — invitation landing (retest m7)", () => {
 
     try {
       await settle();
-      expect(rendered.target.querySelector("#usernamesignUp")).not.toBeNull();
+      // SignUp is a lazy chunk now; wait for the async mount instead of a single tick.
+      await vi.waitFor(() => {
+        expect(rendered.target.querySelector("#usernamesignUp")).not.toBeNull();
+      });
       expect(rendered.target.textContent).toContain("Complete Invitation");
     } finally {
       rendered.cleanup();
@@ -73,7 +76,9 @@ describe("Login page — invitation landing (retest m7)", () => {
 
     try {
       await settle();
-      expect(rendered.target.querySelector("#usernamesignUp")).not.toBeNull();
+      await vi.waitFor(() => {
+        expect(rendered.target.querySelector("#usernamesignUp")).not.toBeNull();
+      });
       expect(rendered.target.textContent).toContain("invalid, expired, or already used");
     } finally {
       rendered.cleanup();

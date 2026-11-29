@@ -98,14 +98,7 @@ import {
   TusError,
 } from "@src/services/media/tus-upload.server";
 import { readFile } from "node:fs/promises";
-
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+import { cacheService } from "@src/databases/cache/cache-service";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -444,7 +437,6 @@ export async function handleMediaList(
   tenantId: DatabaseId,
   url: URL,
 ) {
-  const { cacheService } = await loadCacheServiceModule();
   const cacheKey = `media:list:${tenantId || "global"}:${url.search}`;
   const cached = cacheService.getSync<any>(cacheKey, tenantId as string);
   if (cached) return rawResponse(event, cached);
@@ -601,17 +593,23 @@ export async function handleMediaUpload(
   const workers = Array.from({ length: Math.min(concurrency, files.length) }, uploadWorker);
   await Promise.all(workers);
 
+  const auditWrites: Promise<void>[] = [];
   for (const entry of results) {
     if (!entry || entry.success !== true) continue;
     const uploadedId = entry.data?._id ?? entry.data?.id ?? null;
-    await recordMediaAudit(
-      event,
-      tenantId,
-      AuditEventType.MEDIA_UPLOADED,
-      "Media uploaded",
-      uploadedId ? String(uploadedId) : null,
-      { fileName: entry.fileName },
+    auditWrites.push(
+      recordMediaAudit(
+        event,
+        tenantId,
+        AuditEventType.MEDIA_UPLOADED,
+        "Media uploaded",
+        uploadedId ? String(uploadedId) : null,
+        { fileName: entry.fileName },
+      ),
     );
+  }
+  if (auditWrites.length > 0) {
+    await Promise.all(auditWrites);
   }
 
   return successResponse(event, results.filter(Boolean));
@@ -788,12 +786,12 @@ export async function handleMediaManipulate(
   id = id || body.mediaId || body.id;
   if (!id) throw new AppError("Asset entity matrix identification value missing", 400);
 
-  // 🛡️ PUBLISH-STATE GATE: Block manipulation of assets referenced by published content
-  await checkMediaNotReferencedByPublishedContent(cms, id, tenantId);
-
   if (!body.manipulations || Object.keys(body.manipulations).length === 0) {
     throw new AppError("Manipulation instruction set is required", 400);
   }
+
+  // 🛡️ PUBLISH-STATE GATE: Block manipulation of assets referenced by published content
+  await checkMediaNotReferencedByPublishedContent(cms, id, tenantId);
 
   const result = await cms.media.manipulate(id, body.manipulations, {
     userId: user?._id || "system",
@@ -882,29 +880,41 @@ export async function handleMediaBatchProcess(
     throw new AppError(`Unsupported batch operation: ${operation}`, 400, "BAD_REQUEST");
   }
 
-  const results: Array<{ id: string; success: boolean; error?: string }> = [];
+  const results: Array<{ id: string; success: boolean; error?: string }> = Array.from({
+    length: ids.length,
+  });
   const actorId =
     user && typeof user === "object" && "_id" in user
       ? String((user as { _id: unknown })._id)
       : "system";
-  for (const id of ids) {
-    try {
-      await checkMediaNotReferencedByPublishedContent(cms, id, tenantId);
-      const result = await cms.media.manipulate(
-        id,
-        { ...manipulations, saveBehavior: "overwrite" },
-        { userId: actorId, tenantId },
-      );
-      if (result.success) results.push({ id, success: true });
-      else results.push({ id, success: false, error: result.message || "Processing failed" });
-    } catch (err) {
-      results.push({
-        id,
-        success: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
+  const concurrency = Math.min(getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE || 4, ids.length);
+  let nextIndex = 0;
+
+  async function batchWorker(): Promise<void> {
+    while (nextIndex < ids.length) {
+      const currentIndex = nextIndex++;
+      const id = ids[currentIndex];
+      try {
+        await checkMediaNotReferencedByPublishedContent(cms, id, tenantId);
+        const result = await cms.media.manipulate(
+          id,
+          { ...manipulations, saveBehavior: "overwrite" },
+          { userId: actorId, tenantId },
+        );
+        results[currentIndex] = result.success
+          ? { id, success: true }
+          : { id, success: false, error: result.message || "Processing failed" };
+      } catch (err) {
+        results[currentIndex] = {
+          id,
+          success: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
     }
   }
+
+  await Promise.all(Array.from({ length: concurrency }, batchWorker));
 
   const processed = results.filter((entry) => entry.success).length;
   const failed = results.length - processed;
@@ -921,21 +931,24 @@ export async function handleMediaVersionCreate(
   const mediaId = segments[2];
   if (!mediaId) throw new AppError("Media reference target identifier required", 400);
 
-  // 🛡️ PUBLISH-STATE GATE: Block version creation for assets referenced by published content
-  await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
-
   const formData = await event.request.formData();
   const file = formData.get("file");
   if (!isFileLike(file))
     throw new AppError("Target payload matrix type must match binary File structure", 400);
   const reason = (formData.get("reason") as string) || undefined;
 
+  // 🛡️ PUBLISH-STATE GATE + file read + existing version count run concurrently.
+  const [, arrayBuffer, existing] = await Promise.all([
+    checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId),
+    file.arrayBuffer(),
+    cms.media.findById(mediaId, { tenantId }),
+  ]);
+
   // Hash the file content for version identity tracking
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const buffer = Buffer.from(arrayBuffer);
   const hash = crypto.createHash("sha256").update(buffer).digest("hex");
 
   // Count existing versions to determine next version number
-  const existing = await cms.media.findById(mediaId, { tenantId });
   const versions =
     existing.success && existing.data ? (existing.data as any).metadata?.versions || [] : [];
 
@@ -971,12 +984,12 @@ export async function handleMediaVersionUpload(
 ) {
   const mediaId = segments[2];
   if (!mediaId) throw new AppError("Media reference target identifier required", 400);
-  // 🛡️ PUBLISH-STATE GATE: Block version upload for assets referenced by published content
-  await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const formData = await event.request.formData();
   const file = formData.get("file");
   if (!isFileLike(file))
     throw new AppError("Target payload matrix type must match binary File structure", 400);
+  // 🛡️ PUBLISH-STATE GATE: Block version upload for assets referenced by published content
+  await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const result = await cms.media.uploadVersion(mediaId, file, {
     userId: user?._id || "system",
     tenantId,
@@ -997,10 +1010,10 @@ export async function handleMediaVersionRestore(
 ) {
   const mediaId = segments[2];
   if (!mediaId) throw new AppError("Media reference target identifier required", 400);
-  // 🛡️ PUBLISH-STATE GATE: Block version restore for assets referenced by published content
-  await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const { versionNumber } = await event.request.json().catch(() => ({}));
   if (!versionNumber) throw new AppError("Target variation index integer required", 400);
+  // 🛡️ PUBLISH-STATE GATE: Block version restore for assets referenced by published content
+  await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const result = await cms.media.restoreVersion(mediaId, Number(versionNumber), {
     userId: user?._id || "system",
     tenantId,
@@ -1069,10 +1082,12 @@ async function patchSharedLinks(
   // link that did not exist. Read back and refuse to answer 200 in that case.
   const verify = await cms.media.findById(mediaId, { tenantId });
   const stored = verify.success ? readStoredLinks(verify.data) : null;
+  const storedTokens = stored ? new Set(stored.map((candidate) => candidate.token)) : null;
   const confirmed =
     stored !== null &&
+    storedTokens !== null &&
     stored.length === next.length &&
-    next.every((link) => stored.some((candidate) => candidate.token === link.token));
+    next.every((link) => storedTokens.has(link.token));
   if (!confirmed) {
     logger.error("[Share] Link patch not visible after write", {
       mediaId,
@@ -1253,6 +1268,11 @@ export async function handleMediaShareDownload(
     }
   }
 
+  const storageType = getPublicSettingSync("MEDIA_STORAGE_TYPE") || "local";
+  const mediaFolder = resolveConfiguredMediaFolder() || "mediaFolder";
+  const cloudUrl =
+    getPublicSettingSync("MEDIA_CLOUD_PUBLIC_URL") || getPublicSettingSync("MEDIASERVER_URL");
+
   // Bump the counter through a partial patch: the whole-blob write also
   // rewrote every other metadata key from this request's snapshot.
   const downloadLinks = (item.metadata?.sharedLinks || []).map((candidate: StoredShareLink) =>
@@ -1260,21 +1280,16 @@ export async function handleMediaShareDownload(
       ? { ...candidate, downloadCount: (candidate.downloadCount || 0) + 1 }
       : candidate,
   );
-  const counted = await cms.media.patchMetadata(id, { sharedLinks: downloadLinks }, { tenantId });
-  if (!counted.success) {
-    // A failed counter must not deny the download the visitor already paid for.
-    logger.warn("[Share] Download counter update failed", {
-      mediaId: id,
-      error: counted.message,
-    });
-  }
-
-  const storageType = getPublicSettingSync("MEDIA_STORAGE_TYPE") || "local";
-  const mediaFolder = resolveConfiguredMediaFolder() || "mediaFolder";
-  const cloudUrl =
-    getPublicSettingSync("MEDIA_CLOUD_PUBLIC_URL") || getPublicSettingSync("MEDIASERVER_URL");
 
   if (storageType !== "local" && cloudUrl) {
+    const counted = await cms.media.patchMetadata(id, { sharedLinks: downloadLinks }, { tenantId });
+    if (!counted.success) {
+      // A failed counter must not deny the download the visitor already paid for.
+      logger.warn("[Share] Download counter update failed", {
+        mediaId: id,
+        error: counted.message,
+      });
+    }
     const base = cloudUrl.replace(/\/+$/, "");
     const folder = mediaFolder.replace(/^\.\//, "").replace(/^\/+|\/+$/g, "");
     return new Response(null, {
@@ -1301,10 +1316,20 @@ export async function handleMediaShareDownload(
   }
 
   try {
-    const stats = await fsp.stat(fullPath);
     const storedMime = typeof item.mimeType === "string" ? item.mimeType : undefined;
     const extraNames = typeof item.filename === "string" ? [item.filename] : undefined;
-    const mimeType = await resolveMimeTypeFromPath(fullPath, storedMime, extraNames);
+    const [counted, stats, mimeType] = await Promise.all([
+      cms.media.patchMetadata(id, { sharedLinks: downloadLinks }, { tenantId }),
+      fsp.stat(fullPath),
+      resolveMimeTypeFromPath(fullPath, storedMime, extraNames),
+    ]);
+    if (!counted.success) {
+      // A failed counter must not deny the download the visitor already paid for.
+      logger.warn("[Share] Download counter update failed", {
+        mediaId: id,
+        error: counted.message,
+      });
+    }
 
     // Explicit web-stream conversion + abort teardown: a raw Node stream passed to
     // Response can leak the fd / surface uncaught fs errors when the client aborts.
@@ -1356,8 +1381,8 @@ export async function handleMediaBulkDownload(
     if (bulkRes.success && Array.isArray((bulkRes as any).data))
       files.push(...(bulkRes as any).data);
   } else {
-    for (const id of ids) {
-      const res = await cms.media.findById(id, { tenantId });
+    const lookedUp = await Promise.all(ids.map((id) => cms.media.findById(id, { tenantId })));
+    for (const res of lookedUp) {
       if (res.success && (res as any).data) files.push((res as any).data);
     }
   }
@@ -1792,20 +1817,21 @@ export async function handleMediaSearch(
   }
   const rows: DbMediaItem[] = listRes.success ? (listRes.data ?? []) : [];
 
-  // `crud.findMany` returns raw rows; the previous `cms.media.find()` path also
-  // resolved public URLs, thumbnails and version URLs. Enrich with the same
-  // helper the media namespace uses so the response contract is unchanged.
-  type EnrichableRow = Parameters<MediaService["enrichMediaWithUrl"]>[0];
-  const mediaService = new MediaService(cms.db);
-  const files = rows.map(
-    (row) =>
-      mediaService.enrichMediaWithUrl(row as unknown as EnrichableRow) as unknown as MediaItem,
-  );
-
-  const result = advancedSearch(files, criteria);
+  // Filter raw DB rows FIRST, then enrich only the matched result set with URLs/thumbnails
+  // (avoids allocating URL/variant arrays for up to 10,000 discarded rows).
+  const result = advancedSearch(rows as unknown as MediaItem[], criteria);
+  let enrichedFiles = result.files;
+  if (result.files.length > 0) {
+    type EnrichableRow = Parameters<MediaService["enrichMediaWithUrl"]>[0];
+    const mediaService = new MediaService(cms.db);
+    enrichedFiles = result.files.map(
+      (row) =>
+        mediaService.enrichMediaWithUrl(row as unknown as EnrichableRow) as unknown as MediaItem,
+    );
+  }
 
   return successResponse(event, {
-    files: result.files,
+    files: enrichedFiles,
     total: result.total,
     matched: result.matched,
   });

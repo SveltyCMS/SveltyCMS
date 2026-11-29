@@ -42,39 +42,43 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
 
-  // 1. Fetch all collections
+  // 1. Fetch all public collections concurrently (eliminates N-collection serial waterfall)
   const collections = await cms.collections.list();
-  const entries: SitemapEntryInput[] = [];
+  const publicCollections = collections.filter(
+    (col: { name: string }) => !col.name.startsWith("system_") && col.name !== "redirects",
+  );
 
-  for (const col of collections) {
-    // Only include public collections (not system ones)
-    if (col.name.startsWith("system_") || col.name === "redirects") continue;
+  const perCollection = await Promise.all(
+    publicCollections.map(async (col: { name: string }): Promise<SitemapEntryInput[]> => {
+      const colEntries: SitemapEntryInput[] = [];
+      try {
+        // Paginate: the SDK clamps the list size, so a single find() call would
+        // silently truncate large collections out of the sitemap.
+        let offset = 0;
+        for (;;) {
+          const result = await cms.collections.find(col.name, {
+            publicationFilter: "published",
+            tenantId,
+            limit: PAGE_SIZE,
+            offset,
+          });
 
-    try {
-      // Paginate: the SDK clamps the list size, so a single find() call would
-      // silently truncate large collections out of the sitemap.
-      let offset = 0;
-      for (;;) {
-        const result = await cms.collections.find(col.name, {
-          publicationFilter: "published",
-          tenantId,
-          limit: PAGE_SIZE,
-          offset,
-        });
+          const rows = Array.isArray(result?.data) ? result.data : [];
+          for (const entry of rows) {
+            colEntries.push({ ...(entry as Record<string, unknown>), collection: col.name });
+          }
 
-        const rows = Array.isArray(result?.data) ? result.data : [];
-        for (const entry of rows) {
-          entries.push({ ...(entry as Record<string, unknown>), collection: col.name });
+          if (rows.length < PAGE_SIZE) break;
+          offset += PAGE_SIZE;
+          if (offset >= MAX_ENTRIES_PER_COLLECTION) break;
         }
-
-        if (rows.length < PAGE_SIZE) break;
-        offset += PAGE_SIZE;
-        if (offset >= MAX_ENTRIES_PER_COLLECTION) break;
+      } catch {
+        // Gracefully skip collections that fail to resolve (e.g., schema cache mismatch)
       }
-    } catch {
-      // Gracefully skip collections that fail to resolve (e.g., schema cache mismatch)
-    }
-  }
+      return colEntries;
+    }),
+  );
+  const entries = perCollection.flat();
 
   // 2. Generate XML
   const xml = buildSitemapXml({

@@ -165,7 +165,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 		}
 	};
 
-	const changeSummary = $derived(() => ({
+	const changeSummary = $derived.by(() => ({
 		new: status?.changes?.new?.length || 0,
 		updated: status?.changes?.updated?.length || 0,
 		deleted: status?.changes?.deleted?.length || 0
@@ -517,9 +517,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									</h3>
 									<p class="text-sm text-(--admin-text-muted)">
 										{sync_changes_summary({
-											newCount: changeSummary().new,
-											updatedCount: changeSummary().updated,
-											deletedCount: changeSummary().deleted
+											newCount: changeSummary.new,
+											updatedCount: changeSummary.updated,
+											deletedCount: changeSummary.deleted
 										})}
 									</p>
 								</div>

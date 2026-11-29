@@ -35,16 +35,11 @@ import { getGlobal, setGlobal } from "@src/utils/native-utils";
 import { AppError } from "@src/utils/error-handling";
 import { createSelfHealingProxy } from "./core/proxy-utils";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
 const ADAPTER_KEY = "__DB_ADAPTER_INSTANCE__";
 const INIT_PROMISE_KEY = "__DB_INIT_PROMISE__";
@@ -257,9 +252,16 @@ async function getResilienceIntegration() {
  */
 async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
   try {
-    const { createTenantGuardedCrud, createTenantGuardedNamespace } =
-      await import("./crud-tenant-guard");
-    const { createCountCachedCrud } = await import("./core/cache-module");
+    const isPostgres = (adapter as { type?: string }).type === "postgresql";
+    const [
+      { createTenantGuardedCrud, createTenantGuardedNamespace },
+      { createCountCachedCrud },
+      rlsModule,
+    ] = await Promise.all([
+      import("./crud-tenant-guard"),
+      import("./core/cache-module"),
+      isPostgres ? import("./core/rls-scoped-crud") : Promise.resolve(null),
+    ]);
     const originalCrud = adapter.crud;
     // Tenant guard first (fail-closed), then short-lived count cache (equal on all DBs).
     let composedCrud = createCountCachedCrud(createTenantGuardedCrud(originalCrud, "reject"));
@@ -267,9 +269,8 @@ async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
     // Opt-in PostgreSQL RLS: tenant-scoped CRUD calls run inside a transaction
     // that binds `app.tenant_id`, which is what a FORCE policy needs to filter.
     // A no-op in the default mode and on every other adapter (see tenant-rls.ts).
-    if ((adapter as { type?: string }).type === "postgresql") {
-      const { createRlsScopedCrud } = await import("./core/rls-scoped-crud");
-      composedCrud = createRlsScopedCrud(composedCrud, adapter as never);
+    if (rlsModule) {
+      composedCrud = rlsModule.createRlsScopedCrud(composedCrud, adapter as never);
     }
     (adapter as any).crud = composedCrud;
 

@@ -416,8 +416,7 @@ export async function* streamParseFile(
   filePath: string,
   _format: string,
 ): AsyncGenerator<SNCEntry[], void, unknown> {
-  const fs = await import("node:fs");
-  const readline = await import("node:readline");
+  const [fs, readline] = await Promise.all([import("node:fs"), import("node:readline")]);
 
   const fileStream = fs.createReadStream(filePath, {
     encoding: "utf-8",

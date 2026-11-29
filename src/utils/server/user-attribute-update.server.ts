@@ -24,28 +24,19 @@ import { auditLogService, AuditEventType } from "@src/services/security/audit-se
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
-let handleTurboGetModulePromise: Promise<typeof import("@src/hooks/handle-turbo-get")> | undefined;
-function loadHandleTurboGetModule(): Promise<typeof import("@src/hooks/handle-turbo-get")> {
-  return (handleTurboGetModulePromise ??= import("@src/hooks/handle-turbo-get"));
-}
+const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-turbo-get"),
+);
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the layout-cache invalidator — one module-registry lookup instead of one per call. */
-let layoutCachesModulePromise:
-  | Promise<typeof import("@utils/server/layout-caches.server")>
-  | undefined;
-function loadLayoutCachesModule(): Promise<typeof import("@utils/server/layout-caches.server")> {
-  return (layoutCachesModulePromise ??= import("@utils/server/layout-caches.server"));
-}
+const loadLayoutCachesModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/server/layout-caches.server"),
+);
 
 /** Normalize a user's tenant ownership for comparison (null/empty → no tenant). */
 function tenantIdOf(user: unknown): string | null {

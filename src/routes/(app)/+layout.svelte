@@ -21,7 +21,6 @@ This layout provides the administrative shell, including sidebars and header con
 	import HeaderEdit from '@src/components/header-edit.svelte';
 	import LeftSidebar from '@src/components/left-sidebar.svelte';
 	import PageFooter from '@src/components/page-footer.svelte';
-	import RightSidebar from '@src/components/right-sidebar.svelte';
 	import { activeInput } from '@src/stores/active-input-store.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	const loadCommandPalette = memoizeLazyLoader(
@@ -34,6 +33,10 @@ This layout provides the administrative shell, including sidebars and header con
 	const loadPluginWorkspaceOverlay = memoizeLazyLoader(
 		() => import('@components/system/plugin-workspace-overlay.svelte')
 	);
+	// Edit-mode inspector: SSR emits the pending placeholder (an empty, fixed-width
+	// rail), so only the panel's client-side content is deferred. `HeaderEdit` stays
+	// static — it paints the sticky toolbar's height on the primary edit route.
+	const loadRightSidebar = memoizeLazyLoader(() => import('@src/components/right-sidebar.svelte'));
 	// Type Imports
 	import type { User } from '@src/databases/auth/types';
 	import { isAdmin } from '@src/databases/auth/constants';
@@ -67,6 +70,7 @@ This layout provides the administrative shell, including sidebars and header con
 	import { setThemeContext } from '@src/components/ui/theme-context.svelte';
 	// Utils
 	import { adminPage, adminSlide } from '@utils/admin-transitions';
+	import { logger } from '@utils/logger';
 	import { getTextDirection } from '@utils/string';
 	import { mergeAdminThemeWithUserPrefs } from '@utils/theme-merge';
 	import {
@@ -80,8 +84,6 @@ This layout provides the administrative shell, including sidebars and header con
 	import { onMount, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { browser } from '$app/env';
-	import { initBounceDetector } from '@utils/bounce-detector';
-	import { initPredictivePreload } from '@utils/predictive-preload';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	// SvelteKit Navigation
 	import { afterNavigate, invalidate, onNavigate } from '$app/navigation';
@@ -309,6 +311,18 @@ This layout provides the administrative shell, including sidebars and header con
 			ui.state.pagefooter !== 'hidden'
 	);
 
+	// Warm the inspector chunk as soon as the route is editing (the desktop rail is
+	// part of that layout) or the panel is already visible. The loader is memoized,
+	// so this is a no-op once `{#await}` has requested it; a failed warm is retried
+	// by the block on its next mount.
+	$effect(() => {
+		if (editingRoute || rightSidebarState !== 'hidden') {
+			void loadRightSidebar().catch((error: unknown) =>
+				logger.debug('[Layout] Right sidebar chunk preload failed:', error)
+			);
+		}
+	});
+
 	// ── Layout state: tenant defaults, then per-user overrides ──
 	let layoutStateRestored = false;
 	let lastAppliedUserLayout = '';
@@ -495,9 +509,30 @@ This layout provides the administrative shell, including sidebars and header con
 	// =============================================
 
 	onMount(() => {
-		// Initialize predictive preloading (physics cone + behavioral smart)
-		initPredictivePreload();
-		initBounceDetector();
+		// Behavioral trackers are non-critical: import their chunks after first paint so
+		// they stay out of the admin shell's initial JS. `requestIdleCallback` waits for
+		// an idle frame; browsers without it (older Safari) fall back to a macrotask.
+		let idleHandle: number | undefined;
+		let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+		const loadBehaviorTrackers = () => {
+			idleHandle = undefined;
+			timeoutHandle = undefined;
+			void import('@utils/predictive-preload')
+				.then(({ initPredictivePreload }) => initPredictivePreload())
+				.catch((error: unknown) => logger.debug('[Layout] Predictive preload init failed:', error));
+			void import('@utils/bounce-detector')
+				.then(({ initBounceDetector }) => initBounceDetector())
+				.catch((error: unknown) => logger.debug('[Layout] Bounce detector init failed:', error));
+		};
+
+		if (typeof window.requestIdleCallback === 'function') {
+			idleHandle = window.requestIdleCallback(loadBehaviorTrackers, { timeout: 2000 });
+		} else {
+			timeoutHandle = setTimeout(loadBehaviorTrackers, 0);
+		}
+
+		// Widgets and theme are needed for the first interaction frame — keep immediate.
 		widgets.initialize();
 		initializeDarkMode(
 			(data as { themePreference?: Parameters<typeof initializeDarkMode>[0] }).themePreference
@@ -515,6 +550,13 @@ This layout provides the administrative shell, including sidebars and header con
 		});
 
 		registerHotkey('escape', () => ui.closeGlobalSearch(), 'Close Overlays/Command Palette', false);
+
+		return () => {
+			if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
+				window.cancelIdleCallback(idleHandle);
+			}
+			if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+		};
 	});
 
 	// 🔥 HMR: Prefer surgical contentStore patch; fall back to soft invalidate.
@@ -625,7 +667,7 @@ This layout provides the administrative shell, including sidebars and header con
 	</div>
 {:else}
 	<div
-		class="relative h-lvh w-full overflow-hidden"
+		class="relative h-dvh w-full overflow-hidden"
 		data-admin-theme={theme.themeName}
 		data-density={theme.density}
 		data-reduced-motion={theme.features.reducedMotion ? 'true' : 'false'}
@@ -656,7 +698,7 @@ This layout provides the administrative shell, including sidebars and header con
 		{/if}
 
 		<div class="relative z-0 h-full overflow-hidden">
-			<div class="flex h-lvh flex-col overflow-hidden">
+			<div class="flex h-dvh flex-col overflow-hidden">
 				{#if ui.state.header !== 'hidden'}
 					<header
 						class="sticky top-0 z-10"
@@ -668,7 +710,7 @@ This layout provides the administrative shell, including sidebars and header con
 					</header>
 				{/if}
 
-				<div class="flex flex-1 overflow-hidden">
+				<div class="flex min-h-0 flex-1 overflow-hidden">
 					<!-- Desktop / tablet: inline sidebar (inside flex flow).
 					     `max-md:hidden` matters for SSR: the server cannot know the
 					     viewport, so it renders this branch for phones too. Hiding it in
@@ -728,14 +770,15 @@ This layout provides the administrative shell, including sidebars and header con
 						<!-- Sticky action bar (only rendered when content exists) -->
 						{#if !pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent}
 							<div
-								class="sticky bottom-0 z-20 w-full border-t border-(--admin-border-default) bg-white/95 dark:bg-surface-900/95 backdrop-blur-md"
+								data-sticky-action-bar
+								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-white/95 dark:bg-surface-900/95 backdrop-blur-md"
 								style="min-height: var(--admin-sticky-bar-height, 56px);"
 								role="toolbar"
 								aria-label={applayout_page_actions()}
 								aria-live="polite"
 							>
 								<div
-									class="flex items-center justify-end gap-2 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] max-md:pe-20"
+									class="flex items-center justify-end gap-2 px-3 sm:px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]"
 								>
 									{@render ui.stickyActionContent()}
 								</div>
@@ -760,7 +803,12 @@ This layout provides the administrative shell, including sidebars and header con
 							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s bg-white bg-linear-to-r dark:border-surface-500 dark:from-surface-700 dark:to-surface-900 md:max-lg:hidden"
 							aria-label={applayout_right_sidebar()}
 						>
-							<RightSidebar />
+							{#await loadRightSidebar()}
+								<!-- Empty placeholder: the rail's fixed width keeps layout identical. -->
+								<div class="h-full" aria-hidden="true"></div>
+							{:then { default: RightSidebar }}
+								<RightSidebar />
+							{/await}
 						</aside>
 					{/if}
 				</div>
@@ -811,7 +859,11 @@ This layout provides the administrative shell, including sidebars and header con
 							aria-label={applayout_right_sidebar()}
 							transition:adminSlide={{ distance: 240 }}
 						>
-							<RightSidebar />
+							{#await loadRightSidebar()}
+								<div class="h-full" aria-hidden="true"></div>
+							{:then { default: RightSidebar }}
+								<RightSidebar />
+							{/await}
 						</div>
 					</Portal>
 				{/if}

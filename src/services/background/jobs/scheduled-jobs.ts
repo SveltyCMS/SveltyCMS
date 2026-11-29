@@ -9,8 +9,14 @@ import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { lazyModule } from "@utils/lazy-module";
 import type { DatabaseId } from "@src/databases/db-interface";
 import type { JobHandler } from "./job-queue-service";
+
+const loadWorkflowService = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/workflow-service"),
+);
+const loadWebhookService = /* @__PURE__ */ lazyModule(() => import("../webhook-service"));
 
 export const scheduledPublishHandler: JobHandler = async (_payload, _job) => {
   const db = getDb();
@@ -132,6 +138,12 @@ export const scheduledPublishHandler: JobHandler = async (_payload, _job) => {
 
   // 4b. Publish validated items as the user who scheduled them.
   // A node with no actor is skipped — the sweep must not publish as system.
+  // Hoist lazy service imports outside the loop and resolve in parallel.
+  const [{ workflowService }, { webhookService }] = await Promise.all([
+    loadWorkflowService(),
+    loadWebhookService(),
+  ]);
+
   for (const node of validNodes) {
     try {
       const nodeData = (node as any).data || {};
@@ -151,7 +163,6 @@ export const scheduledPublishHandler: JobHandler = async (_payload, _job) => {
           continue;
         }
         try {
-          const { workflowService } = await import("@src/services/background/workflow-service");
           await workflowService.assertPublishAllowed(
             String(collectionId),
             node.tenantId ? String(node.tenantId) : undefined,
@@ -185,7 +196,6 @@ export const scheduledPublishHandler: JobHandler = async (_payload, _job) => {
         await db.content.nodes.update(node.path, updateData as any, {
           tenantId: node.tenantId as any,
         });
-        const { webhookService } = await import("../webhook-service");
         webhookService.trigger(
           "entry:publish",
           {

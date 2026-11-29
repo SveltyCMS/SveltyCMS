@@ -47,12 +47,11 @@
 import { logger } from "@utils/logger";
 import { definePlugin } from "../define-plugin";
 import { migrations } from "./migrations/001_ledger_and_dlq";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the license manager — one module-registry lookup instead of one per call. */
-let licenseManagerModulePromise: Promise<typeof import("@src/utils/license-manager")> | undefined;
-function loadLicenseManagerModule(): Promise<typeof import("@src/utils/license-manager")> {
-  return (licenseManagerModulePromise ??= import("@src/utils/license-manager"));
-}
+const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/license-manager"),
+);
 
 export const smartImporterPlugin = definePlugin({
   metadata: {

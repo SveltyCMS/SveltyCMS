@@ -53,10 +53,12 @@ import { getHardwareProfile, hardwareDiagnostics } from "@utils/hardware-profile
 import { lazyModule } from "@utils/lazy-module";
 
 /** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-const getSettingsService = lazyModule(() => import("@src/services/core/settings-service"));
+const getSettingsService = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
 /** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-const loadDbModule = lazyModule(() => import("@src/databases/db"));
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // Hook is initialized lazily
 let cachedDbAdapter: DatabaseAdapter | null = null;

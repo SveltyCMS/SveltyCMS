@@ -11,11 +11,18 @@
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
 	import Card from '@components/ui/card.svelte';
-	import SveditPageRenderer from '@components/site/svedit/svedit-page-renderer.svelte';
 	import { parseSveditContent, type SveditDocument } from '@src/services/site/svedit/types';
 	import type { SiteContentBlock, SitePage, SitePageContent } from '@src/services/site/types';
 	import { postDocumentUpdate, postFieldClick } from '@utils/site-preview-bridge';
 	import { safeHref } from '@utils/sanitize-html';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	// Svedit (~109 KB) is only needed for pages whose `content` is a Svedit
+	// document. Classic block/body pages never download it. The template `await`
+	// (Svelte async SSR) still renders Svedit pages fully on the server.
+	const loadSveditRenderer = memoizeLazyLoader(
+		() => import('@components/site/svedit/svedit-page-renderer.svelte')
+	);
 
 	/**
 	 * Pass-through marker: `page` arrives from the server loader, where
@@ -73,6 +80,7 @@
 </script>
 
 {#if sveditDocument}
+	{@const { default: SveditPageRenderer } = await loadSveditRenderer()}
 	<SveditPageRenderer
 		document={sveditDocument}
 		{editable}

@@ -29,16 +29,11 @@ import { compareSchemas, type SchemaChange } from "@utils/schema/comparison";
 import { withMigrationLock } from "@src/databases/migration-lock";
 import { declaredFieldRenames } from "@src/databases/core/collection-module";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
 // ── Types ──
 

@@ -89,6 +89,7 @@ None (TreeView has its own keyboard navigation)
 	// Logger
 	import { logger } from '@utils/logger';
 	import { modalState, createUnsavedLeaveHandler, showConfirm } from '@utils/modal.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { beforeNavigate, goto, invalidate } from '$app/navigation';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	import { onMount, untrack } from 'svelte';
@@ -123,9 +124,16 @@ None (TreeView has its own keyboard navigation)
 		);
 	});
 
-	import ModalCategory from './nested-content/modal-category.svelte';
-	import ModalQuickStart from './nested-content/modal-quick-start.svelte';
-	import ModalSchemaIngestion from './nested-content/modal-schema-ingestion.svelte';
+	// Modals are intent-only UI — keep ~1k lines out of the initial builder chunk.
+	const loadModalCategory = memoizeLazyLoader(
+		() => import('./nested-content/modal-category.svelte')
+	);
+	const loadModalQuickStart = memoizeLazyLoader(
+		() => import('./nested-content/modal-quick-start.svelte')
+	);
+	const loadModalSchemaIngestion = memoizeLazyLoader(
+		() => import('./nested-content/modal-schema-ingestion.svelte')
+	);
 	import EmptyState from './nested-content/empty-state.svelte';
 	import { fade } from 'svelte/transition';
 
@@ -570,6 +578,7 @@ None (TreeView has its own keyboard navigation)
 	let editingCategory = $state<Partial<ContentNode> | undefined>(undefined);
 
 	function modalAddCategory(existingCategory: Partial<ContentNode> | undefined = undefined): void {
+		void loadModalCategory();
 		editingCategory = existingCategory;
 		isCategoryModalOpen = true;
 	}
@@ -642,9 +651,10 @@ None (TreeView has its own keyboard navigation)
 		}
 	}
 
-	function modalQuickStart(): void {
+	async function modalQuickStart(): Promise<void> {
+		const { default: ModalQuickStart } = await loadModalQuickStart();
 		modalState.trigger(
-			ModalQuickStart as any,
+			ModalQuickStart,
 			{
 				title: 'Quick-Start Templates',
 				size: 'xl'
@@ -684,9 +694,10 @@ None (TreeView has its own keyboard navigation)
 		);
 	}
 
-	function modalIntrospectSchema(): void {
+	async function modalIntrospectSchema(): Promise<void> {
+		const { default: ModalSchemaIngestion } = await loadModalSchemaIngestion();
 		modalState.trigger(
-			ModalSchemaIngestion as any,
+			ModalSchemaIngestion,
 			{
 				title: 'Schema Ingestion & Database Introspection',
 				size: 'xl'
@@ -774,6 +785,8 @@ None (TreeView has its own keyboard navigation)
 				>
 					<Button
 						onclick={() => modalQuickStart()}
+						onpointerenter={() => void loadModalQuickStart()}
+						onfocus={() => void loadModalQuickStart()}
 						variant="warning"
 						size="md"
 						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm"
@@ -796,6 +809,8 @@ None (TreeView has its own keyboard navigation)
 				>
 					<Button
 						onclick={() => modalIntrospectSchema()}
+						onpointerenter={() => void loadModalSchemaIngestion()}
+						onfocus={() => void loadModalSchemaIngestion()}
 						variant="success"
 						size="md"
 						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm"
@@ -819,6 +834,8 @@ None (TreeView has its own keyboard navigation)
 				>
 					<Button
 						onclick={() => modalAddCategory()}
+						onpointerenter={() => void loadModalCategory()}
+						onfocus={() => void loadModalCategory()}
 						variant="transparent"
 						size="md"
 						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm bg-tertiary-500! text-white! hover:bg-tertiary-600! shadow-tertiary-500/20"
@@ -945,7 +962,7 @@ None (TreeView has its own keyboard navigation)
 						: builder_tip_save_changes()}
 					aria-keyshortcuts="mod+s"
 					size="md"
-					class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4"
+					class="w-full sm:w-auto justify-center gap-1.5 px-4"
 				>
 					{#if isLoading}
 						<iconify-icon icon="mdi:loading" width="18" class="animate-spin"></iconify-icon>
@@ -965,11 +982,15 @@ None (TreeView has its own keyboard navigation)
 		/>
 	{/if}
 
-	<ModalCategory
-		bind:open={isCategoryModalOpen}
-		existingCategory={editingCategory}
-		onresult={handleCategoryModalResult}
-	/>
+	{#if isCategoryModalOpen}
+		{#await loadModalCategory() then { default: ModalCategory }}
+			<ModalCategory
+				bind:open={isCategoryModalOpen}
+				existingCategory={editingCategory}
+				onresult={handleCategoryModalResult}
+			/>
+		{/await}
+	{/if}
 
 	<Slot name="collection_builder" />
 </AdminPageShell>

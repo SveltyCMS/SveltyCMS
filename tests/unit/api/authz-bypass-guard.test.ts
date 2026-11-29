@@ -146,6 +146,16 @@ function actionLiterals(source: ts.SourceFile): string[] {
       ts.isStringLiteralLike(node.arguments[0])
     ) {
       found.push(node.arguments[0].text);
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "has" &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.arguments.length === 1 &&
+      ts.isIdentifier(node.arguments[0]) &&
+      node.arguments[0].text === "action"
+    ) {
+      found.push(...arrayValues(source, node.expression.expression.text));
     }
     ts.forEachChild(node, visit);
   };

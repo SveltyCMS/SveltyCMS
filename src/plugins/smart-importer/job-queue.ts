@@ -11,6 +11,9 @@ import { generateUUID } from "@utils/native-utils";
 import type { FieldMapping, SNCEnvelope } from "./types";
 import type { IngestionOptions } from "./index.server";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadImporterServer = /* @__PURE__ */ lazyModule(() => import("./index.server"));
 
 export type JobStatus = "queued" | "processing" | "completed" | "failed" | "rolled_back";
 
@@ -131,6 +134,7 @@ class ImportJobQueue {
 
   private async processQueue() {
     this.processing = true;
+    const { executeUCPIngestion } = await loadImporterServer();
 
     while (this.pending.length > 0) {
       const work = this.pending.shift()!;
@@ -143,7 +147,6 @@ class ImportJobQueue {
       this.notifyListeners(job);
 
       try {
-        const { executeUCPIngestion } = await import("./index.server");
         const result = await executeUCPIngestion(
           work.dbAdapter,
           work.envelope,

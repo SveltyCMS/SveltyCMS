@@ -182,12 +182,11 @@ import {
   runWithTenantAdapter,
 } from "@src/databases/tenant-adapter";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-let sessionManagerPromise: Promise<typeof import("@src/databases/auth/session-manager")> | null =
-  null;
-function getSessionManagerLazy() {
-  return (sessionManagerPromise ??= import("@src/databases/auth/session-manager"));
-}
+const getSessionManagerLazy = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/session-manager"),
+);
 
 // --- MODULE-LEVEL CACHES & STATE ---
 let rotationRateLimiter: RateLimiter | null = null;

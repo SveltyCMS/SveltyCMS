@@ -25,20 +25,13 @@ import { embed, embedSingle, cosineSimilarity } from "./embedding-service";
 import { getHotCollections } from "./behavioral-learner";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import type { DatabaseId } from "@src/databases/db-interface";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // ─── Types ────────────────────────────────────────────────────────────────
 

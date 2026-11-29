@@ -21,12 +21,9 @@ import { logger } from "@utils/logger";
 import { getRequestFlags } from "@utils/hook-utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // Resolved once per process: env first, then the shared E2E secret file
 // (tests/e2e/.auth/test-secret.txt) written by scripts/runs/run-e2e.ts. Env changes

@@ -90,25 +90,7 @@
 	import { type SmtpConfigSchema, smtpConfigSchema } from '@utils/schemas';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { safeParse } from 'valibot';
-	async function testEmailConnection(cfg: {
-		host: string;
-		port: number;
-		user: string;
-		password: string;
-		from: string;
-		secure: boolean;
-		testEmail: string;
-	}): Promise<{ success: boolean; error?: string }> {
-		const fd = new FormData();
-		fd.set('config', JSON.stringify(cfg));
-		const r = await fetch('?/testEmail', { method: 'POST', body: fd });
-		const d = await r.json().catch(() => ({}));
-		// SvelteKit action responses are wrapped in { type, data }
-		const payload = d?.data ?? d;
-		return r.ok && payload?.success
-			? { success: true }
-			: { success: false, error: payload?.error ?? 'Connection failed' };
-	}
+	import { testEmailConnection } from './setup.remote';
 
 	const { wizard } = setupStore;
 
@@ -123,7 +105,6 @@
 
 	const validationErrors = $state<Record<string, string>>({});
 	let touchedFields = $state(new SvelteSet<string>());
-	let localValidationErrors = $derived(() => validationResult().errors);
 
 	// SMTP Configuration is now bound to wizard.emailSettings
 	let useCustomPort = $state(false);
@@ -137,8 +118,8 @@
 	let showPassword = $state(false);
 
 	// Effective values
-	let effectivePort = $derived(() => Number(wizard.emailSettings.port) || 587);
-	let effectiveSecure = $derived(() => autoDetectSecure(effectivePort()));
+	let effectivePort = $derived(Number(wizard.emailSettings.port) || 587);
+	let effectiveSecure = $derived(autoDetectSecure(effectivePort));
 
 	// Common SMTP ports with descriptions
 	const commonPorts = $derived([
@@ -285,14 +266,14 @@
 	});
 
 	// Validation using schema
-	const validationResult = $derived(() => {
+	const validationResult = $derived.by(() => {
 		const config: SmtpConfigSchema = {
 			host: wizard.emailSettings.host,
-			port: effectivePort(),
+			port: effectivePort,
 			user: wizard.emailSettings.user,
 			password: wizard.emailSettings.password,
 			from: wizard.emailSettings.from || wizard.emailSettings.user,
-			secure: effectiveSecure()
+			secure: effectiveSecure
 		};
 
 		const result = safeParse(smtpConfigSchema, config);
@@ -313,7 +294,9 @@
 		return { valid: false, errors };
 	});
 
-	const isFormValid = $derived(validationResult().valid);
+	let localValidationErrors = $derived(validationResult.errors);
+
+	const isFormValid = $derived(validationResult.valid);
 
 	// Only display errors for fields that have been touched (blurred)
 	// The step itself is OPTIONAL: an operator who tabs through the empty form must
@@ -334,8 +317,8 @@
 			if (!hasAnySmtpInput && (field === 'user' || field === 'password')) {
 				continue;
 			}
-			if (localValidationErrors()[field]) {
-				errors[field] = localValidationErrors()[field];
+			if (localValidationErrors[field]) {
+				errors[field] = localValidationErrors[field];
 			}
 		}
 
@@ -352,7 +335,7 @@
 	}
 
 	// Legacy hostname validation for UI feedback
-	const isValidHostname = $derived(() => {
+	const isValidHostname = $derived.by(() => {
 		if (!wizard.emailSettings.host.trim()) {
 			return true;
 		}
@@ -446,11 +429,11 @@
 		try {
 			const data = await testEmailConnection({
 				host: wizard.emailSettings.host,
-				port: effectivePort(),
+				port: effectivePort,
 				user: wizard.emailSettings.user,
 				password: wizard.emailSettings.password,
 				from: wizard.emailSettings.from || wizard.emailSettings.user,
-				secure: effectiveSecure(),
+				secure: effectiveSecure,
 				testEmail: wizard.adminUser.email
 			});
 
@@ -601,7 +584,7 @@
 					testError = '';
 				}}
 				error={displayErrors.host ||
-					(wizard.emailSettings.host.trim() && !isValidHostname()
+					(wizard.emailSettings.host.trim() && !isValidHostname
 						? wizard.emailSettings.host.includes('@')
 							? setup_email_invalid_hostname()
 							: setup_email_invalid_hostname_format()
@@ -690,10 +673,10 @@
 						{setup_email_button_custom()}
 					</Button>
 				</div>
-				{const selectedPort = commonPorts.find((p) => p.value === effectivePort())}
+				{const selectedPort = commonPorts.find((p) => p.value === effectivePort)}
 				{#if selectedPort}
 					<div class="mt-1 flex items-center gap-2">
-						{#if effectiveSecure()}
+						{#if effectiveSecure}
 							<Badge variant="success" preset="tonal" size="md" class="flex items-center gap-1">
 								<iconify-icon icon="mdi:lock" class="text-sm"></iconify-icon>
 								{setup_email_port_encrypted()}

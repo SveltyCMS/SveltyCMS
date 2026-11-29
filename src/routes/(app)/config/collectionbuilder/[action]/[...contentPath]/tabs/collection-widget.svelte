@@ -67,7 +67,10 @@
 	import { flip } from 'svelte/animate';
 
 	import ModalWidgetForm from './collection-widget/modal-widget-form.svelte';
-	import FormPreview from './collection-widget/form-preview.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	const loadFormPreview = memoizeLazyLoader(
+		() => import('./collection-widget/form-preview.svelte')
+	);
 	import Button from '@src/components/ui/button.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import FloatingInput from '@components/ui/floating-input.svelte';
@@ -723,12 +726,14 @@
 		{@render codePane(true)}
 	{:else if viewMode === 'preview'}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col w-full h-full">
-			<FormPreview
-				{items}
-				collectionName={collections.active?.name}
-				collectionIcon={collections.active?.icon}
-				collectionDescription={collections.active?.description}
-			/>
+			{#await loadFormPreview() then { default: FormPreview }}
+				<FormPreview
+					{items}
+					collectionName={collections.active?.name}
+					collectionIcon={collections.active?.icon}
+					collectionDescription={collections.active?.description}
+				/>
+			{/await}
 		</div>
 	{:else}
 		<!-- ═══ LEFT: Field canvas (visible in canvas & split modes) ═══ -->

@@ -21,16 +21,16 @@ tags:
 
 ## 1. `/setup` — Setup Wizard (24 components, 6 tested)
 
-| Feature                                         | Component                  | Tested? | Test File                |
-| ----------------------------------------------- | -------------------------- | ------- | ------------------------ |
-| DB type selection (sqlite/mongo/maria/postgres) | `database-config.svelte`   | ✅      | `setup-wizard.spec.ts`   |
-| DB connection test (success)                    | `connection-status.svelte` | ✅      | setup-wizard             |
-| DB connection test (bad host)                   | `connection-status.svelte` | ✅      | setup-wizard             |
-| Admin account creation (valid)                  | `admin-config.svelte`      | ✅      | setup-wizard (full flow) |
-| Admin password mismatch                         | `admin-config.svelte`      | ✅      | setup-wizard             |
-| SMTP invalid host error                         | `email-config.svelte`      | ✅      | setup-wizard             |
-| **Preset/template selection**                   | `preset-selector.svelte`   | ❌      | —                        |
-| **System config (site name, media folder)**     | `system-config.svelte`     | ❌      | —                        |
+| Feature                                         | Component                          | Tested? | Test File                |
+| ----------------------------------------------- | ---------------------------------- | ------- | ------------------------ |
+| DB type selection (sqlite/mongo/maria/postgres) | `database-config.svelte`           | ✅      | `setup-wizard.spec.ts`   |
+| DB connection test (success)                    | inline in `database-config.svelte` | ✅      | setup-wizard             |
+| DB connection test (bad host)                   | inline in `database-config.svelte` | ✅      | setup-wizard             |
+| Admin account creation (valid)                  | `admin-config.svelte`              | ✅      | setup-wizard (full flow) |
+| Admin password mismatch                         | `admin-config.svelte`              | ✅      | setup-wizard             |
+| SMTP invalid host error                         | `email-config.svelte`              | ✅      | setup-wizard             |
+| **Preset/template selection**                   | `preset-selector.svelte`           | ❌      | —                        |
+| **System config (site name, media folder)**     | `system-config.svelte`             | ❌      | —                        |
 
 | Feature                                    | Component                 | Tested? | Test File     |
 | ------------------------------------------ | ------------------------- | ------- | ------------- |

@@ -33,18 +33,22 @@
 		access_tab_admin,
 		access_tab_sso,
 		access_tab_website_tokens,
+		button_retry,
+		dashboard_widget_failed_load,
 		system_permission,
 		system_roles
 	} from '@src/paraglide/messages';
-	// Statically imported on purpose: `{#await import(...)}` renders the pending
-	// branch during SSR, so every hard reload painted "Loading permissions…"
-	// until the whole client module graph had hydrated. The tab payload is
-	// `page.data` (already server-loaded), so the table must be in the SSR HTML.
+	// Default tab (`Permissions`) stays statically imported so SSR renders the
+	// table immediately with zero loading flash; heavy inactive tabs (`WebsiteTokens`,
+	// `SsoProviders`) lazy-load on demand and warm on tab hover.
 	import AdminRole from './admin-role.svelte';
 	import Permissions from './permissions.svelte';
 	import Roles from './roles.svelte';
-	import SsoProviders from './sso-providers.svelte';
-	import WebsiteTokens from './website-tokens.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	import { fetchApi } from '@utils/http-client';
+
+	const loadWebsiteTokens = memoizeLazyLoader(() => import('./website-tokens.svelte'));
+	const loadSsoProviders = memoizeLazyLoader(() => import('./sso-providers.svelte'));
 	import { globalLoadingStore, loadingOperations } from '@src/stores/loading-store.svelte.ts';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { logger } from '@utils/logger';
@@ -102,7 +106,6 @@
 					// Shared mutation client — CSRF attached automatically (Testing 2026)
 					// Uses /api/user/update-roles which calls cms.auth.updateRoles() for
 					// full role/permission persistence with validation.
-					const { fetchApi } = await import('@utils/http-client');
 					const result = await fetchApi('/api/user/update-roles', {
 						method: 'POST',
 						body: JSON.stringify(rolesData)
@@ -214,6 +217,8 @@
 					value="3"
 					data-testid="access-tab-tokens"
 					aria-current={currentTab === '3' ? 'page' : undefined}
+					onpointerenter={() => void loadWebsiteTokens()}
+					onfocus={() => void loadWebsiteTokens()}
 				>
 					<iconify-icon icon="mdi:web" width="18" height="18" aria-hidden="true"></iconify-icon>
 					{access_tab_website_tokens()}
@@ -222,6 +227,8 @@
 					value="4"
 					data-testid="access-tab-sso"
 					aria-current={currentTab === '4' ? 'page' : undefined}
+					onpointerenter={() => void loadSsoProviders()}
+					onfocus={() => void loadSsoProviders()}
 				>
 					<iconify-icon icon="mdi:shield-key-outline" width="18" height="18" aria-hidden="true"
 					></iconify-icon>
@@ -282,14 +289,44 @@
 				<Tabs.Content value="3">
 					<div class="p-1.5 sm:p-2">
 						{#if currentTab === '3'}
-							<WebsiteTokens permissions={page.data.permissions} />
+							<svelte:boundary>
+								{#await loadWebsiteTokens() then { default: WebsiteTokens }}
+									<WebsiteTokens permissions={page.data.permissions} />
+								{/await}
+								{#snippet failed(_error, reset)}
+									<div
+										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+										role="alert"
+									>
+										<p class="text-sm text-(--admin-text-body)">
+											{dashboard_widget_failed_load({ component: access_tab_website_tokens() })}
+										</p>
+										<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+									</div>
+								{/snippet}
+							</svelte:boundary>
 						{/if}
 					</div>
 				</Tabs.Content>
 				<Tabs.Content value="4">
 					<div class="p-1.5 sm:p-2">
 						{#if currentTab === '4'}
-							<SsoProviders availableRoles={rolesData} />
+							<svelte:boundary>
+								{#await loadSsoProviders() then { default: SsoProviders }}
+									<SsoProviders availableRoles={rolesData} />
+								{/await}
+								{#snippet failed(_error, reset)}
+									<div
+										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+										role="alert"
+									>
+										<p class="text-sm text-(--admin-text-body)">
+											{dashboard_widget_failed_load({ component: access_tab_sso() })}
+										</p>
+										<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+									</div>
+								{/snippet}
+							</svelte:boundary>
 						{/if}
 					</div>
 				</Tabs.Content>

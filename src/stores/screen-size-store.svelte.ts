@@ -56,21 +56,14 @@ class ScreenSizeStore {
   height = $state(INITIAL_VIEWPORT.height);
   prefersReducedMotion = $state(false);
 
-  get size(): ScreenSize {
-    return getScreenSize(this.width);
-  }
-
-  get isMobile(): boolean {
-    return this.width < BREAKPOINTS[ScreenSize.MD];
-  }
-
-  get isTablet(): boolean {
-    return this.width >= BREAKPOINTS[ScreenSize.MD] && this.width < BREAKPOINTS[ScreenSize.LG];
-  }
-
-  get isDesktop(): boolean {
-    return this.width >= BREAKPOINTS[ScreenSize.LG];
-  }
+  // Memoized $derived breakpoints: only notify subscribers when crossing a breakpoint,
+  // eliminating per-pixel resize thrashing across layout and sidebar consumers.
+  size = $derived<ScreenSize>(getScreenSize(this.width));
+  isMobile = $derived<boolean>(this.width < BREAKPOINTS[ScreenSize.MD]);
+  isTablet = $derived<boolean>(
+    this.width >= BREAKPOINTS[ScreenSize.MD] && this.width < BREAKPOINTS[ScreenSize.LG],
+  );
+  isDesktop = $derived<boolean>(this.width >= BREAKPOINTS[ScreenSize.LG]);
 
   private rafId: number | null = null;
   private cleanup?: () => void;
@@ -81,6 +74,8 @@ class ScreenSizeStore {
 
   mount() {
     if (typeof window === "undefined" || !window.matchMedia) return;
+    // Prevent listener leaks if mount() is called more than once.
+    this.destroy();
 
     const update = () => {
       this.width = window.innerWidth;
@@ -101,12 +96,15 @@ class ScreenSizeStore {
     };
 
     motionQuery.addEventListener("change", handleMotionChange);
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", handleResize, { passive: true });
 
     update();
 
     this.cleanup = () => {
-      if (this.rafId) cancelAnimationFrame(this.rafId);
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
       window.removeEventListener("resize", handleResize);
       motionQuery.removeEventListener("change", handleMotionChange);
     };
@@ -114,6 +112,7 @@ class ScreenSizeStore {
 
   destroy() {
     this.cleanup?.();
+    this.cleanup = undefined;
   }
 }
 

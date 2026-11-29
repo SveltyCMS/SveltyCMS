@@ -219,8 +219,10 @@ export async function getSetupDatabaseAdapter(
             auth: { setupAuthModels: async () => {} },
           } as unknown as IDBAdapter;
         } else {
-          const { existsSync, mkdirSync } = await import("node:fs");
-          const { dirname } = await import("node:path");
+          const [{ existsSync, mkdirSync }, { dirname }] = await Promise.all([
+            import("node:fs"),
+            import("node:path"),
+          ]);
           if (!existsSync(connectionString) && !options.createIfMissing) {
             throw new Error(`SQLite database file "${connectionString}" does not exist.`);
           }

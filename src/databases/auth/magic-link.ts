@@ -9,11 +9,7 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import type { RequestEvent } from "@sveltejs/kit";
 import type { ISODateString, DatabaseId } from "@src/content/types";
@@ -26,6 +22,7 @@ import { logger } from "@utils/logger";
 import { normalizeEmail } from "@utils/normalize-email";
 import { verifyDummyPassword } from "@utils/security/crypto";
 import { dateToISODateString, nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 

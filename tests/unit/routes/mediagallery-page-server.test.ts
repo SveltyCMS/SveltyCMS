@@ -467,4 +467,58 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
       tenantId: "demo",
     });
   });
+
+  it("throws 400 (not 500) when imageData contains malformed JSON", async () => {
+    const fd = new FormData();
+    fd.set("imageData", "{not-json");
+    await expect(
+      actions.deleteMedia({
+        locals: {
+          user: { _id: "admin-1", email: "a@b.co" },
+          isAdmin: true,
+          roles: [],
+          tenantId: null,
+        },
+        request: { formData: async () => fd },
+      } as any),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("mediagallery +page.server actions.upload & remoteUpload hardening", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("preserves 403 (does not downgrade to 400) when upload lacks media:write", async () => {
+    const fd = new FormData();
+    fd.append("files", new File(["x"], "a.png", { type: "image/png" }));
+    await expect(
+      actions.upload({
+        locals: {
+          user: { _id: "u-read", email: "r@b.co", role: "viewer" },
+          isAdmin: false,
+          roles: [{ _id: "viewer", permissions: ["media:read"] }],
+          tenantId: null,
+        },
+        request: { formData: async () => fd },
+      } as any),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rejects non-array remoteUrls payload with 400", async () => {
+    const fd = new FormData();
+    fd.set("remoteUrls", JSON.stringify({ url: "https://example.com/a.png" }));
+    await expect(
+      actions.remoteUpload({
+        locals: {
+          user: { _id: "admin-1", email: "a@b.co" },
+          isAdmin: true,
+          roles: [],
+          tenantId: null,
+        },
+        request: { formData: async () => fd },
+      } as any),
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });

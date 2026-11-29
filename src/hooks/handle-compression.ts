@@ -97,10 +97,16 @@ async function initNativeModules() {
     // Dynamic import keeps Edge/Workers bundles free of static node: deps.
     // Cast via unknown: node:stream's module namespace types don't match the
     // runtime interop shape returned by import() under some @types/node versions.
-    zlib = (await import("node:zlib")) as unknown as ZlibModule;
-    stream = (await import("node:stream")) as unknown as StreamModule;
-    fsModule = (await import("node:fs")) as unknown as FsModule;
-    pathModule = (await import("node:path")) as unknown as PathModule;
+    const [z, s, f, p] = await Promise.all([
+      import("node:zlib"),
+      import("node:stream"),
+      import("node:fs"),
+      import("node:path"),
+    ]);
+    zlib = z as unknown as ZlibModule;
+    stream = s as unknown as StreamModule;
+    fsModule = f as unknown as FsModule;
+    pathModule = p as unknown as PathModule;
   } catch {
     // Platform lacks Node.js native bindings (Edge/Deno/Workers)
   } finally {

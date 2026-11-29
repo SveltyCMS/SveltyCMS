@@ -13,7 +13,7 @@ import { AppError, isAppError, raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { pluginRegistry } from "@src/plugins/registry";
 import { requireCommerceTenantId } from "@src/plugins/commerce/tenant";
-import { createCommerceStore, type CommerceStore } from "@src/plugins/commerce/store";
+import { createCommerceStore } from "@src/plugins/commerce/store";
 import {
   addCartItem,
   getOrCreateCart,
@@ -52,11 +52,8 @@ import { verifyEuVatId } from "@src/plugins/commerce/vies";
 import { isEuCountry, viesCountryCode } from "@src/plugins/commerce/vat";
 import { nowISODateString } from "@utils/date";
 import { deleteAddress, listAddresses, saveAddress } from "@src/plugins/commerce/addresses";
-import {
-  paidStatuses,
-  signDownloadToken,
-  verifyDownloadToken,
-} from "@src/plugins/commerce/downloads.server";
+import { paidStatuses, verifyDownloadToken } from "@src/plugins/commerce/downloads.server";
+import { resolveDownloadFiles } from "@src/plugins/commerce/download-files.server";
 import { expandVariantMatrix } from "@src/plugins/commerce/variants";
 import { orderAnalytics } from "@src/plugins/commerce/analytics";
 import { ensureCsrfToken } from "@utils/security/csrf-utils";
@@ -64,20 +61,15 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { normalizeIdempotencyKey, withIdempotency } from "@src/plugins/commerce/idempotency";
 import { withKeyLock } from "@src/plugins/commerce/locks";
 import { successResponse, createdResponse } from "./base";
+import { lazyModule } from "@utils/lazy-module";
 
-async function assertPluginEnabled(tenantId: string): Promise<void> {
-  const state = await pluginRegistry.getPluginState("commerce", tenantId);
-  const enabled = state ? state.enabled : pluginRegistry.get("commerce")?.metadata?.enabled;
-  if (!enabled) {
-    raise(403, "Commerce plugin is not enabled.", "COMMERCE_DISABLED");
-  }
-}
+const loadStripeGateway = /* @__PURE__ */ lazyModule(
+  () => import("@src/plugins/stripe/server/payment-gateway"),
+);
 
-async function currencyFor(tenantId: string): Promise<string> {
-  const state = await pluginRegistry.getPluginState("commerce", tenantId);
-  const fromSettings = (state?.settings as { currency?: string } | undefined)?.currency;
-  return (fromSettings || "EUR").toUpperCase();
-}
+const loadStripeWebhooks = /* @__PURE__ */ lazyModule(
+  () => import("@src/plugins/stripe/server/webhooks"),
+);
 
 async function readJson(event: RequestEvent): Promise<Record<string, unknown>> {
   try {
@@ -88,54 +80,6 @@ async function readJson(event: RequestEvent): Promise<Record<string, unknown>> {
   }
 }
 
-type DownloadTokenSigner = (input: {
-  tenantId: string;
-  orderId: string;
-  productId: string;
-}) => string;
-
-export interface DownloadFileEntry {
-  productId: string;
-  title: string;
-  token: string;
-  file: unknown;
-}
-
-/**
- * Resolve the downloadable lines of an order with a SINGLE product query.
- *
- * The per-line `findOne` loop was an N+1 on a customer-facing route; one
- * `$in` lookup + Map keeps the response shape identical, including the legacy
- * `file: null` fallback for products that are missing/gone (the token is
- * still issued for those lines).
- */
-export async function resolveDownloadFiles(
-  store: CommerceStore,
-  items: CartView["items"],
-  context: { tenantId: string; orderId: string },
-  sign: DownloadTokenSigner = signDownloadToken,
-): Promise<DownloadFileEntry[]> {
-  const lines = items.filter((line) => line.downloadable);
-  const productIds = [...new Set(lines.map((line) => String(line.productId)))];
-  const products = productIds.length
-    ? await store.findMany("products", { _id: { $in: productIds } }, { limit: productIds.length })
-    : [];
-  const productsById = new Map(products.map((product) => [String(product._id), product]));
-  return lines.map((line) => {
-    const product = productsById.get(String(line.productId));
-    return {
-      productId: line.productId,
-      title: line.title,
-      token: sign({
-        tenantId: context.tenantId,
-        orderId: context.orderId,
-        productId: line.productId,
-      }),
-      file: product?.downloadFile ?? null,
-    };
-  });
-}
-
 export async function handleCommerceRoutes(
   event: RequestEvent,
   cms: LocalCMS,
@@ -144,9 +88,21 @@ export async function handleCommerceRoutes(
 ) {
   try {
     const scoped = requireCommerceTenantId(tenantId);
-    await assertPluginEnabled(String(scoped));
+    const tenantKey = String(scoped);
     const store = createCommerceStore(cms, scoped);
-    if (!(await store.hasCollection("carts")) || !(await store.hasCollection("products"))) {
+    // Run plugin-state, preset-collection, and currency resolution in ONE parallel batch (was 4 serial awaits).
+    const [pluginState, hasCarts, hasProducts] = await Promise.all([
+      pluginRegistry.getPluginState("commerce", tenantKey),
+      store.hasCollection("carts"),
+      store.hasCollection("products"),
+    ]);
+    const enabled = pluginState
+      ? pluginState.enabled
+      : pluginRegistry.get("commerce")?.metadata?.enabled;
+    if (!enabled) {
+      raise(403, "Commerce plugin is not enabled.", "COMMERCE_DISABLED");
+    }
+    if (!hasCarts || !hasProducts) {
       raise(503, "Ecommerce preset collections are missing.", "COMMERCE_PRESET_MISSING");
     }
 
@@ -157,7 +113,12 @@ export async function handleCommerceRoutes(
       email?: string;
     } | null;
     const customerId = user && !user.isAnonymous && user._id ? String(user._id) : null;
-    const currency = await currencyFor(String(scoped));
+    const pluginSettings = pluginState?.settings as Record<string, unknown> | undefined;
+    const rawCurrency = pluginSettings?.currency;
+    const currency =
+      typeof rawCurrency === "string" && rawCurrency.trim()
+        ? rawCurrency.trim().toUpperCase()
+        : "EUR";
     const sessionId = ensureCartSessionId(event.cookies, event.url);
     const isSecure = isSecureCookieContext(event.url.protocol, event.url.hostname);
     ensureCsrfToken(event.cookies, isSecure);
@@ -173,8 +134,8 @@ export async function handleCommerceRoutes(
           const cart = await getOrCreateCart(store, { sessionId, customerId, currency });
           return successResponse(event, cart);
         }
-        const body = await readJson(event);
         if (event.request.method === "POST") {
+          const [body, allowBundles] = await Promise.all([readJson(event), isCommercePro()]);
           const cart = await addCartItem(store, {
             sessionId,
             customerId,
@@ -182,10 +143,11 @@ export async function handleCommerceRoutes(
             productId: String(body.productId || ""),
             variantSku: body.variantSku ? String(body.variantSku) : undefined,
             qty: Number(body.qty ?? 1),
-            allowBundles: await isCommercePro(),
+            allowBundles,
           });
           return successResponse(event, cart);
         }
+        const body = await readJson(event);
         if (event.request.method === "PATCH" || event.request.method === "DELETE") {
           const cart = await updateCartItem(store, {
             sessionId,
@@ -201,11 +163,13 @@ export async function handleCommerceRoutes(
       }
 
       case "quote": {
-        const body = await readJson(event);
-        const cart = await getOrCreateCart(store, { sessionId, customerId, currency });
+        const [body, cart, allowGiftCards] = await Promise.all([
+          readJson(event),
+          getOrCreateCart(store, { sessionId, customerId, currency }),
+          isCommercePro(),
+        ]);
         const digitalOnly = cartIsDigitalOnly(cart);
-        const state = await pluginRegistry.getPluginState("commerce", String(scoped));
-        const legal = readCommerceLegal(state?.settings as Record<string, unknown> | undefined);
+        const legal = readCommerceLegal(pluginSettings);
         const breakdown = await quoteCart(
           store,
           cart,
@@ -214,7 +178,7 @@ export async function handleCommerceRoutes(
             state: body.state ? String(body.state) : undefined,
             giftCardCode: body.giftCardCode ? String(body.giftCardCode) : undefined,
           },
-          { allowGiftCards: await isCommercePro(), pricesIncludeTax: legal.pricesIncludeTax },
+          { allowGiftCards, pricesIncludeTax: legal.pricesIncludeTax },
         );
         return successResponse(event, {
           cart,
@@ -246,8 +210,7 @@ export async function handleCommerceRoutes(
       }
 
       case "legal": {
-        const state = await pluginRegistry.getPluginState("commerce", String(scoped));
-        const legal = readCommerceLegal(state?.settings as Record<string, unknown> | undefined);
+        const legal = readCommerceLegal(pluginSettings);
         return successResponse(event, { ...legal, identityReady: traderIdentityReady(legal) });
       }
 
@@ -261,9 +224,8 @@ export async function handleCommerceRoutes(
           email: String(body.email || ""),
           confirm: body.confirm === true,
         });
-        const state = await pluginRegistry.getPluginState("commerce", String(scoped));
-        const legal = readCommerceLegal(state?.settings as Record<string, unknown> | undefined);
-        await sendWithdrawalReceived(String(scoped), {
+        const legal = readCommerceLegal(pluginSettings);
+        await sendWithdrawalReceived(tenantKey, {
           orderNumber: String(order.orderNumber || ""),
           email: String(order.customerEmail || body.email || ""),
           total: `${order.total ?? ""} ${order.currency ?? currency}`,
@@ -276,14 +238,16 @@ export async function handleCommerceRoutes(
       }
 
       case "checkout": {
-        const body = await readJson(event);
-        const state = await pluginRegistry.getPluginState("commerce", String(scoped));
         const legal = readCommerceLegal({
-          ...(state?.settings as Record<string, unknown> | undefined),
+          ...pluginSettings,
           currency,
         });
         assertTraderIdentity(legal);
-        const cart = await getOrCreateCart(store, { sessionId, customerId, currency });
+        const [body, cart, allowGiftCards] = await Promise.all([
+          readJson(event),
+          getOrCreateCart(store, { sessionId, customerId, currency }),
+          isCommercePro(),
+        ]);
         const digitalOnly = cartIsDigitalOnly(cart);
         const method = String(body.paymentMethod || "stripe") as PaymentMethod;
         if (method !== "stripe" && !(OFFLINE_METHODS as readonly string[]).includes(method)) {
@@ -345,7 +309,7 @@ export async function handleCommerceRoutes(
             giftCardCode: body.giftCardCode ? String(body.giftCardCode) : undefined,
           },
           {
-            allowGiftCards: await isCommercePro(),
+            allowGiftCards,
             pricesIncludeTax: legal.pricesIncludeTax,
             reverseCharge,
           },
@@ -362,7 +326,7 @@ export async function handleCommerceRoutes(
         const primaryRate =
           totals.vatLines.find((line) => line.rate > 0)?.rate ?? totals.vatLines[0]?.rate ?? 0;
         const acceptedAt = nowISODateString();
-        const bank = (state?.settings as { bankTransferInstructions?: string } | undefined)
+        const bank = (pluginSettings as { bankTransferInstructions?: string } | undefined)
           ?.bankTransferInstructions;
         // Idempotency-Key: a retried checkout replays the first order instead of
         // creating a second one. Same-key calls are serialized by the key lock.
@@ -414,19 +378,10 @@ export async function handleCommerceRoutes(
               vatId: legal.vatId,
               withdrawalUrl: `${event.url.origin}/widerruf`,
             };
-            await sendOrderReceived(String(scoped), mailPayload);
-            for (const alert of (order.lowStock as Array<{
-              sku: string;
-              title: string;
-              qty: number;
-              threshold: number;
-            }>) || []) {
-              await sendLowStock(String(scoped), alert);
-            }
             const built = {
               order,
-              totals: breakdownToMajors(breakdown),
-              skipShipping: cartIsDigitalOnly(cart),
+              totals,
+              skipShipping: digitalOnly,
               instructions:
                 method === "bank_transfer"
                   ? bank
@@ -434,12 +389,26 @@ export async function handleCommerceRoutes(
                     ? "Pay on delivery."
                     : undefined,
             };
-            if (idemKey) {
-              await store.update("orders", String(order._id ?? ""), {
-                idempotencyKey: idemKey,
-                idempotencyResponse: JSON.stringify(built),
-              });
-            }
+            const lowStockAlerts =
+              (order.lowStock as Array<{
+                sku: string;
+                title: string;
+                qty: number;
+                threshold: number;
+              }>) || [];
+            // Dispatch confirmation email, low-stock alerts, and idempotency record concurrently.
+            await Promise.all([
+              sendOrderReceived(tenantKey, mailPayload),
+              ...lowStockAlerts.map((alert) => sendLowStock(tenantKey, alert)),
+              ...(idemKey
+                ? [
+                    store.update("orders", String(order._id ?? ""), {
+                      idempotencyKey: idemKey,
+                      idempotencyResponse: JSON.stringify(built),
+                    }),
+                  ]
+                : []),
+            ]);
             return built;
           },
         );
@@ -461,14 +430,15 @@ export async function handleCommerceRoutes(
         // Idempotent per order: a retried /pay reuses the existing PaymentIntent
         // instead of creating (and charging) a second one.
         const intentPayload = await withKeyLock(`pay:${scoped}:${orderId}`, async () => {
-          const order = await store.findOne("orders", { _id: orderId });
+          const [order, { stripePaymentGateway }] = await Promise.all([
+            store.findOne("orders", { _id: orderId }),
+            loadStripeGateway(),
+          ]);
           if (!order) raise(404, "Order not found.", "ORDER_NOT_FOUND");
           const amount = Number(order.totalCents);
           if (!Number.isInteger(amount) || amount < 0) {
             raise(400, "Order total is not payable.", "INVALID_TOTAL");
           }
-          const { stripePaymentGateway } =
-            await import("@src/plugins/stripe/server/payment-gateway");
           if (order.stripePaymentIntentId) {
             const existing = await stripePaymentGateway.retrieveIntent(
               String(order.stripePaymentIntentId),
@@ -505,7 +475,10 @@ export async function handleCommerceRoutes(
         const orderId = String(body.orderId || "");
         if (!intentId || !orderId)
           raise(400, "intentId and orderId are required.", "CONFIRM_REQUIRED");
-        const order = await store.findOne("orders", { _id: orderId });
+        const [order, { stripePaymentGateway }] = await Promise.all([
+          store.findOne("orders", { _id: orderId }),
+          loadStripeGateway(),
+        ]);
         if (!order) raise(404, "Order not found.", "ORDER_NOT_FOUND");
         if (order.stripePaymentIntentId && order.stripePaymentIntentId !== intentId) {
           raise(409, "PaymentIntent does not belong to this order.", "INTENT_MISMATCH");
@@ -513,8 +486,7 @@ export async function handleCommerceRoutes(
         if (!order.stripePaymentIntentId) {
           raise(409, "No PaymentIntent was created for this order.", "INTENT_MISSING");
         }
-        const { stripePaymentGateway } = await import("@src/plugins/stripe/server/payment-gateway");
-        const intent = await stripePaymentGateway.retrieveIntent(intentId, String(scoped));
+        const intent = await stripePaymentGateway.retrieveIntent(intentId, tenantKey);
         if (intent.amount !== Number(order.totalCents)) {
           raise(409, "Paid amount does not match order grandTotal.", "AMOUNT_MISMATCH");
         }
@@ -526,8 +498,7 @@ export async function handleCommerceRoutes(
       }
 
       case "panes": {
-        const state = await pluginRegistry.getPluginState("commerce", String(scoped));
-        const custom = (state?.settings as { checkoutPanes?: string[] } | undefined)?.checkoutPanes;
+        const custom = (pluginSettings as { checkoutPanes?: string[] } | undefined)?.checkoutPanes;
         const panes = await checkoutPanes(custom);
         return successResponse(event, { panes });
       }
@@ -594,17 +565,19 @@ export async function handleCommerceRoutes(
           const shipped = await transitionOrder(store, orderId, "shipped");
           const trackingUrl = body.trackingUrl ? String(body.trackingUrl).trim() : "";
           const safeTrackingUrl = /^https?:\/\//i.test(trackingUrl) ? trackingUrl : "";
-          if (safeTrackingUrl) {
-            await store.update("orders", orderId, { trackingUrl: safeTrackingUrl });
-          }
-          await sendOrderShipped({
-            orderNumber: String(shipped.orderNumber),
-            email: String(shipped.customerEmail),
-            total: String(shipped.total ?? ""),
-            status: "shipped",
-            items: formatOrderItems((shipped.items as CartView["items"]) || []),
-            trackingUrl: safeTrackingUrl || String(shipped.trackingUrl || ""),
-          });
+          await Promise.all([
+            ...(safeTrackingUrl
+              ? [store.update("orders", orderId, { trackingUrl: safeTrackingUrl })]
+              : []),
+            sendOrderShipped({
+              orderNumber: String(shipped.orderNumber),
+              email: String(shipped.customerEmail),
+              total: String(shipped.total ?? ""),
+              status: "shipped",
+              items: formatOrderItems((shipped.items as CartView["items"]) || []),
+              trackingUrl: safeTrackingUrl || String(shipped.trackingUrl || ""),
+            }),
+          ]);
           return successResponse(event, shipped);
         }
         if (orderId && sub === "downloads") {
@@ -657,11 +630,13 @@ export async function handleCommerceRoutes(
         const claims = verifyDownloadToken(token);
         if (claims.tenantId !== String(scoped))
           raise(403, "Download tenant mismatch.", "TENANT_MISMATCH");
-        const order = await store.findOne("orders", { _id: claims.orderId });
+        const [order, product] = await Promise.all([
+          store.findOne("orders", { _id: claims.orderId }),
+          store.findOne("products", { _id: claims.productId }),
+        ]);
         if (!order || !paidStatuses().has(String(order.status))) {
           raise(404, "Download not available.", "NOT_FOUND");
         }
-        const product = await store.findOne("products", { _id: claims.productId });
         if (!product?.downloadable) raise(404, "File not found.", "NOT_FOUND");
         return successResponse(event, { file: product.downloadFile, productId: claims.productId });
       }
@@ -730,8 +705,10 @@ export async function handleStripeRoutes(
 
     if (action === "webhook" && event.request.method === "POST") {
       const signature = event.request.headers.get("stripe-signature") || "";
-      const payload = await event.request.text();
-      const { handleStripeWebhook } = await import("@src/plugins/stripe/server/webhooks");
+      const [payload, { handleStripeWebhook }] = await Promise.all([
+        event.request.text(),
+        loadStripeWebhooks(),
+      ]);
       const adapter = cms.db;
       const result = await handleStripeWebhook(payload, signature, String(scoped), adapter);
       if (!result.received) {

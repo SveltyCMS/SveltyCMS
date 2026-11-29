@@ -16,7 +16,9 @@ import { lazyModule } from "@utils/lazy-module";
 import { logger } from "@utils/logger";
 
 /** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-const loadCacheServiceModule = lazyModule(() => import("@src/databases/cache/cache-service"));
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
 // ─── Types ────────────────────────────────────────────────────────────────
 

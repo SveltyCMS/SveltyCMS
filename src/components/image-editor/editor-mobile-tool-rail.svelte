@@ -43,11 +43,20 @@ Bottom circular tool rail for mobile editor.
 		const byKey = new Map(
 			editorWidgets.map((w: EditorWidget) => [
 				w.key,
-				{ id: w.key, name: w.title, icon: w.icon ?? 'mdi:cog' }
+				{ id: w.key, name: w.title, icon: w.icon ?? 'mdi:cog', loadTool: w.loadTool }
 			])
 		);
 		return MOBILE_RAIL_ORDER.map((key) => byKey.get(key))
-			.filter((tool): tool is { id: string; name: string; icon: string } => !!tool)
+			.filter(
+				(
+					tool
+				): tool is {
+					id: string;
+					name: string;
+					icon: string;
+					loadTool: EditorWidget['loadTool'];
+				} => !!tool
+			)
 			.map((tool) => ({
 				...tool,
 				icon: MOBILE_RAIL_ICONS[tool.id as (typeof MOBILE_RAIL_ORDER)[number]] ?? tool.icon
@@ -72,6 +81,8 @@ Bottom circular tool rail for mobile editor.
 				? 'bg-(--editor-chrome-elevated)'
 				: ''}"
 			class:editor-pill-active={selectedToolId === tool.id}
+			onpointerenter={() => void tool.loadTool?.()}
+			onfocus={() => void tool.loadTool?.()}
 			onclick={() => handleSelect(tool.id)}
 			disabled={!hasImage}
 			aria-label={tool.name}

@@ -24,7 +24,9 @@ export interface EditorWidget {
   // Metadata for conditional features
   requiresImage?: boolean;
   title: string;
-  tool: Component<Record<string, unknown>>;
+  tool?: Component<Record<string, unknown>>;
+  /** Lazy component loader so unused tools stay out of the initial editor chunk. */
+  loadTool?: () => Promise<{ default: Component<Record<string, unknown>> }>;
 }
 
 // Type guard for widget validation
@@ -39,7 +41,7 @@ function isValidWidget(obj: unknown): obj is EditorWidget {
     typeof widget.key === "string" &&
     widget.title &&
     typeof widget.title === "string" &&
-    widget.tool
+    (widget.tool || typeof widget.loadTool === "function")
   );
 }
 

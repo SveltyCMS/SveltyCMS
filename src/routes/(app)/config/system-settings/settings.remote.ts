@@ -8,9 +8,23 @@
  */
 
 import { command, query, getRequestEvent } from "$app/server";
+import * as v from "valibot";
 import { getRequestLocalCMS, remoteErrorMessage } from "@utils/server/request-cms.server";
 import { settingsGroups } from "@src/services/system/settings-groups.server";
 import { AppError } from "@utils/error-handling";
+
+const groupIdSchema = v.pipe(v.string(), v.maxLength(128));
+const loadSettingsGroupSchema = v.object({
+  groupId: groupIdSchema,
+  bypassCache: v.optional(v.boolean(), false),
+});
+const saveSettingsGroupSchema = v.object({
+  groupId: groupIdSchema,
+  values: v.record(v.string(), v.unknown()),
+});
+
+/** Pre-indexed settings groups map for O(1) lookup instead of linear `.find()` per request. */
+const SETTINGS_GROUP_MAP = new Map(settingsGroups.map((g) => [g.id, g]));
 
 function requireUser() {
   const event = getRequestEvent();
@@ -28,13 +42,10 @@ function requireAdmin() {
 }
 
 export const loadSettingsGroup = query(
-  "unchecked",
+  loadSettingsGroupSchema,
   async ({
     groupId,
     bypassCache = false,
-  }: {
-    groupId: string;
-    bypassCache?: boolean;
   }): Promise<{
     success: boolean;
     values?: Record<string, unknown>;
@@ -43,7 +54,7 @@ export const loadSettingsGroup = query(
     try {
       requireUser();
       const { cms, tenantId } = await getRequestLocalCMS();
-      const group = settingsGroups.find((g) => g.id === groupId);
+      const group = SETTINGS_GROUP_MAP.get(groupId);
       if (!group && groupId && groupId !== "all" && groupId !== "general") {
         return { success: false, error: `Settings group ${groupId} not found` };
       }
@@ -56,28 +67,18 @@ export const loadSettingsGroup = query(
 
       if (group) {
         const keys = group.fields.map((f) => f.key);
-        // Load settings by their field keys from system preferences
-        if (keys.length > 0) {
-          const prefResult = await cms.db.system.preferences
-            .getMany(keys, {
-              scope: "system",
-              tenantId: tenantId as never,
-            })
-            .catch(() => null);
+        const prefOpts = { scope: "system" as const, tenantId: tenantId as never };
+        // Fetch field keys and fallback group document concurrently (eliminates 2-hop DB waterfall).
+        const [prefResult, groupDoc] = await Promise.all([
+          keys.length > 0
+            ? cms.db.system.preferences.getMany(keys, prefOpts).catch(() => null)
+            : Promise.resolve(null),
+          cms.db.system.preferences.get(groupId, prefOpts).catch(() => null),
+        ]);
 
-          if (prefResult?.success && prefResult.data) {
-            Object.assign(values, prefResult.data);
-          }
+        if (prefResult?.success && prefResult.data) {
+          Object.assign(values, prefResult.data);
         }
-
-        // Also check if there's any fallback group document
-        const groupDoc = await cms.db.system.preferences
-          .get(groupId, {
-            scope: "system",
-            tenantId: tenantId as never,
-          })
-          .catch(() => null);
-
         if (groupDoc?.success && groupDoc.data && typeof groupDoc.data === "object") {
           Object.assign(values, groupDoc.data);
         }
@@ -98,13 +99,10 @@ export const loadSettingsGroup = query(
 );
 
 export const saveSettingsGroup = command(
-  "unchecked",
+  saveSettingsGroupSchema,
   async ({
     groupId,
     values,
-  }: {
-    groupId: string;
-    values: Record<string, unknown>;
   }): Promise<{
     success: boolean;
     values?: Record<string, unknown>;
@@ -120,25 +118,24 @@ export const saveSettingsGroup = command(
     try {
       requireAdmin();
       const { cms, tenantId } = await getRequestLocalCMS();
-      const group = settingsGroups.find((g) => g.id === groupId);
+      const group = SETTINGS_GROUP_MAP.get(groupId);
       if (group) {
-        const allowedKeys = new Set(group.fields.map((f) => f.key));
-        for (const key of Object.keys(values)) {
-          if (!allowedKeys.has(key)) {
+        const fieldByKey = new Map(group.fields.map((f) => [f.key, f]));
+        const entries = Object.entries(values);
+        const ops: Array<{ key: string; value: unknown; category: string; scope: "system" }> = [];
+        for (let i = 0; i < entries.length; i++) {
+          const [key, val] = entries[i];
+          const field = fieldByKey.get(key);
+          if (!field) {
             return { success: false, error: `Invalid setting key ${key} for group ${groupId}` };
           }
-        }
-
-        // Persist each setting key into system.preferences with its category
-        const ops = Object.entries(values).map(([key, val]) => {
-          const field = group.fields.find((f) => f.key === key);
-          return {
+          ops.push({
             key,
             value: val,
-            category: field?.category || "private",
-            scope: "system" as const,
-          };
-        });
+            category: field.category || "private",
+            scope: "system",
+          });
+        }
 
         if (ops.length > 0) {
           const res = await cms.db.system.preferences.setMany(ops, {
@@ -154,7 +151,7 @@ export const saveSettingsGroup = command(
         });
       }
 
-      await cms.system.settings.invalidateCache({ tenantId: tenantId as never });
+      // Run cache invalidation, locale sync, and field-permission cache reset concurrently.
       let inlang:
         | {
             added: string[];
@@ -163,22 +160,28 @@ export const saveSettingsGroup = command(
             error?: string;
           }
         | undefined;
-      if (Array.isArray(values.LOCALES)) {
-        try {
-          const { syncInlangSystemLocales } =
-            await import("@src/services/setup/sync-inlang-locales.server");
-          inlang = await syncInlangSystemLocales(values.LOCALES as string[]);
-        } catch {
-          /* best effort — settings already persisted */
-        }
-      }
-      try {
-        const { invalidateFieldPermissionCache } =
-          await import("@src/services/security/field-permission-service");
-        invalidateFieldPermissionCache();
-      } catch {
-        /* best effort */
-      }
+
+      await Promise.all([
+        cms.system.settings.invalidateCache({ tenantId: tenantId as never }),
+        Array.isArray(values.LOCALES)
+          ? import("@src/services/setup/sync-inlang-locales.server")
+              .then(({ syncInlangSystemLocales }) =>
+                syncInlangSystemLocales(values.LOCALES as string[]),
+              )
+              .then((res) => {
+                inlang = res;
+              })
+              .catch(() => {
+                /* best effort — settings already persisted */
+              })
+          : Promise.resolve(),
+        import("@src/services/security/field-permission-service")
+          .then(({ invalidateFieldPermissionCache }) => invalidateFieldPermissionCache())
+          .catch(() => {
+            /* best effort */
+          }),
+      ]);
+
       return {
         success: true,
         message: inlang?.error
@@ -194,8 +197,8 @@ export const saveSettingsGroup = command(
 );
 
 export const resetSettingsGroup = command(
-  "unchecked",
-  async (groupId: string): Promise<{ success: boolean; message?: string; error?: string }> => {
+  groupIdSchema,
+  async (groupId): Promise<{ success: boolean; message?: string; error?: string }> => {
     try {
       requireAdmin();
       const { cms, tenantId } = await getRequestLocalCMS();

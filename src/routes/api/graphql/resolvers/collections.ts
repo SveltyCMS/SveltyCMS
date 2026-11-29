@@ -31,11 +31,7 @@ import {
 } from "@src/content/schema-model";
 import type { FieldInstance, Schema } from "@src/content/types";
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 // Types
 import type { User } from "@src/databases/auth/types";
@@ -53,6 +49,7 @@ import { logger } from "@utils/logger";
 import { getFieldName } from "@utils/schema/field-utils";
 // deepmerge import removed
 import type { GraphQLFieldResolver } from "graphql";
+import { lazyModule } from "@utils/lazy-module";
 
 // Helper to extract localized value
 function getLocalizedValue(value: unknown, locale = "en"): unknown {
@@ -126,10 +123,12 @@ export async function resolveAllCollections(
     return cached.data;
   }
 
-  const { contentSystem } = await loadContentModule();
+  const [{ contentSystem }, { isMockScanCollection }, { isBenchmarkRuntime }] = await Promise.all([
+    loadContentModule(),
+    import("@src/services/setup/preset-collections.server"),
+    import("@utils/benchmark-runtime"),
+  ]);
   const all: Schema[] = await contentSystem.getCollections(tenantId);
-  const { isMockScanCollection } = await import("@src/services/setup/preset-collections.server");
-  const { isBenchmarkRuntime } = await import("@utils/benchmark-runtime");
   const isBenchmark = isBenchmarkRuntime();
   const result: CollectionInfoRow[] = [];
   for (const col of all) {
@@ -192,11 +191,12 @@ export async function registerCollections(tenantId?: string | null) {
     `[DEBUG] Executing registerCollections in ${import.meta.url} for tenant: ${tenantId}`,
   );
 
-  await contentSystem.initialize(tenantId);
-  await widgets.initialize(tenantId || "default");
-
-  const { isMockScanCollection } = await import("@src/services/setup/preset-collections.server");
-  const { isBenchmarkRuntime } = await import("@utils/benchmark-runtime");
+  const [, , { isMockScanCollection }, { isBenchmarkRuntime }] = await Promise.all([
+    contentSystem.initialize(tenantId),
+    widgets.initialize(tenantId || "default"),
+    import("@src/services/setup/preset-collections.server"),
+    import("@utils/benchmark-runtime"),
+  ]);
   const isBenchmark = isBenchmarkRuntime();
 
   const collections: Schema[] = await contentSystem.getCollections(tenantId);

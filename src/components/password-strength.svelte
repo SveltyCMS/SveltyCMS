@@ -149,7 +149,7 @@ Visual password strength indicator with match validation and accessibility featu
 	const totalRequirements = $derived(Object.keys(complexityChecks).length);
 
 	// Accessibility label
-	const strengthLabel = $derived(() => {
+	const strengthLabel = $derived.by(() => {
 		const parts = [`Password strength: ${feedback}`];
 
 		if (showMatchIndicator) {
@@ -195,7 +195,7 @@ Visual password strength indicator with match validation and accessibility featu
 				aria-valuenow={Math.round(percentage)}
 				aria-valuemin={0}
 				aria-valuemax={100}
-				aria-label={strengthLabel()}
+				aria-label={strengthLabel}
 				class="h-full rounded-sm transition-all {prefersReducedMotion
 					? 'duration-0'
 					: 'duration-500 ease-out'} {scoreColor}"
@@ -212,7 +212,7 @@ Visual password strength indicator with match validation and accessibility featu
 				{/if}
 
 				<!-- Screen reader announcement -->
-				<span class="sr-only" aria-live="polite" aria-atomic="true"> {strengthLabel()} </span>
+				<span class="sr-only" aria-live="polite" aria-atomic="true"> {strengthLabel} </span>
 			</div>
 
 			<!-- Shine effect (only when motion allowed) -->

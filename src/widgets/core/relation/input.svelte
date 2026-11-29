@@ -31,10 +31,14 @@ Interactive selector with "Select" button and clear functionality
 	import { builder_remove, widget_select_entry } from '@src/paraglide/messages';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { showModal } from '@utils/modal.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import Button from '@components/ui/button.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import type { FieldType } from './';
 	import { fetchRelatedEntries } from './fetch-related';
+
+	// The picker only exists while the modal is open — keep it out of the entry bundle.
+	const loadRelationModal = memoizeLazyLoader(() => import('./relation-modal.svelte'));
 
 	let {
 		field,
@@ -74,28 +78,23 @@ Interactive selector with "Select" button and clear functionality
 		}
 	});
 
-	// Function to open the selection/creation modal.
-	function openRelationModal() {
+	// Function to open the selection/creation modal. The dialog manager renders
+	// the component slot, so a string id would never resolve (Svelte 5 dynamic
+	// components must be component functions).
+	async function openRelationModal() {
+		const { default: RelationModal } = await loadRelationModal();
 		showModal({
-			component: 'relationModal',
-			meta: {
-				collectionId: field.collection,
-				multiple: field.multiple,
-				// Callback to update the value when an entry is selected in the modal
-				callback: (selected: string | string[] | undefined) => {
-					if (selected) {
-						if (field.multiple) {
-							// If multiple, ensuring we have an array
-							const newSelection = Array.isArray(selected) ? selected : [selected];
-							// Merge with existing if needed, or replace.
-							// For now, let's assume the modal returns the *full* new selection
-							value = newSelection;
-						} else {
-							// Single select
-							value = Array.isArray(selected) ? selected[0] : selected;
-						}
-					}
-				}
+			component: RelationModal,
+			props: {
+				collectionID: String(field.collection),
+				displayField: String(field.displayField || 'title'),
+				multiple: Boolean(field.multiple),
+				selectedIds: Array.isArray(value) ? value : value ? [value] : []
+			},
+			// `modalState.close(result)` resolves this callback.
+			response: (selected: string[] | undefined) => {
+				if (!selected) return;
+				value = field.multiple ? selected : (selected[0] ?? null);
 			}
 		});
 	}
@@ -134,6 +133,8 @@ Interactive selector with "Select" button and clear functionality
 	<div class="actions mt-2">
 		<Button
 			onclick={openRelationModal}
+			onpointerenter={() => void loadRelationModal()}
+			onfocus={() => void loadRelationModal()}
 			variant="primary"
 			size="sm"
 			leadingIcon="mdi:plus"

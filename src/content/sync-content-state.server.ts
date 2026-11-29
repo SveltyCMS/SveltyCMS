@@ -48,11 +48,17 @@ import { lazyModule } from "@utils/lazy-module";
 import { deepClone, fastHash } from "@utils/native-utils";
 import { shouldRequireLayoutInvalidate } from "./content-hmr";
 
-const loadEngineModule = lazyModule(() => import("./engine.server"));
-const loadResponseCacheModule = lazyModule(() => import("@src/services/cache/response-cache"));
-const loadBenchmarkRuntimeModule = lazyModule(() => import("@utils/benchmark-runtime"));
-const loadBenchmarkPathsModule = lazyModule(() => import("@utils/benchmark-paths"));
-const loadBenchmarkSandboxModule = lazyModule(() => import("@utils/benchmark-sandbox"));
+const loadEngineModule = /* @__PURE__ */ lazyModule(() => import("./engine.server"));
+const loadResponseCacheModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/cache/response-cache"),
+);
+const loadBenchmarkRuntimeModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/benchmark-runtime"),
+);
+const loadBenchmarkPathsModule = /* @__PURE__ */ lazyModule(() => import("@utils/benchmark-paths"));
+const loadBenchmarkSandboxModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/benchmark-sandbox"),
+);
 
 export type SyncContentReason =
   | "boot"

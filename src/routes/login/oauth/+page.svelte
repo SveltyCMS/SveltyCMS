@@ -18,6 +18,10 @@
 	} from '@src/paraglide/messages';
 	// Stores
 	import { globalLoadingStore, loadingOperations } from '@src/stores/loading-store.svelte.ts';
+	// Programmatic `fetch(form.action)` to `?/OAuth` receives a SvelteKit ActionResult
+	// envelope (`redirect` / `failure` / `error`); `deserialize` is the framework decoder.
+	// oxlint-disable-next-line eslint/no-restricted-imports
+	import { deserialize } from '$app/forms';
 	import type { PageData } from './$types';
 	import Button from '@components/ui/button.svelte';
 
@@ -52,10 +56,44 @@
 						body: formData
 					});
 
+					if (response.redirected && response.url) {
+						window.location.assign(response.url);
+						return;
+					}
+
+					const text = await response.text();
+					let result: ReturnType<
+						typeof deserialize<Record<string, unknown>, { message?: string }>
+					> | null = null;
+					try {
+						result = deserialize<Record<string, unknown>, { message?: string }>(text);
+					} catch {
+						// catch-allow: non-ActionResult error page falls through to HTTP status check
+					}
+
+					if (result?.type === 'redirect') {
+						const target = new URL(result.location, window.location.origin);
+						if (target.protocol === 'https:' || target.protocol === 'http:') {
+							window.location.assign(target.href);
+							return;
+						}
+						throw new Error('Invalid OAuth redirect URL');
+					}
+
+					if (result?.type === 'error') {
+						throw new Error(
+							(typeof result.error?.message === 'string' && result.error.message) ||
+								'OAuth authentication failed'
+						);
+					}
+
+					if (result?.type === 'failure') {
+						throw new Error(result.data?.message || 'OAuth authentication failed');
+					}
+
 					if (!response.ok) {
 						throw new Error('OAuth authentication failed');
 					}
-					// Redirect will be handled by the server
 				},
 				'OAuth.handleSubmit'
 			)

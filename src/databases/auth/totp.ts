@@ -33,16 +33,11 @@ import {
   resolveKeyRing,
   type ResolvedKeyRing,
 } from "@utils/security/envelope";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
 // Server-side only: Dynamic import to prevent bundling in client code
 let crypto: typeof import("node:crypto");

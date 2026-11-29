@@ -127,8 +127,15 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		theme_visual_style,
 		theme_features
 	} from '@src/paraglide/messages';
-	import DesignSystemPreview from './design-system-preview.svelte';
-	import PaletteStudio from './palette-studio.svelte';
+	// Live Preview + Palette Studio live on inactive tabs (default is Themes /
+	// Overrides) — lazy-load and warm on tab hover/focus.
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	const loadDesignSystemPreview = memoizeLazyLoader(() => import('./design-system-preview.svelte'));
+	const loadPaletteStudio = memoizeLazyLoader(() => import('./palette-studio.svelte'));
+	function preloadAppearanceTab(id: string) {
+		if (id === 'preview') void loadDesignSystemPreview();
+		else if (id === 'customizer') void loadPaletteStudio();
+	}
 	import { adminFade } from '@utils/admin-transitions';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import type { StoredAdminTheme, ThemeSummary } from '@src/services/core/admin-theme-service';
@@ -1009,6 +1016,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 							aria-selected={activeTab === tab.id}
 							tabindex={activeTab === tab.id ? 0 : -1}
 							onclick={() => setActiveTab(tab.id)}
+							onpointerenter={() => preloadAppearanceTab(tab.id)}
+							onfocus={() => preloadAppearanceTab(tab.id)}
 							data-testid={`appearance-tab-${tab.id}`}
 							class={tabTrigger(activeTab === tab.id)}
 						>
@@ -1169,7 +1178,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 							<!-- ═══ LIVE PREVIEW (design system playground) ═══ -->
 						{:else if activeTab === 'preview'}
 							<div data-testid="appearance-preview-panel" in:adminFade>
-								<DesignSystemPreview bind:density bind:variant />
+								{#await loadDesignSystemPreview() then { default: DesignSystemPreview }}
+									<DesignSystemPreview bind:density bind:variant />
+								{/await}
 							</div>
 
 							<!-- ═══ THEMES (MULTI-THEME MANAGEMENT) ═══ -->
@@ -1426,7 +1437,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 										{theme_preview_rest()}
 									</p>
 
-									<PaletteStudio bind:customCss onOpenPreview={() => setActiveTab('preview')} />
+									{#await loadPaletteStudio() then { default: PaletteStudio }}
+										<PaletteStudio bind:customCss onOpenPreview={() => setActiveTab('preview')} />
+									{/await}
 								</section>
 
 								<!-- ═══ LAYOUT & STYLE — one control per setting ═══ -->

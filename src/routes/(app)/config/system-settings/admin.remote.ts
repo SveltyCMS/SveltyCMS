@@ -5,12 +5,26 @@
 
 import { command, getRequestEvent } from "$app/server";
 import { logger } from "@utils/logger";
+import * as v from "valibot";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const optionalEmptyPayloadSchema = v.optional(v.object({}), {});
+const testRedisSchema = v.object({
+  host: v.optional(v.pipe(v.string(), v.maxLength(255))),
+  port: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535))),
+  password: v.optional(v.pipe(v.string(), v.maxLength(1024))),
+});
+const multiTenantConfigSchema = v.object({
+  enabled: v.boolean(),
+});
+const tenantMigrationSchema = v.object({
+  direction: v.picklist(["to-multi", "to-single"]),
+  tenantId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
+});
+
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
 function requireAdminCommand(errorMessage: string): string | null {
   const event = getRequestEvent();
@@ -20,9 +34,26 @@ function requireAdminCommand(errorMessage: string): string | null {
   return null;
 }
 
+/** Reload settings, private config, and multi-tenant caches in parallel after a mode toggle. */
+async function reloadMultiTenantRuntimeState(): Promise<void> {
+  const [
+    { invalidateSettingsCache },
+    { clearPrivateConfigCache, loadPrivateConfig },
+    { resetMultiTenantCache },
+  ] = await Promise.all([
+    import("@src/services/core/settings-service"),
+    import("@src/databases/config-state"),
+    import("@utils/tenant-isolation.server"),
+  ]);
+  invalidateSettingsCache();
+  clearPrivateConfigCache();
+  await loadPrivateConfig(true);
+  resetMultiTenantCache();
+}
+
 export const repairContentCache = command(
-  "unchecked",
-  async (_payload?: {}): Promise<{
+  optionalEmptyPayloadSchema,
+  async (): Promise<{
     success: boolean;
     message?: string;
     error?: string;
@@ -50,12 +81,10 @@ export const repairContentCache = command(
 );
 
 export const testRedisConnection = command(
-  "unchecked",
-  async (payload: {
-    host?: string;
-    port?: number;
-    password?: string;
-  }): Promise<{
+  testRedisSchema,
+  async (
+    payload,
+  ): Promise<{
     success: boolean;
     message?: string;
     latencyMs?: number;
@@ -70,10 +99,10 @@ export const testRedisConnection = command(
 );
 
 export const setMultiTenantConfig = command(
-  "unchecked",
-  async (payload: {
-    enabled: boolean;
-  }): Promise<{
+  multiTenantConfigSchema,
+  async (
+    payload,
+  ): Promise<{
     success: boolean;
     message?: string;
     error?: string;
@@ -84,14 +113,7 @@ export const setMultiTenantConfig = command(
     try {
       const { updatePrivateConfigMode } = await import("@src/services/setup/write-private-config");
       await updatePrivateConfigMode({ multiTenant: payload.enabled });
-      const { invalidateSettingsCache } = await import("@src/services/core/settings-service");
-      invalidateSettingsCache();
-      const { clearPrivateConfigCache, loadPrivateConfig } =
-        await import("@src/databases/config-state");
-      clearPrivateConfigCache();
-      await loadPrivateConfig(true);
-      const { resetMultiTenantCache } = await import("@utils/tenant-isolation.server");
-      resetMultiTenantCache();
+      await reloadMultiTenantRuntimeState();
       return {
         success: true,
         message: `Multi-tenancy has been ${payload.enabled ? "enabled" : "disabled"} in private.ts. A server restart is required for changes to take full effect.`,
@@ -106,11 +128,10 @@ export const setMultiTenantConfig = command(
 );
 
 export const runTenantMigration = command(
-  "unchecked",
-  async (payload: {
-    direction: "to-multi" | "to-single";
-    tenantId?: string;
-  }): Promise<{
+  tenantMigrationSchema,
+  async (
+    payload,
+  ): Promise<{
     success: boolean;
     message?: string;
     error?: string;
@@ -128,8 +149,10 @@ export const runTenantMigration = command(
     logger.info(`Tenant migration triggered by user: ${getRequestEvent().locals.user?._id}`);
 
     try {
-      const { runFullMigration } = await import("@utils/collections-migration.server");
-      const { updatePrivateConfigMode } = await import("@src/services/setup/write-private-config");
+      const [{ runFullMigration }, { updatePrivateConfigMode }] = await Promise.all([
+        import("@utils/collections-migration.server"),
+        import("@src/services/setup/write-private-config"),
+      ]);
       const tenantId = payload.tenantId || "primary";
 
       const result = await runFullMigration(tenantId, payload.direction);
@@ -145,14 +168,7 @@ export const runTenantMigration = command(
       await updatePrivateConfigMode({
         multiTenant: payload.direction === "to-multi",
       });
-      const { invalidateSettingsCache } = await import("@src/services/core/settings-service");
-      invalidateSettingsCache();
-      const { clearPrivateConfigCache, loadPrivateConfig } =
-        await import("@src/databases/config-state");
-      clearPrivateConfigCache();
-      await loadPrivateConfig(true);
-      const { resetMultiTenantCache } = await import("@utils/tenant-isolation.server");
-      resetMultiTenantCache();
+      await reloadMultiTenantRuntimeState();
 
       logger.info(
         `[Migration] Set MULTI_TENANT=${payload.direction === "to-multi"} in config/private.ts`,
@@ -190,8 +206,8 @@ export const runTenantMigration = command(
 );
 
 export const detectTenantStructure = command(
-  "unchecked",
-  async (_payload?: {}): Promise<{
+  optionalEmptyPayloadSchema,
+  async (): Promise<{
     success: boolean;
     isMultiTenant?: boolean;
     needsMigration?: boolean;
@@ -205,8 +221,10 @@ export const detectTenantStructure = command(
     if (denied) return { success: false, error: denied };
 
     try {
-      const { detectFullStructure } = await import("@utils/collections-migration.server");
-      const { isMultiTenantEnabled } = await import("@utils/tenant-isolation.server");
+      const [{ detectFullStructure }, { isMultiTenantEnabled }] = await Promise.all([
+        import("@utils/collections-migration.server"),
+        import("@utils/tenant-isolation.server"),
+      ]);
       const info = await detectFullStructure();
       const isMultiTenant = isMultiTenantEnabled();
       return {

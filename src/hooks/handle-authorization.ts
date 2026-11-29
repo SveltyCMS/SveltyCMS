@@ -150,7 +150,9 @@ export function checkMfaRequirement(
 const inflightUserCounts = new Map<string, Promise<number>>();
 const inflightRoles = new Map<string, Promise<Role[]>>();
 
-const getDefaultRoles = lazyModule(() => import("@src/databases/auth/default-roles"));
+const getDefaultRoles = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/default-roles"),
+);
 
 function getCachedMultiTenant() {
   if (multiTenantCached === null) multiTenantCached = isMultiTenantEnabled();

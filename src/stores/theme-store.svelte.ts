@@ -221,6 +221,11 @@ function setCookie(preference: ThemePreference) {
   logger.debug("[Theme] Updated cookie and localStorage to:", preference);
 }
 
+// Keep the exact MediaQueryList reference so removeEventListener detaches from the SAME instance
+// (window.matchMedia(...) returns a fresh MediaQueryList each call, which previously leaked listeners).
+let systemMediaQuery: MediaQueryList | null = null;
+let themeFetchController: AbortController | null = null;
+
 /**
  * Setup listener for system preference changes
  */
@@ -229,15 +234,19 @@ function setupSystemListener() {
     return;
   }
 
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-
-  // Remove old listener if exists
-  if (systemThemeListener) {
-    mq.removeEventListener("change", systemThemeListener);
+  // Always detach from the previously stored MediaQueryList instance first.
+  if (systemMediaQuery && systemThemeListener) {
+    systemMediaQuery.removeEventListener("change", systemThemeListener);
   }
 
+  if (state.themePreference !== "system") {
+    systemMediaQuery = null;
+    systemThemeListener = null;
+    return;
+  }
+
+  systemMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
   systemThemeListener = (e: MediaQueryListEvent) => {
-    // Only react to system changes if user has 'system' preference
     if (state.themePreference === "system") {
       logger.debug("[Theme] System preference changed to:", e.matches ? "dark" : "light");
       state.resolvedDarkMode = e.matches;
@@ -245,7 +254,7 @@ function setupSystemListener() {
     }
   };
 
-  mq.addEventListener("change", systemThemeListener);
+  systemMediaQuery.addEventListener("change", systemThemeListener);
 }
 
 /**
@@ -312,13 +321,18 @@ export function useSystemPreference() {
   setThemePreference("system");
 } // ... (Rest of your themeStore.svelte.ts file) ...
 export async function initializeThemeStore() {
+  themeFetchController?.abort();
+  const controller = new AbortController();
+  themeFetchController = controller;
+
   state.isLoading = true;
   state.error = null;
   try {
     // `get-current-theme` returns the active theme record (`Theme`) — the shape the
     // themes manager lists. The former `/api/theme/default` was a dead action name,
     // so it never resolved to a handler and only produced an unauthorized error.
-    const response = await fetch("/api/theme/get-current-theme");
+    const response = await fetch("/api/theme/get-current-theme", { signal: controller.signal });
+    if (controller.signal.aborted) return null;
     if (response.status === 401 || response.status === 403 || response.status === 404) {
       // Pre-auth surface (/login, /setup) or a fresh install with no active theme
       // yet — neither is an error. The SSR payload already paints the active theme;
@@ -331,14 +345,19 @@ export async function initializeThemeStore() {
       throw new Error(`Failed to fetch theme: ${response.statusText}`);
     }
     const themeData: Theme = await response.json();
+    if (controller.signal.aborted) return null;
     state.currentTheme = themeData ?? null;
     state.lastUpdateAttempt = nowISODateString();
     return themeData;
   } catch (err) {
+    if (controller.signal.aborted) return null;
     state.error = err instanceof Error ? err.message : "Failed to initialize theme";
     throw err;
   } finally {
-    state.isLoading = false;
+    if (themeFetchController === controller) {
+      themeFetchController = null;
+      state.isLoading = false;
+    }
   }
 }
 
@@ -365,7 +384,7 @@ export function stopAutoRefresh() {
 
 // --- 7. Optimistic User Theme/Layout Preferences ---
 class UserThemePrefsStore {
-  #optimistic = $state<UserThemePreferences | null>(null);
+  #optimistic = $state.raw<UserThemePreferences | null>(null);
 
   /** Apply preferences immediately (before/while server revalidates) */
   apply(prefs: UserThemePreferences): void {

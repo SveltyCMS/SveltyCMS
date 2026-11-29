@@ -145,7 +145,16 @@ export const actions: Actions = {
       requirePagePermission(locals, "media:write", "Insufficient permissions to upload media");
 
       const formData = await request.formData();
-      const remoteUrls = JSON.parse(formData.get("remoteUrls") as string) as string[];
+      const rawUrls = formData.get("remoteUrls");
+      const parsedUrls: unknown = typeof rawUrls === "string" ? JSON.parse(rawUrls) : null;
+      if (
+        !Array.isArray(parsedUrls) ||
+        parsedUrls.length === 0 ||
+        !parsedUrls.every((u): u is string => typeof u === "string" && u.trim().length > 0)
+      ) {
+        throw error(400, "Invalid remoteUrls payload");
+      }
+      const remoteUrls = parsedUrls;
       const folder = (formData.get("folder") as string) || "global";
       const { saveRemoteMediaUrls } = await import("../save-remote-urls.server");
       const result = await saveRemoteMediaUrls({

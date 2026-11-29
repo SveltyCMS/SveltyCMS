@@ -6,7 +6,7 @@ order: 30
 icon: "mdi:state-machine"
 author: "SveltyCMS Team"
 created: "2025-11-26"
-updated: "2026-09-22"
+updated: "2026-11-29"
 tags:
   - "architecture"
   - "state-machine"
@@ -40,19 +40,18 @@ SveltyCMS employs a **Svelte 5 Runes-based state machine** to manage the applica
 
 ## 2. Reactive State with Svelte 5 Runes
 
-The system state is managed by `SystemStateContainer` (`src/stores/system/state.svelte.ts`) using `$state` and `$derived` runes:
+The system state is managed by `SystemStateContainer` (`src/stores/system/state.svelte.ts`) using `$state.raw` and single-pass state derivation:
 
-1. **Zero-Tax Access**: Direct `system.state` reads — no `get()` helper overhead
-2. **Fine-Grained Reactivity**: Components re-render only when the specific service they watch changes
-3. **Derived Intelligence**: `overallState` is a `$derived` rune — zero computation when idle
-4. **Hot-Path Cache**: `isSystemReady()` uses a module-level cache invalidated only on state transitions — zero-overhead for `handleSystemState` and all downstream hooks
-5. **Single Source**: Consolidated in `state.svelte.ts` — no dual-state file duplication
+1. **Zero-Proxy-Trap Access**: `#state` uses `$state.raw` with shallow replacement on mutations, avoiding deep V8 Proxy wrappers across the service health tree.
+2. **Primitive Hot-Path Mirrors**: Both `overallState` and `cacheWarmingInitializing` are mirrored as module-level primitives updated only on transitions — `isSystemReady()` executes in two primitive reads with zero object or proxy traversal on every incoming request.
+3. **Single-Pass $O(N)$ State Derivation**: `deriveOverallState()` evaluates all service states in one allocation-free scan.
+4. **Single Source**: Consolidated in `state.svelte.ts` — no dual-state file duplication or legacy `svelte/store` bridges.
 
 ---
 
-## 3. Phased Initialization
+## 3. Phased Initialization & Event-Driven DAG Boot
 
-Instead of a monolithic boot, the system targets "Minimum Viable Services" based on request intent:
+Instead of a monolithic boot or wave-synchronized barriers, `DBPluginRegistry.bootAll()` (`src/databases/db-init.ts`) runs an **event-driven topological DAG** that launches every service the instant its own dependencies resolve (for example, plugins start as soon as `content` finishes without waiting on unrelated branches like `cache`, `theme-sync`, or `role-permissions`):
 
 | Phase     | Services                                                                     | Result           | Required For |
 | --------- | ---------------------------------------------------------------------------- | ---------------- | ------------ |
@@ -61,7 +60,7 @@ Instead of a monolithic boot, the system targets "Minimum Viable Services" based
 | **FULL**  | Cache Pre-Warming, Widget Reconciliation, Background Jobs, Behavioral Engine | State → `WARMED` | Dashboard    |
 
 > **Thundering Herd Prevention**: Only the first request triggers initialization. Subsequent requests wait on the shared `dbInitPromise` — preventing connection storms.  
-> **Zero settling delay**: `plugin-registry.ts` and `db-init.ts` have no `setTimeout` between CORE and WARMED. Proxy registrations are synchronous; ready plugins boot in parallel as soon as dependencies are met.  
+> **Event-Driven DAG & Parallel Lazy Imports**: `db-init.ts` boots read replicas, theme file sync, and independent module imports concurrently, while `src/routes/api/[...path]/handlers/system.ts` keeps cold/heavy sub-handlers (AI, workflows, transfer, DB admin) behind cached lazy wrappers to keep cold-start module evaluation lean.  
 > **Logical vs. Technical**: [Lazy Holders](../database/core-infrastructure.mdx#lazy-holder-architecture) enforce physical code isolation, preventing server-only modules from leaking into client bundles.
 
 ---
@@ -114,14 +113,14 @@ The **Route Resource State Machine** (`src/services/core/route-resource-state-ma
 
 ---
 
-## 7. SvelteKit Remote Functions & Offline Resilience Engine
+## 7. SvelteKit Remote Functions, Controlled Async Svelte & Offline Resilience
 
-The **Offline Draft Sync Engine** (`src/utils/offline-draft-sync.ts`):
+SveltyCMS pairs Svelte 5's Async compiler (`compilerOptions.experimental.async: true` in `vite.config.ts`) with hardened SvelteKit 3 Remote Functions (`*.remote.ts`) and the **Offline Draft Sync Engine** (`src/utils/offline-draft-sync.ts`):
 
-1. **SvelteKit Remote Functions & Progressive Enhancement**: Wraps Remote Function calls (`wrapRemoteFunction`) with optimistic Svelte 5 `$state` updates and graceful fallback on cellular drops.
-2. **Persistent Local Storage Drafts**: Automatically saves in-progress form inputs via `saveLocalDraft(collection, entryId, data, tenantId)` so edits survive page reloads or device restarts.
-3. **Replay Handler Registry & Background Sync**: Registers RPC handlers (`registerHandler`) and automatically replays pending mutations upon reconnection (`window.addEventListener("online")`) in FIFO order with exponential retry management (`MAX_SYNC_RETRIES = 3`).
-4. **Draft Cleanup & Conflict Protection**: Clears local storage drafts (`clearLocalDraft`) only upon verified database transaction commit, preventing data loss on flaky edge connections.
+1. **Valibot-Hardened Remote Functions**: Every `query()` and `command()` across all `*.remote.ts` modules validates inputs at the transport boundary with Valibot Standard Schema (zero `"unchecked"` handlers). `bun run lint:remote-transport` enforces that credential-bearing or mutating calls always use `command()` (POST body) rather than `query()` (GET URL).
+2. **Controlled Async Svelte (`src/utils/async-resource.svelte.ts`)**: `createAsyncResource(getInput, fetcher, options)` provides reactive dependency tracking with automatic `AbortController` superseding (eliminating stale-response races), stale-while-revalidate (`keepPreviousData`), and zero module-level mutable state (safe for concurrent multi-tenant SSR). `runParallelAsync(tasks)` prevents sequential `await` waterfalls across dashboard widgets, collection widgets, and plugins.
+3. **Dashboard Widget Superseding**: `BaseWidget` (`src/routes/(app)/dashboard/base-widget.svelte`) passes an `AbortSignal` to `sandboxedWidgetFetch()` with monotonic request sequencing and abort-aware exponential backoff — automatically protecting all dashboard widgets from stale overwrites and orphan timers on unmount or refresh.
+4. **Offline Draft Sync & Replay**: `wrapRemoteFunction`, `saveLocalDraft`, `registerHandler`, and `clearLocalDraft` persist in-progress edits locally and replay queued mutations in FIFO order upon reconnection (`MAX_SYNC_RETRIES = 3`).
 
 ---
 

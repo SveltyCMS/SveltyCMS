@@ -15,7 +15,7 @@
  * - Accessed globally via the `publicEnv` proxy.
  */
 
-import { publicConfigSchema } from "../databases/public-config-schema";
+import { publicConfigSchema } from "@src/databases/public-config-schema";
 // Universal Logger (safe for client and server)
 import { logger } from "@utils/logger";
 import { classifySseError, parseSseData } from "@utils/sse-client";
@@ -44,11 +44,12 @@ class GlobalStore {
   private static instance: GlobalStore;
   state = $state.raw<PublicEnv>({
     SETUP_COMPLETE:
-      typeof (globalThis as any).__SVELTY_SETUP_COMPLETE__ !== "undefined"
-        ? (globalThis as any).__SVELTY_SETUP_COMPLETE__
+      typeof (globalThis as Record<string, unknown>).__SVELTY_SETUP_COMPLETE__ !== "undefined"
+        ? Boolean((globalThis as Record<string, unknown>).__SVELTY_SETUP_COMPLETE__)
         : false,
   } as PublicEnv);
-  isReady = $derived(Object.keys(this.state).length > 0);
+  #initialized = $state(false);
+  isReady = $derived(this.#initialized);
 
   private constructor() {}
 
@@ -65,6 +66,7 @@ class GlobalStore {
 
   init(env: PublicEnv) {
     this.state = { ...this.state, ...env };
+    this.#initialized = true;
   }
 }
 
@@ -100,6 +102,12 @@ export function initPublicEnv(env: PublicEnv) {
     return;
   }
 
+  // Ensure SSE starts even when navigating from /login or /setup to an authenticated route
+  // with an identical publicEnv hash.
+  if (isBrowser) {
+    startListening();
+  }
+
   // Prevent redundant updates that trigger reactivity loops
   const currentHash = JSON.stringify(env);
   if (currentHash === lastEnvHash) return;
@@ -111,10 +119,6 @@ export function initPublicEnv(env: PublicEnv) {
     keys: Object.keys(env),
     version: env.PKG_VERSION,
   });
-
-  if (isBrowser) {
-    startListening();
-  }
 }
 
 /**

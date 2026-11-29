@@ -10,6 +10,38 @@
 import { command, getRequestEvent } from "$app/server";
 import { raise } from "@utils/error-handling";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
+import * as v from "valibot";
+
+const tenantIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
+const planSchema = v.picklist(["free", "pro", "enterprise"]);
+const quotaSchema = v.object({
+  maxUsers: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  maxStorageBytes: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  maxCollections: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  maxApiRequestsPerMonth: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+});
+
+const toggleTenantStatusSchema = v.object({
+  tenantId: tenantIdSchema,
+  status: v.picklist(["active", "suspended"]),
+});
+
+const createTenantSchema = v.object({
+  name: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+  plan: v.optional(planSchema),
+  quota: v.optional(quotaSchema),
+});
+
+const updateTenantSchema = v.object({
+  tenantId: tenantIdSchema,
+  name: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
+  plan: v.optional(planSchema),
+  quota: v.optional(quotaSchema),
+});
+
+const deleteTenantSchema = v.object({
+  tenantId: tenantIdSchema,
+});
 
 const guardAdmin = () => {
   if (!isMultiTenantEnabled()) {
@@ -49,42 +81,19 @@ async function withAdminAction<T>(
   return action(mod, ctx);
 }
 
-export const toggleTenantStatus = command(
-  "unchecked",
-  async (data: { tenantId: string; status: "active" | "suspended" }) =>
-    withAdminAction((mod, { dbAdapter }) => mod.toggleTenantStatus(data, dbAdapter)),
+export const toggleTenantStatus = command(toggleTenantStatusSchema, async (data) =>
+  withAdminAction((mod, { dbAdapter }) => mod.toggleTenantStatus(data, dbAdapter)),
 );
 
-export const createTenant = command(
-  "unchecked",
-  async (data: {
-    name: string;
-    plan?: "free" | "pro" | "enterprise";
-    quota?: {
-      maxUsers?: number;
-      maxStorageBytes?: number;
-      maxCollections?: number;
-      maxApiRequestsPerMonth?: number;
-    };
-  }) => withAdminAction((mod, { dbAdapter }) => mod.createTenant(data, dbAdapter)),
+export const createTenant = command(createTenantSchema, async (data) =>
+  withAdminAction((mod, { dbAdapter }) => mod.createTenant(data, dbAdapter)),
 );
 
-export const updateTenant = command(
-  "unchecked",
-  async (data: {
-    tenantId: string;
-    name?: string;
-    plan?: "free" | "pro" | "enterprise";
-    quota?: {
-      maxUsers?: number;
-      maxStorageBytes?: number;
-      maxCollections?: number;
-      maxApiRequestsPerMonth?: number;
-    };
-  }) => withAdminAction((mod, { dbAdapter }) => mod.updateTenant(data, dbAdapter)),
+export const updateTenant = command(updateTenantSchema, async (data) =>
+  withAdminAction((mod, { dbAdapter }) => mod.updateTenant(data, dbAdapter)),
 );
 
-export const deleteTenant = command("unchecked", async (data: { tenantId: string }) =>
+export const deleteTenant = command(deleteTenantSchema, async (data) =>
   withAdminAction((mod, { dbAdapter, currentTenantId }) =>
     mod.deleteTenant({ tenantId: data.tenantId, currentTenantId }, dbAdapter),
   ),

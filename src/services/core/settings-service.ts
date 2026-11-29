@@ -18,10 +18,12 @@ import type { IDBAdapter } from "@src/databases/db-interface";
 import type { InferOutput } from "valibot";
 
 /** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-const loadCacheServiceModule = lazyModule(() => import("@src/databases/cache/cache-service"));
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
 /** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-const loadDbModule = lazyModule(() => import("@src/databases/db"));
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 export type PrivateEnv = InferOutput<typeof privateConfigSchema>;
 export type PublicEnv = InferOutput<typeof publicConfigSchema> & {

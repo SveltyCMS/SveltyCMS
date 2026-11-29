@@ -31,17 +31,14 @@ import {
   type UserTableRow,
 } from "./user-remote-utils";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 // System Logger
 import { getUntypedSetting } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { getFreshLayoutUser } from "@utils/server/layout-caches.server";
 import type { PageServerLoad } from "./$types";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Matches AdminArea's default page size so page 1 lines up with its first fetch. */
 const INITIAL_USER_PAGE_SIZE = 10;
@@ -90,21 +87,19 @@ async function loadInitialUsers(
 
 /** Sessions of the signed-in user, mapped exactly like the `getActiveSessions` query. */
 async function loadActiveSessions(
-  event: Parameters<PageServerLoad>[0],
   userId: string,
+  tenantId: DatabaseId | null | undefined,
+  currentSessionId: string,
 ): Promise<ActiveSessionRow[] | null> {
   try {
     const { cms } = await getRequestLocalCMS();
     const result = await cms.auth.getActiveSessions(userId, {
-      tenantId: event.locals.tenantId ?? null,
+      tenantId: tenantId ?? null,
     });
     if (!result.success) {
       logger.debug(`Active sessions unavailable: ${result.message}`);
       return null;
     }
-    const currentSessionId = String(
-      event.locals.session_id ?? readSessionCookie(event.cookies) ?? "",
-    );
     return mapActiveSessions(result.data, currentSessionId);
   } catch (err) {
     rethrow(err);
@@ -123,13 +118,13 @@ export const load: PageServerLoad = async (event) => {
     // Use isAdmin from authorization hook (handles multi-tenant fallback correctly)
     const isAdmin = event.locals.isAdmin === true;
 
-    // 🛡️ Stale-session self-heal: the session snapshot can reference a user id
-    // that no longer resolves (wizard reset / re-seed recreates the account
-    // under a new id). Refresh from the DB — resolving by email when the id
-    // misses — so the profile page never renders a stale cached snapshot.
-    const user =
-      (await getFreshLayoutUser(sessionUser, event.locals.tenantId as DatabaseId)) ?? sessionUser;
-    const activeUser = user;
+    // 🛡️ Stale-session self-heal + critical metadata run in parallel (zero waterfall).
+    const [freshUser, use2faSetting, totalUsers] = await Promise.all([
+      getFreshLayoutUser(sessionUser, event.locals.tenantId as DatabaseId),
+      getUntypedSetting("USE_2FA"),
+      isAdmin || hasManageUsersPermission ? getTotalUserCount(event) : Promise.resolve(0),
+    ]);
+    const activeUser = freshUser ?? sessionUser;
 
     // Resolve display permissions: prefer hook-populated locals, then user record, then role
     const rolePermissions =
@@ -177,15 +172,28 @@ export const load: PageServerLoad = async (event) => {
       };
     }
 
-    // First paint data (LocalCMS, never an internal /api hop): page 1 of the
-    // admin table and the signed-in user's own sessions. `null` means the server
-    // could not resolve it, in which case the client keeps its existing fetch.
-    const [initialUsers, initialSessions] = await Promise.all([
+    // SvelteKit 3 Streaming SSR: return un-awaited promises for inactive-tab data
+    // (Tab 2 Security sessions + Tab 4 User Management table) so Tab 1 Identity
+    // streams to the browser immediately without blocking TTFB on secondary DB queries.
+    const currentSessionId = String(
+      event.locals.session_id ?? (event.cookies ? readSessionCookie(event.cookies) : null) ?? "",
+    );
+    const initialUsers = (
       isAdmin || hasManageUsersPermission
         ? loadInitialUsers(event.locals.tenantId as DatabaseId | null | undefined)
-        : Promise.resolve(null),
-      loadActiveSessions(event, userIdStr),
-    ]);
+        : Promise.resolve(null)
+    ).catch((err) => {
+      logger.debug("Streamed initial user page failed; AdminArea will fetch on mount", err);
+      return null;
+    });
+    const initialSessions = loadActiveSessions(
+      userIdStr,
+      event.locals.tenantId as DatabaseId | null | undefined,
+      currentSessionId,
+    ).catch((err) => {
+      logger.debug("Streamed active sessions failed; Security tab will retry client-side", err);
+      return null;
+    });
 
     // Provide manageUsersPermissionConfig to the client
     const manageUsersPermissionConfig: PermissionConfig = {
@@ -204,7 +212,7 @@ export const load: PageServerLoad = async (event) => {
         _id: role?._id != null ? role._id.toString() : "",
       })),
       isFirstUser,
-      is2FAEnabledGlobal: Boolean(await getUntypedSetting("USE_2FA")),
+      is2FAEnabledGlobal: Boolean(use2faSetting),
       manageUsersPermissionConfig,
       adminData,
       initialUsers,
@@ -213,7 +221,7 @@ export const load: PageServerLoad = async (event) => {
       // action on this count ("isLastUser"), NOT on the filtered table's
       // totalItems. Without it, searching (filtered totalItems = 1) made the
       // delete action disabled for every non-admin user.
-      totalUsers: isAdmin || hasManageUsersPermission ? await getTotalUserCount(event) : 0,
+      totalUsers,
       permissions: {
         "config/adminArea": {
           hasPermission: isAdmin || hasManageUsersPermission,

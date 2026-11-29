@@ -6,13 +6,19 @@ import { hasTenantBypass, withSystemScope } from "@src/databases/system-tenant-s
 import { lazyModule } from "@utils/lazy-module";
 
 /** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-const loadHandleAuthenticationModule = lazyModule(() => import("@src/hooks/handle-authentication"));
+const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-authentication"),
+);
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
-const loadHandleTurboGetModule = lazyModule(() => import("@src/hooks/handle-turbo-get"));
+const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-turbo-get"),
+);
 
 /** Cached lazy handle to the SSO session store — one module-registry lookup instead of one per call. */
-const loadSsoSessionModule = lazyModule(() => import("@src/databases/auth/sso-session"));
+const loadSsoSessionModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/sso-session"),
+);
 
 import { AppError, getErrorMessage, raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
@@ -496,7 +502,6 @@ export class AuthNamespace {
         )
       ) {
         try {
-          const { invalidatePermissionCache } = await import("@src/databases/auth/permissions");
           invalidatePermissionCache(String(userId));
         } catch (error) {
           logger.debug("[auth-namespace] suppressed error", error);

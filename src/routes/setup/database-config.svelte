@@ -86,7 +86,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 
 	const wizard = setupStore.wizard;
 	// A full connection URI embeds the port, so the details grid omits it.
-	const isFullUri = $derived(() => {
+	const isFullUri = $derived.by(() => {
 		return (
 			wizard.dbConfig.host.includes('mongodb://') || wizard.dbConfig.host.includes('mongodb+srv://')
 		);

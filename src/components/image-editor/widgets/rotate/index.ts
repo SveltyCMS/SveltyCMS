@@ -3,7 +3,7 @@
  * @description Rotate and straighten tool with visual guides
  */
 import type { Component } from "svelte";
-import Tool from "./tool.svelte";
+import { memoizeLazyLoader } from "@utils/lazy-module";
 
 export default {
   key: "rotate",
@@ -13,5 +13,10 @@ export default {
   category: "transform",
   order: 15,
   requiresImage: true,
-  tool: Tool as unknown as Component<Record<string, unknown>>,
+  loadTool: /* @__PURE__ */ memoizeLazyLoader(
+    () =>
+      import("./tool.svelte") as unknown as Promise<{
+        default: Component<Record<string, unknown>>;
+      }>,
+  ),
 };

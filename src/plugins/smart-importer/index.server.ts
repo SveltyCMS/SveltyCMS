@@ -21,6 +21,7 @@ import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import type { PluginLifecycleHooks } from "../types";
 import { generateUUID } from "@utils/native-utils";
+import { lazyModule } from "@utils/lazy-module";
 import type {
   SNCEnvelope,
   SNCEntry,
@@ -30,11 +31,14 @@ import type {
   MigrationProgress,
 } from "./types";
 
-/** Cached lazy handle to the egress guard — one module-registry lookup instead of one per call. */
-let egressGuardModulePromise: Promise<typeof import("@src/utils/egress-guard")> | undefined;
-function loadEgressGuardModule(): Promise<typeof import("@src/utils/egress-guard")> {
-  return (egressGuardModulePromise ??= import("@src/utils/egress-guard"));
-}
+const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
+const loadPerformanceModule = /* @__PURE__ */ lazyModule(() => import("./performance"));
+const loadMigratedMediaModule = /* @__PURE__ */ lazyModule(
+  () => import("./utils/migrated-media.server"),
+);
+const loadSlimSnifferModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/media/slim-sniffer.server"),
+);
 
 // ============================================================================
 // Migrations
@@ -517,7 +521,7 @@ export async function executeUCPIngestion(
       prepared.every(({ entry }) => !entry.parentExternalId);
 
     if (canBulk) {
-      const { bulkInsert } = await import("./performance");
+      const { bulkInsert } = await loadPerformanceModule();
       const payloads = prepared.map((p) => p.payload);
       const { count } = await bulkInsert(dbAdapter, targetCollection, payloads, {});
       imported += count;
@@ -732,9 +736,12 @@ async function mirrorAssetsLocally(
   _optimize = true,
 ): Promise<string[]> {
   const localIds: string[] = [];
-  const { validateEgressUrl, safeFetch } = await loadEgressGuardModule();
-  const { persistMigratedAsset } = await import("./utils/migrated-media.server");
-  const { resolveRemoteAssetMime } = await import("@src/utils/media/slim-sniffer.server");
+  const [{ validateEgressUrl, safeFetch }, { persistMigratedAsset }, { resolveRemoteAssetMime }] =
+    await Promise.all([
+      loadEgressGuardModule(),
+      loadMigratedMediaModule(),
+      loadSlimSnifferModule(),
+    ]);
 
   for (const asset of assets) {
     try {

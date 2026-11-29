@@ -18,12 +18,9 @@
 import { nowISODateString } from "@utils/date";
 import { detectDelimiter, parseDelimitedRow, splitDelimitedRows } from "../csv-detect";
 import type { SNCEnvelope, SNCEntry } from "../types";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the egress guard — one module-registry lookup instead of one per call. */
-let egressGuardModulePromise: Promise<typeof import("@src/utils/egress-guard")> | undefined;
-function loadEgressGuardModule(): Promise<typeof import("@src/utils/egress-guard")> {
-  return (egressGuardModulePromise ??= import("@src/utils/egress-guard"));
-}
+const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
 
 // ============================================================================
 // 1. CSV / TSV / Spreadsheet Parser

@@ -54,8 +54,13 @@ class WidgetState {
   isLoaded = $state(false);
   loading = $state(false);
   private initPromise: Promise<void> | null = null;
+  private initAbortController: AbortController | null = null;
   healthStatus = $state<"healthy" | "unhealthy" | "initializing">("initializing");
   lastHealthCheck = $state<number | undefined>(undefined);
+
+  /** Memoized O(1) lookup sets — avoids rebuilding `new Set()` or O(N) `.includes()` per check. */
+  activeWidgetSet = $derived(new Set(this.activeWidgets));
+  coreWidgetSet = $derived(new Set(this.coreWidgets));
 
   // --- Analysis Helpers (Private) ---
   private extractWidgetType(field: FieldDefinition): string | null {
@@ -105,7 +110,7 @@ class WidgetState {
     this.analyzeFields(schema.fields || [], requiredSet, optionalSet);
     const requiredWidgets = Array.from(requiredSet);
     const optionalWidgets = Array.from(optionalSet);
-    const activeSet = new Set(this.activeWidgets);
+    const activeSet = this.activeWidgetSet;
 
     return {
       collectionId: schema._id as string,
@@ -121,7 +126,7 @@ class WidgetState {
     const valid = analyses.filter((a) => a.missingWidgets.length === 0);
     const invalid = analyses.filter((a) => a.missingWidgets.length > 0);
     const warnings = invalid.map(
-      (a) => `Collection "${a.collectionName}" is missing widgets: \${a.missingWidgets.join(", ")}`,
+      (a) => `Collection "${a.collectionName}" is missing widgets: ${a.missingWidgets.join(", ")}`,
     );
 
     return { valid, invalid, warnings };
@@ -156,6 +161,9 @@ class WidgetState {
 
     this.loading = true;
     this.tenantId = tenantId;
+    this.initAbortController?.abort();
+    const controller = new AbortController();
+    this.initAbortController = controller;
 
     this.initPromise = (async () => {
       wsLogger.debug(`Starting internal init promise for tenant: ${tenantId}`);
@@ -163,11 +171,35 @@ class WidgetState {
         if (typeof process !== "undefined" && process.env.VERBOSE_TESTS === "true") {
           wsLogger.info(`Initializing for tenant: ${tenantId}`);
         }
-        // 1. Load modules from scanner (core + custom + marketplace portable modules)
-        const scanner = await import("@src/widgets/scanner");
-        if (typeof scanner.loadWidgetFactories === "function") {
-          await scanner.loadWidgetFactories();
-        }
+        // 1 & 2. Load widget factories AND active-widget status concurrently (eliminates boot waterfall).
+        const loadActiveWidgets = async (): Promise<string[]> => {
+          if (dbAdapter) {
+            const activeRes = await dbAdapter.system.widgets.getActiveWidgets();
+            return activeRes.success ? (activeRes.data ?? []).map((w) => w.name) : [];
+          }
+          if (typeof window !== "undefined") {
+            const res = await fetch("/api/widgets/active", {
+              headers: { "X-Tenant-ID": tenantId },
+              signal: controller.signal,
+            });
+            if (res.ok) {
+              const data = await res.json();
+              return (data.widgets || []).map((w: { name: string }) => w.name);
+            }
+          }
+          return [];
+        };
+
+        const [scanner, activeWidgetNames] = await Promise.all([
+          import("@src/widgets/scanner").then(async (mod) => {
+            if (typeof mod.loadWidgetFactories === "function") {
+              await mod.loadWidgetFactories();
+            }
+            return mod;
+          }),
+          loadActiveWidgets(),
+        ]);
+        if (controller.signal.aborted) return;
         const { coreModules, customModules, marketplaceModules } = scanner;
 
         const newWidgetFunctions: WidgetRegistry = {};
@@ -267,25 +299,7 @@ class WidgetState {
         this.marketplaceWidgets = newMarketplaceWidgets;
         this.dependencyMap = newDependencyMap;
 
-        // 2. Load active status from DB if available
-        let activeWidgetNames: string[] = [];
-        if (dbAdapter) {
-          const activeRes = await dbAdapter.system.widgets.getActiveWidgets();
-          if (activeRes.success) {
-            activeWidgetNames = (activeRes.data ?? []).map((w) => w.name);
-          }
-        } else if (typeof window !== "undefined") {
-          // Fallback to API if adapter not passed (client-side)
-          const res = await fetch("/api/widgets/active", {
-            headers: { "X-Tenant-ID": tenantId },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            activeWidgetNames = (data.widgets || []).map((w: { name: string }) => w.name);
-          }
-        }
-
-        // Normalize and merge core
+        // Normalize and merge core (activeWidgetNames already loaded concurrently above)
         const normalizedActive = activeWidgetNames
           .map((name) => {
             if (this.widgetFunctions[name]) {
@@ -375,10 +389,10 @@ class WidgetState {
     try {
       await this.updateInDatabase(name, active, targetTenant);
 
-      // Update state
+      // Update state immutably so `$state.raw` notifies subscribers
       if (active) {
-        if (!this.activeWidgets.includes(name)) {
-          this.activeWidgets.push(name);
+        if (!this.activeWidgetSet.has(name)) {
+          this.activeWidgets = [...this.activeWidgets, name];
         }
       } else {
         this.activeWidgets = this.activeWidgets.filter((w) => w !== name);
@@ -404,11 +418,15 @@ class WidgetState {
       currentFn,
     );
 
-    this.widgetFunctions[name] = updatedFn;
-    this.widgets[name] = (updatedFn as any)({ label: name });
+    // Immutable shallow replacements so `$state.raw` propagates config updates reactively
+    this.widgetFunctions = { ...this.widgetFunctions, [name]: updatedFn };
+    this.widgets = { ...this.widgets, [name]: (updatedFn as any)({ label: name }) };
   }
 
   async reload(tenantId?: string | null) {
+    this.initAbortController?.abort();
+    this.initAbortController = null;
+    this.initPromise = null;
     this.isLoaded = false;
     await this.initialize(tenantId || this.tenantId);
   }
@@ -443,18 +461,24 @@ class WidgetState {
 }
 
 const widgetStateInstance = new WidgetState();
+const boundMethodCache = new Map<string | symbol, (...args: unknown[]) => unknown>();
 
 /**
  * Single export for both store state and widget factory functions.
  * Enables widgets.Date(), widgets.Group(), etc. in collection schemas while keeping store methods.
- * Methods are bound to the real instance so $state/private fields work (Proxy would break them).
+ * Bound methods are cached once per property instead of allocating on every access.
  */
 export const widgets = new Proxy(widgetStateInstance, {
   get(target, prop: string) {
     const own = (target as unknown as Record<string, unknown>)[prop];
     if (own !== undefined) {
       if (typeof own === "function") {
-        return (own as (...args: unknown[]) => unknown).bind(target);
+        let bound = boundMethodCache.get(prop);
+        if (!bound) {
+          bound = (own as (...args: unknown[]) => unknown).bind(target);
+          boundMethodCache.set(prop, bound);
+        }
+        return bound;
       }
       return own;
     }
@@ -479,11 +503,11 @@ export function getWidgetFunction(name: string) {
 }
 
 export function isWidgetActive(name: string): boolean {
-  return widgets.activeWidgets.includes(name);
+  return widgetStateInstance.activeWidgetSet.has(name);
 }
 
 export function isWidgetCore(name: string): boolean {
-  return widgets.coreWidgets.includes(name);
+  return widgetStateInstance.coreWidgetSet.has(name);
 }
 
 export function getWidgetDependencies(name: string): string[] {
@@ -494,10 +518,13 @@ export function canDisableWidget(name: string): boolean {
   if (isWidgetCore(name)) {
     return false;
   }
-  const dependents = Object.entries(widgetStateInstance.dependencyMap)
-    .filter(([, deps]) => deps.includes(name))
-    .map(([n]) => n);
-  return !dependents.some(isWidgetActive);
+  const activeSet = widgetStateInstance.activeWidgetSet;
+  for (const [widgetName, deps] of Object.entries(widgetStateInstance.dependencyMap)) {
+    if (deps.includes(name) && activeSet.has(widgetName)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // HMR

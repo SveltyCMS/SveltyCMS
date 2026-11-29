@@ -23,8 +23,7 @@ export async function writePrivateConfig(
   dbConfig: DatabaseConfig,
   system: { multiTenant?: boolean; demoMode?: boolean } = {},
 ): Promise<void> {
-  const fs = await import("node:fs/promises");
-  const path = await import("node:path");
+  const [fs, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
 
   // Support automated test harness for isolated testing
   const configFileName = resolvePrivateConfigFileName();
@@ -167,8 +166,7 @@ export async function updatePrivateConfigMode(modes: {
   demoMode?: boolean;
   multiTenant?: boolean;
 }): Promise<void> {
-  const fs = await import("node:fs/promises");
-  const path = await import("node:path");
+  const [fs, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
 
   // Support automated test harness for isolated testing
   const configFileName = resolvePrivateConfigFileName();

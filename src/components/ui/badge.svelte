@@ -118,7 +118,7 @@ presets, and progressive corner-shape angled corners.
 		surface: 'preset-tonal-surface'
 	};
 
-	const getPresetClass = $derived(() => {
+	const getPresetClass = $derived.by(() => {
 		if (isCustomColor) return 'preset-custom';
 		if (finalPreset === 'tonal') return TONAL_MAP[finalColor] ?? `preset-tonal-${finalColor}`;
 		if (finalPreset === 'outlined')
@@ -154,7 +154,7 @@ presets, and progressive corner-shape angled corners.
 	const classes = $derived(
 		cn(
 			'badge inline-flex items-center font-bold uppercase tracking-wider transition-opacity duration-200',
-			getPresetClass(),
+			getPresetClass,
 			sizeClasses[size],
 			shape === 'angle' ? 'corner-angle' : rounded ? 'rounded-full' : '',
 			className

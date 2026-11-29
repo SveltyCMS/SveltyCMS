@@ -11,34 +11,14 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-let handleAuthenticationModulePromise:
-  | Promise<typeof import("@src/hooks/handle-authentication")>
-  | undefined;
-function loadHandleAuthenticationModule(): Promise<
-  typeof import("@src/hooks/handle-authentication")
-> {
-  return (handleAuthenticationModulePromise ??= import("@src/hooks/handle-authentication"));
-}
+const loadSsoSessionModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/sso-session"),
+);
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-/** Cached lazy handle to the SSO session store — one module-registry lookup instead of one per call. */
-let ssoSessionModulePromise: Promise<typeof import("@src/databases/auth/sso-session")> | undefined;
-function loadSsoSessionModule(): Promise<typeof import("@src/databases/auth/sso-session")> {
-  return (ssoSessionModulePromise ??= import("@src/databases/auth/sso-session"));
-}
-
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
-
+import { safeParse } from "valibot";
+import { loginFormSchema } from "@utils/schemas";
 import { AppError, raise, rethrow, isAppError } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
@@ -47,18 +27,18 @@ import {
   getSessionCookieName,
   isSecureCookieContext,
   isAdmin,
+  SESSION_COOKIE_NAME,
 } from "@src/databases/auth/constants";
 import { readSessionCookie, clearAllSessionCookies } from "@utils/security/session-cookie";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
+const loadSamlAuthModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/saml-auth"),
+);
 import {
-  handleSAMLResponse,
-  generateSAMLAuthUrl,
-  createSAMLConnection,
-  getSAMLConnectionConfig,
-  handleSAMLSLOEvent,
-  buildSAMLLogoutRequestUrl,
-} from "@src/databases/auth/saml-auth";
-import { getAllPermissions, hasPermissionWithRoles } from "@src/databases/auth/permissions";
+  getAllPermissions,
+  hasPermissionWithRoles,
+  invalidatePermissionCache,
+} from "@src/databases/auth/permissions";
 import type { User } from "@src/databases/auth/types";
 import { successResponse, rawResponse } from "./base";
 import {
@@ -71,7 +51,7 @@ import {
   invalidateSessionCache,
   primeSessionMemoryCache,
 } from "@src/hooks/handle-authentication";
-import { verifyPassword } from "@src/databases/auth";
+import { Auth, verifyPassword } from "@src/databases/auth";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { generateCsrfToken } from "@utils/security/csrf-utils";
@@ -91,14 +71,30 @@ import {
   verifyReauthToken,
 } from "@utils/server/session-reauth.server";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
-import { verifyPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import {
+  signPending2faToken,
+  verifyPending2faToken,
+} from "@src/utils/server/pending-2fa-token.server";
+import {
+  applyUserAttributeUpdate,
+  assertNonAdminTargetsForCaller,
+} from "@utils/server/user-attribute-update.server";
 import { getClientIp } from "@utils/hook-utils";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";
 import { recordListQuery } from "@utils/list-query-metrics";
 import { nowISODateString } from "@utils/date";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
+import { lazyModule } from "@utils/lazy-module";
 
 const SSO_SECRET_MASK = "••••••••";
+const ALLOWED_USER_FILTER_KEYS = new Set([
+  "role",
+  "blocked",
+  "email",
+  "username",
+  "createdAt",
+  "updatedAt",
+]);
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -223,7 +219,7 @@ export async function handleAuthUserRoutes(
 
       // Sub-routes
       case "sessions":
-        return handleSessionsRoutes(event, cms, tenantId, user);
+        return handleSessionsRoutes(event, cms, tenantId, user, segments);
       case "2fa":
         return handle2FARoutes(event, cms, tenantId, user, segments);
       case "saml":
@@ -298,14 +294,6 @@ export async function handleListUsers(event: RequestEvent, cms: LocalCMS, tenant
     try {
       const parsed = JSON.parse(rawFilter);
       if (parsed && typeof parsed === "object") {
-        const ALLOWED_USER_FILTER_KEYS = new Set([
-          "role",
-          "blocked",
-          "email",
-          "username",
-          "createdAt",
-          "updatedAt",
-        ]);
         for (const [k, v] of Object.entries(parsed)) {
           if (ALLOWED_USER_FILTER_KEYS.has(k)) {
             filter[k] = v;
@@ -375,8 +363,6 @@ export async function handleLogin(
   // password reached cms.auth.login — which previously accepted passwordless
   // logins (full account takeover). Defense-in-depth: schema first, then the
   // mandatory password check inside AuthNamespace.login.
-  const { safeParse } = await import("valibot");
-  const { loginFormSchema } = await import("@utils/schemas");
   // isToken is optional for API callers (the HTML form always sends it) —
   // loginFormSchema is strictObject with isToken: boolean(), so passing
   // `isToken: undefined` would fail validation and break valid password logins.
@@ -428,8 +414,6 @@ export async function handleLogin(
   // enabled, do NOT set the session cookie; return a requires2FA response with
   // a short-lived signed token that the /api/user/2fa/verify path requires.
   if (result.user && (result.user as any).is2FAEnabled && !(event.locals as any).__testBypass) {
-    const { signPending2faToken } = await import("@src/utils/server/pending-2fa-token.server");
-    const { invalidateSessionCache } = await loadHandleAuthenticationModule();
     // AuthNamespace.login returns session: null for 2FA accounts (no session is
     // minted from the password step), so the cleanup below is defensive only.
     if (result.session?._id) {
@@ -484,7 +468,6 @@ async function handleTestLoginBypass(cms: LocalCMS, requestedEmail: string, tena
 
   if (userResult?.success && userResult.data?._id) {
     const user = userResult.data;
-    const { Auth } = await import("@src/databases/auth");
     const { getDefaultSessionStore } = await import("@src/databases/auth/session-manager");
     const highLevelAuth = new Auth(cms.db, getDefaultSessionStore());
     const session = await highLevelAuth.createSession({
@@ -776,6 +759,7 @@ export async function handleOidcLoginCallback(
     throw new AppError("Auth adapter createSession unavailable", 500);
   }
 
+  let skipSessionReuse = false;
   if (!user?._id) {
     if (provider?.jitProvisioning === false) {
       throw new AppError(
@@ -804,6 +788,7 @@ export async function handleOidcLoginCallback(
       throw new AppError("Failed to auto-provision JIT user", 500);
     }
     user = createRes.data;
+    skipSessionReuse = true;
   } else if (provider?.syncRolesOnLogin && user.role !== targetRole) {
     if (typeof auth.updateUserAttributes === "function") {
       await auth.updateUserAttributes(
@@ -812,29 +797,32 @@ export async function handleOidcLoginCallback(
         withSystemScope("bootstrap"),
       );
       user.role = targetRole;
+      skipSessionReuse = true;
       // A synced role is an authorization change: the stored session snapshot
       // (which a reused device session would restore on an LRU miss) and the
       // 5-minute permission cache still carry the pre-sync role. Revoke those
       // before the login below mints its session snapshot.
       try {
-        const { invalidatePermissionCache } = await import("@src/databases/auth/permissions");
         invalidatePermissionCache(String(user._id));
       } catch (err) {
         logger.debug("[OIDC] permission cache invalidation failed", err);
       }
       try {
-        const { publishUserRevocation } =
-          await import("@src/databases/auth/revocation-publish.server");
-        await publishUserRevocation(String(user._id), tenantId ? String(tenantId) : null);
-        const activeRes = await auth.getActiveSessions?.(user._id as any, {
-          tenantId: tenantId as any,
-          ...(tenantId ? {} : withSystemScope("auth-bootstrap")),
-        });
+        const [{ publishUserRevocation }, activeRes] = await Promise.all([
+          import("@src/databases/auth/revocation-publish.server"),
+          auth.getActiveSessions?.(user._id as any, {
+            tenantId: tenantId as any,
+            ...(tenantId ? {} : withSystemScope("auth-bootstrap")),
+          }),
+        ]);
         const active = activeRes?.success && Array.isArray(activeRes.data) ? activeRes.data : [];
-        for (const s of active) {
-          invalidateSessionCache(String(s._id), tenantId);
-          await auth.deleteSession?.(s._id, withSystemScope("bootstrap")).catch(() => {});
-        }
+        await Promise.allSettled([
+          publishUserRevocation(String(user._id), tenantId ? String(tenantId) : null),
+          ...active.map((s) => {
+            invalidateSessionCache(String(s._id), tenantId);
+            return auth.deleteSession?.(s._id, withSystemScope("bootstrap"));
+          }),
+        ]);
       } catch (err) {
         logger.debug("[OIDC] session purge after role sync failed", err);
       }
@@ -853,6 +841,7 @@ export async function handleOidcLoginCallback(
   let sessionId: string;
   const existingDeviceSession = await (async () => {
     if (
+      skipSessionReuse ||
       devicePolicy === "allow-multiple" ||
       !userAgent ||
       typeof auth.getActiveSessions !== "function"
@@ -920,7 +909,6 @@ export async function handleOidcLoginCallback(
   }
 
   {
-    const { getSessionCookieName, SESSION_COOKIE_NAME } = await loadAuthConstantsModule();
     const isSecure = event.url.protocol === "https:";
     const name = getSessionCookieName(isSecure) || SESSION_COOKIE_NAME;
     cookies.set(name, sessionId, {
@@ -1178,7 +1166,6 @@ export async function handleUpdateUserAttributesRoute(
   tenantId: DatabaseId,
 ) {
   const body = (await event.request.json()) as Record<string, unknown>;
-  const { applyUserAttributeUpdate } = await import("@utils/server/user-attribute-update.server");
   const data = await applyUserAttributeUpdate(event, cms, tenantId, body);
   return successResponse(event, data);
 }
@@ -1369,13 +1356,14 @@ export async function handleSessionsRoutes(
   cms: LocalCMS,
   tenantId: DatabaseId,
   user: any,
+  segments?: string[],
 ) {
   if (!user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
 
-  // Split by / to check for sessionId sub-route
-  const pathParts = event.url.pathname.split("/").filter(Boolean);
-  // Expected: ["api", "user", "sessions"] or ["api", "user", "sessions", "<sessionId>"]
-  const sessionId = pathParts.length > 3 ? pathParts[3] : null;
+  // Expected segments: ["user", "sessions", "<sessionId>"] (or fallback pathname split)
+  const sessionId = segments
+    ? (segments[2] ?? null)
+    : (event.url.pathname.split("/").filter(Boolean)[3] ?? null);
 
   if (sessionId === "reauth" && event.request.method === "POST") {
     return handleSessionReauth(event, cms, tenantId, user);
@@ -1681,6 +1669,14 @@ export async function handleSAMLRoutes(
   segments: string[],
 ) {
   const action = segments[2];
+  const {
+    handleSAMLResponse,
+    generateSAMLAuthUrl,
+    createSAMLConnection,
+    getSAMLConnectionConfig,
+    handleSAMLSLOEvent,
+    buildSAMLLogoutRequestUrl,
+  } = await loadSamlAuthModule();
 
   switch (action) {
     case "acs":
@@ -1831,8 +1827,6 @@ export async function handleUserSpecificRoutes(
         "INVALID_BATCH_SIZE",
       );
     }
-    const { assertNonAdminTargetsForCaller } =
-      await import("@utils/server/user-attribute-update.server");
     await assertNonAdminTargetsForCaller(cms, ids, tenantId, caller);
     const result = await cms.auth.batchAction(ids, body.action, { tenantId });
     if (!result.success) {
@@ -1857,8 +1851,6 @@ export async function handleUserSpecificRoutes(
         // self credential changes, blocks non-admin cross-user credential resets
         // and admin-target modifications, invalidates caches, and strips secrets.
         const raw = (await request.json()) as Record<string, unknown>;
-        const { applyUserAttributeUpdate } =
-          await import("@utils/server/user-attribute-update.server");
         const updated = await applyUserAttributeUpdate(event, cms, tenantId, {
           ...raw,
           user_id: userId,

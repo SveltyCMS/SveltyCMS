@@ -23,12 +23,17 @@ describe("queue.remote admin gate contract", () => {
   });
 
   it("every exported command calls requireAdmin before action import", () => {
-    for (const name of ["retryJob", "deleteJob", "clearCompleted"]) {
+    expect(remoteSrc).toMatch(
+      /lazyModule\(\s*\(\)\s*=>\s*import\(["']\.\/queue-actions\.server["']\)\s*\)/,
+    );
+    for (const name of ["retryJob", "deleteJob", "clearCompleted", "retryFailed"]) {
       const idx = remoteSrc.indexOf(`export const ${name}`);
       expect(idx, name).toBeGreaterThanOrEqual(0);
       const slice = remoteSrc.slice(idx, idx + 280);
-      expect(slice, `${name} must call requireAdmin`).toMatch(/requireAdmin\s*\(\s*\)/);
-      expect(slice, `${name} must load queue-actions.server`).toMatch(/queue-actions\.server/);
+      const adminPos = slice.search(/requireAdmin\s*\(\s*\)/);
+      const loadPos = slice.search(/loadQueueActions\s*\(\s*\)|queue-actions\.server/);
+      expect(adminPos, `${name} must call requireAdmin`).toBeGreaterThanOrEqual(0);
+      expect(loadPos, `${name} must load queue-actions.server`).toBeGreaterThan(adminPos);
     }
   });
 });

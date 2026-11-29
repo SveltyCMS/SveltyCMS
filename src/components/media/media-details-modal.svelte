@@ -22,7 +22,17 @@
 	import Tabs from '@components/ui/tabs.svelte';
 	import Image from '@components/ui/image.svelte';
 	import Modal from '@components/ui/modal.svelte';
-	import DocumentPreview from '@components/media/document-preview.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadDocumentPreview = memoizeLazyLoader(
+		() => import('@components/media/document-preview.svelte')
+	);
+	const loadHlsVideoPlayer = memoizeLazyLoader(
+		() => import('@components/media/hls-video-player.svelte')
+	);
+	const loadTranscodeModal = memoizeLazyLoader(
+		() => import('@components/media/transcode-modal.svelte')
+	);
 	import { fade } from 'svelte/transition';
 	import { tick } from 'svelte';
 	import { formatBytes } from '@utils/file';
@@ -867,7 +877,7 @@
 				 for assets that were never transcoded (a `<video src>` must be the media
 				 file itself, a poster/thumbnail derivative would break playback). -->
 			{#if hlsMaster}
-				{#await import('@components/media/hls-video-player.svelte') then mod}
+				{#await loadHlsVideoPlayer() then mod}
 					<mod.default
 						src={hlsMaster}
 						poster={videoPoster}
@@ -899,7 +909,9 @@
 				<audio src={mediaUrl(file)} controls class="w-full"></audio>
 			</div>
 		{:else if documentPreview}
-			<DocumentPreview {...documentPreview} />
+			{#await loadDocumentPreview() then mod}
+				<mod.default {...documentPreview} />
+			{/await}
 		{/if}
 
 		<div class="mt-3 flex w-full flex-col items-stretch gap-2 sm:mt-4 sm:items-center">
@@ -923,6 +935,7 @@
 					variant="tertiary"
 					size="sm"
 					class="h-9 w-full gap-1.5 sm:w-auto"
+					onpointerenter={() => void loadTranscodeModal()}
 					onclick={() => (showTranscode = true)}
 					data-testid="media-transcode-open"
 				>
@@ -1816,7 +1829,7 @@
 	{#if file.type === 'video'}
 		<Modal bind:open={showTranscode} title="Transcode video" size="lg">
 			{#if showTranscode}
-				{#await import('@components/media/transcode-modal.svelte') then mod}
+				{#await loadTranscodeModal() then mod}
 					<mod.default {file} onClose={() => (showTranscode = false)} />
 				{/await}
 			{/if}

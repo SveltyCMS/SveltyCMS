@@ -9,16 +9,13 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import type { DatabaseId, IDBAdapter, Tenant, TenantQuota } from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { seedTenantPlan } from "@utils/rate-limit/tenant-plan";
+import { lazyModule } from "@utils/lazy-module";
 
 // Default quotas for new tenants
 const DEFAULT_QUOTAS: TenantQuota = {

@@ -5,16 +5,14 @@
  */
 
 import { version as pkgVersion } from "@root/package.json";
-import { redirect } from "@sveltejs/kit";
-import { getSetupState, SetupState } from "@utils/server/setup-check";
+import { fail, redirect } from "@sveltejs/kit";
+import { getSetupState, invalidateSetupCache, SetupState } from "@utils/server/setup-check";
 import type { Actions, PageServerLoad } from "./$types";
 import inlangSettings from "@root/project.inlang/settings.json";
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
 import {
   testDatabaseConnection,
@@ -23,6 +21,7 @@ import {
   testEmailConnection,
   testRedisConnection,
 } from "@src/services/setup/setup.server";
+import { lazyModule } from "@utils/lazy-module";
 
 // Database driver mapping
 const DRIVER_PACKAGES = {
@@ -59,31 +58,66 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
   };
 };
 
+function parseJsonField<T>(
+  fd: FormData,
+  key: string,
+  fallback?: T,
+): { ok: true; value: T } | { ok: false; error: string } {
+  const raw = fd.get(key);
+  if (raw === null || raw === "") {
+    if (fallback !== undefined) return { ok: true, value: fallback };
+    return { ok: false, error: `Missing required field "${key}"` };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false, error: `Field "${key}" must be a JSON string` };
+  }
+  try {
+    return { ok: true, value: JSON.parse(raw) as T };
+  } catch {
+    return { ok: false, error: `Invalid JSON in field "${key}"` };
+  }
+}
+
 export const actions: Actions = {
   testDatabase: async ({ request }) => {
     const fd = await request.formData();
-    const config = JSON.parse(fd.get("config") as string);
+    const parsedConfig = parseJsonField<Parameters<typeof testDatabaseConnection>[0]>(fd, "config");
+    if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     const createIfMissing = fd.get("createIfMissing") === "true";
     const allowOverwrite = fd.get("allowOverwrite") === "true";
     const ownsDatabase = fd.get("ownsDatabase") === "true";
-    return testDatabaseConnection(config, createIfMissing, allowOverwrite, ownsDatabase);
+    return testDatabaseConnection(
+      parsedConfig.value,
+      createIfMissing,
+      allowOverwrite,
+      ownsDatabase,
+    );
   },
   seedDatabase: async ({ request }) => {
     const fd = await request.formData();
-    const config = JSON.parse(fd.get("config") as string);
-    const system = JSON.parse((fd.get("system") as string) || "{}");
-    return seedDatabase(config, system);
+    const parsedConfig = parseJsonField<Parameters<typeof seedDatabase>[0]>(fd, "config");
+    if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
+    const parsedSystem = parseJsonField<Parameters<typeof seedDatabase>[1]>(fd, "system", {});
+    if (!parsedSystem.ok) return fail(400, { success: false, error: parsedSystem.error });
+    return seedDatabase(parsedConfig.value, parsedSystem.value);
   },
   completeSetup: async ({ request, cookies, url }) => {
     const fd = await request.formData();
-    const payload = JSON.parse(fd.get("data") as string);
+    const parsedPayload = parseJsonField<{
+      database: Parameters<typeof completeSetup>[0];
+      admin: Parameters<typeof completeSetup>[1];
+      system?: Parameters<typeof completeSetup>[2];
+      emailSettings?: Parameters<typeof completeSetup>[3];
+    }>(fd, "data");
+    if (!parsedPayload.ok) return fail(400, { success: false, error: parsedPayload.error });
+    const payload = parsedPayload.value;
     const result = await completeSetup(
       payload.database,
       payload.admin,
       payload.system || {},
       payload.emailSettings || {},
     );
-    if (result.sessionCookie) {
+    if (result.success && result.sessionCookie) {
       const { getSessionCookieName, isSecureCookieContext } = await loadAuthConstantsModule();
       const isSecure = isSecureCookieContext(url.protocol, url.hostname);
       const cookieName = getSessionCookieName(isSecure);
@@ -91,21 +125,24 @@ export const actions: Actions = {
         ...result.sessionCookie.attributes,
         secure: isSecure,
         sameSite: isSecure ? "strict" : "lax",
+        path: "/",
       } as any);
+      invalidateSetupCache(false, true);
     }
     return result;
   },
   testEmail: async ({ request }) => {
     const fd = await request.formData();
-    const config = JSON.parse(fd.get("config") as string);
-    return testEmailConnection(config);
+    const parsedConfig = parseJsonField<Parameters<typeof testEmailConnection>[0]>(fd, "config");
+    if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
+    return testEmailConnection(parsedConfig.value);
   },
   testRedis: async ({ request }) => {
     const fd = await request.formData();
     const host = (fd.get("host") as string) || "localhost";
     const port = parseInt((fd.get("port") as string) || "6379", 10);
-    const password = fd.get("security") as string;
-    return testRedisConnection(host, port, password);
+    const password = ((fd.get("password") ?? fd.get("security")) as string) || undefined;
+    return testRedisConnection(host, Number.isFinite(port) ? port : 6379, password);
   },
   installDriver: async ({ request }) => {
     const formData = await request.formData();

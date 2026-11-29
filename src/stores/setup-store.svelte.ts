@@ -151,69 +151,82 @@ function normalizeSetupOrigin(origin: string | null | undefined): string | null 
   }
 }
 
-// --- Initial State Constants ---
-const initialDbConfig: DbConfig = {
-  type: "sqlite",
-  host: "config/database",
-  port: "",
-  name: "sveltycms.db",
-  user: "",
-  password: "",
-  replicaUrls: [],
-};
-const initialAdminUser: AdminUser = {
-  username: "",
-  email: "",
-  password: "",
-  confirmPassword: "",
-};
-const initialSystemSettings: SystemSettings = {
-  siteName: "SveltyCMS",
-  // Replaced from the request origin on wizard entry (see seedHostProdFromOrigin).
-  hostProd: LEGACY_DEFAULT_HOST_PROD,
-  defaultSystemLanguage: "en",
-  systemLanguages: ["en", "de"], // Will be populated from DB after seeding (reads from settings.json)
-  defaultContentLanguage: "en",
-  contentLanguages: ["en", "de"], // Will be populated from DB after seeding (reads from settings.json)
-  mediaStorageType: "local",
-  mediaFolder: "./mediaFolder",
-  preset: "website",
-  homeCountry: "DE",
-  currency: "EUR",
-  pricesIncludeTax: true,
-  storeLanguage: "de",
-  taxRate: "19",
-  reducedRate: "7",
-  passwordMinLength: 8,
-  timezone: "UTC",
-  useRedis: false,
-  redisHost: "localhost",
-  redisPort: "6379",
-  redisPassword: "",
-  multiTenant: false,
-  demoMode: false,
-  cfApiToken: "",
-  cfZoneId: "",
-  cfPurgeMode: "tags",
-};
-const initialEmailSettings: EmailSettings = {
-  smtpConfigured: false,
-  skipWelcomeEmail: true,
-  host: "",
-  port: "587",
-  user: "",
-  password: "",
-  from: "",
-  secure: false,
-};
-// Explicitly type initialStepErrors as a Record<number, string[]>
-const initialStepErrors: Record<number, string[]> = {
-  0: [], // Database config errors
-  1: [], // Admin user errors
-  2: [], // System settings errors
-  3: [], // Email (no validation errors expected)
-  4: [], // Complete (no validation errors expected)
-};
+// --- Initial State Factories (fresh arrays/objects so resets never alias) ---
+function createInitialDbConfig(): DbConfig {
+  return {
+    type: "sqlite",
+    host: "config/database",
+    port: "",
+    name: "sveltycms.db",
+    user: "",
+    password: "",
+    replicaUrls: [],
+  };
+}
+
+function createInitialAdminUser(): AdminUser {
+  return {
+    username: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  };
+}
+
+function createInitialSystemSettings(): SystemSettings {
+  return {
+    siteName: "SveltyCMS",
+    // Replaced from the request origin on wizard entry (see seedHostProdFromOrigin).
+    hostProd: LEGACY_DEFAULT_HOST_PROD,
+    defaultSystemLanguage: "en",
+    systemLanguages: ["en", "de"], // Will be populated from DB after seeding (reads from settings.json)
+    defaultContentLanguage: "en",
+    contentLanguages: ["en", "de"], // Will be populated from DB after seeding (reads from settings.json)
+    mediaStorageType: "local",
+    mediaFolder: "./mediaFolder",
+    preset: "website",
+    homeCountry: "DE",
+    currency: "EUR",
+    pricesIncludeTax: true,
+    storeLanguage: "de",
+    taxRate: "19",
+    reducedRate: "7",
+    passwordMinLength: 8,
+    timezone: "UTC",
+    useRedis: false,
+    redisHost: "localhost",
+    redisPort: "6379",
+    redisPassword: "",
+    multiTenant: false,
+    demoMode: false,
+    cfApiToken: "",
+    cfZoneId: "",
+    cfPurgeMode: "tags",
+  };
+}
+
+function createInitialEmailSettings(): EmailSettings {
+  return {
+    smtpConfigured: false,
+    skipWelcomeEmail: true,
+    host: "",
+    port: "587",
+    user: "",
+    password: "",
+    from: "",
+    secure: false,
+  };
+}
+
+function createInitialStepErrors(): Record<number, string[]> {
+  return {
+    0: [], // Database config errors
+    1: [], // Admin user errors
+    2: [], // System settings errors
+    3: [], // Email (no validation errors expected)
+    4: [], // Complete (no validation errors expected)
+  };
+}
 
 // --- Persistence Keys ---
 const KEY_PREFIX = "setupWizard:";
@@ -274,16 +287,16 @@ function createSetupStore() {
   let persistenceSuspended = false;
 
   const wizard = $state({
-    dbConfig: { ...initialDbConfig },
-    adminUser: { ...initialAdminUser },
-    systemSettings: { ...initialSystemSettings },
-    emailSettings: { ...initialEmailSettings },
+    dbConfig: createInitialDbConfig(),
+    adminUser: createInitialAdminUser(),
+    systemSettings: createInitialSystemSettings(),
+    emailSettings: createInitialEmailSettings(),
     currentStep: 0,
     highestStepReached: 0,
     dbTestPassed: false,
     // Validation state
     validationErrors: {} as ValidationErrors,
-    stepErrors: { ...initialStepErrors },
+    stepErrors: createInitialStepErrors(),
     // API Loading states
     isLoading: false,
     isSubmitting: false,
@@ -330,26 +343,22 @@ function createSetupStore() {
     const data = getData();
     const result = safeParse(schema, data);
 
-    // Get a fresh copy of current errors
+    // Pure check path (used by $derived guards): skip cloning errors or formatting messages.
+    if (!mutateErrors) {
+      return result.success;
+    }
+
+    // Get a fresh copy of current errors and clear only the fields being validated
     const currentErrors = { ...wizard.validationErrors };
-
-    // Get the keys for the data we are validating (e.g., 'host', 'port', 'name')
-    const dataKeys = Object.keys(data);
-
-    // Clear only the errors for the fields we are about to validate
-    if (mutateErrors) {
-      for (const key of dataKeys) {
-        delete currentErrors[key];
-      }
+    for (const key of Object.keys(data)) {
+      delete currentErrors[key];
     }
 
     if (result.success) {
-      if (mutateErrors) {
-        if (step in wizard.stepErrors) {
-          wizard.stepErrors[step] = [];
-        }
-        wizard.validationErrors = currentErrors; // Save the cleared state
+      if (step in wizard.stepErrors) {
+        wizard.stepErrors[step] = [];
       }
+      wizard.validationErrors = currentErrors;
       return true;
     }
 
@@ -365,15 +374,22 @@ function createSetupStore() {
       }
     }
 
-    if (mutateErrors) {
-      // Merge the new errors with the (now-cleared) existing errors
-      wizard.validationErrors = { ...currentErrors, ...newErrors };
-      if (step in wizard.stepErrors) {
-        wizard.stepErrors[step] = errorMessages;
-      }
+    // Merge the new errors with the (now-cleared) existing errors
+    wizard.validationErrors = { ...currentErrors, ...newErrors };
+    if (step in wizard.stepErrors) {
+      wizard.stepErrors[step] = errorMessages;
     }
 
     return false;
+  }
+
+  function persistKey(key: string, value: string): void {
+    if (!isLoaded || persistenceSuspended || !storage) return;
+    try {
+      storage.setItem(key, value);
+    } catch (e) {
+      logger.error("Failed to persist setup state:", e);
+    }
   }
 
   // Function to setup persistence effect - will be called from component
@@ -384,9 +400,10 @@ function createSetupStore() {
   // active, so the former bare `$effect` threw `effect_orphan`
   // (https://svelte.dev/e/effect_orphan) on every visit: the writer never installed
   // and the exception escaped as an uncaught pageerror.
-  // `$effect.root()` owns the effect independently of the caller's context (same
-  // pattern as src/stores/ui-store.svelte.ts). The store is a module singleton that
-  // lives as long as the app, so there is no component teardown to wire here.
+  // `$effect.root()` owns the effects independently of the caller's context (same
+  // pattern as src/stores/ui-store.svelte.ts). Each slice owns its own effect so
+  // typing in one form field (or in admin password fields, which are never persisted)
+  // does not re-serialize all 7 localStorage keys on every keystroke.
   function setupPersistence() {
     if (persistenceArmed) {
       return; // idempotent — re-entering the wizard must not stack writers
@@ -395,36 +412,46 @@ function createSetupStore() {
 
     $effect.root(() => {
       $effect(() => {
-        if (!isLoaded || persistenceSuspended) {
-          return;
-        }
-        if (!storage) {
-          return;
-        }
-        try {
-          // Credentials never leave memory: strip before serialising (and the load path
-          // drops them again, healing any previously poisoned localStorage entry).
-          const persistedAdmin = stripAdminCredentials(wizard.adminUser);
-          storage.setItem(KEYS.db, JSON.stringify(wizard.dbConfig));
-          storage.setItem(KEYS.admin, JSON.stringify(persistedAdmin));
-          storage.setItem(KEYS.system, JSON.stringify(wizard.systemSettings));
-          storage.setItem(KEYS.email, JSON.stringify(wizard.emailSettings));
-          storage.setItem(KEYS.step, String(wizard.currentStep));
-          storage.setItem(KEYS.highestStep, String(wizard.highestStepReached));
-          storage.setItem(KEYS.dbTest, String(wizard.dbTestPassed));
-        } catch (e) {
-          logger.error("Failed to persist setup state:", e);
-        }
+        persistKey(KEYS.db, JSON.stringify(wizard.dbConfig));
+      });
+      $effect(() => {
+        // Credentials never leave memory: track only non-secret admin fields so
+        // password keystrokes do not trigger storage writes at all.
+        const persistedAdmin = stripAdminCredentials({
+          username: wizard.adminUser.username,
+          email: wizard.adminUser.email,
+          password: "",
+          confirmPassword: "",
+        });
+        persistKey(KEYS.admin, JSON.stringify(persistedAdmin));
+      });
+      $effect(() => {
+        persistKey(KEYS.system, JSON.stringify(wizard.systemSettings));
+      });
+      $effect(() => {
+        persistKey(KEYS.email, JSON.stringify(wizard.emailSettings));
+      });
+      $effect(() => {
+        persistKey(KEYS.step, String(wizard.currentStep));
+      });
+      $effect(() => {
+        persistKey(KEYS.highestStep, String(wizard.highestStepReached));
+      });
+      $effect(() => {
+        persistKey(KEYS.dbTest, String(wizard.dbTestPassed));
       });
     });
   }
 
   // --- Derived State ---
+  const step1Valid = $derived(validateStep(1, false));
+  const step3Valid = $derived(validateStep(3, false));
+
   const stepCompleted = $derived.by<boolean[]>(() => [
     wizard.dbTestPassed || wizard.highestStepReached > 0,
-    wizard.highestStepReached > 1 && validateStep(1, false),
+    wizard.highestStepReached > 1 && step1Valid,
     wizard.highestStepReached > 2, // Project Blueprint is always valid
-    wizard.highestStepReached > 3 && validateStep(3, false),
+    wizard.highestStepReached > 3 && step3Valid,
     wizard.highestStepReached > 4, // Email is optional, always considered complete
     false,
   ]);
@@ -444,13 +471,13 @@ function createSetupStore() {
       return wizard.dbTestPassed && (!wizard.systemSettings.useRedis || wizard.redisTestPassed);
     }
     if (wizard.currentStep === 1) {
-      return validateStep(wizard.currentStep, false);
+      return step1Valid;
     }
     if (wizard.currentStep === 2) {
       return true; // Project Blueprint is always valid
     }
     if (wizard.currentStep === 3) {
-      return validateStep(wizard.currentStep, false);
+      return step3Valid;
     }
     if (wizard.currentStep === 4) {
       return true; // Email step is optional, always can proceed
@@ -508,7 +535,7 @@ function createSetupStore() {
 
     try {
       const data = await testDbRemote({
-        configData: wizard.dbConfig,
+        configData: { ...wizard.dbConfig },
         createIfMissing,
         allowOverwrite,
         // Once a test succeeded for this exact config the wizard owns the DB (the
@@ -577,8 +604,8 @@ function createSetupStore() {
 
     try {
       const data = await seedDbRemote({
-        configData: wizard.dbConfig,
-        systemData: wizard.systemSettings,
+        configData: { ...wizard.dbConfig },
+        systemData: { ...wizard.systemSettings },
       });
 
       if (data.success) {
@@ -648,7 +675,9 @@ function createSetupStore() {
     try {
       logger.debug("[SetupStore] Calling completeSetup remote function...");
       const data = await completeSetupRemote({
-        database: isSqliteEngine ? { ...wizard.dbConfig, user: "", password: "" } : wizard.dbConfig,
+        database: isSqliteEngine
+          ? { ...wizard.dbConfig, user: "", password: "" }
+          : { ...wizard.dbConfig },
         admin: wizard.adminUser,
         system: {
           ...wizard.systemSettings,
@@ -858,15 +887,15 @@ function createSetupStore() {
 
   function clear() {
     const initialState = {
-      dbConfig: { ...initialDbConfig },
-      adminUser: { ...initialAdminUser },
-      systemSettings: { ...initialSystemSettings },
-      emailSettings: { ...initialEmailSettings },
+      dbConfig: createInitialDbConfig(),
+      adminUser: createInitialAdminUser(),
+      systemSettings: createInitialSystemSettings(),
+      emailSettings: createInitialEmailSettings(),
       currentStep: 0,
       highestStepReached: 0,
       dbTestPassed: false,
       validationErrors: {},
-      stepErrors: { ...initialStepErrors },
+      stepErrors: createInitialStepErrors(),
       isLoading: false,
       isSubmitting: false,
       lastDbTestResult: null,
@@ -874,7 +903,11 @@ function createSetupStore() {
       errorMessage: "",
       successMessage: "",
       showDbDetails: false,
+      isSeeding: false,
+      seedingProgress: 0,
+      seedingError: null,
       redisTestPassed: false,
+      lastRedisTestResult: null,
       redisAvailable: false,
     };
 
@@ -895,14 +928,14 @@ function createSetupStore() {
     try {
       const rawDb = storage.getItem(KEYS.db);
       if (rawDb && rawDb !== "undefined" && rawDb !== "null") {
-        wizard.dbConfig = { ...initialDbConfig, ...JSON.parse(rawDb) };
+        wizard.dbConfig = { ...createInitialDbConfig(), ...JSON.parse(rawDb) };
       }
 
       const rawAdmin = storage.getItem(KEYS.admin);
       if (rawAdmin && rawAdmin !== "undefined" && rawAdmin !== "null") {
         // Passwords are never restored; blanking them also rewrites (heals) a stale entry.
         wizard.adminUser = {
-          ...initialAdminUser,
+          ...createInitialAdminUser(),
           ...JSON.parse(rawAdmin),
           password: "",
           confirmPassword: "",
@@ -929,13 +962,13 @@ function createSetupStore() {
           loadedSystem.contentLanguages = ["en", "de"];
         }
 
-        wizard.systemSettings = { ...initialSystemSettings, ...loadedSystem };
+        wizard.systemSettings = { ...createInitialSystemSettings(), ...loadedSystem };
       }
 
       const rawEmail = storage.getItem(KEYS.email);
       if (rawEmail && rawEmail !== "undefined" && rawEmail !== "null") {
         wizard.emailSettings = {
-          ...initialEmailSettings,
+          ...createInitialEmailSettings(),
           ...JSON.parse(rawEmail),
         };
       }

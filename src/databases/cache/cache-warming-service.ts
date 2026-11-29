@@ -188,9 +188,10 @@ export class CacheWarmingService {
   ): Promise<void> {
     if (hotCollections.length === 0) return;
     try {
-      const { peekReadySchema, widgetNamesOf } =
-        await import("@src/services/sdk/namespaces/collections/schema-store");
-      const { widgetRegistryService } = await import("@src/services/core/widget-registry-service");
+      const [{ peekReadySchema, widgetNamesOf }, { widgetRegistryService }] = await Promise.all([
+        import("@src/services/sdk/namespaces/collections/schema-store"),
+        import("@src/services/core/widget-registry-service"),
+      ]);
 
       const names = new Set<string>();
       for (const { id } of hotCollections) {

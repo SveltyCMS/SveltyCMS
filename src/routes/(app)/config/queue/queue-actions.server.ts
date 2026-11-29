@@ -119,20 +119,22 @@ export const retryFailed = async (_data?: unknown) => {
   }
 
   const now = new Date();
-  let retried = 0;
-  for (const job of jobs) {
-    const updated = await db.system.jobs.update(
-      job._id,
-      {
-        status: "pending",
-        attempts: 0,
-        nextRunAt: now,
-        lastError: undefined,
-      },
-      { tenantId },
-    );
-    if (updated.success) retried += 1;
-  }
+  // Dispatch all failed-job resets concurrently instead of up to 100 serial DB writes.
+  const results = await Promise.all(
+    jobs.map((job) =>
+      db.system.jobs.update(
+        job._id,
+        {
+          status: "pending",
+          attempts: 0,
+          nextRunAt: now,
+          lastError: undefined,
+        },
+        { tenantId },
+      ),
+    ),
+  );
+  const retried = results.filter((r) => r.success).length;
 
   return { success: true, count: retried };
 };

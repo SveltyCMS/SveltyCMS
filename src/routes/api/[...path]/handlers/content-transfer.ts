@@ -19,7 +19,7 @@
 
 import { AppError } from "@utils/error-handling";
 import { safeContentDispositionFilename } from "@utils/security/constants";
-import { type RequestEvent } from "@sveltejs/kit";
+import { json, type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { ContentPackage } from "@src/services/core/content-package-service";
@@ -408,7 +408,6 @@ export async function handleImporterRoutes(
   const action = segments[1];
 
   if (!action && request.method === "GET") {
-    const { json } = await import("@sveltejs/kit");
     return json(
       {
         success: true,
@@ -460,7 +459,6 @@ export async function handleImporterRoutes(
   }
 
   if (action === "validate" && request.method === "POST") {
-    const { json } = await import("@sveltejs/kit");
     return json(
       {
         success: true,
@@ -472,7 +470,6 @@ export async function handleImporterRoutes(
   }
 
   if (action === "preview" && request.method === "POST") {
-    const { json } = await import("@sveltejs/kit");
     return json(
       {
         success: true,
@@ -484,7 +481,6 @@ export async function handleImporterRoutes(
   }
 
   if (action === "jobs" && request.method === "POST") {
-    const { json } = await import("@sveltejs/kit");
     return json(
       {
         success: true,

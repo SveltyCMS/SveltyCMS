@@ -423,6 +423,27 @@ class ContentStore {
     return undefined;
   }
 
+  private _unindexSchemaAliases(schemaId: string, schema?: Schema): void {
+    this._schemaAliasIndex.delete(schemaId.toLowerCase());
+    if (schema?.name) {
+      const key = String(schema.name).toLowerCase();
+      if (this._schemaAliasIndex.get(key) === schemaId) this._schemaAliasIndex.delete(key);
+    }
+    if (schema?.path) {
+      const p = schema.path.replace(/^\/+/, "").toLowerCase();
+      if (this._schemaAliasIndex.get(p) === schemaId) this._schemaAliasIndex.delete(p);
+      const stripped = p.replace(/^collection\//, "");
+      if (this._schemaAliasIndex.get(stripped) === schemaId) {
+        this._schemaAliasIndex.delete(stripped);
+      }
+    }
+    const slug = (schema as { slug?: string } | undefined)?.slug;
+    if (slug) {
+      const key = String(slug).toLowerCase();
+      if (this._schemaAliasIndex.get(key) === schemaId) this._schemaAliasIndex.delete(key);
+    }
+  }
+
   private _buildBulkIndexCaches() {
     const nodeIndexByTenant = new Map<string, Map<string, number>>();
     const colIndexByTenant = new Map<string, Map<string, number>>();
@@ -430,11 +451,7 @@ class ContentStore {
   }
 
   sync(nodes: ContentNode[]) {
-    const idx = nodes.length > 4 ? this._buildBulkIndexCaches() : undefined;
-    for (let i = 0; i < nodes.length; i++) {
-      this._upsertInternal(nodes[i], idx);
-    }
-    this.updateVersion();
+    this.batchUpsert(nodes);
   }
 
   /**
@@ -584,8 +601,9 @@ class ContentStore {
       );
     if (node.nodeType === "collection") {
       const schemaId = String(node.collectionDef?._id ?? node._id ?? id);
+      const prevSchema = node.collectionDef ?? this._schemas.get(schemaId);
       this._schemas.delete(schemaId);
-      this._schemaAliasIndex.delete(schemaId.toLowerCase());
+      this._unindexSchemaAliases(schemaId, prevSchema);
       const tCols = this._collections.get(tid);
       if (tCols)
         this._collections.set(
@@ -606,12 +624,21 @@ class ContentStore {
     tenantId?: string | null,
   ): void {
     const tid = this._tenantKey(tenantId);
+    const bulkIndex = operations.length > 4 ? this._buildBulkIndexCaches() : undefined;
     for (const op of operations) {
       const node = op.node;
       if (op.type === "delete") {
         let id = node._id != null ? String(node._id) : "";
         if (!id && node.path) id = this._pathIndex.get(node.path) ?? "";
-        if (id) this.remove(id);
+        if (id) {
+          const existing = this._allNodes.get(id);
+          this.remove(id);
+          if (bulkIndex && existing) {
+            const removedTid = existing.tenantId || "global";
+            bulkIndex.nodeIndexByTenant.delete(removedTid);
+            bulkIndex.colIndexByTenant.delete(removedTid);
+          }
+        }
         continue;
       }
       const id = node._id != null ? String(node._id) : "";
@@ -625,7 +652,7 @@ class ContentStore {
             tenantId: existing.tenantId ?? tid,
           } as ContentNode)
         : ({ ...node, _id: node._id ?? id, tenantId: tid } as ContentNode);
-      this._upsertInternal(next);
+      this._upsertInternal(next, bulkIndex);
     }
     this.updateVersion();
   }
@@ -646,7 +673,7 @@ class ContentStore {
       _id: col._id,
       name: col.name,
       icon: col.icon || "mdi:folder",
-      path: getSchemaPath(col as any),
+      path: getSchemaPath(col),
       fieldCount: (col.fields || []).length,
       hasRevisions: col.revision || false,
       hasLivePreview: !!col.livePreview,
@@ -659,6 +686,7 @@ class ContentStore {
       this._collections.delete(tenantId);
       this._nodes.delete(tenantId);
       this._clientNodesCache.delete(tenantId);
+      this._initializedTenants.delete(tenantId);
       // Remove from allNodes + indexes
       for (const [id, node] of this._allNodes.entries()) {
         if (node.tenantId === tenantId) {
@@ -667,7 +695,7 @@ class ContentStore {
           if (node.collectionDef?._id) {
             const sid = String(node.collectionDef._id);
             this._schemas.delete(sid);
-            this._schemaAliasIndex.delete(sid.toLowerCase());
+            this._unindexSchemaAliases(sid, node.collectionDef);
           }
         }
       }
@@ -685,12 +713,8 @@ class ContentStore {
 }
 
 // Global Singleton logic
-let instance: ContentStore;
-
-const globalTarget = globalThis as any;
+const globalTarget = globalThis as Record<string, unknown>;
 if (!globalTarget[STORE_KEY]) {
   globalTarget[STORE_KEY] = new ContentStore();
 }
-instance = globalTarget[STORE_KEY];
-
-export const contentStore = instance;
+export const contentStore = globalTarget[STORE_KEY] as ContentStore;

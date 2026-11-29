@@ -29,12 +29,16 @@ class ValidationStore {
     this._surfaced = true;
   }
 
-  get isValid() {
-    return Object.values(this._errors).every((e) => !e);
-  }
+  isValid = $derived(Object.values(this._errors).every((e) => !e));
 
   setError(field: string, msg: string | null) {
-    this._errors[field] = msg;
+    if (!msg) {
+      if (field in this._errors) delete this._errors[field];
+      return;
+    }
+    if (this._errors[field] !== msg) {
+      this._errors[field] = msg;
+    }
   }
 
   clearError(field: string) {

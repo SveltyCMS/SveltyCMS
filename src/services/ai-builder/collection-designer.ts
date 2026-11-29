@@ -147,10 +147,8 @@ export async function approveCollection(
   const proposal = validateProposal(input.proposal);
   validateAgainstRegistry(proposal, (name) => widgetRegistryService.getWidgetSync(name));
 
-  const fs = await import("node:fs");
-  const path = await import("node:path");
-  const { getCollectionDisplayPath, getCollectionFilePath, getCollectionsPath } =
-    await import("@utils/tenant.server");
+  const [fs, path, { getCollectionDisplayPath, getCollectionFilePath, getCollectionsPath }] =
+    await Promise.all([import("node:fs"), import("node:path"), import("@utils/tenant.server")]);
 
   const tenantId = input.tenantId ?? null;
   const collectionPath = getCollectionFilePath(proposal.slug, tenantId);

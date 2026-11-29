@@ -33,23 +33,24 @@ interface RawFolder {
 
 /**
  * Normalize any folder payload (API rows or the SSR `systemVirtualFolders`) into
- * the flat record list. Rows without an absolute path are not tree nodes.
+ * the flat record list in a single pass. Rows without an absolute path are skipped.
  */
 function toFolderRecords(rows: unknown[]): MediaFolderRecord[] {
-  return rows
-    .filter((value): value is RawFolder => {
-      if (!value || typeof value !== "object") return false;
-      const folder = value as Partial<RawFolder>;
-      return typeof folder.path === "string" && folder.path.length > 0;
-    })
-    .filter((f) => f.path.startsWith("/"))
-    .map((f) => ({
+  const out: MediaFolderRecord[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const value = rows[i];
+    if (!value || typeof value !== "object") continue;
+    const f = value as Partial<RawFolder>;
+    if (typeof f.path !== "string" || !f.path.startsWith("/")) continue;
+    out.push({
       id: String(f._id),
-      name: f.name,
+      name: f.name ?? "",
       path: f.path,
       parentId: f.parentId ?? null,
       order: f.order ?? 0,
-    }));
+    });
+  }
+  return out;
 }
 
 class MediaFolderTreeStore {
@@ -58,6 +59,38 @@ class MediaFolderTreeStore {
   error = $state<string | null>(null);
   /** A load has been attempted (success or failure) — see ensureLoaded. */
   hasLoaded = $state(false);
+
+  private activeController: AbortController | null = null;
+
+  /** Pre-indexed O(1) lookup by folder ID (rebuilt only when `folders` changes). */
+  private readonly byId = $derived.by(() => {
+    const map = new Map<string, MediaFolderRecord>();
+    for (let i = 0; i < this.folders.length; i++) {
+      const f = this.folders[i];
+      map.set(f.id, f);
+    }
+    return map;
+  });
+
+  /** Pre-grouped, pre-sorted children by parent level ID (`root` = top-level/orphans). */
+  private readonly childrenByParent = $derived.by(() => {
+    const idMap = this.byId;
+    const grouped = new Map<string, MediaFolderRecord[]>();
+    for (let i = 0; i < this.folders.length; i++) {
+      const f = this.folders[i];
+      const key = f.parentId && idMap.has(f.parentId) ? f.parentId : "root";
+      let bucket = grouped.get(key);
+      if (!bucket) {
+        bucket = [];
+        grouped.set(key, bucket);
+      }
+      bucket.push(f);
+    }
+    for (const bucket of grouped.values()) {
+      bucket.sort((a, b) => a.order - b.order);
+    }
+    return grouped;
+  });
 
   /**
    * Seed the list from the current route's SSR payload.
@@ -103,20 +136,23 @@ class MediaFolderTreeStore {
    * Cache-busts the API L1 cache so create/rename/delete appear immediately.
    */
   async load(): Promise<void> {
+    this.activeController?.abort();
+    const controller = new AbortController();
+    this.activeController = controller;
+
     this.isLoading = true;
     this.error = null;
     try {
-      const res = await fetch(`/api/system-virtual-folder?t=${Date.now()}`);
+      const res = await fetch(`/api/system-virtual-folder?t=${Date.now()}`, {
+        signal: controller.signal,
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
 
       const payload: unknown = await res.json();
-      // The endpoint may answer with the raw array, a `{ success, data }`
-      // envelope, or a paginated `{ items }` payload depending on the adapter.
-      // Normalize all three instead of assuming one shape — a shape mismatch
-      // used to surface as the misleading "Failed to load folders" toast even
-      // though the request succeeded.
+      if (controller.signal.aborted) return;
+
       const envelope = (payload ?? {}) as {
         data?: unknown;
         items?: unknown;
@@ -135,43 +171,46 @@ class MediaFolderTreeStore {
 
       this.folders = toFolderRecords(rows);
     } catch (err) {
+      if (controller.signal.aborted) return;
       this.error = "Failed to load folders";
       logger.error("[MediaFolderTree] Load error:", err);
     } finally {
-      this.isLoading = false;
-      this.hasLoaded = true;
+      if (this.activeController === controller) {
+        this.activeController = null;
+        this.isLoading = false;
+        this.hasLoaded = true;
+      }
     }
   }
 
   getFolder(id: string): MediaFolderRecord | undefined {
-    return this.folders.find((f) => f.id === id);
+    return this.byId.get(id);
   }
 
-  /** Direct children of a level. `root` = top-level orphans (no known parent). */
+  /** Direct children of a level in O(1). `root` = top-level orphans (no known parent). */
   childrenOf(levelId: string): MediaFolderRecord[] {
-    const list =
-      levelId === "root"
-        ? this.folders.filter((f) => !f.parentId || !this.folders.some((p) => p.id === f.parentId))
-        : this.folders.filter((f) => f.parentId === levelId);
-    return [...list].sort((a, b) => a.order - b.order);
+    return this.childrenByParent.get(levelId) ?? [];
   }
 
   /** Parent folder id, or `root` when at the top. */
   parentLevelOf(levelId: string): string {
     if (levelId === "root") return "root";
-    const parentId = this.getFolder(levelId)?.parentId;
-    return parentId && this.getFolder(parentId) ? parentId : "root";
+    const parentId = this.byId.get(levelId)?.parentId;
+    return parentId && this.byId.has(parentId) ? parentId : "root";
   }
 
-  /** Root → … → level name chain for the rail path label. */
+  /** Root → … → level name chain for the rail path label (cycle-safe, O(depth)). */
   pathOf(levelId: string): MediaFolderRecord[] {
     if (levelId === "root") return [];
     const chain: MediaFolderRecord[] = [];
-    let current = this.getFolder(levelId);
-    while (current) {
-      chain.unshift(current);
-      current = current.parentId ? this.getFolder(current.parentId) : undefined;
+    const visited = new Set<string>();
+    let current = this.byId.get(levelId);
+    while (current && !visited.has(current.id)) {
+      visited.add(current.id);
+      chain.push(current);
+      current = current.parentId ? this.byId.get(current.parentId) : undefined;
     }
+    chain.reverse();
     return chain;
   }
 }

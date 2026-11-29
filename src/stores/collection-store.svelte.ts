@@ -119,17 +119,14 @@ class CollectionState {
 
   // Miscellaneous state
   currentId = $state<string | null>(null);
-  unassigned = $state<Schema>({} as Schema);
   modifyEntry = $state<(status?: keyof typeof statusMap) => Promise<void>>(() => Promise.resolve());
-  targetWidget = $state<Widget>({ permissions: {} });
+  targetWidget = $state.raw<Widget>({ permissions: {} });
   contentStructure = $state.raw<ContentNode[]>([]);
   selectedEntries = $state<string[]>([]);
 
   // --- Derived Properties ---
 
-  get total() {
-    return Object.keys(this.all).length;
-  }
+  total = $derived(Object.keys(this.all).length);
 
   get hasSelected() {
     return this.selectedEntries.length > 0;
@@ -303,27 +300,6 @@ class CollectionState {
   setMode(newMode: ModeType) {
     logger.debug(`CollectionState: mode changed from ${this.mode} to ${newMode}`);
     this.mode = newMode;
-  }
-
-  /**
-   * Safe mode transition with unsaved-change guards.
-   */
-  async transitionTo(newMode: ModeType): Promise<boolean> {
-    const currentMode = this.mode;
-    if (currentMode === newMode) return true;
-
-    // Check unsaved changes when leaving edit/create to view
-    if ((currentMode === "create" || currentMode === "edit") && newMode === "view") {
-      if (this.hasChanges) {
-        logger.warn(
-          `[CollectionState] Transition blocked by unsaved changes: ${currentMode} -> ${newMode}`,
-        );
-        return false;
-      }
-    }
-
-    this.setMode(newMode);
-    return true;
   }
 
   /**
@@ -526,9 +502,22 @@ export function getTagColor(tag: string): TagColor {
 /** Favorites + per-node tag mapping, persisted per user in localStorage. */
 class CollectionMetadataStore {
   userId = $state<string>("guest");
-  favorites = $state<string[]>([]);
-  tagMap = $state<Record<string, string[]>>({});
+  favorites = $state.raw<string[]>([]);
+  tagMap = $state.raw<Record<string, string[]>>({});
   isInitialized = $state<boolean>(false);
+
+  /** O(1) reactive membership index derived from `favorites`. */
+  #favoriteSet = $derived(new Set(this.favorites));
+  /** Memoized sorted unique tag taxonomy derived from `tagMap`. */
+  #allUniqueTags = $derived.by(() => {
+    const set = new Set<string>();
+    for (const tags of Object.values(this.tagMap)) {
+      for (const tag of tags) {
+        set.add(tag);
+      }
+    }
+    return Array.from(set).sort();
+  });
 
   constructor() {
     if (browser) {
@@ -559,6 +548,7 @@ class CollectionMetadataStore {
       const favsRaw = localStorage.getItem(this.favsStorageKey);
       this.favorites = favsRaw ? JSON.parse(favsRaw) : [];
     } catch {
+      // catch-allow: corrupted or restricted localStorage falls back to empty favorites
       this.favorites = [];
     }
 
@@ -566,6 +556,7 @@ class CollectionMetadataStore {
       const tagsRaw = localStorage.getItem(this.tagsStorageKey);
       this.tagMap = tagsRaw ? JSON.parse(tagsRaw) : {};
     } catch {
+      // catch-allow: corrupted or restricted localStorage falls back to empty tag map
       this.tagMap = {};
     }
     this.isInitialized = true;
@@ -594,19 +585,19 @@ class CollectionMetadataStore {
       try {
         this.favorites = JSON.parse(e.newValue);
       } catch {
-        /* no-op */
+        // catch-allow: ignore malformed cross-tab storage event payloads
       }
     } else if (e.key === this.tagsStorageKey && e.newValue) {
       try {
         this.tagMap = JSON.parse(e.newValue);
       } catch {
-        /* no-op */
+        // catch-allow: ignore malformed cross-tab storage event payloads
       }
     }
   };
 
   isFavorite(id: string): boolean {
-    return this.favorites.includes(String(id));
+    return this.#favoriteSet.has(String(id));
   }
 
   toggleFavorite(id: string): boolean {
@@ -657,13 +648,7 @@ class CollectionMetadataStore {
   }
 
   getAllUniqueTags(): string[] {
-    const set = new Set<string>();
-    for (const tags of Object.values(this.tagMap)) {
-      for (const tag of tags) {
-        set.add(tag);
-      }
-    }
-    return Array.from(set).sort();
+    return this.#allUniqueTags;
   }
 }
 
@@ -679,7 +664,8 @@ export interface PinnedItem {
 
 /** Sidebar pins — persisted per browser (not per user), survives restarts. */
 class PinnedStore {
-  items = $state<PinnedItem[]>([]);
+  items = $state.raw<PinnedItem[]>([]);
+  #pinnedIds = $derived(new Set(this.items.map((i) => i.id)));
 
   constructor() {
     if (browser) {
@@ -707,19 +693,20 @@ class PinnedStore {
   }
 
   pin(item: PinnedItem) {
-    if (!this.items.some((i) => i.id === item.id)) {
-      this.items.push(item);
+    if (!this.#pinnedIds.has(item.id)) {
+      this.items = [...this.items, item];
       this.save();
     }
   }
 
   unpin(id: string) {
+    if (!this.#pinnedIds.has(id)) return;
     this.items = this.items.filter((i) => i.id !== id);
     this.save();
   }
 
   isPinned(id: string): boolean {
-    return this.items.some((i) => i.id === id);
+    return this.#pinnedIds.has(id);
   }
 
   togglePin(item: PinnedItem) {

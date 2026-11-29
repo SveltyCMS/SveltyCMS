@@ -196,8 +196,7 @@ class WidgetRegistryService {
 
   private async _scanMarketplaceWidgets() {
     try {
-      const fs = await import("node:fs/promises");
-      const path = await import("node:path");
+      const [fs, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
       const marketplaceDir = path.resolve(process.cwd(), "src/widgets/marketplace");
 
       const entries = await fs

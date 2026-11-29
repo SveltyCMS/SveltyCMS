@@ -11,17 +11,11 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import { logger } from "@utils/logger";
 import { AppError, isAppError, raise } from "@utils/error-handling";
@@ -35,6 +29,7 @@ import { setupAdminSchema } from "@utils/schemas";
 import { SESSION_COOKIE_NAME, isAdmin } from "@src/databases/auth/constants";
 import type { ISODateString } from "@src/databases/db-interface";
 import { setupManager } from "@src/services/setup/setup-manager";
+import { lazyModule } from "@utils/lazy-module";
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
@@ -51,8 +46,10 @@ export async function handleSetupRoutes(
     // ── Setup completion gating (defense-in-depth with handleSystemState) ──
     // After setup: block all unauthenticated setup mutations. Recovery
     // "reinitialize" requires a real admin session (not the synthetic turbo user).
-    const { isSetupCompleteAsync } = await import("@src/utils/server/setup-check");
-    const { constantTimeCompare } = await import("@utils/test-bypass.server");
+    const [{ isSetupCompleteAsync }, { constantTimeCompare }] = await Promise.all([
+      import("@src/utils/server/setup-check"),
+      import("@utils/test-bypass.server"),
+    ]);
     const testSecret = process.env.TEST_API_SECRET;
     const suppliedTestSecret = request.headers.get("x-test-secret") ?? "";
     const isTestReq =
@@ -189,8 +186,10 @@ async function handleSeedDatabase(event: RequestEvent) {
   invalidateSetupCache(true);
 
   // Initialize adapter and start seeding
-  const { getSetupDatabaseAdapter } = await import("@src/services/setup/setup-utils");
-  const { initSystemFast } = await import("@src/services/setup/seed");
+  const [{ getSetupDatabaseAdapter }, { initSystemFast }] = await Promise.all([
+    import("@src/services/setup/setup-utils"),
+    import("@src/services/setup/seed"),
+  ]);
   const adapterWrapper = await getSetupDatabaseAdapter(dbConfig, {
     createIfMissing: true,
   });
@@ -250,8 +249,10 @@ async function handleCompleteSetup(event: RequestEvent, _cms: LocalCMS, url: URL
   }
 
   // Create admin user and session
-  const { Auth } = await import("@src/databases/auth");
-  const { getDefaultSessionStore } = await import("@src/databases/auth/session-manager");
+  const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
+    import("@src/databases/auth"),
+    import("@src/databases/auth/session-manager"),
+  ]);
   const setupAuth = new Auth(dbAdapter, getDefaultSessionStore());
 
   const authResult = await setupAuth.createUserAndSession(

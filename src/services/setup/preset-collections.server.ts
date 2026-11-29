@@ -68,9 +68,10 @@ export async function purgeBenchmarkCollectionArtifacts(options?: {
   /** Directory the caller is about to write; defaults to the active (test-aware) dir. */
   collectionsDir?: string;
 }): Promise<number> {
-  const { USER_COMPILED_DIR, cleanupAllBenchmarkWorkspaces } =
-    await import("@utils/benchmark-paths");
-  const { paths } = await import("@utils/path-resolver");
+  const [{ USER_COMPILED_DIR, cleanupAllBenchmarkWorkspaces }, { paths }] = await Promise.all([
+    import("@utils/benchmark-paths"),
+    import("@utils/path-resolver"),
+  ]);
 
   // `paths.collections` is the LIVE directory regardless of TEST_MODE. A setup
   // completion (including the E2E wizard) must purge the directory it is about

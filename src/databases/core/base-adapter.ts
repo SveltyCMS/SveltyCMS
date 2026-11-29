@@ -18,19 +18,16 @@ import type {
   IBatchAdapter,
 } from "../db-interface";
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
 // Namespace import on purpose: the module is exposed wholesale as the public `utils` field below.
 import * as relationalUtils from "./relational-utils";
 import { buildCollectionCacheTags } from "./collection-name";
 import type { WriteOperationKind } from "./write-coalescer";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
 export type HookType = "before" | "after";
 export type HookAction = "insert" | "update" | "delete" | "find";

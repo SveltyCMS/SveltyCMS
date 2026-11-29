@@ -101,22 +101,35 @@ async function registerRuntimeServerModules(): Promise<void> {
   // `window` probe — test setups (jsdom) define `window` in-process.
   if (typeof process === "undefined" || !process.versions?.node) return;
   try {
-    const { readdirSync, existsSync } = await import("node:fs");
-    const { join } = await import("node:path");
+    const [{ readdir, access }, { join }] = await Promise.all([
+      import("node:fs/promises"),
+      import("node:path"),
+    ]);
     const pluginsDir = join(process.cwd(), "src/plugins");
-    if (!existsSync(pluginsDir)) return;
-
-    for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      if (!existsSync(join(pluginsDir, entry.name, "index.server.ts"))) continue;
-      const id = entry.name;
-      const specifier = "./" + id + "/index.server";
-      // Same merge as the glob path — a pre-registered workspace slot server
-      // must not hide `index.server.ts` hooks/migrations in the Bun/CLI runtime.
-      registerServerModule(id, () =>
-        import(/* @vite-ignore */ specifier).then((mod) => mod as PluginServerModule),
-      );
+    let entries;
+    try {
+      entries = await readdir(pluginsDir, { withFileTypes: true });
+    } catch {
+      return;
     }
+
+    const dirs = entries.filter((entry) => entry.isDirectory());
+    await Promise.all(
+      dirs.map(async (entry) => {
+        try {
+          await access(join(pluginsDir, entry.name, "index.server.ts"));
+          const id = entry.name;
+          const specifier = "./" + id + "/index.server";
+          // Same merge as the glob path — a pre-registered workspace slot server
+          // must not hide `index.server.ts` hooks/migrations in the Bun/CLI runtime.
+          registerServerModule(id, () =>
+            import(/* @vite-ignore */ specifier).then((mod) => mod as PluginServerModule),
+          );
+        } catch {
+          // Plugin has no server module
+        }
+      }),
+    );
     logger.debug("[PluginServerRegistry] Registered runtime server-module loaders");
   } catch (err) {
     logger.debug(
@@ -145,12 +158,11 @@ export async function initializePlugins(
   try {
     logger.info("🔌 Initializing plugin system...");
 
-    // 0. Ensure server-module loaders exist when the Vite glob was unavailable
-    //    (bun test / Node CLI) — otherwise enabled plugins get no migrations.
-    await registerRuntimeServerModules();
-
-    // 1. Initialize settings service
-    await pluginRegistry.initializeSettings(dbAdapter);
+    // 0 & 1. Register runtime loaders and initialize settings service concurrently.
+    await Promise.all([
+      registerRuntimeServerModules(),
+      pluginRegistry.initializeSettings(dbAdapter),
+    ]);
 
     // 1.5 Resolve effective enablement in ONE findMany (warms the L1 cache) —
     // DB state wins, else the plugin's static `metadata.enabled` default.

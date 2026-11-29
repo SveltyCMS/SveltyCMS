@@ -494,6 +494,7 @@ export const actions: Actions = {
         changedIds: syncResult.changedIds,
       };
     } catch (err) {
+      if (isRedirect(err) || isHttpError(err)) throw err;
       const message = `Error in saveCollection action: ${err instanceof Error ? err.message : String(err)}`;
       logger.error(message);
       return fail(500, { error: message });
@@ -533,6 +534,7 @@ export const actions: Actions = {
       });
       return { success: true };
     } catch (err) {
+      if (isRedirect(err) || isHttpError(err)) throw err;
       const message = `Error in deleteCollections action: ${err instanceof Error ? err.message : String(err)}`;
       logger.error(message);
       return fail(500, { error: message });

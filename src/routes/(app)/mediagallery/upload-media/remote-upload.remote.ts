@@ -4,20 +4,24 @@
  */
 
 import { getRequestEvent, command } from "$app/server";
+import * as v from "valibot";
 import type { DatabaseId } from "@src/content/types";
 import { getAuthenticatedUser, requirePagePermission } from "@utils/page-guards.server";
 import { saveRemoteMediaUrls, type RemoteUploadResult } from "../save-remote-urls.server";
 import { remoteErrorMessage } from "@utils/server/request-cms.server";
 
+const uploadRemoteUrlsSchema = v.object({
+  urls: v.pipe(
+    v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(2048))),
+    v.minLength(1),
+    v.maxLength(50),
+  ),
+  folder: v.optional(v.pipe(v.string(), v.maxLength(256)), "global"),
+});
+
 export const uploadRemoteUrls = command(
-  "unchecked",
-  async ({
-    urls,
-    folder = "global",
-  }: {
-    urls: string[];
-    folder?: string;
-  }): Promise<RemoteUploadResult> => {
+  uploadRemoteUrlsSchema,
+  async ({ urls, folder = "global" }): Promise<RemoteUploadResult> => {
     try {
       const event = getRequestEvent();
       const user = getAuthenticatedUser(event.locals);

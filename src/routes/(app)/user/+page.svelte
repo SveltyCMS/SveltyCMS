@@ -13,6 +13,7 @@ Features:
 
 <script lang="ts">
 	import AdminPageShell from '@components/admin-page-shell.svelte';
+	import Button from '@components/ui/button.svelte';
 	import Tabs from '@components/ui/tabs.svelte';
 	import { hydration } from '@src/stores/hydration.svelte';
 	import { isAdmin } from '@src/databases/auth/constants';
@@ -21,10 +22,10 @@ Features:
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { onMount } from 'svelte';
 	import TabIdentity from './components/tab-identity.svelte';
-	import TabSecurity from './components/tab-security.svelte';
-	import TabSettings from './components/tab-settings.svelte';
 	import type { AccountTab, UserDisplay } from './user-types';
 	import {
+		button_retry,
+		dashboard_widget_failed_load,
 		userpage_action_manage,
 		userpage_management_intro,
 		userpage_security,
@@ -35,6 +36,8 @@ Features:
 		userpage_title
 	} from '@src/paraglide/messages';
 
+	const loadTabSecurity = memoizeLazyLoader(() => import('./components/tab-security.svelte'));
+	const loadTabSettings = memoizeLazyLoader(() => import('./components/tab-settings.svelte'));
 	const loadUserManagement = memoizeLazyLoader(() => import('./components/user-management.svelte'));
 
 	const { data } = $props();
@@ -95,13 +98,15 @@ Features:
 			id: 'security',
 			label: userpage_security(),
 			shortLabel: userpage_security(),
-			icon: 'mdi:shield-lock-outline'
+			icon: 'mdi:shield-lock-outline',
+			preload: () => void loadTabSecurity()
 		},
 		{
 			id: 'settings',
 			label: userpage_tab_settings(),
 			shortLabel: userpage_tab_settings(),
-			icon: 'mdi:cog-outline'
+			icon: 'mdi:cog-outline',
+			preload: () => void loadTabSettings()
 		},
 		...(canManageUsers
 			? [
@@ -109,7 +114,8 @@ Features:
 						id: 'management',
 						label: userpage_tab_management(),
 						shortLabel: userpage_action_manage(),
-						icon: 'mdi:account-group-outline'
+						icon: 'mdi:account-group-outline',
+						preload: () => void loadUserManagement()
 					}
 				]
 			: [])
@@ -161,47 +167,67 @@ Features:
 			class="min-h-0 min-w-0 flex-1 overflow-y-auto pb-20 sm:pb-4"
 			data-testid="user-tab-panel"
 		>
-			{#if activeTab === 'identity'}
-				<!-- ═══ TAB 1: Identity — left: avatar + equal badges · right: fields ═══ -->
-				<TabIdentity
-					{user}
-					{isFirstUser}
-					{isMultiTenant}
-					{is2FAEnabledGlobal}
-					csrfToken={data.csrfToken ?? undefined}
-				/>
-			{:else if activeTab === 'security'}
-				<!-- ═══ TAB 2: Security — help icons match /setup pattern ═══ -->
-				<TabSecurity
-					{user}
-					serverUser={data.user}
-					initialSessions={data.initialSessions}
-					{is2FAEnabledGlobal}
-					csrfToken={data.csrfToken ?? undefined}
-				/>
-			{:else if activeTab === 'settings'}
-				<!-- ═══ TAB 3: User Settings — two columns (Appearance/Collab | Privacy) ═══ -->
-				<TabSettings {user} serverUser={data.user} csrfToken={data.csrfToken ?? undefined} />
-			{:else if activeTab === 'management' && canManageUsers}
-				<!-- ╭╥╮ TAB 4: User Management (full width; sub-tabs Users | Invitations) ╭╥╮ -->
-				<div class="min-w-0">
-					<p
-						class="mb-3 text-center text-sm font-medium text-tertiary-600 dark:text-primary-500"
-						data-testid="user-management-intro"
-					>
-						{userpage_management_intro()}
-					</p>
-					{#await loadUserManagement() then { default: UserManagement }}
-						<UserManagement
-							currentUser={user as never}
-							isMultiTenant={!!isMultiTenant}
-							roles={(data.roles ?? []) as never}
-							initialUsers={data.initialUsers?.users ?? null}
-							initialTotal={data.initialUsers?.totalItems ?? null}
+			<svelte:boundary>
+				{#if activeTab === 'identity'}
+					<!-- ═══ TAB 1: Identity — left: avatar + equal badges · right: fields ═══ -->
+					<TabIdentity
+						{user}
+						{isFirstUser}
+						{isMultiTenant}
+						{is2FAEnabledGlobal}
+						csrfToken={data.csrfToken ?? undefined}
+					/>
+				{:else if activeTab === 'security'}
+					<!-- ═══ TAB 2: Security — resolves lazy chunk + streamed sessions in parallel ═══ -->
+					{#await Promise.all( [loadTabSecurity(), data.initialSessions] ) then [{ default: TabSecurity }, initialSessions]}
+						<TabSecurity
+							{user}
+							serverUser={data.user}
+							{initialSessions}
+							{is2FAEnabledGlobal}
+							csrfToken={data.csrfToken ?? undefined}
 						/>
 					{/await}
-				</div>
-			{/if}
+				{:else if activeTab === 'settings'}
+					<!-- ═══ TAB 3: User Settings — two columns (Appearance/Collab | Privacy) ═══ -->
+					{#await loadTabSettings() then { default: TabSettings }}
+						<TabSettings {user} serverUser={data.user} csrfToken={data.csrfToken ?? undefined} />
+					{/await}
+				{:else if activeTab === 'management' && canManageUsers}
+					<!-- ╭╥╮ TAB 4: User Management — resolves lazy chunk + streamed users in parallel ╭╥╮ -->
+					<div class="min-w-0">
+						<p
+							class="mb-3 text-center text-sm font-medium text-tertiary-600 dark:text-primary-500"
+							data-testid="user-management-intro"
+						>
+							{userpage_management_intro()}
+						</p>
+						{#await Promise.all( [loadUserManagement(), data.initialUsers] ) then [{ default: UserManagement }, initialUsers]}
+							<UserManagement
+								currentUser={user as never}
+								isMultiTenant={!!isMultiTenant}
+								roles={(data.roles ?? []) as never}
+								initialUsers={initialUsers?.users ?? null}
+								initialTotal={initialUsers?.totalItems ?? null}
+							/>
+						{/await}
+					</div>
+				{/if}
+
+				{#snippet failed(_error, reset)}
+					<div
+						class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+						role="alert"
+					>
+						<p class="text-sm text-(--admin-text-body)">
+							{dashboard_widget_failed_load({
+								component: accountTabs.find((t) => t.id === activeTab)?.label ?? activeTab
+							})}
+						</p>
+						<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+					</div>
+				{/snippet}
+			</svelte:boundary>
 		</div>
 	</div>
 </AdminPageShell>

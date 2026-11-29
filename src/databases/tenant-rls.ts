@@ -33,18 +33,13 @@
  */
 
 import { logger } from "@utils/logger";
+import { lazyModule } from "@utils/lazy-module";
 
 export type TenantRlsMode = "off" | "enforce";
 
-/** Cached lazy handle to the settings service. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
 const TENANT_RLS_TTL_MS = 5_000;
 

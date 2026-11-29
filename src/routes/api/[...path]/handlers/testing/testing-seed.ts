@@ -11,6 +11,7 @@ import { collectionTableName } from "@src/databases/core/collection-name";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { generateUUID, deepClone } from "@utils/native-utils";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { invalidatePermissionCache } from "@src/databases/auth/permissions";
 import {
   loadCacheServiceModule,
   loadEngineServerModule,
@@ -30,11 +31,12 @@ import {
  * answers from pre-edit grants while the DB already holds the new list.
  */
 async function invalidateRoleGrantCaches(tenantId: DatabaseId): Promise<void> {
-  const { invalidatePermissionCache } = await import("@src/databases/auth/permissions");
   invalidatePermissionCache();
-  const { clearTurboAuthCache } = await loadHandleTurboGetModule();
+  const [{ clearTurboAuthCache }, { invalidateRolesCache }] = await Promise.all([
+    loadHandleTurboGetModule(),
+    import("@src/hooks/handle-authorization"),
+  ]);
   clearTurboAuthCache();
-  const { invalidateRolesCache } = await import("@src/hooks/handle-authorization");
   await invalidateRolesCache(tenantId);
 }
 

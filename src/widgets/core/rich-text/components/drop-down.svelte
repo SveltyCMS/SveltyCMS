@@ -150,6 +150,9 @@
 		// If we have an active item with icon use it, else fallback to provided icon
 		return ai?.icon || icon;
 	}
+	function resolveIconName(name: string): string {
+		return name.includes(':') ? name : `lucide:${name}`;
+	}
 </script>
 
 <div class="relative {className}" class:hidden={!show} bind:this={dropdownRef}>
@@ -178,15 +181,14 @@
 			aria-label={label || undefined}
 		>
 			{#if getButtonIcon()}
-				{#await import(`@lucide/svelte/icons/${getButtonIcon()}`) then _module}
-					{const Icon = _module.default}
-					<Icon
-						size={18}
-						class={getActiveItem()
-							? 'text-tertiary-50 dark:text-tertiary-300'
-							: 'text-surface-800 dark:text-surface-200'}
-					/>
-				{/await}
+				<iconify-icon
+					icon={resolveIconName(getButtonIcon())}
+					width={18}
+					aria-hidden="true"
+					class={getActiveItem()
+						? 'text-tertiary-50 dark:text-tertiary-300'
+						: 'text-surface-800 dark:text-surface-200'}
+				></iconify-icon>
 			{/if}
 			<span
 				class="hidden text-sm sm:inline"
@@ -250,10 +252,8 @@
 						{#if item.active && item.active()}
 							<iconify-icon icon="mdi:check" width={16}></iconify-icon>
 						{:else if item.icon}
-							{#await import(`@lucide/svelte/icons/${item.icon}`) then _module}
-								{const Icon = _module.default}
-								<Icon size={18} />
-							{/await}
+							<iconify-icon icon={resolveIconName(item.icon)} width={18} aria-hidden="true"
+							></iconify-icon>
 						{/if}
 						<span class="whitespace-nowrap text-sm">{item.name || item.title || ''}</span>
 					</Button>

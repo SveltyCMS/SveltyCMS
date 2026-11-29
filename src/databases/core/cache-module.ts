@@ -24,14 +24,11 @@ import type {
 import { buildCollectionCacheTags } from "./collection-name";
 import { hashQueryPayload } from "@utils/collection-query-filter-meta";
 import { CacheCategory } from "../cache/types";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
 let _cacheServiceCache: any = null;
 

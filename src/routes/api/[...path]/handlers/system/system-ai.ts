@@ -31,16 +31,11 @@ import {
   string,
   trim,
 } from "valibot";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
 /**
  * Chat history is client-supplied, so it is untrusted: only `user`/`assistant`

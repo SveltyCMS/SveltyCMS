@@ -9,11 +9,7 @@ import { generateUUID, timingSafeStringEqual } from "@utils/native-utils";
 import { getTestSecret } from "@utils/server/setup-check";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 
-/** Cached lazy handle to the egress guard — one module-registry lookup instead of one per call. */
-let egressGuardModulePromise: Promise<typeof import("@src/utils/egress-guard")> | undefined;
-function loadEgressGuardModule(): Promise<typeof import("@src/utils/egress-guard")> {
-  return (egressGuardModulePromise ??= import("@src/utils/egress-guard"));
-}
+const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
 
 // System Logger
 import {
@@ -30,12 +26,14 @@ import type { Locale } from "@src/paraglide/runtime";
 // Stores
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { publicEnv } from "@src/stores/global-settings.svelte";
-import { type Cookies, error, redirect } from "@sveltejs/kit";
+import { type Cookies, error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
 import { saveAvatarImage } from "@utils/media/media-storage.server";
 // Auth
-import { OAuth2Client } from "google-auth-library";
 import type { Actions, PageServerLoad } from "./$types";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadGoogleAuthLibrary = /* @__PURE__ */ lazyModule(() => import("google-auth-library"));
 
 // Types
 interface GoogleUserInfo {
@@ -548,20 +546,20 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
           throw error(500, "Failed to authenticate with GitHub");
         }
 
-        const userResponse = await fetch("https://api.github.com/user", {
-          headers: { Authorization: `Bearer ${tokenData.access_token}` },
-        });
+        const authHeaders = { Authorization: `Bearer ${tokenData.access_token}` };
+        const [userResponse, emailResponse] = await Promise.all([
+          fetch("https://api.github.com/user", { headers: authHeaders }),
+          fetch("https://api.github.com/user/emails", { headers: authHeaders }),
+        ]);
 
         if (!userResponse.ok) {
           throw error(500, "Could not retrieve GitHub user information");
         }
 
-        const githubUser = await userResponse.json();
-
-        const emailResponse = await fetch("https://api.github.com/user/emails", {
-          headers: { Authorization: `Bearer ${tokenData.access_token}` },
-        });
-        const emails = await emailResponse.json();
+        const [githubUser, emails] = await Promise.all([
+          userResponse.json(),
+          emailResponse.json().catch(() => null),
+        ]);
         // GitHub returns an error envelope (not an array) when the token lacks
         // `user:email`; treat that as "no additional emails" instead of a 500.
         const emailList = Array.isArray(emails)
@@ -596,6 +594,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
       } else {
         // Real OAuth flow — exchange code with Google
         const redirectUri = getOAuthRedirectUri();
+        const { OAuth2Client } = await loadGoogleAuthLibrary();
         const googleAuthClient = new OAuth2Client(
           getPrivateSettingSync("GOOGLE_CLIENT_ID"),
           getPrivateSettingSync("GOOGLE_CLIENT_SECRET"),
@@ -738,6 +737,7 @@ export const actions: Actions = {
       const authUrl = await generateGoogleAuthUrl(`${nonce}:${registrationToken || "no-token"}`);
       throw redirect(302, authUrl, { external: true });
     } catch (err) {
+      if (isRedirect(err) || isHttpError(err)) throw err;
       if (err instanceof Error) {
         const errorMessage = err.message || "Failed to initialize OAuth";
         logger.error("Error during OAuth initialization:", errorMessage);

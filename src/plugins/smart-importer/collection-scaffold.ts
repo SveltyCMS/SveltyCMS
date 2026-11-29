@@ -13,18 +13,13 @@ import { getSchemaPath } from "@src/content/first-collection";
 import type { MappingFieldInput } from "./schema-preview";
 import { buildProposedFieldsFromMappings } from "./schema-preview";
 import { normalizeCollectionId } from "./infer-collection";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 export { normalizeCollectionId };
 
@@ -119,6 +114,7 @@ export function generateCollectionSourceFile(schema: Schema, displayPath: string
  */
 
 import type { Schema } from '@src/content/types';
+import { lazyModule } from "@utils/lazy-module";
 
 export const schema = ${JSON.stringify(schema, null, "\t")} as Schema;
 `;

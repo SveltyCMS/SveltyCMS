@@ -47,11 +47,11 @@ export interface RemoteTransportOffense {
 
 /** Field names that must never be sent as part of a GET query string. */
 const SECRET_FIELD_PATTERN =
-  /\b(password|passwd|passphrase|secret|apiKey|api_key|privateKey|private_key|credential|credentials|accessToken|access_token|refreshToken|refresh_token|smtpPassword|smtp_password|dbPassword|db_password)\b/i;
+  /\b(password|passwd|passphrase|secret|apiKey|api_key|privateKey|private_key|credential|credentials|accessToken|access_token|refreshToken|refresh_token|reauthToken|reauth_token|smtpPassword|smtp_password|dbPassword|db_password)\b/i;
 
 /** Registration names that imply a state change and therefore require POST. */
 const MUTATING_NAME_PATTERN =
-  /^\s*(seed|create|update|delete|remove|set|reset|install|save|publish|purge|upload|invite|complete|apply|migrate|write)/i;
+  /^\s*(seed|create|update|delete|remove|revoke|set|reset|install|save|publish|purge|upload|invite|complete|apply|migrate|write)/i;
 
 const REGISTRATION_PATTERN = /export\s+const\s+([A-Za-z0-9_$]+)\s*=\s*query\s*\(/g;
 const ALLOW_PATTERN = /remote-transport-allow\s*:\s*\S/;

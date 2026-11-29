@@ -59,10 +59,21 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
     };
   }
 
+  // Content-system initialization is independent of settings loading, so start
+  // both now and settle them concurrently. Each promise carries its rejection
+  // handler in this same tick: a settings failure returns the minimal payload
+  // below without waiting on init, and an init failure is re-surfaced inside the
+  // content try/catch instead of becoming the page error.
+  const settingsPromise = loadSettingsCache();
+  const contentInitPromise = contentSystem.initialize(locals.tenantId).then(
+    () => null,
+    (error: unknown) => error,
+  );
+
   // Wrap settings loading in try-catch for preview mode resilience
   let publicSettings: any;
   try {
-    const settingsResult = await loadSettingsCache();
+    const settingsResult = await settingsPromise;
     publicSettings = settingsResult.public;
   } catch (error) {
     logger.error("[Layout] Settings load failed (preview mode?):", error);
@@ -112,8 +123,11 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 
   try {
     // Ensure content-manager is initialized before use to guarantee sidebar population.
-    // This is critical for the first load after setup.
-    await contentSystem.initialize(locals.tenantId);
+    // This is critical for the first load after setup. Initialization started above,
+    // concurrently with settings loading; awaiting it here keeps the rest of this
+    // block ordered after a completed init.
+    const contentInitError = await contentInitPromise;
+    if (contentInitError) throw contentInitError;
 
     // Self-heal in-memory contentStore from DB when initialized but empty for this tenant
     // (e.g. after skipReconciliation setup or when nodes were seeded directly in DB).
@@ -138,9 +152,27 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
     // `navigation:tree:*` caching used by getNavigationStructure instead of
     // rebuilding the tree on every SSR request.
     const navCacheKey = `navigation:tree:progressive:${tid}:${contentVersion}`;
-    const cachedNav = await cacheService
-      .get<NavigationNode[]>(navCacheKey, locals.tenantId)
-      .catch(() => null);
+
+    // Get the redirect URL for the first collection only on root / entry routes where a fallback redirect is needed
+    const needsFirstCollectionRedirect =
+      url.pathname === "/" || url.pathname === `/${contentLanguage}` || url.pathname === "/login";
+
+    // The nav-cache read and the first-collection redirect lookup are independent,
+    // so start both together. A redirect failure is captured and re-thrown after the
+    // navigation tree is applied — the same ordering (and the same populated sidebar)
+    // the sequential awaits produced.
+    const [cachedNav, redirectOutcome] = await Promise.all([
+      cacheService.get<NavigationNode[]>(navCacheKey, locals.tenantId).catch(() => null),
+      needsFirstCollectionRedirect
+        ? contentSystem
+            .getFirstCollectionRedirectUrl(contentLanguage as string, locals.tenantId)
+            .then(
+              (value) => ({ ok: true as const, value }),
+              (error: unknown) => ({ ok: false as const, error }),
+            )
+        : Promise.resolve({ ok: true as const, value: "" }),
+    ]);
+
     if (cachedNav) {
       navigationStructure = cachedNav;
     } else {
@@ -157,18 +189,8 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
         .catch(() => {});
     }
 
-    // Get the redirect URL for the first collection only on root / entry routes where a fallback redirect is needed
-    if (
-      url.pathname === "/" ||
-      url.pathname === `/${contentLanguage}` ||
-      url.pathname === "/login"
-    ) {
-      firstCollectionRedirectUrl =
-        (await contentSystem.getFirstCollectionRedirectUrl(
-          contentLanguage as string,
-          locals.tenantId,
-        )) || "";
-    }
+    if (!redirectOutcome.ok) throw redirectOutcome.error;
+    firstCollectionRedirectUrl = redirectOutcome.value || "";
   } catch (error) {
     logger.error("[Layout]ContentSystem error (preview mode?):", error);
     // Continue with empty navigation - don't block page load

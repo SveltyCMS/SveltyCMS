@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:view-dashboard"
 author: "SveltyCMS Team"
 created: "2025-10-17"
-updated: "2026-11-05"
+updated: "2026-11-29"
 tags:
   - "dashboard"
   - "widgets"
@@ -90,8 +90,8 @@ graph TD
 All dashboard widgets extend the `base-widget.svelte` component, which provides:
 
 - **Standardized layout**: consistent header, content area, and controls
-- **Sandboxed fetching**: `sandboxedWidgetFetch` (same-origin `/api/...`, 15s timeout, CSRF headers, sanitized headers)
-- **Per-tile scope**: persisted settings, tenant/user storage scope, license, and the manifest RBAC decision without forwarding props through every package
+- **Sandboxed fetching**: `sandboxedWidgetFetch` (same-origin `/api/...`, 15s timeout, CSRF headers, sanitized headers) with per-request `AbortController` superseding, monotonic `requestSeq` ordering, abort-aware retry backoff, and automatic unmount/endpoint-change cancellation
+- **Per-tile scope**: persisted settings, tenant/user storage scope, license, and the manifest RBAC decision without forwarding props through every package; collection analytics widgets (`collection-chart`, `collection-figure`, `collection-list`) lazy-load introspected sources via `createAsyncResource` on configure-modal open
 - **State management**: persistent widget configuration, isolated data caching, and tab/online-aware polling
 - **Self-service settings**: title, refresh rate, and grid size via the shared configure modal (merged, never replacing widget-specific settings)
 - **Error handling**: `WidgetHttpError` with 4xx no-retry, exponential backoff for 5xx/429, and a `<svelte:boundary>` Retry/Remove card per tile

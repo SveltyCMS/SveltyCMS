@@ -14,6 +14,15 @@
 
 import type { SNCEnvelope } from "../types";
 import { logger } from "@utils/logger";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadWordPressParser = /* @__PURE__ */ lazyModule(() => import("./wordpress"));
+const loadDrupalParser = /* @__PURE__ */ lazyModule(() => import("./drupal"));
+const loadHeadlessParser = /* @__PURE__ */ lazyModule(() => import("./headless"));
+const loadEcommerceParser = /* @__PURE__ */ lazyModule(() => import("./ecommerce"));
+const loadSaasParser = /* @__PURE__ */ lazyModule(() => import("./saas"));
+const loadPhpCmsParser = /* @__PURE__ */ lazyModule(() => import("./php-cms"));
+const loadUniversalParser = /* @__PURE__ */ lazyModule(() => import("./universal"));
 
 // ============================================================================
 // Dispatcher
@@ -35,14 +44,14 @@ export async function parseFileToSNC(
   switch (platform) {
     // ── WordPress ──
     case "wordpress": {
-      const { parseWordPressWXR } = await import("./wordpress");
+      const { parseWordPressWXR } = await loadWordPressParser();
       envelope = parseWordPressWXR(rawText, transactionToken);
       break;
     }
 
     // ── Drupal ──
     case "drupal": {
-      const { parseDrupalJSONAPI, parseDrupalYAML, parseDrupalCSV } = await import("./drupal");
+      const { parseDrupalJSONAPI, parseDrupalYAML, parseDrupalCSV } = await loadDrupalParser();
       if (rawText.trim().startsWith("{")) {
         envelope = parseDrupalJSONAPI(rawText, transactionToken);
       } else if (rawText.includes(",")) {
@@ -55,64 +64,64 @@ export async function parseFileToSNC(
 
     // ── Headless CMS ──
     case "contentful": {
-      const { parseContentfulExport } = await import("./headless");
+      const { parseContentfulExport } = await loadHeadlessParser();
       envelope = parseContentfulExport(rawText, transactionToken);
       break;
     }
     case "sanity": {
-      const { parseSanityExport } = await import("./headless");
+      const { parseSanityExport } = await loadHeadlessParser();
       envelope = parseSanityExport(rawText, transactionToken);
       break;
     }
     case "strapi": {
-      const { parseStrapiExport } = await import("./headless");
+      const { parseStrapiExport } = await loadHeadlessParser();
       envelope = parseStrapiExport(rawText, transactionToken);
       break;
     }
     case "directus": {
-      const { parseDirectusExport } = await import("./headless");
+      const { parseDirectusExport } = await loadHeadlessParser();
       envelope = parseDirectusExport(rawText, transactionToken);
       break;
     }
     case "payload": {
-      const { parsePayloadExport } = await import("./headless");
+      const { parsePayloadExport } = await loadHeadlessParser();
       envelope = parsePayloadExport(rawText, transactionToken);
       break;
     }
     case "storyblok": {
-      const { parseStoryblokExport } = await import("./headless");
+      const { parseStoryblokExport } = await loadHeadlessParser();
       envelope = parseStoryblokExport(rawText, transactionToken);
       break;
     }
     case "prismic": {
-      const { parsePrismicExport } = await import("./headless");
+      const { parsePrismicExport } = await loadHeadlessParser();
       envelope = parsePrismicExport(rawText, transactionToken);
       break;
     }
 
     // ── E-commerce ──
     case "shopify": {
-      const { parseShopifyExport } = await import("./ecommerce");
+      const { parseShopifyExport } = await loadEcommerceParser();
       envelope = parseShopifyExport(rawText, transactionToken);
       break;
     }
     case "woocommerce": {
-      const { parseWooCommerceExport } = await import("./ecommerce");
+      const { parseWooCommerceExport } = await loadEcommerceParser();
       envelope = parseWooCommerceExport(rawText, transactionToken);
       break;
     }
     case "magento": {
-      const { parseMagentoExport } = await import("./ecommerce");
+      const { parseMagentoExport } = await loadEcommerceParser();
       envelope = parseMagentoExport(rawText, transactionToken);
       break;
     }
     case "prestashop": {
-      const { parsePrestaShopExport } = await import("./ecommerce");
+      const { parsePrestaShopExport } = await loadEcommerceParser();
       envelope = parsePrestaShopExport(rawText, transactionToken);
       break;
     }
     case "opencart": {
-      const { parseOpenCartExport } = await import("./ecommerce");
+      const { parseOpenCartExport } = await loadEcommerceParser();
       const format = rawText.trim().startsWith("{") ? "json" : "csv";
       envelope = parseOpenCartExport(rawText, transactionToken, format);
       break;
@@ -120,57 +129,57 @@ export async function parseFileToSNC(
 
     // ── SaaS / Builders ──
     case "ghost": {
-      const { parseGhostExport } = await import("./saas");
+      const { parseGhostExport } = await loadSaasParser();
       envelope = parseGhostExport(rawText, transactionToken);
       break;
     }
     case "webflow": {
-      const { parseWebflowExport } = await import("./saas");
+      const { parseWebflowExport } = await loadSaasParser();
       envelope = parseWebflowExport(rawText, transactionToken);
       break;
     }
     case "hubspot": {
-      const { parseHubSpotExport } = await import("./saas");
+      const { parseHubSpotExport } = await loadSaasParser();
       envelope = parseHubSpotExport(rawText, transactionToken);
       break;
     }
     case "wix": {
-      const { parseWixExport } = await import("./saas");
+      const { parseWixExport } = await loadSaasParser();
       envelope = parseWixExport(rawText, transactionToken);
       break;
     }
     case "squarespace": {
-      const { parseSquarespaceExport } = await import("./saas");
+      const { parseSquarespaceExport } = await loadSaasParser();
       envelope = parseSquarespaceExport(rawText, transactionToken);
       break;
     }
     case "duda":
     case "tilda":
     case "builder": {
-      const { parseGenericSaaS } = await import("./saas");
+      const { parseGenericSaaS } = await loadSaasParser();
       envelope = parseGenericSaaS(rawText, platform, transactionToken);
       break;
     }
 
     // ── PHP CMS ──
     case "joomla": {
-      const { parseJoomlaExport } = await import("./php-cms");
+      const { parseJoomlaExport } = await loadPhpCmsParser();
       envelope = parseJoomlaExport(rawText, transactionToken);
       break;
     }
     case "typo3": {
-      const { parseTypo3Export } = await import("./php-cms");
+      const { parseTypo3Export } = await loadPhpCmsParser();
       envelope = parseTypo3Export(rawText, transactionToken);
       break;
     }
     case "craft":
     case "statamic": {
-      const { parseCraftExport } = await import("./php-cms");
+      const { parseCraftExport } = await loadPhpCmsParser();
       envelope = parseCraftExport(rawText, transactionToken);
       break;
     }
     case "grav": {
-      const { parseGravExport } = await import("./php-cms");
+      const { parseGravExport } = await loadPhpCmsParser();
       envelope = parseGravExport(rawText, transactionToken);
       break;
     }
@@ -185,7 +194,7 @@ export async function parseFileToSNC(
     case "silverstripe":
     case "pimcore":
     case "cockpit": {
-      const { parseGenericPHPCMS } = await import("./php-cms");
+      const { parseGenericPHPCMS } = await loadPhpCmsParser();
       envelope = parseGenericPHPCMS(rawText, platform, transactionToken);
       break;
     }
@@ -195,7 +204,7 @@ export async function parseFileToSNC(
     case "contentstack":
     case "kontent":
     case "dato": {
-      const { parseGenericSaaS } = await import("./saas");
+      const { parseGenericSaaS } = await loadSaasParser();
       envelope = parseGenericSaaS(rawText, platform, transactionToken);
       break;
     }
@@ -204,14 +213,14 @@ export async function parseFileToSNC(
     case "csv":
     case "spreadsheet":
     case "excel": {
-      const { parseSpreadsheet } = await import("./universal");
+      const { parseSpreadsheet } = await loadUniversalParser();
       envelope = parseSpreadsheet(rawText, transactionToken);
       break;
     }
     case "markdown":
     case "md":
     case "mdx": {
-      const { parseMarkdownFiles } = await import("./universal");
+      const { parseMarkdownFiles } = await loadUniversalParser();
       envelope = parseMarkdownFiles([{ path: "import.md", content: rawText }], transactionToken);
       break;
     }
@@ -219,14 +228,14 @@ export async function parseFileToSNC(
     case "mysql":
     case "postgresql":
     case "sqlite": {
-      const { parseSQLDump } = await import("./universal");
+      const { parseSQLDump } = await loadUniversalParser();
       envelope = parseSQLDump(rawText, transactionToken);
       break;
     }
     case "api":
     case "rest":
     case "graphql": {
-      const { parseJSONDatabase } = await import("./universal");
+      const { parseJSONDatabase } = await loadUniversalParser();
       envelope = parseJSONDatabase(rawText, transactionToken, platform);
       break;
     }
@@ -235,14 +244,14 @@ export async function parseFileToSNC(
     case "firebase":
     case "mongodb":
     case "json": {
-      const { parseJSONDatabase } = await import("./universal");
+      const { parseJSONDatabase } = await loadUniversalParser();
       envelope = parseJSONDatabase(rawText, transactionToken, platform);
       break;
     }
 
     // ── SveltyCMS native ──
     case "sveltycms": {
-      const { parseJSONDatabase } = await import("./universal");
+      const { parseJSONDatabase } = await loadUniversalParser();
       envelope = parseJSONDatabase(rawText, transactionToken, "sveltycms");
       break;
     }
@@ -250,7 +259,7 @@ export async function parseFileToSNC(
     default:
       // Last-resort: try generic JSON
       try {
-        const { parseJSONDatabase } = await import("./universal");
+        const { parseJSONDatabase } = await loadUniversalParser();
         envelope = parseJSONDatabase(rawText, transactionToken, platform);
       } catch {
         logger.warn(`[ParserDispatcher] No parser for platform "${platform}"`);

@@ -70,21 +70,35 @@ import type {
 } from "@src/services/background/jobs/import-jobs";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+
+/** Independent backup reads/stats fan out with a small cap to avoid an I/O stampede. */
+const BACKUP_SCAN_CONCURRENCY = 4;
+
+/** Run `worker` over `items` with at most `limit` in flight, preserving input order. */
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const current = index++;
+      if (current >= items.length) return;
+      results[current] = await worker(items[current]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 // ---------------------------------------------------------------------------
@@ -766,9 +780,31 @@ export class BackupService {
     let totalEntries = 0;
     try {
       const collections = await this.getExportableCollections(adapter, tenantId);
-      for (const colName of collections) {
-        const countResult = await adapter.crud.count(colName, {}, { tenantId: tenantId as any });
-        totalEntries += countResult.success ? (countResult.data ?? 0) : 0;
+      const counts = await runWithConcurrency(
+        collections,
+        BACKUP_SCAN_CONCURRENCY,
+        async (colName) => {
+          try {
+            const countResult = await adapter.crud.count(
+              colName,
+              {},
+              {
+                tenantId: tenantId as any,
+              },
+            );
+            return {
+              ok: true as const,
+              count: countResult.success ? (countResult.data ?? 0) : 0,
+            };
+          } catch (error) {
+            return { ok: false as const, error };
+          }
+        },
+      );
+      // Accumulate in input order so a failure preserves the sequential partial sum.
+      for (const outcome of counts) {
+        if (!outcome.ok) throw outcome.error;
+        totalEntries += outcome.count;
       }
     } catch (err) {
       logger.warn(`[BackupService] Could not estimate entry count:`, err);
@@ -1196,12 +1232,20 @@ export class BackupService {
         "database/settings.json",
         "database/roles.json",
       ];
-      for (const file of requiredFiles) {
-        try {
-          await fs.access(path.join(resolvedPath, file));
-        } catch {
-          warnings.push(`Missing expected file: ${file}`);
-        }
+      const missingFiles = await runWithConcurrency(
+        requiredFiles,
+        BACKUP_SCAN_CONCURRENCY,
+        async (file) => {
+          try {
+            await fs.access(path.join(resolvedPath, file));
+            return null;
+          } catch {
+            return file;
+          }
+        },
+      );
+      for (const file of missingFiles) {
+        if (file) warnings.push(`Missing expected file: ${file}`);
       }
     } catch (err) {
       errors.push(`Validation error: ${err instanceof Error ? err.message : String(err)}`);
@@ -1306,57 +1350,76 @@ export class BackupService {
         collectionFiles = collectionFiles.filter((f) => requestedSet.has(f.replace(".ndjson", "")));
       }
 
-      for (const file of collectionFiles) {
-        const colName = file.replace(".ndjson", "");
-        let ndjsonRaw: string;
+      const collectionResults = await runWithConcurrency(
+        collectionFiles,
+        BACKUP_SCAN_CONCURRENCY,
+        async (
+          file,
+        ): Promise<{
+          plan: RestoreCollectionPlan;
+          newEntries: number;
+          overwritten: number;
+        } | null> => {
+          const colName = file.replace(".ndjson", "");
+          let ndjsonRaw: string;
 
-        try {
-          const filePath = path.join(collectionsDir, file);
-          const raw = await fs.readFile(filePath);
-          ndjsonRaw = options.decryptionKey
-            ? await decryptBackupData(
-                raw,
-                options.decryptionKey,
-                backupArtifactAad(`database/collections/${file}`),
-              )
-            : raw.toString("utf-8");
-        } catch (err) {
-          logger.warn(`[BackupService] Failed to read backup collection "${colName}":`, err);
-          continue;
-        }
+          try {
+            const filePath = path.join(collectionsDir, file);
+            const raw = await fs.readFile(filePath);
+            ndjsonRaw = options.decryptionKey
+              ? await decryptBackupData(
+                  raw,
+                  options.decryptionKey,
+                  backupArtifactAad(`database/collections/${file}`),
+                )
+              : raw.toString("utf-8");
+          } catch (err) {
+            logger.warn(`[BackupService] Failed to read backup collection "${colName}":`, err);
+            return null;
+          }
 
-        const backupEntries = ndjsonRaw
-          .split("\n")
-          .filter((line) => line.trim())
-          .map((line) => JSON.parse(line));
+          const backupEntries = ndjsonRaw
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => JSON.parse(line));
 
-        // Get existing entries count
-        let existingCount = 0;
-        try {
-          const countResult = await adapter.crud.count(
-            colName,
-            {},
-            { tenantId: targetTenant as any },
-          );
-          existingCount = countResult.success ? (countResult.data ?? 0) : 0;
-        } catch {
-          // Collection may not exist yet
-        }
+          // Get existing entries count
+          let existingCount = 0;
+          try {
+            const countResult = await adapter.crud.count(
+              colName,
+              {},
+              { tenantId: targetTenant as any },
+            );
+            existingCount = countResult.success ? (countResult.data ?? 0) : 0;
+          } catch {
+            // Collection may not exist yet
+          }
 
-        const newEntries = Math.max(0, backupEntries.length - existingCount);
-        const overwritten = Math.min(backupEntries.length, existingCount);
+          const newEntries = Math.max(0, backupEntries.length - existingCount);
+          const overwritten = Math.min(backupEntries.length, existingCount);
 
-        totalNewEntries += newEntries;
-        totalOverwritten += overwritten;
+          return {
+            plan: {
+              collection: colName,
+              backupEntryCount: backupEntries.length,
+              existingEntryCount: existingCount,
+              newEntries,
+              overwrittenEntries: overwritten,
+              skippedEntries: 0,
+            },
+            newEntries,
+            overwritten,
+          };
+        },
+      );
 
-        collectionPlans.push({
-          collection: colName,
-          backupEntryCount: backupEntries.length,
-          existingEntryCount: existingCount,
-          newEntries,
-          overwrittenEntries: overwritten,
-          skippedEntries: 0,
-        });
+      // Assemble in archive order so plan output and totals stay identical.
+      for (const result of collectionResults) {
+        if (!result) continue;
+        totalNewEntries += result.newEntries;
+        totalOverwritten += result.overwritten;
+        collectionPlans.push(result.plan);
       }
 
       // Plan settings restore
@@ -1518,11 +1581,30 @@ export class BackupService {
       collectionFiles = collectionFiles.filter((f) => requestedSet.has(f.replace(".ndjson", "")));
     }
 
+    const outcomes = await runWithConcurrency(
+      collectionFiles,
+      BACKUP_SCAN_CONCURRENCY,
+      async (file) => {
+        try {
+          return {
+            ok: true as const,
+            file,
+            entries: await this.readCollectionFile(collectionsDir, file, options.decryptionKey),
+          };
+        } catch (error) {
+          return { ok: false as const, error };
+        }
+      },
+    );
+
+    // Assemble in archive order; rethrow the first failure in that order so a
+    // bad archive reports the same collection a sequential read would have hit.
     const collections: BackupCollectionEntries[] = [];
-    for (const file of collectionFiles) {
+    for (const outcome of outcomes) {
+      if (!outcome.ok) throw outcome.error;
       collections.push({
-        collection: file.replace(".ndjson", ""),
-        entries: await this.readCollectionFile(collectionsDir, file, options.decryptionKey),
+        collection: outcome.file.replace(".ndjson", ""),
+        entries: outcome.entries,
       });
     }
     return collections;
@@ -1875,52 +1957,60 @@ export class BackupService {
       const entries = await fs.readdir(storageDir, { withFileTypes: true });
       const backupDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
 
-      for (const dirName of backupDirs) {
-        const backupPath = path.join(storageDir, dirName);
-        const manifestPath = path.join(backupPath, "manifest.json");
+      const artifacts = await runWithConcurrency(
+        backupDirs,
+        BACKUP_SCAN_CONCURRENCY,
+        async (dirName): Promise<BackupArtifact | null> => {
+          const backupPath = path.join(storageDir, dirName);
+          const manifestPath = path.join(backupPath, "manifest.json");
 
-        try {
-          const manifestRaw = await fs.readFile(manifestPath, "utf-8");
-          const manifest = JSON.parse(manifestRaw) as BackupManifest;
-
-          // Filter by tenant if requested
-          if (tenantId && manifest.tenantId !== tenantId && manifest.tenantId !== "global") {
-            continue;
-          }
-
-          // Calculate total size
-          let sizeBytes = 0;
           try {
-            sizeBytes = await this.getDirSize(backupPath);
-          } catch {
-            // Ignore size calculation errors
-          }
+            const manifestRaw = await fs.readFile(manifestPath, "utf-8");
+            const manifest = JSON.parse(manifestRaw) as BackupManifest;
 
-          // Check if encrypted (manifest.json is binary, not plain JSON)
-          let encrypted = false;
-          try {
-            JSON.parse(manifestRaw);
-          } catch {
-            encrypted = true;
-          }
+            // Filter by tenant if requested
+            if (tenantId && manifest.tenantId !== tenantId && manifest.tenantId !== "global") {
+              return null;
+            }
 
-          backups.push({
-            path: backupPath,
-            label: dirName,
-            createdAt: manifest.createdAt ?? "",
-            tenantId: manifest.tenantId ?? "unknown",
-            adapter: manifest.adapter ?? "unknown",
-            cmsVersion: manifest.cmsVersion ?? "unknown",
-            numCollections: manifest.resources?.collections ?? 0,
-            numEntries: manifest.resources?.entries ?? 0,
-            includesMedia: manifest.includesMedia ?? false,
-            sizeBytes,
-            encrypted,
-          });
-        } catch {
-          // Skip invalid backup directories
-          logger.debug(`[BackupService] Skipping invalid backup directory: ${dirName}`);
-        }
+            // Calculate total size
+            let sizeBytes = 0;
+            try {
+              sizeBytes = await this.getDirSize(backupPath);
+            } catch {
+              // Ignore size calculation errors
+            }
+
+            // Check if encrypted (manifest.json is binary, not plain JSON)
+            let encrypted = false;
+            try {
+              JSON.parse(manifestRaw);
+            } catch {
+              encrypted = true;
+            }
+
+            return {
+              path: backupPath,
+              label: dirName,
+              createdAt: manifest.createdAt ?? "",
+              tenantId: manifest.tenantId ?? "unknown",
+              adapter: manifest.adapter ?? "unknown",
+              cmsVersion: manifest.cmsVersion ?? "unknown",
+              numCollections: manifest.resources?.collections ?? 0,
+              numEntries: manifest.resources?.entries ?? 0,
+              includesMedia: manifest.includesMedia ?? false,
+              sizeBytes,
+              encrypted,
+            };
+          } catch {
+            // Skip invalid backup directories
+            logger.debug(`[BackupService] Skipping invalid backup directory: ${dirName}`);
+            return null;
+          }
+        },
+      );
+      for (const artifact of artifacts) {
+        if (artifact) backups.push(artifact);
       }
 
       // Sort by most recent first

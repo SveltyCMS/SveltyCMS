@@ -31,12 +31,9 @@ import {
   inferTargetCollectionFromMigration,
   resolveTargetCollection,
 } from "@plugins/smart-importer/infer-collection";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 // Lazy-loaded plugin modules
 let _ucpEngine: typeof import("@plugins/smart-importer/index.server") | null = null;
@@ -314,9 +311,12 @@ export const actions = {
           }>)
         : [];
 
-      const { computeSchemaDiffReport } = await import("@plugins/smart-importer/schema-preview");
-      const { normalizeCollectionId } = await import("@plugins/smart-importer/collection-scaffold");
-      const { contentSystem } = await loadContentModule();
+      const [{ computeSchemaDiffReport }, { normalizeCollectionId }, { contentSystem }] =
+        await Promise.all([
+          import("@plugins/smart-importer/schema-preview"),
+          import("@plugins/smart-importer/collection-scaffold"),
+          loadContentModule(),
+        ]);
       const tenantId = locals.tenantId ?? null;
       const collectionId = normalizeCollectionId(targetCollection);
       const existingSchema = contentSystem.getCollection(collectionId, tenantId);
@@ -379,10 +379,15 @@ export const actions = {
         action?: string;
       }>;
 
-      const { provisionCollectionFromMappings, normalizeCollectionId } =
-        await import("@plugins/smart-importer/collection-scaffold");
-      const { computeSchemaDiffReport } = await import("@plugins/smart-importer/schema-preview");
-      const { contentSystem } = await loadContentModule();
+      const [
+        { provisionCollectionFromMappings, normalizeCollectionId },
+        { computeSchemaDiffReport },
+        { contentSystem },
+      ] = await Promise.all([
+        import("@plugins/smart-importer/collection-scaffold"),
+        import("@plugins/smart-importer/schema-preview"),
+        loadContentModule(),
+      ]);
 
       const tenantId = locals.tenantId ?? null;
       const result = await provisionCollectionFromMappings(

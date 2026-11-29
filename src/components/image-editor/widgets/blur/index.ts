@@ -3,7 +3,7 @@
  * @description Blur/Pixelate tool for selective image redaction
  */
 import type { Component } from "svelte";
-import Tool from "./tool.svelte";
+import { memoizeLazyLoader } from "@utils/lazy-module";
 
 export default {
   key: "blur",
@@ -12,5 +12,10 @@ export default {
   description: "Blur or pixelate regions of the image",
   category: "privacy",
   order: 30,
-  tool: Tool as unknown as Component<Record<string, unknown>>,
+  loadTool: /* @__PURE__ */ memoizeLazyLoader(
+    () =>
+      import("./tool.svelte") as unknown as Promise<{
+        default: Component<Record<string, unknown>>;
+      }>,
+  ),
 };

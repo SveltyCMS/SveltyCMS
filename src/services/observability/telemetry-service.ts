@@ -22,28 +22,15 @@ import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { building, dev } from "$app/env";
 import pkg from "@root/package.json";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 // Env source for the telemetry endpoint override. SvelteKit 3's dynamic private env
 // (`$app/env/private`) only exposes variables declared via `defineEnvVars`; this

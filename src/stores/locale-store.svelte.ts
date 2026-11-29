@@ -56,7 +56,7 @@ export function isLanguageProgress(val: unknown): val is LanguageTranslationProg
 }
 
 // --- Translation Progress ---
-let _transProgress = $state<TranslationProgressMap | null>(null);
+let _transProgress = $state.raw<TranslationProgressMap | null>(null);
 
 export const translationProgress = {
   get value(): TranslationProgressMap | null {

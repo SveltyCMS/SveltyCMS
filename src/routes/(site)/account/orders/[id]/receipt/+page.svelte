@@ -1,19 +1,36 @@
 <!--
 @file src/routes/(site)/account/orders/[id]/receipt/+page.svelte
 @component Printable HTML receipt (use the browser print dialog for PDF).
+Server-read; no initial fetch.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { page } from '$app/state';
+	interface ReceiptLine {
+		title: string;
+		qty: number;
+	}
 
-	let order = $state<Record<string, unknown> | null>(null);
-	const id = $derived(page.params.id);
+	interface ReceiptOrder {
+		orderNumber: string;
+		status: string;
+		customerName: string;
+		shippingAddress: string;
+		invoiceNumber: string;
+		items: ReceiptLine[];
+		netTotal: number;
+		taxRate: number;
+		taxTotal: number;
+		total: number;
+		currency: string;
+		vatNote: string;
+	}
 
-	onMount(async () => {
-		const res = await fetch(`/api/commerce/orders/${id}`);
-		const body = await res.json().catch(() => ({}));
-		if (res.ok) order = body.data || body;
-	});
+	interface ReceiptData {
+		order: ReceiptOrder | null;
+	}
+
+	let { data }: { data: ReceiptData } = $props();
+
+	const order = $derived(data.order);
 </script>
 
 <svelte:head>
@@ -31,22 +48,22 @@
 			</p>{/if}
 		<p class="mt-2 text-sm">Invoice {order.invoiceNumber || '—'}</p>
 		<ul class="mt-4 text-sm">
-			{#each (order.items as Array<{ title: string; qty: number }>) || [] as line, index (line.title + index)}
+			{#each order.items as line, index (line.title + index)}
 				<li>{line.qty} × {line.title}</li>
 			{/each}
 		</ul>
 		<p class="mt-4 tabular-nums">
-			Net {Number(order.netTotal ?? 0).toFixed(2)}
-			{order.currency || ''}
+			Net {order.netTotal.toFixed(2)}
+			{order.currency}
 		</p>
 		<p class="tabular-nums">
 			VAT {order.taxRate ? `${order.taxRate}%` : ''}
-			{Number(order.taxTotal || 0).toFixed(2)}
-			{order.currency || ''}
+			{order.taxTotal.toFixed(2)}
+			{order.currency}
 		</p>
 		<p class="font-semibold tabular-nums">
-			Total {Number(order.total || 0).toFixed(2)}
-			{order.currency || ''}
+			Total {order.total.toFixed(2)}
+			{order.currency}
 		</p>
 		{#if order.vatNote}<p class="mt-2 text-sm">{order.vatNote}</p>{/if}
 		<button type="button" class="mt-6 text-sm underline print:hidden" onclick={() => window.print()}

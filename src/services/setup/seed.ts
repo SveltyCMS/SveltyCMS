@@ -32,32 +32,21 @@ import type { InstallMarket } from "./market";
 import { safeParse } from "valibot";
 import { setupManager } from "./setup-manager";
 import { buildDefaultAdminThemeConfig } from "@src/themes/builtin-defaults";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 type SeedNodeSource = "filesystem" | "database";
 
@@ -630,9 +619,10 @@ export async function seedPresetCollections(
   options?: BaseQueryOptions,
   writeOptions?: { replaceAll?: boolean },
 ): Promise<Schema[]> {
-  const { getWizardPresetSchemas, writePresetCollectionFiles } =
-    await import("./preset-collections.server");
-  const { PRESETS } = await import("./presets.server");
+  const [{ getWizardPresetSchemas, writePresetCollectionFiles }, { PRESETS }] = await Promise.all([
+    import("./preset-collections.server"),
+    import("./presets.server"),
+  ]);
 
   const schemas = await getWizardPresetSchemas(preset);
   if (schemas.length === 0) return [];

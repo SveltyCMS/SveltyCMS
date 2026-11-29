@@ -51,6 +51,10 @@
 		button_cancel
 	} from '@src/paraglide/messages';
 	import { slide } from 'svelte/transition';
+	// Programmatic `fetch('?/deleteMedia')` receives a SvelteKit ActionResult
+	// envelope; `deserialize` decodes both `failure` (devalue) and `error` payloads.
+	// oxlint-disable-next-line eslint/no-restricted-imports
+	import { deserialize } from '$app/forms';
 	import { refreshAll, goto, replaceState } from '$app/navigation';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
@@ -109,6 +113,19 @@
 		structuredFiltersFromCriteria
 	} from './media-search-query';
 	import { compareMedia, dateBoundToIso, matchesDateBounds } from './media-sort';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadMediaTable = memoizeLazyLoader(() => import('./media-table.svelte'));
+	const loadBatchProcessor = memoizeLazyLoader(() => import('./batch-processor.svelte'));
+	const loadFocalQuickModal = memoizeLazyLoader(() => import('./focal-quick-modal.svelte'));
+	const loadMediaDragPreview = memoizeLazyLoader(() => import('./media-drag-preview.svelte'));
+	const loadAdvancedSearchModal = memoizeLazyLoader(() => import('./advanced-search-modal.svelte'));
+	const loadImageEditorModal = memoizeLazyLoader(
+		() => import('@src/components/image-editor/image-editor-modal.svelte')
+	);
+	const loadMediaDetailsModal = memoizeLazyLoader(
+		() => import('@src/components/media/media-details-modal.svelte')
+	);
 
 	let { data }: { data: PageData } = $props();
 
@@ -871,8 +888,7 @@
 			return;
 		}
 
-		const { default: ImageEditorModal } =
-			await import('@src/components/image-editor/image-editor-modal.svelte');
+		const { default: ImageEditorModal } = await loadImageEditorModal();
 		modalState.trigger(ImageEditorModal as any, {
 			image: { ...file, url: fullUrl },
 			onsave: handleEditorSave,
@@ -922,14 +938,28 @@
 	async function evaluateDeleteResponse(
 		response: Response
 	): Promise<{ ok: boolean; message?: string }> {
-		const envelope = (await response.json().catch(() => null)) as {
-			type?: string;
-			error?: { message?: string };
-		} | null;
+		let envelope: ReturnType<
+			typeof deserialize<Record<string, unknown>, { message?: string; error?: string }>
+		> | null = null;
+		try {
+			envelope = deserialize<Record<string, unknown>, { message?: string; error?: string }>(
+				await response.text()
+			);
+		} catch {
+			// catch-allow: non-ActionResult error response falls back to HTTP status
+		}
 		if (response.ok && envelope?.type === 'success') return { ok: true };
+		const message =
+			envelope?.type === 'error'
+				? typeof envelope.error?.message === 'string'
+					? envelope.error.message
+					: undefined
+				: envelope?.type === 'failure'
+					? (envelope.data?.message ?? envelope.data?.error)
+					: undefined;
 		return {
 			ok: false,
-			message: envelope?.error?.message ?? `HTTP ${response.status}`
+			message: message ?? `HTTP ${response.status}`
 		};
 	}
 
@@ -1176,8 +1206,7 @@
 	}
 
 	async function handleOpenFileDetails(file: any) {
-		const { default: MediaDetailsModal } =
-			await import('@src/components/media/media-details-modal.svelte');
+		const { default: MediaDetailsModal } = await loadMediaDetailsModal();
 		modalState.trigger(MediaDetailsModal as any, {
 			file,
 			size: 'xl',
@@ -1430,6 +1459,8 @@
 						<Button
 							variant="surface"
 							size="sm"
+							onpointerenter={() => void loadBatchProcessor()}
+							onfocus={() => void loadBatchProcessor()}
 							onclick={() => (showBatchProcessor = !showBatchProcessor)}
 							aria-expanded={showBatchProcessor}
 							aria-controls="media-batch-processor"
@@ -1593,6 +1624,8 @@
 								type="button"
 								variant="transparent"
 								size="sm"
+								onpointerenter={() => void loadAdvancedSearchModal()}
+								onfocus={() => void loadAdvancedSearchModal()}
 								onclick={() => (showAdvancedSearch = true)}
 								aria-label={mediagallery_advanced_search()}
 								class="h-10! w-10! min-w-0! px-0! text-(--admin-text-muted) hover:bg-surface-500/10 dark:hover:bg-surface-500/20 {searchCriteria ||
@@ -1740,6 +1773,8 @@
 							type="button"
 							variant="transparent"
 							size="sm"
+							onpointerenter={() => void loadAdvancedSearchModal()}
+							onfocus={() => void loadAdvancedSearchModal()}
 							onclick={() => (showAdvancedSearch = true)}
 							aria-label={mediagallery_advanced_search()}
 							data-testid="media-advanced-search"
@@ -1803,6 +1838,8 @@
 						type="button"
 						variant={view === 'table' ? 'primary' : 'transparent'}
 						size="sm"
+						onpointerenter={() => void loadMediaTable()}
+						onfocus={() => void loadMediaTable()}
 						onclick={() => (view = 'table')}
 						class="h-10! w-10! min-w-0! rounded-none! border-s border-(--admin-border-default) p-0!"
 						aria-label={mediagallery_table_view()}
@@ -1912,7 +1949,7 @@
 					/>
 				</AdminCard>
 			{:else}
-				{#await import('./media-table.svelte')}
+				{#await loadMediaTable()}
 					<div
 						class="flex flex-1 items-center justify-center py-16 text-sm text-(--admin-text-muted)"
 					>
@@ -1945,7 +1982,7 @@
 	<Slot name="media_gallery" inline />
 
 	{#if showBatchProcessor && assetStats.selected > 0}
-		{#await import('./batch-processor.svelte') then mod}
+		{#await loadBatchProcessor() then mod}
 			<mod.default
 				selectedIds={selectedFiles}
 				imageIds={selectedImageIds}
@@ -1955,7 +1992,7 @@
 	{/if}
 
 	{#if showFocalModal && focalFile}
-		{#await import('./focal-quick-modal.svelte') then mod}
+		{#await loadFocalQuickModal() then mod}
 			<mod.default
 				media={focalFile}
 				bind:show={showFocalModal}
@@ -1966,7 +2003,7 @@
 	{/if}
 
 	{#if isMediaDragActive}
-		{#await import('./media-drag-preview.svelte') then mod}
+		{#await loadMediaDragPreview() then mod}
 			<mod.default />
 		{/await}
 	{/if}
@@ -1978,7 +2015,7 @@
 				aria-hidden="true"
 			></div>
 			<div class="fixed inset-0 z-101 flex items-center justify-center p-4">
-				{#await import('./advanced-search-modal.svelte') then mod}
+				{#await loadAdvancedSearchModal() then mod}
 					<mod.default
 						{files}
 						initialJsonPath={jsonPathFilter}

@@ -14,8 +14,8 @@
         "src/databases/auth/permission-catalog.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "131a384279c63199f12aff1f9d461d80deccec17613e9bb0fe568c57ee5d00c4"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "8af56e5077e39bb19412d8039720b2cb33d611a66558399ed9f8f31e4ef6cee3"
     },
     {
       "id": "auth-session",
@@ -37,8 +37,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "2a6ece99ab36a5d7eda2ea9a65b06117fb6996aa046ae71055d455e130159698"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "f65fb11eeb28882b61e1e40fdb257cfbaa583cbc2fe649b88807df6f273ec584"
     },
     {
       "id": "content-write",
@@ -57,8 +57,8 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "6f1001a5c6fa99de0becd70241c9ff2b0ae97253ecc11c3969e3c4f457744857"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "037588149588ff55e12f389d5d1f1d2ebaa3a7dfba4ed58d24b2651a2263cd16"
     },
     {
       "id": "media-files",
@@ -74,8 +74,8 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "526551962f43e1bb0647f829a459972dad9967f7a3652cb8887470a80e0b812b"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "44dd39205186e9b056fb51e11bd2a7eb8b5009c20ec84f91f24372327fe60645"
     },
     {
       "id": "admin-pages",
@@ -89,8 +89,8 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "21c901baad257ed2198fdad3105ebb637b594d353cf4e3575aca88862739f071"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "21925b4160769d67a0f2f065244844bb16d30b59a4da6723c9b9549fae3711c3"
     },
     {
       "id": "system-ops",
@@ -130,8 +130,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-11-28",
-      "fingerprint": "acc13b37255f6ac579fb9f74b1bfb9876d5f40b4f933ad6879c459271defe794"
+      "reviewed_at": "2026-11-29",
+      "fingerprint": "f02ccbfbf8af994b7bd9913cd4eae1423395ff631520ac9722414fde2470ff82"
     }
   ]
 }

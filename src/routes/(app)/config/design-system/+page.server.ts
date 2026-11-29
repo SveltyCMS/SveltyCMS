@@ -16,31 +16,26 @@ export const load: PageServerLoad = async ({ locals }) => {
   try {
     const sessionUser = getAuthenticatedUser(locals);
     const { isAdmin, tenantId } = locals;
-    const user =
-      (await getFreshLayoutUser(
-        sessionUser,
-        tenantId as import("@src/databases/db-interface").DatabaseId,
-      )) ?? sessionUser;
 
     // All authenticated users can access design system settings
-    // Admin-only sections (Themes, Advanced) are hidden in the UI
-
-    // Load current admin theme configuration
-    let adminTheme = null;
-    try {
-      adminTheme = await adminThemeService.getAdminTheme(tenantId);
-    } catch (err) {
-      logger.warn("Could not load admin theme, using defaults:", err);
-    }
-
-    // Theme list powers the (admin-only) Themes tab — load it server-side so the
-    // tab has content on first paint instead of after an onMount fetch.
-    let themes: Awaited<ReturnType<typeof adminThemeService.listThemes>> = [];
-    try {
-      themes = await adminThemeService.listThemes(tenantId);
-    } catch (err) {
-      logger.warn("Could not load admin themes:", err);
-    }
+    // Admin-only sections (Themes, Advanced) are hidden in the UI.
+    // Fresh user, admin theme, and theme list are independent — load in parallel.
+    const [freshUser, adminTheme, themes] = await Promise.all([
+      getFreshLayoutUser(sessionUser, tenantId as import("@src/databases/db-interface").DatabaseId),
+      adminThemeService.getAdminTheme(tenantId).catch((err: unknown) => {
+        logger.warn("Could not load admin theme, using defaults:", err);
+        return null;
+      }),
+      // Theme list powers the (admin-only) Themes tab — loaded server-side so the
+      // tab has content on first paint instead of after an onMount fetch.
+      adminThemeService
+        .listThemes(tenantId)
+        .catch((err: unknown): Awaited<ReturnType<typeof adminThemeService.listThemes>> => {
+          logger.warn("Could not load admin themes:", err);
+          return [];
+        }),
+    ]);
+    const user = freshUser ?? sessionUser;
 
     return {
       user: { ...user, _id: user._id?.toString() },

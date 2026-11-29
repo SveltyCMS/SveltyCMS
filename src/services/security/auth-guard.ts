@@ -15,12 +15,9 @@ import {
 } from "./threat-scan";
 import type { User, Role } from "@src/databases/auth/types";
 import { hasPermissionByAction as legacyHasPermissionByAction } from "@src/databases/auth/permissions";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 export type { ThreatLevel };
 

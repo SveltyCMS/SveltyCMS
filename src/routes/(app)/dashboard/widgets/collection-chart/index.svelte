@@ -37,6 +37,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
 	import { formatMetricNumber } from '@utils/format-date';
 	import type { DashboardWidgetConfig, WidgetSize } from '@src/content/types';
 	import BaseWidget from '../../base-widget.svelte';
@@ -125,8 +126,22 @@ Supports time-series binning and categorical distributions with live drill-down.
 
 	// Modal & Source introspection state
 	let showSettingsModal = $state(false);
-	let sources = $state<CollectionSourceInfo[]>([]);
-	let sourcesLoading = $state(false);
+	let sourcesRequested = $state(false);
+	const sourcesResource = createAsyncResource<string, CollectionSourceInfo[]>(
+		() => (sourcesRequested ? 'sources' : null),
+		async (_key, signal) => {
+			const res = await fetch('/api/dashboard/analytics/sources', { signal });
+			if (!res.ok) return [];
+			const data = await res.json();
+			const list: CollectionSourceInfo[] = Array.isArray(data) ? data : [];
+			if (!selectedCollection && list.length > 0) {
+				selectedCollection = list[0].id || list[0].name;
+			}
+			return list;
+		},
+		{ initialData: [] }
+	);
+	const sources = $derived(sourcesResource.data ?? []);
 
 	// Saved or current settings
 	const savedSettings = $derived((config?.settings as Record<string, any>) || {});
@@ -207,27 +222,8 @@ Supports time-series binning and categorical distributions with live drill-down.
 		}
 	});
 
-	async function loadSources() {
-		if (sources.length > 0 || sourcesLoading) return;
-		sourcesLoading = true;
-		try {
-			const res = await fetch('/api/dashboard/analytics/sources');
-			if (res.ok) {
-				const data = await res.json();
-				sources = Array.isArray(data) ? data : [];
-				if (!selectedCollection && sources.length > 0) {
-					selectedCollection = sources[0].id || sources[0].name;
-				}
-			}
-		} catch {
-			// fallback
-		} finally {
-			sourcesLoading = false;
-		}
-	}
-
 	function openSettings() {
-		loadSources();
+		sourcesRequested = true;
 		showSettingsModal = true;
 	}
 

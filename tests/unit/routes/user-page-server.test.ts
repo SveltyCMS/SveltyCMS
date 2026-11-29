@@ -129,6 +129,25 @@ describe("user +page.server load", () => {
     expect(data.is2FAEnabledGlobal).toBe(true);
   });
 
+  it("streams inactive-tab initialUsers and initialSessions as Promises without blocking load", async () => {
+    const adminData: any = await load(makeEvent({ isAdmin: true }));
+    expect(adminData.initialUsers).toBeInstanceOf(Promise);
+    expect(adminData.initialSessions).toBeInstanceOf(Promise);
+    const resolvedUsers = await adminData.initialUsers;
+    if (resolvedUsers !== null) {
+      expect(resolvedUsers).toMatchObject({ page: 1, limit: 10 });
+      expect(Array.isArray(resolvedUsers.users)).toBe(true);
+    }
+    const resolvedSessions = await adminData.initialSessions;
+    expect(resolvedSessions === null || Array.isArray(resolvedSessions)).toBe(true);
+
+    const plainData: any = await load(
+      makeEvent({ isAdmin: false, hasManageUsersPermission: false }),
+    );
+    expect(plainData.initialUsers).toBeInstanceOf(Promise);
+    await expect(plainData.initialUsers).resolves.toBeNull();
+  });
+
   it("returns safe error payload when load throws non-redirect", async () => {
     const { getAuthenticatedUser } = await import("@utils/page-guards.server");
     (getAuthenticatedUser as any).mockImplementationOnce(() => {

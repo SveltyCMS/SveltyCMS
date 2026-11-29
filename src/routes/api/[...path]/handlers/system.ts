@@ -8,27 +8,83 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { successResponse } from "./base";
+// Hot system handlers stay statically imported for zero cold-hit latency on core traffic.
 import { handleWidgetRoutes } from "./system/system-widgets";
-import { handleWebhookRoutes } from "./system/system-webhooks";
 import { handleSettingsRoutes } from "./system/system-settings";
 import { handleSystemMgmtRoutes, handleSetupRoutes } from "./system/system-mgmt";
-import { handleSystemJobRoutes } from "./system/system-jobs";
-import { handleAiRoutes, handleAiBuilderRoutes } from "./system/system-ai";
-import { handleWorkflowRoutes, handleAutomationRoutes } from "./system/system-workflows";
 import { handleTelemetryRoutes, handlePreferenceRoutes } from "./system/system-telemetry";
-import { handleThemeRoutes } from "./system/system-theme";
 import { handleHealthRoutes, invalidateHealthCache } from "./system/system-health";
-import {
-  handleImporterRoutes,
-  handleExportRoutes,
-  handleImportRoutes,
-} from "./system/system-transfer";
-import { handleSystemVirtualFolderRoutes } from "./system/system-vfs";
-import { handlePluginSettingsRoutes } from "./system/system-plugin-settings";
 import { handleVersionRoutes } from "./system/system-version";
-import { handleDatabaseRoutes } from "./system/system-database";
-import { handleLogsRoutes } from "./system/system-logs";
-import { handleSecurityRoutes } from "./system/system-security";
+
+type SystemHandlerFn = (
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  segments: string[],
+) => Promise<Response | undefined>;
+
+/**
+ * Create a cached lazy async wrapper for cold/heavy system sub-handlers
+ * (AI, workflows, webhooks, transfer, DB admin, logs, security, VFS, jobs, theme).
+ * Keeps heavy dependency trees out of the cold-start module graph while preserving
+ * identical async handler exports and paying zero module-lookup overhead after first hit.
+ */
+import { lazyModule } from "@utils/lazy-module";
+
+function lazySystemHandler<TMod>(
+  load: () => Promise<TMod>,
+  pick: (mod: TMod) => SystemHandlerFn,
+): SystemHandlerFn {
+  const loadMod = /* @__PURE__ */ lazyModule(load);
+  return async (event, cms, tenantId, segments) => {
+    const mod = await loadMod();
+    return pick(mod)(event, cms, tenantId, segments);
+  };
+}
+
+const loadAi = /* @__PURE__ */ lazyModule(() => import("./system/system-ai"));
+const loadWorkflows = /* @__PURE__ */ lazyModule(() => import("./system/system-workflows"));
+const loadTransfer = /* @__PURE__ */ lazyModule(() => import("./system/system-transfer"));
+
+const handleWebhookRoutes = lazySystemHandler(
+  () => import("./system/system-webhooks"),
+  (m) => m.handleWebhookRoutes,
+);
+const handleSystemJobRoutes = lazySystemHandler(
+  () => import("./system/system-jobs"),
+  (m) => m.handleSystemJobRoutes,
+);
+const handleAiRoutes = lazySystemHandler(loadAi, (m) => m.handleAiRoutes);
+const handleAiBuilderRoutes = lazySystemHandler(loadAi, (m) => m.handleAiBuilderRoutes);
+const handleWorkflowRoutes = lazySystemHandler(loadWorkflows, (m) => m.handleWorkflowRoutes);
+const handleAutomationRoutes = lazySystemHandler(loadWorkflows, (m) => m.handleAutomationRoutes);
+const handleThemeRoutes = lazySystemHandler(
+  () => import("./system/system-theme"),
+  (m) => m.handleThemeRoutes,
+);
+const handleImporterRoutes = lazySystemHandler(loadTransfer, (m) => m.handleImporterRoutes);
+const handleExportRoutes = lazySystemHandler(loadTransfer, (m) => m.handleExportRoutes);
+const handleImportRoutes = lazySystemHandler(loadTransfer, (m) => m.handleImportRoutes);
+const handleSystemVirtualFolderRoutes = lazySystemHandler(
+  () => import("./system/system-vfs"),
+  (m) => m.handleSystemVirtualFolderRoutes,
+);
+const handlePluginSettingsRoutes = lazySystemHandler(
+  () => import("./system/system-plugin-settings"),
+  (m) => m.handlePluginSettingsRoutes,
+);
+const handleDatabaseRoutes = lazySystemHandler(
+  () => import("./system/system-database"),
+  (m) => m.handleDatabaseRoutes,
+);
+const handleLogsRoutes = lazySystemHandler(
+  () => import("./system/system-logs"),
+  (m) => m.handleLogsRoutes,
+);
+const handleSecurityRoutes = lazySystemHandler(
+  () => import("./system/system-security"),
+  (m) => m.handleSecurityRoutes,
+);
 
 export {
   handleWidgetRoutes,

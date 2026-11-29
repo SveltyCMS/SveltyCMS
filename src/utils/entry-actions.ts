@@ -23,6 +23,7 @@ import { entryMessages } from "./entry-actions-messages";
 import { logger } from "./logger";
 import { deepClone } from "./native-utils";
 import { navigationManager } from "./navigation";
+import { lazyModule } from "./lazy-module";
 
 type EntryApi = typeof import("./api");
 type BatchDeleteResult = Awaited<ReturnType<EntryApi["batchDeleteEntries"]>>;
@@ -34,11 +35,7 @@ type BatchDeleteResult = Awaited<ReturnType<EntryApi["batchDeleteEntries"]>>;
  * async and the module belongs to the collection route's chunk, so the import
  * resolves from the module registry with no extra request.
  */
-let entryApi: Promise<EntryApi> | null = null;
-function loadEntryApi(): Promise<EntryApi> {
-  entryApi ??= import("./api");
-  return entryApi;
-}
+const loadEntryApi = lazyModule<EntryApi>(() => import("./api"));
 
 /**
  * Delete intent → transport flag.

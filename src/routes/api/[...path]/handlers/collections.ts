@@ -121,21 +121,23 @@ function collectionConditionalGet(
   collectionId: string,
   bypassCache?: boolean,
 ): Response | string | null {
+  const tenantId = event.locals.tenantId ? String(event.locals.tenantId) : null;
+  const userCacheId = getUserCacheId(event.locals.user);
   const notModified = tryCollectionNotModified({
     pathname: event.url.pathname,
     search: event.url.search,
     ifNoneMatch: event.request.headers.get("if-none-match"),
-    tenantId: event.locals.tenantId ? String(event.locals.tenantId) : null,
-    userCacheId: getUserCacheId(event.locals.user),
+    tenantId,
+    userCacheId,
     bypass: bypassCache === true,
   });
   if (notModified) return notModified;
   return currentCollectionWeakEtag({
     collectionId,
-    tenantId: event.locals.tenantId ? String(event.locals.tenantId) : null,
+    tenantId,
     pathname: event.url.pathname,
     search: event.url.search,
-    userCacheId: getUserCacheId(event.locals.user),
+    userCacheId,
   });
 }
 
@@ -519,7 +521,7 @@ export async function handleCollectionFind(
   // the old `> 500` threshold could never be reached and the intent was silently lost.
   const isLargeRequest = params.limit >= MAX_PAGE_SIZE;
   if (params.stream || isLargeRequest) {
-    const iterator = await cms.collections.findStreaming(collectionId, {
+    const iteratorPromise = cms.collections.findStreaming(collectionId, {
       tenantId,
       user,
       limit: params.limit,
@@ -531,16 +533,18 @@ export async function handleCollectionFind(
       publicationFilter: params.publicationFilter,
     });
 
-    let totalCount: number | undefined;
     if (params.includeCount) {
-      const countRes = await cms.collections.count(collectionId, {
-        tenantId,
-        user,
-        publicationFilter: params.publicationFilter,
-      });
-      if (countRes.success) totalCount = countRes.data;
+      const [iterator, countRes] = await Promise.all([
+        iteratorPromise,
+        cms.collections.count(collectionId, {
+          tenantId,
+          user,
+          publicationFilter: params.publicationFilter,
+        }),
+      ]);
+      return streamingJsonResponse(iterator, countRes.success ? countRes.data : undefined);
     }
-    return streamingJsonResponse(iterator, totalCount);
+    return streamingJsonResponse(await iteratorPromise, undefined);
   }
 
   const result = await cms.collections.find(collectionId, {
@@ -591,7 +595,8 @@ export async function handleCollectionExport(
     MAX_EXPORT_LIMIT,
   );
 
-  const iterator = await cms.collections.findStreaming(collectionId, {
+  const filename = `${sanitizeExportBasename(collectionId)}-${utcDateStamp()}.${exportFileExtension(format)}`;
+  const streamPromise = cms.collections.findStreaming(collectionId, {
     tenantId,
     user,
     limit,
@@ -603,9 +608,8 @@ export async function handleCollectionExport(
     publicationFilter: params.publicationFilter,
   });
 
-  const filename = `${sanitizeExportBasename(collectionId)}-${utcDateStamp()}.${exportFileExtension(format)}`;
-
   if (format === "json") {
+    const iterator = await streamPromise;
     const res = streamingJsonResponse(iterator, undefined, { maxItems: limit });
     res.headers.set("Content-Disposition", `attachment; filename="${filename}"`);
     res.headers.set("Cache-Control", "no-store");
@@ -613,7 +617,10 @@ export async function handleCollectionExport(
     return res;
   }
 
-  const schema = await cms.collections.getSchema(collectionId, tenantId);
+  const [iterator, schema] = await Promise.all([
+    streamPromise,
+    cms.collections.getSchema(collectionId, tenantId),
+  ]);
   // FieldDefinition includes polymorphic widget placeholders without a
   // db_fieldName — collectExportColumns skips them via optional chaining.
   const columns = collectExportColumns(
@@ -637,19 +644,30 @@ export async function handleCollectionEntry(
   collectionId: string,
   entryId: string,
 ) {
-  const params = parseCollectionQueryParams(event.url.searchParams);
-  const rawAsOf = event.url.searchParams.get("asOf")?.trim();
-  const asOf = rawAsOf && rawAsOf.length > 0 ? rawAsOf : undefined;
-  const bypassEtag =
-    Boolean(asOf) || params.bypassCache || event.url.searchParams.get("refresh") === "true";
+  const hasSearch = event.url.search.length > 0;
+  let publicationFilter: "published" | "draft" | "all" | undefined;
+  let bypassCache = false;
+  let populate: string[] | undefined;
+  let asOf: string | undefined;
+  let refresh = false;
+  if (hasSearch) {
+    const params = parseCollectionQueryParams(event.url.searchParams);
+    publicationFilter = params.publicationFilter;
+    bypassCache = params.bypassCache;
+    populate = params.populate;
+    const rawAsOf = event.url.searchParams.get("asOf")?.trim();
+    asOf = rawAsOf && rawAsOf.length > 0 ? rawAsOf : undefined;
+    refresh = event.url.searchParams.get("refresh") === "true";
+  }
+  const bypassEtag = Boolean(asOf) || bypassCache || refresh;
   const conditional = collectionConditionalGet(event, collectionId, bypassEtag);
   if (conditional instanceof Response) return conditional;
   const result = await cms.collections.findById(collectionId, entryId, {
     tenantId,
     user,
-    publicationFilter: params.publicationFilter,
-    bypassCache: Boolean(asOf) || params.bypassCache,
-    populate: params.populate,
+    publicationFilter,
+    bypassCache: Boolean(asOf) || bypassCache,
+    populate,
     ...(asOf ? { asOf } : {}),
   });
   // Same shared trim as the warm read lane's MISS rebuild — the
@@ -683,8 +701,12 @@ async function validateBulkUpdatePayload(
   collectionId: string,
   tenantId: DatabaseId,
   updates: Array<{ id: string; data: Record<string, unknown> }>,
+  preloadedSchema?: Schema | null,
 ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
-  const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema;
+  const schema =
+    preloadedSchema !== undefined
+      ? preloadedSchema
+      : ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
   if (!schema?.fields) return updates;
 
   return updates.map((entry) => ({
@@ -804,9 +826,10 @@ export async function handleCollectionUpdate(
   // the changed fields skips re-reading (and de-TOASTing) the JSON `data`
   // blob on every update. Minimal acks already skip RETURNING entirely, so
   // the projection only applies to the full-representation path.
-  const projection = !isMinimal
-    ? parseCollectionQueryParams(event.url.searchParams).fields
-    : undefined;
+  const projection =
+    !isMinimal && event.url.search.length > 0
+      ? parseCollectionQueryParams(event.url.searchParams).fields
+      : undefined;
   const writeOptions = {
     user: user!,
     tenantId,
@@ -973,51 +996,44 @@ export async function handleCollectionBulkUpdate(
   }
 
   // 🛡️ BULK UPDATE DELETE GUARD: Prevent bypassing disableBulkDelete via bulk update
-  const schema = await cms.collections.getSchema(collectionId, tenantId);
-  if (schema?.disableBulkDelete && Array.isArray(payload)) {
-    const hasDeleteIntent = payload.some(
+  const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+  const hasDeleteIntent =
+    Array.isArray(payload) &&
+    payload.some(
       (entry: { data?: Record<string, unknown> }) =>
         entry.data?._deleted === true ||
         entry.data?.status === "deleted" ||
         entry.data?.status === "trashed",
     );
-    if (hasDeleteIntent) {
+
+  if (schema?.disableBulkDelete && hasDeleteIntent) {
+    throw new AppError(
+      `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+      403,
+      "BULK_DELETE_DISABLED",
+    );
+  }
+
+  // 🛡️ Permission check: verify delete permission when bulk update includes deletion markers
+  if (hasDeleteIntent && user) {
+    const roles = event.locals.roles || [];
+    const canDelete =
+      event.locals.isAdmin || hasPermissionWithRoles(user, "collection:delete", roles);
+    if (!canDelete) {
+      logger.warn(
+        `[handleCollectionBulkUpdate] User "${user._id || user.email}" attempted bulk update with delete intent on "${collectionId}" without permission`,
+      );
       throw new AppError(
-        `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+        "You do not have permission to perform bulk delete operations via bulk update",
         403,
-        "BULK_DELETE_DISABLED",
+        "FORBIDDEN",
       );
     }
   }
 
-  // 🛡️ Permission check: verify delete permission when bulk update includes deletion markers
-  if (Array.isArray(payload)) {
-    const hasDeleteIntent = payload.some(
-      (entry: { data?: Record<string, unknown> }) =>
-        entry.data?._deleted === true ||
-        entry.data?.status === "deleted" ||
-        entry.data?.status === "trashed",
-    );
-    if (hasDeleteIntent && user) {
-      const roles = event.locals.roles || [];
-      const canDelete =
-        event.locals.isAdmin || hasPermissionWithRoles(user, "collection:delete", roles);
-      if (!canDelete) {
-        logger.warn(
-          `[handleCollectionBulkUpdate] User "${user._id || user.email}" attempted bulk update with delete intent on "${collectionId}" without permission`,
-        );
-        throw new AppError(
-          "You do not have permission to perform bulk delete operations via bulk update",
-          403,
-          "FORBIDDEN",
-        );
-      }
-    }
-  }
-
-  // Validate field constraints and strip null rows from each entry's data
+  // Validate field constraints and strip null rows from each entry's data (reusing fetched schema)
   const validPayload = Array.isArray(payload)
-    ? await validateBulkUpdatePayload(cms, collectionId, tenantId, payload)
+    ? await validateBulkUpdatePayload(cms, collectionId, tenantId, payload, schema)
     : payload;
 
   return successResponse(
@@ -1152,32 +1168,33 @@ export async function handleCollectionStatusUpdate(
   return successResponse(event, result);
 }
 
+const STATUS_SKIP_FIELDS = new Set([
+  "action",
+  "entryIds",
+  "ids",
+  "entries",
+  "status",
+  "data",
+  "tenantId",
+  "role",
+  "isAdmin",
+  "permissions",
+  "password",
+  "secret",
+  "token",
+  "hash",
+  "_id",
+  "_collection",
+  "createdAt",
+  "createdBy",
+  "updatedAt",
+  "updatedBy",
+]);
+
 function extraStatusFields(body: Record<string, unknown>): Record<string, unknown> {
-  const skip = new Set([
-    "action",
-    "entryIds",
-    "ids",
-    "entries",
-    "status",
-    "data",
-    "tenantId",
-    "role",
-    "isAdmin",
-    "permissions",
-    "password",
-    "secret",
-    "token",
-    "hash",
-    "_id",
-    "_collection",
-    "createdAt",
-    "createdBy",
-    "updatedAt",
-    "updatedBy",
-  ]);
   const extra: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
-    if (!skip.has(key)) extra[key] = value;
+    if (!STATUS_SKIP_FIELDS.has(key)) extra[key] = value;
   }
   return extra;
 }
@@ -1259,6 +1276,12 @@ async function runBulkClone(
   let clones: Record<string, unknown>[] = [];
 
   if (Array.isArray(body.entries) && body.entries.length > 0) {
+    if (body.entries.length > MAX_BULK_ITEMS) {
+      raise(
+        413,
+        `Bulk clone limit exceeded: ${body.entries.length} items. Maximum is ${MAX_BULK_ITEMS}.`,
+      );
+    }
     clones = body.entries.map((entry) => {
       const row = { ...(entry as Record<string, unknown>) };
       delete row._id;

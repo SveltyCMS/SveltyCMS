@@ -26,9 +26,12 @@ export const load: PageServerLoad = async ({ locals }) => {
   const store = createCommerceStore(cms, tenantId);
   if (!(await store.hasCollection("products"))) return { enabled: true, products: [] };
 
-  const legalState = await commerceLegalFor(String(tenantId));
+  // Legal settings and the product list are independent — fetch in parallel.
+  const [legalState, rows] = await Promise.all([
+    commerceLegalFor(String(tenantId)),
+    store.findMany("products", {}, { limit: 48, publicationFilter: "published" }),
+  ]);
   const copy = consumerCopy(legalState.legal);
-  const rows = await store.findMany("products", {}, { limit: 48, publicationFilter: "published" });
   return {
     enabled: true,
     currency: legalState.legal.currency,

@@ -141,16 +141,20 @@ bulk actions, and predictive preloading.
 	import EntryListCell from './entry-list-cell.svelte';
 	import { createSmartFilter } from './create-smart-filter.svelte';
 	import SmartFilterRow from './smart-filter-row.svelte';
-	import EntryListColumnManager from './entry-list-column-manager.svelte';
 	import EntryListCardGrid from './entry-list-card-grid.svelte';
 	import { createEntryListHoverPreload } from './entry-list-hover-preload.svelte';
-	import { exportEntriesToCsv } from './entry-list-export';
+	import type { ExportEntriesOptions } from './entry-list-export';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { decodeBooleanFilterParam, serializeBooleanFilterGroup } from '@utils/boolean-filter';
 	import { generateUUID } from '@utils/native-utils';
 	import type { AdvancedFilterClause } from './advanced-filter-modal.svelte';
 	const loadBulkFieldEditModal = memoizeLazyLoader(() => import('./bulk-field-edit-modal.svelte'));
 	const loadAdvancedFilterModal = memoizeLazyLoader(() => import('./advanced-filter-modal.svelte'));
+	// User-triggered only (column customisation panel), so it stays out of the
+	// initial entry-list chunk while the table/grid remain SSR-visible.
+	const loadEntryListColumnManager = memoizeLazyLoader(
+		() => import('./entry-list-column-manager.svelte')
+	);
 
 	// =================================================================
 	// 1. RECEIVE DATA AS PROPS (From +page.server.ts)
@@ -1180,15 +1184,22 @@ bulk actions, and predictive preloading.
 	}
 
 	// Export Filtered Selection (Alt + X)
-	function exportData() {
-		exportEntriesToCsv({
+	async function exportData() {
+		const options: ExportEntriesOptions = {
 			items: smartTable.hasSelections
 				? (smartTable.getSelectedRows() as CollectionEntry[])
 				: tableData,
 			visibleHeaders: visibleTableHeaders,
 			fallbackHeaders: tableHeaders,
 			collectionName: currentCollection?.name
-		});
+		};
+		try {
+			// Loaded on first export: the CSV serialiser is not part of the initial chunk.
+			const { exportEntriesToCsv } = await import('./entry-list-export');
+			exportEntriesToCsv(options);
+		} catch (error) {
+			logger.error('Failed to load CSV export', error);
+		}
 	}
 
 	// Keyboard Grid Navigation (ATAG / WCAG 2.2 AA)
@@ -1617,11 +1628,13 @@ bulk actions, and predictive preloading.
 	</div>
 
 	{#if columnShow}
-		<EntryListColumnManager
-			{displayTableHeaders}
-			onHeadersChange={handleHeadersChange}
-			onResetView={handleResetView}
-		/>
+		{#await loadEntryListColumnManager() then { default: EntryListColumnManager }}
+			<EntryListColumnManager
+				{displayTableHeaders}
+				onHeadersChange={handleHeadersChange}
+				onResetView={handleResetView}
+			/>
+		{/await}
 	{/if}
 
 	<div class="flex min-h-0 flex-1 flex-col {CONTENT_PADDING}">

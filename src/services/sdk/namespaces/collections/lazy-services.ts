@@ -18,39 +18,43 @@
 import { lazyModule } from "@src/utils/lazy-module";
 
 /** Workflow service — used by post-write workflow initialization (create paths). */
-export const getWorkflowServiceLazy = lazyModule(() =>
+export const getWorkflowServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/background/workflow-service").then((m) => m.workflowService),
 );
 
 /** Response cache — used by tick-debounced L2 invalidation. */
-export const getResponseCacheLazy = lazyModule(() =>
+export const getResponseCacheLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/cache/response-cache").then((m) => m.responseCache),
 );
 
 /** Pub/Sub — used by post-write `entryUpdated` broadcasts. */
-export const getPubSubLazy = lazyModule(() =>
+export const getPubSubLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/background/pub-sub").then((m) => m.pubSub),
 );
 
 /** Outbox service + kill-switch check — used by coalesced outbox emission. */
-export const getOutboxLazy = lazyModule(() => import("@src/services/outbox/outbox-service"));
+export const getOutboxLazy = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/outbox/outbox-service"),
+);
 
 /** Token engine — used by collection list label/description token replacement. */
-export const getTokenEngineLazy = lazyModule(() => import("@src/services/token/engine"));
+export const getTokenEngineLazy = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/token/engine"),
+);
 
 /** History service — used by getRevisions. */
-export const getHistoryServiceLazy = lazyModule(
+export const getHistoryServiceLazy = /* @__PURE__ */ lazyModule(
   () => import("@src/services/content/history-service"),
 );
 
 /** Database module — used by refresh() to pick up a fresh adapter. */
-export const getDbModuleLazy = lazyModule(() => import("@src/databases/db"));
+export const getDbModuleLazy = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 /**
  * Plugin registry — used by the list read path for SSR hooks. Resolving the
  * barrel once turns the per-list `await import("@src/plugins")` into a cached
  * promise resolve.
  */
-export const getPluginRegistryLazy = lazyModule(() =>
+export const getPluginRegistryLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/plugins").then((m) => m.pluginRegistry),
 );

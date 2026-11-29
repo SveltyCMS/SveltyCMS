@@ -124,8 +124,10 @@ export async function syncInlangSystemLocales(
 
   if (translate && added.length > 0) {
     try {
-      const { execFile } = await import("node:child_process");
-      const { promisify } = await import("node:util");
+      const [{ execFile }, { promisify }] = await Promise.all([
+        import("node:child_process"),
+        import("node:util"),
+      ]);
       const execFileAsync = promisify(execFile);
       const { stdout, stderr } = await execFileAsync("bun", ["run", "translate"], {
         cwd,
@@ -146,8 +148,10 @@ export async function syncInlangSystemLocales(
 
   if (compile && (added.length > 0 || translated)) {
     try {
-      const { execFile } = await import("node:child_process");
-      const { promisify } = await import("node:util");
+      const [{ execFile }, { promisify }] = await Promise.all([
+        import("node:child_process"),
+        import("node:util"),
+      ]);
       const execFileAsync = promisify(execFile);
       const { stdout, stderr } = await execFileAsync("bun", ["run", "paraglide"], {
         cwd,

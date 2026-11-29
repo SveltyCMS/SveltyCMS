@@ -102,8 +102,8 @@ async function writeSnapshot(
   const dir = cpuProfileDir();
   if (!dir) return null;
 
-  const { mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } = await import("node:fs");
-  const { join } = await import("node:path");
+  const [{ mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync }, { join }] =
+    await Promise.all([import("node:fs"), import("node:path")]);
   mkdirSync(dir, { recursive: true });
 
   const stamp = nowISODateString().replace(/[:.]/g, "-");

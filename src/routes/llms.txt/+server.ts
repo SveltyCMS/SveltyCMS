@@ -55,54 +55,61 @@ export const GET: RequestHandler = async ({ locals, url }) => {
     return aPage - bPage;
   });
 
+  const targetCols = ordered.slice(0, MAX_COLLECTIONS);
+  // Fetch all target collections concurrently instead of serially (up to N× speedup).
+  const fetchedRows = await Promise.all(
+    targetCols.map(async (col) => {
+      try {
+        const result = await cms.collections.find(col.name, {
+          publicationFilter: "published",
+          tenantId,
+          limit: MAX_LINKS_PER_COLLECTION,
+        });
+        return { col, rows: Array.isArray(result?.data) ? result.data : [] };
+      } catch {
+        // Gracefully skip collections that fail to resolve (e.g., schema cache mismatch)
+        return { col, rows: [] as Record<string, unknown>[] };
+      }
+    }),
+  );
+
   const sections: LlmsSection[] = [];
   let totalLinks = 0;
 
-  for (const col of ordered.slice(0, MAX_COLLECTIONS)) {
+  for (const { col, rows } of fetchedRows) {
     if (totalLinks >= MAX_TOTAL_LINKS) break;
-    try {
-      const result = await cms.collections.find(col.name, {
-        publicationFilter: "published",
-        tenantId,
-        limit: MAX_LINKS_PER_COLLECTION,
-      });
-      const rows = Array.isArray(result?.data) ? result.data : [];
+    const links: LlmsSection["links"] = [];
+    for (const entry of rows) {
+      const slug = typeof entry.slug === "string" ? entry.slug.trim() : "";
+      if (!slug) continue;
+      const isPage = siteStarter && col.name === "pages";
+      const path = isPage
+        ? slug === "home"
+          ? "/"
+          : `/${encodeURIComponent(slug)}`
+        : `/${encodeURIComponent(col.name)}/${encodeURIComponent(slug)}`;
 
-      const links: LlmsSection["links"] = [];
-      for (const entry of rows) {
-        const slug = typeof entry.slug === "string" ? entry.slug.trim() : "";
-        if (!slug) continue;
-        const isPage = siteStarter && col.name === "pages";
-        const path = isPage
-          ? slug === "home"
-            ? "/"
-            : `/${encodeURIComponent(slug)}`
-          : `/${encodeURIComponent(col.name)}/${encodeURIComponent(slug)}`;
+      const rawTitle = entry.title;
+      const title =
+        typeof rawTitle === "string"
+          ? rawTitle
+          : rawTitle && typeof rawTitle === "object"
+            ? String(
+                (rawTitle as Record<string, unknown>)[defaultLang] ??
+                  (rawTitle as Record<string, unknown>).en ??
+                  Object.values(rawTitle as Record<string, unknown>)[0] ??
+                  "",
+              )
+            : String(entry.name ?? slug);
+      const description = typeof entry.description === "string" ? entry.description : "";
 
-        const rawTitle = entry.title;
-        const title =
-          typeof rawTitle === "string"
-            ? rawTitle
-            : rawTitle && typeof rawTitle === "object"
-              ? String(
-                  (rawTitle as Record<string, unknown>)[defaultLang] ??
-                    (rawTitle as Record<string, unknown>).en ??
-                    Object.values(rawTitle as Record<string, unknown>)[0] ??
-                    "",
-                )
-              : String(entry.name ?? slug);
-        const description = typeof entry.description === "string" ? entry.description : "";
+      links.push({ title, url: `${url.origin}${path}`, description });
+      totalLinks += 1;
+      if (totalLinks >= MAX_TOTAL_LINKS) break;
+    }
 
-        links.push({ title, url: `${url.origin}${path}`, description });
-        totalLinks += 1;
-        if (totalLinks >= MAX_TOTAL_LINKS) break;
-      }
-
-      if (links.length > 0) {
-        sections.push({ heading: String(col.label ?? col.name), links });
-      }
-    } catch {
-      // Gracefully skip collections that fail to resolve (e.g., schema cache mismatch)
+    if (links.length > 0) {
+      sections.push({ heading: String(col.label ?? col.name), links });
     }
   }
 

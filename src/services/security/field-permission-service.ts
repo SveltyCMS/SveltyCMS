@@ -39,14 +39,12 @@ import { lazyModule } from "@utils/lazy-module";
 import type { DatabaseId, FieldInstance } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 /** Cached lazy handle to the content registry — one module-registry lookup instead of one per miss. */
-const loadContentRegistryModule = lazyModule(() => import("@src/stores/content-registry.svelte"));
+const loadContentRegistryModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/stores/content-registry.svelte"),
+);
 
 /** Shape of the FIELD_PERMISSIONS setting. */
 export type FieldPermissionConfig = Record<string, Record<string, string[]>>;

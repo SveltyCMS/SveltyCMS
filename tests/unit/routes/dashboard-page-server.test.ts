@@ -15,7 +15,7 @@ vi.mock("@utils/native-utils", () => ({
   generateUUID: vi.fn().mockReturnValue("uuid-test-1"),
 }));
 
-import { load } from "../../../src/routes/(app)/dashboard/+page.server";
+import { load, actions } from "../../../src/routes/(app)/dashboard/+page.server";
 import { dbAdapter } from "@src/databases/db";
 
 function makeLocals(overrides: Record<string, unknown> = {}) {
@@ -148,5 +148,64 @@ describe("dashboard +page.server load — concurrency", () => {
       userId: "u2",
       tenantId: "t2",
     });
+  });
+});
+
+describe("dashboard +page.server actions.default", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns a plain serializable widget object (not a Response) for FormData payloads", async () => {
+    const fd = new FormData();
+    fd.set("userId", "u1");
+    fd.set("component", "SystemMessages");
+    fd.set("label", "System Messages");
+    fd.set("icon", "mdi:message");
+    fd.set("size", JSON.stringify({ w: 2, h: 1 }));
+
+    const result = await actions.default({
+      locals: makeLocals(),
+      request: new Request("http://localhost/dashboard", { method: "POST", body: fd }),
+    } as any);
+
+    expect(result).not.toBeInstanceOf(Response);
+    expect(result).toMatchObject({
+      id: "uuid-test-1",
+      component: "SystemMessages",
+      label: "System Messages",
+      icon: "mdi:message",
+      size: { w: 2, h: 1 },
+    });
+  });
+
+  it("enforces dashboard access permission and throws 403 for unauthorized users", async () => {
+    const fd = new FormData();
+    fd.set("userId", "u2");
+
+    await expect(
+      actions.default({
+        locals: makeLocals({
+          isAdmin: false,
+          user: { _id: { toString: () => "u2" }, email: "viewer@test.com", role: "viewer" },
+          roles: [{ _id: "viewer", permissions: ["collection:read"] }],
+        }),
+        request: new Request("http://localhost/dashboard", { method: "POST", body: fd }),
+      } as any),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("returns fail(400) on malformed JSON payload instead of throwing 500", async () => {
+    const result = (await actions.default({
+      locals: makeLocals(),
+      request: new Request("http://localhost/dashboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+      }),
+    } as any)) as { status?: number; data?: { error?: string } };
+
+    expect(result.status).toBe(400);
+    expect(result.data?.error).toBe("Invalid widget payload");
   });
 });

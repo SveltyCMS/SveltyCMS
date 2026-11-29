@@ -41,28 +41,32 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
 
-  // 1. Fetch collections likely to contain news/articles
+  // 1. Fetch all public collections concurrently (eliminates N-collection serial waterfall)
   const collections = await cms.collections.list();
-  const entries: SitemapEntryInput[] = [];
+  const publicCollections = collections.filter(
+    (col: { name: string }) => !col.name.startsWith("system_") && col.name !== "redirects",
+  );
 
-  for (const col of collections) {
-    if (col.name.startsWith("system_") || col.name === "redirects") continue;
-
-    try {
-      const result = await cms.collections.find(col.name, {
-        publicationFilter: "published",
-        tenantId,
-        limit: PAGE_SIZE,
-      });
-
-      const rows = Array.isArray(result?.data) ? result.data : [];
-      for (const entry of rows) {
-        entries.push({ ...(entry as Record<string, unknown>), collection: col.name });
+  const perCollection = await Promise.all(
+    publicCollections.map(async (col: { name: string }): Promise<SitemapEntryInput[]> => {
+      try {
+        const result = await cms.collections.find(col.name, {
+          publicationFilter: "published",
+          tenantId,
+          limit: PAGE_SIZE,
+        });
+        const rows = Array.isArray(result?.data) ? result.data : [];
+        return rows.map((entry: Record<string, unknown>) => ({
+          ...entry,
+          collection: col.name,
+        }));
+      } catch {
+        // Gracefully skip collections that fail to resolve
+        return [];
       }
-    } catch {
-      // Gracefully skip collections that fail to resolve
-    }
-  }
+    }),
+  );
+  const entries = perCollection.flat();
 
   const rawSiteName = getPublicSettingSync("SITE_NAME");
   const siteName =

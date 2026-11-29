@@ -30,18 +30,21 @@ import { decodePreferenceValue } from "@utils/preference-value";
 import { assertLiveDataWriteAllowed, resolveConfigSyncRoot } from "@utils/benchmark-sandbox";
 import { getSchemaPath } from "@src/content/first-collection";
 import { lazyModule } from "@utils/lazy-module";
+import { invalidatePermissionCache } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import { raise } from "@utils/error-handling";
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
-const loadHandleTurboGetModule = lazyModule(() => import("@src/hooks/handle-turbo-get"));
+const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-turbo-get"),
+);
 
 /** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-const loadContentModule = lazyModule(() => import("@src/content/index.server"));
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 /** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-const loadEventBusModule = lazyModule(
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/background/automation/event-bus"),
 );
 
@@ -228,6 +231,29 @@ function assertWriteApplied(item: ConfigEntity, result: unknown): void {
   }
 }
 
+/** Independent config reads fan out with a small cap to avoid a DB/filesystem stampede. */
+const CONFIG_READ_CONCURRENCY = 4;
+
+/** Run `worker` over `items` with at most `limit` in flight, preserving input order. */
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const current = index++;
+      if (current >= items.length) return;
+      results[current] = await worker(items[current]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 /**
  * Configuration Synchronization Service
  */
@@ -355,32 +381,39 @@ export class ConfigService {
       return [];
     }
 
-    const snapshots: ConfigExportSnapshot[] = [];
-    for (const entry of entries) {
-      if (!entry.startsWith(prefix)) continue;
-      const dirPath = path.join(syncRoot, entry);
-      try {
-        const raw = await fs.readFile(path.join(dirPath, "manifest.json"), "utf8");
-        const manifest = JSON.parse(raw) as Partial<ConfigManifest>;
-        const resources =
-          manifest.resources && typeof manifest.resources === "object" ? manifest.resources : {};
-        const totalResources = Object.values(resources).reduce(
-          (sum, count) => sum + (typeof count === "number" ? count : 0),
-          0,
-        );
-        snapshots.push({
-          dirName: entry,
-          dirPath,
-          createdAt: String(manifest.createdAt ?? ""),
-          adapter: String(manifest.adapter ?? "unknown"),
-          tenantId: String(manifest.tenantId ?? (tenantId || "global")),
-          resources,
-          totalResources,
-        });
-      } catch {
-        // Ignore directories without a readable manifest.json
-      }
-    }
+    const snapshots = (
+      await runWithConcurrency(
+        entries.filter((entry) => entry.startsWith(prefix)),
+        CONFIG_READ_CONCURRENCY,
+        async (entry): Promise<ConfigExportSnapshot | null> => {
+          const dirPath = path.join(syncRoot, entry);
+          try {
+            const raw = await fs.readFile(path.join(dirPath, "manifest.json"), "utf8");
+            const manifest = JSON.parse(raw) as Partial<ConfigManifest>;
+            const resources =
+              manifest.resources && typeof manifest.resources === "object"
+                ? manifest.resources
+                : {};
+            const totalResources = Object.values(resources).reduce(
+              (sum, count) => sum + (typeof count === "number" ? count : 0),
+              0,
+            );
+            return {
+              dirName: entry,
+              dirPath,
+              createdAt: String(manifest.createdAt ?? ""),
+              adapter: String(manifest.adapter ?? "unknown"),
+              tenantId: String(manifest.tenantId ?? (tenantId || "global")),
+              resources,
+              totalResources,
+            };
+          } catch {
+            // Ignore directories without a readable manifest.json
+            return null;
+          }
+        },
+      )
+    ).filter((snapshot): snapshot is ConfigExportSnapshot => snapshot !== null);
 
     return snapshots.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -395,116 +428,117 @@ export class ConfigService {
    */
   public async getResourceTypes(): Promise<ResourceTypeInfo[]> {
     const adapter = dbAdapter;
-    const results: ResourceTypeInfo[] = [];
 
-    for (const type of CONFIG_RESOURCE_TYPES) {
-      let supported = false;
-      let count: number | undefined;
-      let note: string | undefined;
+    return runWithConcurrency(
+      CONFIG_RESOURCE_TYPES,
+      CONFIG_READ_CONCURRENCY,
+      async (type): Promise<ResourceTypeInfo> => {
+        let supported = false;
+        let count: number | undefined;
+        let note: string | undefined;
 
-      try {
-        switch (type) {
-          case "collection":
-            supported = !!adapter;
-            if (adapter) {
-              const r = await adapter.crud.count("collections", {});
-              count = r.success ? r.data : 0;
-            }
-            break;
+        try {
+          switch (type) {
+            case "collection":
+              supported = !!adapter;
+              if (adapter) {
+                const r = await adapter.crud.count("collections", {});
+                count = r.success ? r.data : 0;
+              }
+              break;
 
-          case "role":
-            supported = !!adapter?.auth;
-            if (adapter?.auth) {
-              const roles = await adapter.auth.getAllRoles();
-              count = roles.length;
-            }
-            break;
+            case "role":
+              supported = !!adapter?.auth;
+              if (adapter?.auth) {
+                const roles = await adapter.auth.getAllRoles();
+                count = roles.length;
+              }
+              break;
 
-          case "permission":
-            supported = !!adapter?.auth;
-            if (adapter?.auth) {
-              const roles = await adapter.auth.getAllRoles();
-              const permSet = new Set<string>();
-              for (const r of roles) {
-                if (Array.isArray(r.permissions)) {
-                  for (const p of r.permissions) permSet.add(p);
+            case "permission":
+              supported = !!adapter?.auth;
+              if (adapter?.auth) {
+                const roles = await adapter.auth.getAllRoles();
+                const permSet = new Set<string>();
+                for (const r of roles) {
+                  if (Array.isArray(r.permissions)) {
+                    for (const p of r.permissions) permSet.add(p);
+                  }
+                }
+                count = permSet.size;
+              }
+              break;
+
+            case "setting":
+              supported = !!adapter?.system?.preferences;
+              if (adapter) {
+                try {
+                  const r = await adapter.crud.count("system_settings", {
+                    category: "public",
+                  } as any);
+                  count = r.success ? r.data : 0;
+                } catch {
+                  // Fallback: count via preferences adapter
+                  const r = await adapter.system.preferences.getByCategory("public", {
+                    scope: "system",
+                  });
+                  count = r.success && r.data ? Object.keys(r.data).length : 0;
                 }
               }
-              count = permSet.size;
-            }
-            break;
+              break;
 
-          case "setting":
-            supported = !!adapter?.system?.preferences;
-            if (adapter) {
+            case "widget":
+              supported = !!adapter?.system?.widgets;
+              if (adapter?.system?.widgets) {
+                const r = await adapter.system.widgets.findAll();
+                count = r.success && Array.isArray(r.data) ? r.data.length : 0;
+              }
+              break;
+
+            case "theme":
+              supported = !!adapter?.system?.themes;
+              if (adapter?.system?.themes) {
+                const themes = await adapter.system.themes.getAllThemes();
+                count = themes.length;
+              }
+              break;
+
+            case "webhook":
               try {
-                const r = await adapter.crud.count("system_settings", {
-                  category: "public",
-                } as any);
+                const r = await adapter.crud.count("webhooks", {});
+                supported = r.success;
                 count = r.success ? r.data : 0;
               } catch {
-                // Fallback: count via preferences adapter
-                const r = await adapter.system.preferences.getByCategory("public", {
-                  scope: "system",
-                });
-                count = r.success && r.data ? Object.keys(r.data).length : 0;
+                supported = false;
+                note = "Webhook storage not yet provisioned";
               }
-            }
-            break;
+              break;
 
-          case "widget":
-            supported = !!adapter?.system?.widgets;
-            if (adapter?.system?.widgets) {
-              const r = await adapter.system.widgets.findAll();
-              count = r.success && Array.isArray(r.data) ? r.data.length : 0;
-            }
-            break;
-
-          case "theme":
-            supported = !!adapter?.system?.themes;
-            if (adapter?.system?.themes) {
-              const themes = await adapter.system.themes.getAllThemes();
-              count = themes.length;
-            }
-            break;
-
-          case "webhook":
-            try {
-              const r = await adapter.crud.count("webhooks", {});
-              supported = r.success;
-              count = r.success ? r.data : 0;
-            } catch {
-              supported = false;
-              note = "Webhook storage not yet provisioned";
-            }
-            break;
-
-          case "automation":
-          case "workflow":
-            try {
-              const r = await adapter.crud.count("automations", {});
-              supported = r.success;
-              count = r.success ? r.data : 0;
-            } catch {
-              supported = false;
-              note = "Automation storage not yet provisioned";
-            }
-            break;
+            case "automation":
+            case "workflow":
+              try {
+                const r = await adapter.crud.count("automations", {});
+                supported = r.success;
+                count = r.success ? r.data : 0;
+              } catch {
+                supported = false;
+                note = "Automation storage not yet provisioned";
+              }
+              break;
+          }
+        } catch (err) {
+          note = `Error probing: ${(err as Error).message}`;
         }
-      } catch (err) {
-        note = `Error probing: ${(err as Error).message}`;
-      }
 
-      results.push({
-        type,
-        label: type.charAt(0).toUpperCase() + type.slice(1),
-        supported,
-        ...(count !== undefined && { count }),
-        ...(note && { note }),
-      });
-    }
-
-    return results;
+        return {
+          type,
+          label: type.charAt(0).toUpperCase() + type.slice(1),
+          supported,
+          ...(count !== undefined && { count }),
+          ...(note && { note }),
+        };
+      },
+    );
   }
 
   // -----------------------------------------------------------------------
@@ -585,13 +619,14 @@ export class ConfigService {
     const touchedRoles = [...toUpsert, ...toDelete].some((item) => item.type === "role");
     if (touchedRoles) {
       try {
-        const { invalidateRolesCache } = await import("@src/hooks/handle-authorization");
+        const [{ invalidateRolesCache }, { clearTurboAuthCache }] = await Promise.all([
+          import("@src/hooks/handle-authorization"),
+          loadHandleTurboGetModule(),
+        ]);
         await invalidateRolesCache(tenantId);
-        const { invalidatePermissionCache } = await import("@src/databases/auth/permissions");
         invalidatePermissionCache();
         // Turbo auth contexts cache per-session roles/bitsets — a role import can
         // affect any user, so drop all sessions to force fresh permission resolution.
-        const { clearTurboAuthCache } = await loadHandleTurboGetModule();
         clearTurboAuthCache();
       } catch (err) {
         logger.warn(
@@ -1368,26 +1403,42 @@ export class ConfigService {
     source: Map<string, ConfigEntity>,
     tenantId?: string,
   ): Promise<Array<{ key: string; value?: unknown }>> {
-    if (!dbAdapter?.system.preferences) {
+    const preferences = dbAdapter?.system.preferences;
+    if (!preferences) {
       throw new Error("System preferences adapter unavailable.");
     }
 
-    const unmet: Array<{ key: string; value?: unknown }> = [];
+    const requirements: Array<{ key: string; value?: unknown }> = [];
     for (const { entity } of source.values()) {
       if (!Array.isArray(entity._requiredSettings)) {
         continue;
       }
+      requirements.push(...(entity._requiredSettings as Array<{ key: string; value?: unknown }>));
+    }
 
-      for (const req of entity._requiredSettings) {
-        // ✨ ISOLATION: Pass tenantId explicitly in options
-        const result = await dbAdapter.system.preferences.get(req.key, {
-          scope: "system",
-          tenantId: tenantId as any,
-        });
-        if (!(result.success && result.data)) {
-          unmet.push(req);
+    // Read-only lookups are independent; settle in source order so the first
+    // failure still propagates and the deduped output order stays stable.
+    const outcomes = await runWithConcurrency(
+      requirements,
+      CONFIG_READ_CONCURRENCY,
+      async (req) => {
+        try {
+          // ✨ ISOLATION: Pass tenantId explicitly in options
+          const result = await preferences.get(req.key, {
+            scope: "system",
+            tenantId: tenantId as any,
+          });
+          return { ok: true as const, req, unmet: !(result.success && result.data) };
+        } catch (error) {
+          return { ok: false as const, error };
         }
-      }
+      },
+    );
+
+    const unmet: Array<{ key: string; value?: unknown }> = [];
+    for (const outcome of outcomes) {
+      if (!outcome.ok) throw outcome.error;
+      if (outcome.unmet) unmet.push(outcome.req);
     }
 
     // Deduplicate by key

@@ -46,32 +46,17 @@ import { workflowKnownAbsent } from "@src/services/background/workflow-presence"
 import { isPublishTransition } from "@src/services/sdk/namespaces/collections/bulk-validation";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-/** Cached lazy handle to the workflow service — only loaded when a gate applies. */
-let workflowServiceModulePromise:
-  | Promise<typeof import("@src/services/background/workflow-service")>
-  | undefined;
-function loadWorkflowServiceModule(): Promise<
-  typeof import("@src/services/background/workflow-service")
-> {
-  return (workflowServiceModulePromise ??= import("@src/services/background/workflow-service"));
-}
+const loadWorkflowServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/workflow-service"),
+);
 
 // ---------------------------------------------------------------------------
 // Constants

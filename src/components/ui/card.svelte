@@ -85,7 +85,7 @@ corner-shape angled corners.
 		surface: 'preset-tonal-surface'
 	};
 
-	const getPresetClass = $derived(() => {
+	const getPresetClass = $derived.by(() => {
 		if (isCustomColor) return 'preset-custom';
 		if (!finalPreset) return '';
 		if (finalPreset === 'tonal') return TONAL_MAP[finalColor] ?? `preset-tonal-${finalColor}`;
@@ -128,7 +128,7 @@ corner-shape angled corners.
 	const classes = $derived(
 		cn(
 			'card transition-all duration-200',
-			getPresetClass(),
+			getPresetClass,
 			shape === 'angle' ? 'corner-angle' : '',
 			// Default neutral card when no preset/color
 			!finalPreset &&

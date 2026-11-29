@@ -7,6 +7,7 @@ import { logger } from "@utils/logger";
 import { getGlobal, setGlobal } from "@src/utils/native-utils";
 import type { IDBAdapter } from "./db-interface";
 import { withSystemScope } from "./system-tenant-scope";
+import { lazyModule } from "@utils/lazy-module";
 
 export interface DBInitPlugin {
   id: string;
@@ -33,51 +34,73 @@ export class DBPluginRegistry {
   }
 
   public async bootAll(adapter: IDBAdapter): Promise<void> {
-    logger.info(`[DB Registry] Booting ${this.plugins.size} services (dependency order)...`);
+    logger.info(`[DB Registry] Booting ${this.plugins.size} services (event-driven DAG)...`);
     this.initialized.clear();
-    const queue = Array.from(this.plugins.values());
 
-    while (queue.length > 0) {
-      const readyToBoot: DBInitPlugin[] = [];
-      const blocked: DBInitPlugin[] = [];
-      for (let i = 0; i < queue.length; i++) {
-        const plugin = queue[i];
-        const deps = plugin.dependencies;
-        if (!deps || deps.every((d) => this.initialized.has(d))) {
-          readyToBoot.push(plugin);
-        } else {
-          blocked.push(plugin);
+    const pending = new Map(this.plugins);
+    const running = new Set<string>();
+    let criticalError: Error | null = null;
+
+    await new Promise<void>((resolve, reject) => {
+      const fail = (err: Error) => {
+        if (!criticalError) {
+          criticalError = err;
+          reject(err);
         }
-      }
+      };
 
-      if (readyToBoot.length === 0) {
-        const remaining = blocked.map((p) => p.id).join(", ");
-        throw new Error(
-          `[DB Registry] Circular dependency or missing services detected: ${remaining}`,
-        );
-      }
+      const scheduleReady = () => {
+        if (criticalError) return;
+        if (pending.size === 0 && running.size === 0) {
+          resolve();
+          return;
+        }
 
-      await Promise.all(
-        readyToBoot.map(async (plugin) => {
-          try {
-            logger.debug(`[DB Registry] Initializing service: ${plugin.id}...`);
-            await plugin.initialize(adapter);
-            this.initialized.add(plugin.id);
-            logger.debug(`[DB Registry] Initialized: ${plugin.id}`);
-          } catch (error) {
-            logger.error(`[DB Registry] Failed to initialize ${plugin.id}:`, error);
-            if (plugin.critical) {
-              throw new Error(
-                `CRITICAL BOOT FAILURE: Service '${plugin.id}' failed to initialize: ${error instanceof Error ? error.message : String(error)}`,
-              );
-            }
-            this.initialized.add(plugin.id);
+        let launched = false;
+        for (const [id, plugin] of pending) {
+          const deps = plugin.dependencies;
+          if (!deps || deps.every((d) => this.initialized.has(d))) {
+            pending.delete(id);
+            running.add(id);
+            launched = true;
+
+            void (async () => {
+              try {
+                logger.debug(`[DB Registry] Initializing service: ${plugin.id}...`);
+                await plugin.initialize(adapter);
+                this.initialized.add(plugin.id);
+                logger.debug(`[DB Registry] Initialized: ${plugin.id}`);
+              } catch (error) {
+                logger.error(`[DB Registry] Failed to initialize ${plugin.id}:`, error);
+                if (plugin.critical) {
+                  fail(
+                    new Error(
+                      `CRITICAL BOOT FAILURE: Service '${plugin.id}' failed to initialize: ${error instanceof Error ? error.message : String(error)}`,
+                    ),
+                  );
+                  return;
+                }
+                this.initialized.add(plugin.id);
+              } finally {
+                running.delete(id);
+                scheduleReady();
+              }
+            })();
           }
-        }),
-      );
-      queue.length = 0;
-      for (let i = 0; i < blocked.length; i++) queue.push(blocked[i]);
-    }
+        }
+
+        if (!launched && running.size === 0 && pending.size > 0) {
+          const remaining = Array.from(pending.keys()).join(", ");
+          fail(
+            new Error(
+              `[DB Registry] Circular dependency or missing services detected: ${remaining}`,
+            ),
+          );
+        }
+      };
+
+      scheduleReady();
+    });
 
     logger.info("[DB Registry] System services online.");
   }
@@ -85,11 +108,7 @@ export class DBPluginRegistry {
 
 export const dbPluginRegistry = new DBPluginRegistry();
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 // 🟢 Bun/Node compatibility: Shim `node:v8` for the `bson` package
 // so MongoDB adapter works under Bun without requiring Node.js/vitest.
@@ -147,15 +166,19 @@ export async function loadAdapters(config: any): Promise<IDBAdapter | null> {
     }
 
     if (Array.isArray(replicaConfigs) && replicaConfigs.length > 0) {
-      logger.info(`[DB Init] Booting ${replicaConfigs.length} read replica adapters...`);
-      const replicas: IDBAdapter[] = [];
-      for (const repCfg of replicaConfigs) {
-        const mergedCfg =
-          typeof repCfg === "string" ? { ...config, host: repCfg } : { ...config, ...repCfg };
-        const repAdapter = await createAdapterInstance(type, mergedCfg);
-        replicas.push(repAdapter);
-      }
-      const { createReplicaRouterAdapter } = await import("./core/replica-router");
+      logger.info(
+        `[DB Init] Booting ${replicaConfigs.length} read replica adapters in parallel...`,
+      );
+      const [replicas, { createReplicaRouterAdapter }] = await Promise.all([
+        Promise.all(
+          replicaConfigs.map((repCfg) => {
+            const mergedCfg =
+              typeof repCfg === "string" ? { ...config, host: repCfg } : { ...config, ...repCfg };
+            return createAdapterInstance(type, mergedCfg);
+          }),
+        ),
+        import("./core/replica-router"),
+      ]);
       return createReplicaRouterAdapter(primary, replicas, config?.replicaSettings);
     }
 
@@ -174,9 +197,13 @@ export async function loadAdapters(config: any): Promise<IDBAdapter | null> {
  * 🚀 AGNOSTIC CORE: Main entry point for initializing all system services.
  */
 export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
-  const { setSystemState, getSystemState, updateServiceHealth, startServiceInitialization } =
-    await import("@src/stores/system/state.svelte.ts");
-  const { isSetupComplete } = await import("../utils/server/setup-check");
+  const [
+    { setSystemState, getSystemState, updateServiceHealth, startServiceInitialization },
+    { isSetupComplete },
+  ] = await Promise.all([
+    import("@src/stores/system/state.svelte.ts"),
+    import("../utils/server/setup-check"),
+  ]);
 
   const setupComplete = isSetupComplete();
 
@@ -203,8 +230,10 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
       critical: true,
       initialize: async (adapter) => {
         startServiceInitialization("auth");
-        const { Auth } = await import("./auth");
-        const { getDefaultSessionStore } = await import("./auth/session-manager");
+        const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
+          import("./auth"),
+          import("./auth/session-manager"),
+        ]);
         try {
           (adapter as any).authService = new Auth(adapter, getDefaultSessionStore());
         } catch (e: any) {
@@ -262,34 +291,27 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     critical: true,
     initialize: async (adapter) => {
       startServiceInitialization("cache");
-      const { cacheService } = await import("./cache/cache-service");
-      const { loadPrivateConfig } = await import("./config-state");
+      const [{ cacheService }, { loadPrivateConfig }] = await Promise.all([
+        import("./cache/cache-service"),
+        import("./config-state"),
+      ]);
       const config = await loadPrivateConfig();
       await cacheService.initialize(config);
       updateServiceHealth("cache", "healthy", "Cache service online");
 
-      // Warm critical paths on startup in background if setup complete.
-      // 🔴 FIX 9 (readiness gate): the boot cache-warming is non-blocking by design, but we
-      // now expose a `cacheWarming` service status so the load-balancer readiness probe can
-      // hold traffic until the smart pre-warm completes. We set it to `initializing` before
-      // firing, then `healthy` (or a non-blocking note) on settle — NOT awaited, so the boot
-      // itself stays fast, but the probe knows warming is still in flight.
-      const { isSetupComplete } = await import("../utils/server/setup-check");
-      if (isSetupComplete()) {
-        startServiceInitialization("cacheWarming");
-        const { cacheWarmingService } = await import("./cache/cache-warming-service");
-        cacheWarmingService
-          .initialize(adapter)
-          .then(() => {
-            updateServiceHealth("cacheWarming", "healthy", "Cache warming complete");
-          })
-          .catch((err) => {
-            logger.trace("Cache warming failed:", err);
-            // Non-fatal: warming is best-effort. Mark healthy so readiness is released —
-            // a cold cache is recoverable, an infinitely-unready pod is not.
-            updateServiceHealth("cacheWarming", "healthy", "Cache warming skipped (non-fatal)");
-          });
-      }
+      // Warm critical paths on startup in background (setupComplete is already verified true above).
+      startServiceInitialization("cacheWarming");
+      import("./cache/cache-warming-service")
+        .then(({ cacheWarmingService }) => cacheWarmingService.initialize(adapter))
+        .then(() => {
+          updateServiceHealth("cacheWarming", "healthy", "Cache warming complete");
+        })
+        .catch((err) => {
+          logger.trace("Cache warming failed:", err);
+          // Non-fatal: warming is best-effort. Mark healthy so readiness is released —
+          // a cold cache is recoverable, an infinitely-unready pod is not.
+          updateServiceHealth("cacheWarming", "healthy", "Cache warming skipped (non-fatal)");
+        });
     },
   });
 
@@ -300,8 +322,10 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     critical: true,
     initialize: async (adapter) => {
       startServiceInitialization("auth");
-      const { Auth } = await import("./auth");
-      const { getDefaultSessionStore } = await import("./auth/session-manager");
+      const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
+        import("./auth"),
+        import("./auth/session-manager"),
+      ]);
       (adapter as any).authService = new Auth(adapter, getDefaultSessionStore());
       updateServiceHealth("auth", "healthy", "Auth service online");
     },
@@ -334,9 +358,10 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
       // 🚀 Pre-warm SDK schema LRU + adapter table registry immediately after content loads.
       // This ensures the first collection create/update hits in-memory cache (zero DDL cost).
       try {
-        const { contentStore } = await import("@src/stores/content-registry.svelte");
-        const { prewarmCollectionSchemas } =
-          await import("@src/services/sdk/namespaces/collections/schema-store");
+        const [{ contentStore }, { prewarmCollectionSchemas }] = await Promise.all([
+          import("@src/stores/content-registry.svelte"),
+          import("@src/services/sdk/namespaces/collections/schema-store"),
+        ]);
         const schemas = contentStore.getAllCollections(null);
         if (schemas.length > 0) {
           prewarmCollectionSchemas(schemas, adapter, null);
@@ -370,7 +395,21 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     },
   });
 
-  // 7. SEO & Plugins
+  // 7. Theme File Discovery (runs in parallel inside the DAG instead of blocking post-boot)
+  dbPluginRegistry.register({
+    id: "theme-sync",
+    dependencies: ["base"],
+    initialize: async () => {
+      try {
+        const { syncAllThemeFiles } = await import("@src/services/core/theme-file-sync");
+        await syncAllThemeFiles();
+      } catch (err) {
+        logger.warn("[DB Init] Theme file sync failed (non-fatal):", err);
+      }
+    },
+  });
+
+  // 8. SEO & Plugins
   dbPluginRegistry.register({
     id: "seo",
     dependencies: ["content"],
@@ -380,19 +419,11 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     },
   });
 
-  // 🚀 Start the parallel topological boot
+  // 🚀 Start the event-driven parallel topological boot
   setSystemState("INITIALIZING", "Starting phased topological boot");
   logger.info(`[DB Init] Starting bootAll...`);
   await dbPluginRegistry.bootAll(adapter);
   logger.info(`[DB Init] bootAll complete.`);
-
-  // Theme file discovery on boot (production/preview — no Vite HMR required)
-  try {
-    const { syncAllThemeFiles } = await import("@src/services/core/theme-file-sync");
-    await syncAllThemeFiles();
-  } catch (err) {
-    logger.warn("[DB Init] Theme file sync failed (non-fatal):", err);
-  }
 
   const services: any[] = [
     "database",

@@ -36,9 +36,11 @@ FIXES:
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 
 	// Loaded on demand: the cockpit pulls the translation workspace and is only
 	// mounted after a user opens it, keeping it out of the entry-list chunk.
+	const loadTranslationCockpit = memoizeLazyLoader(() => import('./translation-cockpit.svelte'));
 
 	// State
 	let isInitialized = $state(false);
@@ -549,6 +551,7 @@ FIXES:
 					variant="outline"
 					size="sm"
 					class="w-full flex items-center justify-center gap-2 text-xs"
+					onpointerenter={() => void loadTranslationCockpit()}
 					onclick={() => {
 						isCockpitOpen = true;
 					}}
@@ -561,7 +564,7 @@ FIXES:
 	</Dropdown>
 
 	{#if isCockpitOpen}
-		{#await import('./translation-cockpit.svelte') then { default: TranslationCockpit }}
+		{#await loadTranslationCockpit() then { default: TranslationCockpit }}
 			<TranslationCockpit bind:open={isCockpitOpen} />
 		{/await}
 	{/if}

@@ -18,13 +18,32 @@
 	import StickyActions from '@components/ui/sticky-actions.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { fetchApi } from '@utils/http-client';
-	import { extensions_categories_aria, extensions_title } from '@src/paraglide/messages';
-	import PluginsView from './plugins-view.svelte';
+	import {
+		button_retry,
+		dashboard_widget_failed_load,
+		extensions_categories_aria,
+		extensions_title
+	} from '@src/paraglide/messages';
+	// Default tab (Content Widgets) stays static for zero-flash SSR; the other
+	// three views lazy-load and warm on tab hover/focus.
 	import WidgetDashboard from './widget-dashboard.svelte';
-	import DashboardWidgetsView from './dashboard-widgets-view.svelte';
-	import MarketplaceView from './marketplace-view.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { TAB_STRIP_FLUSH, tabTrigger } from '@components/ui/tabs/chrome';
 	import { page } from '$app/state';
+
+	const loadPluginsView = memoizeLazyLoader(() => import('./plugins-view.svelte'));
+	const loadDashboardWidgetsView = memoizeLazyLoader(
+		() => import('./dashboard-widgets-view.svelte')
+	);
+	const loadMarketplaceView = memoizeLazyLoader(() => import('./marketplace-view.svelte'));
+	const tabPreloaders: Record<string, (() => unknown) | undefined> = {
+		plugins: loadPluginsView,
+		dashboard: loadDashboardWidgetsView,
+		marketplace: loadMarketplaceView
+	};
+	function preloadTab(id: string) {
+		void tabPreloaders[id]?.();
+	}
 
 	let { data }: { data: any } = $props();
 
@@ -122,6 +141,8 @@
 					<Button
 						variant="transparent"
 						onclick={() => (activeTab = tab.id)}
+						onpointerenter={() => preloadTab(tab.id)}
+						onfocus={() => preloadTab(tab.id)}
 						class="{tabTrigger(activeTab === tab.id)} shrink-0 whitespace-nowrap"
 						aria-selected={activeTab === tab.id}
 						role="tab"
@@ -158,17 +179,39 @@
 					data-testid={`extensions-panel-${activeTab}`}
 					role="tabpanel"
 				>
-					{#if activeTab === 'plugins'}
-						<PluginsView {data} />
-					{:else if activeTab === 'widgets'}
-						<WidgetDashboard {data} initialWidgets={data.widgets} />
-					{:else if activeTab === 'dashboard'}
-						<DashboardWidgetsView {data} />
-					{:else if activeTab === 'marketplace'}
-						<!-- Fetched on mount: the catalog is remote and refreshable, and its
-						     /api/marketplace route is the single source of truth. -->
-						<MarketplaceView />
-					{/if}
+					<svelte:boundary>
+						{#if activeTab === 'plugins'}
+							{#await loadPluginsView() then { default: PluginsView }}
+								<PluginsView {data} />
+							{/await}
+						{:else if activeTab === 'widgets'}
+							<WidgetDashboard {data} initialWidgets={data.widgets} />
+						{:else if activeTab === 'dashboard'}
+							{#await loadDashboardWidgetsView() then { default: DashboardWidgetsView }}
+								<DashboardWidgetsView {data} />
+							{/await}
+						{:else if activeTab === 'marketplace'}
+							<!-- Fetched on mount: the catalog is remote and refreshable, and its
+							     /api/marketplace route is the single source of truth. -->
+							{#await loadMarketplaceView() then { default: MarketplaceView }}
+								<MarketplaceView />
+							{/await}
+						{/if}
+
+						{#snippet failed(_error, reset)}
+							<div
+								class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+								role="alert"
+							>
+								<p class="text-sm text-(--admin-text-body)">
+									{dashboard_widget_failed_load({
+										component: tabs.find((t) => t.id === activeTab)?.label ?? activeTab
+									})}
+								</p>
+								<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+							</div>
+						{/snippet}
+					</svelte:boundary>
 				</div>
 			</AdminCard>
 		</div>

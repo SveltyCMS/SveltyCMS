@@ -216,17 +216,24 @@ function getUserStorageKey(userId: string): string {
   return `${STORAGE_PREFIX}${userId}`;
 }
 
+const FIXED_SYSTEM_ENDPOINTS: readonly SystemEndpointDef[] = SYSTEM_ENDPOINTS.filter(
+  (e) => e.fixed,
+);
+const SYSTEM_ENDPOINT_BY_PATH = new Map<string, SystemEndpointDef>(
+  SYSTEM_ENDPOINTS.map((e) => [normalizeNavPath(e.path), e]),
+);
+const HOME_SYSTEM_ENDPOINT: SystemEndpointDef = SYSTEM_ENDPOINTS.find((e) => e.id === "home")!;
+
 export function isAdminUser(user?: FloatingNavUserContext | null): boolean {
   return isAdmin(user);
 }
 
 export function findSystemEndpointByPath(pathname: string): SystemEndpointDef | undefined {
-  const norm = normalizeNavPath(pathname);
-  return SYSTEM_ENDPOINTS.find((e) => normalizeNavPath(e.path) === norm);
+  return SYSTEM_ENDPOINT_BY_PATH.get(normalizeNavPath(pathname));
 }
 
-function getFixedSystemEndpoints(): SystemEndpointDef[] {
-  return SYSTEM_ENDPOINTS.filter((e) => e.fixed);
+function getFixedSystemEndpoints(): readonly SystemEndpointDef[] {
+  return FIXED_SYSTEM_ENDPOINTS;
 }
 
 export function createDefaultPrefs(): FloatingNavPrefs {
@@ -367,11 +374,10 @@ export function resolveFloatingNavEndpoints(
   }
 
   // Favorites never re-list known system routes (enabled or not) — those are toggled via enabledSystemIds only
-  const allSystemPaths = new Set(SYSTEM_ENDPOINTS.map((e) => normalizeNavPath(e.path)));
   const uniqueFavorites: FloatingNavItem[] = [];
   for (const fav of prefs.favorites) {
     const path = normalizeNavPath(fav.path);
-    if (!path || allSystemPaths.has(path)) continue;
+    if (!path || SYSTEM_ENDPOINT_BY_PATH.has(path)) continue;
     uniqueFavorites.push({
       id: fav.id,
       tooltip: fav.tooltip,
@@ -386,7 +392,7 @@ export function resolveFloatingNavEndpoints(
 
   // Hard guarantee: never empty (Home at minimum)
   if (list.length === 0) {
-    const home = SYSTEM_ENDPOINTS.find((e) => e.id === "home")!;
+    const home = HOME_SYSTEM_ENDPOINT;
     return [
       {
         id: home.id,
@@ -405,7 +411,7 @@ export function resolveFloatingNavEndpoints(
     const [home] = list.splice(homeIdx, 1);
     list.unshift(home);
   } else if (homeIdx === -1) {
-    const home = SYSTEM_ENDPOINTS.find((e) => e.id === "home")!;
+    const home = HOME_SYSTEM_ENDPOINT;
     list.unshift({
       id: home.id,
       tooltip: home.tooltip,
@@ -512,8 +518,8 @@ export function togglePathInPrefs(
 class FloatingNavStore {
   /** Currently scoped user id (localStorage namespace). */
   userId = $state<string | null>(null);
-  enabledSystemIds = $state<string[]>([...DEFAULT_ENABLED_SYSTEM_IDS]);
-  favorites = $state<FloatingNavFavorite[]>([]);
+  enabledSystemIds = $state.raw<string[]>([...DEFAULT_ENABLED_SYSTEM_IDS]);
+  favorites = $state.raw<FloatingNavFavorite[]>([]);
   /** Bumps on every mutation so consumers can `$derived` off it. */
   version = $state(0);
   ready = $state(false);
@@ -567,9 +573,9 @@ class FloatingNavStore {
   private _onStorageEvent = (event: StorageEvent): void => {
     const key = getUserStorageKey(this.userId ?? "anonymous");
     if (event.key !== key || event.newValue == null) return;
-    // Equality guard prevents a persist() feedback loop between tabs.
+    // Equality guard + shouldPersist=false prevents cross-tab storage echo writes.
     if (event.newValue === JSON.stringify(this.prefs)) return;
-    this.applyPrefs(parsePrefsPayload(event.newValue));
+    this.applyPrefs(parsePrefsPayload(event.newValue), false);
   };
 
   load(): void {
@@ -621,11 +627,13 @@ class FloatingNavStore {
     }
   }
 
-  applyPrefs(prefs: FloatingNavPrefs): void {
+  applyPrefs(prefs: FloatingNavPrefs, shouldPersist = true): void {
     this.enabledSystemIds = [...prefs.enabledSystemIds];
     this.favorites = prefs.favorites.map((f) => ({ ...f }));
     this.version += 1;
-    this.persist();
+    if (shouldPersist) {
+      this.persist();
+    }
   }
 
   resolveEndpoints(user?: FloatingNavUserContext | null): FloatingNavItem[] {

@@ -11,9 +11,14 @@ Comprehensive image editing interface with svelte-canvas integration.
 	import { logger } from '@utils/logger';
 	import { normalizeFocalPercent } from '@utils/media/focal-point';
 	import { onDestroy, onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import EditorSidebar from './editor-sidebar.svelte';
-	import EditorMobilePanel from './editor-mobile-panel.svelte';
 	import { editorWidgets } from './widgets/registry';
+
+	const loadEditorMobilePanel = memoizeLazyLoader(() => import('./editor-mobile-panel.svelte'));
+	const loadEditorCanvas = memoizeLazyLoader(() => import('./editor-canvas.svelte'));
+	const activatedTools = new SvelteSet<string>(['crop']);
 
 	// The canvas pulls in svelte-canvas and the full rendering stack (~195 KB).
 	// Load it on the client only so the editor shell paints immediately and SSR
@@ -24,7 +29,7 @@ Comprehensive image editing interface with svelte-canvas integration.
 
 	onMount(() => {
 		let cancelled = false;
-		void import('./editor-canvas.svelte')
+		void loadEditorCanvas()
 			.then((mod) => {
 				if (!cancelled) EditorCanvas = mod.default;
 			})
@@ -83,6 +88,9 @@ Comprehensive image editing interface with svelte-canvas integration.
 	// Derived values
 	const storeState = imageEditorStore.state;
 	const activeState = $derived(imageEditorStore.state.activeState);
+	$effect(() => {
+		if (activeState) activatedTools.add(activeState);
+	});
 	const hasImage = $derived(!!storeState.imageElement);
 	const toolbarControls = $derived(imageEditorStore.state.toolbarControls);
 	const activeToolInstance = $derived.by(() =>
@@ -441,11 +449,22 @@ Comprehensive image editing interface with svelte-canvas integration.
 							>
 								{#if hasImage}
 									{#each editorWidgets as widget (widget.key)}
-										{const Component = widget.tool}
-										<Component
-											bind:this={toolInstances[widget.key]}
-											onCancel={() => imageEditorStore.cancelActiveTool()}
-										/>
+										{#if activatedTools.has(widget.key) || activeState === widget.key}
+											{#if widget.tool}
+												{const Component = widget.tool}
+												<Component
+													bind:this={toolInstances[widget.key]}
+													onCancel={() => imageEditorStore.cancelActiveTool()}
+												/>
+											{:else if widget.loadTool}
+												{#await widget.loadTool() then { default: Component }}
+													<Component
+														bind:this={toolInstances[widget.key]}
+														onCancel={() => imageEditorStore.cancelActiveTool()}
+													/>
+												{/await}
+											{/if}
+										{/if}
 									{/each}
 								{/if}
 							</EditorCanvas>
@@ -489,7 +508,12 @@ Comprehensive image editing interface with svelte-canvas integration.
 			{/if}
 
 			{#if isMobileEditor}
-				<EditorMobilePanel {hasImage} onToolSelect={(tool) => imageEditorStore.switchTool(tool)} />
+				{#await loadEditorMobilePanel() then { default: EditorMobilePanel }}
+					<EditorMobilePanel
+						{hasImage}
+						onToolSelect={(tool) => imageEditorStore.switchTool(tool)}
+					/>
+				{/await}
 			{/if}
 		</div>
 	</div>

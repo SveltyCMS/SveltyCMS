@@ -10,50 +10,29 @@ import type { DatabaseAdapter, DatabaseId } from "@src/databases/db-interface";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-export function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+export const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-export function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+export const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-export function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+export const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
-/** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
-let handleTurboGetModulePromise: Promise<typeof import("@src/hooks/handle-turbo-get")> | undefined;
-export function loadHandleTurboGetModule(): Promise<typeof import("@src/hooks/handle-turbo-get")> {
-  return (handleTurboGetModulePromise ??= import("@src/hooks/handle-turbo-get"));
-}
+export const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-turbo-get"),
+);
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-export function loadCacheServiceModule(): Promise<
-  typeof import("@src/databases/cache/cache-service")
-> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+export const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-export function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+export const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 export interface TestingContext {
   event: RequestEvent;

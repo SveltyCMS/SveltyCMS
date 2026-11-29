@@ -36,11 +36,15 @@ in their original position as the fallback.
 		mounted = true;
 		ui.stickyActionContent = children;
 		return () => {
-			ui.stickyActionContent = null;
+			if (ui.stickyActionContent === children) {
+				ui.stickyActionContent = null;
+			}
 		};
 	});
 </script>
 
 {#if !(stickyBarEnabled && mounted)}
-	{@render children()}
+	<div class="w-full shrink-0 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
+		{@render children()}
+	</div>
 {/if}

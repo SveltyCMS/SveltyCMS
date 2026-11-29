@@ -4,15 +4,35 @@
 Gross total, VAT, and the trader are on the form before submit.
 -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import Button from '@components/ui/button.svelte';
 	import Checkbox from '@components/ui/checkbox.svelte';
 	import Input from '@components/ui/input.svelte';
 	import CommerceLegalBar from '@components/site/commerce-legal-bar.svelte';
 	import PaymentForm from '@src/plugins/stripe/ui/payment-form.svelte';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
+	import type { ConsumerCopy } from '@src/plugins/commerce/consumer-copy';
+	import type { CommerceLegal } from '@src/plugins/commerce/legal';
 
-	let { data } = $props();
+	interface QuoteTotals {
+		subtotal?: number;
+		shipping?: number;
+		tax?: number;
+		net?: number;
+		grandTotal?: number;
+		currency?: string;
+		vatLines?: Array<{ rate: number; vat: number }>;
+	}
+
+	interface CheckoutData {
+		enabled: boolean;
+		identityReady: boolean;
+		legal: CommerceLegal | null;
+		quote: { totals: QuoteTotals | null; skipShipping: boolean } | null;
+		labels: ConsumerCopy | null;
+	}
+
+	let { data }: { data: CheckoutData } = $props();
 
 	let email = $state('');
 	let customerName = $state('');
@@ -29,9 +49,11 @@ Gross total, VAT, and the trader are on the form before submit.
 	let orderId = $state('');
 	let orderSummary = $state<Record<string, unknown> | null>(null);
 	let totalCents = $state<number | undefined>(undefined);
-	let currency = $state(untrack(() => data.legal?.currency || 'EUR'));
+	let currency = $state(
+		untrack(() => data.quote?.totals?.currency || data.legal?.currency || 'EUR')
+	);
 	let instructions = $state('');
-	let skipShipping = $state(false);
+	let skipShipping = $state(untrack(() => data.quote?.skipShipping ?? false));
 	let totals = $state<{
 		subtotal?: number;
 		shipping?: number;
@@ -40,7 +62,7 @@ Gross total, VAT, and the trader are on the form before submit.
 		grandTotal?: number;
 		currency?: string;
 		vatLines?: Array<{ rate: number; vat: number }>;
-	} | null>(null);
+	} | null>(untrack(() => data.quote?.totals ?? null));
 
 	async function refreshQuote() {
 		const quote = await fetch('/api/commerce/quote', {
@@ -54,10 +76,6 @@ Gross total, VAT, and the trader are on the form before submit.
 		totals = body.data?.totals || null;
 		if (totals?.currency) currency = String(totals.currency);
 	}
-
-	onMount(() => {
-		void refreshQuote();
-	});
 
 	async function placeOrder(event: Event) {
 		event.preventDefault();

@@ -25,11 +25,11 @@ function writePluginToUrl(pluginId: string | null, replace = false): void {
   } else {
     url.searchParams.delete(PLUGIN_PARAM);
   }
-  history[replace ? "replaceState" : "pushState"]({}, "", url);
+  history[replace ? "replaceState" : "pushState"](history.state, "", url);
 }
 
 class PluginWorkspaceStore {
-  activePluginId = $state<string | null>(readPluginFromUrl());
+  activePluginId = $state<string | null>(null);
 
   open(pluginId: string): void {
     this.activePluginId = pluginId;

@@ -24,6 +24,11 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "types": ["$app/types", "node", "bun", "google.maps"],
+    // SvelteKit 3 generates route `$types` under `.svelte-kit/types` rather than
+    // a project tsconfig. Declaring the mapping project-relative keeps both tsc
+    // and the editor language server resolving `./$types` (the inherited
+    // `$app/tsconfig` paths are relative to node_modules/$app).
+    "rootDirs": [".", "./.svelte-kit/types"],
     // 🚀 SK3: aliases no longer come from the generated .svelte-kit/tsconfig.json
     // (config.alias is deprecated) — declared here and mirrored in Vite's
     // resolve.alias (path-aliases.ts, single source of truth).

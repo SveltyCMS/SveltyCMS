@@ -10,6 +10,7 @@
 
 import { logger } from "@utils/logger";
 import { generateUUID } from "@utils/native-utils";
+import { SvelteSet } from "svelte/reactivity";
 /** `$app/env` is virtual: non-SvelteKit loaders (db-init, workers, scripts) cannot resolve it. */
 const browser = typeof window !== "undefined" && typeof window.addEventListener === "function";
 import { screen, ScreenSize } from "@stores/screen-size-store.svelte.ts";
@@ -91,7 +92,7 @@ class ToastStore {
   position = $state<ToastPosition>("responsive"); // Global default
 
   private timers = new Map<string, number>();
-  private paused = new Set<string>();
+  private paused = new SvelteSet<string>();
   private navigationInProgress = false;
   private maxToasts = 5;
   private responsiveConfig: ResponsiveConfig = DEFAULT_RESPONSIVE;
@@ -109,9 +110,9 @@ class ToastStore {
     return this.paused;
   }
 
-  get sortedToasts(): Toast[] {
-    return [...this.toasts].sort((a, b) => this.priority[b.type] - this.priority[a.type]);
-  }
+  sortedToasts = $derived<Toast[]>(
+    [...this.toasts].sort((a, b) => this.priority[b.type] - this.priority[a.type]),
+  );
 
   constructor() {
     if (isBrowser) {

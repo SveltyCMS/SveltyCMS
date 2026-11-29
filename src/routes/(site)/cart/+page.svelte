@@ -1,33 +1,17 @@
 <!--
 @file src/routes/(site)/cart/+page.svelte
-@component Guest cart — reads /api/commerce/cart (cookie + tenant).
+@component Guest cart — server-read cart data (cookie + tenant). Quantity changes
+post to /api/commerce/cart and refresh the route data. No initial fetch.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { refreshAll } from '$app/navigation';
 	import Button from '@components/ui/button.svelte';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
+	import type { PageData } from './$types';
 
-	let cart = $state<{
-		items?: Array<{
-			productId: string;
-			title: string;
-			qty: number;
-			sku: string;
-			variantSku?: string;
-		}>;
-		subtotal?: number;
-	} | null>(null);
+	let { data }: { data: PageData } = $props();
 	let error = $state('');
-
-	async function load() {
-		const res = await fetch('/api/commerce/cart');
-		const body = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			error = body.message || 'Cart unavailable';
-			return;
-		}
-		cart = body.data || body;
-	}
+	const cart = $derived(data.cart);
 
 	async function setQty(line: { productId: string; variantSku?: string }, qty: number) {
 		const res = await fetch('/api/commerce/cart', {
@@ -40,16 +24,14 @@
 			error = body.message || 'Could not update cart';
 			return;
 		}
-		await load();
+		await refreshAll();
 	}
-
-	onMount(load);
 </script>
 
 <section class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
 	<h1 class="text-2xl font-bold">Cart</h1>
-	{#if error}
-		<p class="mt-4 text-sm text-error-500" role="alert">{error}</p>
+	{#if error || data.error}
+		<p class="mt-4 text-sm text-error-500" role="alert">{error || data.error}</p>
 	{:else if !cart}
 		<p class="mt-4 text-sm text-surface-500">Loading…</p>
 	{:else if !cart.items?.length}

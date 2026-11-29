@@ -11,7 +11,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   getSetupState: vi.fn<() => Promise<string>>(),
+  invalidateSetupCache: vi.fn<(isSetup?: boolean, isComplete?: boolean) => void>(),
   clearAllSessionCookies: vi.fn<(cookies: unknown, path?: string) => void>(),
+  testDatabaseConnection: vi.fn(),
+  seedDatabase: vi.fn(),
+  completeSetup: vi.fn(),
+  testEmailConnection: vi.fn(),
+  testRedisConnection: vi.fn(),
 }));
 
 vi.mock("@utils/server/setup-check", () => ({
@@ -21,22 +27,27 @@ vi.mock("@utils/server/setup-check", () => ({
     COMPLETE: "COMPLETE",
   },
   getSetupState: () => h.getSetupState(),
+  invalidateSetupCache: (a?: boolean, b?: boolean) => h.invalidateSetupCache(a, b),
 }));
 
 vi.mock("@src/services/setup/setup.server", () => ({
-  testDatabaseConnection: vi.fn(),
-  seedDatabase: vi.fn(),
-  completeSetup: vi.fn(),
-  testEmailConnection: vi.fn(),
-  testRedisConnection: vi.fn(),
+  testDatabaseConnection: (...args: unknown[]) => h.testDatabaseConnection(...args),
+  seedDatabase: (...args: unknown[]) => h.seedDatabase(...args),
+  completeSetup: (...args: unknown[]) => h.completeSetup(...args),
+  testEmailConnection: (...args: unknown[]) => h.testEmailConnection(...args),
+  testRedisConnection: (...args: unknown[]) => h.testRedisConnection(...args),
 }));
 
 vi.mock("@src/databases/auth/constants", () => ({
   clearAllSessionCookies: (cookies: unknown, path?: string) =>
     h.clearAllSessionCookies(cookies, path),
+  getSessionCookieName: (isSecure: boolean) =>
+    isSecure ? "__Host-auth_sessions" : "auth_sessions",
+  isSecureCookieContext: (protocol: string, hostname: string) =>
+    protocol === "https:" && hostname !== "localhost",
 }));
 
-import { load } from "../../../src/routes/setup/+page.server";
+import { load, actions } from "../../../src/routes/setup/+page.server";
 
 type SetupLoadEvent = Parameters<typeof load>[0];
 
@@ -83,5 +94,54 @@ describe("/setup +page.server load", () => {
     expect(Array.isArray(data.availableLanguages)).toBe(true);
     expect(data.availableLanguages).toEqual(expect.arrayContaining(["en", "de"]));
     expect(h.clearAllSessionCookies).toHaveBeenCalledWith(expect.anything(), "/");
+  });
+});
+
+describe("/setup +page.server actions hardening", () => {
+  it("returns fail(400) when JSON form fields are missing or malformed", async () => {
+    const badFd = new FormData();
+    badFd.set("config", "{broken");
+
+    const res = (await actions.testDatabase({
+      request: { formData: async () => badFd },
+    } as any)) as { status?: number; data?: { success?: boolean; error?: string } };
+
+    expect(res.status).toBe(400);
+    expect(res.data?.success).toBe(false);
+    expect(h.testDatabaseConnection).not.toHaveBeenCalled();
+  });
+
+  it("reads password (with fallback to legacy security field) in testRedis", async () => {
+    h.testRedisConnection.mockResolvedValue({ success: true });
+    const fd = new FormData();
+    fd.set("host", "redis.internal");
+    fd.set("port", "6380");
+    fd.set("password", "secret-pass");
+
+    await actions.testRedis({ request: { formData: async () => fd } } as any);
+    expect(h.testRedisConnection).toHaveBeenCalledWith("redis.internal", 6380, "secret-pass");
+  });
+
+  it("sets path: '/' on the session cookie and invalidates setup cache in completeSetup", async () => {
+    h.completeSetup.mockResolvedValue({
+      success: true,
+      sessionCookie: { value: "tok-123", attributes: { httpOnly: true } },
+    });
+    const fd = new FormData();
+    fd.set("data", JSON.stringify({ database: { type: "sqlite" }, admin: { email: "a@b.co" } }));
+    const setCookie = vi.fn();
+
+    await actions.completeSetup({
+      request: { formData: async () => fd },
+      cookies: { set: setCookie },
+      url: new URL("https://cms.example.test/setup"),
+    } as any);
+
+    expect(setCookie).toHaveBeenCalledWith(
+      "__Host-auth_sessions",
+      "tok-123",
+      expect.objectContaining({ path: "/", secure: true, sameSite: "strict" }),
+    );
+    expect(h.invalidateSetupCache).toHaveBeenCalledWith(false, true);
   });
 });

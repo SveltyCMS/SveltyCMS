@@ -6,7 +6,7 @@
  * @description Professional-grade color and tone adjustments
  */
 import type { Component } from "svelte";
-import Tool from "./tool.svelte";
+import { memoizeLazyLoader } from "@utils/lazy-module";
 
 export default {
   key: "finetune",
@@ -16,5 +16,10 @@ export default {
   category: "adjust",
   order: 20,
   requiresImage: true,
-  tool: Tool as unknown as Component<Record<string, unknown>>,
+  loadTool: /* @__PURE__ */ memoizeLazyLoader(
+    () =>
+      import("./tool.svelte") as unknown as Promise<{
+        default: Component<Record<string, unknown>>;
+      }>,
+  ),
 };

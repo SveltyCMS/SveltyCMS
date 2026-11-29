@@ -7,43 +7,23 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-let handleAuthenticationModulePromise:
-  | Promise<typeof import("@src/hooks/handle-authentication")>
-  | undefined;
-function loadHandleAuthenticationModule(): Promise<
-  typeof import("@src/hooks/handle-authentication")
-> {
-  return (handleAuthenticationModulePromise ??= import("@src/hooks/handle-authentication"));
-}
+const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-authentication"),
+);
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import { existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
@@ -54,6 +34,7 @@ import { databaseConfigSchema, type DatabaseConfig } from "@src/databases/schema
 import { setupAdminSchema, smtpConfigSchema } from "@utils/schemas";
 import { safeParse } from "valibot";
 import type { DatabaseId, ISODateString, IDBAdapter } from "@src/databases/db-interface";
+import { lazyModule } from "@utils/lazy-module";
 
 export interface DbConfig {
   type: string;
@@ -129,8 +110,7 @@ function isWizardOwnedDatabase(dbConfig: DatabaseIdentity): boolean {
 
 async function verifyDiskSpace() {
   try {
-    const fs = await import("node:fs/promises");
-    const path = await import("node:path");
+    const [fs, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
     const stats = await fs.statfs(path.resolve("."));
     const freeBytes = Number(stats.bavail) * stats.bsize;
     const freeMb = freeBytes / (1024 * 1024);
@@ -426,9 +406,11 @@ export async function seedDatabase(configData: DbConfig, systemData: SystemSetti
     });
     const { invalidateFastSetupCache } = await import("@src/utils/server/setup-check");
     invalidateFastSetupCache();
-    const { initSystemFast } = await import("./seed");
-    const { getSetupDatabaseAdapter } = await import("./setup-utils");
-    const { setupManager } = await import("./setup-manager");
+    const [{ initSystemFast }, { getSetupDatabaseAdapter }, { setupManager }] = await Promise.all([
+      import("./seed"),
+      import("./setup-utils"),
+      import("./setup-manager"),
+    ]);
 
     let dbAdapter: Awaited<ReturnType<typeof getSetupDatabaseAdapter>>["dbAdapter"];
     try {
@@ -818,8 +800,10 @@ export async function completeSetup(
     }
   }
 
-  const { Auth } = await import("@src/databases/auth");
-  const { getDefaultSessionStore } = await import("@src/databases/auth/session-manager");
+  const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
+    import("@src/databases/auth"),
+    import("@src/databases/auth/session-manager"),
+  ]);
   const auth = new Auth(dbAdapter, getDefaultSessionStore());
 
   const existing = await auth.getUserByEmail(

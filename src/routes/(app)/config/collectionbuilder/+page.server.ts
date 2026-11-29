@@ -162,6 +162,7 @@ export const actions: Actions = {
 
       return { success: true };
     } catch (err) {
+      if (isRedirect(err) || isHttpError(err)) throw err;
       logger.error("Error deleting collections:", err);
       return fail(500, { message: "Failed to delete collections" });
     }
@@ -181,6 +182,7 @@ export const actions: Actions = {
       const { executeGuiStructureSave } = await import("./collectionbuilder-local.server");
       return await executeGuiStructureSave(locals.tenantId ?? null, operations);
     } catch (err) {
+      if (isRedirect(err) || isHttpError(err)) throw err;
       logger.error("Error saving config:", err);
       return fail(500, { message: "Failed to save configuration" });
     }

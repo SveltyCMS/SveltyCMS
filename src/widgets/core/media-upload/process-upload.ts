@@ -17,12 +17,9 @@ import { logger } from "@utils/logger";
 import type { IDBAdapter } from "@src/databases/db-interface";
 import type { DatabaseId } from "@src/content/types";
 import type { MediaService } from "@src/utils/media/media-service.server";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 /**
  * Max concurrent `saveMedia` calls for one multi-file field value. Bounded so a

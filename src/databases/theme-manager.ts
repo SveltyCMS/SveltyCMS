@@ -16,17 +16,14 @@ import { logger } from "@utils/logger";
 import type { DatabaseId } from "../content/types";
 import { buildDefaultAdminThemeConfig } from "@src/themes/builtin-defaults";
 import type { IDBAdapter, Theme } from "./db-interface";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Tenant scope used for the shared/global theme cache entry. */
 const GLOBAL_TENANT = "global";
 /** Process-local theme cache TTL (ms) — mirrors the 300s cacheService TTL. */
 const THEME_CACHE_TTL_MS = 300_000;
 
-/** One lazy handle for the cache service — avoids repeated dynamic imports. */
-let cacheServiceModulePromise: Promise<typeof import("./cache/cache-service")> | undefined;
-function loadCacheServiceModule(): Promise<typeof import("./cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("./cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(() => import("./cache/cache-service"));
 
 /**
  * Fallback theme for when database is not available

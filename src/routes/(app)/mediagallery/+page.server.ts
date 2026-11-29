@@ -21,13 +21,9 @@
 
 import type { DatabaseId } from "@root/src/content/types";
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
 // Utils
 import type { MediaItem, SystemVirtualFolder } from "@root/src/databases/db-interface";
@@ -55,6 +51,7 @@ import {
 import { toGalleryListItem } from "./gallery-list-item";
 import { syncQueryHash } from "@src/services/sdk/namespaces/collections/read-pipeline";
 import { CacheCategory } from "@src/databases/cache/types";
+import { lazyModule } from "@utils/lazy-module";
 
 /**
  * One server page of gallery rows. The grid/table reveal more via `?page=`;
@@ -403,6 +400,8 @@ export const actions: Actions = {
 
       return { success: true };
     } catch (err) {
+      // Preserve 401/403 from getAuthenticatedUser / requirePagePermission
+      if (isHttpError(err) || isRedirect(err)) throw err;
       let userMessage = "Error uploading file";
       if (err instanceof Error) {
         if (err.message.includes("duplicate")) {
@@ -433,7 +432,18 @@ export const actions: Actions = {
         throw error(400, "Invalid image data received");
       }
 
-      const image = JSON.parse(imageDataStr);
+      let image: { _id?: string; path?: string; url?: string; thumbnails?: unknown };
+      try {
+        image = JSON.parse(imageDataStr) as {
+          _id?: string;
+          path?: string;
+          url?: string;
+          thumbnails?: unknown;
+        };
+      } catch {
+        logger.error("Invalid image data received - malformed JSON");
+        throw error(400, "Invalid image data received");
+      }
       logger.debug("Delete request parsed for image:", image?._id);
 
       if (!image?._id) {
@@ -485,16 +495,18 @@ export const actions: Actions = {
               `Deleting all variants for file: ${fileName} in ${basePath} - Sizes: ${allSizes.join(", ")}`,
             );
 
-            for (const size of allSizes) {
-              const sizePath = `${basePath}/${size}/${fileName}`;
-              try {
-                await moveMediaToTrash(sizePath);
-                logger.debug(`Deleted ${size} variant:`, sizePath);
-              } catch {
-                // File might not exist in this size folder - that's OK
-                logger.debug(`No ${size} variant found (or already deleted):`, sizePath);
-              }
-            }
+            await Promise.allSettled(
+              allSizes.map(async (size) => {
+                const sizePath = `${basePath}/${size}/${fileName}`;
+                try {
+                  await moveMediaToTrash(sizePath);
+                  logger.debug(`Deleted ${size} variant:`, sizePath);
+                } catch {
+                  // File might not exist in this size folder - that's OK
+                  logger.debug(`No ${size} variant found (or already deleted):`, sizePath);
+                }
+              }),
+            );
           } else {
             // Fallback: just try to delete the exact path
             await moveMediaToTrash(cleanPath);
@@ -504,21 +516,21 @@ export const actions: Actions = {
           logger.warn("No path or url found for file deletion:", image._id);
         }
 
-        // Also delete any thumbnails explicitly listed (for backwards compatibility)
-        if (image.thumbnails) {
-          for (const size in image.thumbnails) {
-            if (!Object.hasOwn(image.thumbnails, size)) {
-              continue;
-            }
-            if (image.thumbnails[size]?.url) {
-              const cleanThumbUrl = sanitizePath(image.thumbnails[size].url);
-              try {
-                await moveMediaToTrash(cleanThumbUrl);
-                logger.debug("Additional thumbnail cleaned up:", cleanThumbUrl);
-              } catch {
-                // Already deleted above or doesn't exist
-              }
-            }
+        // Also delete any thumbnails explicitly listed (for backwards compatibility) in parallel
+        if (image.thumbnails && typeof image.thumbnails === "object") {
+          const thumbUrls = Object.values(image.thumbnails as Record<string, { url?: string }>)
+            .map((t) => (t?.url ? sanitizePath(t.url) : ""))
+            .filter(Boolean);
+          if (thumbUrls.length > 0) {
+            await Promise.allSettled(
+              thumbUrls.map((cleanThumbUrl) =>
+                moveMediaToTrash(cleanThumbUrl)
+                  .then(() => logger.debug("Additional thumbnail cleaned up:", cleanThumbUrl))
+                  .catch(() => {
+                    // Already deleted above or doesn't exist
+                  }),
+              ),
+            );
           }
         }
       } catch (trashError) {
@@ -533,7 +545,9 @@ export const actions: Actions = {
       // `undefined` fails closed under MULTI_TENANT even for global-scope (`null`) admins.
       const tenantId = (locals.tenantId as DatabaseId | null) ?? null;
       const activeDb = (locals.dbAdapter ?? dbAdapter) as typeof dbAdapter;
-      const result = await activeDb.media.files.delete(image._id.toString(), { tenantId });
+      const result = await activeDb.media.files.delete(image._id.toString() as DatabaseId, {
+        tenantId,
+      });
 
       if (result.success) {
         logger.debug("Media item deleted successfully");
@@ -567,7 +581,16 @@ export const actions: Actions = {
       requirePagePermission(locals, "media:write", "Insufficient permissions to upload media");
 
       const formData = await request.formData();
-      const remoteUrls = JSON.parse(formData.get("remoteUrls") as string) as string[];
+      const rawUrls = formData.get("remoteUrls");
+      const parsedUrls: unknown = typeof rawUrls === "string" ? JSON.parse(rawUrls) : null;
+      if (
+        !Array.isArray(parsedUrls) ||
+        parsedUrls.length === 0 ||
+        !parsedUrls.every((u): u is string => typeof u === "string" && u.trim().length > 0)
+      ) {
+        throw error(400, "Invalid remoteUrls payload");
+      }
+      const remoteUrls = parsedUrls;
       const folder = (formData.get("folder") as string) || "global";
       const { saveRemoteMediaUrls } = await import("./save-remote-urls.server");
       const result = await saveRemoteMediaUrls({

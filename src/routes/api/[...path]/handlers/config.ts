@@ -14,25 +14,15 @@
  * - Deprecation-aware (handles legacy /api/config_sync alias)
  */
 
-/** Cached lazy handle to the config service — one module-registry lookup instead of one per call. */
-let configServiceModulePromise:
-  | Promise<typeof import("@src/services/core/config-service")>
-  | undefined;
-function loadConfigServiceModule(): Promise<typeof import("@src/services/core/config-service")> {
-  return (configServiceModulePromise ??= import("@src/services/core/config-service"));
-}
+const loadConfigServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/config-service"),
+);
 
 // In-memory plan store for plan-first apply validation
 
-/** Cached lazy handle to the event bus — one module-registry lookup instead of one per call. */
-let eventBusModulePromise:
-  | Promise<typeof import("@src/services/background/automation/event-bus")>
-  | undefined;
-function loadEventBusModule(): Promise<
-  typeof import("@src/services/background/automation/event-bus")
-> {
-  return (eventBusModulePromise ??= import("@src/services/background/automation/event-bus"));
-}
+const loadEventBusModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/background/automation/event-bus"),
+);
 
 const planStore = new Map<string, { plan: any; createdAt: number }>();
 const PLAN_STORE_TTL = 30 * 60 * 1000; // 30 minutes
@@ -44,6 +34,7 @@ import { generateUUID } from "@utils/native-utils";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
 const VALID_PROMOTION_MODES = new Set(["merge", "add", "mirror", "replace"]);
 

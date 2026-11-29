@@ -13,6 +13,8 @@
 	// and the lower copy was inert. Do not re-add it. See dialog-manager.svelte for the guard.
 	// ParaglideJS
 	import {
+		button_retry,
+		dashboard_widget_failed_load,
 		setup_legend,
 		setup_legend_completed,
 		setup_legend_current,
@@ -51,17 +53,27 @@
 	import { addCollection } from 'iconify-icon';
 	import { registerOfflineIcons } from '@components/system/icons/offline-icons';
 	import { onMount, tick } from 'svelte';
-	import AdminConfig from './admin-config.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import DatabaseConfig from './database-config.svelte';
-	import EmailConfig from './email-config.svelte';
-	import ProjectConfig from './project-config.svelte';
-	import ReviewConfig from './review-config.svelte';
 	import SetupCardHeader from './setup-card-header.svelte';
 	import SetupHeader from './setup-header.svelte';
 	import SetupNavigation from './setup-navigation.svelte';
-	import SystemConfig from './system-config.svelte';
-	// Step Content Components
+	// Step Content Components — Step 0 renders on initial SSR; Steps 1–5 lazy-load
+	// and prefetch step N+1 while the user fills step N.
 	import WelcomeModal from './welcome-modal.svelte';
+	const loadAdminConfig = memoizeLazyLoader(() => import('./admin-config.svelte'));
+	const loadProjectConfig = memoizeLazyLoader(() => import('./project-config.svelte'));
+	const loadSystemConfig = memoizeLazyLoader(() => import('./system-config.svelte'));
+	const loadEmailConfig = memoizeLazyLoader(() => import('./email-config.svelte'));
+	const loadReviewConfig = memoizeLazyLoader(() => import('./review-config.svelte'));
+	const stepLoaders = [
+		null,
+		loadAdminConfig,
+		loadProjectConfig,
+		loadSystemConfig,
+		loadEmailConfig,
+		loadReviewConfig
+	] as const;
 	import Stepper, { STEPPER_SETUP_CURRENT_MARKER } from '@components/ui/stepper.svelte';
 	import Button from '@components/ui/button.svelte';
 	import type { PageData } from './$types';
@@ -104,6 +116,9 @@
 		if (wizard.currentStep === 0 && !wizard.redisAvailable) {
 			setupStore.probeRedis();
 		}
+		// Warm the next step chunk in the background so advancing feels instant.
+		const nextLoader = stepLoaders[wizard.currentStep + 1];
+		if (nextLoader) void nextLoader();
 	});
 
 	// --- 4. LIFECYCLE HOOKS ---
@@ -222,7 +237,7 @@
 	// setup work runs in an IIFE and the listener detach is registered up front.
 	onMount(() => {
 		const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-			if (hasUnsavedChanges() && !wizard.isSubmitting) {
+			if (hasUnsavedChanges && !wizard.isSubmitting) {
 				e.preventDefault();
 			}
 		};
@@ -302,7 +317,7 @@
 	}
 
 	// --- 5. DERIVED STATE (Page-Specific) ---
-	const hasUnsavedChanges = $derived(() => {
+	const hasUnsavedChanges = $derived.by(() => {
 		if (!initialDataSnapshot) {
 			return false;
 		}
@@ -593,50 +608,76 @@
 							class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-sm"
 							in:adminPage={{ duration: 200, rise: 6 }}
 						>
-							{#if wizard.currentStep === 0}
-								<DatabaseConfig
-									bind:dbConfig={wizard.dbConfig}
-									bind:systemSettings={wizard.systemSettings}
-									redisAvailable={wizard.redisAvailable}
-									validationErrors={wizard.validationErrors}
-									isLoading={wizard.isLoading}
-									bind:showDbPassword
-									toggleDbPassword={() => (showDbPassword = !showDbPassword)}
-									testDatabaseConnection={setupStore.testDatabaseConnection}
-									dbConfigChangedSinceTest={setupStore.dbConfigChangedSinceTest}
-									clearDbTestError={() => {
-										wizard.lastDbTestResult = null;
-										wizard.errorMessage = '';
-									}}
-									bind:this={dbConfigComponent}
-								/>
-							{:else if wizard.currentStep === 1}
-								<AdminConfig
-									bind:adminUser={wizard.adminUser}
-									validationErrors={wizard.validationErrors}
-									passwordRequirements={setupStore.passwordRequirements}
-									checkPasswordRequirements={() => {
-										/* now handled by derived rune */
-									}}
-									onnext={nextStep}
-								/>
-							{:else if wizard.currentStep === 2}
-								<ProjectConfig bind:systemSettings={wizard.systemSettings} />
-							{:else if wizard.currentStep === 3}
-								<SystemConfig
-									bind:systemSettings={wizard.systemSettings}
-									validationErrors={wizard.validationErrors}
-								/>
-							{:else if wizard.currentStep === 4}
-								<EmailConfig />
-							{:else if wizard.currentStep === 5}
-								<ReviewConfig
-									dbConfig={wizard.dbConfig}
-									adminUser={wizard.adminUser}
-									systemSettings={wizard.systemSettings}
-									emailSettings={wizard.emailSettings}
-								/>
-							{/if}
+							<svelte:boundary>
+								{#if wizard.currentStep === 0}
+									<DatabaseConfig
+										bind:dbConfig={wizard.dbConfig}
+										bind:systemSettings={wizard.systemSettings}
+										redisAvailable={wizard.redisAvailable}
+										validationErrors={wizard.validationErrors}
+										isLoading={wizard.isLoading}
+										bind:showDbPassword
+										toggleDbPassword={() => (showDbPassword = !showDbPassword)}
+										testDatabaseConnection={setupStore.testDatabaseConnection}
+										dbConfigChangedSinceTest={setupStore.dbConfigChangedSinceTest}
+										clearDbTestError={() => {
+											wizard.lastDbTestResult = null;
+											wizard.errorMessage = '';
+										}}
+										bind:this={dbConfigComponent}
+									/>
+								{:else if wizard.currentStep === 1}
+									{#await loadAdminConfig() then { default: AdminConfig }}
+										<AdminConfig
+											bind:adminUser={wizard.adminUser}
+											validationErrors={wizard.validationErrors}
+											passwordRequirements={setupStore.passwordRequirements}
+											checkPasswordRequirements={() => {
+												/* now handled by derived rune */
+											}}
+											onnext={nextStep}
+										/>
+									{/await}
+								{:else if wizard.currentStep === 2}
+									{#await loadProjectConfig() then { default: ProjectConfig }}
+										<ProjectConfig bind:systemSettings={wizard.systemSettings} />
+									{/await}
+								{:else if wizard.currentStep === 3}
+									{#await loadSystemConfig() then { default: SystemConfig }}
+										<SystemConfig
+											bind:systemSettings={wizard.systemSettings}
+											validationErrors={wizard.validationErrors}
+										/>
+									{/await}
+								{:else if wizard.currentStep === 4}
+									{#await loadEmailConfig() then { default: EmailConfig }}
+										<EmailConfig />
+									{/await}
+								{:else if wizard.currentStep === 5}
+									{#await loadReviewConfig() then { default: ReviewConfig }}
+										<ReviewConfig
+											dbConfig={wizard.dbConfig}
+											adminUser={wizard.adminUser}
+											systemSettings={wizard.systemSettings}
+											emailSettings={wizard.emailSettings}
+										/>
+									{/await}
+								{/if}
+
+								{#snippet failed(_error, reset)}
+									<div
+										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+										role="alert"
+									>
+										<p class="text-sm text-(--admin-text-body)">
+											{dashboard_widget_failed_load({
+												component: steps[wizard.currentStep]?.label ?? ''
+											})}
+										</p>
+										<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+									</div>
+								{/snippet}
+							</svelte:boundary>
 						</div>
 					{/key}
 				</div>

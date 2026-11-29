@@ -1,15 +1,19 @@
 /**
  * @file src/utils/locale-map.ts
- * @description Unwrap `{ en: … }` locale maps, including accidental double-wraps.
+ * @description Zero-allocation synchronous unwrap helpers for `{ en: … }` locale maps,
+ * including accidental double-wraps.
  *
  * Features:
- * - Detects BCP 47-ish locale keys (`en`, `de`, `en-US`)
- * - Walks nested maps up to a small depth
+ * - Detects BCP 47 locale keys (`en`, `de`, `en-US`, `zh-Hans`, `zh-Hans-CN`)
+ * - Short-circuits on the first non-locale key without allocating `Object.keys`/`Object.values` arrays
+ * - Walks nested maps up to a bounded depth
  * - Optional stop predicate so structured payloads (SEO, rich text) stay intact
  */
 
-/** BCP 47 language tags used as object keys (`en`, `ar`, `en-US`). */
-const LOCALE_KEY = /^[a-z]{2}(?:-[A-Za-z]{2})?$/;
+/** BCP 47 language tags used as object keys (`en`, `ar`, `en-US`, `zh-Hans`, `zh-Hans-CN`). */
+const LOCALE_KEY = /^[a-z]{2}(?:-[A-Z][a-z]{3})?(?:-[A-Za-z]{2})?$/;
+
+const hasOwn = Object.prototype.hasOwnProperty;
 
 function isLocaleKey(key: string): boolean {
   return LOCALE_KEY.test(key);
@@ -17,8 +21,14 @@ function isLocaleKey(key: string): boolean {
 
 export function isLocaleMap(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const keys = Object.keys(value as Record<string, unknown>);
-  return keys.length > 0 && keys.every((key) => isLocaleKey(key));
+  const record = value as Record<string, unknown>;
+  let hasKey = false;
+  for (const key in record) {
+    if (!hasOwn.call(record, key)) continue;
+    if (!isLocaleKey(key)) return false;
+    hasKey = true;
+  }
+  return hasKey;
 }
 
 export interface UnwrapLocaleLayersOptions {
@@ -43,14 +53,32 @@ export function unwrapLocaleLayers(
     if (options.stop?.(current)) return current;
     if (!isLocaleMap(current)) return current;
 
-    const langVal = current[lang];
-    if (langVal !== undefined && langVal !== null && langVal !== "") {
-      current = langVal;
-      continue;
+    if (hasOwn.call(current, lang)) {
+      const langVal = current[lang];
+      if (langVal !== undefined && langVal !== null && langVal !== "") {
+        current = langVal;
+        continue;
+      }
     }
-    const values = Object.values(current);
-    current =
-      values.find((item) => item !== undefined && item !== null && item !== "") ?? values[0];
+
+    let firstSeen = false;
+    let firstValue: unknown = undefined;
+    let fallback: unknown = undefined;
+    let foundNonEmpty = false;
+    for (const key in current) {
+      if (!hasOwn.call(current, key)) continue;
+      const item = current[key];
+      if (!firstSeen) {
+        firstSeen = true;
+        firstValue = item;
+      }
+      if (item !== undefined && item !== null && item !== "") {
+        fallback = item;
+        foundNonEmpty = true;
+        break;
+      }
+    }
+    current = foundNonEmpty ? fallback : firstValue;
   }
 
   return current;

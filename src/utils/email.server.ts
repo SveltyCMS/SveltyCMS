@@ -21,6 +21,7 @@ import { logger } from "@utils/logger";
 import type { TransportOptions, Transporter } from "nodemailer";
 import type { ComponentType } from "svelte";
 import type { IDBAdapter } from "@src/databases/db-interface";
+import { lazyModule } from "@utils/lazy-module";
 
 /**
  * Memoized dynamic import for `@better-svelte-email/server`. Email rendering is
@@ -54,11 +55,7 @@ function loadNodemailer(): Promise<typeof import("nodemailer")> {
   }));
 }
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // ─── O(1) Template Registry ────────────────────────────────────────────
 

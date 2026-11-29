@@ -21,6 +21,9 @@ Handles all field types and validation automatically
 	import { getLanguageName } from '@utils/language-utils';
 	import { getTextDirection } from '@utils/string';
 	import { logger } from '@utils/logger';
+	import { lazyModule } from '@utils/lazy-module';
+
+	const loadSettingsRemote = lazyModule(() => import('./settings.remote'));
 	import {
 		button_add,
 		common_error,
@@ -274,7 +277,7 @@ Handles all field types and validation automatically
 
 		try {
 			// Load values via Remote Function
-			const { loadSettingsGroup } = await import('./settings.remote');
+			const { loadSettingsGroup } = await loadSettingsRemote();
 			const data = await loadSettingsGroup({ groupId: group.id, bypassCache });
 
 			if (data.success && data.values) {
@@ -536,7 +539,7 @@ Handles all field types and validation automatically
 		error = null;
 
 		try {
-			const { saveSettingsGroup } = await import('./settings.remote');
+			const { saveSettingsGroup } = await loadSettingsRemote();
 			const data = await saveSettingsGroup({ groupId: group.id, values });
 
 			if (data.success) {
@@ -635,7 +638,7 @@ Handles all field types and validation automatically
 				error = null;
 
 				try {
-					const { resetSettingsGroup } = await import('./settings.remote');
+					const { resetSettingsGroup } = await loadSettingsRemote();
 					const data = await resetSettingsGroup(group.id);
 
 					if (data.success) {

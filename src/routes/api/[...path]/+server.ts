@@ -193,6 +193,23 @@ const NAMESPACE_MAP = new Map<string, { handler: string; fn: string }>(
   Object.entries(NAMESPACE_CONFIG),
 );
 
+// 🚀 Pre-compiled Sets for O(1) auth-path and self-service action checks
+const EXEMPT_AUTH_ACTIONS = new Set([
+  "me",
+  "login",
+  "logout",
+  "oidc-logout",
+  "oidc-login",
+  "oidc-callback",
+  "sso-providers",
+  "frontchannel-logout",
+  "backchannel-logout",
+  "saml",
+  "2fa",
+]);
+const EXEMPT_USER_MFA_ACTIONS = new Set(["me", "login", "logout", "2fa"]);
+const SELF_PROFILE_ACTIONS = new Set(["update-user-attributes", "save-avatar", "delete-avatar"]);
+
 /**
  * Checks authorization for endpoints in a fail-closed manner.
  * When the session carries a 64-bit `permMask` (Phase 2 bitmask engine),
@@ -216,24 +233,10 @@ export function _checkEndpointPermission(
   const isExemptAuthPath =
     (namespace === "auth" &&
       ((!action && method === "GET") ||
-        action === "me" ||
-        action === "login" ||
-        action === "logout" ||
-        action === "oidc-logout" ||
-        action === "oidc-login" ||
-        action === "oidc-callback" ||
-        action === "sso-providers" ||
-        action === "frontchannel-logout" ||
-        action === "backchannel-logout" ||
-        action === "saml" ||
-        action === "2fa" ||
-        action?.startsWith("2fa"))) ||
+        (action !== undefined && (EXEMPT_AUTH_ACTIONS.has(action) || action.startsWith("2fa"))))) ||
     (namespace === "user" &&
-      (action === "me" ||
-        action === "login" ||
-        action === "logout" ||
-        action === "2fa" ||
-        action?.startsWith("2fa")));
+      action !== undefined &&
+      (EXEMPT_USER_MFA_ACTIONS.has(action) || action.startsWith("2fa")));
 
   // 🛡️ ROLE-BASED MFA ENFORCEMENT (P0):
   // If the user's role mandates MFA, verify that the session carries interactive MFA in AMR.
@@ -270,23 +273,10 @@ export function _checkEndpointPermission(
   }
 
   if (namespace === "user" || namespace === "auth") {
-    const action = segments[1];
     // Public / self endpoints are allowed by NAME only — a bare namespace root
     // (no action) is not public: POST /api/user creates accounts, so it must
     // fall through to the user:write check below (same for GET /api/user).
-    if (
-      action === "me" ||
-      action === "login" ||
-      action === "logout" ||
-      action === "oidc-logout" ||
-      action === "oidc-login" ||
-      action === "oidc-callback" ||
-      action === "sso-providers" ||
-      action === "frontchannel-logout" ||
-      action === "backchannel-logout" ||
-      action === "saml" ||
-      action === "2fa"
-    ) {
+    if (action !== undefined && EXEMPT_AUTH_ACTIONS.has(action)) {
       return true;
     }
     // Bare `GET /api/auth` is self-service (returns only the caller's own session user).
@@ -298,12 +288,7 @@ export function _checkEndpointPermission(
       return false;
     }
     // If updating user attributes or saving avatar on self:
-    if (
-      (action === "update-user-attributes" ||
-        action === "save-avatar" ||
-        action === "delete-avatar") &&
-      segments.length === 2
-    ) {
+    if (action !== undefined && SELF_PROFILE_ACTIONS.has(action) && segments.length === 2) {
       return true;
     }
     // Specific user routes: /api/user/[userId]
@@ -380,6 +365,55 @@ export function _checkEndpointPermission(
 
 // ✨ CACHED SDK: Reusable instance to prevent object churn
 let sharedCMS: LocalCMS | null = null;
+
+// Cacheable top-level API namespaces for GET turbo-cache warming (O(1) Set lookup).
+const CACHEABLE_GET_NAMESPACES = new Set([
+  "collections",
+  "content",
+  "settings",
+  "system",
+  "schema",
+  "navigation",
+  "themes",
+  "config",
+]);
+
+/** Populate L1 turbo cache with tag indexing, reusing already-parsed route segments. */
+function warmDispatcherTurboCache(
+  locals: App.Locals,
+  url: URL,
+  segments: string[],
+  user: any,
+  tenantId: string | null,
+  body: string,
+  etag: string,
+  isPublic: boolean,
+  contentType: string,
+): void {
+  const userIdStr = getUserCacheId(user);
+  const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+  const colName =
+    segments.length >= 2 && (segments[0] === "collections" || segments[0] === "content")
+      ? segments[1]
+      : null;
+  const entityDocId =
+    segments.length >= 3 && segments[2] !== "list" && segments[2] !== "search" ? segments[2] : null;
+  const { tags, skipSharedL1 } = collectionResponseCacheTags(colName, entityDocId);
+
+  // Authenticated JSON GETs flow back through handleApiRequests, whose fire-and-forget
+  // task compresses this body once (br+gzip+zstd). The `compressed: {}` guard suppresses
+  // duplicate internal compression; public routes skip it because dispatcher is their sole compressor.
+  const needsVariantGuard =
+    !isPublic && contentType.includes("application/json") && Buffer.byteLength(body, "utf8") > 1024;
+  locals.__dispatcherTurboWrite = true;
+  responseCache.set(
+    turboKey,
+    needsVariantGuard ? { body, etag, compressed: {} } : { body, etag },
+    300_000,
+    tenantId,
+    { tags, skipSharedL1 },
+  );
+}
 
 // 🚀 Pre-allocated response headers for hot paths (avoids per-request Headers() allocation)
 const _jsonHeaders = Object.freeze({ "Content-Type": "application/json" });
@@ -713,146 +747,75 @@ export const _handler = async (event: RequestEvent) => {
   const isStreaming = isStreamingResponse(response);
   const isChunkedExport = isChunkedExportResponse(response);
 
-  // ⚡ CONTENT-BASED ETag: Computed from the actual response body.
-  // Warms responseCache L1 from stashed apiBody so handleTurboGet can HIT next request.
+  // ⚡ CONTENT-BASED ETag & Turbo Cache: single unified path for stashed + streamed GET 200s.
   if (request.method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
     const stashedBody = (locals as any).apiBody as string | undefined;
     if (stashedBody) {
       const existingEtag = response.headers.get("etag") || response.headers.get("ETag") || "";
-      const contentEtag = existingEtag.startsWith('W/"cv1|')
-        ? existingEtag
-        : generateContentEtag(stashedBody);
-      const ifNoneMatch = request.headers.get("if-none-match");
-      const userIdStr = getUserCacheId(user);
-      const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
-      const parts = url.pathname.split("/").filter(Boolean);
-      const colName =
-        parts.length >= 3 && (parts[1] === "collections" || parts[1] === "content")
-          ? parts[2]
-          : null;
-      const entityDocId =
-        parts.length >= 4 && parts[3] !== "list" && parts[3] !== "search" ? parts[3] : null;
-      const { tags, skipSharedL1 } = collectionResponseCacheTags(colName, entityDocId);
+      const hasCollectionEtag = existingEtag.startsWith('W/"cv1|');
+      const contentEtag = hasCollectionEtag ? existingEtag : generateContentEtag(stashedBody);
 
       if (user) {
-        // Sync L1 turbo cache with tags — instant O(#matched) invalidation on write.
-        // The authenticated flow returns through handleApiRequests, whose
-        // fire-and-forget task compresses this SAME body exactly once (br+gzip+zstd)
-        // and re-sets the entry with real variants. The `compressed: {}` guard
-        // below suppresses responseCache's internal async br/gzip precompute
-        // (which would otherwise duplicate that work for a dead write); public
-        // routes skip the guard because the dispatcher is their ONLY compressor.
-        const dispatchBytes = Buffer.byteLength(stashedBody, "utf8");
-        const needsVariantGuard =
-          !isPublic && contentType.includes("application/json") && dispatchBytes > 1024;
-        const turboEntryVariantGuard = needsVariantGuard ? { compressed: {} } : {};
-        locals.__dispatcherTurboWrite = true;
-        responseCache.set(
-          turboKey,
-          { body: stashedBody, etag: contentEtag, ...turboEntryVariantGuard },
-          300_000,
+        warmDispatcherTurboCache(
+          locals,
+          url,
+          segments,
+          user,
           tenantId,
-          {
-            tags,
-            skipSharedL1,
-          },
+          stashedBody,
+          contentEtag,
+          isPublic,
+          contentType,
         );
       }
 
+      const ifNoneMatch = request.headers.get("if-none-match");
       if (ifNoneMatch === contentEtag || ifNoneMatch === "*") {
         return new Response(null, {
           status: 304,
           headers: {
+            ..._noCacheHeaders,
             ETag: contentEtag,
-            "Cache-Control": "private, must-revalidate",
-            "X-API-Version": "1",
-            "X-Cache": existingEtag.startsWith('W/"cv1|') ? "COL-304" : "CONTENT-304",
+            "X-Cache": hasCollectionEtag ? "COL-304" : "CONTENT-304",
           },
         });
       }
 
       response.headers.set("ETag", contentEtag);
       response.headers.set("X-API-Version", "1");
-      if (!existingEtag.startsWith('W/"cv1|')) {
+      if (!hasCollectionEtag) {
         response.headers.set("X-Cache", "CONTENT-ETAG");
       }
       return response;
     }
-  }
 
-  // Cache successful GET responses AND compute ETag — read body ONCE for both
-  if (request.method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
-    const pathStr = url.pathname;
-    const isCacheable =
-      pathStr.includes("/api/collections") ||
-      pathStr.includes("/api/content") ||
-      pathStr.includes("/api/settings") ||
-      pathStr.includes("/api/system") ||
-      pathStr.includes("/api/schema") ||
-      pathStr.includes("/api/navigation") ||
-      pathStr.includes("/api/themes") ||
-      pathStr.includes("/api/config");
-
-    // 🚀 HYPER-PERFORMANCE: Read body once for ETag — use stashed apiBody when available
-    const apiBody = (locals as any).apiBody;
-    const responseBody = typeof apiBody === "string" ? apiBody : await response.text();
-
-    // Sync FNV/SHA etag — no async hash-wasm on the critical path
+    const responseBody = await response.text();
     const etag = responseBody ? generateContentEtag(responseBody) : "";
 
-    if (isCacheable && etag) {
-      const userIdStr = getUserCacheId(user);
-      const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
-      const parts = url.pathname.split("/").filter(Boolean);
-      const colName =
-        parts.length >= 3 && (parts[1] === "collections" || parts[1] === "content")
-          ? parts[2]
-          : null;
-      const entityDocId =
-        parts.length >= 4 && parts[3] !== "list" && parts[3] !== "search" ? parts[3] : null;
-      const { tags, skipSharedL1 } = collectionResponseCacheTags(colName, entityDocId);
-
-      // L1 turbo map (sync) + L2 cacheService (async fire-and-forget) with reverse tag index
-      // Authenticated JSON GETs flow back through handleApiRequests, which re-sets
-      // this entry with real compression variants — see the sibling comment above
-      // for the `compressed: {}` guard rationale.
-      const dispatchBytes = Buffer.byteLength(responseBody, "utf8");
-      const needsVariantGuard =
-        !isPublic && contentType.includes("application/json") && dispatchBytes > 1024;
-      const turboEntryVariantGuard = needsVariantGuard ? { compressed: {} } : {};
-      locals.__dispatcherTurboWrite = true;
-      responseCache.set(
-        turboKey,
-        { body: responseBody, etag, ...turboEntryVariantGuard },
-        300_000,
+    if (etag && CACHEABLE_GET_NAMESPACES.has(namespace)) {
+      warmDispatcherTurboCache(
+        locals,
+        url,
+        segments,
+        user,
         tenantId,
-        {
-          tags,
-          skipSharedL1,
-        },
+        responseBody,
+        etag,
+        isPublic,
+        contentType,
       );
     }
 
-    // ETag conditional response
     if (etag) {
       const ifNoneMatch = request.headers.get("if-none-match");
-
       if (ifNoneMatch === etag || ifNoneMatch === "*") {
         return new Response(null, {
           status: 304,
-          headers: {
-            ETag: etag,
-            "Cache-Control": "private, must-revalidate",
-            "X-API-Version": "1",
-          },
+          headers: { ..._noCacheHeaders, ETag: etag },
         });
       }
 
-      // Merge response headers with no-cache defaults + ETag
-      const respHeaders: Record<string, string> = {
-        ..._noCacheHeaders,
-        ETag: etag,
-      };
+      const respHeaders: Record<string, string> = { ..._noCacheHeaders, ETag: etag };
       mergeResponseHeaders(respHeaders, response.headers);
       return new Response(responseBody, {
         status: response.status,
@@ -861,13 +824,8 @@ export const _handler = async (event: RequestEvent) => {
       });
     }
 
-    // Hash unavailable — return body without ETag.
-    // responseBody was already read above; we must construct a new Response
-    // because the original response.body is now consumed/disturbed.
     const fallbackHeaders: Record<string, string> = { ..._noCacheHeaders };
-    response.headers.forEach((val, key) => {
-      if (!fallbackHeaders[key]) fallbackHeaders[key] = val;
-    });
+    mergeResponseHeaders(fallbackHeaders, response.headers);
     return new Response(responseBody, {
       status: response.status,
       statusText: response.statusText,

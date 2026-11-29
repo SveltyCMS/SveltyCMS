@@ -14,29 +14,29 @@
 import { logger } from "@utils/logger";
 import { AppError, raise } from "@utils/error-handling";
 import { redactSecretsDeep } from "@utils/security/stream-redaction";
+import { eventBus } from "@utils/event-bus";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { successResponse, rawResponse } from "./base";
 import { createSseAuthorizer } from "./sse-authorization";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const SSE_TEXT_ENCODER = new TextEncoder();
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
+
+const loadGraphqlServerModule = /* @__PURE__ */ lazyModule(() => import("../../graphql/+server"));
+
+const loadSemanticIndexModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/intelligence/semantic-index"),
+);
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
@@ -67,8 +67,8 @@ export async function handleContentRoutes(
           return handleContentEventsStream(event, tenantId);
       }
 
-      // POST /api/content/refresh (alternative to /api/content-structure)
-      if (request.method === "POST" && (method === "refresh" || method === "recompile")) {
+      // POST /api/content/recompile (alternative to /api/content-structure)
+      if (request.method === "POST" && method === "recompile") {
         await cms.collections.refresh(tenantId);
         return successResponse(event, {
           success: true,
@@ -125,10 +125,12 @@ async function handleContentVersion(event: RequestEvent) {
 
 /** Full refresh: rescans filesystem, rebuilds collections, regenerates GraphQL schema. */
 async function handleContentRefresh(event: RequestEvent, cms: LocalCMS, tenantId: DatabaseId) {
-  await cms.collections.refresh(tenantId);
+  const [, { _refreshSchema }] = await Promise.all([
+    cms.collections.refresh(tenantId),
+    loadGraphqlServerModule(),
+  ]);
 
   // Synchronously refresh GraphQL schema after collections rebuild
-  const { _refreshSchema } = await import("../../graphql/+server");
   await _refreshSchema(cms.db, tenantId);
 
   return successResponse(event, {
@@ -143,8 +145,10 @@ async function handleContentRefresh(event: RequestEvent, cms: LocalCMS, tenantId
  * clearing all tenant buckets (which would destroy dynamic/benchmark schemas).
  */
 async function handleCollectionsRefresh(event: RequestEvent, cms: LocalCMS, tenantId: DatabaseId) {
-  const { refreshContent } = await loadEngineServerModule();
-  const { getDb } = await loadDbModule();
+  const [{ refreshContent }, { getDb }] = await Promise.all([
+    loadEngineServerModule(),
+    loadDbModule(),
+  ]);
 
   await refreshContent(tenantId, {
     mode: "schemas",
@@ -153,9 +157,17 @@ async function handleCollectionsRefresh(event: RequestEvent, cms: LocalCMS, tena
 
   const list = await cms.collections.list({ tenantId, includeFields: true });
   // Weak ETag: use collection count + max updatedAt as lightweight version token
-  const maxTs =
-    list.data?.reduce?.((max: string, c: any) => (c.updatedAt > max ? c.updatedAt : max), "") || "";
-  (event.locals as any).apiDataHash = maxTs || `collections:${list.data?.length || 0}`;
+  const rows = Array.isArray(list)
+    ? list
+    : Array.isArray((list as { data?: unknown[] } | null)?.data)
+      ? (list as { data: Array<{ updatedAt?: string }> }).data
+      : [];
+  let maxTs = "";
+  for (const c of rows) {
+    const updatedAt = (c as { updatedAt?: string } | null)?.updatedAt;
+    if (typeof updatedAt === "string" && updatedAt > maxTs) maxTs = updatedAt;
+  }
+  (event.locals as any).apiDataHash = maxTs || `collections:${rows.length}`;
 
   return successResponse(event, {
     success: true,
@@ -277,8 +289,7 @@ export function normalizeSseEventPayload(
  * Cleans up on client disconnect via AbortSignal.
  */
 export async function handleContentEventsStream(event: RequestEvent, tenantId: DatabaseId) {
-  const { eventBus } = await import("@utils/event-bus");
-  const encoder = new TextEncoder();
+  const encoder = SSE_TEXT_ENCODER;
   // One authorizer (and decision cache) per connection; the handler's wildcard
   // listener is the only consumer, so the cache is scoped to this subscriber.
   const authorizer = createSseAuthorizer({
@@ -408,6 +419,7 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
           }
         }
       }, 30000);
+      (keepAlive as { unref?: () => void }).unref?.();
 
       // Cleanup on client disconnect
       event.request.signal.addEventListener("abort", () => {
@@ -463,7 +475,7 @@ async function handleGlobalSearch(
 
 /** Proxies to the main GraphQL handler at /api/graphql. */
 export async function handleGraphqlRoutes(event: RequestEvent) {
-  const { POST } = await import("../../graphql/+server");
+  const { POST } = await loadGraphqlServerModule();
   return POST(event);
 }
 
@@ -471,7 +483,7 @@ export async function handleGraphqlRoutes(event: RequestEvent) {
 async function handleSemanticSearch(event: RequestEvent, url: URL) {
   const q = url.searchParams.get("q") || "";
   try {
-    const { semanticSearch } = await import("@src/services/intelligence/semantic-index");
+    const { semanticSearch } = await loadSemanticIndexModule();
     const results = await semanticSearch(q, { limit: 10, minScore: 0.15 });
     return rawResponse(event, { success: true, data: results });
   } catch (err: any) {

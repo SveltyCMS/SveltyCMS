@@ -22,15 +22,12 @@ import { CacheCategory } from "@src/databases/cache/types";
 import { getRequestFlags } from "@utils/hook-utils";
 import { locales } from "@src/paraglide/runtime";
 import { canonicalRedirectPath, findRegexRedirect } from "@utils/redirects-utils";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Pattern rules are cached in-process per tenant; saves invalidate the entry. */
 const REGEX_RULE_CACHE_TTL_MS = 60_000;
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 let cachedContentSystem: typeof import("@src/content/index.server").contentSystem | null = null;
 async function getContentSystem() {

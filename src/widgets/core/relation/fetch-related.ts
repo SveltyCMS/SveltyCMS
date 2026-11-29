@@ -12,6 +12,7 @@ export async function fetchRelatedEntries(
   collection: string,
   ids: readonly string[],
   fields?: readonly string[],
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>[]> {
   if (!collection || ids.length === 0) return [];
 
@@ -33,7 +34,9 @@ export async function fetchRelatedEntries(
     params.set("fields", [...projected].join(","));
   }
 
-  const res = await fetch(`/api/collections/${encodeURIComponent(collection)}?${params}`);
+  const res = await fetch(`/api/collections/${encodeURIComponent(collection)}?${params}`, {
+    signal,
+  });
   if (!res.ok) return [];
   const body = (await res.json().catch(() => null)) as
     | { data?: unknown; items?: unknown }

@@ -187,8 +187,10 @@ export interface WidgetConfig<TProps extends WidgetProps = WidgetProps> {
 async function validateWidgetAccessibility(name: string, componentPath: string) {
   if (typeof process === "undefined" || !componentPath) return;
   try {
-    const fs = await import(/* @vite-ignore */ "node:fs").catch(() => null);
-    const path = await import(/* @vite-ignore */ "node:path").catch(() => null);
+    const [fs, path] = await Promise.all([
+      import(/* @vite-ignore */ "node:fs").catch(() => null),
+      import(/* @vite-ignore */ "node:path").catch(() => null),
+    ]);
     if (!fs || !path) return;
 
     // SvelteKit path starts with /src/... make it relative to root

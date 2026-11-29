@@ -116,6 +116,15 @@ function makeEvent<TLoader extends (...args: never[]) => unknown>(
     params,
     url: new URL(url),
     parent: async () => parent,
+    // Real SvelteKit events always carry cookies; commerce loaders establish the
+    // CSRF double-submit cookie on the read path that replaced the client GET.
+    cookies: {
+      get: () => undefined,
+      getAll: () => [],
+      set: () => {},
+      delete: () => {},
+      serialize: () => "",
+    },
   } as unknown as Parameters<TLoader>[0];
 }
 
@@ -312,6 +321,7 @@ describe("(site) page server loaders", () => {
       enabled: false,
       identityReady: false,
       legal: null,
+      quote: null,
       labels: null,
     });
   });

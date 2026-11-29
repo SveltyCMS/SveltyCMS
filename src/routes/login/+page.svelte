@@ -13,6 +13,7 @@
  - Demo mode support with auto-reset timer displayed when active
  - Initial form display adapts based on environment variables (`SEASON`, `DEMO`, and `hasAdminUser`)
  - Reset state functionality for easy return to initial screen
+ - SignUp and the version pill are lazy-loaded, so the initial chunk carries only the default SignIn pane
  - Accessibility features for language selection and form navigation
 -->
 
@@ -21,7 +22,6 @@
 	import Dropdown from '@components/ui/dropdown.svelte';
 	import Seasons from '@src/components/system/icons/seasons.svelte';
 	import SveltyCMSLogoFull from '@src/components/system/icons/svelty-cms-logo-full.svelte';
-	import VersionCheck from '@src/components/version-check.svelte';
 	// Paraglide Messages
 	import {
 		applayout_systemlanguage,
@@ -49,11 +49,19 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { getLanguageName } from '@utils/language-utils';
 	import { showConfirm } from '@utils/modal.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+	import { logger } from '@utils/logger';
+	import { onMount } from 'svelte';
 	// SvelteKit
 	// Components
 	import SignIn from './components/sign-in.svelte';
-	import SignUp from './components/sign-up.svelte';
 	import Button from '@components/ui/button.svelte';
+
+	// SignIn is the default pane and stays static; SignUp backs the chooser's second
+	// lane and only mounts once the pane is active or the chooser warmed it, and the
+	// decorative version pill loads after first paint. Both stay out of the initial chunk.
+	const loadSignUp = memoizeLazyLoader(() => import('./components/sign-up.svelte'));
+	const loadVersionCheck = memoizeLazyLoader(() => import('@src/components/version-check.svelte'));
 
 	// Props
 	const { data } = $props();
@@ -85,6 +93,50 @@
 	let active: undefined | 0 | 1 = $state(undefined);
 	$effect(() => {
 		active = isInviteEntry ? 1 : returningUser ? 0 : undefined;
+	});
+
+	// SignUp owns the chooser's Sign Up lane (icon included), so the lane must mount
+	// for the chooser to stay navigable. Warm it right after hydration and keep it
+	// mounted once seen, mirroring how `active === 1` renders it directly.
+	let signUpWarmed = $state(false);
+	let versionCheckReady = $state(false);
+
+	function warmSignUp() {
+		if (signUpWarmed) return;
+		signUpWarmed = true;
+		void loadSignUp().catch((error: unknown) => {
+			logger.debug('[Login] Sign up module preload failed:', error);
+		});
+	}
+
+	onMount(() => {
+		// Returning users (active 0) and invite links (active 1) never need the chooser
+		// warm; everything else lands on the two-lane chooser after hydration.
+		if (active === undefined) warmSignUp();
+
+		// The version pill is presentational on /login: defer its chunk to an idle frame
+		// so it never competes with hydration. Absolute placement means no layout shift.
+		let idleHandle: number | undefined;
+		let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+		const showVersionCheck = () => {
+			idleHandle = undefined;
+			timeoutHandle = undefined;
+			versionCheckReady = true;
+		};
+
+		if (typeof window.requestIdleCallback === 'function') {
+			idleHandle = window.requestIdleCallback(showVersionCheck, { timeout: 2000 });
+		} else {
+			timeoutHandle = setTimeout(showVersionCheck, 0);
+		}
+
+		return () => {
+			if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
+				window.cancelIdleCallback(idleHandle);
+			}
+			if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+		};
 	});
 
 	// Update active state when URL parameters are detected
@@ -245,6 +297,8 @@
 			return;
 		}
 		isTransitioning = true;
+		// The chooser always renders the Sign Up lane after a back step.
+		warmSignUp();
 		active = undefined;
 		background = data.demoMode
 			? darkBackground
@@ -283,6 +337,7 @@
 
 	// Handle SignUp click
 	function handleSignUpClick(event: Event | undefined = undefined) {
+		warmSignUp();
 		if (event) {
 			event.stopPropagation();
 		}
@@ -305,6 +360,7 @@
 	}
 
 	function handleSignUpPointerEnter() {
+		warmSignUp();
 		if (active === undefined && !data.demoMode && !getPublicSetting('SEASONS')) {
 			background = darkBackground;
 		}
@@ -413,18 +469,22 @@
 		branding={loginBranding}
 	/>
 
-	<SignUp
-		bind:active
-		isInviteFlow={data.isInviteFlow || false}
-		token={data.token || ''}
-		invitedEmail={data.invitedEmail || ''}
-		inviteError={data.inviteError || ''}
-		onClick={handleSignUpClick}
-		onPointerEnter={handleSignUpPointerEnter}
-		onBack={resetToInitialState}
-		firstCollectionPath={data.firstCollectionPath || ''}
-		branding={loginBranding}
-	/>
+	{#if active === 1 || signUpWarmed}
+		{#await loadSignUp() then { default: SignUp }}
+			<SignUp
+				bind:active
+				isInviteFlow={data.isInviteFlow || false}
+				token={data.token || ''}
+				invitedEmail={data.invitedEmail || ''}
+				inviteError={data.inviteError || ''}
+				onClick={handleSignUpClick}
+				onPointerEnter={handleSignUpPointerEnter}
+				onBack={resetToInitialState}
+				firstCollectionPath={data.firstCollectionPath || ''}
+				branding={loginBranding}
+			/>
+		{/await}
+	{/if}
 
 	{#if active == undefined}
 		{#if data.demoMode}
@@ -558,7 +618,11 @@
 		</div>
 		<!-- CMS Version -->
 		<div class="absolute inset-x-0 bottom-5 flex justify-center">
-			<VersionCheck transparent={true} />
+			{#if versionCheckReady}
+				{#await loadVersionCheck() then { default: VersionCheck }}
+					<VersionCheck transparent={true} />
+				{/await}
+			{/if}
 		</div>
 	{/if}
 </div>

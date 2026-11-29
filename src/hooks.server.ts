@@ -17,27 +17,13 @@
 import { markBoot } from "@utils/boot-profile";
 import "@utils/v8-shim";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 import { metricsService } from "@src/services/observability/metrics-service";
 import { sequence, type Handle, type HandleServerError } from "@sveltejs/kit/hooks";
@@ -87,7 +73,7 @@ import {
   tryGraphqlWriteLane,
 } from "./hooks/handle-collection-write-lane";
 import { isSimpleCollectionRead, tryCollectionReadLane } from "./hooks/handle-collection-read-lane";
-import { isSystemReady } from "@src/stores/system/state.svelte.ts";
+import { isSystemReady, overallState } from "@src/stores/system/state.svelte.ts";
 import { resetIdCounters } from "@utils/id-generator";
 import { handleApiError } from "@utils/error-handling";
 import { handleTurboPipeline } from "./hooks/handle-turbo-pipeline.server";
@@ -366,60 +352,38 @@ let cachedHealthStateJson = '"SETUP"';
 
 // --- Server Startup Logic ---
 if (!building) {
-  // ✨ NEW: Smart initialization logic that respects the system state machine
-  // This ensures setup-wizard stays lean and non-critical services only start when needed.
-  import("@src/stores/system/state.svelte.ts").then(({ overallState }) => {
-    let isServicesInitialized = false;
+  // ✨ Smart initialization logic that respects the system state machine.
+  // Uses statically imported `overallState` — avoids redundant dynamic module lookup at boot.
+  let isServicesInitialized = false;
 
-    const unsubscribe = overallState.subscribe(async (state) => {
-      const readyStates = ["READY", "WARMING", "WARMED", "DEGRADED"];
-      if (readyStates.includes(state) && !isServicesInitialized) {
-        isServicesInitialized = true;
-        // ✨ Hardware-Adaptive Tuning — the profile was detected ONCE at process
-        // start (module scope above) and published to the shared global registry.
-        // Here we only APPLY the knobs that must be set on the ready state.
-        //
-        // `UV_THREADPOOL_SIZE` is deliberately NOT set here: libuv reads it
-        // before the loop starts, so a runtime assignment is a no-op (measured:
-        // blocking pbkdf2 n=8/n=4 wall-time ratio 1.69 when set at runtime vs
-        // 1.25 when set in the environment). The entry (`index.cjs`) applies the
-        // profile's derived value before the server starts; `hw.threadPoolSize`
-        // is the reported/derived value and honours an operator-set env.
-        //
-        // sharp is NOT warmed here either: the loader applies these same libvips
-        // knobs on first use. Loading libvips at boot kept its native heap
-        // resident on API-only deployments that never touch media.
-        const hw = getHardwareProfile();
+  const unsubscribe = overallState.subscribe(async (state) => {
+    const readyStates = ["READY", "WARMING", "WARMED", "DEGRADED"];
+    if (readyStates.includes(state) && !isServicesInitialized) {
+      isServicesInitialized = true;
+      const hw = getHardwareProfile();
 
-        logger.info(`[System] ${describeHardware(hw)}`);
+      logger.info(`[System] ${describeHardware(hw)}`);
 
-        // ✨ Parallel Service Initialization (Optimized for Cold Start)
-        // Pre-build the cached middleware pipelines so the first request skips
-        // sequence() assembly. Do not invoke them here: SvelteKit's sequence()
-        // reads the request AsyncLocalStorage, and a synthetic event has no
-        // store ("Could not get the request store"). The handlers compile on
-        // the first real request.
-        try {
-          await Promise.all([
-            getPipeline(RequestLane.API_READ),
-            getPipeline(RequestLane.API_WRITE),
-            getPipeline(RequestLane.APP_SSR),
-          ]);
-          logger.debug("[System] Middleware pipelines pre-built");
-        } catch (err) {
-          logger.warn("[System] Pipeline pre-build failed (non-fatal):", err);
-        }
+      // ✨ Parallel Service Initialization (Optimized for Cold Start)
+      try {
+        await Promise.all([
+          getPipeline(RequestLane.API_READ),
+          getPipeline(RequestLane.API_WRITE),
+          getPipeline(RequestLane.APP_SSR),
+        ]);
+        logger.debug("[System] Middleware pipelines pre-built");
+      } catch (err) {
+        logger.warn("[System] Pipeline pre-build failed (non-fatal):", err);
+      }
 
-        // 🚀 DEFERRED PRE-WARM (cold start): defer heavy dynamic-import graphs
-        // (`graphql`, Yoga JIT schema, write-path lazy modules) past the boot
-        // promise so the HTTP server answers health probes and reads without
-        // parsing ~10+ MB of cold modules synchronously during startup.
-        scheduleBackgroundBoot(async () => {
-          import("graphql")
-            .catch((err) => logger.error("[System] GraphQL pre-warm failed", err))
-            .then(() => import("@src/services/core/settings-service"))
-            .catch((err) => logger.error("[System] Settings service pre-warm failed", err));
-
+      // 🚀 DEFERRED PRE-WARM (cold start): fire independent heavy dynamic-import graphs
+      // concurrently past the boot promise so the HTTP server answers probes immediately.
+      scheduleBackgroundBoot(async () => {
+        await Promise.allSettled([
+          import("graphql").catch((err) => logger.error("[System] GraphQL pre-warm failed", err)),
+          loadSettingsServiceModule().catch((err) =>
+            logger.error("[System] Settings service pre-warm failed", err),
+          ),
           import("@src/routes/api/graphql/+server")
             .then(async ({ _getYogaApp }) => {
               const { getDb } = await loadDbModule();
@@ -429,102 +393,77 @@ if (!building) {
                 logger.debug("[GraphQL] Schema pre-warmed at boot");
               }
             })
-            .catch((err) => logger.error("[System] GraphQL schema pre-warm failed", err));
+            .catch((err) => logger.error("[System] GraphQL schema pre-warm failed", err)),
+          import("@src/services/sdk/namespaces/collections/lazy-services")
+            .then((lazy) =>
+              Promise.allSettled([
+                lazy.getWorkflowServiceLazy(),
+                lazy.getResponseCacheLazy(),
+                lazy.getPubSubLazy(),
+                lazy.getOutboxLazy(),
+                lazy.getTokenEngineLazy(),
+                lazy.getHistoryServiceLazy(),
+                lazy.getDbModuleLazy(),
+                import("@src/services/security/field-permission-service"),
+                loadContentModule(),
+                import("@utils/modify-request"),
+                import("@src/databases/tenant-adapter"),
+                import("@src/databases/auth/session-manager").then((m) =>
+                  m.getDefaultSessionStore(),
+                ),
+              ]),
+            )
+            .then(() => logger.debug("[System] Lazy write-path modules pre-warmed"))
+            .catch((err) => logger.debug("[System] Deferred write-path pre-warm skipped:", err)),
+        ]);
+      }, "Prewarm");
 
-          try {
-            const lazy = await import("@src/services/sdk/namespaces/collections/lazy-services");
-            await Promise.allSettled([
-              lazy.getWorkflowServiceLazy(),
-              lazy.getResponseCacheLazy(),
-              lazy.getPubSubLazy(),
-              lazy.getOutboxLazy(),
-              lazy.getTokenEngineLazy(),
-              lazy.getHistoryServiceLazy(),
-              lazy.getDbModuleLazy(),
-              import("@src/services/security/field-permission-service"),
-              import("@src/content/index.server"),
-              import("@utils/modify-request"),
-              import("@src/databases/tenant-adapter"),
-              import("@src/databases/auth/session-manager").then((m) => m.getDefaultSessionStore()),
-            ]);
-            logger.debug("[System] Lazy write-path modules pre-warmed");
-          } catch (err) {
-            logger.debug("[System] Deferred write-path pre-warm skipped:", err);
-          }
-        }, "Prewarm");
+      // 🚀 BACKGROUND SERVICES:
+      const bgMode = (process.env.SVELTY_BACKGROUND_MODE || "").toLowerCase().trim();
+      const isChildWorker = process.env.SVELTY_IS_BACKGROUND_WORKER === "true";
+      const isExternal = bgMode === "child" && !isChildWorker;
+      const isDisabled = bgMode === "disabled" || bgMode === "off" || bgMode === "0";
 
-        // 🚀 BACKGROUND SERVICES:
-        // Decoupled from the API process when SVELTY_BACKGROUND_MODE is "child"
-        // (supervised separate process). In-process fallback activates for dev / tests.
-        const bgMode = (process.env.SVELTY_BACKGROUND_MODE || "").toLowerCase().trim();
-        const isChildWorker = process.env.SVELTY_IS_BACKGROUND_WORKER === "true";
-        const isExternal = bgMode === "child" && !isChildWorker;
-        const isDisabled = bgMode === "disabled" || bgMode === "off" || bgMode === "0";
+      if (isDisabled) {
+        logger.info("[Background] Pollers disabled via SVELTY_BACKGROUND_MODE");
+      } else if (isExternal) {
+        logger.info(
+          "[Background] Pollers delegated to external child worker (SVELTY_BACKGROUND_MODE=child)",
+        );
+      } else {
+        scheduleBackgroundBoot(async () => {
+          jobQueue.startPolling();
+          automationService.init();
+          watchdog.start();
+          startScheduler();
+          startBehavioralEngine();
+          outboxService.startPolling(5_000);
 
-        if (isDisabled) {
-          logger.info("[Background] Pollers disabled via SVELTY_BACKGROUND_MODE");
-        } else if (isExternal) {
-          logger.info(
-            "[Background] Pollers delegated to external child worker (SVELTY_BACKGROUND_MODE=child)",
-          );
-        } else {
-          // 🚀 DEFERRED BACKGROUND BOOT (cold start): none of these services is
-          // needed to answer a health probe or the first page request, so they
-          // start one macrotask AFTER the boot promise resolves instead of inside
-          // it. Calls, order and per-service error handling are unchanged.
-          scheduleBackgroundBoot(async () => {
-            jobQueue.startPolling();
-            automationService.init();
-            watchdog.start();
-            startScheduler();
-            startBehavioralEngine();
-            // Transactional outbox — deliver pending events (webhooks fan-out)
-            outboxService.startPolling(5_000);
-
-            // 🧹 WAL housekeeping — see startWalHousekeeping(). Pure periodic
-            // housekeeping (a 5s PASSIVE-checkpoint interval whose first tick is
-            // at +5s), so it defers with the rest: no write depends on it having
-            // started, only the WAL-size cap (64 MB) and idle checkpoints do.
-            await startWalHousekeeping().catch((err) =>
+          // Run WAL housekeeping and index-usage report setup concurrently (no mutual dependency).
+          await Promise.allSettled([
+            startWalHousekeeping().catch((err) =>
               logger.error("[WAL] Housekeeping scheduler failed to start", err),
-            );
-
-            // 📊 Index usage — one-shot PostgreSQL catalog read; see
-            // startIndexUsageReport(). Fire-and-forget by design: nothing on
-            // the request path depends on it, and it never throws into boot.
-            await startIndexUsageReport().catch((err) =>
+            ),
+            startIndexUsageReport().catch((err) =>
               logger.debug("[IndexUsage] reporter failed to start", err),
-            );
+            ),
+          ]);
 
-            // Telemetry check — ONCE per boot.
-            //
-            // There is deliberately NO periodic timer. A heartbeat is sent when the
-            // process boots and when an operator explicitly asks for a check
-            // (`GET /api/telemetry/stats`). `TelemetryService.CHECK_INTERVAL` (12 h)
-            // is an in-memory CACHE that suppresses duplicate heartbeats from
-            // repeated on-demand checks — it is not a scheduler. A timer here would
-            // turn the documented "boot or update" contract into "every 12 hours",
-            // which a self-hosted CMS must not do silently
-            // (docs/reference/architecture/telemetry-ecology.mdx).
-            const initialTelemetryCheck = setTimeout(() => {
-              telemetryService
-                .checkUpdateStatus()
-                .catch((err) => logger.error("Initial telemetry check failed", err));
-            }, 10_000);
-            // Housekeeping timers must never keep the event loop alive (clean Ctrl+C exit).
-            void initialTelemetryCheck.unref?.();
-          }, "Background");
-        }
-
-        // Cleanup: Unsubscribe once services are initialized
-        // Defer unsubscribe to next tick to avoid ReferenceError if subscribe is synchronous
-        Promise.resolve().then(() => {
-          if (typeof unsubscribe === "function") {
-            unsubscribe();
-          }
-        });
+          const initialTelemetryCheck = setTimeout(() => {
+            telemetryService
+              .checkUpdateStatus()
+              .catch((err) => logger.error("Initial telemetry check failed", err));
+          }, 10_000);
+          void initialTelemetryCheck.unref?.();
+        }, "Background");
       }
-    });
+
+      Promise.resolve().then(() => {
+        if (typeof unsubscribe === "function") {
+          unsubscribe();
+        }
+      });
+    }
   });
 
   if (!IS_QUIET) {
@@ -1375,6 +1314,7 @@ export const getHealthMetrics = () => metricsService.getReport();
 export { invalidateTurboAuthForUser } from "./hooks/handle-turbo-get";
 
 import { TokenRegistry } from "@src/services/token/engine";
+import { lazyModule } from "@utils/lazy-module";
 
 // 🚀 Register server-side token resolver for site settings without polluting client bundle
 TokenRegistry.setSiteResolver(async () => {

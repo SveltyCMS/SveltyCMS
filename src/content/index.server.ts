@@ -9,13 +9,21 @@
 import { lazyModule } from "@utils/lazy-module";
 
 /** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-const loadDbModule = lazyModule(() => import("@src/databases/db"));
-const loadEngineModule = lazyModule(() => import("./engine.server"));
-const loadApiSpecModule = lazyModule(() => import("@src/services/system/api-spec-service"));
-const loadPrewarmModule = lazyModule(() => import("./prewarm"));
-const loadCollectionOrderModule = lazyModule(() => import("@utils/collection-order.server"));
-const loadNavigationCacheService = lazyModule(() => import("@src/databases/cache/cache-service"));
-const loadNavigationCacheTypes = lazyModule(() => import("@src/databases/cache/types"));
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadEngineModule = /* @__PURE__ */ lazyModule(() => import("./engine.server"));
+const loadApiSpecModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/system/api-spec-service"),
+);
+const loadPrewarmModule = /* @__PURE__ */ lazyModule(() => import("./prewarm"));
+const loadCollectionOrderModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/collection-order.server"),
+);
+const loadNavigationCacheService = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
+const loadNavigationCacheTypes = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/types"),
+);
 const isTest = !!(
   (typeof process !== "undefined" &&
     (process.env.NODE_ENV === "test" || !!process.env.VITEST || !!process.env.BUN_TEST)) ||

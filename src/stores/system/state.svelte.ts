@@ -39,44 +39,39 @@ try {
   // Svelte dev runtime defines a throwing getter on globalThis.$state; ignore in client builds
 }
 
-// 🚀 MODULE-LEVEL STATE MIRROR: overallState stored as a primitive string.
-// Eliminates getSystemState().overallState property chain on every gatekeeper check.
-// Synchronized on setSystemState() and updateService() calls.
+// 🚀 MODULE-LEVEL STATE MIRRORS: primitive values stored directly on globalThis.
+// Eliminates reactive proxy-chain traversal (`getSystemState().services.cacheWarming?.status`)
+// on every gatekeeper check (`isSystemReady()` runs on the hot path of every HTTP request).
+// Synchronized on every state mutation (`set`, `patch`, `updateService`).
 const OVERALL_STATE_KEY = "__SYSTEM_OVERALL_STATE__";
+const CACHE_WARMING_INIT_KEY = "__SYSTEM_CACHE_WARMING_INIT__";
 
 /** Returns the module-level overall state — zero overhead, no object access */
 export function getOverallState(): SystemState {
   return getGlobal(OVERALL_STATE_KEY, "IDLE");
 }
 
-/** Returns readiness — single string comparison, no function calls */
+/** Returns readiness — two primitive reads, zero proxy traps, zero object traversal */
 export function isSystemReady(): boolean {
   if (process.env.TEST_MODE === "true" && process.env.SKIP_GATEKEEPER === "true") {
     return true;
   }
-  const s = getOverallState();
-  // 🔴 FIX 9 (readiness gate): the boot cache-warming subsystem runs in the background
-  // (non-blocking boot). While its service status is still `initializing`, a freshly
-  // deployed pod is NOT ready for production traffic — the smart pre-warm hasn't finished
-  // so first requests would hit a cold cache. `cacheWarming` defaults to `skipped` when no
-  // boot warm-up runs (setup/tests/watch-only), so this only delays readiness during a real
-  // rolling-deploy boot. Implemented via the service status, not the overallState string,
-  // because `WARMING` is a legit post-boot state (widgets/themes settling) that must stay ready.
-  const warmState = getSystemState().services.cacheWarming?.status;
-  if (warmState === "initializing") {
+  if (getGlobal(CACHE_WARMING_INIT_KEY, false)) {
     return false;
   }
+  const s = getOverallState();
   return s === "READY" || s === "WARMED" || s === "WARMING" || s === "DEGRADED";
 }
 
-/** Synchronize module-level mirror after state changes */
-function syncOverallState(newState: SystemState) {
-  setGlobal(OVERALL_STATE_KEY, newState);
+/** Synchronize module-level primitive mirrors after state changes */
+function syncStateMirrors(state: SystemStateStore) {
+  setGlobal(OVERALL_STATE_KEY, state.overallState);
+  setGlobal(CACHE_WARMING_INIT_KEY, state.services.cacheWarming?.status === "initializing");
 }
 
-// Svelte 5 Reactive Class for Enterprise Performance (no legacy svelte/store)
+// Svelte 5 Reactive Class for Enterprise Performance (uses $state.raw to avoid deep Proxy traps)
 export class SystemStateContainer {
-  #state = $state(initialState);
+  #state = $state.raw(initialState);
   #listeners = new Set<(v: SystemStateStore) => void>();
 
   #notify() {
@@ -94,6 +89,7 @@ export class SystemStateContainer {
   }
   set state(val) {
     this.#state = val;
+    syncStateMirrors(val);
   }
 
   // $derived overall state for zero-tax computation
@@ -124,16 +120,15 @@ export class SystemStateContainer {
 
   set(val: SystemStateStore) {
     this.#state = val;
-    syncOverallState(this.#state.overallState);
+    syncStateMirrors(val);
     this.#notify();
   }
 
-  // High-performance partial update
+  // High-performance immutable shallow update (triggers $state.raw cleanly)
   patch(partial: Partial<SystemStateStore>) {
-    Object.assign(this.#state, partial);
-    this.#state.overallState = deriveOverallState(this.#state.services);
-    syncOverallState(this.#state.overallState);
-    this.#notify();
+    const merged: SystemStateStore = { ...this.#state, ...partial };
+    merged.overallState = deriveOverallState(merged.services);
+    this.set(merged);
   }
 
   updateService(name: keyof SystemStateStore["services"], health: Partial<ServiceStatus>) {
@@ -143,20 +138,25 @@ export class SystemStateContainer {
       lastChecked: Date.now(),
       metrics: { ...initialServiceMetrics },
     };
-    this.#state.services[name] = {
-      ...current,
-      ...health,
-      lastChecked: Date.now(),
+    const nextServices = {
+      ...this.#state.services,
+      [name]: {
+        ...current,
+        ...health,
+        lastChecked: Date.now(),
+      },
     };
-    // 🚀 OPTIMIZATION: Only recalculate overall state if a critical service changed.
-    // Non-critical service changes (widgets, themeManager, contentSystem, cache, media, search)
-    // cannot cause FAILED/INITIALIZING transitions — only database and auth can.
+    // 🚀 OPTIMIZATION: Only recalculate overall state if a critical service or status changed.
     const isCritical = name === "database" || name === "auth";
-    if (isCritical || current.status !== health.status) {
-      this.#state.overallState = deriveOverallState(this.#state.services);
-      syncOverallState(this.#state.overallState);
-    }
-    this.#notify();
+    const overallState =
+      isCritical || current.status !== health.status
+        ? deriveOverallState(nextServices)
+        : this.#state.overallState;
+    this.set({
+      ...this.#state,
+      services: nextServices,
+      overallState,
+    });
   }
 }
 
@@ -490,81 +490,54 @@ export function setSystemState(state: SystemState, reason?: string): void {
         current.initializationStartedAt && { initializationCompletedAt: now }),
     };
   });
-  syncOverallState(state);
 }
 
-// Derive overall system state from individual service statuses
+// Single-pass O(N) derivation of overall system state (zero temporary array allocations).
 function deriveOverallState(services: SystemStateStore["services"]): SystemState {
-  const criticalServices = ["database", "auth"] as const;
-  const allServices = Object.keys(services) as ServiceName[];
+  let anyMaintenance = false;
+  let anyRecovery = false;
+  let criticalUnhealthy = false;
+  let criticalInitializing = false;
+  let allHealthyOrSkipped = true;
+  let anyUnhealthy = false;
+  let anyInitializing = false;
 
-  // 1. Check for MAINTENANCE mode
-  const anyMaintenance = allServices.some((service) => services[service].status === "maintenance");
-  if (anyMaintenance) {
-    return "MAINTENANCE";
+  for (const key in services) {
+    const svc = services[key as ServiceName];
+    if (!svc) continue;
+    const { status } = svc;
+    const isCritical = key === "database" || key === "auth";
+
+    if (status === "maintenance") {
+      anyMaintenance = true;
+      break;
+    }
+    if (isCritical) {
+      if (status === "initializing" && svc.message.includes("recovery")) {
+        anyRecovery = true;
+      } else if (status === "unhealthy") {
+        criticalUnhealthy = true;
+      } else if (status === "initializing") {
+        criticalInitializing = true;
+      }
+    }
+    if (status !== "healthy" && status !== "skipped") {
+      allHealthyOrSkipped = false;
+    }
+    if (status === "unhealthy") anyUnhealthy = true;
+    if (status === "initializing") anyInitializing = true;
   }
 
-  // 2. Check for RECOVERY mode (Autonomous healing in progress)
-  const anyRecovery = criticalServices.some(
-    (service) =>
-      services[service].status === "initializing" && services[service].message.includes("recovery"),
-  );
-  if (anyRecovery) {
-    return "RECOVERY";
-  }
-
-  // 3. Check if any critical service is unhealthy
-  const criticalUnhealthy = criticalServices.some(
-    (service) => services[service].status === "unhealthy",
-  );
-  if (criticalUnhealthy) {
-    return "FAILED";
-  }
-
-  // 3. Check if any critical service is still initializing
-  const criticalInitializing = criticalServices.some(
-    (service) => services[service].status === "initializing",
-  );
-  if (criticalInitializing) {
-    return "INITIALIZING";
-  }
-
-  // 4. Check for SETUP mode (Critical services healthy, but Widgets/Themes are skipped)
-  // If critical services are ready, but we skipped widgets/themes (e.g. during setup), we are in SETUP mode
-  const widgetsSkipped = services.widgets?.status === "skipped";
-  const themeSkipped = services.themeManager?.status === "skipped";
-  if (widgetsSkipped && themeSkipped) {
+  if (anyMaintenance) return "MAINTENANCE";
+  if (anyRecovery) return "RECOVERY";
+  if (criticalUnhealthy) return "FAILED";
+  if (criticalInitializing) return "INITIALIZING";
+  if (services.widgets?.status === "skipped" && services.themeManager?.status === "skipped") {
     return "SETUP";
   }
-
-  // 5. Check if all services are healthy (WARMED)
-  // Ignore 'skipped' services for this check unless ALL non-critical are skipped (which is handled by SETUP above)
-  const allHealthy = allServices.every(
-    (service) => services[service]?.status === "healthy" || services[service]?.status === "skipped",
-  );
-  if (allHealthy) {
-    return "WARMED";
-  }
-
-  // 6. Check if some services are unhealthy (DEGRADED)
-  const anyUnhealthy = allServices.some((service) => services[service].status === "unhealthy");
-  if (anyUnhealthy) {
-    return "DEGRADED";
-  }
-
-  // 7. If critical services are healthy but some non-critical services are still initializing (WARMING)
-  // 🔴 FIX 9 (readiness gate): `cacheWarming` (boot pre-warm) is a non-critical service backed
-  // by a status that flips initializing → healthy when the cache-warming subsystem completes.
-  // Holding the whole system in WARMING (not READY/WARMED) until it settles means the
-  // load-balancer readiness probe (ready = isSystemReady()) won't send real production
-  // traffic to a freshly-deployed pod before its smart pre-warm has finished.
-  const anyInitializing = allServices.some(
-    (service) => services[service].status === "initializing",
-  );
-  if (anyInitializing) {
-    return "WARMING";
-  }
-
+  if (allHealthyOrSkipped) return "WARMED";
+  if (anyUnhealthy) return "DEGRADED";
+  if (anyInitializing) return "WARMING";
   return "READY";
 }
 

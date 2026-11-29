@@ -10,6 +10,7 @@
  */
 
 import type { ISODateString, DatabaseId } from "@src/content/types";
+import { lazyModule } from "@utils/lazy-module";
 import { toPersistablePermMask } from "./permission-bitmask";
 import type {
   DatabaseAdapter,
@@ -19,21 +20,13 @@ import type {
   IAuthAdapter,
 } from "@src/databases/db-interface";
 
-/** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-let handleAuthenticationModulePromise:
-  | Promise<typeof import("@src/hooks/handle-authentication")>
-  | undefined;
-function loadHandleAuthenticationModule(): Promise<
-  typeof import("@src/hooks/handle-authentication")
-> {
-  return (handleAuthenticationModulePromise ??= import("@src/hooks/handle-authentication"));
-}
+const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-authentication"),
+);
 
-/** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
-let handleTurboGetModulePromise: Promise<typeof import("@src/hooks/handle-turbo-get")> | undefined;
-function loadHandleTurboGetModule(): Promise<typeof import("@src/hooks/handle-turbo-get")> {
-  return (handleTurboGetModulePromise ??= import("@src/hooks/handle-turbo-get"));
-}
+const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-turbo-get"),
+);
 
 /**
  * Cached lazy handle to the audit service.
@@ -42,12 +35,9 @@ function loadHandleTurboGetModule(): Promise<typeof import("@src/hooks/handle-tu
  * a static import would close that cycle at boot. Failed logins are not a hot
  * path, so the one-time dynamic resolve is the cheapest safe option.
  */
-let auditServiceModulePromise:
-  | Promise<typeof import("@src/services/security/audit-service")>
-  | undefined;
-function loadAuditServiceModule(): Promise<typeof import("@src/services/security/audit-service")> {
-  return (auditServiceModulePromise ??= import("@src/services/security/audit-service"));
-}
+const loadAuditServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/security/audit-service"),
+);
 
 type LoginFailureReason =
   | "invalid_password"

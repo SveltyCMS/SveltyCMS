@@ -63,6 +63,11 @@
 	import { logger } from '@utils/logger';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { dndState } from '@thisux/sveltednd';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadTagEditorModal = memoizeLazyLoader(
+		() => import('@src/components/media/tag-editor/tag-editor-modal.svelte')
+	);
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Badge from '@components/ui/badge.svelte';
 	import { computeGridWindow, countGridColumns, shouldVirtualize } from './grid-window';
@@ -1169,7 +1174,7 @@
 </div>
 
 {#if showTagModal}
-	{#await import('@src/components/media/tag-editor/tag-editor-modal.svelte') then mod}
+	{#await loadTagEditorModal() then mod}
 		<mod.default
 			bind:show={showTagModal}
 			bind:file={taggingFile}

@@ -243,20 +243,17 @@ export class LoadingStore {
     return this._loadingEntries.get(reason)?.progress ?? null;
   }
 
-  stopLoading(reason: string) {
+  stopLoading(reason: string, success = true) {
     if (!isBrowser) return;
     if (!this._loadingStack.has(reason)) return;
 
     const entry = this._loadingEntries.get(reason);
     if (entry?.timeoutId) clearTimeout(entry.timeoutId);
-    if (entry?.signal) {
-      // Clean up signal listeners (they're { once: true } so no explicit removal needed)
-    }
 
-    // Record analytics
+    // Record analytics once per operation with its true outcome
     if (entry) {
       const duration = Date.now() - entry.startTime;
-      this._recordMetric(reason, duration, true);
+      this._recordMetric(reason, duration, success);
     }
 
     this._loadingEntries.delete(reason);
@@ -372,37 +369,20 @@ export class LoadingStore {
     context?: string,
   ): Promise<T> {
     this.startLoading(reason, context);
+    let succeeded = false;
     try {
-      return await operation((percent: number) => this.setProgress(reason, percent));
+      const result = await operation((percent: number) => this.setProgress(reason, percent));
+      succeeded = true;
+      return result;
     } catch (error) {
-      this._recordMetric(
-        reason,
-        Date.now() - (this._loadingEntries.get(reason)?.startTime ?? Date.now()),
-        false,
-      );
       logger.error(`[LoadingStore] Operation "${reason}" failed:`, error);
       throw error;
     } finally {
-      this.stopLoading(reason);
+      this.stopLoading(reason, succeeded);
     }
   }
 
   // ── ⭐ withCancellable: AbortController integration ─────────
-  /**
-   * Wrap an async operation with AbortController support. The operation
-   * receives the AbortSignal and can check `signal.aborted` to stop early.
-   * The Cancel button in the UI is wired to `controller.abort()`.
-   *
-   * @example
-   * const result = await globalLoadingStore.withCancellable(
-   *   loadingOperations.dataFetch,
-   *   async (signal) => {
-   *     const res = await fetch('/api/large-dataset', { signal });
-   *     return res.json();
-   *   },
-   *   { context: "Exporting data" }
-   * );
-   */
   async withCancellable<T>(
     reason: string,
     operation: (signal: AbortSignal) => Promise<T>,
@@ -420,44 +400,35 @@ export class LoadingStore {
       },
     });
 
+    let succeeded = false;
     try {
-      return await operation(controller.signal);
-    } catch (error: any) {
-      if (error?.name === "AbortError") {
-        this._recordMetric(
-          reason,
-          Date.now() - (this._loadingEntries.get(reason)?.startTime ?? Date.now()),
-          false,
-        );
+      const result = await operation(controller.signal);
+      succeeded = true;
+      return result;
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "AbortError") {
         throw new DOMException("Operation cancelled by user", "AbortError");
       }
-      this._recordMetric(
-        reason,
-        Date.now() - (this._loadingEntries.get(reason)?.startTime ?? Date.now()),
-        false,
-      );
       logger.error(`[LoadingStore] Operation "${reason}" failed:`, error);
       throw error;
     } finally {
-      this.stopLoading(reason);
+      this.stopLoading(reason, succeeded);
     }
   }
 
   /** Standard withLoading with full options support */
   async withLoading<T>(reason: string, operation: () => Promise<T>, context?: string): Promise<T> {
     this.startLoading(reason, context);
+    let succeeded = false;
     try {
-      return await operation();
+      const result = await operation();
+      succeeded = true;
+      return result;
     } catch (error) {
-      this._recordMetric(
-        reason,
-        Date.now() - (this._loadingEntries.get(reason)?.startTime ?? Date.now()),
-        false,
-      );
       logger.error(`[LoadingStore] Operation "${reason}" failed:`, error);
       throw error;
     } finally {
-      this.stopLoading(reason);
+      this.stopLoading(reason, succeeded);
     }
   }
 

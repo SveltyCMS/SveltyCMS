@@ -6,12 +6,9 @@
 import { cacheService } from "@src/databases/cache/cache-service";
 import { logger } from "@utils/logger";
 import { metricsService } from "@src/services/observability/metrics-service";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 class MaintenanceService {
   private static instance: MaintenanceService;

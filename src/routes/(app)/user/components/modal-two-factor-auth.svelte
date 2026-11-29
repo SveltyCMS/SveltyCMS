@@ -28,6 +28,7 @@ This component provides a user interface for managing 2FA settings:
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import type { User } from '@src/databases/auth/types';
+	import { modalState } from '@utils/modal.svelte';
 	import { page } from '$app/state';
 	// ParaglideJS
 	import {
@@ -221,8 +222,6 @@ This component provides a user interface for managing 2FA settings:
 		}
 
 		// Show verification modal first
-		const { modalState } = await import('@utils/modal.svelte');
-
 		modalState.trigger(
 			TwoFactorVerifyModal as any,
 			{

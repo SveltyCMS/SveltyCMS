@@ -13,6 +13,7 @@
 <script lang="ts">
 	import { queryAuditLogs, verifyAuditChain } from '@src/routes/(app)/audit-history.remote';
 	import { collections } from '@src/stores/collection-store.svelte';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
 	import Button from '@components/ui/button.svelte';
 	import { formatDateTime } from '@utils/format-date';
 
@@ -51,43 +52,42 @@
 
 	const { entryId, limit = 50 }: Props = $props();
 
-	let logs = $state<AuditLogEntry[]>([]);
-	let isLoading = $state(false);
 	let verifyResult = $state<ChainVerificationResult | null>(null);
 	let isVerifying = $state(false);
-	let error = $state<string | null>(null);
 
 	// Derive target ID from current entry or props
 	let targetId = $derived(
 		entryId ?? ((collections.activeValue as Record<string, unknown>)?._id as string | undefined)
 	);
 
-	/** Load audit logs for the current/target entry */
-	async function loadLogs() {
-		if (!targetId) return;
-
-		isLoading = true;
-		error = null;
-
-		try {
-			const result = await queryAuditLogs({ targetId, limit });
+	// Controlled async resource — supersedes stale responses when switching entries rapidly
+	const logsResource = createAsyncResource<{ targetId: string; limit: number }, AuditLogEntry[]>(
+		() => (targetId ? { targetId, limit } : null),
+		async ({ targetId: id, limit: lim }) => {
+			const result = await queryAuditLogs({ targetId: id, limit: lim });
 			if (!result) {
-				error = 'Failed to load audit logs';
-				logs = [];
-			} else if (Array.isArray(result)) {
-				logs = result as AuditLogEntry[];
-			} else if (result.success === false) {
-				error = result.message ?? 'Failed to load audit logs';
-				logs = [];
-			} else {
-				logs = (result.data ?? []) as AuditLogEntry[];
+				throw new Error('Failed to load audit logs');
 			}
-		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
-		} finally {
-			isLoading = false;
-		}
-	}
+			if (Array.isArray(result)) {
+				return result as AuditLogEntry[];
+			}
+			if (result.success === false) {
+				throw new Error(result.message ?? 'Failed to load audit logs');
+			}
+			return (result.data ?? []) as AuditLogEntry[];
+		},
+		{ initialData: [], keepPreviousData: false }
+	);
+
+	const logs = $derived(targetId ? (logsResource.data ?? []) : []);
+	const isLoading = $derived(logsResource.loading);
+	const error = $derived(
+		targetId && logsResource.error
+			? logsResource.error instanceof Error
+				? logsResource.error.message
+				: String(logsResource.error)
+			: null
+	);
 
 	/** Verify the audit chain integrity */
 	async function handleVerifyChain() {
@@ -141,15 +141,6 @@
 		if (str.length <= maxLen) return str;
 		return str.slice(0, maxLen) + '...';
 	}
-
-	// Load logs when targetId changes
-	$effect(() => {
-		if (targetId) {
-			loadLogs();
-		} else {
-			logs = [];
-		}
-	});
 </script>
 
 <div class="audit-history flex flex-col gap-3">

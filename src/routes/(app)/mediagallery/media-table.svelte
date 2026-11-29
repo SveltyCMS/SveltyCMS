@@ -55,6 +55,11 @@
 	} from '@src/paraglide/messages';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Checkbox from '@components/ui/checkbox.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadTagEditorModal = memoizeLazyLoader(
+		() => import('@src/components/media/tag-editor/tag-editor-modal.svelte')
+	);
 
 	interface Props {
 		filteredFiles?: (MediaBase | MediaImage)[];
@@ -847,7 +852,7 @@
 </AdminCard>
 
 {#if showTagModal}
-	{#await import('@src/components/media/tag-editor/tag-editor-modal.svelte') then mod}
+	{#await loadTagEditorModal() then mod}
 		<mod.default
 			bind:show={showTagModal}
 			bind:file={taggingFile}

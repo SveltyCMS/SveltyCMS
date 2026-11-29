@@ -59,14 +59,25 @@
 	let isPolling = $state(false);
 
 	onMount(() => {
-		const interval = setInterval(() => {
-			if (!isPolling) {
-				isPolling = true;
-				invalidate('app:monitor').finally(() => (isPolling = false));
-			}
-		}, 30000); // 30s poll
+		const poll = () => {
+			// A hidden tab must not keep invalidating the monitor data.
+			if (document.hidden || isPolling) return;
+			isPolling = true;
+			invalidate('app:monitor').finally(() => (isPolling = false));
+		};
 
-		return () => clearInterval(interval);
+		const interval = setInterval(poll, 30000); // 30s poll
+
+		// Catch up once when the tab becomes visible again after a hidden period.
+		const handleVisibilityChange = () => {
+			if (!document.hidden) poll();
+		};
+		document.addEventListener('visibilitychange', handleVisibilityChange);
+
+		return () => {
+			clearInterval(interval);
+			document.removeEventListener('visibilitychange', handleVisibilityChange);
+		};
 	});
 </script>
 

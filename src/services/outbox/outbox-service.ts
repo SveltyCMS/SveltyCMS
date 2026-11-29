@@ -50,7 +50,7 @@ import type {
 } from "@src/databases/db-interface";
 
 /** Cached lazy handle — one module-registry lookup instead of one per event. */
-const getWebhookServiceLazy = lazyModule(() =>
+const getWebhookServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/background/webhook-service").then((m) => m.webhookService),
 );
 /** Independent events are delivered concurrently, bounded to avoid a webhook stampede. */

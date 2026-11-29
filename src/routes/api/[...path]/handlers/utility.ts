@@ -22,28 +22,17 @@ import { collectionTableName } from "@src/databases/core/collection-name";
 import { isAdminCaller } from "@utils/security/user-attribute-policy";
 import { toTrashItem } from "@utils/trash-item";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the config service — one module-registry lookup instead of one per call. */
-let configServiceModulePromise:
-  | Promise<typeof import("@src/services/core/config-service")>
-  | undefined;
-function loadConfigServiceModule(): Promise<typeof import("@src/services/core/config-service")> {
-  return (configServiceModulePromise ??= import("@src/services/core/config-service"));
-}
+const loadConfigServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/config-service"),
+);
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 // ─── Lazy-loaded service singletons ──────────────────────────────────────────
 

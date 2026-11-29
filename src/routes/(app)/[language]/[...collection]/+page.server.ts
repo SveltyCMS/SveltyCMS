@@ -188,41 +188,45 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     // a list view pays nothing. `loadDraftResume` degrades to `null` when the
     // drafts namespace or the permission is missing, so this can never 500.
     const isCreateForm = url.searchParams.get("create") === "true";
-    const draftResume =
+    const draftResumePromise =
       editEntryId || isCreateForm
-        ? await loadDraftResume(locals.cms, {
+        ? loadDraftResume(locals.cms, {
             collectionId: String(currentCollection._id),
             entryId: editEntryId || undefined,
             user: typedUser,
             tenantId: tenantId ? String(tenantId) : undefined,
           })
-        : null;
+        : Promise.resolve(null);
 
     // =================================================================
     // 4. LOAD COLLECTION DATA (via LocalCMS collections.find + SWR)
     // =================================================================
     // SDK builds harmonized cache keys and uses SWR.
     // Content mutations must call invalidateCollection(id) (prefix clear).
+    // Draft resume and the list query are independent — run them in parallel.
     if (!locals.cms) {
       throw error(500, "CMS service is not initialized");
     }
     const cms = locals.cms;
-    const listResult = await cms.collections.find(String(currentCollection._id), {
-      collection: currentCollection,
-      page: listQuery.page,
-      pageSize: listQuery.pageSize,
-      sort: listQuery.sort,
-      sorts: listQuery.sorts,
-      orGroups: listQuery.orGroups,
-      filter: listQuery.filter,
-      search: listQuery.search,
-      language,
-      user: typedUser,
-      tenantId,
-      editEntryId: editEntryId || undefined,
-      swr: true,
-      includeFacets: true,
-    });
+    const [draftResume, listResult] = await Promise.all([
+      draftResumePromise,
+      cms.collections.find(String(currentCollection._id), {
+        collection: currentCollection,
+        page: listQuery.page,
+        pageSize: listQuery.pageSize,
+        sort: listQuery.sort,
+        sorts: listQuery.sorts,
+        orGroups: listQuery.orGroups,
+        filter: listQuery.filter,
+        search: listQuery.search,
+        language,
+        user: typedUser,
+        tenantId,
+        editEntryId: editEntryId || undefined,
+        swr: true,
+        includeFacets: true,
+      }),
+    ]);
 
     const entries = listResult.entries ?? listResult.data ?? [];
     const pagination = listResult.pagination;

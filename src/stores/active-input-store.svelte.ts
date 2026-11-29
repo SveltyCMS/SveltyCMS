@@ -23,7 +23,7 @@ export interface ActiveTokenInput {
 }
 
 class ActiveInputState {
-  #current = $state<ActiveTokenInput | null>(null);
+  #current = $state.raw<ActiveTokenInput | null>(null);
 
   /** The currently active input metadata */
   get current() {

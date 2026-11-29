@@ -26,15 +26,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
   if (!adapter) raise(503, "Store is unavailable");
   const cms = new LocalCMS(adapter);
   const store = createCommerceStore(cms, tenantId);
-  const rows = await store.findMany(
-    "products",
-    { slug: params.slug },
-    { limit: 1, publicationFilter: "published" },
-  );
+  // Product lookup and legal settings are independent — fetch in parallel.
+  const [rows, legalState] = await Promise.all([
+    store.findMany("products", { slug: params.slug }, { limit: 1, publicationFilter: "published" }),
+    commerceLegalFor(String(tenantId)),
+  ]);
   const row = rows[0];
   if (!row) raise(404, "Product not found");
 
-  const legalState = await commerceLegalFor(String(tenantId));
   const copy = consumerCopy(legalState.legal);
   const price = Number(row.price ?? 0);
   const history = Array.isArray(row.priceHistory)

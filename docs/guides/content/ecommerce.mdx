@@ -175,6 +175,10 @@ Fill the Commerce public settings before the first order: `legalName`, `legalAdd
 
 Checkout shows the trader, the quote (subtotal, shipping, net, VAT, total), and the withdrawal text before the order is created. The button is **zahlungspflichtig bestellen** in German and **Order with obligation to pay** in English. That submit creates the order. Stripe then takes the card for the server `grandTotal`.
 
+### Storefront first paint {#storefront-first-paint}
+
+The cart, address book, order history/detail, receipt and the initial checkout quote resolve in each route's `+page.server.ts` through the commerce service layer (guest cart cookie, customer merge, tenant scope). Mutations stay on `/api/commerce/*` and refresh the route data with `refreshAll()`. This removes the client `onMount` read and its loading flash; the API remains the single mutation contract.
+
 Physical goods need a name, street, postal code, city, and country. The buyer accepts the terms and the withdrawal policy. A cart of only downloadable lines also needs the digital-performance consent (`DIGITAL_CONSENT_REQUIRED`). A destination country with no `tax_rates` row fails with `TAX_RATE_MISSING`.
 
 VAT is taken out of the gross amount, once per rate, after the coupon and after taxable shipping: `round(gross × rate / (100 + rate))`. The charged total stays the gross total. `reduced` uses `reducedRate` when that column is set, otherwise the standard rate. `zero` is 0%. Leaving the wizard on Germany seeds 19% and 7%, and shipping on that row is taxable.

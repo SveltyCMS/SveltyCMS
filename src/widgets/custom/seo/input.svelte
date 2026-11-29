@@ -144,18 +144,21 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 			availableLanguages = ['en'];
 		}
 
-		// Fetch License Status
-		fetch('/api/system/license-status?type=widget&id=seo')
+		// Fetch License Status with abort-on-unmount
+		const controller = new AbortController();
+		fetch('/api/system/license-status?type=widget&id=seo', { signal: controller.signal })
 			.then((res) => res.json())
 			.then((data) => {
-				licenseStatus = data;
+				if (!controller.signal.aborted) licenseStatus = data;
 			})
 			.catch((err) => {
-				logger.error('Failed to check SEO license status:', err);
+				if (!controller.signal.aborted) logger.error('Failed to check SEO license status:', err);
 			})
 			.finally(() => {
-				isCheckingLicense = false;
+				if (!controller.signal.aborted) isCheckingLicense = false;
 			});
+
+		return () => controller.abort();
 	});
 
 	// --- Analysis Trigger Optimization ---

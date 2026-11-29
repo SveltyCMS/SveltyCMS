@@ -13,26 +13,29 @@
 import { type RequestEvent } from "@sveltejs/kit";
 import { type LocalCMS } from "@src/services/sdk";
 import { type DatabaseId } from "@src/databases/db-interface";
-import { rawResponse, successResponse } from "./base";
+import { rawResponse, successResponse, validateRequestBody } from "./base";
 import { raise } from "@utils/error-handling";
+import { nowISODateString } from "@utils/date";
 import { getClientIp, isAdmin } from "@utils/hook-utils";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { parsePaginationQueryParams } from "@src/utils/api-params";
 import { recordListQuery } from "@utils/list-query-metrics";
+import { lazyModule } from "@utils/lazy-module";
+import * as v from "valibot";
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadApiKeysModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/auth/api-keys"));
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const createApiKeySchema = v.object({
+  name: v.pipe(v.string(), v.minLength(1, "Name is required")),
+  userId: v.optional(v.string()),
+  permissions: v.optional(v.array(v.string()), []),
+  scopes: v.optional(v.array(v.string()), []),
+  expiresAt: v.optional(v.string()),
+});
 
 export async function handleTokenRoutes(
   event: RequestEvent,
@@ -360,19 +363,11 @@ export async function handleApiKeyRoutes(
   const segments = (maybeSegments !== undefined ? maybeSegments : tenantIdOrSegments) as string[];
   const keyId = segments[1];
 
-  const { auth, getDbInitPromise } = await loadDbModule();
-  const { generateApiKey } = await import("@src/databases/auth/api-keys");
-  const { nowISODateString } = await import("@utils/date");
-  const { validateRequestBody } = await import("./base");
-  const v = await import("valibot");
-
-  const schema = v.object({
-    name: v.pipe(v.string(), v.minLength(1, "Name is required")),
-    userId: v.optional(v.string()),
-    permissions: v.optional(v.array(v.string()), []),
-    scopes: v.optional(v.array(v.string()), []),
-    expiresAt: v.optional(v.string()),
-  });
+  const [{ auth, getDbInitPromise }, { generateApiKey }] = await Promise.all([
+    loadDbModule(),
+    loadApiKeysModule(),
+  ]);
+  const schema = createApiKeySchema;
 
   await getDbInitPromise();
   if (!auth) {

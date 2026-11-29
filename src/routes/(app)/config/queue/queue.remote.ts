@@ -8,6 +8,13 @@
 
 import { command, getRequestEvent } from "$app/server";
 import { error } from "@sveltejs/kit";
+import { lazyModule } from "@utils/lazy-module";
+import * as v from "valibot";
+
+const loadQueueActions = /* @__PURE__ */ lazyModule(() => import("./queue-actions.server"));
+
+const jobIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
+const emptyInputSchema = v.optional(v.object({}), {});
 
 function requireAdmin() {
   const event = getRequestEvent();
@@ -19,26 +26,26 @@ function requireAdmin() {
   }
 }
 
-export const retryJob = command("unchecked", async (jobId: string) => {
+export const retryJob = command(jobIdSchema, async (jobId) => {
   requireAdmin();
-  const { retryJob: fn } = await import("./queue-actions.server");
+  const { retryJob: fn } = await loadQueueActions();
   return fn(jobId);
 });
 
-export const deleteJob = command("unchecked", async (jobId: string) => {
+export const deleteJob = command(jobIdSchema, async (jobId) => {
   requireAdmin();
-  const { deleteJob: fn } = await import("./queue-actions.server");
+  const { deleteJob: fn } = await loadQueueActions();
   return fn(jobId);
 });
 
-export const clearCompleted = command("unchecked", async (_input: Record<string, never>) => {
+export const clearCompleted = command(emptyInputSchema, async () => {
   requireAdmin();
-  const { clearCompleted: fn } = await import("./queue-actions.server");
+  const { clearCompleted: fn } = await loadQueueActions();
   return fn();
 });
 
-export const retryFailed = command("unchecked", async (_input: Record<string, never>) => {
+export const retryFailed = command(emptyInputSchema, async () => {
   requireAdmin();
-  const { retryFailed: fn } = await import("./queue-actions.server");
+  const { retryFailed: fn } = await loadQueueActions();
   return fn();
 });

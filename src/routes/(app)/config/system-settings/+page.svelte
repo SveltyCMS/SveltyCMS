@@ -20,7 +20,6 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 
 <script lang="ts">
 	// Components
-	import GDPRSettings from '@src/components/system/gdpr-settings.svelte';
 	import GroupIcon from '@src/components/group-icon.svelte';
 	import { groupsNeedingConfig } from './settings-state.svelte';
 	import { hydration } from '@src/stores/hydration.svelte';
@@ -49,6 +48,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		syssettings_mt_intro,
 		syssettings_open,
 		syssettings_repair_aria,
+		settings_loading,
 		settings_no_results,
 		settings_search_placeholder,
 		syssettings_select_group,
@@ -72,6 +72,14 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 	import Button from '@components/ui/button.svelte';
 	import Toggle from '@components/ui/toggle.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
+	import { lazyModule, memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadAdminRemote = lazyModule(() => import('./admin.remote'));
+	// Rendered only for the GDPR group; kept out of the page chunk so the other
+	// settings groups do not pay for its export/anonymise code.
+	const loadGdprSettings = memoizeLazyLoader(
+		() => import('@src/components/system/gdpr-settings.svelte')
+	);
 
 	// Page load payload (set by +page.server.ts): role-filtered group catalog,
 	// active-group values and the groups that still need configuration.
@@ -128,7 +136,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 	async function checkStructure() {
 		isMigrating = true;
 		try {
-			const { detectTenantStructure } = await import('./admin.remote');
+			const { detectTenantStructure } = await loadAdminRemote();
 			const result = await detectTenantStructure({});
 			if (result.success) {
 				structureInfo = result;
@@ -146,7 +154,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		isMigrating = true;
 		migrationResult = null;
 		try {
-			const { runTenantMigration } = await import('./admin.remote');
+			const { runTenantMigration } = await loadAdminRemote();
 			const direction = structureInfo?.needsMigration
 				? structureInfo.pendingAction === 'to-single'
 					? 'to-single'
@@ -188,7 +196,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 
 		isTogglingMt = true;
 		try {
-			const { setMultiTenantConfig } = await import('./admin.remote');
+			const { setMultiTenantConfig } = await loadAdminRemote();
 			const result = await setMultiTenantConfig({ enabled: targetEnabled });
 			if (result.success) {
 				toast.success(result.message || 'Multi-tenancy configuration updated');
@@ -407,7 +415,28 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 					{#key activeGroup.id}
 						{#if activeGroup.id === 'gdpr'}
 							<div data-testid={`settings-panel-${activeGroup.id}`}>
-								<GDPRSettings group={activeGroup} />
+								{#await loadGdprSettings()}
+									<!-- Skeleton mirrors the GDPR panel's card grid so the panel
+									     footprint is reserved until the chunk resolves. -->
+									<div class="space-y-6 max-w-full pb-32" aria-busy="true">
+										<div class="sr-only" role="status" aria-live="polite">
+											{settings_loading()}
+										</div>
+										<div class="grid grid-cols-1 md:grid-cols-2 gap-6" aria-hidden="true">
+											{#each [0, 1] as column (column)}
+												<AdminCard class="p-6 rounded space-y-4 min-h-72">
+													<div class="h-5 w-2/3 animate-pulse rounded bg-surface-500/10"></div>
+													<div class="h-3 w-full animate-pulse rounded bg-surface-500/10"></div>
+													<div class="h-3 w-4/5 animate-pulse rounded bg-surface-500/10"></div>
+													<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
+													<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
+												</AdminCard>
+											{/each}
+										</div>
+									</div>
+								{:then { default: GDPRSettings }}
+									<GDPRSettings group={activeGroup} />
+								{/await}
 							</div>
 						{:else}
 							{#snippet cacheRepairSnippet()}
@@ -433,7 +462,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 												isRepairing = true;
 												repairResult = null;
 												try {
-													const { repairContentCache } = await import('./admin.remote');
+													const { repairContentCache } = await loadAdminRemote();
 													const result = await repairContentCache();
 													if (result.success) {
 														repairResult = { success: true, message: result.message };

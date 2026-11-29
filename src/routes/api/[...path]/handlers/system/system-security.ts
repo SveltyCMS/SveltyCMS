@@ -9,6 +9,14 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { rawResponse } from "../base";
 import { requireAdminUser } from "./system-shared";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadSecurityResponseService = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/security/response-service"),
+);
+const loadMetricsService = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/observability/metrics-service"),
+);
 
 /**
  * --- SECURITY ---
@@ -24,8 +32,10 @@ export async function handleSecurityRoutes(
 
   if (action === "stats" && request.method === "GET") {
     requireAdminUser(event, "Forbidden");
-    const { securityResponseService } = await import("@src/services/security/response-service");
-    const { metricsService } = await import("@src/services/observability/metrics-service");
+    const [{ securityResponseService }, { metricsService }] = await Promise.all([
+      loadSecurityResponseService(),
+      loadMetricsService(),
+    ]);
 
     const stats = await securityResponseService.getSecurityStats();
     const report = metricsService.getReport(tenantId as string);
@@ -38,8 +48,7 @@ export async function handleSecurityRoutes(
   }
 
   if (action === "csp-report" && request.method === "POST") {
-    const report = await request.json();
-    const { metricsService } = await import("@src/services/observability/metrics-service");
+    const [report, { metricsService }] = await Promise.all([request.json(), loadMetricsService()]);
 
     const blockedUri = report["csp-report"]?.["blocked-uri"];
     const isFalsePositive =

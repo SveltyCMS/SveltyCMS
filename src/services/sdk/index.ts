@@ -37,6 +37,26 @@ import type { VirtualCollectionsNamespace } from "./namespaces/virtual-collectio
 import type { WorkflowNamespace } from "./namespaces/workflow-namespace";
 import { traceSpan } from "@utils/context";
 import { defineLazyNamespace } from "@src/databases/core/proxy-utils";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadAuthNamespace = /* @__PURE__ */ lazyModule(() => import("./namespaces/auth-namespace"));
+const loadCollectionsNamespace = /* @__PURE__ */ lazyModule(
+  () => import("./namespaces/collections-namespace"),
+);
+const loadDraftsNamespace = /* @__PURE__ */ lazyModule(
+  () => import("./namespaces/drafts-namespace"),
+);
+const loadMediaNamespace = /* @__PURE__ */ lazyModule(() => import("./namespaces/media-namespace"));
+const loadMiscNamespaces = /* @__PURE__ */ lazyModule(() => import("./namespaces/misc-namespaces"));
+const loadVirtualCollectionsNamespace = /* @__PURE__ */ lazyModule(
+  () => import("./namespaces/virtual-collections-namespace"),
+);
+const loadDataOperationsNamespaces = /* @__PURE__ */ lazyModule(
+  () => import("./namespaces/data-operations"),
+);
+const loadWorkflowNamespace = /* @__PURE__ */ lazyModule(
+  () => import("./namespaces/workflow-namespace"),
+);
 
 /**
  * Methods explicitly excluded from instrumentation (sync getters, non-traceable)
@@ -236,7 +256,7 @@ export class LocalCMS {
       this,
       "auth",
       async () => {
-        const { AuthNamespace } = await import("./namespaces/auth-namespace");
+        const { AuthNamespace } = await loadAuthNamespace();
         return instrumentNamespace("auth", new AuthNamespace(this._dbAdapter));
       },
       { tokens: true },
@@ -253,7 +273,7 @@ export class LocalCMS {
     let collectionsInit: Promise<CollectionsNamespace> | null = null;
     const resolveCollections = (): Promise<CollectionsNamespace> => {
       collectionsInit ??= (async () => {
-        const { CollectionsNamespace } = await import("./namespaces/collections-namespace");
+        const { CollectionsNamespace } = await loadCollectionsNamespace();
         const namespace = instrumentNamespace(
           "collections",
           new CollectionsNamespace(this._dbAdapter, this._contentSystem),
@@ -266,21 +286,24 @@ export class LocalCMS {
     defineLazyNamespace(this, "collections", resolveCollections);
 
     defineLazyNamespace(this, "drafts", async () => {
-      const { DraftsNamespace } = await import("./namespaces/drafts-namespace");
+      const [{ DraftsNamespace }, resolvedCollections] = await Promise.all([
+        loadDraftsNamespace(),
+        resolveCollections(),
+      ]);
       const namespace = instrumentNamespace(
         "drafts",
-        new DraftsNamespace(this._dbAdapter, await resolveCollections()),
+        new DraftsNamespace(this._dbAdapter, resolvedCollections),
       );
       return bindTenantDefaults(namespace, this._defaultTenantId, this._defaultUser, DRAFT_METHODS);
     });
 
     defineLazyNamespace(this, "media", async () => {
-      const { MediaNamespace } = await import("./namespaces/media-namespace");
+      const { MediaNamespace } = await loadMediaNamespace();
       return instrumentNamespace("media", new MediaNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "widgets", async () => {
-      const { WidgetsNamespace } = await import("./namespaces/misc-namespaces");
+      const { WidgetsNamespace } = await loadMiscNamespaces();
       return instrumentNamespace("widgets", new WidgetsNamespace(this._dbAdapter));
     });
 
@@ -288,30 +311,29 @@ export class LocalCMS {
       this,
       "system",
       async () => {
-        const { SystemNamespace } = await import("./namespaces/misc-namespaces");
+        const { SystemNamespace } = await loadMiscNamespaces();
         return instrumentNamespace("system", new SystemNamespace(this._dbAdapter));
       },
       { settings: true, importer: true, websiteTokens: true },
     );
 
     defineLazyNamespace(this, "automation", async () => {
-      const { AutomationNamespace } = await import("./namespaces/misc-namespaces");
+      const { AutomationNamespace } = await loadMiscNamespaces();
       return instrumentNamespace("automation", new AutomationNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "telemetry", async () => {
-      const { TelemetryNamespace } = await import("./namespaces/misc-namespaces");
+      const { TelemetryNamespace } = await loadMiscNamespaces();
       return instrumentNamespace("telemetry", new TelemetryNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "websiteTokens", async () => {
-      const { WebsiteTokensNamespace } = await import("./namespaces/misc-namespaces");
+      const { WebsiteTokensNamespace } = await loadMiscNamespaces();
       return instrumentNamespace("websiteTokens", new WebsiteTokensNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "virtualCollections", async () => {
-      const { VirtualCollectionsNamespace } =
-        await import("./namespaces/virtual-collections-namespace");
+      const { VirtualCollectionsNamespace } = await loadVirtualCollectionsNamespace();
       return instrumentNamespace(
         "virtualCollections",
         new VirtualCollectionsNamespace(this._dbAdapter),
@@ -320,37 +342,37 @@ export class LocalCMS {
 
     // ── Data Operation Namespaces ──────────────────────────────────────────
     defineLazyNamespace(this, "config", async () => {
-      const { ConfigurationNamespace } = await import("./namespaces/data-operations");
+      const { ConfigurationNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("config", new ConfigurationNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "contentTransfer", async () => {
-      const { ContentTransferNamespace } = await import("./namespaces/data-operations");
+      const { ContentTransferNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("contentTransfer", new ContentTransferNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "migrations", async () => {
-      const { MigrationNamespace } = await import("./namespaces/data-operations");
+      const { MigrationNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("migrations", new MigrationNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "importers", async () => {
-      const { ImportersNamespace } = await import("./namespaces/data-operations");
+      const { ImportersNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("importers", new ImportersNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "backups", async () => {
-      const { BackupNamespace } = await import("./namespaces/data-operations");
+      const { BackupNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("backups", new BackupNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "contentSync", async () => {
-      const { ContentSyncNamespace } = await import("./namespaces/data-operations");
+      const { ContentSyncNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace("contentSync", new ContentSyncNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "contentStructure", async () => {
-      const { ContentStructureNamespace } = await import("./namespaces/data-operations");
+      const { ContentStructureNamespace } = await loadDataOperationsNamespaces();
       return instrumentNamespace(
         "contentStructure",
         new ContentStructureNamespace(this._dbAdapter),
@@ -358,12 +380,12 @@ export class LocalCMS {
     });
 
     defineLazyNamespace(this, "pluginStorage", async () => {
-      const { PluginStorageNamespace } = await import("./namespaces/misc-namespaces");
+      const { PluginStorageNamespace } = await loadMiscNamespaces();
       return instrumentNamespace("pluginStorage", new PluginStorageNamespace(this._dbAdapter));
     });
 
     defineLazyNamespace(this, "workflow", async () => {
-      const { WorkflowNamespace } = await import("./namespaces/workflow-namespace");
+      const { WorkflowNamespace } = await loadWorkflowNamespace();
       return instrumentNamespace("workflow", new WorkflowNamespace(this._dbAdapter));
     });
   }

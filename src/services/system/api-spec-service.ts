@@ -11,26 +11,17 @@ import { CacheCategory } from "@src/databases/cache/types";
 import { deepClone } from "@utils/native-utils";
 import { logger } from "@utils/logger";
 import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permissions";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the engine server — one module-registry lookup instead of one per call. */
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
-/** Cached lazy handle to the cache service — one module-registry lookup instead of one per call. */
-let cacheServiceModulePromise:
-  | Promise<typeof import("@src/databases/cache/cache-service")>
-  | undefined;
-function loadCacheServiceModule(): Promise<typeof import("@src/databases/cache/cache-service")> {
-  return (cacheServiceModulePromise ??= import("@src/databases/cache/cache-service"));
-}
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 /**
  * OpenAPI Response Object for an error status. A bare `$ref` to the ApiError
@@ -194,7 +185,6 @@ export class ApiSpecService {
         return l2Cached;
       }
     } catch (err) {
-      const { logger } = await import("@utils/logger");
       logger.debug("Non-fatal API spec cache miss:", err);
     }
 
@@ -258,7 +248,6 @@ export class ApiSpecService {
       const { cacheService } = await loadCacheServiceModule();
       await cacheService.set(cacheKey, spec, 300, tenantId, CacheCategory.API);
     } catch (err) {
-      const { logger } = await import("@utils/logger");
       logger.debug("Non-fatal API spec cache write error:", err);
     }
 
@@ -321,7 +310,6 @@ export class ApiSpecService {
 
       return this.generateSpec(Array.from(schemaMap.values()), tenantId);
     } catch (err: any) {
-      const { logger } = await import("@utils/logger");
       logger.error("Failed to generate full API spec", {
         tenantId,
         error: err.message,

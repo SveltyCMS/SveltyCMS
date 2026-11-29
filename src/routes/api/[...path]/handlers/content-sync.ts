@@ -23,16 +23,11 @@ import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the content sync service — one module-registry lookup instead of one per call. */
-let contentSyncServiceModulePromise:
-  | Promise<typeof import("@src/services/core/content-sync-service")>
-  | undefined;
-function loadContentSyncServiceModule(): Promise<
-  typeof import("@src/services/core/content-sync-service")
-> {
-  return (contentSyncServiceModulePromise ??= import("@src/services/core/content-sync-service"));
-}
+const loadContentSyncServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/content-sync-service"),
+);
 
 /**
  * Handle content sync routes under `/api/content-sync/*`.

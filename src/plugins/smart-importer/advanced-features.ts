@@ -7,12 +7,9 @@
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import { generateUUID } from "@utils/native-utils";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the egress guard — one module-registry lookup instead of one per call. */
-let egressGuardModulePromise: Promise<typeof import("@src/utils/egress-guard")> | undefined;
-function loadEgressGuardModule(): Promise<typeof import("@src/utils/egress-guard")> {
-  return (egressGuardModulePromise ??= import("@src/utils/egress-guard"));
-}
+const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
 
 /** Normalizes adapter findOne/insert responses ({ success, data } or raw doc). */
 export function unwrapCrudDoc<T extends Record<string, unknown> = Record<string, unknown>>(

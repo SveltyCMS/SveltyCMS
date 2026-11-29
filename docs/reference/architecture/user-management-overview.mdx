@@ -49,8 +49,8 @@ This powerful component is conditionally rendered at the bottom of the page for 
 ### 3. Two-Factor Authentication (`modal-two-factor-auth.svelte` → `two-factor-verify-modal.svelte`)
 
 The user page mounts `modal-two-factor-auth.svelte` (setup + verify); disable uses
-`two-factor-verify-modal.svelte`. A standalone `two-factor-setup-modal.svelte` exists but is
-**unmounted** — treat `modal-two-factor-auth.svelte` as the live entry point.
+`two-factor-verify-modal.svelte` — `modal-two-factor-auth.svelte` is the single entry
+point.
 
 Security is enhanced through an integrated TOTP-based 2FA system. These modal components are displayed on the user page, allowing users to:
 

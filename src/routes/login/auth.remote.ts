@@ -6,24 +6,15 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-let handleAuthenticationModulePromise:
-  | Promise<typeof import("@src/hooks/handle-authentication")>
-  | undefined;
-function loadHandleAuthenticationModule(): Promise<
-  typeof import("@src/hooks/handle-authentication")
-> {
-  return (handleAuthenticationModulePromise ??= import("@src/hooks/handle-authentication"));
-}
+const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/hooks/handle-authentication"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import { auth, dbInitPromise } from "@src/databases/db";
 import { generateUUID } from "@utils/native-utils";
+import * as v from "valibot";
 import { safeParse, flatten } from "valibot";
 import {
   loginFormSchema,
@@ -91,6 +82,7 @@ import {
   verifyPending2faToken,
 } from "@src/utils/server/pending-2fa-token.server";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Dedicated limiter for the 2FA challenge endpoint — TOTP brute-force defense. */
 const twoFaLimiter = new RateLimiter({
@@ -102,94 +94,79 @@ const twoFaLimiter = new RateLimiter({
 // SvelteKit Remote Functions (Command / Query wrappers)
 // ────────────────────────────────────────────────────────────
 
-export const signIn = command("unchecked", async (data: any) => {
-  const event = getRequestEvent();
-  try {
-    return await signInInternal(event, data);
-  } catch (err: any) {
-    if (isRedirect(err)) {
-      return { success: true, redirectPath: err.location };
-    }
-    return {
-      success: false,
-      message: err.message || "Sign in failed",
-    };
-  }
+const authFormPayloadSchema = v.record(v.string(), v.unknown());
+const optionalEmptySchema = v.optional(v.object({}), {});
+const verify2FASchema = v.object({
+  userId: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+  code: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+  trustDevice: v.optional(v.boolean()),
+  pending2faToken: v.optional(v.pipe(v.string(), v.maxLength(2048))),
+});
+const emailQuerySchema = v.pipe(v.string(), v.maxLength(254));
+const passkeyEmailSchema = v.object({
+  email: v.pipe(v.string(), v.minLength(1), v.maxLength(254)),
+});
+const verifyPasskeyAuthSchema = v.object({
+  email: v.pipe(v.string(), v.minLength(1), v.maxLength(254)),
+  assertion: v.looseObject({
+    id: v.string(),
+    rawId: v.string(),
+    type: v.pipe(
+      v.string(),
+      v.check((val) => val === "public-key", "Invalid credential type"),
+    ),
+    response: v.looseObject({
+      authenticatorData: v.string(),
+      clientDataJSON: v.string(),
+      signature: v.string(),
+      userHandle: v.optional(v.string()),
+    }),
+  }),
 });
 
-export const signUp = command("unchecked", async (data: any) => {
+/** Shared redirect/error envelope for auth form remote commands. */
+async function runAuthFormCommand<T>(
+  fn: (event: ReturnType<typeof getRequestEvent>, data: Record<string, unknown>) => Promise<T>,
+  data: Record<string, unknown>,
+  fallbackMessage: string,
+) {
   const event = getRequestEvent();
   try {
-    return await signUpInternal(event, data);
-  } catch (err: any) {
+    return await fn(event, data);
+  } catch (err: unknown) {
     if (isRedirect(err)) {
       return { success: true, redirectPath: err.location };
     }
     return {
       success: false,
-      message: err.message || "Sign up failed",
+      message: err instanceof Error && err.message ? err.message : fallbackMessage,
     };
   }
-});
+}
 
-export const forgotPW = command("unchecked", async (data: any) => {
-  const event = getRequestEvent();
-  try {
-    return await forgotPWInternal(event, data);
-  } catch (err: any) {
-    if (isRedirect(err)) {
-      return { success: true, redirectPath: err.location };
-    }
-    return {
-      success: false,
-      message: err.message || "Failed to process request",
-    };
-  }
-});
+export const signIn = command(authFormPayloadSchema, (data) =>
+  runAuthFormCommand(signInInternal, data, "Sign in failed"),
+);
 
-export const resetPW = command("unchecked", async (data: any) => {
-  const event = getRequestEvent();
-  try {
-    return await resetPWInternal(event, data);
-  } catch (err: any) {
-    if (isRedirect(err)) {
-      return { success: true, redirectPath: err.location };
-    }
-    return {
-      success: false,
-      message: err.message || "Failed to reset password",
-    };
-  }
-});
+export const signUp = command(authFormPayloadSchema, (data) =>
+  runAuthFormCommand(signUpInternal, data, "Sign up failed"),
+);
 
-export const requestMagicLink = command("unchecked", async (data: any) => {
-  const event = getRequestEvent();
-  try {
-    return await requestMagicLinkInternal(event, data);
-  } catch (err: any) {
-    if (isRedirect(err)) {
-      return { success: true, redirectPath: err.location };
-    }
-    return {
-      success: false,
-      message: err.message || "Failed to process magic link request",
-    };
-  }
-});
+export const forgotPW = command(authFormPayloadSchema, (data) =>
+  runAuthFormCommand(forgotPWInternal, data, "Failed to process request"),
+);
+
+export const resetPW = command(authFormPayloadSchema, (data) =>
+  runAuthFormCommand(resetPWInternal, data, "Failed to reset password"),
+);
+
+export const requestMagicLink = command(authFormPayloadSchema, (data) =>
+  runAuthFormCommand(requestMagicLinkInternal, data, "Failed to process magic link request"),
+);
 
 export const verify2FA = command(
-  "unchecked",
-  async ({
-    userId,
-    code,
-    trustDevice,
-    pending2faToken,
-  }: {
-    userId: string;
-    code: string;
-    trustDevice?: boolean;
-    pending2faToken?: string;
-  }) => {
+  verify2FASchema,
+  async ({ userId, code, trustDevice, pending2faToken }) => {
     const event = getRequestEvent();
 
     // 🛡️ HARDENING: rate-limit the TOTP challenge per client. 6-digit TOTP is
@@ -322,10 +299,12 @@ export const verify2FA = command(
   },
 );
 
-export const resetSetup = command("unchecked", async (_payload?: {}) => {
-  const { getSystemState } = await import("@src/stores/system/state.svelte.ts");
-  const { shutdownSystem } = await loadDbModule();
-  const { invalidateSetupCache } = await import("@src/utils/server/setup-check");
+export const resetSetup = command(optionalEmptySchema, async () => {
+  const [{ getSystemState }, { shutdownSystem }, { invalidateSetupCache }] = await Promise.all([
+    import("@src/stores/system/state.svelte.ts"),
+    loadDbModule(),
+    import("@src/utils/server/setup-check"),
+  ]);
   const event = getRequestEvent();
 
   const systemState = getSystemState();
@@ -353,8 +332,7 @@ export const resetSetup = command("unchecked", async (_payload?: {}) => {
     };
   }
 
-  const path = await import("node:path");
-  const fs = await import("node:fs/promises");
+  const [path, fs] = await Promise.all([import("node:path"), import("node:fs/promises")]);
   const configFileName = resolvePrivateConfigFileName();
   const configPath = path.join(process.cwd(), "config", configFileName);
   try {
@@ -386,7 +364,7 @@ export const resetSetup = command("unchecked", async (_payload?: {}) => {
  * Checks which authentication methods are available for a given email address.
  * Used by the sign-in form to dynamically show/hide auth method buttons.
  */
-export const checkAuthMethods = query("unchecked", async (email: string) => {
+export const checkAuthMethods = query(emailQuerySchema, async (email) => {
   await dbInitPromise;
   if (!auth)
     return {
@@ -432,7 +410,7 @@ export const checkAuthMethods = query("unchecked", async (email: string) => {
   }
 });
 
-export const prefetchFirstCollection = query("unchecked", async () => {
+export const prefetchFirstCollection = query(async () => {
   try {
     const path = await getCachedFirstCollectionPath("en" as any);
     if (path)
@@ -1072,7 +1050,7 @@ async function requestMagicLinkInternal(event: RequestEvent, input: any) {
 // WebAuthn / Passkeys
 // ────────────────────────────────────────────────────────────
 
-export const getPasskeyAuthOptions = command("unchecked", async (data: { email: string }) => {
+export const getPasskeyAuthOptions = command(passkeyEmailSchema, async (data) => {
   const event = getRequestEvent();
   await dbInitPromise;
   if (!auth) return { success: false, message: "Authentication system unavailable." };
@@ -1128,89 +1106,86 @@ export const getPasskeyAuthOptions = command("unchecked", async (data: { email: 
   };
 });
 
-export const verifyPasskeyAuth = command(
-  "unchecked",
-  async (data: { email: string; assertion: any }) => {
-    const event = getRequestEvent();
-    await dbInitPromise;
-    if (!auth) return { success: false, message: "Authentication system unavailable." };
+export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) => {
+  const event = getRequestEvent();
+  await dbInitPromise;
+  if (!auth) return { success: false, message: "Authentication system unavailable." };
 
-    try {
-      const email = String(data?.email || "")
-        .trim()
-        .toLowerCase();
-      const user = await auth.checkUser({ email });
-      if (!user?._id) return { success: false, message: "Invalid passkey authentication." };
+  try {
+    const email = String(data?.email || "")
+      .trim()
+      .toLowerCase();
+    const user = await auth.checkUser({ email });
+    if (!user?._id) return { success: false, message: "Invalid passkey authentication." };
 
-      const clientData = JSON.parse(
-        Buffer.from(data.assertion.response.clientDataJSON, "base64url").toString("utf8"),
-      );
-      const {
-        consumeWebAuthnChallenge,
-        verifyAuthenticationResponse,
-        findAuthenticatorByCredentialId,
-        resolveRpId,
-      } = await import("@src/databases/auth/webauthn/webauthn-service");
+    const clientData = JSON.parse(
+      Buffer.from(data.assertion.response.clientDataJSON, "base64url").toString("utf8"),
+    );
+    const {
+      consumeWebAuthnChallenge,
+      verifyAuthenticationResponse,
+      findAuthenticatorByCredentialId,
+      resolveRpId,
+    } = await import("@src/databases/auth/webauthn/webauthn-service");
 
-      const challengePayload = await consumeWebAuthnChallenge(clientData.challenge);
-      if (!challengePayload || challengePayload.userId !== String(user._id)) {
-        return {
-          success: false,
-          message: "Passkey challenge expired or invalid.",
-        };
-      }
-
-      const stored = findAuthenticatorByCredentialId(user.authenticators, data.assertion.id);
-      if (!stored) return { success: false, message: "Unknown passkey credential." };
-
-      const requestUrl = new URL(event.request.url);
-      const rpId = resolveRpId(requestUrl.hostname);
-      const { verified, newCounter } = verifyAuthenticationResponse(
-        data.assertion,
-        clientData.challenge,
-        rpId,
-        stored,
-        requestUrl.origin,
-      );
-
-      if (!verified)
-        return {
-          success: false,
-          message: "Passkey signature verification failed.",
-        };
-
-      const updatedAuthenticators = (user.authenticators || []).map((a: any) =>
-        a.credentialID === stored.credentialID ? { ...a, counter: newCounter } : a,
-      );
-      await auth.updateUserAttributes(
-        user._id as DatabaseId,
-        {
-          authenticators: updatedAuthenticators,
-          lastAuthMethod: "passkey" as any,
-        },
-        withSystemScope("bootstrap"),
-      );
-
-      const session = await auth.createSession({
-        user_id: user._id as DatabaseId,
-        expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
-      });
-      const sessionCookie = auth.createSessionCookie(session._id as DatabaseId);
-      event.cookies.set(sessionCookie.name, sessionCookie.value, {
-        ...(sessionCookie.attributes as Record<string, unknown>),
-        path: "/",
-      });
-
+    const challengePayload = await consumeWebAuthnChallenge(clientData.challenge);
+    if (!challengePayload || challengePayload.userId !== String(user._id)) {
       return {
-        success: true,
-        redirectPath: resolveUserPostAuthLanding(user, {
-          roles: event.locals.roles,
-          isAdmin: event.locals.isAdmin === true,
-        }),
+        success: false,
+        message: "Passkey challenge expired or invalid.",
       };
-    } catch (err: any) {
-      logger.error("Passkey authentication failed:", err.message);
-      return { success: false, message: "Passkey authentication failed." };
     }
-  },
-);
+
+    const stored = findAuthenticatorByCredentialId(user.authenticators, data.assertion.id);
+    if (!stored) return { success: false, message: "Unknown passkey credential." };
+
+    const requestUrl = new URL(event.request.url);
+    const rpId = resolveRpId(requestUrl.hostname);
+    const { verified, newCounter } = verifyAuthenticationResponse(
+      { ...data.assertion, type: "public-key" as const },
+      clientData.challenge,
+      rpId,
+      stored,
+      requestUrl.origin,
+    );
+
+    if (!verified)
+      return {
+        success: false,
+        message: "Passkey signature verification failed.",
+      };
+
+    const updatedAuthenticators = (user.authenticators || []).map((a: any) =>
+      a.credentialID === stored.credentialID ? { ...a, counter: newCounter } : a,
+    );
+    await auth.updateUserAttributes(
+      user._id as DatabaseId,
+      {
+        authenticators: updatedAuthenticators,
+        lastAuthMethod: "passkey" as any,
+      },
+      withSystemScope("bootstrap"),
+    );
+
+    const session = await auth.createSession({
+      user_id: user._id as DatabaseId,
+      expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
+    });
+    const sessionCookie = auth.createSessionCookie(session._id as DatabaseId);
+    event.cookies.set(sessionCookie.name, sessionCookie.value, {
+      ...(sessionCookie.attributes as Record<string, unknown>),
+      path: "/",
+    });
+
+    return {
+      success: true,
+      redirectPath: resolveUserPostAuthLanding(user, {
+        roles: event.locals.roles,
+        isAdmin: event.locals.isAdmin === true,
+      }),
+    };
+  } catch (err: any) {
+    logger.error("Passkey authentication failed:", err.message);
+    return { success: false, message: "Passkey authentication failed." };
+  }
+});

@@ -3,7 +3,7 @@
  * @description Professional watermark tool with text and image support
  */
 import type { Component } from "svelte";
-import Tool from "./tool.svelte";
+import { memoizeLazyLoader } from "@utils/lazy-module";
 
 export default {
   key: "watermark",
@@ -13,5 +13,10 @@ export default {
   category: "annotate",
   order: 50,
   requiresImage: true,
-  tool: Tool as unknown as Component<Record<string, unknown>>,
+  loadTool: /* @__PURE__ */ memoizeLazyLoader(
+    () =>
+      import("./tool.svelte") as unknown as Promise<{
+        default: Component<Record<string, unknown>>;
+      }>,
+  ),
 };

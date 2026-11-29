@@ -21,16 +21,11 @@ import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { MigrationPlan } from "@src/services/core/migration-engine";
 import type { LocalCMS } from "@src/services/sdk";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the migration engine — one module-registry lookup instead of one per call. */
-let migrationEngineModulePromise:
-  | Promise<typeof import("@src/services/core/migration-engine")>
-  | undefined;
-function loadMigrationEngineModule(): Promise<
-  typeof import("@src/services/core/migration-engine")
-> {
-  return (migrationEngineModulePromise ??= import("@src/services/core/migration-engine"));
-}
+const loadMigrationEngineModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/migration-engine"),
+);
 
 /**
  * Ephemeral in-memory store for migration plans keyed by planId.

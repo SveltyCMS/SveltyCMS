@@ -4,6 +4,7 @@
  */
 
 import { command, query, getRequestEvent } from "$app/server";
+import * as v from "valibot";
 import { buildUpdateProfileBody, mapActiveSessions } from "./user-remote-utils";
 import { getRequestLocalCMS, remoteErrorMessage } from "@utils/server/request-cms.server";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
@@ -15,11 +16,39 @@ import { readSessionCookie } from "@utils/security/session-cookie";
 import { invalidateSessionCache } from "@src/hooks/handle-authentication";
 import type { User } from "@src/databases/auth/types";
 
+const updateProfileSchema = v.record(v.string(), v.unknown());
+const passwordSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
+const deleteUserSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
+  v.minLength(1),
+  v.maxLength(100),
+);
+const revokeSessionSchema = v.object({
+  sessionId: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
+  reauthToken: v.optional(v.pipe(v.string(), v.maxLength(2048))),
+});
+const revokePasskeySchema = v.object({
+  credentialID: v.pipe(v.string(), v.minLength(1), v.maxLength(512)),
+});
+const optionalEmptySchema = v.optional(v.unknown());
+const verifyPasskeyRegisterSchema = v.object({
+  attestation: v.looseObject({
+    id: v.string(),
+    rawId: v.string(),
+    type: v.pipe(
+      v.string(),
+      v.check((val) => val === "public-key", "Invalid credential type"),
+    ),
+    response: v.looseObject({
+      attestationObject: v.string(),
+      clientDataJSON: v.string(),
+    }),
+  }),
+});
+
 export const updateProfile = command(
-  "unchecked",
-  async (
-    data: Record<string, unknown>,
-  ): Promise<{ success: boolean; message?: string; error?: string }> => {
+  updateProfileSchema,
+  async (data): Promise<{ success: boolean; message?: string; error?: string }> => {
     try {
       const event = getRequestEvent();
       getAuthenticatedUser(event.locals);
@@ -43,8 +72,8 @@ export const updateProfile = command(
 );
 
 export const verifyPassword = command(
-  "unchecked",
-  async (password: string): Promise<{ valid: boolean }> => {
+  passwordSchema,
+  async (password): Promise<{ valid: boolean }> => {
     const event = getRequestEvent();
     const user = event.locals.user;
     if (!user?._id || !password || typeof password !== "string") return { valid: false };
@@ -64,8 +93,8 @@ export const verifyPassword = command(
 );
 
 export const deleteUser = command(
-  "unchecked",
-  async (userIds: string[]): Promise<{ success: boolean; message?: string; error?: string }> => {
+  deleteUserSchema,
+  async (userIds): Promise<{ success: boolean; message?: string; error?: string }> => {
     try {
       const event = getRequestEvent();
       const caller = getAuthenticatedUser(event.locals);
@@ -120,12 +149,9 @@ export const getActiveSessions = query(
   },
 );
 
-export const revokeSession = query(
-  "unchecked",
-  async (opts: {
-    sessionId: string;
-    reauthToken?: string;
-  }): Promise<{ success: boolean; message?: string; error?: string }> => {
+export const revokeSession = command(
+  revokeSessionSchema,
+  async (opts): Promise<{ success: boolean; message?: string; error?: string }> => {
     try {
       const event = getRequestEvent();
       const user = getAuthenticatedUser(event.locals);
@@ -153,8 +179,8 @@ export const revokeSession = query(
 );
 
 export const reauthForSessionManagement = command(
-  "unchecked",
-  async (password: string): Promise<{ token?: string; error?: string }> => {
+  passwordSchema,
+  async (password): Promise<{ token?: string; error?: string }> => {
     try {
       const event = getRequestEvent();
       const user = getAuthenticatedUser(event.locals);
@@ -181,8 +207,8 @@ export const reauthForSessionManagement = command(
 );
 
 export const revokePasskey = command(
-  "unchecked",
-  async (data: { credentialID: string }): Promise<{ success: boolean; error?: string }> => {
+  revokePasskeySchema,
+  async (data): Promise<{ success: boolean; error?: string }> => {
     try {
       const event = getRequestEvent();
       const user = getAuthenticatedUser(event.locals);
@@ -207,7 +233,7 @@ export const revokePasskey = command(
   },
 );
 
-export const getPasskeyRegisterOptions = command("unchecked", async (_input?: unknown) => {
+export const getPasskeyRegisterOptions = command(optionalEmptySchema, async () => {
   try {
     const event = getRequestEvent();
     const user = getAuthenticatedUser(event.locals);
@@ -246,7 +272,7 @@ export const getPasskeyRegisterOptions = command("unchecked", async (_input?: un
   }
 });
 
-export const verifyPasskeyRegister = command("unchecked", async (data: { attestation: any }) => {
+export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async (data) => {
   try {
     const event = getRequestEvent();
     const user = getAuthenticatedUser(event.locals);
@@ -268,7 +294,7 @@ export const verifyPasskeyRegister = command("unchecked", async (data: { attesta
     const requestUrl = new URL(event.request.url);
     const rpId = resolveRpId(requestUrl.hostname);
     const authenticator = verifyRegistrationResponse(
-      data.attestation,
+      { ...data.attestation, type: "public-key" as const },
       clientData.challenge,
       rpId,
       requestUrl.origin,

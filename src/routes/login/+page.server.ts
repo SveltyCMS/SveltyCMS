@@ -7,17 +7,13 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-/** Cached lazy handle to the auth constants — one module-registry lookup instead of one per call. */
-let authConstantsModulePromise: Promise<typeof import("@src/databases/auth/constants")> | undefined;
-function loadAuthConstantsModule(): Promise<typeof import("@src/databases/auth/constants")> {
-  return (authConstantsModulePromise ??= import("@src/databases/auth/constants"));
-}
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/constants"),
+);
 
-/** Cached lazy handle to the SSO session store — one module-registry lookup instead of one per call. */
-let ssoSessionModulePromise: Promise<typeof import("@src/databases/auth/sso-session")> | undefined;
-function loadSsoSessionModule(): Promise<typeof import("@src/databases/auth/sso-session")> {
-  return (ssoSessionModulePromise ??= import("@src/databases/auth/sso-session"));
-}
+const loadSsoSessionModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/sso-session"),
+);
 
 import {
   generateGithubAuthUrl,
@@ -37,7 +33,7 @@ import {
   getUntypedSetting,
 } from "@src/services/core/settings-service";
 import { adminThemeService } from "@src/services/core/admin-theme-service";
-import { resolveLoginBranding } from "@utils/theme-merge";
+import { resolveLoginBranding, type LoginBranding } from "@utils/theme-merge";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
 import { sendMail } from "@utils/email.server";
@@ -55,6 +51,7 @@ import {
   prefetch as prefetchFn,
 } from "./auth.remote";
 import { nowISODateString } from "@utils/date";
+import { lazyModule } from "@utils/lazy-module";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -132,6 +129,22 @@ async function checkDatabaseHealth(): Promise<{
   }
 }
 
+/**
+ * Authoritative first-admin check: a fresh DB query that bypasses the stale
+ * `locals.isFirstUser` cache. Never throws — a failed role-filter count falls
+ * back to the DB health probe.
+ */
+async function resolveHasAdminUser(): Promise<boolean> {
+  if (!auth || typeof auth.getUserCount !== "function") return false;
+  try {
+    const adminCount = await auth.getUserCount({ role: "admin" }, withSystemScope("bootstrap"));
+    return adminCount > 0;
+  } catch {
+    // Fall back to DB health check if role filter fails
+    return (await checkDatabaseHealth()).healthy;
+  }
+}
+
 async function waitForAuthService(): Promise<boolean> {
   const startTime = Date.now();
   while (Date.now() - startTime < AUTH_SERVICE_TIMEOUT_MS) {
@@ -176,13 +189,17 @@ async function shouldShowGithubOAuth(_hasInvite?: boolean): Promise<boolean> {
 export const load: PageServerLoad = async ({ url, cookies, fetch, request, locals }) => {
   const userLanguage = getUserLanguage();
 
-  const defaultBranding = await loadLoginBranding(locals?.tenantId);
+  // Start branding now: it only reads settings/theme and never rejects, so it
+  // overlaps the DB-init gate below instead of serialising ahead of it.
+  const brandingPromise = loadLoginBranding(locals?.tenantId);
 
   // Default values — updated after DB init once settings cache is loaded
   let demoMode = false;
   let isOpenSignup = false;
 
-  const errorDefaults = {
+  // Snapshotted before the DB read below — error branches must keep these
+  // construction-time values (the main return re-reads demoMode/isOpenSignup).
+  const errorDefaultsBase = {
     hasAdminUser: true,
     showGoogleOAuth: false,
     showGithubOAuth: false,
@@ -197,8 +214,12 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
     signUpForm: {},
     demoMode,
     redirectTo: "",
-    loginBranding: defaultBranding,
   };
+
+  const errorDefaults = (loginBranding: LoginBranding) => ({
+    ...errorDefaultsBase,
+    loginBranding,
+  });
 
   try {
     const systemState = getSystemState();
@@ -209,7 +230,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
         .reverse()
         .find((t: any) => t.to === "FAILED");
       return {
-        ...errorDefaults,
+        ...errorDefaults(await brandingPromise),
         showDatabaseError: true,
         authNotReady: true,
         errorReason: lastFailure?.reason || "System initialisation failed.",
@@ -218,7 +239,8 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
       };
     }
 
-    await dbInitPromise;
+    // Branding and DB init are independent — await both in a single hop.
+    const [defaultBranding] = await Promise.all([brandingPromise, dbInitPromise]);
 
     // Re-read multi-tenancy and demo mode from settings cache (now guaranteed loaded)
     demoMode = !!getPrivateSettingSync("DEMO");
@@ -229,7 +251,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
     const dbHealth = await checkDatabaseHealth();
     if (!dbHealth.healthy) {
       return {
-        ...errorDefaults,
+        ...errorDefaults(defaultBranding),
         showDatabaseError: true,
         authNotReady: true,
         errorReason: dbHealth.reason,
@@ -244,13 +266,13 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
       const setupComplete = await isSetupCompleteAsync();
       if (!setupComplete) {
         return {
-          ...errorDefaults,
+          ...errorDefaults(defaultBranding),
           authNotReady: true,
           authNotReadyMessage: "Database is empty. Please run setup.",
         };
       }
       return {
-        ...errorDefaults,
+        ...errorDefaults(defaultBranding),
         authNotReady: true,
         authNotReadyMessage: "System is still initialising.",
       };
@@ -292,7 +314,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
         throw redirect(303, result.redirectPath);
       } else {
         return {
-          ...errorDefaults,
+          ...errorDefaults(defaultBranding),
           error: result.message || "Invalid or expired magic link.",
         };
       }
@@ -302,12 +324,17 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
     const inviteToken = url.searchParams.get("invite_token");
     if (inviteToken) {
       const tokenData = await auth.validateRegistrationToken(inviteToken);
+      // Both provider flags are settings reads independent of the token result.
+      const [showGoogleOAuth, showGithubOAuth] = await Promise.all([
+        shouldShowGoogleOAuth(true),
+        shouldShowGithubOAuth(true),
+      ]);
       if (tokenData.isValid && tokenData.details) {
         return {
-          ...errorDefaults,
+          ...errorDefaults(defaultBranding),
           hasAdminUser: locals.isFirstUser === false,
-          showGoogleOAuth: await shouldShowGoogleOAuth(true),
-          showGithubOAuth: await shouldShowGithubOAuth(true),
+          showGoogleOAuth,
+          showGithubOAuth,
           isInviteFlow: true,
           token: inviteToken,
           invitedEmail: tokenData.details.email,
@@ -315,27 +342,13 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
         };
       }
       return {
-        ...errorDefaults,
+        ...errorDefaults(defaultBranding),
         hasAdminUser: locals.isFirstUser === false,
-        showGoogleOAuth: await shouldShowGoogleOAuth(true),
-        showGithubOAuth: await shouldShowGithubOAuth(true),
+        showGoogleOAuth,
+        showGithubOAuth,
         inviteError: "This invitation token appears to be invalid, expired, or already used.",
         signUpForm: { token: inviteToken },
       };
-    }
-
-    // Authoritative check: at least one admin user must exist for the CMS to be usable.
-    // Uses a fresh DB query (bypasses the stale locals.isFirstUser cache).
-    let hasAdminUser = false;
-    if (auth && typeof auth.getUserCount === "function") {
-      try {
-        const adminCount = await auth.getUserCount({ role: "admin" }, withSystemScope("bootstrap"));
-        hasAdminUser = adminCount > 0;
-      } catch {
-        // Fall back to DB health check if role filter fails
-        const dbHealth = await checkDatabaseHealth();
-        hasAdminUser = dbHealth.healthy;
-      }
     }
 
     // Google OAuth callback
@@ -440,35 +453,55 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
       } catch (err: any) {
         if (isRedirect(err)) throw err;
         logger.error("OAuth error:", err.message);
+        const [showGoogleOAuth, showGithubOAuth] = await Promise.all([
+          shouldShowGoogleOAuth(),
+          shouldShowGithubOAuth(),
+        ]);
         return {
-          ...errorDefaults,
-          showGoogleOAuth: await shouldShowGoogleOAuth(),
-          showGithubOAuth: await shouldShowGithubOAuth(),
+          ...errorDefaults(defaultBranding),
+          showGoogleOAuth,
+          showGithubOAuth,
           oauthError: "OAuth authentication failed. Please try again.",
         };
       }
     }
 
-    const showGoogleOAuth = await shouldShowGoogleOAuth();
-    const showGithubOAuth = await shouldShowGithubOAuth();
-    const showPasskey = !!(
-      (await getUntypedSetting("WEBAUTHN_RP_ID", "private")) ||
-      (await getUntypedSetting("PASSKEY_ENABLED", "private"))
-    );
-    const showMagicLink = !!(
-      (await getUntypedSetting("SMTP_HOST", "private")) ||
-      (await getUntypedSetting("MAGIC_LINK_ENABLED", "private"))
-    );
-
+    // Run all 10 independent login page config/branding/SSO/admin lookups concurrently.
+    const [
+      showGoogleOAuth,
+      showGithubOAuth,
+      webauthnRpId,
+      passkeyEnabled,
+      smtpHost,
+      magicLinkEnabled,
+      loginBranding,
+      ssoProviders,
+      hasAdminUser,
+      authConstants,
+    ] = await Promise.all([
+      shouldShowGoogleOAuth(),
+      shouldShowGithubOAuth(),
+      getUntypedSetting("WEBAUTHN_RP_ID", "private"),
+      getUntypedSetting("PASSKEY_ENABLED", "private"),
+      getUntypedSetting("SMTP_HOST", "private"),
+      getUntypedSetting("MAGIC_LINK_ENABLED", "private"),
+      loadLoginBranding(locals.tenantId),
+      loadSsoSessionModule().then(
+        async ({ loadSsoProvidersFromSettings, getPublicSsoProviders }) => {
+          await loadSsoProvidersFromSettings(locals.tenantId as string);
+          return getPublicSsoProviders(locals.tenantId as string);
+        },
+      ),
+      // Resolved hasAdminUser only feeds this return value — no branch needs it earlier.
+      resolveHasAdminUser(),
+      loadAuthConstantsModule(),
+    ]);
+    const showPasskey = !!(webauthnRpId || passkeyEnabled);
+    const showMagicLink = !!(smtpHost || magicLinkEnabled);
     const pkgVersion = pkg.version;
-    const loginBranding = await loadLoginBranding(locals.tenantId);
-
-    const { loadSsoProvidersFromSettings, getPublicSsoProviders } = await loadSsoSessionModule();
-    await loadSsoProvidersFromSettings(locals.tenantId as string);
-    const ssoProviders = getPublicSsoProviders(locals.tenantId as string);
 
     return {
-      ...errorDefaults,
+      ...errorDefaults(defaultBranding),
       demoMode,
       isOpenSignup,
       hasAdminUser,
@@ -488,17 +521,14 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
       // so this only flags lapsed sessions → default to the Sign In form (no extra cookie needed).
       returningUser: Boolean(
         locals.returningUser ??
-        readSessionCookie(
-          cookies,
-          (await loadAuthConstantsModule()).isSecureCookieContext(url.protocol, url.hostname),
-        ),
+        readSessionCookie(cookies, authConstants.isSecureCookieContext(url.protocol, url.hostname)),
       ),
     };
   } catch (err: any) {
     if (isRedirect(err)) throw err;
     logger.error("Load error:", err.message);
     return {
-      ...errorDefaults,
+      ...errorDefaults(await brandingPromise),
       error: err.message,
     };
   }
@@ -508,24 +538,46 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
 // Actions (OAuth, 2FA, Recovery — auth actions in auth.server.ts)
 // ---------------------------------------------------------------------------
 
+async function formDataToRecord(request: Request): Promise<Record<string, unknown>> {
+  const formData = await request.formData();
+  const data: Record<string, unknown> = {};
+  formData.forEach((v, k) => {
+    data[k] = v;
+  });
+  return data;
+}
+
+async function runAuthFormAction<
+  T extends { success?: boolean; redirectPath?: string; message?: string },
+>(
+  request: Request,
+  fn: (data: Record<string, unknown>) => Promise<T>,
+  failStatus: 400 | 401,
+  fallbackMessage: string,
+) {
+  const data = await formDataToRecord(request);
+  const result = await fn(data);
+  if (result?.success && result?.redirectPath) {
+    throw redirect(303, result.redirectPath);
+  }
+  if (!result?.success) {
+    return fail(failStatus, result ?? { success: false, message: fallbackMessage });
+  }
+  return result;
+}
+
 export const actions: Actions = {
-  signIn: async (event) => {
-    const formData = await event.request.formData();
-    const data: Record<string, unknown> = {};
-    formData.forEach((v, k) => {
-      data[k] = v;
-    });
-    const result = await signInFn(data);
+  signIn: async ({ request }) => {
+    const result = await runAuthFormAction(request, signInFn, 401, "Sign in failed");
     logger.info(`[SignInAction] result: ${JSON.stringify(result)}`);
-    if (result?.success && result?.redirectPath) {
-      throw redirect(303, result.redirectPath);
-    }
-    return fail(401, result ?? { success: false, message: "Sign in failed" });
+    return result;
   },
-  signUp: signUpFn,
-  forgotPW: forgotPWFn,
-  resetPW: resetPWFn,
-  prefetch: prefetchFn,
+  signUp: async ({ request }) => runAuthFormAction(request, signUpFn, 400, "Sign up failed"),
+  forgotPW: async ({ request }) =>
+    runAuthFormAction(request, forgotPWFn, 400, "Failed to process request"),
+  resetPW: async ({ request }) =>
+    runAuthFormAction(request, resetPWFn, 400, "Failed to reset password"),
+  prefetch: async () => prefetchFn(),
 
   signInOAuth: async (event) => {
     if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
@@ -534,7 +586,7 @@ export const actions: Actions = {
     }
     const inviteToken = event.url.searchParams.get("invite_token");
     const authUrl = await generateGoogleAuthUrl(inviteToken, undefined);
-    throw redirect(303, authUrl);
+    throw redirect(303, authUrl, { external: true });
   },
 
   signInOAuthGithub: async (event) => {
@@ -544,6 +596,6 @@ export const actions: Actions = {
     }
     const inviteToken = event.url.searchParams.get("invite_token");
     const authUrl = await generateGithubAuthUrl(inviteToken, undefined);
-    throw redirect(303, authUrl);
+    throw redirect(303, authUrl, { external: true });
   },
 };

@@ -107,8 +107,10 @@ async function readManifest(filePath: string): Promise<ManifestData> {
 
 /** 🛡️ Hardened: Atomic Write with Windows-safe rename retries */
 async function writeManifest(filePath: string, data: ManifestData): Promise<void> {
-  const { assertLiveDataWriteAllowed } = await import("./benchmark-sandbox");
-  const { atomicWriteJson } = await import("./atomic-write");
+  const [{ assertLiveDataWriteAllowed }, { atomicWriteJson }] = await Promise.all([
+    import("./benchmark-sandbox"),
+    import("./atomic-write"),
+  ]);
   assertLiveDataWriteAllowed(filePath);
   await atomicWriteJson(filePath, data);
   manifestOrderCache.delete(filePath);

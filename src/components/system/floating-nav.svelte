@@ -71,6 +71,8 @@ Home button and Settings available.
 		y: 0,
 		radius: BUTTON_RADIUS
 	});
+	/** Top Y coordinate of the active bottom sticky action bar (if any), so the FAB sits cleanly above it. */
+	let stickyBarTop = $state<number | null>(null);
 
 	let center = $state({
 		x: browser ? window.innerWidth / 2 : 0,
@@ -225,11 +227,26 @@ Home button and Settings available.
 		}
 	}
 
+	function syncStickyBarTop(): void {
+		if (!browser || !ui.stickyActionContent) {
+			stickyBarTop = null;
+			return;
+		}
+		const bar = document.querySelector<HTMLElement>('[data-sticky-action-bar]');
+		if (!bar) {
+			stickyBarTop = null;
+			return;
+		}
+		const rect = bar.getBoundingClientRect();
+		stickyBarTop = rect.height > 0 ? rect.top : null;
+	}
+
 	async function handleResize(): Promise<void> {
 		if (!browser) {
 			return;
 		}
 
+		syncStickyBarTop();
 		placeButton(buttonInfo.x, buttonInfo.y);
 		center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 
@@ -428,6 +445,32 @@ Home button and Settings available.
 		}
 	});
 
+	// Track the global sticky action bar so the mobile FAB lifts cleanly above full-width footer buttons.
+	$effect(() => {
+		if (!browser) return;
+		const hasSticky = Boolean(ui.stickyActionContent);
+		void page.url.pathname;
+		if (!hasSticky) {
+			stickyBarTop = null;
+			return;
+		}
+
+		let observer: ResizeObserver | null = null;
+		const frame = requestAnimationFrame(() => {
+			syncStickyBarTop();
+			const bar = document.querySelector<HTMLElement>('[data-sticky-action-bar]');
+			if (bar && typeof ResizeObserver !== 'undefined') {
+				observer = new ResizeObserver(syncStickyBarTop);
+				observer.observe(bar);
+			}
+		});
+
+		return () => {
+			cancelAnimationFrame(frame);
+			observer?.disconnect();
+		};
+	});
+
 	// Lifecycle
 	onMount(() => {
 		if (!browser) {
@@ -479,7 +522,15 @@ Home button and Settings available.
 					Math.max(buttonInfo.x, BUTTON_RADIUS + EDGE_MARGIN),
 					window.innerWidth - BUTTON_RADIUS - EDGE_MARGIN
 				);
-				const clampedY = Math.min(buttonInfo.y, window.innerHeight - BUTTON_RADIUS);
+				const defaultMaxY = window.innerHeight - BUTTON_RADIUS - EDGE_MARGIN;
+				const maxY =
+					stickyBarTop !== null
+						? Math.min(defaultMaxY, stickyBarTop - BUTTON_RADIUS - EDGE_MARGIN)
+						: defaultMaxY;
+				const clampedY = Math.min(
+					Math.max(buttonInfo.y, BUTTON_RADIUS + EDGE_MARGIN),
+					Math.max(BUTTON_RADIUS + EDGE_MARGIN, maxY)
+				);
 				const yPct = (clampedY / window.innerHeight) * 100;
 				if (isRightToLeft()) {
 					const rightPct = ((window.innerWidth - clampedX) / window.innerWidth) * 100;

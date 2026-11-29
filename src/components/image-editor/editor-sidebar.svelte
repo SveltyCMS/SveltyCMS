@@ -32,7 +32,8 @@ Active tool uses a soft rounded square highlight only.
 			id: w.key,
 			name: w.title,
 			icon: w.icon ?? 'mdi:cog',
-			description: w.description ?? ''
+			description: w.description ?? '',
+			loadTool: w.loadTool
 		}))
 	);
 
@@ -133,6 +134,8 @@ Active tool uses a soft rounded square highlight only.
 					class:tool-active={selectedToolId === tool.id}
 					class:cursor-not-allowed={!hasImage}
 					class:opacity-40={!hasImage}
+					onpointerenter={() => void tool.loadTool?.()}
+					onfocus={() => void tool.loadTool?.()}
 					onclick={() => handleToolClick(tool)}
 					role="tab"
 					aria-selected={selectedToolId === tool.id}

@@ -7,7 +7,8 @@ release reported by `GET /api/system/version/check` and links to the releases pa
 
 Every presentation value (colour, icon, message, severity) is derived from a single
 state object — no parallel `$state` variables, no shadow copies — and the release is
-refreshed by one mechanism: the hourly interval below.
+refreshed by one mechanism: the hourly interval below, which skips ticks in a hidden
+tab and re-checks once when the tab becomes visible.
 
 @props
 - `transparent` (boolean): Renders the minimal semi-transparent overlay (default: false; forced on /login)
@@ -325,10 +326,23 @@ refreshed by one mechanism: the hourly interval below.
 	onMount(() => {
 		void checkVersion();
 
-		const interval = setInterval(() => void checkVersion(), CHECK_INTERVAL_MS);
+		// One timer only: a hidden tab skips its tick (the outbound GitHub lookup is
+		// pointless in the background) and gets a single catch-up check when it
+		// becomes visible again — no second timer, no duplicate schedule.
+		const interval = setInterval(() => {
+			if (document.hidden) return;
+			void checkVersion();
+		}, CHECK_INTERVAL_MS);
+
+		const handleVisibilityChange = () => {
+			if (!document.hidden) void checkVersion();
+		};
+		document.addEventListener('visibilitychange', handleVisibilityChange);
+
 		return () => {
 			disposed = true;
 			clearInterval(interval);
+			document.removeEventListener('visibilitychange', handleVisibilityChange);
 		};
 	});
 </script>

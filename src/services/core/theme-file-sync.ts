@@ -11,7 +11,7 @@
  * - batch scan on boot
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { logger } from "@utils/logger";
 import type { StoredAdminTheme } from "./admin-theme-service";
@@ -92,27 +92,33 @@ export async function importThemeFromJson(
 
   await adminThemeService.saveAdminTheme(themeJson, tenantId, primary.id);
 
-  for (const candidate of candidates) {
-    if (candidate.id === primary.id || candidate.isActive || candidate.isDefault) continue;
-    try {
-      await adminThemeService.deleteTheme(candidate.id, tenantId);
-      logger.info(`[ThemeFileSync] Pruned duplicate built-in theme "${candidate.name}"`);
-    } catch (err) {
-      logger.warn(`[ThemeFileSync] Could not prune duplicate theme "${candidate.name}":`, err);
-    }
+  const toPrune = candidates.filter(
+    (candidate) => candidate.id !== primary.id && !candidate.isActive && !candidate.isDefault,
+  );
+  if (toPrune.length > 0) {
+    await Promise.allSettled(
+      toPrune.map(async (candidate) => {
+        try {
+          await adminThemeService.deleteTheme(candidate.id, tenantId);
+          logger.info(`[ThemeFileSync] Pruned duplicate built-in theme "${candidate.name}"`);
+        } catch (err) {
+          logger.warn(`[ThemeFileSync] Could not prune duplicate theme "${candidate.name}":`, err);
+        }
+      }),
+    );
   }
 
   return "updated";
 }
 
-/** Sync one theme file from disk */
+/** Sync one theme file from disk (non-blocking async I/O) */
 export async function syncThemeFile(
   filePath: string,
   tenantId?: string | null,
 ): Promise<ThemeFileSyncResult> {
   const file = basename(filePath);
   try {
-    const raw = readFileSync(filePath, "utf-8");
+    const raw = await readFile(filePath, "utf-8");
     const themeJson = parseThemeFileContent(raw, file);
     const action = await importThemeFromJson(themeJson, tenantId);
     return { file, name: themeJson.name, action };
@@ -124,27 +130,28 @@ export async function syncThemeFile(
 }
 
 /**
- * Scan `/src/themes/*.json` and import all files into the database.
+ * Scan `/src/themes/*.json` and import all files concurrently into the database.
  * Safe to call on every server boot — updates existing themes by name.
  */
 export async function syncAllThemeFiles(tenantId?: string | null): Promise<ThemeFileSyncResult[]> {
-  if (!existsSync(THEMES_DIR)) {
+  let entries: string[];
+  try {
+    entries = await readdir(THEMES_DIR);
+  } catch {
     logger.debug("[ThemeFileSync] /src/themes directory not found — skipping");
     return [];
   }
 
-  const files = readdirSync(THEMES_DIR).filter((f) => f.endsWith(".json"));
+  const files = entries.filter((f) => f.endsWith(".json"));
   if (files.length === 0) {
     logger.debug("[ThemeFileSync] No theme JSON files in /src/themes");
     return [];
   }
 
   logger.info(`[ThemeFileSync] Boot scan: ${files.length} file(s)`);
-  const results: ThemeFileSyncResult[] = [];
-
-  for (const file of files) {
-    results.push(await syncThemeFile(join(THEMES_DIR, file), tenantId));
-  }
+  const results = await Promise.all(
+    files.map((file) => syncThemeFile(join(THEMES_DIR, file), tenantId)),
+  );
 
   const synced = results.filter((r) => r.action === "created" || r.action === "updated");
   if (synced.length > 0) {

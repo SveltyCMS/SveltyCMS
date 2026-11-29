@@ -13,11 +13,11 @@ import { logger } from "@src/utils/logger";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import type { MediaReferenceIndex, MediaReference } from "./media-reference-index";
+import { lazyModule } from "@utils/lazy-module";
 
-let engineServerModulePromise: Promise<typeof import("@src/content/engine.server")> | undefined;
-function loadEngineServerModule(): Promise<typeof import("@src/content/engine.server")> {
-  return (engineServerModulePromise ??= import("@src/content/engine.server"));
-}
+const loadEngineServerModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/content/engine.server"),
+);
 
 export interface ReferenceIndexTenantState {
   referenceIndex: MediaReferenceIndex;

@@ -41,34 +41,39 @@ export async function prewarmWritePath(
   tenantId: string | null = null,
 ): Promise<number> {
   try {
-    const { contentStore } = await import("@stores/content-registry.svelte");
-    const { getModelResilient, collectionModelCache } =
-      await import("@services/sdk/namespaces/collections/schema-store");
-    const { getOrCompilePrepPlan } = await import("./content-write-prep.server");
+    const [
+      { contentStore },
+      { getModelResilient, collectionModelCache },
+      { getOrCompilePrepPlan },
+    ] = await Promise.all([
+      import("@stores/content-registry.svelte"),
+      import("@services/sdk/namespaces/collections/schema-store"),
+      import("./content-write-prep.server"),
+    ]);
 
     const schemas = contentStore.getAllCollections(tenantId);
 
-    for (const schema of schemas) {
-      if (!schema || !schema._id) continue;
+    // Pre-warm all collection models and prep plans concurrently instead of serially.
+    await Promise.allSettled(
+      schemas.map(async (schema) => {
+        if (!schema || !schema._id) return;
 
-      // 1. Populate the model cache (the expensive, DB-backed cold block).
-      if (!collectionModelCache.has(schema)) {
-        try {
-          const model = await getModelResilient(dbAdapter, schema);
-          collectionModelCache.set(schema, model);
-        } catch {
-          // Model creation may fail if the collection has no rows yet; the
-          // first real write will retry it lazily. Warmup must never throw.
+        if (!collectionModelCache.has(schema)) {
+          try {
+            const model = await getModelResilient(dbAdapter, schema);
+            collectionModelCache.set(schema, model);
+          } catch {
+            // Model creation may fail if the collection has no rows yet; first write retries lazily.
+          }
         }
-      }
 
-      // 2. Compile the field-prep plan (synchronous, pure, cheap).
-      try {
-        getOrCompilePrepPlan(schema as { fields?: Array<any> });
-      } catch {
-        // Best-effort: a malformed schema must not fail boot.
-      }
-    }
+        try {
+          getOrCompilePrepPlan(schema as { fields?: Array<any> });
+        } catch {
+          // Best-effort: a malformed schema must not fail boot.
+        }
+      }),
+    );
 
     return schemas.length;
   } catch {

@@ -26,12 +26,9 @@ import { logger } from "@utils/logger";
 import { sanitizeSvgMarkup } from "@src/utils/sanitize-html.server";
 import { assertPackageCompatibleWithCms } from "@src/widgets/widget-compatibility";
 import { marketplace, type MarketplacePlugin } from "./marketplace-client";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the egress guard — one module-registry lookup instead of one per call. */
-let egressGuardModulePromise: Promise<typeof import("@src/utils/egress-guard")> | undefined;
-function loadEgressGuardModule(): Promise<typeof import("@src/utils/egress-guard")> {
-  return (egressGuardModulePromise ??= import("@src/utils/egress-guard"));
-}
+const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
 
 const ALLOWED_INSTALL_ROOTS = [
   "src/plugins/",

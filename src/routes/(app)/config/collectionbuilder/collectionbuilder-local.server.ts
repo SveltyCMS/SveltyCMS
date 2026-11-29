@@ -11,12 +11,9 @@ import type {
   ContentNodeOperation,
   DatabaseId,
 } from "@src/content/types";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-let contentModulePromise: Promise<typeof import("@src/content/index.server")> | undefined;
-function loadContentModule(): Promise<typeof import("@src/content/index.server")> {
-  return (contentModulePromise ??= import("@src/content/index.server"));
-}
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 let _cmsCache: { adapter: NonNullable<ReturnType<typeof getDb>>; cms: LocalCMS } | null = null;
 

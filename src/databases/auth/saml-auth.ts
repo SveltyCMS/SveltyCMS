@@ -9,10 +9,13 @@
  * - JIT provisioning configuration handling.
  */
 
-import { SAML } from "@node-saml/node-saml";
+import type { SAML } from "@node-saml/node-saml";
 import type { Document as XmlDomDocument, Element as XmlDomElement } from "@xmldom/xmldom";
 import { DOMParser } from "@xmldom/xmldom";
 import { X509Certificate } from "node:crypto";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadNodeSaml = /* @__PURE__ */ lazyModule(() => import("@node-saml/node-saml"));
 import { getPrivateSettingSync, setPrivateSetting } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
 import { raise, rethrow } from "@utils/error-handling";
@@ -194,13 +197,14 @@ function buildSAMLOptions(
  * Creates or retrieves a cached SAML instance configured from CMS settings.
  * Cache is keyed by tenant+product so two tenants never share an IdP.
  */
-function getSAML(tenant?: string | null, product?: string | null): SAML {
+async function getSAML(tenant?: string | null, product?: string | null): Promise<SAML> {
   const key = samlCacheKey(tenant, product);
   const cached = samlCache.get(key);
   if (cached) return cached.saml;
 
+  const { SAML: SAMLClass } = await loadNodeSaml();
   const config = getSAMLConfig(tenant, product);
-  const saml = new SAML(buildSAMLOptions(config) as any);
+  const saml = new SAMLClass(buildSAMLOptions(config) as any);
   samlCache.set(key, { saml, config });
   return saml;
 }
@@ -455,7 +459,8 @@ export async function generateSAMLAuthUrl(
   // getAuthorizeUrlAsync/getAuthorizeMessageAsync. Pinning it through the
   // supported `generateUniqueId` constructor option keeps the URL and cookie
   // in sync without inventing an unsupported property.
-  const saml = new SAML(buildSAMLOptions(config, () => requestId) as any);
+  const { SAML: SAMLClass } = await loadNodeSaml();
+  const saml = new SAMLClass(buildSAMLOptions(config, () => requestId) as any);
   const relayState = state || "default";
   const url = await saml.getAuthorizeUrlAsync(relayState, undefined, {});
   return { url, requestId };
@@ -486,7 +491,7 @@ export async function processSAMLResponse(
     assertInResponseTo(samlResponse, requestId);
   }
 
-  const saml = getSAML(tenantId);
+  const saml = await getSAML(tenantId);
 
   const { profile } = await saml.validatePostResponseAsync({
     SAMLResponse: samlResponse,
@@ -727,7 +732,8 @@ async function buildSAMLLogoutResponse(
 
   if (config.privateKey) {
     try {
-      const url = await getSAML(tenantId).getLogoutResponseUrlAsync(
+      const saml = await getSAML(tenantId);
+      const url = await saml.getLogoutResponseUrlAsync(
         (logoutRequest ?? {}) as unknown as SamlLogoutProfile,
         relayState,
         {},
@@ -780,7 +786,7 @@ export async function handleSAMLLogoutRequest(params: {
 }): Promise<SamlSloResult> {
   const { samlRequest, rawQuery, tenantId } = params;
   const relayState = params.relayState ?? "";
-  const saml = getSAML(tenantId);
+  const saml = await getSAML(tenantId);
 
   let profile: { ID?: string; nameID?: string; sessionIndex?: string } | null = null;
   try {
@@ -930,7 +936,8 @@ export async function handleSAMLSLO(request: Request, tenantId?: string | null):
       );
     }
     try {
-      await getSAML(tenantId).validatePostResponseAsync({
+      const saml = await getSAML(tenantId);
+      await saml.validatePostResponseAsync({
         SAMLResponse: samlResponse,
         RelayState: relayState,
       });
@@ -962,7 +969,8 @@ export async function buildSAMLLogoutRequestUrl(
   }
 
   try {
-    const url = await getSAML(tenantId).getLogoutUrlAsync(
+    const saml = await getSAML(tenantId);
+    const url = await saml.getLogoutUrlAsync(
       {
         nameID: metadata.samlNameId,
         ...(metadata.samlSessionIndex ? { sessionIndex: metadata.samlSessionIndex } : {}),

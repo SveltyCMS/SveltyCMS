@@ -39,18 +39,20 @@ import { lazyModule } from "@src/utils/lazy-module";
 import { nowISODateString } from "@utils/date";
 
 /** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
-const loadContentModule = lazyModule(() => import("@src/content/index.server"));
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 /** Cached lazy handle to the widget store — one module-registry lookup instead of one per call. */
-const loadWidgetStoreModule = lazyModule(() => import("@src/stores/widget-store.svelte.ts"));
+const loadWidgetStoreModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/stores/widget-store.svelte.ts"),
+);
 
 /** Cached lazy handle to the credential auth cache (website-token invalidation). */
-const loadCredentialAuthCache = lazyModule(
+const loadCredentialAuthCache = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/auth/credential-auth-cache"),
 );
 
 /** Cached lazy handle to the email module. */
-const loadEmailModule = lazyModule(() => import("@utils/email.server"));
+const loadEmailModule = /* @__PURE__ */ lazyModule(() => import("@utils/email.server"));
 
 export abstract class BaseNamespace {
   constructor(protected _dbAdapter: IDBAdapter) {}
@@ -841,7 +843,7 @@ export class SystemNamespace {
   }
 }
 
-const getAdminThemeServiceLazy = lazyModule(() =>
+const getAdminThemeServiceLazy = /* @__PURE__ */ lazyModule(() =>
   import("@src/services/core/admin-theme-service").then((m) => m.adminThemeService),
 );
 

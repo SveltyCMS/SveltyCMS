@@ -177,12 +177,15 @@ function schedulePatternClear(pattern: string, tenantId?: DatabaseId | null) {
       _patternFlushTimer = null;
       const copy = Array.from(_pendingPatterns);
       _pendingPatterns.clear();
-      for (const item of copy) {
-        const [pat, tid] = item.split("::");
-        await cacheService
-          .clearByPattern(pat, tid === "default" ? undefined : (tid as DatabaseId))
-          .catch(() => {});
-      }
+      await Promise.allSettled(
+        copy.map((item) => {
+          const [pat, tid] = item.split("::");
+          return cacheService.clearByPattern(
+            pat,
+            tid === "default" ? undefined : (tid as DatabaseId),
+          );
+        }),
+      );
     }, 50);
     if (typeof _patternFlushTimer?.unref === "function") {
       _patternFlushTimer.unref();

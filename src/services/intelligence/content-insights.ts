@@ -19,16 +19,13 @@ import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { safeFetch, validateEgressUrl } from "@utils/egress-guard";
 import { getHotCollections } from "./behavioral-learner";
+import { lazyModule } from "@utils/lazy-module";
 
 /** Tag generation is a best-effort enrichment — keep the bound tight. */
 const TAG_TIMEOUT_MS = 5_000;
 const TAG_MAX_RESPONSE_BYTES = 1024 * 1024;
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 // ─── Types ────────────────────────────────────────────────────────────────
 

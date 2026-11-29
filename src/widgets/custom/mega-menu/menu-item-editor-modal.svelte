@@ -27,7 +27,12 @@ menu item at a specific level. Uses the standard widget loading system.
 	import { getCachedWidgetInputLoader } from '@widgets/widget-loader-registry';
 	import { modalState } from '@utils/modal.svelte';
 	import { getFieldName } from '@utils/schema/field-utils';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import type { MenuEditContext } from './types';
+
+	const loadWidgetLoader = memoizeLazyLoader(
+		() => import('@src/components/collection-display/widget-loader.svelte')
+	);
 
 	let { meta }: { meta: MenuEditContext } = $props();
 
@@ -94,7 +99,7 @@ menu item at a specific level. Uses the standard widget loading system.
 
 					<div class="field-wrapper">
 						{#if widgetLoader}
-							{#await import('@src/components/collection-display/widget-loader.svelte') then { default: WidgetLoader }}
+							{#await loadWidgetLoader() then { default: WidgetLoader }}
 								<WidgetLoader
 									loader={widgetLoader}
 									{field}

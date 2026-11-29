@@ -15,22 +15,13 @@ import { getPrivateEnv } from "@src/databases/config-state";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the settings service — one module-registry lookup instead of one per call. */
-let settingsServiceModulePromise:
-  | Promise<typeof import("@src/services/core/settings-service")>
-  | undefined;
-function loadSettingsServiceModule(): Promise<
-  typeof import("@src/services/core/settings-service")
-> {
-  return (settingsServiceModulePromise ??= import("@src/services/core/settings-service"));
-}
+const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/settings-service"),
+);
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 interface Tenanted {
   tenantId?: string | null;
@@ -108,8 +99,7 @@ export async function cleanupExpiredDemoTenants() {
     logger.info(`[Demo Cleanup] Found ${tenantIds.length} expired tenants. Starting cleanup...`);
 
     // Import fs and path for physical file deletion
-    const fs = await import("node:fs/promises");
-    const path = await import("node:path");
+    const [fs, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
 
     // Collect all tenant user IDs for session/user cleanup
     const allTenantUsers = usersResult.data.filter(

@@ -49,16 +49,19 @@ export interface EditorWizardState {
 }
 
 const LEFT_SIDEBAR_STORAGE_KEY = "svelty:leftSidebar";
+let cachedDesktopSidebar: UIVisibility | null | undefined;
 
 function readPersistedDesktopSidebar(): UIVisibility | null {
   if (typeof window === "undefined") return null;
+  if (cachedDesktopSidebar !== undefined) return cachedDesktopSidebar;
   try {
     const saved = window.localStorage.getItem(LEFT_SIDEBAR_STORAGE_KEY);
-    if (saved === "collapsed" || saved === "full") return saved;
+    cachedDesktopSidebar = saved === "collapsed" || saved === "full" ? saved : null;
   } catch {
-    // ignore storage errors
+    // catch-allow: localStorage unavailable in privacy-restricted browser modes
+    cachedDesktopSidebar = null;
   }
-  return null;
+  return cachedDesktopSidebar;
 }
 
 function initialLeftSidebar(): { visibility: UIVisibility; touched: boolean } {
@@ -120,8 +123,8 @@ class UIStore {
   headerShowMore = $state(false);
   /** Unified global search / command palette visibility */
   isCommandBarVisible = $state(false);
-  // Sticky action bar: pages set their action buttons here
-  stickyActionContent = $state<import("svelte").Snippet | null>(null);
+  // Sticky action bar: pages set their action buttons here ($state.raw avoids proxying Snippet functions)
+  stickyActionContent = $state.raw<import("svelte").Snippet | null>(null);
   /** Selected action in multibutton/table-icons ('create' | 'delete' | 'publish' | etc.) */
   listboxValueState = $state<string>("create");
 
@@ -179,8 +182,8 @@ class UIStore {
   updateFromContext(size: ScreenSize, currentMode: string): void {
     const isViewMode = currentMode === "view" || currentMode === "media";
 
-    // Special routes
-    if (this.routeContext.isSystemSettings) {
+    // Special routes (System Settings and Collection Builder share identical shell layout)
+    if (this.routeContext.isSystemSettings || this.routeContext.isCollectionBuilder) {
       if (size === ScreenSize.XS || size === ScreenSize.SM) {
         this.state.leftSidebar = "hidden";
       } else if (size === ScreenSize.MD) {
@@ -201,24 +204,6 @@ class UIStore {
       this.state.rightSidebar = "hidden";
       this.state.pageheader = "full";
       this.state.pagefooter = "full";
-      this.state.header = "hidden";
-      this.state.footer = "hidden";
-      return;
-    }
-
-    if (this.routeContext.isCollectionBuilder) {
-      // Collection builder should respect screen size for sidebar
-      let sidebarState: UIVisibility = "full";
-      if (size === ScreenSize.XS || size === ScreenSize.SM) {
-        sidebarState = "hidden";
-      } else if (size === ScreenSize.MD) {
-        sidebarState = "collapsed";
-      }
-
-      this.state.leftSidebar = sidebarState;
-      this.state.rightSidebar = "hidden";
-      this.state.pageheader = "hidden"; // No HeaderEdit in collection builder
-      this.state.pagefooter = "hidden";
       this.state.header = "hidden";
       this.state.footer = "hidden";
       return;
@@ -274,10 +259,11 @@ class UIStore {
     if (element === "leftSidebar" && screen.isDesktop) {
       this.leftSidebarTouched = true;
       if (visibility === "collapsed" || visibility === "full") {
+        cachedDesktopSidebar = visibility;
         try {
           window.localStorage.setItem(LEFT_SIDEBAR_STORAGE_KEY, visibility);
         } catch {
-          // ignore storage errors
+          // catch-allow: localStorage unavailable in privacy-restricted browser modes
         }
       }
     }
@@ -352,11 +338,14 @@ moduleEffectCleanup = $effect.root(() => {
 
     const size = screen.size;
     const currentMode = collections.mode;
-    const CTX =
-      ui.routeContext.isImageEditor ||
-      ui.routeContext.isCollectionBuilder ||
-      ui.routeContext.isSystemSettings;
-    void CTX;
+    // Read every routeContext flag unconditionally so short-circuit `||` never
+    // leaves a later flag untracked while an earlier flag is true.
+    const isImageEditor = ui.routeContext.isImageEditor;
+    const isCollectionBuilder = ui.routeContext.isCollectionBuilder;
+    const isSystemSettings = ui.routeContext.isSystemSettings;
+    void isImageEditor;
+    void isCollectionBuilder;
+    void isSystemSettings;
 
     untrack(() => {
       if (!ui.manualOverrideActive) {

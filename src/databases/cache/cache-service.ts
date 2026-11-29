@@ -26,16 +26,13 @@ import {
   handleRemotePubSubMessage,
   registerPubSubRemoteTransport,
 } from "@src/services/background/pub-sub";
+import { lazyModule } from "@utils/lazy-module";
 
 // Read once at module load so the L1-hit hot path pays a single boolean check
 // instead of a process.env lookup (and zero clock syscalls when sampling is off).
 const ENABLE_HOOK_TIMING = process.env.ENABLE_HOOK_TIMING === "1";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 export const API_CACHE_TTL_S = 300;
 export const SESSION_CACHE_TTL_MS = 86400000;

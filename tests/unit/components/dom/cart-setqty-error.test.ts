@@ -2,17 +2,13 @@
  * @vitest-environment jsdom
  * @file tests/unit/components/dom/cart-setqty-error.test.ts
  * @description The guest cart's `setQty` must surface a failed PATCH instead of
- * reloading the stale cart and pretending the quantity changed.
- *
- * `setQty` previously `await fetch(...)`ed the PATCH and unconditionally called
- * `load()` again, so a non-OK response (or a 200 envelope carrying
- * `success: false`) was silently ignored — the line re-rendered with its old
- * quantity and no error.
+ * reloading the stale cart and pretending the quantity changed. The cart itself
+ * is server-loaded; this test mounts the page with that data.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CartPage from "@src/routes/(site)/cart/+page.svelte";
-import { click, renderComponent, type RenderedComponent } from "./render";
+import { click, renderPage, type RenderedComponent } from "./render";
 
 function jsonResponse(ok: boolean, status: number, body: unknown): Response {
   return {
@@ -48,7 +44,7 @@ describe("Guest cart setQty", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    rendered = renderComponent(CartPage, {});
+    rendered = renderPage(CartPage, { cart: { items: [LINE], subtotal: 10 }, error: "" });
     await vi.waitFor(() => {
       expect(rendered!.target.querySelector('button[aria-label="Increase quantity"]')).toBeTruthy();
     });

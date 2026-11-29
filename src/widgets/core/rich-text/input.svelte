@@ -53,6 +53,13 @@
 	} from '@src/paraglide/messages';
 	import { getTextDirection } from '@utils/string';
 	import { showModal } from '@utils/modal.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	// Inserting an image is the only consumer — keep the media picker out of the
+	// editor bundle until the toolbar asks for it.
+	const loadMediaLibraryModal = memoizeLazyLoader(
+		() => import('@components/media-library-modal.svelte')
+	);
 	// Svelte
 	import { onMount } from 'svelte';
 	// Removed static createEditor import for lazy-loading
@@ -176,9 +183,10 @@
 	}
 
 	// New Feature Functions
-	function openMediaLibrary() {
+	async function openMediaLibrary() {
+		const { default: MediaLibraryModal } = await loadMediaLibraryModal();
 		showModal({
-			component: 'mediaLibraryModal',
+			component: MediaLibraryModal,
 			response: (files: MediaFile[] | undefined) => {
 				if (files && files.length > 0) {
 					// Insert the first selected image

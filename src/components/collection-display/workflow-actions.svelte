@@ -4,9 +4,9 @@
  -->
 <script lang="ts">
 	import { logger } from '@utils/logger';
-	import { onMount } from 'svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
 	import { slide } from 'svelte/transition';
 	import type { WorkflowDefinition, WorkflowInstance } from '@src/types/workflow-types';
 	import Button from '@components/ui/button.svelte';
@@ -22,34 +22,37 @@
 
 	const { collectionId, entryId }: Props = $props();
 
-	let workflow = $state<WorkflowDefinition | null>(null);
-	let instance = $state<WorkflowInstance | null>(null);
-	let loading = $state(true);
+	let instanceOverride = $state<WorkflowInstance | null>(null);
+	let transitioning = $state(false);
 	let comment = $state('');
 	let showComment = $state(false);
 	let selectedTargetStateId = $state('');
 
-	onMount(async () => {
-		try {
+	const workflowResource = createAsyncResource(
+		() => (collectionId && entryId ? { collectionId, entryId } : null),
+		async ({ collectionId: cid, entryId: eid }, signal) => {
+			instanceOverride = null;
 			const [wfRes, instRes] = await Promise.all([
-				fetch(`/api/workflows?collectionId=${collectionId}`),
-				fetch(`/api/workflows?entryId=${entryId}`)
+				fetch(`/api/workflows?collectionId=${encodeURIComponent(cid)}`, { signal }),
+				fetch(`/api/workflows?entryId=${encodeURIComponent(eid)}`, { signal })
 			]);
-
-			const wfData = await wfRes.json();
-			const instData = await instRes.json();
-
-			if (wfData.success) workflow = wfData.data;
-			if (instData.success) instance = instData.data;
-		} catch (err) {
-			logger.error('Failed to load workflow data:', err);
-		} finally {
-			loading = false;
+			const [wfData, instData] = await Promise.all([wfRes.json(), instRes.json()]);
+			return {
+				workflow: wfData.success ? (wfData.data as WorkflowDefinition) : null,
+				instance: instData.success ? (instData.data as WorkflowInstance) : null
+			};
+		},
+		{
+			onError: (err) => logger.error('Failed to load workflow data:', err)
 		}
-	});
+	);
+
+	const workflow = $derived(workflowResource.data?.workflow ?? null);
+	const instance = $derived(instanceOverride ?? workflowResource.data?.instance ?? null);
+	const loading = $derived(workflowResource.loading || transitioning);
 
 	async function triggerTransition(targetStateId: string) {
-		loading = true;
+		transitioning = true;
 		try {
 			const res = await fetch('/api/workflows', {
 				method: 'PATCH',
@@ -63,7 +66,7 @@
 
 			const data = await res.json();
 			if (data.success) {
-				instance = data.data;
+				instanceOverride = data.data;
 				toast.success('State transitioned successfully');
 				showComment = false;
 				comment = '';
@@ -71,9 +74,10 @@
 				toast.error(data.message || 'Transition failed');
 			}
 		} catch (err) {
+			logger.debug('Workflow transition network error:', err);
 			toast.error('Network error during transition');
 		} finally {
-			loading = false;
+			transitioning = false;
 		}
 	}
 

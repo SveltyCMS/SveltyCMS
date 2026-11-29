@@ -1001,7 +1001,7 @@ export default defineConfig(() => {
       browserShimsPlugin(),
       sveltekit({
         preprocess: [vitePreprocess()],
-        compilerOptions: { runes: true },
+        compilerOptions: { runes: true, experimental: { async: true } },
         inspector: enableInspector
           ? {
               toggleKeyCombo: "alt-x",

@@ -209,9 +209,31 @@ Features:
 		}
 	}
 
-	// Sandboxed fetch with exponential backoff retry logic
+	// Controlled Async superseding state: cancels in-flight fetches & retry timers on
+	// unmount, endpoint change, or newer refresh so stale responses can never overwrite state.
+	let activeController: AbortController | null = null;
+	let requestSeq = 0;
+
+	function abortableDelay(ms: number, signal: AbortSignal): Promise<boolean> {
+		if (signal.aborted) return Promise.resolve(false);
+		return new Promise((resolve) => {
+			const onAbort = () => {
+				clearTimeout(id);
+				resolve(false);
+			};
+			const id = setTimeout(() => {
+				signal.removeEventListener('abort', onAbort);
+				resolve(true);
+			}, ms);
+			signal.addEventListener('abort', onAbort, { once: true });
+		});
+	}
+
+	// Sandboxed fetch with AbortSignal superseding and abort-aware exponential backoff
 	async function fetchData(retryAttempt = 0, skipLocalCache = false): Promise<void> {
 		if (!endpoint || !accessAllowed) {
+			activeController?.abort();
+			activeController = null;
 			loading = false;
 			return;
 		}
@@ -227,12 +249,26 @@ Features:
 			}
 		}
 
+		let controller: AbortController;
+		let seq: number;
+		if (retryAttempt === 0) {
+			activeController?.abort();
+			controller = new AbortController();
+			activeController = controller;
+			seq = ++requestSeq;
+		} else {
+			if (!activeController || activeController.signal.aborted) return;
+			controller = activeController;
+			seq = requestSeq;
+		}
+
 		loading = true;
 		error = null;
 		currentRetry = retryAttempt;
 
 		try {
-			const newData = await sandboxedWidgetFetch<unknown>(endpoint);
+			const newData = await sandboxedWidgetFetch<unknown>(endpoint, {}, controller.signal);
+			if (controller.signal.aborted || seq !== requestSeq) return;
 			internalData = newData;
 			lastFetchTime = Date.now();
 			onDataLoaded(newData);
@@ -240,23 +276,27 @@ Features:
 			currentRetry = 0;
 			error = null;
 		} catch (err) {
+			if (controller.signal.aborted || seq !== requestSeq) return;
 			const errorMsg = err instanceof Error ? err.message : 'Failed to fetch data';
 			const retryable = !(err instanceof WidgetHttpError) || err.retryable;
 
-			// Retry transient failures with exponential backoff. A 4xx (e.g. 403
+			// Retry transient failures with abort-aware exponential backoff. A 4xx (e.g. 403
 			// from the permission gate) will not succeed on retry and hammering it
 			// only multiplies the rejection.
 			if (retryAttempt < retryCount && retryable) {
 				logger.warn(`[${customLabel}] Retry ${retryAttempt + 1}/${retryCount}:`, errorMsg);
 				const delay = retryDelay * 2 ** retryAttempt;
-				await new Promise((resolve) => setTimeout(resolve, delay));
+				const shouldContinue = await abortableDelay(delay, controller.signal);
+				if (!shouldContinue || seq !== requestSeq) return;
 				return fetchData(retryAttempt + 1, skipLocalCache);
 			}
 
 			error = errorMsg;
 			logger.error(`[${customLabel}] Failed after ${currentRetry} attempts:`, error);
 		} finally {
-			loading = false;
+			if (seq === requestSeq) {
+				loading = false;
+			}
 		}
 	}
 
@@ -342,6 +382,8 @@ Features:
 
 		return () => {
 			isActive = false;
+			activeController?.abort();
+			activeController = null;
 			if (timerId) clearInterval(timerId);
 			if (typeof document !== 'undefined') {
 				document.removeEventListener('visibilitychange', onVisibility);

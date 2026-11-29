@@ -27,6 +27,55 @@ export function createLoaders(
 
   // --- 3. Dynamic Collection Loader Factory ---
   // We use a Map to store loaders for different collections, ensuring we only
+  const BATCH_SIZE = 1000;
+
+  /**
+   * Shared chunked BatchLoader factory: runs >1000-ID batches concurrently via `Promise.all`
+   * and eliminates duplicated map/error boilerplate across collection, user, and media loaders.
+   */
+  const createChunkedIdLoader = <T extends { _id?: unknown }>(
+    label: string,
+    fetchBatch: (
+      batchIds: readonly (string | DatabaseId)[],
+    ) => Promise<{ success: boolean; data?: T[]; message?: string; error?: unknown }>,
+  ) =>
+    new BatchLoader<string | DatabaseId, T | null>(async (ids) => {
+      try {
+        const chunks: Array<readonly (string | DatabaseId)[]> = [];
+        if (ids.length <= BATCH_SIZE) {
+          chunks.push(ids);
+        } else {
+          for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+            chunks.push(ids.slice(i, i + BATCH_SIZE));
+          }
+        }
+
+        const results = await Promise.all(chunks.map((batchIds) => fetchBatch(batchIds)));
+        const rowMap = new Map<string, T>();
+
+        for (const result of results) {
+          if (result.success && Array.isArray(result.data)) {
+            for (const row of result.data) {
+              if (row?._id) {
+                const key = typeof row._id === "string" ? row._id : String(row._id);
+                rowMap.set(key, row);
+              }
+            }
+          } else if (!result.success) {
+            logger.error(
+              `[GraphQL loaders] ${label} failed: ${result.message || "Unknown error"}`,
+              result.error,
+            );
+          }
+        }
+
+        return ids.map((id) => rowMap.get(typeof id === "string" ? id : String(id)) ?? null);
+      } catch (err: unknown) {
+        logger.error(`[GraphQL loaders] ${label} encountered an exception:`, err);
+        return ids.map(() => null);
+      }
+    });
+
   // create one loader per collection per request.
   const collectionLoaders = new Map<string, BatchLoader<string | DatabaseId, any | null>>();
 
@@ -36,47 +85,13 @@ export function createLoaders(
       // 🐛 FIX (BUG-01): canonical physical name — the manual `collection_${id}`
       // broke GraphQL loading for hyphenated collection ids (missing table).
       const collectionName = collectionTableName(collectionId);
-      loader = new BatchLoader(async (ids) => {
-        try {
-          const entryMap = new Map<string, any>();
-          const BATCH_SIZE = 1000;
-
-          for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-            const batchIds = ids.length <= BATCH_SIZE ? ids : ids.slice(i, i + BATCH_SIZE);
-            const query: Record<string, unknown> = { _id: { $in: batchIds } };
-            applyPublicationToQuery(query, publicationFilter);
-
-            const result = await dbAdapter.crud.findMany(collectionName, query, {
-              tenantId: tenantId as DatabaseId,
-              limit: Math.max(batchIds.length, 1000),
-            });
-
-            if (result.success && Array.isArray(result.data)) {
-              for (const entry of result.data) {
-                if (entry?._id) {
-                  const key = typeof entry._id === "string" ? entry._id : String(entry._id);
-                  entryMap.set(key, entry);
-                }
-              }
-            } else if (!result.success) {
-              logger.error(
-                `[GraphQL loaders] collectionLoader for "${collectionId}" failed: ${result.message || "Unknown error"}`,
-                result.error,
-              );
-            }
-          }
-
-          return ids.map((id) => {
-            const key = typeof id === "string" ? id : String(id);
-            return entryMap.get(key) || null;
-          });
-        } catch (err: any) {
-          logger.error(
-            `[GraphQL loaders] collectionLoader for "${collectionId}" encountered an exception:`,
-            err,
-          );
-          return ids.map(() => null);
-        }
+      loader = createChunkedIdLoader<any>(`collectionLoader for "${collectionId}"`, (batchIds) => {
+        const query: Record<string, unknown> = { _id: { $in: batchIds } };
+        applyPublicationToQuery(query, publicationFilter);
+        return dbAdapter.crud.findMany(collectionName, query, {
+          tenantId: tenantId as DatabaseId,
+          limit: Math.max(batchIds.length, BATCH_SIZE),
+        });
       });
       collectionLoaders.set(collectionId, loader);
     }
@@ -138,46 +153,12 @@ export function createLoaders(
     /** 🚀 LAZY INITIALIZATION: Only instantiates when accessed in a resolver context */
     get userLoader() {
       if (!userLoaderInstance) {
-        userLoaderInstance = new BatchLoader<string | DatabaseId, User | null>(async (ids) => {
-          try {
-            const userMap = new Map<string, User>();
-            const BATCH_SIZE = 1000;
-
-            for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-              const batchIds = ids.length <= BATCH_SIZE ? ids : ids.slice(i, i + BATCH_SIZE);
-              const result = await dbAdapter.crud.findByIds<User>(
-                "users",
-                batchIds as DatabaseId[],
-                {
-                  tenantId: tenantId as DatabaseId,
-                  limit: Math.max(batchIds.length, 1000),
-                },
-              );
-
-              if (result.success && Array.isArray(result.data)) {
-                for (const user of result.data) {
-                  if (user?._id) {
-                    const key = typeof user._id === "string" ? user._id : String(user._id);
-                    userMap.set(key, user);
-                  }
-                }
-              } else if (!result.success) {
-                logger.error(
-                  `[GraphQL loaders] userLoader failed: ${result.message || "Unknown error"}`,
-                  result.error,
-                );
-              }
-            }
-
-            return ids.map((id) => {
-              const key = typeof id === "string" ? id : String(id);
-              return userMap.get(key) || null;
-            });
-          } catch (err: any) {
-            logger.error(`[GraphQL loaders] userLoader encountered an exception:`, err);
-            return ids.map(() => null);
-          }
-        });
+        userLoaderInstance = createChunkedIdLoader<User>("userLoader", (batchIds) =>
+          dbAdapter.crud.findByIds<User>("users", batchIds as DatabaseId[], {
+            tenantId: tenantId as DatabaseId,
+            limit: Math.max(batchIds.length, BATCH_SIZE),
+          }),
+        );
       }
       return userLoaderInstance;
     },
@@ -185,47 +166,11 @@ export function createLoaders(
     /** 🚀 LAZY INITIALIZATION: Only instantiates when accessed in a resolver context */
     get mediaLoader() {
       if (!mediaLoaderInstance) {
-        mediaLoaderInstance = new BatchLoader<string | DatabaseId, MediaItem | null>(
-          async (ids) => {
-            try {
-              const mediaMap = new Map<string, MediaItem>();
-              const BATCH_SIZE = 1000;
-
-              for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-                const batchIds = ids.length <= BATCH_SIZE ? ids : ids.slice(i, i + BATCH_SIZE);
-                const result = await dbAdapter.crud.findByIds<MediaItem>(
-                  "media",
-                  batchIds as DatabaseId[],
-                  {
-                    tenantId: tenantId as DatabaseId,
-                    limit: Math.max(batchIds.length, 1000),
-                  },
-                );
-
-                if (result.success && Array.isArray(result.data)) {
-                  for (const item of result.data) {
-                    if (item?._id) {
-                      const key = typeof item._id === "string" ? item._id : String(item._id);
-                      mediaMap.set(key, item);
-                    }
-                  }
-                } else if (!result.success) {
-                  logger.error(
-                    `[GraphQL loaders] mediaLoader failed: ${result.message || "Unknown error"}`,
-                    result.error,
-                  );
-                }
-              }
-
-              return ids.map((id) => {
-                const key = typeof id === "string" ? id : String(id);
-                return mediaMap.get(key) || null;
-              });
-            } catch (err: any) {
-              logger.error(`[GraphQL loaders] mediaLoader encountered an exception:`, err);
-              return ids.map(() => null);
-            }
-          },
+        mediaLoaderInstance = createChunkedIdLoader<MediaItem>("mediaLoader", (batchIds) =>
+          dbAdapter.crud.findByIds<MediaItem>("media", batchIds as DatabaseId[], {
+            tenantId: tenantId as DatabaseId,
+            limit: Math.max(batchIds.length, BATCH_SIZE),
+          }),
         );
       }
       return mediaLoaderInstance;

@@ -4,9 +4,10 @@
 **Reusable tab navigation component — uses native `<Button>` for all tabs**
 
 ### Props
-- `tabs` (Array<{id: string, label: string, icon?: string, shortLabel?: string}>) - Tab definitions
+- `tabs` (Array<{id: string, label: string, icon?: string, shortLabel?: string, step?: number | string, done?: boolean, preload?: () => void}>) - Tab definitions
 - `activeTab` (string) - Currently active tab ID
 - `onTabChange` ((id: string) => void) - Tab selection handler
+- `onTabHover` ((id: string) => void) - Optional intent-preload handler fired on pointerenter/focus
 - `variant` ('default' | 'pills' | 'underline') - Visual style (default: 'underline')
 - `bordered` (boolean) - Underline only: paint the strip rule (default: true). Pass
   `false` when the parent row already paints it (e.g. a header row with actions).
@@ -38,12 +39,15 @@
 		step?: number | string;
 		/** Show a success checkmark (e.g. completed wizard step). */
 		done?: boolean;
+		/** Optional lazy chunk warmer triggered on pointerenter/focus for 0 ms tab switches. */
+		preload?: () => void;
 	}
 
 	let {
 		tabs,
 		activeTab = $bindable(''),
 		onTabChange = (_id: string) => {},
+		onTabHover = undefined,
 		variant = 'underline',
 		bordered = true,
 		ariaLabel = 'Navigation tabs',
@@ -53,6 +57,8 @@
 		tabs: Tab[];
 		activeTab?: string;
 		onTabChange?: (id: string) => void;
+		/** Optional intent-preload callback invoked on pointerenter/focus of a tab trigger. */
+		onTabHover?: (id: string) => void;
 		variant?: 'default' | 'pills' | 'underline';
 		bordered?: boolean;
 		ariaLabel?: string;
@@ -64,6 +70,11 @@
 		 */
 		disabled?: boolean;
 	} = $props();
+
+	function handleTabIntent(tab: Tab) {
+		tab.preload?.();
+		onTabHover?.(tab.id);
+	}
 
 	function handleTabClick(id: string) {
 		activeTab = id;
@@ -108,6 +119,8 @@
 				aria-selected={activeTab === tab.id}
 				aria-controls={activeTab === tab.id ? `tabpanel-${tab.id}` : undefined}
 				tabindex={activeTab === tab.id ? 0 : -1}
+				onpointerenter={() => handleTabIntent(tab)}
+				onfocus={() => handleTabIntent(tab)}
 				onclick={() => handleTabClick(tab.id)}
 				onkeydown={(e: KeyboardEvent) => handleKeyDown(e, i)}
 				data-testid="tab-{tab.id}"

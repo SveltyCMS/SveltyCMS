@@ -30,7 +30,14 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 		widget_relation_selected_count
 	} from '@src/paraglide/messages';
 	import { toast } from '@src/stores/toast.svelte.ts';
-	import { onMount } from 'svelte';
+	import { createAsyncResource } from '@utils/async-resource.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+
+	interface RelationEntry {
+		_id?: string;
+		id?: string;
+		[key: string]: unknown;
+	}
 
 	interface Props {
 		collectionID: string;
@@ -43,80 +50,88 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 
 	// State
 	let searchQuery = $state('');
-	let entries = $state<any[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let selected = $state<Set<string>>(new Set());
+	const selected = new SvelteSet<string>();
 
 	// Sync initial selection
 	$effect(() => {
-		selected = new Set(selectedIds);
+		selected.clear();
+		for (const id of selectedIds) selected.add(id);
 	});
 
-	// Deduplicated and Filtered Entries
+	// Controlled Async Svelte resource: auto-aborts on unmount or collectionID change
+	const entriesResource = createAsyncResource(
+		() => collectionID,
+		async (colId, signal): Promise<RelationEntry[]> => {
+			const res = await fetch(`/api/collections/${encodeURIComponent(colId)}?limit=100`, {
+				signal
+			});
+			const result = (await res.json()) as {
+				success?: boolean;
+				data?: RelationEntry[];
+				message?: string;
+			};
+			if (res.ok && result.success) {
+				return result.data ?? [];
+			}
+			throw new Error(result.message || 'Failed to load entries');
+		},
+		{
+			initialData: [],
+			onError: (err) => {
+				const msg = err instanceof Error ? err.message : 'An error occurred while fetching entries';
+				toast.error({ description: msg });
+			}
+		}
+	);
+
+	const entries = $derived(entriesResource.data ?? []);
+	const loading = $derived(entriesResource.loading);
+	const error = $derived(
+		entriesResource.error
+			? entriesResource.error instanceof Error
+				? entriesResource.error.message
+				: 'An error occurred while fetching entries'
+			: null
+	);
+
+	// Deduplicated and Filtered Entries (single pass)
 	const filteredEntries = $derived.by(() => {
-		const uniqueMap = new Map();
-		const result = [];
+		const seen = new Set<string>();
+		const result: RelationEntry[] = [];
 		const term = searchQuery.toLowerCase().trim();
 
 		for (const entry of entries) {
-			const id = entry._id || entry.id;
-			if (id && !uniqueMap.has(id.toString())) {
-				uniqueMap.set(id.toString(), true);
+			const id = entry._id ?? entry.id;
+			if (!id) continue;
+			const idStr = String(id);
+			if (seen.has(idStr)) continue;
+			seen.add(idStr);
 
-				// Search filter
-				const label = entry[displayField] || id.toString();
-				if (!term || label.toString().toLowerCase().includes(term)) {
-					result.push(entry);
-				}
+			const label = entry[displayField] ?? idStr;
+			if (!term || String(label).toLowerCase().includes(term)) {
+				result.push(entry);
 			}
 		}
 		return result;
 	});
 
-	// Fetch entries on mount
-	onMount(async () => {
-		await fetchEntries();
-	});
-
-	async function fetchEntries() {
-		loading = true;
-		error = null;
-		try {
-			// Fetch from the collection API
-			const res = await fetch(`/api/collections/${collectionID}?limit=100`);
-			const result = await res.json();
-
-			if (res.ok && result.success) {
-				entries = result.data || [];
-			} else {
-				throw new Error(result.message || 'Failed to load entries');
-			}
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'An error occurred while fetching entries';
-			toast.error({ description: error });
-		} finally {
-			loading = false;
-		}
+	function fetchEntries() {
+		entriesResource.refresh();
 	}
 
 	function toggleSelection(id: string) {
-		const idStr = id.toString();
+		const idStr = String(id);
 		if (multiple) {
-			const next = new Set(selected);
-			if (next.has(idStr)) {
-				next.delete(idStr);
-			} else {
-				next.add(idStr);
-			}
-			selected = next;
-		} else {
-			// Single selection logic
 			if (selected.has(idStr)) {
-				selected = new Set();
+				selected.delete(idStr);
 			} else {
-				selected = new Set([idStr]);
+				selected.add(idStr);
 			}
+		} else if (selected.has(idStr)) {
+			selected.clear();
+		} else {
+			selected.clear();
+			selected.add(idStr);
 		}
 	}
 
@@ -199,8 +214,8 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 		{:else}
 			<div class="grid grid-cols-1 gap-2 p-1">
 				{#each filteredEntries as entry (entry._id || entry.id)}
-					{const id = entry._id || entry.id}
-					{const idStr = id.toString()}
+					{const id = entry._id || entry.id || ''}
+					{const idStr = String(id)}
 					{const isSelected = selected.has(idStr)}
 					<Button
 						variant="outline"

@@ -14,13 +14,10 @@ import { logger } from "@utils/logger";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 
-/** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-let dbModulePromise: Promise<typeof import("@src/databases/db")> | undefined;
-function loadDbModule(): Promise<typeof import("@src/databases/db")> {
-  return (dbModulePromise ??= import("@src/databases/db"));
-}
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
 import type { PageServerLoad } from "./$types";
+import { lazyModule } from "@utils/lazy-module";
 
 // Only System Admins with multi-tenancy enabled can access this
 export const load: PageServerLoad = async ({ locals }) => {

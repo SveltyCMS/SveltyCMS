@@ -171,21 +171,33 @@ function projectGraphqlFields(
 
 let graphqlResolverRegistered = false;
 const MAX_GRAPHQL_FIELD_MAP_CACHE = 256;
-const graphqlFieldToSchemaIdCache = new Map<string, string>();
+// Cache both positive schema IDs and negative (`null`) hits for non-collection root fields
+// (`me`, `users`, `mediaImages`, `allCollections`, etc.), invalidated on contentVersion change.
+const graphqlFieldToSchemaIdCache = new Map<string, string | null>();
+let graphqlFieldCacheVersion = -1;
 
 function resolveGraphqlTargetCollection(
   fieldName: string,
   tenantId?: string | null,
 ): Schema | undefined {
+  const currentVersion = contentStore.contentVersion;
+  if (currentVersion !== graphqlFieldCacheVersion) {
+    graphqlFieldToSchemaIdCache.clear();
+    graphqlFieldCacheVersion = currentVersion;
+  }
+
   let targetCollection: Schema | undefined = peekReadySchema(tenantId as DatabaseId, fieldName);
   if (targetCollection) return targetCollection;
 
   const mapKey = `${tenantId || "global"}:${fieldName}`;
-  const mappedId = graphqlFieldToSchemaIdCache.get(mapKey);
-  if (mappedId) {
-    targetCollection = peekReadySchema(tenantId as DatabaseId, mappedId);
-    if (targetCollection) return targetCollection;
-    graphqlFieldToSchemaIdCache.delete(mapKey);
+  if (graphqlFieldToSchemaIdCache.has(mapKey)) {
+    const mappedId = graphqlFieldToSchemaIdCache.get(mapKey);
+    if (mappedId === null) return undefined;
+    if (mappedId) {
+      targetCollection = peekReadySchema(tenantId as DatabaseId, mappedId);
+      if (targetCollection) return targetCollection;
+      graphqlFieldToSchemaIdCache.delete(mapKey);
+    }
   }
 
   targetCollection = peekReadySchema(tenantId as DatabaseId, fieldName.toLowerCase());
@@ -215,12 +227,14 @@ function resolveGraphqlTargetCollection(
     }
   }
 
+  if (graphqlFieldToSchemaIdCache.size >= MAX_GRAPHQL_FIELD_MAP_CACHE) {
+    const oldest = graphqlFieldToSchemaIdCache.keys().next().value;
+    if (oldest !== undefined) graphqlFieldToSchemaIdCache.delete(oldest);
+  }
   if (targetCollection?._id) {
-    if (graphqlFieldToSchemaIdCache.size >= MAX_GRAPHQL_FIELD_MAP_CACHE) {
-      const oldest = graphqlFieldToSchemaIdCache.keys().next().value;
-      if (oldest !== undefined) graphqlFieldToSchemaIdCache.delete(oldest);
-    }
     graphqlFieldToSchemaIdCache.set(mapKey, String(targetCollection._id));
+  } else if (contentStore.getCollections(tenantId).length > 0) {
+    graphqlFieldToSchemaIdCache.set(mapKey, null);
   }
   return targetCollection;
 }
@@ -874,6 +888,7 @@ export async function _getYogaApp(dbAdapter: any, tenantId?: string | null) {
 
 export async function _refreshSchema(dbAdapter: any, tenantId?: string | null) {
   schemaRefreshEpoch++;
+  graphqlFieldToSchemaIdCache.clear();
   return await _getYogaApp(dbAdapter, tenantId);
 }
 
@@ -1182,10 +1197,12 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       }
 
       // Register incoming query with its APQ hash across L1/L2 Redis (7 days TTL)
-      await cacheService.set(`apq:${apqHash}`, query, 7 * 24 * 3600, tenant, undefined, [
-        "graphql",
-        "apq",
-      ]);
+      // Non-blocking: L1 write happens synchronously inside cacheService.set while L2 Redis replicates in background.
+      cacheService
+        .set(`apq:${apqHash}`, query, 7 * 24 * 3600, tenant, undefined, ["graphql", "apq"])
+        .catch((err) => {
+          logger.debug("[GraphQL] Background APQ cache write failed", err);
+        });
     }
   }
 
@@ -1391,7 +1408,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       // 🚀 SKIP REQUEST CLONING: Pass the original request for GET, create minimal
       // Request only for POST (Yoga needs the body, but we already have bodyText)
       const yogaBody =
-        bodyText && bodyText.includes('"query"')
+        bodyText && typeof parsedBody?.query === "string" && parsedBody.query.length > 0
           ? bodyText
           : JSON.stringify({ query, variables: variables ?? {} });
 
@@ -1416,15 +1433,18 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       // finally() resolves the inflight promise. Solo misses keep etag+L1
       // off the response path so Yoga RPS is not capped by SHA-256.
       // A private Cache-Control must not land in the shared response cache.
+      let bufferedBody: string | null = null;
       if (cacheKey && yogaResponse.status === 200 && !skipResponseCache) {
         const tenant = locals.tenantId as string;
         if (ownsFlight) {
           const tCache0 = STAMP_GQL_SPLIT ? performance.now() : 0;
-          const responseBody = await yogaResponse.clone().text();
-          if (!responseBody.includes('"errors":[') && !responseBody.includes(":[]")) {
-            const etag = generateContentEtag(responseBody);
-            responseCache.set(cacheKey, { body: responseBody, etag }, 60_000, tenant);
-            published = { body: responseBody, etag };
+          // Read body ONCE directly instead of `.clone()` stream-teeing + double buffering.
+          const body = await yogaResponse.text();
+          bufferedBody = body;
+          if (!body.includes('"errors":[') && !body.includes(":[]")) {
+            const etag = generateContentEtag(body);
+            responseCache.set(cacheKey, { body, etag }, 60_000, tenant);
+            published = { body, etag };
           }
           if (splitMarks) splitMarks.set("cachewrite", performance.now() - tCache0);
         } else {
@@ -1458,7 +1478,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         if (splitMarks) splitMarks.set("yoga", performance.now() - tYoga0);
         stampGraphqlHeaders(responseHeaders, started, splitMarks);
       }
-      return new Response(yogaResponse.body, {
+      return new Response(bufferedBody ?? yogaResponse.body, {
         status: yogaResponse.status,
         statusText: yogaResponse.statusText,
         headers: responseHeaders,

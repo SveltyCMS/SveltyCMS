@@ -35,13 +35,19 @@ import { generateSchemaHash, isSafeCollectionPath, loadSchema } from "./loader.s
 import { getCollectionsPath, getCompiledCollectionsPath } from "@utils/tenant.server";
 
 /** Cached lazy handle to the DB module — one module-registry lookup instead of one per call. */
-const loadDbModule = lazyModule(() => import("@src/databases/db"));
-const loadSchemaStoreModule = lazyModule(
+const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadSchemaStoreModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/sdk/namespaces/collections/schema-store"),
 );
-const loadBenchmarkRuntimeModule = lazyModule(() => import("@utils/benchmark-runtime"));
-const loadBenchmarkSandboxModule = lazyModule(() => import("@utils/benchmark-sandbox"));
-const loadCompileModule = lazyModule(() => import("@src/utils/compilation/compile"));
+const loadBenchmarkRuntimeModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/benchmark-runtime"),
+);
+const loadBenchmarkSandboxModule = /* @__PURE__ */ lazyModule(
+  () => import("@utils/benchmark-sandbox"),
+);
+const loadCompileModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/compilation/compile"),
+);
 
 // ─── Cache helpers ───────────────────────────────────────────────────────────
 

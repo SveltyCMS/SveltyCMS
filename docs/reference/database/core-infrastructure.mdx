@@ -6,7 +6,7 @@ order: 1
 icon: "mdi:database-settings"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-08-21"
+updated: "2026-11-29"
 tags:
   - "database"
   - "infrastructure"
@@ -126,7 +126,7 @@ What `core` provides:
   - **Hoisted `rawFindById()` & Statement Cache**: Hoisted point-read fast-path into `SqlAdapterCore` with per-table compiled statement caching (`_rawFindByIdSqlCache` WeakMap). Pre-compiles 4 SQL statement variants: `withData`, `withoutData`, `withDataTenant`, and `withDataNull`.
   - **Statement Cache Cleanup**: `clearStatementCaches()` purges `_rawFindByIdSqlCache` whenever schemas change or tables are deregistered.
   - Each adapter (PostgreSQL, MariaDB, SQLite) extends this class and implements only dialect-specific execution hooks (`rawExec`, `quoteIdentifier`, `createDynamicTableDefinition`, etc.). `prepareUpdateValues()` stamps `isUpdate` so `createdAt` is insert-only and empty `data={}` blobs are omitted on partial UPDATE.
-- **Topological Service Boot**: `db-init.ts` — contains `DBPluginRegistry`, topological dependency-aware parallel service boot with **zero settling delay** (no `setTimeout`); one pass into ready/blocked lists per wave.
+- **Topological Service Boot**: `db-init.ts` — contains `DBPluginRegistry`, an event-driven topological DAG boot engine (each node starts as soon as its dependencies complete, with no wave barriers and zero `setTimeout` settling delay). Boots primary + read-replica connections in parallel, schedules async `theme-sync` (`node:fs/promises`) as a first-class DAG node, and parallelizes dynamic imports across `cache`/`auth`/`content`.
 - **Schema Proxy**: `schema-proxy.ts` — guarded `db.posts.findOne()` sugar for collection-name-based access.
 
 ---

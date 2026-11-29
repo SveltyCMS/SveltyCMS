@@ -19,14 +19,11 @@ import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the backup service — one module-registry lookup instead of one per call. */
-let backupServiceModulePromise:
-  | Promise<typeof import("@src/services/core/backup-service")>
-  | undefined;
-function loadBackupServiceModule(): Promise<typeof import("@src/services/core/backup-service")> {
-  return (backupServiceModulePromise ??= import("@src/services/core/backup-service"));
-}
+const loadBackupServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/backup-service"),
+);
 
 /**
  * Handle backup routes under `/api/backups/*`.
