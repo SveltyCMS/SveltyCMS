@@ -48,10 +48,15 @@ afterEach(() => {
 
 describe("inspectChunk", () => {
   it("flags the real testing handler body", () => {
-    const verdict = inspectChunk(
-      'throw new AppError("Unauthorized: Testing endpoints are disabled", 401)',
-    );
+    const verdict = inspectChunk('process.stderr.write("[TestingHandler] action: reset")');
     expect(verdict).toEqual({ full: true, stub: false });
+  });
+
+  it("does not flag the bypass gate's denial text in a deploy build", () => {
+    const verdict = inspectChunk(
+      'return{allowed:!1,status:401,message:"Unauthorized: Testing endpoints are disabled"}',
+    );
+    expect(verdict).toEqual({ full: false, stub: false });
   });
 
   it("flags the noop stub injected by testBackdoorStripperPlugin", () => {

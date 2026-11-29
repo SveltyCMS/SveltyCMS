@@ -69,12 +69,15 @@ export type Mode = "deploy" | "bench";
 
 /**
  * Strong markers that only appear in the real testing handler body.
+ * Do NOT use the shared "Testing endpoints are disabled" denial text: the
+ * hardened bypass gate (`test-bypass.server.ts`) keeps it in every deploy build,
+ * where it must reject requests. `[TestingHandler]` appears only in the handler.
  * Do NOT use `handleTestingRoutes` alone — NAMESPACE_CONFIG in +server.ts
  * embeds that name even when the handler is stripped to a 404 stub.
  * Do NOT use local function names like `invalidateAllCaches` — esbuild/rollup
  * minify renames them and the string disappears from production output.
  */
-const FULL_HANDLER_MARKERS = ["Unauthorized: Testing endpoints are disabled", "[TestingHandler]"];
+const FULL_HANDLER_MARKERS = ["[TestingHandler]"];
 
 // Unique marker injected by testBackdoorStripperPlugin (virtual:test-noop).
 // Do NOT use generic `new Response("Not Found"…)` — the API dispatcher and many
