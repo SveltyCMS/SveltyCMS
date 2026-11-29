@@ -183,7 +183,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 					<button
 						type="button"
 						onclick={() => (open = false)}
-						class="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 text-(--admin-text-muted) transition-colors hover:bg-surface-500/10 hover:text-(--admin-text-body)"
+						class="inline-flex size-10 md:size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-500/10 text-(--admin-text-muted) transition-colors hover:bg-surface-500/20 hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500"
 						aria-label="Close modal"
 					>
 						<iconify-icon icon="mingcute:close-line" class="text-xl"></iconify-icon>
@@ -209,7 +209,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 			<!-- Footer -->
 			{#if footer}
 				<footer
-					class="p-4 bg-(--admin-bg-page) border-t border-(--admin-border-default) flex justify-end gap-3 shrink-0"
+					class="p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] bg-(--admin-bg-page) border-t border-(--admin-border-default) flex justify-end gap-3 shrink-0"
 				>
 					{@render footer()}
 				</footer>

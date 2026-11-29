@@ -30,10 +30,11 @@ const NOT_IN_SHARDS = [
   "/routes/login/login.spec.ts",
   "/routes/login/signup.spec.ts",
   "/routes/login/oauth.spec.ts",
-  // Phone-viewport specs: they belong to the `mobile` project, which has its own
-  // matrix entry, so the chromium grep partition must not also claim them.
+  // Phone/tablet-viewport specs: they belong to the `mobile`/`tablet` projects, which have
+  // their own matrix entries, so the chromium grep partition must not also claim them.
   "/routes/mobile/shell.spec.ts",
   "/routes/mobile/layout.spec.ts",
+  "/routes/mobile/multi-device-authoring-and-ergonomics.spec.ts",
 ];
 
 function collectSpecs(dir: string, out: string[] = []): string[] {

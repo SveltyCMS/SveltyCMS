@@ -443,7 +443,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 												type="button"
 												onclick={() => pinnedStore.unpin(item.id)}
 												aria-label="Unpin"
-												class="-xs rounded-full p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-(--admin-border-subtle)]"
+												class="text-xs rounded-full p-0.5 min-h-6 min-w-6 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-(--admin-border-subtle)"
 											>
 												<iconify-icon icon="bi:x" width="16" style="color: var(--admin-text-muted)"
 												></iconify-icon>

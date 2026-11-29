@@ -187,7 +187,7 @@ export default defineConfig({
       name: "chromium",
       testIgnore: [
         "**/setup/setup-wizard.spec.ts",
-        // Phone-viewport specs run in the `mobile` project below — a narrow
+        // Phone/tablet-viewport specs run in the `mobile` & `tablet` projects below — a narrow
         // window in this project would only test the desktop branch squeezed.
         "**/routes/mobile/**",
         "**/auth.setup.ts",
@@ -215,6 +215,21 @@ export default defineConfig({
       testMatch: ["**/routes/mobile/**/*.spec.ts"],
       use: {
         ...devices["Pixel 7"],
+        headless: !!process.env.CI,
+        ...(existsSync(join(authDir, "admin.json"))
+          ? { storageState: join(authDir, "admin.json") }
+          : {}),
+      },
+      dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
+    },
+    {
+      // Tablet viewport (810x1080, touch enabled) — exercises the md..lg
+      // compact-sidebar (120px) + hidden right-sidebar + split-pane breakpoint.
+      name: "tablet",
+      testMatch: ["**/routes/mobile/multi-device-authoring-and-ergonomics.spec.ts"],
+      use: {
+        ...devices["iPad (gen 7)"],
+        browserName: "chromium",
         headless: !!process.env.CI,
         ...(existsSync(join(authDir, "admin.json"))
           ? { storageState: join(authDir, "admin.json") }

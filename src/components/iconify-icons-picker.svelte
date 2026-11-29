@@ -833,7 +833,7 @@ Advanced icon picker with search, pagination, and favorites.
 											e.stopPropagation();
 											toggleFavorite(icon);
 										}}
-										class="absolute inset-e-0 top-0 opacity-0 transition-opacity group-hover:opacity-100 p-0! min-w-0"
+										class="absolute inset-e-0 top-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 p-0! min-w-0"
 										aria-label="Remove from favorites"
 									>
 										<iconify-icon icon="mdi:close-circle" width="16" class="text-error-500"

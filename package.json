@@ -100,6 +100,7 @@
     "check:seams": "bun run scripts/check/check-seam-assertions.ts",
     "check:api-breaking": "bun run scripts/check/check-api-breaking-changes.ts",
     "test:chaos-soak": "bun run scripts/test/chaos-rolling-restart-soak.ts",
+    "bench:collab-ux": "bun run scripts/bench/bench-collaborative-presentation-ux.ts",
     "test:upgrade-snapshot": "bun run scripts/test/snapshot-upgrade-fixture.ts",
     "release:trust-manifest": "bun run scripts/release/generate-trust-manifest.ts",
     "check:linkmap": "bun run scripts/check/analyze-linkmap.ts",
