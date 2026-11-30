@@ -15,7 +15,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-11-30",
-      "fingerprint": "9f34d2805c488449fc352ad0abaa7a713f3bdc190d63eafcea3594832053a292"
+      "fingerprint": "4e00fb993b2f5b4e8b7d9be84bff9f010ccee11de95c28b5157491186e3cad7f"
     },
     {
       "id": "auth-session",
@@ -38,7 +38,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-11-30",
-      "fingerprint": "856e5163c18d5840824a7b7e1c0a200bfc719399f4f128d7469fedb4e836713e"
+      "fingerprint": "38387504ccacb02250d0459ba7bf216e465ed2510f65fc7dfe50dd37559ae766"
     },
     {
       "id": "content-write",
