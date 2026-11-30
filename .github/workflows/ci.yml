@@ -811,7 +811,31 @@ jobs:
           key: ${{ steps.cache-playwright.outputs.cache-primary-key }}
 
       - name: Real-Chromium component tests
-        run: bun run test:browser
+        # Tee so a startup failure (which prints before any test runs) survives in a
+        # file the diagnostics steps below can surface. GitHub's default bash shell
+        # already applies `-o pipefail`, so the step still fails on a test failure.
+        run: bun run test:browser 2>&1 | tee browser-tests.log
+
+      - name: Browser-test diagnostics
+        if: failure()
+        run: |
+          {
+            echo "node $(node --version)"
+            echo "bun $(bun --version)"
+            bun x playwright --version || true
+            echo "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-<unset>}"
+            ls -1 "$HOME/.cache/ms-playwright" || true
+          } 2>&1 | sed 's/^/::error title=browser-env::/'
+          tail -n 15 browser-tests.log 2>/dev/null \
+            | sed -e 's/%/%25/g' -e 's/\r//g' -e 's/^/::error title=browser-tests::/' || true
+
+      - name: Upload browser-test log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v8
+        with:
+          name: browser-tests-log
+          path: browser-tests.log
+          if-no-files-found: ignore
 
       - name: Initialize and Start Preview Server
         run: |
