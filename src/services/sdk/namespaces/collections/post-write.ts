@@ -39,7 +39,6 @@ import {
   getWorkflowServiceLazy,
 } from "./lazy-services";
 import { recordWriteAccess } from "@src/services/intelligence/behavioral-learner";
-import { workflowApplies } from "@src/services/background/workflow-presence";
 
 /** True when the caller explicitly opted out of write side effects — no outbox, workflow, plugin afterSave, or L2 fan-out. */
 export function shouldSkipWriteSideEffects(options: LocalApiOptions): boolean {
@@ -360,11 +359,13 @@ export function schedulePostWrite(
 
   const hookName = action === "create" || action === "update" ? "afterSave" : "afterDelete";
   const hasPluginHook = pluginRegistry.hasAnyHook(hookName);
-  // Import the workflow service only after a lookup cached a definition.
-  // A cold peek cannot enroll the entry, so the import would be wasted work
-  // on every full-document create.
-  const needsWorkflow =
-    action === "create" && !options.skipReturning && workflowApplies(schemaId, tid);
+  // Enrolment must NOT depend on a warm presence note: a cold process (fresh
+  // boot, first create after a deploy, a create in a request that never looked a
+  // definition up) had no note, `workflowApplies` answered false and the entry
+  // was never enrolled — the "content is not consistently in the workflow" gap.
+  // `initializeWorkflow` is idempotent and its definition lookup is cached
+  // (including confirmed misses), so the cost is one lookup per collection/60 s.
+  const needsWorkflow = action === "create" && !options.skipReturning;
 
   if (!options.skipReturning) {
     queuePubSubEntryUpdated({
@@ -385,13 +386,8 @@ export function schedulePostWrite(
           if (needsWorkflow) {
             try {
               const workflowService = await getWorkflowServiceLazy();
-              const peeked =
-                typeof workflowService.peekWorkflowCache === "function"
-                  ? workflowService.peekWorkflowCache(schemaId, tid)
-                  : undefined;
-              if (peeked) {
-                await workflowService.initializeWorkflow(id, schemaId, tid);
-              }
+              // Idempotent + cached lookup: no definition → no row written.
+              await workflowService.initializeWorkflow(id, schemaId, tid);
             } catch {
               /* no workflow for collection / service unavailable */
             }

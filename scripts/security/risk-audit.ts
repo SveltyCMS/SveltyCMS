@@ -56,7 +56,8 @@ const STEPS: { name: string; args: string[] }[] = [
   },
   {
     name: "📦  Dependency audit (GitHub Advisory DB)",
-    args: ["audit", "--no-color", "--json"],
+    // `bun audit` (1.4.x) rejects `--no-color`; JSON output is uncoloured anyway.
+    args: ["audit", "--json"],
   },
   {
     name: "🌐  Global vulnerability check (OSV.dev)",

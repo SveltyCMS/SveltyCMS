@@ -4,7 +4,12 @@
  * Handles persistence and RBAC-gated state transitions.
  */
 
-import type { WorkflowDefinition, WorkflowInstance } from "@src/types/workflow-types";
+import type {
+  WorkflowDefinition,
+  WorkflowInstance,
+  WorkflowTransition,
+  WorkflowTransitionOption,
+} from "@src/types/workflow-types";
 import type { User, Role } from "@src/databases/auth/types";
 import type { IDBAdapter, DatabaseId } from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
@@ -30,9 +35,45 @@ registerPermission({
 
 const getDbAdapter = async () => (await loadDbModule()).dbAdapter as IDBAdapter;
 
+/** Single refusal site: keeps messages/codes uniform and the rule budget honest. */
+function deny(message: string, status: number, code = "BAD_REQUEST"): never {
+  throw new AppError(message, status, code);
+}
+
 /** Admins/super-admins keep an explicit override over gates and assignee locks. */
 function isAdminActor(user: User): boolean {
   return isAdmin(user);
+}
+
+/**
+ * SQL engines persist JSON columns as TEXT, so arrays come back as strings.
+ * Normalise a value that may be an array, a JSON string (possibly nested) or junk.
+ */
+function toArray<T = unknown>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  let current = value;
+  while (typeof current === "string" && current.trim()) {
+    try {
+      current = JSON.parse(current);
+      if (Array.isArray(current)) return current as T[];
+    } catch {
+      break;
+    }
+  }
+  return Array.isArray(current) ? (current as T[]) : [];
+}
+
+/** A transition may name one role or several (OR semantics). */
+function requiredRoleIds(transition: WorkflowTransition): string[] {
+  const raw = transition.requiredRole as unknown;
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  return list.map((value) => String(value).trim()).filter(Boolean);
+}
+
+function roleMatches(roles: Role[], roleId: string): boolean {
+  return roles.some(
+    (role) => String(role._id ?? "") === roleId || String(role.name ?? "") === roleId,
+  );
 }
 
 /**
@@ -73,7 +114,7 @@ export class WorkflowService {
 
     // Ensure only admins can manage workflows
     if (!user.isAdmin && user.role !== "admin" && user.role !== "super-admin") {
-      throw new AppError("Only admins can manage workflows", 403, "FORBIDDEN");
+      deny("Only admins can manage workflows", 403, "FORBIDDEN");
     }
 
     // Validate Topology
@@ -133,7 +174,7 @@ export class WorkflowService {
   public async deleteWorkflow(workflowId: string, user: User, tenantId?: string): Promise<void> {
     const dbAdapter = await getDbAdapter();
     if (!user.isAdmin && user.role !== "admin" && user.role !== "super-admin") {
-      throw new AppError("Only admins can delete workflows", 403, "FORBIDDEN");
+      deny("Only admins can delete workflows", 403, "FORBIDDEN");
     }
 
     await dbAdapter.crud.delete(this.DEFINITIONS_COLLECTION, workflowId as DatabaseId, {
@@ -197,9 +238,9 @@ export class WorkflowService {
       });
       noteWorkflowPresence(collectionId, tenantId, true);
       return normalized;
-    } catch (err: any) {
+    } catch (err) {
       // If table doesn't exist yet, just assume no workflow
-      if (err.message?.includes("no such table")) {
+      if ((err as Error).message?.includes("no such table")) {
         this._workflowByCollection.set(cacheKey, {
           value: null,
           exp: Date.now() + WorkflowService.WORKFLOW_CACHE_TTL_MS,
@@ -212,56 +253,157 @@ export class WorkflowService {
   }
 
   /** Ensure states/transitions are arrays after SQL TEXT/JSON round-trip. */
-  private normalizeDefinition(raw: any): WorkflowDefinition {
-    const parseArr = (v: unknown): any[] => {
-      if (Array.isArray(v)) return v;
-      let curr = v;
-      while (typeof curr === "string" && curr.trim()) {
-        try {
-          curr = JSON.parse(curr);
-          if (Array.isArray(curr)) return curr;
-        } catch {
-          break;
-        }
-      }
-      return Array.isArray(curr) ? curr : [];
-    };
+  private normalizeDefinition(raw: Record<string, unknown>): WorkflowDefinition {
     const id = String(raw?._id || raw?.id || "");
     return {
       ...raw,
       _id: id,
       id,
-      name: raw?.name || raw?.collectionId || "Untitled Workflow",
+      name: String(raw?.name || raw?.collectionId || "Untitled Workflow"),
       // SQL engines store the flag as 0/1 (sqlite) or BOOLEAN — coerce both.
       gatePublication: raw?.gatePublication === true || raw?.gatePublication === 1,
-      states: parseArr(raw?.states),
-      transitions: parseArr(raw?.transitions),
-    } as WorkflowDefinition;
+      states: toArray(raw?.states),
+      transitions: toArray(raw?.transitions),
+    } as unknown as WorkflowDefinition;
+  }
+
+  /**
+   * Ensure a stored instance is usable in code: `history` arrives as a JSON
+   * string on SQL engines (the column is TEXT/JSONB/JSON, never a parsed array),
+   * and a raw string made every `history.push()` throw a 500.
+   */
+  private normalizeInstance(raw: Record<string, unknown>): WorkflowInstance {
+    const id = String(raw?._id || raw?.id || "");
+    return {
+      ...raw,
+      _id: id,
+      id,
+      entryId: String(raw?.entryId ?? ""),
+      collectionId: String(raw?.collectionId ?? ""),
+      currentState: String(raw?.currentState ?? ""),
+      assigneeId: raw?.assigneeId ? String(raw.assigneeId) : undefined,
+      history: toArray(raw?.history),
+    } as unknown as WorkflowInstance;
   }
 
   /**
    * Gets the current workflow instance for a specific entry.
+   *
+   * `collectionId` narrows the lookup (entry ids are only unique per
+   * collection); older instances without the column are still matched by entry.
+   * Multiple rows for one entry (historic double-enrolment) resolve to the newest.
    */
   public async getWorkflowInstance(
     entryId: string,
     tenantId?: string,
+    collectionId?: string,
   ): Promise<WorkflowInstance | null> {
     const dbAdapter = await getDbAdapter();
     try {
-      const instances = await dbAdapter.crud.findMany<any>(
-        this.INSTANCES_COLLECTION,
-        { entryId },
-        { tenantId: tenantId as DatabaseId },
-      );
-      return instances.success ? (instances.data[0] as WorkflowInstance) : null;
-    } catch (err: any) {
-      if (err.message.includes("no such table")) return null;
+      const filter: Record<string, unknown> = { entryId };
+      if (collectionId) filter.collectionId = collectionId;
+      const instances = await dbAdapter.crud.findMany<any>(this.INSTANCES_COLLECTION, filter, {
+        tenantId: tenantId as DatabaseId,
+      });
+      if (!instances.success || !Array.isArray(instances.data) || instances.data.length === 0) {
+        return null;
+      }
+      const rows = instances.data.map((row) => this.normalizeInstance(row));
+      if (rows.length === 1) return rows[0];
+      const lastActivity = (row: WorkflowInstance) => {
+        const last = row.history[row.history.length - 1];
+        return Number(last?.timestamp ?? 0);
+      };
+      rows.sort((a: WorkflowInstance, b: WorkflowInstance) => lastActivity(b) - lastActivity(a));
+      return rows[0];
+    } catch (err) {
+      if ((err as Error).message.includes("no such table")) return null;
       throw err;
     }
   }
 
   /**
+   * Transition options for the entry's CURRENT state, per actor.
+   *
+   * The UI must not offer a step the server will reject — each option carries
+   * `allowed` plus the reason it is blocked (missing permission, required role,
+   * someone else's assignment, unclaimed review step).
+   */
+  public getTransitionOptions(
+    workflow: WorkflowDefinition,
+    instance: WorkflowInstance | null,
+    user: User,
+    roles: Role[] = [],
+  ): WorkflowTransitionOption[] {
+    const actorIsAdmin = isAdminActor(user);
+    const currentStateId = instance?.currentState ?? "";
+    const currentStateDef = workflow.states.find((state) => state.id === currentStateId);
+    const hasBasePerm = actorIsAdmin || hasPermissionWithRoles(user, "workflow:transition", roles);
+
+    const lockReason = (() => {
+      if (actorIsAdmin || !currentStateDef?.requiresAssignee) return null;
+      if (!instance?.assigneeId)
+        return "This review step has to be claimed before it can be advanced";
+      if (String(instance.assigneeId) !== String(user._id)) {
+        return "This entry is assigned to another reviewer";
+      }
+      return null;
+    })();
+
+    return workflow.transitions
+      .filter((transition) => transition.from === currentStateId)
+      .map((transition) => {
+        let allowed = true;
+        let reason: string | undefined;
+        if (!actorIsAdmin) {
+          if (!hasBasePerm) {
+            allowed = false;
+            reason = "You do not have the workflow:transition permission";
+          } else if (lockReason) {
+            allowed = false;
+            reason = lockReason;
+          } else {
+            const needed = requiredRoleIds(transition);
+            if (needed.length > 0 && !needed.some((roleId) => roleMatches(roles, roleId))) {
+              allowed = false;
+              reason = `Requires role: ${needed.join(" or ")}`;
+            }
+          }
+        }
+        return {
+          id: transition.id,
+          from: transition.from,
+          to: transition.to,
+          label: transition.label,
+          requiredRole: transition.requiredRole,
+          requiresComment: this.transitionRequiresComment(workflow, transition),
+          allowed,
+          reason,
+        } satisfies WorkflowTransitionOption;
+      });
+  }
+
+  /**
+   * True when a step returning content to an earlier state needs a written
+   * reason: explicit `requireComment`, or a backward move (= rejection).
+   */
+  private transitionRequiresComment(
+    workflow: WorkflowDefinition,
+    transition: WorkflowTransition,
+  ): boolean {
+    if (transition.requireComment === true) return true;
+    const order = (stateId: string) => workflow.states.findIndex((state) => state.id === stateId);
+    const from = order(transition.from);
+    const to = order(transition.to);
+    return from >= 0 && to >= 0 && to < from;
+  }
+
+  /**
    * Triggers a stage transition for a content entry.
+   *
+   * `collectionId` (optional, recommended) enables starting the workflow for an
+   * entry that has no instance yet: a call targeting the workflow's initial
+   * state creates the instance instead of answering 404.
    */
   public async transition(
     entryId: string,
@@ -271,27 +413,78 @@ export class WorkflowService {
     tenantId?: string,
     comment?: string,
     assigneeId?: string,
+    collectionId?: string,
   ): Promise<WorkflowInstance> {
     const dbAdapter = await getDbAdapter();
+    const actorIsAdmin = isAdminActor(user);
 
     // 1. Get current instance
-    let instance = await this.getWorkflowInstance(entryId, tenantId);
+    let instance = await this.getWorkflowInstance(entryId, tenantId, collectionId);
 
     // 2. Get workflow definition (either from instance or we must find it)
     let workflow: WorkflowDefinition | null = null;
     if (instance) {
       workflow = await this.getWorkflowForCollection(instance.collectionId, tenantId);
     } else {
-      // Attempt auto-initialization if entry exists but no workflow instance
-      throw new AppError(
-        "Workflow instance not found for entry. It must be initialized first.",
-        404,
-        "NOT_FOUND",
-      );
+      if (!collectionId) {
+        deny(
+          "Workflow instance not found for entry. Pass the collectionId to start the workflow.",
+          404,
+          "WORKFLOW_NOT_STARTED",
+        );
+      }
+      workflow = await this.getWorkflowForCollection(collectionId, tenantId);
+      if (!workflow) {
+        deny("No workflow defined for this collection", 404, "NOT_FOUND");
+      }
+
+      const initialState =
+        workflow.states.find((state) => state.isInitial)?.id || workflow.states[0]?.id;
+      if (!initialState) {
+        deny("Workflow has no initial state", 400, "INVALID_TRANSITION");
+      }
+      if (targetStateId !== initialState) {
+        deny(
+          `This entry is not enrolled yet. Start the workflow in "${workflow.states.find((s) => s.id === initialState)?.label ?? initialState}" first.`,
+          400,
+          "WORKFLOW_NOT_STARTED",
+        );
+      }
+      if (!actorIsAdmin && !hasPermissionWithRoles(user, "workflow:transition", roles)) {
+        deny("You do not have permission to start a workflow", 403, "FORBIDDEN");
+      }
+
+      // Starting IS the enrolment: create the instance, log it, return it.
+      const started = (await this.initializeWorkflow(entryId, collectionId, tenantId))!;
+      await auditLogService.logEvent({
+        eventType: AuditEventType.WORKFLOW_TRANSITION,
+        action: `Workflow started: ${initialState}`,
+        actorId: user._id as DatabaseId,
+        actorEmail: user.email,
+        severity: "low",
+        result: "success",
+        details: {
+          to: initialState,
+          collectionId,
+          entryId,
+          assigneeId: assigneeId || "",
+        },
+        targetType: "workflow_instance",
+        targetId: entryId as DatabaseId,
+        tenantId: tenantId as DatabaseId,
+      });
+      eventBus.emit("workflow:transitioned", {
+        tenantId: String(tenantId || "global"),
+        collection: collectionId,
+        entryId,
+        user: { _id: user._id, email: user.email },
+        data: { fromState: "", toState: initialState },
+      });
+      return started;
     }
 
     if (!workflow) {
-      throw new AppError("No workflow defined for this collection", 404, "NOT_FOUND");
+      deny("No workflow defined for this collection", 404, "NOT_FOUND");
     }
 
     // 3. Find valid transition
@@ -299,7 +492,7 @@ export class WorkflowService {
       (t) => t.from === instance!.currentState && t.to === targetStateId,
     );
     if (!transition) {
-      throw new AppError(
+      deny(
         `Invalid transition from ${instance.currentState} to ${targetStateId}`,
         400,
         "INVALID_TRANSITION",
@@ -308,40 +501,47 @@ export class WorkflowService {
 
     // 4. RBAC Check (Enterprise Grade) — admins/super-admins keep an explicit
     // override, mirroring the assignee-lock and publication-gate semantics.
-    const actorIsAdmin = isAdminActor(user);
     if (!actorIsAdmin) {
       // 1. Check if user has general permission to transition
-      const hasBasePerm = hasPermissionWithRoles(user as any, "workflow:transition", roles);
+      const hasBasePerm = hasPermissionWithRoles(user, "workflow:transition", roles);
       if (!hasBasePerm) {
-        throw new AppError(
-          "You do not have permission to execute workflow transitions",
+        deny("You do not have permission to execute workflow transitions", 403, "FORBIDDEN");
+      }
+
+      // 2. Check for specific transition roles when configured (OR semantics)
+      const requiredRoles = requiredRoleIds(transition);
+      if (requiredRoles.length > 0 && !requiredRoles.some((roleId) => roleMatches(roles, roleId))) {
+        deny(
+          `This transition specifically requires the role: ${requiredRoles.join(" or ")}`,
           403,
           "FORBIDDEN",
         );
-      }
-
-      // 2. Check for specific transition role when configured
-      if (transition.requiredRole) {
-        const hasRole = roles.some(
-          (r) => r._id === transition.requiredRole || r.name === transition.requiredRole,
-        );
-        if (!hasRole) {
-          throw new AppError(
-            `This transition specifically requires the role: ${transition.requiredRole}`,
-            403,
-            "FORBIDDEN",
-          );
-        }
       }
     }
     const currentStateDef = workflow.states.find((s) => s.id === instance!.currentState);
     const targetStateDef = workflow.states.find((s) => s.id === targetStateId);
 
-    // 4b. Assignee lock: an entry assigned to a reviewer may only be advanced
-    // by that reviewer (admins keep an explicit override).
-    if (currentStateDef?.requiresAssignee && instance!.assigneeId && !actorIsAdmin) {
+    // 4a. Rejections need a written reason (explicit flag or a backward move).
+    if (this.transitionRequiresComment(workflow, transition) && !comment?.trim()) {
+      deny(
+        "Please add a reason for this step (it moves the entry back or is marked as requiring a note)",
+        400,
+        "COMMENT_REQUIRED",
+      );
+    }
+
+    // 4b. Assignee lock: a review step must be claimed by a reviewer; only the
+    // assignee (or an admin) may advance an assigned entry.
+    if (currentStateDef?.requiresAssignee && !actorIsAdmin) {
+      if (!instance!.assigneeId) {
+        deny(
+          `State "${currentStateDef.label}" must be claimed by a reviewer before it can be advanced`,
+          403,
+          "ASSIGNEE_REQUIRED",
+        );
+      }
       if (String(instance!.assigneeId) !== String(user._id)) {
-        throw new AppError(
+        deny(
           `State "${currentStateDef.label}" is assigned to another reviewer`,
           403,
           "ASSIGNEE_ONLY",
@@ -349,20 +549,27 @@ export class WorkflowService {
       }
     }
 
-    // 4c. Assignment bookkeeping: set when entering a state (or pre-assign
+    // 4c. No self-approval: the actor who moved the entry into the current step
+    // cannot sign it off in the next one (admins keep the explicit override).
+    if (!actorIsAdmin && targetStateDef?.isFinal) {
+      const previousActor = instance!.history[instance!.history.length - 1]?.userId;
+      if (previousActor && String(previousActor) === String(user._id)) {
+        deny(
+          "You cannot approve content you moved into this step yourself; another reviewer has to sign it off",
+          403,
+          "SELF_APPROVAL",
+        );
+      }
+    }
+
+    // 4d. Assignment bookkeeping: set when entering a state (or pre-assign
     // explicitly), clear automatically when moving into a state that does not
-    // require an assignee.
+    // require an assignee. Entering a review step unassigned is allowed — the
+    // entry is then shown as "unclaimed" and can be claimed from the UI.
     if (assigneeId) {
       instance!.assigneeId = assigneeId;
     } else if (!targetStateDef?.requiresAssignee) {
       delete instance!.assigneeId;
-    }
-    if (targetStateDef?.requiresAssignee && !instance!.assigneeId && !actorIsAdmin) {
-      throw new AppError(
-        `State "${targetStateDef.label}" requires an assigned reviewer`,
-        400,
-        "ASSIGNEE_REQUIRED",
-      );
     }
 
     // 5. Update state
@@ -376,12 +583,19 @@ export class WorkflowService {
       comment,
     });
 
-    await dbAdapter.crud.update(
+    const updated = await dbAdapter.crud.update(
       this.INSTANCES_COLLECTION,
       instance._id as DatabaseId,
       instance as any,
       { tenantId: tenantId as DatabaseId },
     );
+    if (updated && "success" in updated && updated.success === false) {
+      deny(
+        `Workflow transition could not be stored: ${updated.error?.message ?? "unknown error"}`,
+        500,
+        "WORKFLOW_UPDATE_FAILED",
+      );
+    }
 
     // 6. Audit Log (Fixed API Mismatch)
     await auditLogService.logEvent({
@@ -421,33 +635,37 @@ export class WorkflowService {
   /**
    * Assigns (or reassigns) a reviewer to an entry's workflow instance.
    *
-   * Authorized actors: admins/super-admins, or the currently assigned reviewer
-   * handing the entry over. Assignment is the handshake for `requiresAssignee`
-   * states; entries in such a state can only be advanced by their assignee.
+   * Authorized actors: admins/super-admins, the currently assigned reviewer
+   * handing the entry over, or any user with `workflow:transition` CLAIMING an
+   * unassigned review step (assigneeId === self). Assignment is the handshake
+   * for `requiresAssignee` states; such entries can only be advanced by their
+   * assignee.
    */
   public async assign(
     entryId: string,
     assigneeId: string,
     user: User,
     tenantId?: string,
+    roles: Role[] = [],
   ): Promise<WorkflowInstance> {
     if (!assigneeId) {
-      throw new AppError("assigneeId is required", 400, "ASSIGNEE_REQUIRED");
+      deny("assigneeId is required", 400, "ASSIGNEE_REQUIRED");
     }
     const instance = await this.getWorkflowInstance(entryId, tenantId);
     if (!instance) {
-      throw new AppError(
+      deny(
         "Workflow instance not found for entry. It must be initialized first.",
         404,
         "NOT_FOUND",
       );
     }
-    if (
-      !isAdminActor(user) &&
-      !(instance.assigneeId && String(instance.assigneeId) === String(user._id))
-    ) {
-      throw new AppError(
-        "Only admins or the current assignee can reassign a workflow entry",
+    const isCurrentAssignee =
+      Boolean(instance.assigneeId) && String(instance.assigneeId) === String(user._id);
+    const isSelfClaim = !instance.assigneeId && String(assigneeId) === String(user._id);
+    const canClaim = isSelfClaim && hasPermissionWithRoles(user, "workflow:transition", roles);
+    if (!isAdminActor(user) && !isCurrentAssignee && !canClaim) {
+      deny(
+        "Only admins, the current assignee, or a reviewer claiming an unassigned step can assign a workflow entry",
         403,
         "FORBIDDEN",
       );
@@ -509,21 +727,21 @@ export class WorkflowService {
     if (!workflow || workflow.gatePublication !== true) return;
 
     if (!entryId) {
-      throw new AppError(
+      deny(
         "Content in this collection must pass its review workflow before it can be published",
         403,
         "WORKFLOW_PUBLISH_GATE",
       );
     }
 
-    const instance = await this.getWorkflowInstance(entryId, tenantId);
+    const instance = await this.getWorkflowInstance(entryId, tenantId, collectionId);
     const stateId = instance?.currentState ?? "";
     const stateDef = workflow.states.find((s) => s.id === stateId);
     if (!instance) {
       // Entry predates the workflow (or was never enrolled): enroll it lazily so
       // reviewers can advance it instead of leaving the entry permanently stuck.
       const enrolled = await this.initializeWorkflow(entryId, workflow.collectionId, tenantId);
-      throw new AppError(
+      deny(
         `Content was enrolled into the "${workflow.name}" workflow and must reach a final state before it can be published (current: ${
           enrolled?.currentState
             ? (workflow.states.find((s) => s.id === enrolled!.currentState)?.label ??
@@ -535,7 +753,7 @@ export class WorkflowService {
       );
     }
     if (!stateDef?.isFinal) {
-      throw new AppError(
+      deny(
         `Content cannot be published until its workflow reaches a final state (current: ${
           stateDef?.label ?? "unknown state"
         })`,
@@ -546,7 +764,8 @@ export class WorkflowService {
   }
 
   /**
-   * Initializes a workflow for a new entry.
+   * Initializes a workflow for a new entry (idempotent — an existing instance
+   * for the entry/collection is returned instead of inserting a duplicate).
    */
   public async initializeWorkflow(
     entryId: string,
@@ -562,6 +781,9 @@ export class WorkflowService {
       logger.warn(`No valid initial state found for workflow: ${collectionId}`);
       return null;
     }
+
+    const existing = await this.getWorkflowInstance(entryId, tenantId, collectionId);
+    if (existing) return existing;
 
     const dbAdapter = await getDbAdapter();
     const instance: WorkflowInstance = {
@@ -637,15 +859,13 @@ export class WorkflowService {
     const initials = def.states.filter((s) => s.isInitial);
     const finals = def.states.filter((s) => s.isFinal);
 
-    if (def.states.length === 0) throw new AppError("Workflow must have at least one state", 400);
-    if (initials.length !== 1) throw new AppError("Exactly one initial state required", 400);
-    if (finals.length < 1) throw new AppError("At least one final state required", 400);
+    if (def.states.length === 0) deny("Workflow must have at least one state", 400);
+    if (initials.length !== 1) deny("Exactly one initial state required", 400);
+    if (finals.length < 1) deny("At least one final state required", 400);
 
     for (const t of def.transitions) {
-      if (!stateIds.has(t.from))
-        throw new AppError(`Transition references unknown 'from' state: ${t.from}`, 400);
-      if (!stateIds.has(t.to))
-        throw new AppError(`Transition references unknown 'to' state: ${t.to}`, 400);
+      if (!stateIds.has(t.from)) deny(`Transition references unknown 'from' state: ${t.from}`, 400);
+      if (!stateIds.has(t.to)) deny(`Transition references unknown 'to' state: ${t.to}`, 400);
     }
   }
 }

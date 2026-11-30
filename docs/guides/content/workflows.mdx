@@ -79,11 +79,71 @@ Standard editorial stages include:
 
 ### Role-Based Transition Gates
 
-Stage changes are gated through the `workflow:transition` RBAC permission and stage-specific role constraints:
+Every stage change passes two independent checks:
 
-- Authors can submit content from `draft` $\to$ `in_review`.
-- Only Senior Editors or Legal reviewers can transition from `in_review` $\to$ `approved`.
-- Publishers can transition from `approved` $\to$ `published`.
+1. the actor holds the base permission `workflow:transition`, and
+2. if the transition names roles (`requiredRole`), one of them matches the actor.
+
+`requiredRole` accepts one role or a list with **OR** semantics — `["editor", "reviewer"]`
+lets either role run the step. Admins and super-admins keep an explicit override.
+
+Default seats on a fresh install:
+
+| Role      | May do                                                                                     |
+| :-------- | :----------------------------------------------------------------------------------------- |
+| Admin     | everything, including the override                                                         |
+| Editor    | create/edit content, start a workflow, submit for review, run steps without `requiredRole` |
+| Reviewer  | read content, claim a review step, approve/reject (no editing rights)                      |
+| Developer | technical access; holds `workflow:transition` for setup/testing                            |
+| Guest     | read-only                                                                                  |
+
+Before this split the base permission was granted to nobody but admins, so a fresh install
+had the admin as the whole review team. Installs seeded earlier are upgraded automatically
+when their built-in role still carries the untouched default set; a customised role is left
+alone and needs the permission added in **Access management**.
+
+### Review Steps: claim, assignee lock, self-approval
+
+- A state with `requiresAssignee` is a **review seat**. Entering it unassigned is allowed;
+  the entry is then shown as _unclaimed_.
+- A non-admin cannot advance an unclaimed review step (`ASSIGNEE_REQUIRED`) or a step that
+  belongs to another reviewer (`ASSIGNEE_ONLY`). Any holder of `workflow:transition` can
+  **claim** an unassigned step for themselves; handing it to someone else stays with admins
+  and the current assignee.
+- **No self-approval:** the actor who moved the entry into the current step cannot sign it
+  off in the next one (`SELF_APPROVAL`). Another reviewer has to do it; admins keep the
+  override.
+- **Rejections need a reason:** a step that moves the entry backwards (or carries
+  `requireComment: true`) is refused without a comment (`COMMENT_REQUIRED`).
+
+### Enrolment and the publish gate
+
+- A new entry is enrolled in its collection's workflow on creation, independent of any
+  cache state. Enrolment is idempotent, so a retry cannot create a second instance.
+- An entry with no instance can **start** its workflow: `PATCH /api/workflows` with
+  `{ entryId, collectionId, targetStateId: <initial state> }` creates the instance and
+  writes an audit entry instead of answering `404`.
+- Publishing (`status: "publish"`) is gated by the workflow **definition**
+  (`gatePublication: true`), not by a schema flag: a non-admin may publish only while the
+  instance sits in a final state. Bulk create is gated before anything is written.
+- The check reads the cached definition, so it costs one lookup per collection and minute;
+  collections with a confirmed "no workflow" answer stay off the path entirely.
+
+### API surface
+
+```http
+GET   /api/workflows?entryId=<id>&collectionId=<collection>
+      → instance (+ history) with `allowedTransitions`: per-actor options carrying
+        `allowed` and the blocking `reason` (missing permission, required role,
+        another reviewer's assignment, unclaimed step)
+PATCH /api/workflows  { entryId, collectionId?, targetStateId, comment?, assigneeId? }
+      → transition, or start when the entry has no instance and targetStateId is the initial state
+PATCH /api/workflows  { entryId, assigneeId }  → assign / claim
+POST  /api/workflows  { collectionId, name, states, transitions, gatePublication }  → admin only
+```
+
+The UI consumes `allowedTransitions`, so a step the server would reject is rendered
+disabled with its reason instead of failing after the click.
 
 ### Immutable Audit Trail & Editorial Comments
 
@@ -91,12 +151,11 @@ Every transition automatically creates an audit history record:
 
 ```typescript
 interface WorkflowHistoryEntry {
-  transitionId: string;
   fromState: string;
   toState: string;
-  performedBy: string; // User ID
-  performedAt: ISODateString;
-  comment?: string; // Editorial review feedback
+  userId: string; // Actor
+  timestamp: number; // epoch ms
+  comment?: string; // Editorial review feedback (required for rejections)
 }
 ```
 

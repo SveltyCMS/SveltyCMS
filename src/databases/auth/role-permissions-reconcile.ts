@@ -155,10 +155,17 @@ export async function reconcileBuiltinRolePermissions(
 
     const legacySets = LEGACY_BUILTIN_ROLE_PERMISSION_SETS[id];
     const next = nextPermissions.get(id);
-    if (!legacySets || !next || next.length === 0) continue;
+    if (!next || next.length === 0) continue;
 
     const current = role.permissions ?? [];
-    if (!legacySets.some((legacy) => samePermissionSet(current, legacy))) continue;
+    // The previous default is also a pristine set: a build before the workflow
+    // grants seeded developer/editor without `workflow:transition`, and those
+    // installs must be upgraded too (a customised role matches neither set).
+    const pristineSets: readonly (readonly string[])[] = [
+      ...(legacySets ?? []),
+      next.filter((permission) => permission !== "workflow:transition"),
+    ];
+    if (!pristineSets.some((legacy) => samePermissionSet(current, legacy))) continue;
 
     try {
       const result = await auth.updateRole(

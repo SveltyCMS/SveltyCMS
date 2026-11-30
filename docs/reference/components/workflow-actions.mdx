@@ -1,12 +1,12 @@
 ---
 path: "docs/reference/components/workflow-actions.mdx"
 title: "Workflow Actions"
-description: "Content entry workflow state transition controls with comment support and async transitions."
+description: "Content entry review controls: per-actor transition options, claim/assign, required reasons and full history."
 order: 99
 icon: "mdi:source-branch"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-06-27"
+updated: "2026-11-30"
 tags:
   - "components"
   - "architecture"
@@ -15,7 +15,9 @@ tags:
 
 # Workflow Actions
 
-The **Workflow Actions** component provides workflow state transition controls for content entries. It loads the workflow definition and current instance on mount, then renders available transitions as actionable buttons.
+The **Workflow Actions** panel renders the review state of a content entry and the steps
+its current actor is allowed to take. It never offers a step the server would refuse: the
+REST payload carries a per-actor verdict (`allowed` + `reason`) for every transition.
 
 ## Props
 
@@ -24,31 +26,48 @@ The **Workflow Actions** component provides workflow state transition controls f
 | `collectionId` | `string` | Parent collection identifier |
 | `entryId`      | `string` | Content entry identifier     |
 
+The acting user is read from `page.data.user` (the `(app)` layout snapshot).
+
 ## Behavior
 
-1. **On Mount**: Fetches both the workflow definition (`/api/workflows?collectionId=...`) and current workflow instance (`/api/workflows?entryId=...`) in parallel
-2. **State Loading**: Displays a loading indicator until both fetches resolve
-3. **Transition Selection**: User selects a target state from available transitions
-4. **Optional Comment**: Can include an editorial comment with the transition
-5. **Async Execution**: Transitions are executed via `PATCH /api/workflows` with the entry ID, target state, and comment
+1. **On mount** it loads the workflow definition (`/api/workflows?collectionId=…`) and the
+   entry's instance (`/api/workflows?entryId=…&collectionId=…`) in parallel.
+2. **Not enrolled** → a _Start Workflow_ button names the initial state and enrols the entry
+   (`PATCH` with `collectionId` + the initial `targetStateId`). The server creates the
+   instance and audits it; it no longer answers `404`.
+3. **Unclaimed review seat** (`requiresAssignee`, no assignee) → a _Claim for review_ button
+   assigns the step to the current user. Approve/reject stay disabled until then.
+4. **Transition options** come from `instance.allowedTransitions`:
+   - `allowed: true` → primary button;
+   - `allowed: false` → disabled button plus the reason (missing `workflow:transition`,
+     `Requires role: editor or reviewer`, `assigned to another reviewer`, `claim first`).
+5. **Comment field** is labelled _Reason (required)_ for steps that send the entry back
+   (backward moves or `requireComment: true`); Confirm stays disabled until text is entered.
+   The server enforces the same rule (`COMMENT_REQUIRED`).
+6. **History** shows the last three steps by default, with a _Show all (N)_ toggle; each row
+   names the from/to states, timestamp, actor and the comment.
+7. **Panel stability**: only the first load hides the panel. A running transition keeps it
+   mounted and disables the buttons, so it no longer disappears and reappears on save.
 
 ## State
 
-| Variable                | Type                         | Description                                          |
-| ----------------------- | ---------------------------- | ---------------------------------------------------- |
-| `workflow`              | `WorkflowDefinition \| null` | The loaded workflow definition (states, transitions) |
-| `instance`              | `WorkflowInstance \| null`   | Current workflow instance for the entry              |
-| `loading`               | `boolean`                    | Loading state indicator                              |
-| `comment`               | `string`                     | User-provided transition comment                     |
-| `showComment`           | `boolean`                    | Whether the comment input is visible                 |
-| `selectedTargetStateId` | `string`                     | Currently selected target state                      |
+| Variable                     | Type                         | Description                                    |
+| ---------------------------- | ---------------------------- | ---------------------------------------------- |
+| `workflow`                   | `WorkflowDefinition \| null` | Loaded definition (states, transitions)        |
+| `instance`                   | `WorkflowInstance \| null`   | Instance incl. `allowedTransitions`, `history` |
+| `loading`                    | `boolean`                    | First load only (panel stays mounted after)    |
+| `transitioning` / `claiming` | `boolean`                    | In-flight guards, buttons disabled             |
+| `comment` / `commentError`   | `string`                     | Reason text + its validation message           |
+| `selectedTargetStateId`      | `string`                     | Target of the open confirmation form           |
+| `showAllHistory`             | `boolean`                    | Full trail vs. last three steps                |
 
 ## Features
 
-- **Parallel Loading**: Workflow definition and instance loaded concurrently
-- **Comment Support**: Optional editorial comments on each transition
-- **Toast Notifications**: Success/failure feedback via the toast store
-- **Svelte Transitions**: Uses `fade` and `slide` for smooth UI transitions
+- Server-computed authorization verdicts (no click that ends in a 403)
+- Claim/assign handshake for `requiresAssignee` states
+- Required reason for rejections, optional note otherwise
+- Full audit trail with actor and comment, expandable
+- Toast feedback; no panel flicker during a transition
 
 ## Usage
 

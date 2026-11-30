@@ -221,6 +221,31 @@ export async function executeBulkCreate(
 
   const effectiveUser = system ? { _id: "system", role: "admin" } : user;
 
+  // Bulk CREATE publishing used to insert `status: "publish"` rows with no
+  // approval check at all — the same gate as a single create applies here, and
+  // a gated collection rejects the batch before anything is written.
+  const publishesInBatch =
+    !system &&
+    Array.isArray(data) &&
+    data.some((item) => item && typeof item === "object" && isPublishTransition(item));
+  if (
+    publishesInBatch &&
+    !isAdmin(user) &&
+    (user as { role?: string } | undefined)?.role !== "admin" &&
+    !workflowKnownAbsent(String(schema._id ?? collectionId), tenantId as string | undefined)
+  ) {
+    const workflowService = await getWorkflowServiceLazy();
+    for (const item of data) {
+      if (item && typeof item === "object" && isPublishTransition(item)) {
+        await workflowService.assertPublishAllowed(
+          String(schema._id ?? collectionId),
+          (tenantId as string | undefined) ?? undefined,
+          user as never,
+        );
+      }
+    }
+  }
+
   if (
     !system &&
     !isAdmin(user) &&

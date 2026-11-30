@@ -1060,8 +1060,12 @@ export class CollectionsNamespace {
       !system && (requestedStatus === "publish" || requestedStatus === "published");
 
     if (isPublishing) {
+      // The gate is decided by the workflow DEFINITION (cached lookup inside the
+      // service), not by a schema flag: `plan.hasWorkflows` reads
+      // `schema.workflow|reviewWorkflow|hasWorkflow|plugins` and nothing in the
+      // product ever writes it, so the whole approval gate was unreachable for
+      // every normal collection. `workflowKnownAbsent` keeps the cheap path.
       if (
-        plan.hasWorkflows &&
         !isAdmin(effectiveUser) &&
         effectiveUser?.role !== "admin" &&
         !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
@@ -1368,7 +1372,9 @@ export class CollectionsNamespace {
     // direct API PATCH without `status` could blank a required field and leave a
     // published entry invalid (the client hid the field, the server did not).
     if (!system && (explicitPublish || touchesRequiredFields(hot, updateData))) {
-      if (explicitPublish && plan.hasWorkflows) {
+      // Same reason as the create path: a saved definition gates publishing on
+      // its own; the schema flag `plan.hasWorkflows` is never written by us.
+      if (explicitPublish) {
         if (
           !isAdmin(effectiveUser) &&
           effectiveUser?.role !== "admin" &&

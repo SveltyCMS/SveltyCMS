@@ -210,10 +210,15 @@ describe("workflow assignee semantics (transition)", () => {
     store.workflow_definitions.push(makeDefinition(false));
   });
 
-  it("requires an assignee to enter a requiresAssignee state", async () => {
+  it("allows entering a requiresAssignee state unassigned, then blocks it until a reviewer claims", async () => {
     seedInstance();
+    const instance = await workflowService.transition("entry-1", "review", EDITOR, [], TENANT);
+    expect(instance.currentState).toBe("review");
+    // Unclaimed is a valid state (the UI shows "Claim for review") — but it
+    // cannot be advanced until someone owns it.
+    expect(instance.assigneeId).toBeUndefined();
     await expectRejected(
-      workflowService.transition("entry-1", "review", EDITOR, [], TENANT),
+      workflowService.transition("entry-1", "approved", EDITOR, [], TENANT),
       "ASSIGNEE_REQUIRED",
     );
   });

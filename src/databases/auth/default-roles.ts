@@ -58,6 +58,16 @@ export const defaultRoles: Role[] = [
     color: "gradient-tertiary",
   },
   {
+    _id: "reviewer" as DatabaseId,
+    name: "Reviewer",
+    description:
+      "Review seat - reads content and runs workflow steps (approve/reject) without editing rights",
+    isAdmin: false,
+    permissions: [...DEFAULT_ROLE_GRANTS.reviewer],
+    icon: "material-symbols:fact-check",
+    color: "gradient-amber",
+  },
+  {
     _id: "guest" as DatabaseId,
     name: "Guest",
     description:

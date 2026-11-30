@@ -15,7 +15,10 @@ vi.mock("@src/services/sdk/namespaces/collections/lazy-services", () => ({
   getPubSubLazy: vi.fn(async () => ({ publish: vi.fn() })),
 }));
 
-import { collectBulkRejections } from "@src/services/sdk/namespaces/collections/bulk-operations";
+import {
+  collectBulkRejections,
+  executeBulkCreate,
+} from "@src/services/sdk/namespaces/collections/bulk-operations";
 import type { Schema } from "@src/content/types";
 
 const schema = { _id: "Posts", name: "Posts", fields: [] } as unknown as Schema;
@@ -67,6 +70,26 @@ describe("bulk publish workflow gate", () => {
     );
 
     expect(out).toHaveLength(0);
+  });
+
+  it("gates publish rows on bulk CREATE before anything is written", async () => {
+    assertPublishAllowed.mockRejectedValueOnce(new Error("WORKFLOW_PUBLISH_GATE: review required"));
+    const bulkInsert = vi.fn().mockResolvedValue({ success: true, data: [] });
+    const bulkCtx = {
+      schemaOf: async () => schema,
+      getCollectionName: (id: string) => id,
+      _dbAdapter: { batch: { bulkInsert } },
+    } as never;
+
+    await expect(
+      executeBulkCreate(bulkCtx, "Posts", [{ title: "x", status: "published" }], {
+        user: { _id: "u1", role: "editor", permissions: [] } as never,
+        tenantId: "tenant-1",
+      } as never),
+    ).rejects.toThrow(/WORKFLOW_PUBLISH_GATE/);
+
+    expect(assertPublishAllowed).toHaveBeenCalledWith("Posts", "tenant-1", expect.anything());
+    expect(bulkInsert).not.toHaveBeenCalled();
   });
 
   it("does not gate non-publish updates or system writes", async () => {
