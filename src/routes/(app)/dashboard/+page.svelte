@@ -1207,7 +1207,7 @@
 				{/if}
 				{#if dropdownOpen}
 					<div
-						class="widget-dropdown absolute inset-e-0 z-30 mt-2 w-84 max-w-[calc(100vw-1.5rem)] sm:w-96 rounded-(--admin-radius-card) border bg-(--admin-bg-card,var(--color-surface-50)) shadow-2xl dark:border-surface-500/40 dark:bg-surface-900"
+						class="widget-dropdown inset-e-0 z-30 mt-2 w-84 max-w-[calc(100vw-1.5rem)] sm:absolute sm:w-96 max-sm:inset-s-0 rounded-(--admin-radius-card) border bg-(--admin-bg-card,var(--color-surface-50)) shadow-2xl dark:border-surface-500/40 dark:bg-surface-900"
 						role="menu"
 						data-testid="dashboard-widget-menu"
 					>
