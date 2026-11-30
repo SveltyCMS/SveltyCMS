@@ -4,7 +4,7 @@ title: "Collaborative Editing Architecture"
 description: "Real-time collaborative editing using Yjs CRDTs — SSE transport for the built-in editor, plus an optional WebSocket sync server for y-websocket clients."
 author: "SveltyCMS Team"
 created: "2026-04-08"
-updated: "2026-08-10"
+updated: "2026-11-30"
 tags:
   - "collaboration"
   - "yjs"
@@ -57,7 +57,7 @@ flowchart LR
 - **Mounting**: only via the custom production entry **`index.cjs`** (Plesk/Passenger), which attaches the upgrade handler to its own `http.createServer`. The default `@sveltejs/adapter-node` entry (`node build/index.js`) does **not** mount `/ws` — use `index.cjs` for WebSocket deployments.
 - **Clients**: y-websocket-compatible clients connect to `ws://[domain]/ws?docId=...&tenantId=...`. The built-in editor does **not** use this path (it uses SSE).
 
-> **Auth (2026-08-10):** `/ws` upgrades are **session-validated and fail-closed** — the app registers an authenticator (`ws-auth-registry` → `hooks.ws upgrade()`) that reuses the HTTP session pipeline (LRU → store → Redis → DB, negative cache). Unauthenticated upgrades receive `HTTP 401`. The tenant used for `tenantId:docId` document keys comes from the **resolved session** — a client-supplied `tenantId` query param can never override it. Test mode accepts the standard `x-test-secret` bypass. If the server runs without the app (no authenticator registered), all upgrades are rejected.
+> **Auth (2026-08-10):** `/ws` upgrades are **session-validated and fail-closed** — the app registers an authenticator (`ws-auth-registry` → `hooks.ws upgrade()`) that reuses the HTTP session pipeline (LRU → store → Redis → DB, negative cache). Unauthenticated upgrades receive `HTTP 401`. The tenant used for `tenantId:docId` document keys comes from the **resolved session** — a client-supplied `tenantId` query param can never override it. Test mode accepts the standard `x-test-secret` **header** only; a secret in the query string is not accepted. Per-IP WebSocket limits use an O(1) counter maintained when a socket opens/closes, so an unauthenticated upgrade never scans every connection. If the server runs without the app (no authenticator registered), all upgrades are rejected.
 
 ### Presence & Cursors
 

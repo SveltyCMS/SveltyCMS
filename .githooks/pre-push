@@ -62,15 +62,31 @@ done
 # branch refs so the release step can (a) know whether main is being pushed and
 # (b) push the same ref itself. `[ ! -t 0 ]` keeps manual runs from blocking.
 PUSHED_BRANCHES=""
+# A ref-only push (branch/tag deletion, or a tag pointing at an already-pushed
+# commit) carries no new branch content, so the build/integration/E2E gates have
+# nothing to validate. Without this counter an empty diff fell through the
+# `! has_push_changes('\.(md|mdx)$')` test below and ran the full ~10-minute
+# gate against whatever `build/` happened to contain.
+TOTAL_REFS=0
+UPDATED_BRANCHES=0
 if [ ! -t 0 ]; then
   while read -r local_ref _local_sha remote_ref _remote_sha; do
+    TOTAL_REFS=$((TOTAL_REFS + 1))
     case "$remote_ref" in
       refs/heads/*)
         PUSH_REFS="$PUSH_REFS ${local_ref}:${remote_ref}"
         PUSHED_BRANCHES="$PUSHED_BRANCHES ${remote_ref#refs/heads/}"
+        [ "$local_ref" = "(delete)" ] || UPDATED_BRANCHES=$((UPDATED_BRANCHES + 1))
         ;;
     esac
   done
+fi
+
+if [ "$TOTAL_REFS" -gt 0 ] && [ "$UPDATED_BRANCHES" -eq 0 ]; then
+  warn "Ref-only push (deletions/tags) — no branch content to validate"
+  echo ""
+  summary 1 1
+  exit 0
 fi
 
 # Changed paths vs the branch-independent base — used for the E2E target mapping.

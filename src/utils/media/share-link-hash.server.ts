@@ -16,13 +16,14 @@
  * bootstrap secret — the secret-misuse scanner enforces that classification.
  *
  * ### Features:
- * - scrypt with a per-link random salt + server pepper
+ * - Async scrypt (never blocks the event loop) with a per-link random salt + server pepper
  * - Timing-safe verification (padded constant-time compare)
  * - Legacy static-salt verification for expired-format links
  * - Fail-closed when `JWT_SECRET_KEY` is not configured
  */
 
-import { randomBytes, scryptSync } from "node:crypto";
+import { randomBytes, scrypt } from "node:crypto";
+import { promisify } from "node:util";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
 
@@ -38,6 +39,17 @@ function getShareLinkPepper(): string {
   return `sharelink-hmac:${jwtSecret}`;
 }
 
+/**
+ * Async scrypt (libuv threadpool). `scryptSync` blocked the event loop for the
+ * full KDF cost on every attempt, and the verify path is reachable anonymously
+ * from public share links — a burst of password guesses stalled every request.
+ */
+const scryptAsync = promisify(scrypt) as (
+  password: string | Buffer,
+  salt: string | Buffer,
+  keylen: number,
+) => Promise<Buffer>;
+
 const SCRYPT_KEY_LENGTH = 32;
 const SCRYPT_SALT_BYTES = 16;
 const SCRYPT_HASH_PATTERN = /^scrypt\$([0-9a-f]{32})\$([0-9a-f]{64})$/i;
@@ -47,10 +59,10 @@ const LEGACY_HASH_PATTERN = /^[0-9a-f]{64}$/i;
  * scrypt with a per-link random salt and the server pepper (stored form).
  * Format: `scrypt$<saltHex>$<hashHex>`.
  */
-export function hashSharePassword(password: string): string {
+export async function hashSharePassword(password: string): Promise<string> {
   const salt = randomBytes(SCRYPT_SALT_BYTES);
   const pepper = Buffer.from(getShareLinkPepper());
-  const derived = scryptSync(password, Buffer.concat([salt, pepper]), SCRYPT_KEY_LENGTH);
+  const derived = await scryptAsync(password, Buffer.concat([salt, pepper]), SCRYPT_KEY_LENGTH);
   try {
     return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
   } finally {
@@ -64,7 +76,7 @@ export function hashSharePassword(password: string): string {
  * Timing-safe verification. Accepts the current per-link-salt format and the
  * legacy static-salt 64-hex digest used by links created before the migration.
  */
-export function verifySharePassword(password: string, storedHash: string): boolean {
+export async function verifySharePassword(password: string, storedHash: string): Promise<boolean> {
   if (!storedHash) return false;
 
   const current = SCRYPT_HASH_PATTERN.exec(storedHash);
@@ -76,7 +88,7 @@ export function verifySharePassword(password: string, storedHash: string): boole
     try {
       pepper = Buffer.from(getShareLinkPepper());
       expected = Buffer.from(hashHex!, "hex");
-      derived = scryptSync(
+      derived = await scryptAsync(
         password,
         Buffer.concat([Buffer.from(saltHex!, "hex"), pepper]),
         SCRYPT_KEY_LENGTH,
@@ -99,7 +111,7 @@ export function verifySharePassword(password: string, storedHash: string): boole
     try {
       pepper = Buffer.from(getShareLinkPepper());
       expected = Buffer.from(storedHash, "hex");
-      derived = scryptSync(password, pepper, SCRYPT_KEY_LENGTH);
+      derived = await scryptAsync(password, pepper, SCRYPT_KEY_LENGTH);
       return constantTimeBufferEqual(derived, expected);
     } catch {
       return false;

@@ -36,7 +36,6 @@ import {
 type SupportedEngine = "sqlite" | "postgresql" | "mariadb" | "mongodb";
 type ProvisionableAdapter = IDBAdapter & {
   provision?: () => Promise<void>;
-  createModel: (schema: Schema) => Promise<unknown>;
 };
 
 const ENGINE = currentDbType() as SupportedEngine;
@@ -336,8 +335,10 @@ describeEquivalence(`Differential 4-DB Equivalence — ${ENGINE}`, () => {
       await adapter.provision();
     }
 
-    await adapter.createModel(buildSchema(CANONICAL_COLLECTION));
-    await adapter.createModel(buildSchema(FUZZ_COLLECTION));
+    // Use the public collection module: SQL adapters expose createModel on the
+    // adapter too, but MongoDB only implements it through `collection.createModel`.
+    await adapter.collection.createModel(buildSchema(CANONICAL_COLLECTION));
+    await adapter.collection.createModel(buildSchema(FUZZ_COLLECTION));
   });
 
   afterAll(async () => {

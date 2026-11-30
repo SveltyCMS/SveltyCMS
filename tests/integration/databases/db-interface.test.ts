@@ -32,10 +32,12 @@ vi.mock("svelte", () => ({
   mount: () => ({}),
   unmount: () => ({}),
 }));
-// Mock Svelte 5 Runes
-(globalThis as any).$state = (v: any) => v;
-(globalThis as any).$derived = (v: any) => v;
-(globalThis as any).$effect = () => {};
+// Mock Svelte 5 Runes. `$state` must keep its `.raw` / `.snapshot` members:
+// `db.connect()` initializes the system-state store, which calls `$state.raw`.
+const rune = (v: any) => v;
+(globalThis as any).$state = Object.assign(rune, { raw: rune, snapshot: rune });
+(globalThis as any).$derived = Object.assign(rune, { by: rune });
+(globalThis as any).$effect = Object.assign(() => {}, { pre: () => {}, tracking: () => false });
 
 import type { DatabaseId, IDBAdapter } from "../../../src/databases/db-interface";
 import { requireWireMethods, unwrapResult } from "./wire-contract";

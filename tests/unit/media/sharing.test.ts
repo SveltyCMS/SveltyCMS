@@ -163,48 +163,51 @@ describe("sharing — newToken", () => {
 });
 
 describe("sharing — password hashing (scrypt + pepper)", () => {
-  it("stores a per-link salt and a 64-char hash", () => {
-    const a = hashSharePassword("hunter2");
+  it("stores a per-link salt and a 64-char hash", async () => {
+    const a = await hashSharePassword("hunter2");
     expect(a).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
   });
 
-  it("uses a fresh salt for every hash", () => {
-    const a = hashSharePassword("hunter2");
-    const b = hashSharePassword("hunter2");
+  it("uses a fresh salt for every hash", async () => {
+    const a = await hashSharePassword("hunter2");
+    const b = await hashSharePassword("hunter2");
     expect(a).not.toBe(b);
   });
 
-  it("produces different hashes for different passwords", () => {
-    expect(hashSharePassword("alpha")).not.toBe(hashSharePassword("beta"));
+  it("produces different hashes for different passwords", async () => {
+    expect(await hashSharePassword("alpha")).not.toBe(await hashSharePassword("beta"));
   });
 
-  it("verifySharePassword accepts the stored value", () => {
-    const stored = hashSharePassword("correct horse");
-    expect(verifySharePassword("correct horse", stored)).toBe(true);
-    expect(verifySharePassword("wrong horse", stored)).toBe(false);
+  it("verifySharePassword accepts the stored value", async () => {
+    const stored = await hashSharePassword("correct horse");
+    expect(await verifySharePassword("correct horse", stored)).toBe(true);
+    expect(await verifySharePassword("wrong horse", stored)).toBe(false);
   });
 
-  it("verifies legacy static-salt hashes during the link TTL", () => {
+  it("verifies legacy static-salt hashes during the link TTL", async () => {
     const legacy = scryptSync("correct horse", `sharelink-hmac:${TEST_JWT_SECRET}`, 32).toString(
       "hex",
     );
-    expect(verifySharePassword("correct horse", legacy)).toBe(true);
-    expect(verifySharePassword("wrong horse", legacy)).toBe(false);
+    expect(await verifySharePassword("correct horse", legacy)).toBe(true);
+    expect(await verifySharePassword("wrong horse", legacy)).toBe(false);
   });
 
-  it("verifySharePassword rejects malformed stored hashes without throwing", () => {
-    expect(verifySharePassword("x", "")).toBe(false);
-    expect(verifySharePassword("x", "not-a-hex-hash")).toBe(false);
-    expect(verifySharePassword("x", hashSharePassword("y"))).toBe(false);
-    expect(verifySharePassword("x", "scrypt$zzzz$zzzz")).toBe(false);
+  it("verifySharePassword rejects malformed stored hashes without throwing", async () => {
+    expect(await verifySharePassword("x", "")).toBe(false);
+    expect(await verifySharePassword("x", "not-a-hex-hash")).toBe(false);
+    expect(await verifySharePassword("x", await hashSharePassword("y"))).toBe(false);
+    expect(await verifySharePassword("x", "scrypt$zzzz$zzzz")).toBe(false);
   });
 
-  it("fails closed when JWT_SECRET_KEY is unavailable", () => {
+  it("fails closed when JWT_SECRET_KEY is unavailable", async () => {
     const env = (globalThis as any).privateEnv;
     const hadKey = env && "JWT_SECRET_KEY" in env;
     if (env) delete env.JWT_SECRET_KEY;
-    expect(() => hashSharePassword("x")).toThrow(/JWT_SECRET_KEY/);
-    if (hadKey) env.JWT_SECRET_KEY = TEST_JWT_SECRET;
+    try {
+      await expect(hashSharePassword("x")).rejects.toThrow(/JWT_SECRET_KEY/);
+    } finally {
+      if (hadKey) env.JWT_SECRET_KEY = TEST_JWT_SECRET;
+    }
   });
 });
 

@@ -19,6 +19,7 @@
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
+import { resolveTestMode } from "@utils/security/test-mode";
 import { logger } from "@utils/logger";
 import { getDbInitPromise } from "@src/databases/db";
 import { getTenantIdFromHostname } from "@utils/tenant";
@@ -50,13 +51,25 @@ interface WsSocket {
 // reconnect cleanly instead of hanging until the adapter force-kicks them.
 const activeConnections = new Set<WsSocket>();
 
+// Live connection count per verified peer IP. The upgrade hook used to rebuild
+// an array of every open socket and filter it on each handshake — O(open sockets)
+// per upgrade, on an unauthenticated path.
+const connectionsByIp = new Map<string, number>();
+
 export function open(ws: WsSocket, clientIp?: string) {
   if (clientIp) ws.clientIp = clientIp;
+  // Idempotent: a repeated open() must not double-count the peer.
+  if (activeConnections.has(ws)) return;
   activeConnections.add(ws);
+  if (ws.clientIp) connectionsByIp.set(ws.clientIp, (connectionsByIp.get(ws.clientIp) ?? 0) + 1);
 }
 
 export function close(ws: WsSocket) {
-  activeConnections.delete(ws);
+  // Only decrement for sockets that were actually tracked.
+  if (!activeConnections.delete(ws) || !ws.clientIp) return;
+  const remaining = (connectionsByIp.get(ws.clientIp) ?? 1) - 1;
+  if (remaining <= 0) connectionsByIp.delete(ws.clientIp);
+  else connectionsByIp.set(ws.clientIp, remaining);
 }
 
 /**
@@ -76,6 +89,7 @@ export function closeAllConnections(code = 1001, reason = "Server shutting down"
     }
   }
   activeConnections.clear();
+  connectionsByIp.clear();
   return count;
 }
 
@@ -227,7 +241,8 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
     const authHeader = getHeader(ctx, "authorization").trim();
     const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader);
     const bearerToken = bearerMatch?.[1]?.trim() || null;
-    const testSecret = getHeader(ctx, "x-test-secret") || url.searchParams.get("secret");
+    // 🛡️ Header only: a secret in the query string lands in proxy/access logs and browser history.
+    const testSecret = getHeader(ctx, "x-test-secret");
     const tenantIdHeader = getHeader(ctx, "x-tenant-id");
 
     // Cookie name handling (secure prefix)
@@ -248,9 +263,14 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
     }
 
     // ==================== TEST MODE BYPASS ====================
-    const isTestMode = process.env.TEST_MODE === "true";
     const actualTestSecret =
       getPrivateSettingSync("TEST_API_SECRET") || process.env.TEST_API_SECRET;
+    // Same fail-closed rule as the HTTP hooks (production needs a configured secret or the
+    // explicit opt-in). The secret may live in private settings rather than the environment.
+    const isTestMode = resolveTestMode({
+      ...process.env,
+      TEST_API_SECRET: actualTestSecret ? String(actualTestSecret) : undefined,
+    });
 
     // 🛡️ Constant-time: compare the bypass secret without an early-exit operator.
     const isAuthorizedTest = Boolean(
@@ -331,9 +351,7 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
         (clientIp === "127.0.0.1" || clientIp === "::1" || clientIp === "localhost"));
 
     if (!isLocalExempt) {
-      const activeFromIp = Array.from(activeConnections).filter(
-        (ws) => ws.clientIp === clientIp,
-      ).length;
+      const activeFromIp = connectionsByIp.get(clientIp) ?? 0;
       if (activeFromIp >= maxConnsPerIp) {
         logger.warn(
           `[WS Upgrade] Rate limit exceeded for IP: ${clientIp} (${activeFromIp}/${maxConnsPerIp}) [prefix: ${wsRateLimitPrefix}]`,
