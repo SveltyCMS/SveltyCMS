@@ -48,6 +48,9 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Three Chromium instances on a small CI runner can starve memory/CPU and
+    // fail before the tests run. The suite takes seconds serially.
+    fileParallelism: false,
     include: ["tests/browser/**/*.browser.test.ts"],
     setupFiles: [path.resolve(__dirname, "tests/browser/setup.ts")],
     testTimeout: 15_000,

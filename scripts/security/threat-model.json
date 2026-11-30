@@ -14,8 +14,8 @@
         "src/databases/auth/permission-catalog.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-11-29",
-      "fingerprint": "0a09a5abf2942f28b5a264f3e7ff6f2c130d29f468eb38598c60f453cd9df17e"
+      "reviewed_at": "2026-11-30",
+      "fingerprint": "2b26f124717deaf8d83caf38c0a75e34d0b1bdb046f2b2c7a1877300fef5c485"
     },
     {
       "id": "auth-session",
@@ -37,7 +37,7 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-11-29",
+      "reviewed_at": "2026-11-30",
       "fingerprint": "e21b6bab425c70953ee56978e377c8c9431623f06cc40aa23c319d800a126e24"
     },
     {
@@ -57,7 +57,7 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-11-29",
+      "reviewed_at": "2026-11-30",
       "fingerprint": "06e1eee50860a52a57f4fa75e327462a948773b5d8ce3bac6875eae016a469ba"
     },
     {
@@ -74,8 +74,8 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-11-29",
-      "fingerprint": "44dd39205186e9b056fb51e11bd2a7eb8b5009c20ec84f91f24372327fe60645"
+      "reviewed_at": "2026-11-30",
+      "fingerprint": "b35d637a88308191cb6de3c556669a710c246bc4d3b01301fd48dae874af9ead"
     },
     {
       "id": "admin-pages",
@@ -89,7 +89,7 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-11-29",
+      "reviewed_at": "2026-11-30",
       "fingerprint": "21925b4160769d67a0f2f065244844bb16d30b59a4da6723c9b9549fae3711c3"
     },
     {
@@ -130,8 +130,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-11-29",
-      "fingerprint": "6d84e7dc7b109cd89a89171433c9d2b7dd3fb95013f27ae85a0ca76b9f1b4da0"
+      "reviewed_at": "2026-11-30",
+      "fingerprint": "c758fb1d3bc73b68a19228999305e05969e7df2f6b0fc7762e18c3388df46814"
     }
   ]
 }

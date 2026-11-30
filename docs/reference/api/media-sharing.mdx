@@ -6,7 +6,7 @@ order: 45
 icon: "mdi:share-chart-outline"
 author: "SveltyCMS Team"
 created: "2026-05-23"
-updated: "2026-10-19"
+updated: "2026-11-30"
 tags:
   - "api"
   - "media"
@@ -138,7 +138,7 @@ Immediately deactivates the token. The link record in `metadata.sharedLinks` is 
 
 - **Tenant isolation**: All share lookups are scoped by `tenantId` on the media record to prevent cross-tenant token reuse.
 - **Published-reference gate**: Share link creation does not mutate file bytes; version/delete/manipulate operations on shared assets remain subject to the [published-reference protection](../architecture/media-system.mdx#-published-reference-protection-media-integrity-gate).
-- **Password storage**: share-link passwords use scrypt with a **per-link random salt** plus a server-side pepper (`scrypt$<saltHex>$<hashHex>`). Legacy static-salt hashes remain verifiable until their 24 h TTL expires. Share **tokens** are separate high-entropy values stored as unsalted SHA-256 digests.
+- **Password storage**: share-link passwords use **async scrypt** (libuv threadpool) with a **per-link random salt** plus a server-side pepper (`scrypt$<saltHex>$<hashHex>`). The verify path is reachable anonymously, so it never blocks the event loop. Legacy static-salt hashes remain verifiable until their 24 h TTL expires. Share **tokens** are separate high-entropy values stored as unsalted SHA-256 digests.
 - **Write path**: create/revoke/extend patch only `metadata.sharedLinks` and read the link back before answering `200`. Whole-`metadata` writes raced the deferred variant pipeline — which snapshots `metadata` when Sharp starts — so a link created in that window could be dropped while its token had already been returned. The same partial-patch rule applies to `processingStatus`, `imageVariants`, and transcoder output.
 - **Virtual folder moves**: `POST /api/media/move` only updates logical `folderId`. Storage paths and share tokens remain valid — reorganizing assets in the gallery does not revoke or break active share links.
 - **Related DAM UI**: Bulk download, storage analytics, version compare, and virtual-folder drag-and-drop are documented in [Media Reference](./media.mdx) and [Media System Architecture](../architecture/media-system.mdx).

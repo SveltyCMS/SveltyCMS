@@ -1119,7 +1119,7 @@ export async function handleMediaShareCreate(
   const { expiryHours, password } = await event.request.json().catch(() => ({}));
   const link = createLink(mediaId as DatabaseId, String(user?._id ?? "system") as DatabaseId, {
     hours: expiryHours ? Number(expiryHours) : 24,
-    passwordHash: password ? hashSharePassword(String(password)) : undefined,
+    passwordHash: password ? await hashSharePassword(String(password)) : undefined,
   });
 
   await patchSharedLinks(cms, mediaId, tenantId, (links) => [
@@ -1263,7 +1263,7 @@ export async function handleMediaShareDownload(
     if (await sharePasswordLimiter.isLimited(event)) {
       raise(429, "Too many share password attempts. Please try again later.", "RATE_LIMITED");
     }
-    if (!verifySharePassword(password, shareLink.passwordHash)) {
+    if (!(await verifySharePassword(password, shareLink.passwordHash))) {
       return successResponse(event, { passwordRequired: true });
     }
   }

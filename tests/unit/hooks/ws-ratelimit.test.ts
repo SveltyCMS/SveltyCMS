@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { upgrade, open, closeAllConnections, type WsUpgradeContext } from "@src/hooks.ws";
+import { upgrade, open, close, closeAllConnections, type WsUpgradeContext } from "@src/hooks.ws";
 
 vi.mock("@src/databases/db", () => ({
   getDbInitPromise: vi.fn().mockResolvedValue(undefined),
@@ -161,6 +161,60 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
 
     const result = await upgrade(ctx);
     expect(result).toBe(false);
+  });
+
+  it("frees a per-IP slot when a tracked socket closes", async () => {
+    const ip = "198.51.100.43";
+    const first = { close: vi.fn() };
+    const second = { close: vi.fn() };
+    open(first, ip);
+    open(second, ip);
+
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws",
+      headers: { origin: "http://localhost", cookie: "auth_sessions=valid-session" },
+      getClientAddress: () => ip,
+    };
+
+    expect(await upgrade(ctx)).toBe(false);
+    close(first);
+    expect(await upgrade(ctx)).not.toBe(false);
+  });
+
+  it("counts a socket once even if open() is repeated, and ignores untracked close()", async () => {
+    const ip = "198.51.100.44";
+    const socket = { close: vi.fn() };
+    open(socket, ip);
+    open(socket, ip);
+    close({ close: vi.fn(), clientIp: ip } as never);
+
+    const other = { close: vi.fn() };
+    open(other, ip);
+
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws",
+      headers: { origin: "http://localhost", cookie: "auth_sessions=valid-session" },
+      getClientAddress: () => ip,
+    };
+    // Two distinct tracked sockets == the configured maximum of 2.
+    expect(await upgrade(ctx)).toBe(false);
+  });
+
+  it("does not accept the test secret from the query string", async () => {
+    process.env.TEST_MODE = "true";
+    process.env.TEST_API_SECRET = "secret-123";
+    const authMod = await import("@src/hooks/handle-authentication");
+    vi.mocked(authMod.resolveSessionForWebSocket).mockResolvedValueOnce({ ok: false } as never);
+
+    const ctx: WsUpgradeContext = {
+      url: "http://localhost/ws?secret=secret-123&tenantId=tenant-a",
+      headers: { origin: "http://localhost" },
+      clientIp: "203.0.113.50",
+    };
+
+    // No session and no header secret: the query-string secret must not mint a system profile.
+    expect(await upgrade(ctx)).toBe(false);
+    delete process.env.TEST_API_SECRET;
   });
 
   it("rejects cookie authentication when Origin header is empty", async () => {

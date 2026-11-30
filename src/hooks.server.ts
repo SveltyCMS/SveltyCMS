@@ -1308,10 +1308,9 @@ export const handleError: HandleServerError = (input) => {
     stack: error instanceof Error ? error.stack : undefined,
   });
 
-  const isDevOrTest =
-    process.env.TEST_MODE === "true" ||
-    process.env.PLAYWRIGHT_TEST === "true" ||
-    process.env.NODE_ENV !== "production";
+  // IS_TEST_MODE is fail-closed in production (needs TEST_API_SECRET or the explicit
+  // opt-in); a bare TEST_MODE flag must not start leaking raw error messages.
+  const isDevOrTest = IS_TEST_MODE || process.env.NODE_ENV !== "production";
 
   // App and framework errors are already safe to expose to users per SvelteKit docs
   const safeMessage =

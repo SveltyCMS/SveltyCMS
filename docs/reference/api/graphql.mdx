@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:graphql"
 author: "SveltyCMS Team"
 created: "2026-04-05"
-updated: "2026-10-19"
+updated: "2026-11-30"
 tags:
   - "graphql"
   - "query"
@@ -556,6 +556,8 @@ The canonical local commands are `bun run test:unit` for logic and `bun run benc
 | GraphQL validation plugin | Depth 8, aliases 15, query cost 1000                   |
 
 The pre-Yoga layer rejects oversized/complex documents with HTTP `400`. The GraphQL layer returns `QUERY_TOO_EXPENSIVE` in a standard GraphQL error envelope.
+
+Fragment spreads are expanded at each use: a fragment spread N times costs N times, and its fields count as children of the field that spreads it. Inline fragments are flattened and a fragment cycle is skipped. Expansion aborts as soon as the budget is crossed, so a nested fragment bomb (`F1 → 2×F2 → 2×F3 …`) cannot turn the analyzer itself into the denial-of-service.
 
 ### Introspection
 

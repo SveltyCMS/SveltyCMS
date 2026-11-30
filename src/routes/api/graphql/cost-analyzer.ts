@@ -6,16 +6,28 @@
  * - Scalar fields = 1
  * - Connection/list fields = 10 × number of child selections
  *
+ * Fragment spreads are expanded where they are used: a fragment spread N times
+ * costs N times, and its fields count as children of the field that spreads it.
+ * Expansion stops the moment the budget is exceeded, so a fragment bomb
+ * (`F1 → 2×F2 → 2×F3 …`) cannot turn the analyzer itself into the DoS.
+ *
  * Rejects queries exceeding a configurable budget (default: 1000).
  *
  * Features:
- * - AST-based cost calculation
+ * - AST-based cost calculation with fragment expansion + early budget exit
  * - Configurable max budget
  * - Descriptive over-budget error messages
  * - Shared parse cache + single-field matcher for the Yoga bypass
  */
 
-import { parse, visit, type ASTNode, type DocumentNode, type FieldNode } from "graphql";
+import {
+  Kind,
+  parse,
+  type DocumentNode,
+  type FieldNode,
+  type FragmentDefinitionNode,
+  type SelectionSetNode,
+} from "graphql";
 import { clampPageSize } from "@utils/api-params";
 
 /** Default maximum query cost before rejection. */
@@ -221,6 +233,66 @@ export function normalizeQueryString(str: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** Thrown internally to abort expansion as soon as the budget is exceeded. */
+class CostBudgetExceeded extends Error {}
+
+interface CostContext {
+  cost: number;
+  max: number;
+  names: string[];
+  fragments: Map<string, FragmentDefinitionNode>;
+  /** Fragments on the current expansion path — a cycle is skipped (validation rejects it later). */
+  active: Set<string>;
+}
+
+function charge(ctx: CostContext, amount: number): void {
+  ctx.cost += amount;
+  if (ctx.cost > ctx.max) throw new CostBudgetExceeded();
+}
+
+/**
+ * Flattens a selection set into its fields, expanding inline fragments and
+ * fragment spreads at the point of use. Every collected field costs at least 1,
+ * so exceeding the budget in the collected count already proves the query is
+ * over budget — that bound is what keeps a fragment bomb from running away.
+ */
+function collectFields(set: SelectionSetNode, ctx: CostContext, out: FieldNode[]): void {
+  for (const selection of set.selections) {
+    if (selection.kind === Kind.FIELD) {
+      out.push(selection);
+      if (ctx.cost + out.length > ctx.max) throw new CostBudgetExceeded();
+    } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+      collectFields(selection.selectionSet, ctx, out);
+    } else {
+      const name = selection.name.value;
+      const definition = ctx.fragments.get(name);
+      if (!definition || ctx.active.has(name)) continue;
+      ctx.active.add(name);
+      try {
+        collectFields(definition.selectionSet, ctx, out);
+      } finally {
+        ctx.active.delete(name);
+      }
+    }
+  }
+}
+
+function walkFields(fields: FieldNode[], depth: number, ctx: CostContext): void {
+  for (const field of fields) {
+    if (depth <= 2) ctx.names.push(field.name.value);
+    const set = field.selectionSet;
+    if (set && set.selections.length > 0) {
+      const children: FieldNode[] = [];
+      collectFields(set, ctx, children);
+      // Connection/object field: cost = 10 × number of child fields (fragments expanded).
+      charge(ctx, 10 * Math.max(1, children.length));
+      walkFields(children, depth + 1, ctx);
+    } else {
+      charge(ctx, 1);
+    }
+  }
+}
+
 /**
  * Analyzes a raw GraphQL query string and computes its cost.
  *
@@ -258,44 +330,34 @@ export function analyzeQueryCost(
     return { cost: 0, allowed: true, fields: [] };
   }
 
-  let totalCost = 0;
-  const fields: string[] = [];
+  const ctx: CostContext = {
+    cost: 0,
+    max: maxCost,
+    names: [],
+    fragments: new Map(),
+    active: new Set(),
+  };
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+      ctx.fragments.set(definition.name.value, definition);
+    }
+  }
 
-  visit(document, {
-    Field: {
-      enter(node: FieldNode, _key, _parent, _path, ancestors) {
-        const name = node.name.value;
+  let overBudget = false;
+  try {
+    for (const definition of document.definitions) {
+      if (definition.kind !== Kind.OPERATION_DEFINITION) continue;
+      const roots: FieldNode[] = [];
+      collectFields(definition.selectionSet, ctx, roots);
+      walkFields(roots, 1, ctx);
+    }
+  } catch (error) {
+    if (!(error instanceof CostBudgetExceeded)) throw error;
+    overBudget = true;
+  }
 
-        // Determine if this is a top-level query/mutation field
-        let depth = 0;
-        for (let i = 0; i < ancestors.length; i++) {
-          const aKind = (ancestors[i] as ASTNode)?.kind;
-          if (aKind === "Field" || aKind === "OperationDefinition") {
-            depth++;
-          }
-        }
-
-        if (depth <= 2) {
-          fields.push(name);
-        }
-
-        // Check if this field has sub-selections (object/connection type)
-        const hasSubSelection =
-          node.selectionSet &&
-          node.selectionSet.selections &&
-          node.selectionSet.selections.length > 0;
-
-        if (hasSubSelection) {
-          // Connection/object field: cost = 10 × number of child fields
-          const childCount = node.selectionSet!.selections.filter((s) => s.kind === "Field").length;
-          totalCost += 10 * Math.max(1, childCount);
-        } else {
-          // Scalar leaf field: cost = 1
-          totalCost += 1;
-        }
-      },
-    },
-  });
+  const totalCost = overBudget ? Math.max(ctx.cost, maxCost + 1) : ctx.cost;
+  const fields = ctx.names;
 
   const result: CostAnalysisResult = {
     cost: totalCost,
