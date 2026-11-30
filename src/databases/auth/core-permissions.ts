@@ -339,6 +339,13 @@ export const corePermissions: Permission[] = [
     description: "Grants access to the collections API endpoints.",
   },
   {
+    _id: "api:workflows" as DatabaseId,
+    name: "Workflows API Access",
+    action: PermissionAction.ACCESS,
+    type: PermissionType.SYSTEM,
+    description: "Grants access to the review/approval workflow API endpoints.",
+  },
+  {
     _id: "api:export" as DatabaseId,
     name: "Export API Access",
     action: PermissionAction.EXECUTE,

@@ -295,6 +295,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   }),
   entry("api:graphql", "api", "Access the GraphQL API endpoint."),
   entry("api:collections", "api", "Access the collections API endpoints."),
+  entry("api:workflows", "api", "Access the review/approval workflow API endpoints."),
   entry("api:export", "api", "Access the content export endpoints."),
   entry("api:send-mail", "api", "Send email through the API."),
   entry("api:query", "api", "Access the query API endpoint."),
