@@ -75,6 +75,7 @@ export class WorkflowNamespace {
       options.tenantId,
       options.comment,
       options.assigneeId,
+      options.collectionId,
     );
   }
 }

@@ -123,8 +123,10 @@ describe("reconcileBuiltinRolePermissions", () => {
 
   it("upgrades an editor seeded with the previous default to the Design System grant (retest m6)", async () => {
     const currentEditor = defaultRoles.find((entry) => String(entry._id) === "editor");
+    // "Previous default" = current set minus the newest grants this pass adds.
     const previousEditor = (currentEditor?.permissions ?? []).filter(
-      (permission) => permission !== "config:themeManagement",
+      (permission) =>
+        permission !== "config:themeManagement" && permission !== "workflow:transition",
     );
     const auth = createAuth([role("editor", "Editor", [...previousEditor])]);
 

@@ -111,6 +111,29 @@ Professional free-form canvas with:
 				label: role.name || String(role._id ?? role.id)
 			}))
 	);
+
+	/**
+	 * A transition may allow ONE role or several (OR). The builder edits the
+	 * multi-value form directly; a single role is stored as a plain string so
+	 * existing workflows and API clients keep working unchanged.
+	 */
+	function transitionRoles(trans: WorkflowTransition): string[] {
+		const raw = trans.requiredRole as unknown;
+		const list = Array.isArray(raw) ? raw : typeof raw === 'string' && raw ? [raw] : [];
+		return list.map((value) => String(value)).filter(Boolean);
+	}
+
+	function transitionAllowsRole(trans: WorkflowTransition, roleId: string): boolean {
+		return transitionRoles(trans).includes(roleId);
+	}
+
+	function toggleTransitionRole(trans: WorkflowTransition, roleId: string, enabled: boolean): void {
+		const next = new Set(transitionRoles(trans));
+		if (enabled) next.add(roleId);
+		else next.delete(roleId);
+		const list = [...next];
+		trans.requiredRole = list.length === 0 ? undefined : list.length === 1 ? list[0] : list;
+	}
 	let selectedCollectionId = $state<string>('');
 	let workflowId = $state<string | null>(null);
 	let workflowName = $state<string>('');
@@ -366,7 +389,10 @@ Professional free-form canvas with:
 			workflowName = wf.name || '';
 			workflowDescription = wf.description || '';
 			states = wf.states;
-			transitions = wf.transitions;
+			transitions = (wf.transitions ?? []).map((transition) => ({
+				...transition,
+				requiredRole: transitionRoles(transition)
+			}));
 			ensurePositions();
 			toast.success(`Workflow loaded for ${collectionId}`);
 		} else {
@@ -1196,16 +1222,36 @@ Professional free-form canvas with:
 										/>
 									</div>
 
-									<Select
-										bind:value={trans.requiredRole}
-										label="Required Role (RBAC)"
-										size="sm"
-										description="User must have this role to trigger this transition."
-										options={[
-											{ value: '', label: 'No Role (Anyone)' },
-											{ value: 'admin', label: 'Administrator' },
-											...roleOptions
-										]}
+									<div class="space-y-2">
+										<!-- copy:ignore -->
+										<p class="text-xs font-semibold opacity-70">Required role(s) — RBAC</p>
+										<!-- copy:ignore -->
+										<p class="text-[11px] opacity-50">
+											Who may run this step. Select several for "one of these roles"; select none to
+											allow anyone holding <code>workflow:transition</code>.<!-- copy:ignore --> Admins
+											always may.
+										</p>
+										<div class="flex flex-wrap gap-3">
+											{#each roleOptions as role (role.value)}
+												<label class="flex items-center gap-1.5 text-xs">
+													<input
+														type="checkbox"
+														class="h-3.5 w-3.5 rounded border-surface-500"
+														aria-label={`Allow role ${role.label}`}
+														title={`Allow role ${role.label}`}
+														checked={transitionAllowsRole(trans, role.value)}
+														onchange={(event) =>
+															toggleTransitionRole(trans, role.value, event.currentTarget.checked)}
+													/>
+													{role.label}
+												</label>
+											{/each}
+										</div>
+									</div>
+
+									<Checkbox
+										bind:checked={trans.requireComment}
+										label="Require a written reason for this step"
 									/>
 
 									<Button

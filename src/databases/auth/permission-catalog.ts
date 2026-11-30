@@ -451,6 +451,9 @@ export const DEFAULT_ROLE_GRANTS = {
     "config:settings",
     "user:manage",
     "user.create",
+    // Review pipeline: submitters need the base transition permission; which
+    // steps they may run is narrowed per transition via `requiredRole`.
+    "workflow:transition",
     // AI surface (/api/ai, /api/chat): editors use translation, enrichment
     // and scoring; the builder stays admin-gated separately.
     "ai:use",
@@ -474,6 +477,9 @@ export const DEFAULT_ROLE_GRANTS = {
     "media:delete",
     "user:manage",
     "ai:use",
+    // Review pipeline: an editor may submit for review (and, where a step has no
+    // `requiredRole`, move it on); approval steps are narrowed with requiredRole.
+    "workflow:transition",
     // Design System tile (`config:appearance`): every authenticated user can use
     // the personal appearance overrides; the page hides its admin-only tabs.
     "config:themeManagement",
@@ -485,5 +491,17 @@ export const DEFAULT_ROLE_GRANTS = {
     "media:read",
     "graphql:read",
     "api:graphql",
+  ],
+  // Dedicated review seat: reads content and runs workflow steps, nothing else.
+  // Before this role existed every approval right lived in Editor or Admin.
+  reviewer: [
+    "system:dashboard",
+    "collections:read",
+    "collections:read_drafts",
+    "content:read_drafts",
+    "api:collections",
+    "api:media",
+    "media:read",
+    "workflow:transition",
   ],
 } as const satisfies Record<string, readonly string[]>;

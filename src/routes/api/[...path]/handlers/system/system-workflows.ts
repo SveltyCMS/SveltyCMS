@@ -28,8 +28,9 @@ export async function handleWorkflowRoutes(
 ) {
   const { request, url } = event;
 
-  // 🛡️ SECURITY: Admin for definition CRUD (POST/DELETE); authenticated for GET/PATCH
-  // (PATCH transitions/assignments enforce role transitions in workflowService.transition).
+  // 🛡️ SECURITY: Admin for definition CRUD (POST/DELETE); authenticated for GET/PATCH.
+  // PATCH = content operations (transition/claim) and is authorized inside the
+  // workflow service per transition (base permission, requiredRole, assignee lock).
   const user = ["GET", "OPTIONS", "PATCH"].includes(request.method)
     ? requireAuthenticatedUser(event)
     : requireAdminUser(event, "Admin access required for workflow management");
@@ -38,27 +39,31 @@ export async function handleWorkflowRoutes(
 
   const { workflowService } = await import("@src/services/background/workflow-service");
 
+  const userRoles = (user as { roles?: unknown }).roles;
+  const actorRoles = Array.isArray(event.locals.roles)
+    ? event.locals.roles
+    : Array.isArray(userRoles)
+      ? userRoles
+      : [];
+
   // PATCH = entry state transition OR assignee assignment (content ops, not definition CRUD)
   if (request.method === "PATCH") {
     const body = await request.json().catch(() => ({}));
     const entryId = body.entryId as string | undefined;
     const targetStateId = body.targetStateId as string | undefined;
+    const collectionId = (body.collectionId as string | undefined) || undefined;
     if (!entryId) {
       throw new AppError("entryId is required", 400);
     }
-    const roles = Array.isArray(event.locals.roles)
-      ? event.locals.roles
-      : Array.isArray((user as any)?.roles)
-        ? (user as any).roles
-        : [];
 
-    // Assignee handoff: PATCH with assigneeId and no targetStateId.
+    // Assignee handoff / self-claim: PATCH with assigneeId and no targetStateId.
     if (body.assigneeId && !targetStateId) {
       const assigned = await workflowService.assign(
         entryId,
         body.assigneeId as string,
-        user as any,
+        user,
         tid,
+        actorRoles,
       );
       return successResponse(event, assigned);
     }
@@ -69,12 +74,25 @@ export async function handleWorkflowRoutes(
     const instance = await workflowService.transition(
       entryId,
       targetStateId,
-      user as any,
-      roles,
+      user,
+      actorRoles,
       tid,
       body.comment as string | undefined,
       body.assigneeId as string | undefined,
+      collectionId,
     );
+    const workflow = await workflowService.getWorkflowForCollection(
+      instance.collectionId || (collectionId as string),
+      tid,
+    );
+    if (workflow) {
+      instance.allowedTransitions = workflowService.getTransitionOptions(
+        workflow,
+        instance,
+        user,
+        actorRoles,
+      );
+    }
     return successResponse(event, instance);
   }
 
@@ -83,7 +101,24 @@ export async function handleWorkflowRoutes(
     const entryId = url.searchParams.get("entryId");
 
     if (entryId) {
-      const instance = await workflowService.getWorkflowInstance(entryId, tid);
+      const instance = await workflowService.getWorkflowInstance(
+        entryId,
+        tid,
+        url.searchParams.get("collectionId") || undefined,
+      );
+      if (instance) {
+        const workflow = await workflowService.getWorkflowForCollection(instance.collectionId, tid);
+        if (workflow) {
+          // The UI must only offer steps the actor may actually run: the
+          // per-actor verdict (allowed + reason) travels with the instance.
+          instance.allowedTransitions = workflowService.getTransitionOptions(
+            workflow,
+            instance,
+            user,
+            actorRoles,
+          );
+        }
+      }
       return successResponse(event, instance);
     }
 
@@ -100,14 +135,14 @@ export async function handleWorkflowRoutes(
     if (!body?.collectionId) {
       throw new AppError("collectionId is required", 400);
     }
-    const saved = await workflowService.saveWorkflow(body, user as any, tid);
+    const saved = await workflowService.saveWorkflow(body, user, tid);
     return successResponse(event, saved, body._id ? 200 : 201);
   }
 
   if (request.method === "DELETE") {
     const id = segments[1] || url.searchParams.get("id");
     if (!id) throw new AppError("Workflow id required", 400);
-    await workflowService.deleteWorkflow(id, user as any, tid);
+    await workflowService.deleteWorkflow(id, user, tid);
     return successResponse(event, { success: true, deleted: id });
   }
 
@@ -153,7 +188,7 @@ export async function handleAutomationRoutes(
     if (segments[2] === "test") {
       const flow = await service.getFlow(id, effectiveTenantId);
       if (!flow) throw new AppError("Automation flow not found", 404);
-      const testPayload = (await request.json().catch(() => ({}))) as any;
+      const testPayload = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const result = await service.executeFlow(flow, {
         event: "entry:create",
         data: testPayload,

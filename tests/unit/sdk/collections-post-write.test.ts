@@ -66,7 +66,9 @@ describe("collections post-write invalidation", () => {
     });
   }
 
-  it("does not import the workflow service when no definition has been cached", async () => {
+  it("enrols a newly created entry even when no definition was looked up yet (cold process)", async () => {
+    const initializeWorkflow = vi.fn().mockResolvedValue({ currentState: "draft" });
+    vi.mocked(getWorkflowServiceLazy).mockResolvedValue({ initializeWorkflow } as never);
     schedulePostWrite(
       {} as never,
       "create",
@@ -79,14 +81,17 @@ describe("collections post-write invalidation", () => {
       {},
     );
     await new Promise((resolve) => setImmediate(resolve));
-    expect(getWorkflowServiceLazy).not.toHaveBeenCalled();
+    // The old shape required a warm presence note, so a first create after a
+    // deploy never enrolled and the entry stayed outside the workflow.
+    expect(getWorkflowServiceLazy).toHaveBeenCalledTimes(1);
+    expect(initializeWorkflow).toHaveBeenCalledWith("entry-1", "Posts", "tenant-a");
   });
 
-  it("imports the workflow service only after a definition was cached", async () => {
+  it("imports the workflow service after a definition was cached", async () => {
     noteWorkflowPresence("Posts", "tenant-a", true);
+    const initializeWorkflow = vi.fn().mockResolvedValue({ currentState: "draft" });
     vi.mocked(getWorkflowServiceLazy).mockResolvedValue({
-      peekWorkflowCache: () => ({ _id: "wf-1" }),
-      initializeWorkflow: vi.fn().mockResolvedValue(null),
+      initializeWorkflow,
     } as never);
     schedulePostWrite(
       {} as never,
@@ -101,6 +106,7 @@ describe("collections post-write invalidation", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
     expect(getWorkflowServiceLazy).toHaveBeenCalledTimes(1);
+    expect(initializeWorkflow).toHaveBeenCalledWith("entry-1", "Posts", "tenant-a");
   });
 
   it("clears collection tag on schedulePostWrite create to prevent stale lists", async () => {

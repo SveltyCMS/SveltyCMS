@@ -21,7 +21,15 @@ export interface WorkflowTransition {
   from: string;
   to: string;
   label: string;
-  requiredRole?: string; // RBAC enforcement: the role required to trigger this transition
+  /**
+   * RBAC enforcement: role(s) allowed to trigger this transition.
+   * A single id/name or a list with OR semantics — `"editor"` or
+   * `["editor", "reviewer"]` both accept either role. Any actor still needs the
+   * base `workflow:transition` permission; admins keep their override.
+   */
+  requiredRole?: string | string[];
+  /** When true, the transition only runs with a non-empty comment (e.g. rejections). */
+  requireComment?: boolean;
 }
 
 export interface WorkflowDefinition {
@@ -56,4 +64,19 @@ export interface WorkflowInstance {
   /** Reviewer assigned while the entry is in a `requiresAssignee` state. */
   assigneeId?: string;
   history: WorkflowHistoryEntry[];
+  /** Per-actor options for the current state (attached by the REST handler). */
+  allowedTransitions?: WorkflowTransitionOption[];
+}
+
+/** One outbound step of the current state, with the actor's verdict. */
+export interface WorkflowTransitionOption {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  requiredRole?: string | string[];
+  requiresComment?: boolean;
+  allowed: boolean;
+  /** Why the option is blocked — shown as a tooltip instead of a failing click. */
+  reason?: string;
 }
