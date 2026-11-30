@@ -167,11 +167,14 @@
 				const next = data.data as WorkflowInstance;
 				instanceOverride = {
 					...next,
-					allowedTransitions: availableTransitions.map((option) => ({
-						...option,
-						allowed: option.reason?.includes('assigned to another reviewer') ? false : true,
-						reason: undefined
-					}))
+					// Only the assignment lock is lifted by claiming — a role or base
+					// permission rejection stays exactly as the server reported it.
+					allowedTransitions: availableTransitions.map((option) =>
+						option.reason?.includes('assigned to another reviewer') ||
+						option.reason?.includes('has to be claimed')
+							? { ...option, allowed: true, reason: undefined }
+							: option
+					)
 				};
 				toast.success('Review step claimed');
 			} else {

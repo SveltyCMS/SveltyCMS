@@ -367,6 +367,18 @@ export class WorkflowService {
             if (needed.length > 0 && !needed.some((roleId) => roleMatches(roles, roleId))) {
               allowed = false;
               reason = `Requires role: ${needed.join(" or ")}`;
+            } else {
+              // Same rule the transition path enforces: the actor who moved the
+              // entry into the current step cannot sign it off in the next one.
+              const targetIsFinal = workflow.states.find(
+                (state) => state.id === transition.to,
+              )?.isFinal;
+              const previousActor = instance?.history?.[instance.history.length - 1]?.userId;
+              if (targetIsFinal && previousActor && String(previousActor) === String(user._id)) {
+                allowed = false;
+                reason =
+                  "You cannot approve content you moved into this step yourself; another reviewer has to sign it off";
+              }
             }
           }
         }
@@ -586,7 +598,9 @@ export class WorkflowService {
     const updated = await dbAdapter.crud.update(
       this.INSTANCES_COLLECTION,
       instance._id as DatabaseId,
-      instance as any,
+      // `undefined` keys are skipped by the SQL binders, so an explicit null is
+      // the only way to clear a stale assignee lock.
+      { ...(instance as any), assigneeId: instance!.assigneeId ?? null },
       { tenantId: tenantId as DatabaseId },
     );
     if (updated && "success" in updated && updated.success === false) {

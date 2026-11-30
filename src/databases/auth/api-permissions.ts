@@ -52,9 +52,13 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   // User Management - Admin and Editor
   "api:user": ["admin", "editor"], // User management (includes profile updates)
 
+  // Workflow review/approval — the Reviewer seat needs this, transitions are
+  // re-authorised per transition inside the handler/service.
+  "api:workflows": ["admin", "developer", "editor", "reviewer"],
+
   // Content Management - Admin and Editor
-  "api:collections": ["admin", "editor"], // Collection/content management
-  "api:media": ["admin", "editor"], // Media management
+  "api:collections": ["admin", "editor", "reviewer"], // Collection/content management
+  "api:media": ["admin", "editor", "reviewer"], // Media management
   "api:system-virtual-folder": ["admin", "editor"], // System virtual folders
 
   // Dashboard & Analytics - Admin and Editor
