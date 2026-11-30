@@ -471,6 +471,16 @@ This layout provides the administrative shell, including sidebars and header con
 		}
 	});
 
+	// Sync the active plugin workspace from `?plugin=`. The overlay that hosts the
+	// workspace is rendered only while `pluginWorkspace.isOpen`, so its own
+	// `syncFromUrl()` can never run on a direct load — deep links such as
+	// `/config?plugin=smart-importer` (and the migration E2E helper) would never
+	// open the workspace. Reading the param here also re-syncs on navigation.
+	$effect(() => {
+		void page.url.searchParams.get('plugin');
+		pluginWorkspace.syncFromUrl();
+	});
+
 	// Effect: Handle system language changes
 	$effect(() => {
 		const lang = locale.systemLanguage;
