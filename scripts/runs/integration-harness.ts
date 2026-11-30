@@ -530,10 +530,17 @@ export async function stopChildProcessTree(
  * A normal `bun run build` strips /api/testing via testBackdoorStripperPlugin —
  * integration + e2e MUST use COMPILE_ALL_ADAPTERS=true so seed/reset work.
  */
-export const INTEGRATION_TESTING_HARNESS_MARKERS = [
-  "Unauthorized: Testing endpoints are disabled",
-  "[TestingHandler]",
-] as const;
+/**
+ * Markers that exist only in a build compiled with `COMPILE_ALL_ADAPTERS=true`.
+ *
+ * `"Unauthorized: Testing endpoints are disabled"` is deliberately NOT a marker:
+ * it lives in `src/utils/test-bypass.server.ts`, which is bundled into every
+ * build, so it made a deploy-stripped artifact look harness-enabled. That false
+ * positive let `--ensure-build` skip the rebuild, and the next integration/E2E
+ * run failed with `API_ENDPOINT_NOT_AVAILABLE` against the stripped `build/`
+ * the deploy-backdoor probe had just produced.
+ */
+export const INTEGRATION_TESTING_HARNESS_MARKERS = ["[TestingHandler]"] as const;
 
 function collectJsFiles(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
