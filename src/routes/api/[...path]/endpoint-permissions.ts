@@ -43,7 +43,10 @@ export const ENDPOINT_PERMISSIONS: Record<string, string | ((method: string) => 
   ai: "ai:use",
   "ai-builder": "system:settings",
   automations: "config:automations",
-  workflows: "config:automations",
+  // Reading the review panel needs only content read; advancing a step needs the
+  // workflow capability. Definition CRUD is admin-gated inside the handler.
+  workflows: (method: string) =>
+    isReadMethod(method) ? "collections:read" : "workflow:transition",
   theme: (method: string) => (isReadMethod(method) ? "system:read" : "system:settings"),
   "system-preferences": (method: string) =>
     isReadMethod(method) ? "systemPreferences:read" : "systemPreferences:write",
