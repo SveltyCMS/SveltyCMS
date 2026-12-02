@@ -18,6 +18,7 @@ vi.mock("@src/services/sdk/namespaces/collections/lazy-services", () => ({
 import {
   collectBulkRejections,
   executeBulkCreate,
+  executeBulkUpdate,
 } from "@src/services/sdk/namespaces/collections/bulk-operations";
 import type { Schema } from "@src/content/types";
 
@@ -114,5 +115,76 @@ describe("bulk publish workflow gate", () => {
 
     expect(assertPublishAllowed).not.toHaveBeenCalled();
     expect(out).toHaveLength(0);
+  });
+
+  // `collectBulkRejections` is unit-tested above, but bulk UPDATE calls it from
+  // inside `executeBulkUpdate`: if that call is dropped or moved after the write,
+  // the per-row cases stay green while the endpoint publishes. These drive the
+  // real bulk-update entry point and assert on what reached the adapter.
+  it("executeBulkUpdate refuses the batch before writing when the gate refuses", async () => {
+    assertPublishAllowed.mockRejectedValueOnce(new Error("WORKFLOW_PUBLISH_GATE: review required"));
+    const updateMany = vi.fn().mockResolvedValue({ success: true, data: { modifiedCount: 1 } });
+    const bulkUpdate = vi.fn().mockResolvedValue({ success: true, data: { modifiedCount: 1 } });
+    const bulkCtx = {
+      schemaOf: async () => schema,
+      getCollectionName: (id: string) => id,
+      _dbAdapter: {
+        crud: {
+          updateMany,
+          findByIds: vi.fn().mockResolvedValue({ success: true, data: [{ _id: "e1" }] }),
+        },
+        batch: { bulkUpdate },
+      },
+    } as never;
+
+    let failure: (Error & { code?: string }) | undefined;
+    try {
+      await executeBulkUpdate(bulkCtx, "Posts", [{ id: "e1", data: { status: "published" } }], {
+        user: { _id: "u1", role: "editor", permissions: [] } as never,
+        tenantId: "tenant-1",
+      } as never);
+    } catch (err) {
+      failure = err as Error & { code?: string };
+    }
+
+    expect(assertPublishAllowed).toHaveBeenCalledWith("Posts", "tenant-1", expect.anything(), "e1");
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure?.message).toContain("WORKFLOW_PUBLISH_GATE");
+    // All-or-nothing: the batch must not be written partially.
+    expect(failure?.message).toContain("nothing was written");
+    expect(failure?.code).toBe("FIELD_VALIDATION_ERROR");
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(bulkUpdate).not.toHaveBeenCalled();
+  });
+
+  it("executeBulkUpdate writes when the gate allows the publish", async () => {
+    const updateMany = vi.fn().mockResolvedValue({ success: true, data: { modifiedCount: 1 } });
+    const bulkUpdate = vi.fn().mockResolvedValue({ success: true, data: { modifiedCount: 1 } });
+    const bulkCtx = {
+      schemaOf: async () => schema,
+      getCollectionName: (id: string) => id,
+      _dbAdapter: {
+        crud: {
+          updateMany,
+          findByIds: vi.fn().mockResolvedValue({ success: true, data: [{ _id: "e1" }] }),
+        },
+        batch: { bulkUpdate },
+      },
+    } as never;
+
+    const result = await executeBulkUpdate(
+      bulkCtx,
+      "Posts",
+      [{ id: "e1", data: { status: "published" } }],
+      {
+        user: { _id: "u1", role: "editor", permissions: [] } as never,
+        tenantId: "tenant-1",
+      } as never,
+    );
+
+    expect(assertPublishAllowed).toHaveBeenCalledWith("Posts", "tenant-1", expect.anything(), "e1");
+    expect(result.success).toBe(true);
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(bulkUpdate).not.toHaveBeenCalled();
   });
 });

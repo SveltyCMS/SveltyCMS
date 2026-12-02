@@ -57,6 +57,39 @@ export const createDatabaseError = (
   };
 };
 
+/**
+ * Coerce a storage-shaped JSON array column into a real array.
+ *
+ * The adapter's registered-schema branch only JSON-parses columns listed in
+ * `JSON_FIELDS`; anything it does not know is copied verbatim, so an array
+ * column on SQLite/MariaDB arrives as TEXT (`'["a","b"]'`). A `length` check on
+ * that string silently counts characters (a 2-code backup list spreads into
+ * 50-odd single-character "codes"), and `.map()` on it throws.
+ *
+ * Guarded on purpose: null / empty / invalid input yields `[]` and never
+ * throws, so a legacy or hand-edited row cannot crash a request.
+ *
+ * @param value Column value from any engine (array, JSON text, junk, null).
+ * @returns The decoded array, or `[]` when the value is not an array.
+ */
+export function parseJsonArrayField<T = unknown>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  let current = value;
+  // Legacy rows may carry a stringified string (older write paths) — unwrap a
+  // bounded number of layers rather than recursing without a limit.
+  for (let layer = 0; layer < 3 && typeof current === "string"; layer++) {
+    const trimmed = current.trim();
+    if (!trimmed) return [];
+    try {
+      current = JSON.parse(trimmed);
+    } catch {
+      return [];
+    }
+    if (Array.isArray(current)) return current as T[];
+  }
+  return Array.isArray(current) ? (current as T[]) : [];
+}
+
 export const normalizePath = (p: string) => p.replace(/^\/+|\/+$/g, "").replace(/\/+/g, "/");
 
 const JSON_FIELDS = new Set([
@@ -76,6 +109,13 @@ const JSON_FIELDS = new Set([
   "details",
   "errorDetails",
   "instances",
+  // System-table array columns. The registered-schema branch only JSON-parses
+  // `JSON_FIELDS ∩ columns`; an unlisted array column is copied verbatim, so on
+  // SQLite/MariaDB it reached callers as TEXT. That made `history.push()` throw
+  // and turned a 2-entry 2FA backup list into one "code" per character.
+  "history", // workflow_instances.history
+  "authenticators", // auth_users.authenticators (passkeys)
+  "backupCodes", // auth_users.backupCodes (2FA recovery codes)
 ]);
 const DATE_FIELDS = new Set([
   "createdAt",

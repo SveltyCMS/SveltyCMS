@@ -62,6 +62,21 @@ const { store, fakeAdapter } = vi.hoisted(() => {
         store[collection][index] = { ...store[collection][index], ...doc };
         return { success: true, data: { ...store[collection][index] } };
       },
+      // Compare-and-swap surface the workflow transition/assign paths use: only
+      // rows matching the whole filter are touched, and the count is reported.
+      updateMany: async (
+        collection: string,
+        filter: Record<string, unknown>,
+        doc: Record<string, unknown>,
+      ) => {
+        let modifiedCount = 0;
+        store[collection] = (store[collection] ?? []).map((row) => {
+          if (!matches(row, filter)) return row;
+          modifiedCount += 1;
+          return { ...row, ...doc };
+        });
+        return { success: true, data: { modifiedCount } };
+      },
       delete: async (collection: string, id: string) => {
         const index = store[collection].findIndex((row) => row._id === id);
         if (index !== -1) store[collection].splice(index, 1);

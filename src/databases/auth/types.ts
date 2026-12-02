@@ -225,6 +225,16 @@ export interface SessionStore {
     mfaVerifiedAt?: ISODateString,
   ): Promise<void>;
   refreshSessionIssuedAt?(sessionId: DatabaseId, newIssuedAtMs?: number): Promise<void>;
+  /**
+   * Re-stamps a live session with a freshly resolved permission mask and the
+   * epoch it was resolved at. Optional: a store that cannot persist it still
+   * authorizes correctly for the current request, the next read just recomputes.
+   */
+  updateSessionPermissions?(
+    sessionId: DatabaseId,
+    permMask: bigint | undefined,
+    permRev: number,
+  ): Promise<void>;
   validateWithDB(
     sessionId: DatabaseId,
     dbValidationFn: (sessionId: DatabaseId) => Promise<User | null>,

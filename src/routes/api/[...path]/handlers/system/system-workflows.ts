@@ -142,8 +142,17 @@ export async function handleWorkflowRoutes(
   if (request.method === "DELETE") {
     const id = segments[1] || url.searchParams.get("id");
     if (!id) throw new AppError("Workflow id required", 400);
-    await workflowService.deleteWorkflow(id, user, tid);
-    return successResponse(event, { success: true, deleted: id });
+    // `force` is the admin's explicit "delete anyway": the rows stay enrolled,
+    // they are marked `needs_migration` with their trail instead of silently
+    // losing the gate they were judged by.
+    const force = url.searchParams.get("force") === "true";
+    const result = await workflowService.deleteWorkflow(id, user, tid, { force });
+    return successResponse(event, {
+      success: true,
+      deleted: id,
+      enrolled: result.enrolled,
+      flagged: result.flagged,
+    });
   }
 
   throw new AppError(`Method ${request.method} not allowed for workflows`, 405);

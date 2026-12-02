@@ -43,6 +43,13 @@ vi.mock("@src/databases/db", () => ({
         success: true,
         data: { _id: "user123", email: "user@test.com" },
       }),
+      // JIT provisioning resolves the requested role against the installed set;
+      // an IdP that asserts no CMS role gets the first non-admin role, never the
+      // literal "user" (which matches no role and yields a zero mask).
+      getAllRoles: vi.fn().mockResolvedValue([
+        { _id: "admin", name: "Administrator", isAdmin: true },
+        { _id: "editor", name: "Editor" },
+      ]),
       createUser: vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "new-user", email: "user@test.com" },
@@ -382,7 +389,7 @@ describe("SAML Authentication Service", () => {
       tenantId: "tenant-upper",
     });
     expect(createUser).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "user@test.com", username: "user" }),
+      expect.objectContaining({ email: "user@test.com", username: "user", role: "editor" }),
     );
   });
 

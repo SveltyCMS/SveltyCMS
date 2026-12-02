@@ -96,7 +96,7 @@ export interface IndexNowPublishContext {
 export async function notifyIndexNowOnPublish(context: IndexNowPublishContext): Promise<void> {
   const { collectionId, document, tenantId } = context;
   try {
-    if (!isPublishedStatus(document?.status)) return;
+    if (!isPublishedStatus(document)) return;
 
     const license = await checkExtensionLicense("widget", "seo");
     if (!license.active && !license.hasLicense) return;

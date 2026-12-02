@@ -86,6 +86,13 @@ declare global {
       sessionBoundUserAgent?: string;
       /** 64-bit BigInt permission bitmask for the current session/user. */
       permMask?: bigint;
+      /**
+       * Permission epoch the mask above was resolved at (`session.permRev`).
+       * `can()` compares it against the live epoch: without it a mask is
+       * indistinguishable from an epoch-fresh one and a revoked grant would keep
+       * answering from the stale bits.
+       */
+      permRev?: number;
       tenantId?: DatabaseId | null;
       theme: Theme | null;
       user: User | null;

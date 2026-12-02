@@ -11,9 +11,10 @@ vi.mock("@src/services/intelligence/behavioral-learner", () => ({
   getHotCollections: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock("@utils/native-utils", () => ({
-  generateUUID: vi.fn().mockReturnValue("uuid-test-1"),
-}));
+vi.mock("@utils/native-utils", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@utils/native-utils")>();
+  return { ...actual, generateUUID: vi.fn().mockReturnValue("uuid-test-1") };
+});
 
 import { load, actions } from "../../../src/routes/(app)/dashboard/+page.server";
 import { dbAdapter } from "@src/databases/db";

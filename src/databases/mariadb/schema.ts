@@ -17,6 +17,7 @@ import {
   mysqlTable,
   text,
   unique,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 import type { TenantQuota, TenantUsage } from "../db-interface";
@@ -722,6 +723,41 @@ export const workflowInstances = mysqlTable(
   }),
 );
 
+// Messages Table (inbox: system notifications + direct messages)
+export const messages = mysqlTable(
+  "messages",
+  {
+    _id: uuidPk(),
+    tenantId: tenantField(),
+    senderUserId: varchar("senderUserId", { length: 36 }),
+    recipientUserId: varchar("recipientUserId", { length: 36 }),
+    recipientRoleId: varchar("recipientRoleId", { length: 36 }),
+    kind: varchar("kind", { length: 20 }).notNull().default("notification"),
+    subject: varchar("subject", { length: 255 }).notNull(),
+    body: text("body").notNull(),
+    threadId: varchar("threadId", { length: 36 }),
+    dedupeKey: varchar("dedupeKey", { length: 200 }),
+    readAt: datetime("readAt", { fsp: 3 }),
+    metadata: json("metadata").notNull().default({}),
+    ...timestamps,
+  },
+  (table) => ({
+    recipientUserReadIdx: index("messages_recipient_user_read_idx").on(
+      table.recipientUserId,
+      table.readAt,
+    ),
+    recipientRoleReadIdx: index("messages_recipient_role_read_idx").on(
+      table.recipientRoleId,
+      table.readAt,
+    ),
+    tenantCreatedIdx: index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
+    // One row per (tenant, dedupeKey). MariaDB has no partial index and no NULLS
+    // NOT DISTINCT: scoped keys are enforced, the NULL-tenant case falls back to
+    // the pre-insert check in deliver().
+    dedupeUniqueIdx: uniqueIndex("messages_dedupe_unique_idx").on(table.tenantId, table.dedupeKey),
+  }),
+);
+
 // Export all tables as a schema object for Drizzle
 export const schema = {
   authUsers,
@@ -750,4 +786,5 @@ export const schema = {
   redirectsMV,
   workflowDefinitions,
   workflowInstances,
+  messages,
 };

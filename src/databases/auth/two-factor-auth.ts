@@ -16,6 +16,7 @@
  */
 
 import type { DatabaseId, IDBAdapter, ISODateString } from "@src/databases/db-interface";
+import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { nowISODateString } from "@utils/date";
 // System Logger
 import { logger } from "@utils/logger";
@@ -312,13 +313,17 @@ export class TwoFactorAuthService {
         };
       }
 
-      // Try backup code verification
-      if (user.backupCodes && user.backupCodes.length > 0) {
-        for (let i = 0; i < user.backupCodes.length; i++) {
-          const hashedCode = user.backupCodes[i];
+      // Try backup code verification. `backupCodes` is a JSON column: on
+      // SQLite/MariaDB the raw fast path can hand back TEXT, and a `length` on
+      // that string counts characters — every "code" then a single character,
+      // and a match would splice the string instead of the array.
+      const storedBackupCodes = parseJsonArrayField<string>(user.backupCodes);
+      if (storedBackupCodes.length > 0) {
+        for (let i = 0; i < storedBackupCodes.length; i++) {
+          const hashedCode = storedBackupCodes[i];
           if (await verifyBackupCode(code, hashedCode)) {
             // Remove used backup code
-            const updatedBackupCodes = [...user.backupCodes];
+            const updatedBackupCodes = [...storedBackupCodes];
             updatedBackupCodes.splice(i, 1);
 
             // Update user with remaining backup codes

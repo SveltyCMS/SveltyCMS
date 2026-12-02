@@ -827,6 +827,45 @@ export const workflowInstances = pgTable(
   }),
 );
 
+// Messages Table (inbox: system notifications + direct messages)
+export const messages = pgTable(
+  "messages",
+  {
+    _id: varchar("_id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    tenantId: tenantField(),
+    senderUserId: varchar("senderUserId", { length: 36 }),
+    recipientUserId: varchar("recipientUserId", { length: 36 }),
+    recipientRoleId: varchar("recipientRoleId", { length: 36 }),
+    kind: varchar("kind", { length: 20 }).notNull().default("notification"),
+    subject: varchar("subject", { length: 255 }).notNull(),
+    body: text("body").notNull(),
+    threadId: varchar("threadId", { length: 36 }),
+    dedupeKey: varchar("dedupeKey", { length: 200 }),
+    readAt: timestamp("readAt"),
+    metadata: jsonb("metadata").notNull().default({}),
+    ...timestamps,
+  },
+  (table) => ({
+    recipientUserReadIdx: index("messages_recipient_user_read_idx").on(
+      table.recipientUserId,
+      table.readAt,
+    ),
+    recipientRoleReadIdx: index("messages_recipient_role_read_idx").on(
+      table.recipientRoleId,
+      table.readAt,
+    ),
+    tenantCreatedIdx: index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
+    // One row per (tenant, dedupeKey). The boot DDL adds NULLS NOT DISTINCT
+    // (single-tenant mode must collide on a NULL tenantId); this drizzle
+    // declaration cannot express it, so it is documented here instead.
+    dedupeUniqueIdx: uniqueIndex("messages_dedupe_unique_idx")
+      .on(table.tenantId, table.dedupeKey)
+      .where(sql`"dedupeKey" IS NOT NULL`),
+  }),
+);
+
 // Export all tables as a schema object for Drizzle
 export const schema = {
   authUsers,
@@ -855,4 +894,5 @@ export const schema = {
   redirectsMV,
   workflowDefinitions,
   workflowInstances,
+  messages,
 };

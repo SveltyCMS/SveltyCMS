@@ -146,10 +146,14 @@ describe("buildSitemapXml", () => {
     expect(xml).toContain(
       '<xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/about" />',
     );
-    expect(xml).toContain("<priority>0.8</priority>");
+    expect(
+      xml,
+      "a hard-coded <priority> is a guess Google ignores; the contract is lastmod only",
+    ).not.toContain("<priority>");
+    expect(xml).not.toContain("<changefreq>");
   });
 
-  it("maps the home slug to the root with top priority", () => {
+  it("maps the home slug to the root without inventing priority or changefreq", () => {
     const xml = buildSitemapXml({
       origin: ORIGIN,
       entries: [{ collection: "pages", slug: "home" }],
@@ -157,7 +161,27 @@ describe("buildSitemapXml", () => {
       siteStarterEnabled: true,
     });
     expect(xml).toContain("<loc>https://example.com/</loc>");
-    expect(xml).toContain("<priority>1.0</priority>");
+    expect(xml).not.toContain("<priority>");
+    expect(xml).not.toContain("<changefreq>");
+  });
+
+  it("never advertises a draft row, even when the caller hands one in", () => {
+    const xml = buildSitemapXml({
+      origin: ORIGIN,
+      entries: [
+        { collection: "pages", slug: "live", status: "publish" },
+        { collection: "pages", slug: "legacy-live", status: "published" },
+        { collection: "pages", slug: "draft-row", status: "draft" },
+        { collection: "pages", slug: "scheduled-row", status: "schedule" },
+      ],
+      defaultLang: "en",
+      siteStarterEnabled: true,
+    });
+    expect(xml).toContain("/live<");
+    expect(xml).toContain("/legacy-live<");
+    expect(xml).not.toContain("draft-row");
+    expect(xml).not.toContain("scheduled-row");
+    expect(xml.match(/<url>/g)).toHaveLength(2);
   });
 
   it("uses the generic collection/slug pattern when the site starter is disabled", () => {
@@ -223,6 +247,17 @@ describe("buildRobotsTxt", () => {
     expect(txt).toContain("Disallow: /api/");
     expect(txt).toContain("Disallow: /login");
     expect(txt).toContain("Disallow: /setup");
+    expect(txt).toContain("Allow: /");
+    for (const adminRoute of [
+      "/config",
+      "/dashboard",
+      "/user",
+      "/mediagallery",
+      "/plugin",
+      "/audit-history",
+    ]) {
+      expect(txt, `${adminRoute} must never be crawled`).toContain(`Disallow: ${adminRoute}`);
+    }
     expect(txt).toContain("Sitemap: https://example.com/sitemap.xml");
     expect(txt).not.toContain("GPTBot");
   });

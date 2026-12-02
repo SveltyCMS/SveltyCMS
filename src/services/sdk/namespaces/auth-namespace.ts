@@ -3,6 +3,7 @@
  * @description Authentication namespace for LocalCMS SDK.
  */
 import { hasTenantBypass, withSystemScope } from "@src/databases/system-tenant-scope";
+import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { lazyModule } from "@utils/lazy-module";
 
 /** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
@@ -841,6 +842,27 @@ export class AuthNamespace {
       const existingRoleIds = new Set(existingRoleById.keys());
       const incomingRoleIds = new Set(roles.map((r: Role) => r._id));
 
+      // A role that is still referenced cannot be deleted. Deleting it anyway
+      // leaves every assignee resolving to a zero mask (403 on every request)
+      // and turns any workflow step that names it into an unpassable gate.
+      // Refuse the save and name the references so an admin can fix them first.
+      const deletedRoles = existingRoles.filter((role) => !incomingRoleIds.has(role._id));
+      const referencedRoles = await withTenant(
+        tenantId as DatabaseId | null,
+        async () => await this.findRoleReferences(deletedRoles, tenantId),
+        { collection: "roles" },
+      );
+      if (referencedRoles.length > 0) {
+        raise(409, this.describeRoleReferences(referencedRoles), "ROLE_IN_USE", {
+          roles: referencedRoles.map((reference) => ({
+            _id: reference.role._id,
+            name: reference.role.name,
+            users: reference.users,
+            transitions: reference.transitions,
+          })),
+        });
+      }
+
       const actor = {
         id: (user?._id as DatabaseId) ?? null,
         email: user?.email ?? "system",
@@ -990,6 +1012,142 @@ export class AuthNamespace {
 
       return { success: true };
     });
+  }
+
+  /**
+   * References that make deleting a role unsafe: users still carrying it, and
+   * workflow transitions that name it as `requiredRole`.
+   *
+   * A dangling role reference fails silently and late: every assignee resolves
+   * to a zero mask (403 for the life of the account) and a step whose
+   * `requiredRole` no longer exists can never be passed — and the refusal a
+   * reviewer sees reads like a permission problem, not like a broken reference.
+   *
+   * Read failures are surfaced, not swallowed: an unverifiable reference set
+   * must not let the delete through and orphan the references.
+   */
+  private async findRoleReferences(
+    candidates: Role[],
+    tenantId?: DatabaseId | null,
+  ): Promise<Array<{ role: Role; users: number; transitions: string[] }>> {
+    if (candidates.length === 0) return [];
+    const scopedTenant = (tenantId ?? undefined) as DatabaseId | undefined;
+    const auth = this.getAuth();
+
+    const users: User[] = [];
+    if (typeof auth?.getAllUsers === "function") {
+      const result = await auth.getAllUsers({}, { tenantId: scopedTenant });
+      if (!result?.success) {
+        raise(
+          500,
+          "Could not verify who still has this role before deleting it. Nothing was changed; retry.",
+          "ROLE_REFERENCE_CHECK_FAILED",
+        );
+      }
+      users.push(...(result.data ?? []));
+    }
+
+    type WorkflowTransitionRow = { id?: unknown; label?: unknown; requiredRole?: unknown };
+    type WorkflowDefinitionRow = {
+      _id?: unknown;
+      collectionId?: unknown;
+      // SQL engines hand the column back as a JSON string, Mongo as an array.
+      transitions?: unknown;
+    };
+    const definitions: WorkflowDefinitionRow[] = [];
+    const crud = this._dbAdapter?.crud as
+      | {
+          findMany?: (
+            collection: string,
+            query: Record<string, unknown>,
+            options?: Record<string, unknown>,
+          ) => Promise<DatabaseResult<WorkflowDefinitionRow[]>>;
+        }
+      | undefined;
+    if (typeof crud?.findMany === "function") {
+      const result = await crud.findMany("workflow_definitions", {}, { tenantId: scopedTenant });
+      if (!result?.success) {
+        raise(
+          500,
+          "Could not verify which workflows still require this role before deleting it. Nothing was changed; retry.",
+          "ROLE_REFERENCE_CHECK_FAILED",
+        );
+      }
+      definitions.push(...(Array.isArray(result.data) ? result.data : []));
+    }
+
+    const references: Array<{ role: Role; users: number; transitions: string[] }> = [];
+    for (const role of candidates) {
+      // A user row may store the role id or its display name; both are references.
+      const keys = new Set(
+        [role._id, role.name]
+          .map((value) =>
+            String(value ?? "")
+              .trim()
+              .toLowerCase(),
+          )
+          .filter(Boolean),
+      );
+      const assigned = users.filter((user) => {
+        const refs = [user.role, ...(Array.isArray(user.roleIds) ? user.roleIds : [])];
+        return refs.some((ref) =>
+          keys.has(
+            String(ref ?? "")
+              .trim()
+              .toLowerCase(),
+          ),
+        );
+      }).length;
+
+      const transitions: string[] = [];
+      for (const definition of definitions) {
+        const steps = parseJsonArrayField<WorkflowTransitionRow>(definition?.transitions);
+        for (const transition of steps) {
+          const raw = transition?.requiredRole;
+          const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+          if (
+            list.some((value) =>
+              keys.has(
+                String(value ?? "")
+                  .trim()
+                  .toLowerCase(),
+              ),
+            )
+          ) {
+            transitions.push(
+              `${String(definition.collectionId ?? definition._id ?? "workflow")}:${String(
+                transition.id ?? transition.label ?? "step",
+              )}`,
+            );
+          }
+        }
+      }
+
+      if (assigned > 0 || transitions.length > 0) {
+        references.push({ role, users: assigned, transitions });
+      }
+    }
+    return references;
+  }
+
+  /** Human-readable refusal naming every reference that blocks the delete. */
+  private describeRoleReferences(
+    references: Array<{ role: Role; users: number; transitions: string[] }>,
+  ): string {
+    const detail = references
+      .map(({ role, users, transitions }) => {
+        const parts: string[] = [];
+        if (users > 0) parts.push(`${users} user${users === 1 ? "" : "s"}`);
+        if (transitions.length > 0) {
+          const shown = transitions.slice(0, 3).join(", ");
+          parts.push(
+            `${transitions.length} workflow transition${transitions.length === 1 ? "" : "s"} (${shown}${transitions.length > 3 ? ", …" : ""})`,
+          );
+        }
+        return `"${role.name ?? role._id}" is still used by ${parts.join(" and ")}`;
+      })
+      .join("; ");
+    return `Cannot delete role${references.length === 1 ? "" : "s"}: ${detail}. Reassign those users and remove the role from the workflow first.`;
   }
 
   private async validateRoles(roles: Role[]): Promise<{ isValid: boolean; error?: string }> {

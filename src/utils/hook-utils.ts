@@ -167,9 +167,19 @@ const PUBLIC_EXACT_ROUTES = new Set([
   // verifies.
   "/api/auth/saml/slo",
   "/api/auth/saml/logout",
+  // Crawler-facing documents are a public contract: they must stay reachable
+  // anonymously whether or not the optional site starter is enabled.
+  "/sitemap.xml",
+  "/sitemap-news.xml",
+  "/robots.txt",
+  "/llms.txt",
+  "/indexnow.txt",
 ]);
 
 const PUBLIC_PREFIX_ROUTES = [
+  // Chunked child sitemaps (`/sitemap-<collection>-<n>.xml`) referenced by the
+  // public `/sitemap.xml` index: a crawler must reach them anonymously.
+  "/sitemap-",
   "/api/settings/public",
   "/api/theme/public",
   "/share",

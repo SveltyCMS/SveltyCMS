@@ -6,7 +6,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/databases/db-interface";
-import type { User } from "@src/databases/auth/types";
+import type { Role, User } from "@src/databases/auth/types";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import {
   hasCredentialChangeFields,
@@ -95,6 +95,117 @@ async function recordPrivilegeEscalation(
   }
 }
 
+/**
+ * True when a role row carries administrator authority.
+ *
+ * `isAdmin()` cannot be used on a Role: it reads `role.isAdmin` / `user.role`,
+ * while a role row keeps its display name on `name`.
+ */
+function roleGrantsAdmin(role: Role | null | undefined): boolean {
+  if (!role) return false;
+  if (role.isAdmin === true) return true;
+  const name = String(role.name ?? "")
+    .trim()
+    .toLowerCase();
+  return name === "admin" || name === "super-admin";
+}
+
+/**
+ * Installed role rows for the tenant: the request-hydrated set first, then the
+ * adapter — never the request body. A user-update without a role set cannot be
+ * validated, and an unvalidated role write is exactly the P6 defect.
+ */
+async function loadTenantRoles(
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+): Promise<Role[]> {
+  const hydrated = (event.locals as { roles?: Role[] } | undefined)?.roles;
+  if (Array.isArray(hydrated) && hydrated.length > 0) return hydrated;
+  try {
+    const roles = await cms.db.auth.getAllRoles({ tenantId });
+    return Array.isArray(roles) ? roles : [];
+  } catch (err) {
+    logger.debug("[Auth] Role set lookup failed during user update", err);
+    return [];
+  }
+}
+
+/** Strict role lookup by id or display name — unknown values never match. */
+function matchRole(roles: readonly Role[], value: unknown): Role | null {
+  if (typeof value !== "string") return null;
+  const needle = value.trim().toLowerCase();
+  if (!needle) return null;
+  for (const role of roles) {
+    if (
+      String(role?._id ?? "")
+        .trim()
+        .toLowerCase() === needle
+    )
+      return role;
+    if (
+      String(role?.name ?? "")
+        .trim()
+        .toLowerCase() === needle
+    )
+      return role;
+  }
+  return null;
+}
+
+/**
+ * Validate a client-supplied role assignment and recompute the denormalised
+ * `isAdmin` flag (P3/P6).
+ *
+ * - An id/name that matches no installed role of this tenant is rejected with
+ *   `400 UNKNOWN_ROLE` instead of being persisted verbatim.
+ * - The stored `isAdmin` flag is derived from the assigned role rows. It used to
+ *   be evaluated once at sign-in (and echoed from the session snapshot), so a
+ *   demoted administrator kept admin authority for the rest of the token's life.
+ * - `roleIds` is kept in step with `role`: the relational mapper prefers
+ *   `roleIds[0]` as the active role, and a stale `["admin"]` entry would
+ *   otherwise outvote the demotion.
+ */
+async function reconcileRoleAssignment(
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  updates: Record<string, unknown>,
+): Promise<void> {
+  const roleValue = updates.role;
+  const roleIdsValue = updates.roleIds;
+  const hasRoleValue = typeof roleValue === "string" && roleValue.trim().length > 0;
+  const hasRoleIds = Array.isArray(roleIdsValue);
+  if (!hasRoleValue && !hasRoleIds) return;
+
+  const roles = await loadTenantRoles(event, cms, tenantId);
+  const requested: unknown[] = [];
+  if (hasRoleValue) requested.push(roleValue);
+  if (hasRoleIds) {
+    for (const id of roleIdsValue as unknown[]) requested.push(id);
+  }
+
+  const resolved: Role[] = [];
+  for (const candidate of requested) {
+    const role = matchRole(roles, candidate);
+    if (!role) {
+      const label = typeof candidate === "string" ? candidate : String(candidate);
+      raise(400, `Unknown role: ${label}`, "UNKNOWN_ROLE");
+    }
+    if (!resolved.some((entry) => String(entry._id) === String(role._id))) {
+      resolved.push(role);
+    }
+  }
+  if (resolved.length === 0) {
+    raise(400, "At least one valid role id is required", "UNKNOWN_ROLE");
+  }
+
+  const primary = resolved[0];
+  updates.role = String(primary._id);
+  updates.roleIds = resolved.map((role) => String(role._id));
+  updates.isAdmin = resolved.some(roleGrantsAdmin);
+}
+
 export async function applyUserAttributeUpdate(
   event: RequestEvent,
   cms: LocalCMS,
@@ -161,6 +272,13 @@ export async function applyUserAttributeUpdate(
   }
 
   const updates = sanitizeClientUserAttributePatch(merged, { isAdmin });
+
+  // Only an admin can reach a role/isAdmin write here (the denylist stripped it
+  // for everyone else). Validate the assignment against this tenant's roles and
+  // recompute `isAdmin` before the row — and every session snapshot — is written.
+  if (isAdmin) {
+    await reconcileRoleAssignment(event, cms, tenantId, updates);
+  }
 
   // A real password change invalidates every trusted 2FA device: a browser
   // remembered under the old credential must not keep skipping TOTP. Profile

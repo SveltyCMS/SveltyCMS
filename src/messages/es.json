@@ -3536,6 +3536,8 @@
   "workflows_add_transition": "+ Añadir transición",
   "workflows_collection_placeholder": "Seleccionar colección...",
   "workflows_delete_state": "Eliminar estado",
+  "workflows_delete_definition": "Eliminar definición",
+  "workflows_delete_definition_aria": "Eliminar esta definición de flujo de trabajo",
   "workflows_delete_state_aria": "Eliminar estado",
   "workflows_delete_transition": "Eliminar transición",
   "workflows_description_placeholder": "Descripción opcional",

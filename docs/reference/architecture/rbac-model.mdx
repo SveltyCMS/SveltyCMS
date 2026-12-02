@@ -1,0 +1,244 @@
+---
+path: "docs/reference/architecture/rbac-model.mdx"
+title: "RBAC Model"
+description: "Decision record for the SveltyCMS authorization model: string permission ids as the source of truth, the 256-bit mask as an index, derived workflow permissions, scoped grants, revocation epochs, and what is deliberately left out."
+order: 54
+icon: "mdi:shield-key"
+author: "SveltyCMS Team"
+created: "2026-12-01"
+updated: "2026-12-01"
+tags:
+  - "architecture"
+  - "security"
+  - "rbac"
+  - "permissions"
+  - "workflow"
+---
+
+# RBAC model
+
+This page is a decision record, not a tutorial. It is for someone changing how authorization works:
+read it before adding a permission check, a permission id, or a bit.
+
+> [!IMPORTANT]
+> **Status (2026-12-01).** Shipped: 256-bit mask with a legacy 64-bit read path, string grants as the
+> source of truth, derived `workflow:<workflowId>:<transitionId>` ids, scoped grants
+> (`any` / `own` / `section:<id>`), and one decision function — `can()` in
+> `src/databases/auth/can.ts`. Content create/update/delete/bulk-delete already route through it.
+> Deliberately **not** shipped: deny rules, a policy DSL, and field-level ACL changes (see
+> [What is deliberately not included](#what-is-deliberately-not-included)).
+
+---
+
+## Decision
+
+**A permission is a string id. The mask is an index, never the grant.**
+
+A principal's grants are the ids written on its user record and on its role rows
+(`User.permissions`, `Role.permissions`). Those strings are what a UI shows, what an API accepts,
+what a migration imports, and what `can()` reads when the mask cannot answer. The 256-bit mask is
+derived from exactly those strings (`computeUserPermMask` → `getPermissionBit`) so the hot lanes can
+answer in one register test.
+
+Consequence: a bit can be out of date (a stale session) but an id cannot be invented by a bit. Every
+path that cannot trust the mask falls back to the strings.
+
+| Layer                    | File                                        | Role                                                                                           |
+| :----------------------- | :------------------------------------------ | :--------------------------------------------------------------------------------------------- |
+| Permission ids + aliases | `src/databases/auth/permission-catalog.ts`  | The vocabulary. A new built-in permission is a catalog entry first.                            |
+| Decision                 | `src/databases/auth/can.ts`                 | `can(actor, permissionId, subject?)` — the only place scope, grants, mask and revocation meet. |
+| Index                    | `src/databases/auth/permission-bitmask.ts`  | id → bit, mask arithmetic, legacy mask normalization, epoch.                                   |
+| Revocation               | `src/databases/auth/revocation-epoch.ts`    | global / tenant / user session kill switches.                                                  |
+| Session refresh          | `src/databases/auth/session-permissions.ts` | re-resolves a session's mask when the epoch moved.                                             |
+
+### `can()`
+
+```ts
+can(actor, "collection:write"); // may they write anything?
+can(actor, "collection:write", { scope: "own", ownerId: row.createdBy });
+can(actor, "collection:write", { scope: "section:blog" });
+```
+
+Decision order, first match wins:
+
+1. **Tenant** — a subject in another tenant is unreachable, admin or not.
+2. **Admin** — `isAdmin` grants the whole 256-bit mask.
+3. **Revocation** — a session issued at or before a global/tenant/user revocation epoch is denied
+   before any grant is read.
+4. **Mask** — epoch-fresh session mask + a bit-indexed id → `(mask & bit) !== 0n`.
+5. **Strings** — the grants themselves, including scoped and derived ids.
+
+Steps 1–4 are the fast lane: no allocation, no set construction, no DB read. Step 5 is the source of
+truth and runs whenever the mask may be stale, the id is not bit-indexed, or a scope is requested.
+
+---
+
+## Mask widening (64 → 256 bits)
+
+The previous engine addressed 64 bits: 45 static catalog bits (0–44), a process-local dynamic window
+(45–62) and bit 63 as a "this principal holds `field:*` grants" presence indicator. The catalog has
+47 entries with highest `bitIndex` 44, so the window was one dynamic permission away from exhaustion.
+
+The mask is now 256 bits. `ADMIN_PERM_MASK` is `(1n << 256n) - 1n`.
+
+| Bits      | Meaning                                                                         |
+| :-------- | :------------------------------------------------------------------------------ |
+| `0..44`   | Static catalog bits. Fixed forever — an index, once published, never moves.     |
+| `45..62`  | Dynamic bits (process-local, unchanged meaning from the 64-bit engine).         |
+| `63`      | **Reserved** legacy field-presence bit. Never allocated, never read as a grant. |
+| `64..255` | Widened dynamic window for registered permission ids.                           |
+
+Any index in `0..255` is representable (`permissionBit(i)`); there is no sentinel bit in the new
+layout. The allocator in `getPermissionBit` walks upward from the highest static bit, skips 63, and
+stops at 255.
+
+### Legacy read path
+
+Masks live in session storage and in turbo contexts. Sessions minted by the 64-bit engine must keep
+working, so:
+
+- `normalizePermMask(mask)` maps the stored 64-bit admin super-mask (`0xffff_ffff_ffff_ffff`) to
+  `ADMIN_PERM_MASK` and drops any bit above 255. Every `hasPermissionBitmask` call normalizes first.
+- Bits `0..62` keep their exact meaning, which is why an ordinary 64-bit mask resolves unchanged.
+- Bit 63 keeps its presence-only meaning: it is never a grant, and no new permission can be allocated
+  to it, so a legacy mask can never be misread as a new grant.
+- `toPersistablePermMask` still strips the process-local dynamic window before a mask is written to
+  shared storage (a bit allocated in one worker is not a grant in another), and now normalizes the
+  legacy admin mask on the way through.
+- A session without `permRev` is not treated as stale by `isPermissionBitsetStale` — the fast lanes
+  keep working, and `resolveSessionPermissions` refreshes the mask on its next read.
+
+No data migration is required: nothing is rewritten, the old values are read as they are.
+
+---
+
+## Derived workflow permissions
+
+A review workflow has transitions that are data, not code: `workflow:<workflowId>:<transitionId>`
+(e.g. `workflow:blog-review:approve`). These ids can be granted on a role **without inventing a
+catalog entry**, and they are never bit-indexed (the id space is unbounded), so the mask is skipped
+for them and the string grants decide.
+
+Matching, most specific first:
+
+| Held grant                     | Grants                                                        |
+| :----------------------------- | :------------------------------------------------------------ |
+| `workflow:blog-review:approve` | that one transition                                           |
+| `workflow:blog-review:*`       | every transition of that workflow                             |
+| `workflow:transition`          | every transition, on every workflow (today's base capability) |
+
+Scoping applies as usual: `workflow:blog-review:approve!own` only allows transitions on rows the actor
+owns.
+
+---
+
+## Scoped grants
+
+A grant is unscoped by default (`any`). The scope is encoded on the id with `!`, a character no
+catalog id uses:
+
+| Grant id                        | Scope                                            |
+| :------------------------------ | :----------------------------------------------- |
+| `collection:write`              | `any` — every row in the tenant                  |
+| `collection:write!own`          | `own` — only rows whose `createdBy` is the actor |
+| `collection:write!section:blog` | `section:blog`                                   |
+| `collection:write!section:*`    | every section                                    |
+
+Rules:
+
+- An unscoped grant satisfies every requested scope (it is the broadest grant).
+- A scoped grant only satisfies its own scope. A request for `any` is never answered by an `own` or
+  `section:` grant, so a caller cannot widen its own request.
+- `own` requires an owner id. Missing or unreadable owner information denies.
+- Scoped grants are **not** bit-indexed either: the mask cannot express "the row the actor owns".
+
+### Where it is enforced
+
+`src/routes/api/[...path]/handlers/collections.ts` routes every content mutation through
+`can()` (`assertCollectionPermission`):
+
+| Path                                                      | Permission                                                                        | Scope                                                         |
+| :-------------------------------------------------------- | :-------------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| `POST /api/collections/:id` (create)                      | `collections:write`                                                               | `any`, then `own` against the id the row will be stamped with |
+| `PATCH`/`PUT` on `/api/collections/:id/:entryId` (update) | `collections:write`                                                               | `any`, then `own` against `createdBy`                         |
+| `DELETE /api/collections/:id/:entryId`                    | `collections:write` (the capability the endpoint map already requires for DELETE) | `any`, then `own` against `createdBy`                         |
+| `DELETE …/:id/bulk`, batch delete                         | `collections:write`                                                               | `any` only                                                    |
+| Bulk update carrying delete markers                       | `collection:delete` (unchanged narrower gate)                                     | `any`                                                         |
+
+Cost shape: the `any` question is answered from the session mask — no row read. The `createdBy` read
+only happens when the actor holds an `own`-scoped grant (`holdsScopedGrant` decides whether the read
+can possibly help), so admins, tenants and editors with the unscoped grant keep the old cost.
+
+Bulk delete deliberately requires the unscoped grant: it mutates many rows at once and the decision
+function will not guess an owner per id. An `own`-only actor deletes row by row.
+
+---
+
+## Revocation epochs
+
+Revocation is orthogonal to grants, and `can()` checks it before reading any of them:
+
+- `revocation-epoch.ts` keeps a global, a per-tenant and a per-user epoch (monotonic timestamps, no
+  DB reads). `isSessionRevoked(issuedAt, userId, tenantId)` is the check.
+- A revoked session is denied even while it still holds the mask and the strings.
+- Role/permission changes use a different mechanism — the wall-clock permission epoch in
+  `permission-bitmask.ts` (`permRev`). A session whose `permRev` does not match the current epoch has
+  a mask of unknown freshness, so `can()` ignores the mask and decides from the string grants, and
+  `resolveSessionPermissions` re-resolves the mask from the authoritative role rows on the next read.
+
+The two are intentionally separate: revocation must invalidate a session, an epoch mismatch must only
+invalidate the _index_.
+
+---
+
+## What is deliberately not included
+
+| Not included                                         | Why                                                                                                                                                                                                                               |
+| :--------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Deny rules** (`deny` beats `allow`)                | Grants are a union across roles; a deny rule needs a resolution order, conflict diagnostics, and a UI, and it turns "one bit test" into "evaluate two sets". Not needed by any current surface.                                   |
+| **Policy DSL** (attributes, conditions, expressions) | A second language for authorization drifts from the TypeScript model, cannot be type-checked, and is unreadable in review. Scope (`any`/`own`/`section:`) covers the concrete requirements; anything more is a spec, not a patch. |
+| **Field-level ACL changes**                          | Field grants (`field:<collection>:<field>:read                                                                                                                                                                                    | write`) stay string-only in `field-permission-service.ts`. They are not bit-indexed and `can()` does not decide them — the write pipeline already enforces them per field. |
+| **Persisting scoped grants as rows**                 | Scopes are part of the permission id string, so they inherit the existing storage, migration and UI path. A second grant table is a schema change nobody asked for.                                                               |
+| **Per-row grants** (row → principal)                 | Ownership is a column (`createdBy`), not an ACL table.                                                                                                                                                                            |
+
+---
+
+## Remaining legacy callers
+
+`can()` is the decision function for new code, but this change does **not** rewrite the existing
+callers: 37 call sites across 25 files still call `hasPermissionWithRoles` /
+`hasPermissionByAction` directly (measured 2026-12-01). They are left in place deliberately, and each
+group has a reason:
+
+| Group                       |                                                                                                                                                                                                                                                                                                                                                                                                                                        Files | Why not converted yet                                                                                                                                                                                                       |
+| :-------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API dispatcher + fast lanes |                                                                                                                                                                                                                                                                                                                                      `routes/api/[...path]/+server.ts`, `hooks/handle-turbo-get.ts`, `hooks/handle-collection-write-lane.ts` | These already read `permMask` directly on the hot path and run before `locals.roles` exist; converting them must not add an await or a set build. They authorize the request, not a subject.                                |
+| Route/page handlers         | `handlers/auth.ts`, `handlers/tokens.ts`, `handlers/forms.ts`, `handlers/sse-authorization.ts`, `handlers/media-permissions.ts`, `handlers/system/system-settings.ts`, `routes/api/preview/authorize`, `routes/api/system/license-status`, `routes/api/plugins/[pluginId]`, `routes/api/collaboration/yjs`, `graphql/resolvers/{users,media}`, `(app)/config/*`, `(app)/user/user.remote.ts`, `utils/server/user-attribute-update.server.ts` | Tenant-level decisions with no subject row; they are correct as-is and converting them buys nothing until they need a scope.                                                                                                |
+| Services                    |                                                                                                                           `services/background/workflow-service.ts`, `services/collaboration/access.ts`, `services/core/route-resource-state-machine.ts`, `services/sdk/namespaces/collections/actions.ts`, `services/token/relation-resolver.ts`, `services/security/auth-guard.ts`, `plugins/unified-data-hub/server/permission-engine.ts` | Service-level checks that receive a user + roles, not a request; several are wrapped by `AuthGuardService`. They are the natural next batch once the scope model is exercised by a second resource (media, then workflows). |
+
+Two things to keep in mind when converting one of them:
+
+1. `hasPermissionWithRoles` caches per `(userId, permissionId, roleIds, tenantId)`. `can()` is
+   allocation-free on the mask path and does not use that cache — do not add a cache around it
+   without measuring.
+2. Anything that needs "may this actor touch _this_ row" must go through `can()` with a subject;
+   re-implementing an owner comparison next to it is exactly the drift this model exists to stop.
+
+---
+
+## Tests
+
+`tests/unit/auth/rbac-can.test.ts` is the contract:
+
+- mask widening: bits 45, 100 and 255 representable, the allocator leaves the 64-bit window, bit 63
+  never allocated;
+- legacy 64-bit values still resolve (admin super-mask and an ordinary editor mask);
+- derived workflow permission granted (exact id, per-workflow wildcard, base capability) and denied
+  by default;
+- `can()` with `own` scope: the owner is allowed, a different actor is denied, a missing owner denies;
+- scoped grants never widen to `any`; section grants stay inside their section;
+- a revoked session is denied even holding the grant; a cross-tenant subject is denied.
+
+```bash
+node ./node_modules/vitest/vitest.mjs run tests/unit/auth/rbac-can.test.ts
+```

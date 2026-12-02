@@ -40,6 +40,7 @@ import type { Role, User } from "@src/databases/auth/types";
 import { isValidApiKeyFormat, hashApiKey } from "@src/databases/auth/api-keys";
 import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator";
 import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
+import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import { getDistributedRevocationEpoch } from "@src/databases/auth/revocation-publish.server";
 import {
@@ -259,6 +260,8 @@ interface SessionCacheEntry {
   amr?: string[];
   mfaVerifiedAt?: string;
   permMask?: bigint;
+  /** Permission epoch the cached mask was resolved at (see session-permissions). */
+  permRev?: number;
   boundIp?: string | null;
   boundUserAgent?: string | null;
 }
@@ -277,6 +280,7 @@ export type SessionResolution =
       amr?: string[];
       mfaVerifiedAt?: string;
       permMask?: bigint;
+      permRev?: number;
       risk?: SessionRiskAction;
       boundIp?: string | null;
       boundUserAgent?: string | null;
@@ -636,6 +640,68 @@ export async function adoptSessionSurface(
     });
 }
 
+/**
+ * Authoritative role read for permission refreshes.
+ *
+ * Deliberately uncached (no `rolesCache`, no shared cache): a refresh only runs
+ * when the epoch says a role row changed, and serving the pre-change roles from
+ * a TTL cache would stamp the NEW epoch on the OLD mask — a permanently stale
+ * grant, which is the failure this refresh exists to prevent.
+ */
+async function loadRolesForSessionRefresh(tenantId?: DatabaseId | null): Promise<Role[]> {
+  const adapterRoles = (dbAdapter as { auth?: typeof auth } | null)?.auth;
+  const roleSource =
+    typeof auth?.getAllRoles === "function"
+      ? auth
+      : typeof adapterRoles?.getAllRoles === "function"
+        ? adapterRoles
+        : null;
+  if (!roleSource) return [];
+  const bypassOpts =
+    !tenantId || tenantId === "global"
+      ? withSystemScope("auth-bootstrap")
+      : { tenantId: tenantId as DatabaseId };
+  const roles = await roleSource.getAllRoles(bypassOpts);
+  return Array.isArray(roles) ? roles : [];
+}
+
+/**
+ * Writes a refreshed mask back to the session so the next request (this process,
+ * another worker, or a restart) starts from the fresh value instead of
+ * recomputing it.
+ */
+async function persistSessionPermissions(
+  sessionId: string,
+  permMask: bigint | undefined,
+  permRev: number,
+  store?: {
+    updateSessionPermissions?: (
+      id: DatabaseId,
+      mask: bigint | undefined,
+      rev: number,
+    ) => Promise<void>;
+  } | null,
+): Promise<void> {
+  try {
+    let target = store ?? null;
+    if (!target) {
+      const { getDefaultSessionStore } = await getSessionManagerLazy();
+      target = getDefaultSessionStore();
+    }
+    if (typeof target?.updateSessionPermissions === "function") {
+      await target.updateSessionPermissions(sessionId as DatabaseId, permMask, permRev);
+    }
+  } catch (err: unknown) {
+    // The current request is already authorized with the fresh mask; failing to
+    // persist only costs one recompute on the next read.
+    logger.debug(
+      `[Auth] Could not persist refreshed session permissions: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+}
+
 /** Multi-layer user session retrieval (in-memory → distributed → DB) */
 async function getUserFromSession(
   sessionId: string,
@@ -674,11 +740,29 @@ async function getUserFromSession(
     // NOTE: cached users are snapshots — a NEW block is detected via cache
     // invalidation on block/unblock/delete (batchAction purge), after which the
     // next request re-validates against the DB and hits the blocked check below.
+    //
+    // The permission mask is the one field a snapshot must NOT freeze: a role or
+    // permission change bumps the permission epoch, and a warm session stamped
+    // with an older epoch re-resolves its mask here — that is how a revocation
+    // reaches a session issued hours ago instead of waiting for it to expire.
+    const freshPerm = await resolveSessionPermissions({
+      user: memCached.user,
+      permMask: memCached.permMask,
+      permRev: memCached.permRev,
+      loadRoles: () => loadRolesForSessionRefresh(tenantId),
+    });
+    if (freshPerm.refreshed) {
+      memCached.permMask = freshPerm.permMask;
+      memCached.permRev = freshPerm.permRev;
+      void persistSessionPermissions(sessionId, freshPerm.permMask, freshPerm.permRev);
+    }
     return {
       status: "ok",
       user: memCached.user,
       amr: memCached.amr,
       mfaVerifiedAt: memCached.mfaVerifiedAt,
+      permMask: freshPerm.permMask,
+      permRev: freshPerm.permRev,
       risk: riskFromSurface(clientIp, userAgent, memCached.boundIp, memCached.boundUserAgent),
       boundIp: memCached.boundIp,
       boundUserAgent: memCached.boundUserAgent,
@@ -695,7 +779,7 @@ async function getUserFromSession(
       const storedData = await store.getSessionData(sessionId as DatabaseId);
       if (storedData) {
         const safeStoredUser = toSafeSessionUser(storedData.user);
-        const permMask =
+        const storedPermMask =
           storedData.permMask !== undefined ? BigInt(storedData.permMask) : undefined;
         const issuedAtMs = storedData.issuedAtMs ?? now;
         // The store's own read already applies the local + tenant/global markers
@@ -707,6 +791,15 @@ async function getUserFromSession(
           addNegativeSessionHit(sessionId, tenantId);
           return { status: "invalid" };
         }
+        const freshPerm = await resolveSessionPermissions({
+          user: safeStoredUser as User,
+          permMask: storedPermMask,
+          permRev: storedData.permRev,
+          loadRoles: () => loadRolesForSessionRefresh(tenantId),
+        });
+        if (freshPerm.refreshed) {
+          await persistSessionPermissions(sessionId, freshPerm.permMask, freshPerm.permRev, store);
+        }
         setSessionInCache(
           sessionId,
           {
@@ -715,7 +808,8 @@ async function getUserFromSession(
             issuedAtMs,
             amr: storedData.amr,
             mfaVerifiedAt: storedData.mfaVerifiedAt,
-            permMask,
+            permMask: freshPerm.permMask,
+            permRev: freshPerm.permRev,
           },
           tenantId,
         );
@@ -724,7 +818,8 @@ async function getUserFromSession(
           user: safeStoredUser,
           amr: storedData.amr,
           mfaVerifiedAt: storedData.mfaVerifiedAt,
-          permMask,
+          permMask: freshPerm.permMask,
+          permRev: freshPerm.permRev,
         };
       }
     } else {
@@ -1682,6 +1777,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             user,
             amr: turboCtx.amr,
             mfaVerifiedAt: turboCtx.mfaVerifiedAt,
+            // The turbo context's mask was compiled at `permRev`. Both travel
+            // together: handing the mask to `locals` without its epoch would make
+            // `can()` treat a mask compiled before a role change as fresh.
+            permMask: turboCtx.permMask,
+            permRev: turboCtx.permRev,
             risk: riskFromSurface(
               getClientIp(event),
               event.request.headers.get("user-agent"),
@@ -1741,8 +1841,13 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             locals.sessionBoundUserAgent = resolution.boundUserAgent ?? undefined;
           }
           locals.permissions = user.permissions || [];
-          // Expose 64-bit bitmask for per-request zero-allocation permission checks
-          locals.permMask = resolution.status === "ok" ? (resolution as any).permMask : undefined;
+          // Mask + the epoch it was compiled at, from the SAME resolution. `can()`
+          // refuses to answer from a mask whose epoch is behind the live one, so
+          // dropping the epoch here silently re-enabled the stale-mask path.
+          const resolvedPermMask = resolution.status === "ok" ? resolution.permMask : undefined;
+          const resolvedPermRev = resolution.status === "ok" ? resolution.permRev : undefined;
+          locals.permMask = resolvedPermMask;
+          locals.permRev = resolvedPermRev;
           // Note: the layout user cache (`layout:user:<id>`) is owned by
           // getFreshLayoutUser(), which re-reads the user from the DB at most once
           // per TTL. A per-request write here kept that entry permanently warm and

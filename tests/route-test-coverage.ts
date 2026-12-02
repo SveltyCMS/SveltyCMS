@@ -244,6 +244,13 @@ export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
     ],
   },
   {
+    route: "inbox",
+    testFiles: [
+      "tests/unit/routes/inbox-page-server.test.ts",
+      "tests/integration/messaging-backbone.test.ts",
+    ],
+  },
+  {
     route: "mediagallery",
     testFiles: [
       "tests/unit/routes/mediagallery-page-server.test.ts",

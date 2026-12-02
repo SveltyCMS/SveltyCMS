@@ -1186,6 +1186,7 @@ async function rebuildWarmCollectionRead(
   const result = entryId
     ? await cms.collections.findById(collectionId, entryId, {
         user: locals.user,
+        roles: locals.roles,
         tenantId: contentTenant(locals.tenantId),
         // This lane caches the whole HTTP response in `responseCache.pointL1`
         // below, so the namespace's own L2 entry would be a second copy that
@@ -1195,6 +1196,7 @@ async function rebuildWarmCollectionRead(
       })
     : await cms.collections.find(collectionId, {
         user: locals.user,
+        roles: locals.roles,
         tenantId: contentTenant(locals.tenantId),
         limit: listParams!.limit,
         offset: listParams!.offset,

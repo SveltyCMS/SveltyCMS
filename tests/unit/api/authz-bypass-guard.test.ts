@@ -310,6 +310,18 @@ const PUBLIC_ROUTE_CONTRACT: readonly PublicRouteExpectation[] = [
   { path: "/share", kind: "exact", reason: "public share link entry point" },
   { path: "/share", kind: "prefix", reason: "public share link sub-paths" },
 
+  // Crawler-facing documents (public contract, independent of the site starter).
+  { path: "/sitemap.xml", kind: "exact", reason: "public sitemap index" },
+  { path: "/sitemap-news.xml", kind: "exact", reason: "public Google News sitemap" },
+  {
+    path: "/sitemap-",
+    kind: "prefix",
+    reason: "chunked child sitemaps referenced by the public index",
+  },
+  { path: "/robots.txt", kind: "exact", reason: "crawler policy document" },
+  { path: "/llms.txt", kind: "exact", reason: "machine-readable site guide for LLM crawlers" },
+  { path: "/indexnow.txt", kind: "exact", reason: "IndexNow key verification file" },
+
   // Unauthenticated API flows.
   { path: "/api/system/health", kind: "exact", reason: "liveness probe, read-only" },
   { path: "/api/system/version", kind: "exact", reason: "version probe, read-only" },

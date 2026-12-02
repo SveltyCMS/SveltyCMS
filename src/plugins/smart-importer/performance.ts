@@ -19,6 +19,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { StatusTypes, normaliseContentStatus } from "@content/status";
 import type { SNCEntry } from "./types";
 
 // ============================================================================
@@ -230,6 +231,21 @@ export async function bulkInsert(
   metrics: Partial<IngestionMetrics>,
 ): Promise<{ count: number; strategy: string }> {
   if (entries.length === 0) return { count: 0, strategy: "none" };
+
+  // Canonicalise the status spelling ONCE, at the write boundary: importers emit
+  // the adjective form ("published") while every publication filter queries the
+  // stored vocabulary ("publish"). Without this a written row is invisible on all
+  // public lists. A blank/absent status defaults to "draft"; an unrecognised
+  // string is passed through untouched so validation can reject it.
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object" || !("status" in entry)) continue;
+    const normalised = normaliseContentStatus(entry.status);
+    if (normalised === null) {
+      entry.status = StatusTypes.draft;
+    } else if (normalised !== entry.status) {
+      entry.status = normalised;
+    }
+  }
 
   const dbType = (dbAdapter as any)?.type || "unknown";
   let count = 0;

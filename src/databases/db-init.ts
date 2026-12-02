@@ -331,15 +331,19 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     },
   });
 
-  // 3b. Built-in role permission upgrade (non-critical, idempotent).
-  // seedRoles() skips roles that already exist, so permission fixes in
-  // default-roles.ts never reach an existing installation. This upgrades only
-  // pristine (uncustomised) built-in roles; see the module header.
+  // 3b. Built-in role set reconciliation (non-critical, idempotent).
+  // seedRoles() runs during setup only, so a role added to the catalog later
+  // (reviewer, guest) is missing on every upgraded installation — a workflow
+  // step with `requiredRole: "reviewer"` was then unsatisfiable forever. Boot
+  // creates the full catalog and repairs empty permission sets, then upgrades
+  // pristine (uncustomised) built-in role permissions; see the module headers.
   dbPluginRegistry.register({
     id: "role-permissions",
     dependencies: ["base"],
     initialize: async (adapter) => {
-      const { reconcileBuiltinRolePermissions } = await import("./auth/role-permissions-reconcile");
+      const { ensureBuiltinRoleSet, reconcileBuiltinRolePermissions } =
+        await import("./auth/role-permissions-reconcile");
+      await ensureBuiltinRoleSet(adapter.auth);
       await reconcileBuiltinRolePermissions(adapter.auth);
     },
   });

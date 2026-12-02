@@ -65,14 +65,48 @@ export function createEntry(
   });
 }
 
+/** A row version as the read path publishes it (`updatedAt`, ISO or epoch). */
+export type EntryVersionToken = string | number | Date;
+
+export interface UpdateEntryOptions {
+  /**
+   * Version the caller loaded. When set, the PATCH is conditional: the server
+   * answers `409 VERSION_CONFLICT` (with `details.currentVersion`) instead of
+   * overwriting a row that changed since it was read.
+   *
+   * Omit it and the write stays last-write-wins — the REST behaviour for
+   * callers (SDK, CLI, integrations) that do not track versions.
+   */
+  expectedVersion?: EntryVersionToken;
+}
+
+/**
+ * `If-Match` form of a version token: quoted, mirroring the `ETag` the read
+ * path emits. `null`/empty means "no precondition", so the header is omitted
+ * rather than sent as a wildcard (`*` would disable the check entirely).
+ */
+export function ifMatchHeaderValue(
+  version: EntryVersionToken | null | undefined,
+): string | undefined {
+  if (version === null || version === undefined) return undefined;
+  const raw = version instanceof Date ? version.toISOString() : String(version);
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "*") return undefined;
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) return trimmed;
+  return `"${trimmed}"`;
+}
+
 export function updateEntry(
   collectionId: string,
   entryId: string,
   payload: Record<string, unknown>,
+  options: UpdateEntryOptions = {},
 ): Promise<ApiResponse<unknown>> {
+  const ifMatch = ifMatchHeaderValue(options.expectedVersion);
   return fetchApi(`/api/collections/${collectionId}/${entryId}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
+    ...(ifMatch ? { headers: { "If-Match": ifMatch } } : {}),
   });
 }
 

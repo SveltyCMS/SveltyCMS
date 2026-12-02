@@ -202,9 +202,9 @@ describe("mediagallery remoteUpload action (VULN-002 class)", () => {
     const result = await actions.remoteUpload(
       makeRemoteUploadEvent(
         {
-          user: { _id: "writer-1", email: "w@b.co" },
+          user: { _id: "writer-1", email: "w@b.co", role: "writer" },
           isAdmin: false,
-          roles: [{ permissions: ["media:write"] }],
+          roles: [{ _id: "writer", name: "Writer", permissions: ["media:write"] }],
           tenantId: "t1",
         },
         ["https://cdn.example.com/photo.jpg"],

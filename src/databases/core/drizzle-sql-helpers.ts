@@ -609,6 +609,8 @@ export const SQL_TABLE_ALIASES: Record<string, string> = {
   workflowDefinitions: "workflowDefinitions",
   workflow_instances: "workflowInstances",
   workflowInstances: "workflowInstances",
+  // Messaging backbone: ONE system table (inbox/notifications).
+  messages: "messages",
   redirects_mv: "redirectsMV",
   redirectsMV: "redirectsMV",
   svelty_jobs: "sveltyJobs",

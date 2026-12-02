@@ -20,10 +20,12 @@ import { getPrivateSettingSync, setPrivateSetting } from "@src/services/core/set
 import { logger } from "@utils/logger";
 import { raise, rethrow } from "@utils/error-handling";
 import { dbAdapter } from "@src/databases/db";
-import type { DatabaseId } from "@src/databases/db-interface";
+import type { BaseQueryOptions, DatabaseId } from "@src/databases/db-interface";
 import { json } from "@sveltejs/kit";
 import { dateToISODateString, nowISODateString } from "@utils/date";
 import { getSessionCookieName, isSecureCookieContext } from "./constants";
+import { resolveExistingRoleWithWarning } from "./role-resolution";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
   findSamlSessions,
   getSsoSessionMetadata,
@@ -712,12 +714,30 @@ export async function processSAMLResponse(
   let user = findResult.success ? findResult.data : null;
 
   if (!user && getPrivateSettingSync("SAML_JIT_PROVISIONING", tenantId ?? undefined)) {
+    // SAML asserts no CMS role, and a literal "user" role does not exist in the
+    // built-in role set — provisioning with it produced accounts whose mask was
+    // 0, i.e. a permanent 403. Resolve an existing default instead.
+    const samlRolesRaw = await authAdapter.getAllRoles?.(
+      tenantId
+        ? { tenantId: tenantId as DatabaseId }
+        : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+    );
+    const samlRole = resolveExistingRoleWithWarning(
+      "user",
+      Array.isArray(samlRolesRaw) ? samlRolesRaw : [],
+      "SAML JIT",
+    );
+    if (!samlRole.roleId) {
+      throw new Error(
+        "No assignable role exists on this installation — cannot provision SAML user",
+      );
+    }
     const newUserResult = await authAdapter.createUser({
       email,
       username: email.split("@")[0],
       firstName,
       lastName,
-      role: "user",
+      role: samlRole.roleId,
       lastAuthMethod: "saml",
       ...(tenantId ? { tenantId: tenantId as DatabaseId } : {}),
     });

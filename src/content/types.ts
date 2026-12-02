@@ -416,6 +416,12 @@ export interface Schema {
     defaultOgImage?: string;
     defaultTwitterCard?: "summary" | "summary_large_image";
     defaultSchemaType?: "Article" | "BlogPosting" | "NewsArticle" | "Product" | "WebPage";
+    /**
+     * Whether this collection's entries are advertised in `/sitemap.xml`.
+     * Defaults to `true`; set `false` for internal collections (form data,
+     * staging content, records with no public route).
+     */
+    sitemap?: boolean;
   };
 
   /**

@@ -6,6 +6,7 @@
 import { nowISODateString } from "@utils/date";
 import { generateUUID } from "@utils/native-utils";
 import type { FieldMapping, MigrationProgress, SNCEnvelope } from "./types";
+import type { RetentionSweepReport } from "./import-lifecycle";
 import {
   parseWizardImportOptions,
   wizardOptionsToImportFilter,
@@ -106,6 +107,11 @@ export interface MigrationImportParams {
   importOptionsRaw?: string | null;
   mappingsRaw?: string | null;
   importMedia?: boolean;
+  /**
+   * Replace an existing row keyed on the import source id (default true).
+   * `false` restores the legacy append behaviour (new duplicate per run).
+   */
+  replaceExisting?: boolean;
   onProgress?: (progress: MigrationProgress) => void;
 }
 
@@ -285,6 +291,11 @@ export async function runMigrationImport(
     resolveStubs: true,
     optimizeMedia: params.importMedia ?? false,
     scrubPii: options.scrubPii ?? false,
+    // Re-importing the same export replaces the row it created last time
+    // (keyed on `_externalId`) instead of appending a duplicate that strands the
+    // workflow instance on the old copy.
+    replaceExisting: params.replaceExisting !== false,
+    tenantId: params.tenantId ?? null,
   };
 
   if (prepared.envelope.entries.length >= BACKGROUND_JOB_THRESHOLD) {
@@ -359,4 +370,29 @@ export async function runMigrationImport(
     delta: prepared.delta,
     scaffold: scaffoldResult,
   };
+}
+
+export interface ImportRetentionSweepParams {
+  dbAdapter: unknown;
+  /** Retention window in days. Default: `SMART_IMPORTER_RETENTION_DAYS` or 30. */
+  olderThanDays?: number;
+  /** Default true — pass `false` (CLI `--apply`) to delete. */
+  dryRun?: boolean;
+}
+
+/**
+ * Removes expired import artifacts (ledger, DLQ, audit, checkpoints, delta
+ * highwater). Dry-run unless `dryRun: false`, so the scheduled/CLI caller has to
+ * opt into the delete explicitly.
+ */
+export async function runImportRetentionSweep(
+  params: ImportRetentionSweepParams,
+): Promise<RetentionSweepReport> {
+  const { sweepImportArtifacts } = await import("./import-lifecycle");
+  const db = params.dbAdapter;
+  if (!db) throw new Error("Retention sweep requires a database adapter");
+  return sweepImportArtifacts(db as Parameters<typeof sweepImportArtifacts>[0], {
+    olderThanDays: params.olderThanDays,
+    dryRun: params.dryRun !== false,
+  });
 }

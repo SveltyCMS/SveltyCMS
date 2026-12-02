@@ -69,7 +69,7 @@ async function loadOneById(
   const effectivePublicationFilter =
     options.effectivePublicationFilter ||
     resolvePublicationFilter(
-      { user: options.user, system: options.system },
+      { user: options.user, roles: options.roles, system: options.system },
       options.publicationFilter,
     );
   // 🚀 DIRECT DB CALL: Direct findById bypasses findOne -> parseIdLookup overhead.
@@ -112,7 +112,7 @@ async function loadOneById(
     if (typeof status === "string") {
       const allowed =
         effectivePublicationFilter === "published"
-          ? isPublishedStatus(status)
+          ? isPublishedStatus(item)
           : status === "draft" || status === "unpublish";
       if (!allowed) item = null;
     }
@@ -234,7 +234,7 @@ export async function executeFindById(
   }
 
   const effectivePublicationFilter = resolvePublicationFilter(
-    { user: options.user, system: options.system },
+    { user: options.user, roles: options.roles, system: options.system },
     options.publicationFilter,
   );
   const cacheKey = `${tenantId || "global"}:collection:${schema._id}:${entryId}${publicationCacheSuffix(effectivePublicationFilter)}`;

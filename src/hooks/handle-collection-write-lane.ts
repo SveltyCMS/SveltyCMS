@@ -29,7 +29,10 @@ import {
 import { assertSafeJsonObject, JsonGuardError } from "@utils/security/json-guard";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
-import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
+import {
+  hasPermissionWithRoles,
+  validateSessionMfaRequirement,
+} from "@src/databases/auth/permissions";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
 import { getTurboAuthContext } from "./handle-turbo-get";
 import { isLaneServingAllowed } from "./lane-state-gate";
@@ -45,6 +48,7 @@ import { handleRateLimit } from "./handle-rate-limit";
 import type { DatabaseId } from "@src/content/types";
 import {
   unwrapWritePayload,
+  isPublishWrite,
   extractExpectedVersion,
   minimalWriteAck,
   prefersMinimalReturn,
@@ -507,6 +511,16 @@ async function executeWarmCollectionWrite(
     throw err;
   }
   const data = unwrapWritePayload(raw);
+  // Publishing needs `content:publish`, not just `collections:write`: this lane
+  // answers warm sessions ahead of handlers/collections.ts, so the gate has to
+  // exist here too or the fast path is a publish bypass.
+  if (
+    isPublishWrite(data) &&
+    !turbo.isAdmin &&
+    !hasPermissionWithRoles(turbo.user, "content:publish", turbo.roles)
+  ) {
+    raise(403, "You do not have permission to publish content", "FORBIDDEN");
+  }
   const expectedVersion = extractExpectedVersion(event, data);
   if (marks) marks.set("parse", performance.now() - tParse);
   const cms = getLaneCms();

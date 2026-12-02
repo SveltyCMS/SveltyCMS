@@ -561,3 +561,84 @@ describe("RedisSessionManager primary, fallback, revocation, and error-resilienc
     }
   });
 });
+
+/**
+ * Permission-epoch revocation: a live session must be able to take a freshly
+ * resolved mask (and the epoch that justifies it) without a re-login, on both
+ * cache layers. This is the write half of "revocation reaches the session".
+ */
+describe("updateSessionPermissions", () => {
+  it("stamps a freshly resolved mask and epoch onto the Redis record, keeping the TTL", async () => {
+    const redis = createMockRedis();
+    const manager = new RedisSessionManager(redis);
+    await manager.set("r-perm", makeUser({ tenantId: null }), futureIso(120_000), {
+      permMask: 0x1n,
+      permRev: 1,
+    });
+
+    await manager.updateSessionPermissions("r-perm", 0x3fn, 7);
+
+    const stored = JSON.parse(redis.store.get("r-perm")?.value ?? "{}");
+    expect(stored.permMask).toBe("0x3f");
+    expect(stored.permRev).toBe(7);
+
+    const data = await manager.getSessionData("r-perm");
+    expect(data?.permMask).toBe(0x3fn);
+    expect(data?.permRev).toBe(7);
+  });
+
+  it("clears the mask when re-resolution matched no installed role and keeps the epoch", async () => {
+    const redis = createMockRedis();
+    const manager = new RedisSessionManager(redis);
+    await manager.set("r-perm-none", makeUser({ tenantId: null }), futureIso(120_000), {
+      permMask: 0xffn,
+      permRev: 2,
+    });
+
+    await manager.updateSessionPermissions("r-perm-none", undefined, 3);
+
+    const stored = JSON.parse(redis.store.get("r-perm-none")?.value ?? "{}");
+    expect(stored.permMask).toBeUndefined();
+    expect(stored.permRev).toBe(3);
+    // Fail-closed on read: no mask means no permission, not the stale 0xff.
+    expect((await manager.getSessionData("r-perm-none"))?.permMask).toBeUndefined();
+  });
+
+  it("is a no-op for an unknown session and for an already-expired Redis record", async () => {
+    const redis = createMockRedis();
+    const manager = new RedisSessionManager(redis);
+
+    await expect(manager.updateSessionPermissions("r-absent", 0x1n, 4)).resolves.toBeUndefined();
+
+    redis.store.set("r-expired", {
+      value: JSON.stringify({ user: makeUser(), expiresAt: pastIso(), permMask: "0x1" }),
+      ttl: 1,
+    });
+    redis.setex.mockClear();
+    await manager.updateSessionPermissions("r-expired", 0x2n, 5);
+    expect(redis.setex).not.toHaveBeenCalled();
+  });
+
+  it("survives a Redis outage without throwing and still updates the in-memory fallback", async () => {
+    const redis = createMockRedis();
+    const manager = new RedisSessionManager(redis);
+    await manager.set("r-perm-down", makeUser({ tenantId: null }), futureIso(120_000), {
+      permMask: 0x1n,
+      permRev: 1,
+    });
+
+    redis.get.mockRejectedValueOnce(new Error("ECONNRESET"));
+    await expect(manager.updateSessionPermissions("r-perm-down", 0x4n, 6)).resolves.toBeUndefined();
+
+    // Without a Redis client the same call lands straight on the in-memory store.
+    const memoryOnly = new RedisSessionManager();
+    await memoryOnly.set("m-perm", makeUser({ tenantId: null }), futureIso(120_000), {
+      permMask: 0x1n,
+      permRev: 1,
+    });
+    await memoryOnly.updateSessionPermissions("m-perm", 0x8n, 11);
+    const memoryData = await memoryOnly.getSessionData("m-perm");
+    expect(memoryData?.permMask).toBe(0x8n);
+    expect(memoryData?.permRev).toBe(11);
+  });
+});

@@ -14,8 +14,8 @@
         "src/databases/auth/permission-catalog.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "4e00fb993b2f5b4e8b7d9be84bff9f010ccee11de95c28b5157491186e3cad7f"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "3dc95976cba312487c922a07f76d75844b31049d7660bcbb3a62be2f603b8a93"
     },
     {
       "id": "auth-session",
@@ -37,8 +37,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "38387504ccacb02250d0459ba7bf216e465ed2510f65fc7dfe50dd37559ae766"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "0e2b6e1c2a0c0f861bd6fd4179dfde1acafa0fc4b7238d613d39577aa4a25063"
     },
     {
       "id": "content-write",
@@ -57,8 +57,8 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "fe74cc36134602b48cc833621696a655c051e68fdfa7626ab1b7f39a7948e3e6"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "941bad6bb6da5884e9be60345e89eb553294c0ff616a2eb945888ea990236518"
     },
     {
       "id": "media-files",
@@ -74,8 +74,8 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "b35d637a88308191cb6de3c556669a710c246bc4d3b01301fd48dae874af9ead"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "df26632b76897125d2b669c3a294ed09adb724216c29cf9be69ae2f994dc4d6f"
     },
     {
       "id": "admin-pages",
@@ -84,13 +84,14 @@
         "src/routes/(app)/+layout.server.ts",
         "src/routes/(app)/+layout.ts",
         "src/routes/(app)/config/**",
+        "src/routes/(app)/inbox/**",
         "src/routes/(app)/dashboard/**",
         "src/routes/(app)/plugin/**",
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "c54debf628a1dc29d1b2e408f5594d51eb3e72b64b25f3036c7de24a595a3fd9"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "57a392dc72ed32046cc657d9d3854c2e79247dcd43dabb881418372df4e65caa"
     },
     {
       "id": "system-ops",
@@ -119,6 +120,7 @@
         "src/routes/robots.txt/**",
         "src/routes/sitemap.xml/**",
         "src/routes/sitemap-images.xml/**",
+        "src/routes/sitemap-[collection]-[n].xml/**",
         "src/routes/sitemap-news.xml/**",
         "src/routes/api/[...path]/handlers/system/**",
         "src/routes/api/[...path]/handlers/system.ts",
@@ -130,8 +132,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-11-30",
-      "fingerprint": "cb545f8c2d34d5a4342c0153bedd25a022687bf599e2be2b38e17f7146cd4f8f"
+      "reviewed_at": "2026-12-02",
+      "fingerprint": "37e449937d26b54b9a8d8cd65a1e21609493b186edd1d402461e6549010ea0a8"
     }
   ]
 }

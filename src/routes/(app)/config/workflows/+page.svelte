@@ -35,6 +35,8 @@ Professional free-form canvas with:
 	import {
 		loadWorkflow as loadWorkflowApi,
 		saveWorkflowDefinition,
+		deleteWorkflowDefinition,
+		type WorkflowDeleteConflict,
 		type WorkflowCollectionOption,
 		type WorkflowRoleOption
 	} from './workflows-api';
@@ -42,6 +44,8 @@ Professional free-form canvas with:
 		workflows_add_state,
 		workflows_add_transition,
 		workflows_collection_placeholder,
+		workflows_delete_definition,
+		workflows_delete_definition_aria,
 		workflows_delete_state,
 		workflows_delete_state_aria,
 		workflows_delete_transition,
@@ -138,6 +142,11 @@ Professional free-form canvas with:
 	let workflowId = $state<string | null>(null);
 	let workflowName = $state<string>('');
 	let workflowDescription = $state<string>('');
+	/** "Review before publishing" switch of the definition.
+	 * Defaults to ON for a NEW workflow: a pipeline drawn in the builder should gate
+	 * rather than decorate. A stored definition always wins on load, so an install
+	 * that never opted in keeps publishing as before until an admin ticks the box. */
+	let gatePublication = $state<boolean>(true);
 
 	// --- Zoom & Pan -------------------------------------------------------------
 	let zoom = $state(1);
@@ -388,6 +397,8 @@ Professional free-form canvas with:
 			workflowId = wf._id || null;
 			workflowName = wf.name || '';
 			workflowDescription = wf.description || '';
+			// Stored value wins: only an explicit true is gated.
+			gatePublication = wf.gatePublication === true;
 			states = wf.states;
 			transitions = (wf.transitions ?? []).map((transition) => ({
 				...transition,
@@ -403,6 +414,7 @@ Professional free-form canvas with:
 			workflowId = null;
 			workflowName = '';
 			workflowDescription = '';
+			gatePublication = true; // new definition: gate on by default
 			states = starter.states;
 			transitions = starter.transitions;
 			selectedNodeId = null;
@@ -422,6 +434,9 @@ Professional free-form canvas with:
 			collectionId: selectedCollectionId,
 			name: workflowName || selectedCollectionId,
 			description: workflowDescription || undefined,
+			// Sent on every save, so the stored definition and the box cannot diverge;
+			// an omitted key would silently keep a legacy `false` in place.
+			gatePublication,
 			states: $state.snapshot(states),
 			transitions: $state.snapshot(transitions)
 		};
@@ -429,10 +444,58 @@ Professional free-form canvas with:
 		const data = await saveWorkflowDefinition(definition);
 		if (data.success && data.data) {
 			workflowId = data.data._id || null;
-			toast.success('Workflow saved successfully');
+			const migration = data.data.migration;
+			if (migration && (migration.migrated > 0 || migration.flagged > 0)) {
+				// The save moved the entries already enrolled in this collection:
+				// say how many, and where the ones that could not be mapped went.
+				toast.success(
+					`Workflow saved — ${migration.migrated} enrolled ${migration.migrated === 1 ? 'entry' : 'entries'} migrated` +
+						(migration.flagged > 0
+							? `, ${migration.flagged} marked “needs migration” (re-enrol them from the entry)`
+							: '')
+				);
+			} else {
+				toast.success('Workflow saved successfully');
+			}
 		} else {
 			toast.error(data.message || 'Failed to save workflow');
 		}
+	}
+
+	async function deleteWorkflow(force = false) {
+		if (!workflowId) {
+			toast.error('Save the workflow before deleting it');
+			return;
+		}
+		const result = await deleteWorkflowDefinition(workflowId, force);
+		if (result.success) {
+			toast.success(
+				force ? `Workflow deleted — enrolled entries were marked for migration` : 'Workflow deleted'
+			);
+			workflowId = null;
+			workflowName = '';
+			workflowDescription = '';
+			gatePublication = true;
+			states = [];
+			transitions = [];
+			selectedNodeId = null;
+			selectedTransitionId = null;
+			return;
+		}
+		const conflict = result.details as WorkflowDeleteConflict | undefined;
+		if (result.code === 'WORKFLOW_HAS_ENROLLED_INSTANCES' && conflict?.enrolled) {
+			// Refusing is the default: the definition is the gate those entries are
+			// judged by. Disappearing it would turn "needs review" into
+			// "publishable". The confirm offers the deliberate alternative.
+			showConfirm({
+				title: 'Entries still enrolled',
+				body: `${result.message} Their trail is kept and they are marked “needs migration” so an administrator can re-enrol them.`,
+				confirmText: 'Delete anyway',
+				onConfirm: () => deleteWorkflow(true)
+			});
+			return;
+		}
+		toast.error(result.message || 'Failed to delete workflow');
 	}
 
 	function addState() {
@@ -755,6 +818,20 @@ Professional free-form canvas with:
 							</div>
 						{/snippet}
 					</Input>
+					<div
+						class="flex flex-col justify-center gap-1 rounded-lg border border-(--admin-border-default) px-3 py-2"
+						data-testid="workflow-gate-publication"
+					>
+						<Checkbox
+							bind:checked={gatePublication}
+							label="Require review before publishing"
+							size="sm"
+						/>
+						<p class="text-[11px] text-(--admin-text-muted)">
+							<!-- copy:ignore --> While on, an entry of this collection can only be published once its
+							workflow reaches a final state. Admins keep an override.
+						</p>
+					</div>
 				</div>
 			</AdminCard>
 
@@ -1400,6 +1477,18 @@ Professional free-form canvas with:
 				>
 					<iconify-icon icon="mdi:content-save" width="18" aria-hidden="true"></iconify-icon>
 					<span>{workflows_save()}</span>
+				</Button>
+				<Button
+					variant="ghost"
+					onclick={() => deleteWorkflow(false)}
+					disabled={!workflowId}
+					data-testid="workflow-delete-definition"
+					aria-label={workflows_delete_definition_aria()}
+					title={workflows_delete_definition_aria()}
+					class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:trash-can-outline" width="18" aria-hidden="true"></iconify-icon>
+					<span>{workflows_delete_definition()}</span>
 				</Button>
 			</div>
 		</StickyActions>
