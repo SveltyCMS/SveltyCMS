@@ -172,9 +172,9 @@ test.describe("Role-Based Access Control", () => {
     await page.goto("/config/system-settings");
     await expectAccessDenied(page);
 
-    // Editor CANNOT manage users (user:manage removed under least-privilege defaults)
+    // Editor visiting /config/user is redirected to their own profile (/user)
     await page.goto("/config/user");
-    await expectAccessDenied(page);
+    await expect(page).toHaveURL(/\/user/, { timeout: 10_000 });
 
     // Editor CANNOT access admin-only areas (e.g., access management)
     await page.goto("/config/access-management");
