@@ -477,6 +477,15 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
     expect(dbAdapter.media.files.delete).toHaveBeenCalledWith("media-demo-1", {
       tenantId: "demo",
     });
+    // Adapter-contract pin (regression caught by the E2E media shard, 2 Dec 2026):
+    // the lookup is `findOne(collection, query, options)`. Tenant scope belongs in
+    // the OPTIONS bag — in the filter the real adapter matches no row and every
+    // gallery delete answers 404.
+    expect(dbAdapter.crud.findOne).toHaveBeenCalledWith(
+      "media",
+      { _id: "media-demo-1" },
+      { tenantId: "demo" },
+    );
   });
 
   it("throws 400 (not 500) when imageData contains malformed JSON", async () => {

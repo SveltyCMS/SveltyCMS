@@ -456,14 +456,18 @@ export const actions: Actions = {
       }
 
       // 🔒 Resolve the row from the database by id; never trust paths from the request.
+      // Tenant scope lives in the OPTIONS bag — the adapter contract is
+      // `crud.findOne(collection, query, options)`. Passing `tenantId` inside the
+      // filter matched no row on the real adapter and made every gallery delete 404
+      // (caught by the E2E media shard, 2 Dec 2026).
       const tenantId = (locals.tenantId as DatabaseId | null) ?? null;
       const activeDb = (locals.dbAdapter ?? dbAdapter) as typeof dbAdapter;
-      const storedResult = await activeDb.crud.findOne<MediaItem>("media", {
+      const storedResult = await activeDb.crud.findOne<MediaItem>(
+        "media",
         // The id arrives as a plain string from the request; the filter is branded.
-        // `_id` was asserted non-empty above and the query is tenant-scoped.
-        _id: image._id as DatabaseId,
-        tenantId,
-      });
+        { _id: image._id as DatabaseId },
+        { tenantId },
+      );
       const stored = storedResult.success ? storedResult.data : null;
       if (!stored) {
         logger.warn("Delete requested for a media item that does not exist:", image._id);
