@@ -267,7 +267,7 @@ function translateToConnectorQuery(
     const translated = translateWordPressRestParams(ast.filters);
     restQueryParams = { ...translated.params, ...translateWordPressRestSort(ast.sort) };
     clientFilters = translated.clientFilters;
-  } else if (ast.filters.length > 0) {
+  } else {
     for (const f of ast.filters) {
       filterRecord[f.field] = f.value;
     }

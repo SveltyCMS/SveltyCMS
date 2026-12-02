@@ -210,12 +210,12 @@
 			</div>
 			{#if currentState}
 				<span
-					class="inline-flex items-center gap-2 px-3 py-1 font-bold text-xs rounded-full"
-					style="background-color: {currentState.color}20; color: {currentState.color}; border: 1px solid {currentState.color}40;"
+					class="inline-flex items-center gap-2 px-3 py-1 font-bold text-xs rounded-full text-surface-900 dark:text-surface-50"
+					style="background-color: {currentState.color}20; border: 1px solid {currentState.color}50;"
 				>
 					<Badge
 						variant="surface"
-						class="flex items-center gap-2 font-bold text-xs bg-transparent!"
+						class="flex items-center gap-2 font-bold text-xs bg-transparent! text-surface-900 dark:text-surface-50"
 					>
 						<div class="h-2 w-2 rounded-full" style="background-color: {currentState.color}"></div>
 						{currentState.label}

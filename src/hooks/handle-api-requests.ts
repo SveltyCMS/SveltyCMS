@@ -256,9 +256,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
         : undefined;
 
     const refresh = isGet && url.searchParams.get("refresh") === "true";
+    const isWorkflowStateEndpoint =
+      apiEndpoint === "workflows" || url.pathname.startsWith("/api/workflows");
     const nocache =
       isGet &&
-      (url.searchParams.get("nocache") === "true" ||
+      (isWorkflowStateEndpoint ||
+        url.searchParams.get("nocache") === "true" ||
         url.searchParams.get("bypassCache") === "true");
     const bypassCache = refresh || nocache;
 

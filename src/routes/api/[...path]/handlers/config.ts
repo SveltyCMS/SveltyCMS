@@ -205,10 +205,8 @@ export async function handleConfigRoutes(
       }
     }
 
-    if (status.unmetRequirements.length > 0) {
-      for (const req of status.unmetRequirements) {
-        plan.blockedReasons.push(`Missing required setting: ${req.key}`);
-      }
+    for (const req of status.unmetRequirements) {
+      plan.blockedReasons.push(`Missing required setting: ${req.key}`);
     }
 
     // Store plan for later apply verification with auto-cleanup timer
