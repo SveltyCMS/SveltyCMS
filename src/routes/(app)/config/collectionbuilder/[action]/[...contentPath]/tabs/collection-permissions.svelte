@@ -43,6 +43,7 @@
 	} from '@src/paraglide/messages';
 	import type { Role } from '@src/databases/auth/types';
 	import { toast } from '@src/stores/toast.svelte.ts';
+	import { COLLECTION_PERMISSION_MATRIX_ENABLED } from '@utils/feature-flags';
 
 	let { roles = [] }: { roles?: Role[] } = $props();
 
@@ -258,323 +259,350 @@
 		</div>
 	</Card>
 
-	<!-- Permission Matrix -->
-	<Card class="overflow-hidden">
-		<!-- Mobile: stacked role cards (no horizontal scroll) -->
-		<div class="divide-y divide-(--admin-border-default) sm:hidden">
-			{#each roles as role (role._id || role.name)}
-				{@const roleName = getRoleName(role)}
-				{@const perm = permissions[roleName]}
-				<div class="space-y-2.5 p-3">
-					<div class="flex items-center justify-between gap-2">
-						<div class="flex min-w-0 items-center gap-2.5">
-							<div
-								class="flex size-8 shrink-0 items-center justify-center rounded-full bg-tertiary-500/10 dark:bg-primary-900/20 text-tertiary-600 dark:text-primary-500"
-							>
-								<span class="text-xs font-bold">{getRoleLabel(role).charAt(0)}</span>
+	<!-- Role matrix: off until a server path enforces collection.permissions[role]. -->
+	{#if COLLECTION_PERMISSION_MATRIX_ENABLED}
+		<!-- Permission Matrix -->
+		<Card class="overflow-hidden">
+			<!-- Mobile: stacked role cards (no horizontal scroll) -->
+			<div class="divide-y divide-(--admin-border-default) sm:hidden">
+				{#each roles as role (role._id || role.name)}
+					{@const roleName = getRoleName(role)}
+					{@const perm = permissions[roleName]}
+					<div class="space-y-2.5 p-3">
+						<div class="flex items-center justify-between gap-2">
+							<div class="flex min-w-0 items-center gap-2.5">
+								<div
+									class="flex size-8 shrink-0 items-center justify-center rounded-full bg-tertiary-500/10 dark:bg-primary-900/20 text-tertiary-600 dark:text-primary-500"
+								>
+									<span class="text-xs font-bold">{getRoleLabel(role).charAt(0)}</span>
+								</div>
+								<div class="min-w-0">
+									<p class="truncate text-sm font-semibold text-(--admin-text-body)">
+										{getRoleLabel(role)}
+									</p>
+									<p class="text-[11px] text-(--admin-text-muted)">
+										{perm ? getPermissionSummary(perm) : '—'}
+									</p>
+								</div>
 							</div>
-							<div class="min-w-0">
-								<p class="truncate text-sm font-semibold text-(--admin-text-body)">
-									{getRoleLabel(role)}
-								</p>
-								<p class="text-[11px] text-(--admin-text-muted)">
-									{perm ? getPermissionSummary(perm) : '—'}
-								</p>
-							</div>
+							{#if perm}
+								<div class="flex shrink-0 items-center gap-1">
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => setAllForRole(roleName, true)}
+										title={builder_tip_grant_all()}
+										aria-label={`${builder_tip_grant_all()} ${getRoleLabel(role)}`}
+										class="size-8 min-w-0! p-0!"
+									>
+										<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
+										></iconify-icon>
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => setAllForRole(roleName, false)}
+										title={builder_tip_revoke_all()}
+										aria-label={`${builder_tip_revoke_all()} ${getRoleLabel(role)}`}
+										class="size-8 min-w-0! p-0!"
+									>
+										<iconify-icon icon="mdi:close-circle-outline" width="16" class="text-error-500"
+										></iconify-icon>
+									</Button>
+								</div>
+							{/if}
 						</div>
+
 						{#if perm}
-							<div class="flex shrink-0 items-center gap-1">
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => setAllForRole(roleName, true)}
-									title={builder_tip_grant_all()}
-									aria-label={`${builder_tip_grant_all()} ${getRoleLabel(role)}`}
-									class="size-8 min-w-0! p-0!"
+							<div class="grid grid-cols-3 gap-2">
+								<button
+									type="button"
+									onclick={() => togglePermission(roleName, 'view')}
+									role="checkbox"
+									aria-checked={perm.view}
+									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.view
+										? 'border-tertiary-500/40 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/40 dark:bg-primary-900/20 dark:text-primary-400'
+										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
-									<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
+									<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="14"
 									></iconify-icon>
-								</Button>
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => setAllForRole(roleName, false)}
-									title={builder_tip_revoke_all()}
-									aria-label={`${builder_tip_revoke_all()} ${getRoleLabel(role)}`}
-									class="size-8 min-w-0! p-0!"
+									<span>{collection_permissions_view()}</span>
+								</button>
+								<button
+									type="button"
+									onclick={() => togglePermission(roleName, 'edit')}
+									role="checkbox"
+									aria-checked={perm.edit}
+									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.edit
+										? 'border-warning-500/40 bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
+										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
-									<iconify-icon icon="mdi:close-circle-outline" width="16" class="text-error-500"
+									<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="14"
 									></iconify-icon>
-								</Button>
+									<span>{collection_permissions_edit()}</span>
+								</button>
+								<button
+									type="button"
+									onclick={() => togglePermission(roleName, 'write')}
+									role="checkbox"
+									aria-checked={perm.write}
+									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.write
+										? 'border-success-500/40 bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
+										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
+								>
+									<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="14"
+									></iconify-icon>
+									<span>{collection_permissions_write()}</span>
+								</button>
 							</div>
 						{/if}
 					</div>
-
-					{#if perm}
-						<div class="grid grid-cols-3 gap-2">
-							<button
-								type="button"
-								onclick={() => togglePermission(roleName, 'view')}
-								role="checkbox"
-								aria-checked={perm.view}
-								class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.view
-									? 'border-tertiary-500/40 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/40 dark:bg-primary-900/20 dark:text-primary-400'
-									: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
-							>
-								<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="14"
-								></iconify-icon>
-								<span>{collection_permissions_view()}</span>
-							</button>
-							<button
-								type="button"
-								onclick={() => togglePermission(roleName, 'edit')}
-								role="checkbox"
-								aria-checked={perm.edit}
-								class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.edit
-									? 'border-warning-500/40 bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
-									: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
-							>
-								<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="14"
-								></iconify-icon>
-								<span>{collection_permissions_edit()}</span>
-							</button>
-							<button
-								type="button"
-								onclick={() => togglePermission(roleName, 'write')}
-								role="checkbox"
-								aria-checked={perm.write}
-								class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.write
-									? 'border-success-500/40 bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
-									: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
-							>
-								<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="14"
-								></iconify-icon>
-								<span>{collection_permissions_write()}</span>
-							</button>
-						</div>
-					{/if}
-				</div>
-			{/each}
-		</div>
-
-		<!-- Desktop/Tablet: table -->
-		<div class="hidden overflow-x-auto sm:block">
-			<table class="w-full text-sm">
-				<thead>
-					<tr
-						class="border-b border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-900"
-					>
-						<th
-							class="px-4 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider"
-						>
-							<div class="flex items-center justify-start gap-1">
-								{collection_permissions_role()}
-								<SystemTooltip
-									title={collection_permissions_role_title()}
-									positioning={{ placement: 'top-start' }}
-									triggerClass="flex items-center"
-								>
-									<HelpIcon ariaLabel="Help: Role" />
-								</SystemTooltip>
-							</div>
-						</th>
-						<th
-							class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
-						>
-							<div class="flex items-center justify-center gap-1">
-								{collection_permissions_view()}
-								<SystemTooltip
-									title={collection_permissions_view_title()}
-									positioning={{ placement: 'top' }}
-									triggerClass="flex items-center"
-								>
-									<HelpIcon ariaLabel="Help: View" />
-								</SystemTooltip>
-							</div>
-						</th>
-						<th
-							class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
-						>
-							<div class="flex items-center justify-center gap-1">
-								{collection_permissions_edit()}
-								<SystemTooltip
-									title={collection_permissions_edit_title()}
-									positioning={{ placement: 'top' }}
-									triggerClass="flex items-center"
-								>
-									<HelpIcon ariaLabel="Help: Edit" />
-								</SystemTooltip>
-							</div>
-						</th>
-						<th
-							class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
-						>
-							<div class="flex items-center justify-center gap-1">
-								{collection_permissions_write()}
-								<SystemTooltip
-									title={collection_permissions_write_title()}
-									positioning={{ placement: 'top' }}
-									triggerClass="flex items-center"
-								>
-									<HelpIcon ariaLabel="Help: Write" />
-								</SystemTooltip>
-							</div>
-						</th>
-						<th
-							class="px-4 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-32"
-						>
-							<div class="flex items-center justify-end gap-1">
-								{collection_permissions_actions()}
-								<SystemTooltip
-									title={collection_permissions_actions_title()}
-									positioning={{ placement: 'top-end' }}
-									triggerClass="flex items-center"
-								>
-									<HelpIcon ariaLabel="Help: Actions" />
-								</SystemTooltip>
-							</div>
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each roles as role (role._id || role.name)}
-						{@const roleName = getRoleName(role)}
-						{@const perm = permissions[roleName]}
-						<tr
-							class="border-b border-surface-500/20 dark:border-surface-500/40 hover:bg-surface-500/10 dark:hover:bg-surface-900/50 transition-colors"
-						>
-							<!-- Role Name -->
-							<td class="px-4 py-3">
-								<div class="flex items-center gap-3">
-									<div
-										class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tertiary-500/10 dark:bg-primary-900/20 text-tertiary-600 dark:text-primary-500"
-									>
-										<span class="text-xs font-bold">{getRoleLabel(role).charAt(0)}</span>
-									</div>
-									<div>
-										<p class="font-semibold text-(--admin-text-body)">
-											{getRoleLabel(role)}
-										</p>
-										<p class="text-xs text-(--admin-text-muted)">
-											{perm ? getPermissionSummary(perm) : '—'}
-										</p>
-									</div>
-								</div>
-							</td>
-
-							<!-- View -->
-							<td class="text-center px-3 py-3">
-								{#if perm}
-									<Button
-										type="button"
-										variant="transparent"
-										size="sm"
-										onclick={() => togglePermission(roleName, 'view')}
-										class="h-7! w-7! min-w-0! p-0! {perm.view
-											? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
-											: 'bg-surface-500/10 text-(--admin-text-muted)'}"
-										aria-label={`Toggle view for ${getRoleLabel(role)}`}
-										role="checkbox"
-										aria-checked={perm.view}
-									>
-										<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="16"
-										></iconify-icon>
-									</Button>
-								{/if}
-							</td>
-
-							<!-- Edit -->
-							<td class="text-center px-3 py-3">
-								{#if perm}
-									<Button
-										type="button"
-										variant="transparent"
-										size="sm"
-										onclick={() => togglePermission(roleName, 'edit')}
-										class="h-7! w-7! min-w-0! p-0! {perm.edit
-											? 'bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
-											: 'bg-surface-500/10 text-(--admin-text-muted)'}"
-										aria-label={`Toggle edit for ${getRoleLabel(role)}`}
-										role="checkbox"
-										aria-checked={perm.edit}
-									>
-										<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="16"
-										></iconify-icon>
-									</Button>
-								{/if}
-							</td>
-
-							<!-- Write -->
-							<td class="text-center px-3 py-3">
-								{#if perm}
-									<Button
-										type="button"
-										variant="transparent"
-										size="sm"
-										onclick={() => togglePermission(roleName, 'write')}
-										class="h-7! w-7! min-w-0! p-0! {perm.write
-											? 'bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
-											: 'bg-surface-500/10 text-(--admin-text-muted)'}"
-										aria-label={`Toggle write for ${getRoleLabel(role)}`}
-										role="checkbox"
-										aria-checked={perm.write}
-									>
-										<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="16"
-										></iconify-icon>
-									</Button>
-								{/if}
-							</td>
-
-							<!-- Quick Actions -->
-							<td class="text-end px-4 py-3">
-								{#if perm}
-									<div class="flex items-center justify-end gap-1">
-										<Button
-											variant="ghost"
-											size="sm"
-											onclick={() => setAllForRole(roleName, true)}
-											title={builder_tip_grant_all()}
-											class="p-1!"
-										>
-											<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
-											></iconify-icon>
-										</Button>
-										<Button
-											variant="ghost"
-											size="sm"
-											onclick={() => setAllForRole(roleName, false)}
-											title={builder_tip_revoke_all()}
-											class="p-1!"
-										>
-											<iconify-icon
-												icon="mdi:close-circle-outline"
-												width="16"
-												class="text-error-500"
-											></iconify-icon>
-										</Button>
-									</div>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-
-		{#if roles.length === 0}
-			<div class="flex flex-col items-center justify-center py-12 text-(--admin-text-muted)">
-				<iconify-icon icon="mdi:shield-off-outline" width="48" class="mb-3 opacity-20"
-				></iconify-icon>
-				<p class="text-sm font-medium">{collection_permissions_no_roles()}</p>
-				<p class="mt-1 text-xs opacity-60">
-					{collection_permissions_manage_in()}{' '}
-					<a
-						href="/config/access-management"
-						class="text-tertiary-500 dark:text-primary-500 underline"
-						>{collection_permissions_inherited_link()}</a
-					>
-				</p>
+				{/each}
 			</div>
-		{/if}
-	</Card>
+
+			<!-- Desktop/Tablet: table -->
+			<div class="hidden overflow-x-auto sm:block">
+				<table class="w-full text-sm">
+					<thead>
+						<tr
+							class="border-b border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-900"
+						>
+							<th
+								class="px-4 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider"
+							>
+								<div class="flex items-center justify-start gap-1">
+									{collection_permissions_role()}
+									<SystemTooltip
+										title={collection_permissions_role_title()}
+										positioning={{ placement: 'top-start' }}
+										triggerClass="flex items-center"
+									>
+										<HelpIcon ariaLabel="Help: Role" />
+									</SystemTooltip>
+								</div>
+							</th>
+							<th
+								class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
+							>
+								<div class="flex items-center justify-center gap-1">
+									{collection_permissions_view()}
+									<SystemTooltip
+										title={collection_permissions_view_title()}
+										positioning={{ placement: 'top' }}
+										triggerClass="flex items-center"
+									>
+										<HelpIcon ariaLabel="Help: View" />
+									</SystemTooltip>
+								</div>
+							</th>
+							<th
+								class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
+							>
+								<div class="flex items-center justify-center gap-1">
+									{collection_permissions_edit()}
+									<SystemTooltip
+										title={collection_permissions_edit_title()}
+										positioning={{ placement: 'top' }}
+										triggerClass="flex items-center"
+									>
+										<HelpIcon ariaLabel="Help: Edit" />
+									</SystemTooltip>
+								</div>
+							</th>
+							<th
+								class="px-3 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-24"
+							>
+								<div class="flex items-center justify-center gap-1">
+									{collection_permissions_write()}
+									<SystemTooltip
+										title={collection_permissions_write_title()}
+										positioning={{ placement: 'top' }}
+										triggerClass="flex items-center"
+									>
+										<HelpIcon ariaLabel="Help: Write" />
+									</SystemTooltip>
+								</div>
+							</th>
+							<th
+								class="px-4 py-3 font-semibold text-(--admin-text-muted) text-xs uppercase tracking-wider w-32"
+							>
+								<div class="flex items-center justify-end gap-1">
+									{collection_permissions_actions()}
+									<SystemTooltip
+										title={collection_permissions_actions_title()}
+										positioning={{ placement: 'top-end' }}
+										triggerClass="flex items-center"
+									>
+										<HelpIcon ariaLabel="Help: Actions" />
+									</SystemTooltip>
+								</div>
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each roles as role (role._id || role.name)}
+							{@const roleName = getRoleName(role)}
+							{@const perm = permissions[roleName]}
+							<tr
+								class="border-b border-surface-500/20 dark:border-surface-500/40 hover:bg-surface-500/10 dark:hover:bg-surface-900/50 transition-colors"
+							>
+								<!-- Role Name -->
+								<td class="px-4 py-3">
+									<div class="flex items-center gap-3">
+										<div
+											class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tertiary-500/10 dark:bg-primary-900/20 text-tertiary-600 dark:text-primary-500"
+										>
+											<span class="text-xs font-bold">{getRoleLabel(role).charAt(0)}</span>
+										</div>
+										<div>
+											<p class="font-semibold text-(--admin-text-body)">
+												{getRoleLabel(role)}
+											</p>
+											<p class="text-xs text-(--admin-text-muted)">
+												{perm ? getPermissionSummary(perm) : '—'}
+											</p>
+										</div>
+									</div>
+								</td>
+
+								<!-- View -->
+								<td class="text-center px-3 py-3">
+									{#if perm}
+										<Button
+											type="button"
+											variant="transparent"
+											size="sm"
+											onclick={() => togglePermission(roleName, 'view')}
+											class="h-7! w-7! min-w-0! p-0! {perm.view
+												? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
+												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
+											aria-label={`Toggle view for ${getRoleLabel(role)}`}
+											role="checkbox"
+											aria-checked={perm.view}
+										>
+											<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											></iconify-icon>
+										</Button>
+									{/if}
+								</td>
+
+								<!-- Edit -->
+								<td class="text-center px-3 py-3">
+									{#if perm}
+										<Button
+											type="button"
+											variant="transparent"
+											size="sm"
+											onclick={() => togglePermission(roleName, 'edit')}
+											class="h-7! w-7! min-w-0! p-0! {perm.edit
+												? 'bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
+												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
+											aria-label={`Toggle edit for ${getRoleLabel(role)}`}
+											role="checkbox"
+											aria-checked={perm.edit}
+										>
+											<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											></iconify-icon>
+										</Button>
+									{/if}
+								</td>
+
+								<!-- Write -->
+								<td class="text-center px-3 py-3">
+									{#if perm}
+										<Button
+											type="button"
+											variant="transparent"
+											size="sm"
+											onclick={() => togglePermission(roleName, 'write')}
+											class="h-7! w-7! min-w-0! p-0! {perm.write
+												? 'bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
+												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
+											aria-label={`Toggle write for ${getRoleLabel(role)}`}
+											role="checkbox"
+											aria-checked={perm.write}
+										>
+											<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											></iconify-icon>
+										</Button>
+									{/if}
+								</td>
+
+								<!-- Quick Actions -->
+								<td class="text-end px-4 py-3">
+									{#if perm}
+										<div class="flex items-center justify-end gap-1">
+											<Button
+												variant="ghost"
+												size="sm"
+												onclick={() => setAllForRole(roleName, true)}
+												title={builder_tip_grant_all()}
+												class="p-1!"
+											>
+												<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
+												></iconify-icon>
+											</Button>
+											<Button
+												variant="ghost"
+												size="sm"
+												onclick={() => setAllForRole(roleName, false)}
+												title={builder_tip_revoke_all()}
+												class="p-1!"
+											>
+												<iconify-icon
+													icon="mdi:close-circle-outline"
+													width="16"
+													class="text-error-500"
+												></iconify-icon>
+											</Button>
+										</div>
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+
+			{#if roles.length === 0}
+				<div class="flex flex-col items-center justify-center py-12 text-(--admin-text-muted)">
+					<iconify-icon icon="mdi:shield-off-outline" width="48" class="mb-3 opacity-20"
+					></iconify-icon>
+					<p class="text-sm font-medium">{collection_permissions_no_roles()}</p>
+					<p class="mt-1 text-xs opacity-60">
+						{collection_permissions_manage_in()}{' '}
+						<a
+							href="/config/access-management"
+							class="text-tertiary-500 dark:text-primary-500 underline"
+							>{collection_permissions_inherited_link()}</a
+						>
+					</p>
+				</div>
+			{/if}
+		</Card>
+	{:else}
+		<Card class="p-4 sm:p-5">
+			<div class="flex items-start gap-3">
+				<iconify-icon
+					icon="mdi:shield-lock-outline"
+					width="20"
+					class="mt-0.5 shrink-0 text-tertiary-500 dark:text-primary-500"
+					aria-hidden="true"
+				></iconify-icon>
+				<div class="min-w-0">
+					<h3 class="text-sm font-semibold text-(--admin-text-body)">
+						{collection_permissions_heading()}
+					</h3>
+					<p class="mt-1 text-xs sm:text-sm text-(--admin-text-muted)">
+						{collection_permissions_manage_in()}{' '}
+						<a
+							href="/config/access-management"
+							class="text-tertiary-500 dark:text-primary-500 underline"
+							>{collection_permissions_inherited_link()}</a
+						>{collection_permissions_inherited_part2()}
+					</p>
+				</div>
+			</div>
+		</Card>
+	{/if}
 </div>

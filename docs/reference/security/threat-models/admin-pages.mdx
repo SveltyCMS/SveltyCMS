@@ -6,7 +6,7 @@ order: 74
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-11-29"
+updated: "2026-12-02"
 tags:
   - "security"
   - "threat-model"
@@ -42,3 +42,7 @@ The admin layout owns the session-aware page payload; the authorization hook
 - Secondary admin modals (role editor, translation cockpit) are dynamically imported on first open. Lazy loading changes only when the chunk downloads; the API authorization gates remain the enforcement point.
 - Admin config pages use the domain-free `@utils/http-client` transport. Collection-domain calls stay in `@utils/api`, which app-wide stores load dynamically, so `api.ts` is not part of the config route's eager graph. Both modules still call the same CSRF-protected `/api` endpoints and inherit the dispatcher's permission checks.
 - Security headers (CSP, HSTS, `X-Frame-Options`) are applied globally by `src/hooks/handle-security-headers.ts`.
+- The Collection Builder role matrix (`tabs/collection-permissions.svelte`) renders only while
+  `COLLECTION_PERMISSION_MATRIX_ENABLED` (`src/utils/feature-flags.ts`) is true. It stays false because
+  no API path reads `collection.permissions[role].view/edit/write`; the disabled state links to Access
+  Management instead, so the GUI never advertises an access decision the server does not enforce.

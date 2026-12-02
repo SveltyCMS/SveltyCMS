@@ -323,7 +323,12 @@ Configure collection-level behavior and access control:
 - **API Visibility**: Show or hide collection from the REST/GraphQL API
 - **Default Sort**: Field + direction for entry listings
 - **Pagination**: Entries per page (5-200)
-- **Permissions Overview**: Role-based access (Admin, Editor, Viewer)
+- **Permissions Overview**: Role-based access (Admin, Editor, Viewer).
+  **Temporarily hidden**: the role matrix is gated behind
+  `COLLECTION_PERMISSION_MATRIX_ENABLED` in `src/utils/feature-flags.ts` because the
+  `view`/`edit`/`write` flags it stores are not read by any API authorization path - a
+  "deny" there would not stop an entry write. Grant or revoke access in
+  **Access Management** until server-side enforcement of that shape lands.
 
 ### Adding fields to Collections
 
