@@ -12,6 +12,7 @@
  */
 
 import { hasApiPermission } from "@src/databases/auth/api-permissions";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { API_CACHE_TTL_S, cacheService } from "@src/databases/cache/cache-service";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { metricsService } from "@src/services/observability/metrics-service";
@@ -214,7 +215,16 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
     if (url.pathname !== "/api/user/logout") {
       const userRole = locals.user?.role || "guest";
-      if (!hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user))) {
+      const roles = Array.isArray(locals.roles) ? locals.roles : [];
+      const hasStaticApiAccess = hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
+      const hasDynamicRoleAccess =
+        !hasStaticApiAccess &&
+        roles.length > 0 &&
+        (hasPermissionWithRoles(locals.user, `api:${apiEndpoint}`, roles) ||
+          (apiEndpoint === "workflows" &&
+            (hasPermissionWithRoles(locals.user, "workflow:transition", roles) ||
+              hasPermissionWithRoles(locals.user, "collections:read", roles))));
+      if (!hasStaticApiAccess && !hasDynamicRoleAccess) {
         // Ephemeral anonymous users (no real auth) should get 401, not 403
         if ((locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous) {
           throw new AppError("Authentication required", 401, "UNAUTHORIZED");

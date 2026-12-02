@@ -1320,10 +1320,28 @@ export async function handleCollectionBatchAction(
       );
     }
     const data = (body.data || body.fields || body.payload || {}) as Record<string, unknown>;
+    if (isPublishPayload(data)) assertContentPublishAllowed(event, user);
+    const hasDeleteIntent =
+      data._deleted === true || data.status === "deleted" || data.status === "trashed";
+    if (hasDeleteIntent) {
+      const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+      if (schema?.disableBulkDelete) {
+        throw new AppError(
+          `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+          403,
+          "BULK_DELETE_DISABLED",
+        );
+      }
+      assertContentDeleteAllowed(event, user);
+    }
     const updates = ids.map((id) => ({ id, data: { ...data } }));
     return successResponse(
       event,
-      await cms.collections.bulkUpdate(collectionId, updates, { user: user!, tenantId }),
+      await cms.collections.bulkUpdate(collectionId, updates, {
+        user: user!,
+        tenantId,
+        roles: event.locals.roles,
+      }),
     );
   }
 
@@ -1463,6 +1481,19 @@ async function runBulkStatusUpdate(
   if (PUBLISH_STATUSES.has(status.toLowerCase())) assertContentPublishAllowed(event, user);
 
   const extra = extraStatusFields(body);
+  const lowerStatus = status.toLowerCase();
+  if (lowerStatus === "deleted" || lowerStatus === "trashed" || extra._deleted === true) {
+    const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+    if (schema?.disableBulkDelete) {
+      throw new AppError(
+        `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+        403,
+        "BULK_DELETE_DISABLED",
+      );
+    }
+    assertContentDeleteAllowed(event, user);
+  }
+
   const updates = ids.map((id) => ({
     id,
     data: { status, ...extra },
@@ -1473,6 +1504,7 @@ async function runBulkStatusUpdate(
     await cms.collections.bulkUpdate(collectionId, updates, {
       user: user!,
       tenantId,
+      roles: event.locals.roles,
     }),
   );
 }
@@ -1536,11 +1568,16 @@ async function runBulkClone(
     );
   }
 
+  if (clones.some(isPublishPayload)) {
+    assertContentPublishAllowed(event, user);
+  }
+
   return successResponse(
     event,
     await cms.collections.bulkCreate(collectionId, clones, {
       user: user!,
       tenantId,
+      roles: event.locals.roles,
     }),
     201,
   );
