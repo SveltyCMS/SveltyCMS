@@ -86,11 +86,17 @@ export async function handleWorkflowRoutes(
       tid,
     );
     if (workflow) {
+      const entryAuthorId = await workflowService.resolveEntryAuthorId(
+        instance.collectionId || (collectionId as string),
+        entryId,
+        tid,
+      );
       instance.allowedTransitions = workflowService.getTransitionOptions(
         workflow,
         instance,
         user,
         actorRoles,
+        entryAuthorId,
       );
     }
     return successResponse(event, instance);
@@ -111,11 +117,17 @@ export async function handleWorkflowRoutes(
         if (workflow) {
           // The UI must only offer steps the actor may actually run: the
           // per-actor verdict (allowed + reason) travels with the instance.
+          const entryAuthorId = await workflowService.resolveEntryAuthorId(
+            instance.collectionId,
+            entryId,
+            tid,
+          );
           instance.allowedTransitions = workflowService.getTransitionOptions(
             workflow,
             instance,
             user,
             actorRoles,
+            entryAuthorId,
           );
         }
       }

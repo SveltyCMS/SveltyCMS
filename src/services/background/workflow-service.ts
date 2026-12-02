@@ -31,6 +31,7 @@ import { forgetWorkflowPresence, noteWorkflowPresence } from "./workflow-presenc
 import { deliver } from "@src/services/messaging/deliver";
 import { lazyModule } from "@utils/lazy-module";
 import { parseJsonArrayField } from "@src/databases/core/relational-utils";
+import { collectionTableName } from "@src/databases/core/collection-name";
 import { versionKey } from "@utils/optimistic-lock";
 import {
   WORKFLOW_NEEDS_MIGRATION,
@@ -764,6 +765,7 @@ export class WorkflowService {
     instance: WorkflowInstance | null,
     user: User,
     roles: Role[] = [],
+    entryAuthorId?: string | null,
   ): WorkflowTransitionOption[] {
     const actorIsAdmin = isAdminActor(user);
     const currentStateId = instance?.currentState ?? "";
@@ -821,16 +823,19 @@ export class WorkflowService {
               allowed = false;
               reason = `Requires role: ${needed.join(" or ")}`;
             } else {
-              // Same rule the transition path enforces: the actor who moved the
-              // entry into the current step cannot sign it off in the next one.
+              // Same rule the transition path enforces: neither the actor who
+              // moved the entry into the current step nor the author/initial
+              // submitter can sign it off (admins keep the explicit override).
               const targetIsFinal = workflow.states.find(
                 (state) => state.id === transition.to,
               )?.isFinal;
-              const previousActor = instance?.history?.[instance.history.length - 1]?.userId;
-              if (targetIsFinal && previousActor && String(previousActor) === String(user._id)) {
+              if (
+                targetIsFinal &&
+                this.isSelfApproval(workflow, instance, user._id, entryAuthorId)
+              ) {
                 allowed = false;
                 reason =
-                  "You cannot approve content you moved into this step yourself; another reviewer has to sign it off";
+                  "You cannot approve your own content or content you moved into this step; another reviewer has to sign it off";
               }
             }
           }
@@ -898,6 +903,66 @@ export class WorkflowService {
         logger.warn(`[Workflow] could not notify role ${roleId} for ${entryId}:`, error);
       }
     }
+  }
+
+  /**
+   * True when `userId` is not allowed to sign off a final approval step:
+   * - the entry's author (`entryAuthorId` / `instance.createdBy`),
+   * - the actor who submitted the entry from the initial stage, or
+   * - the actor who made the immediately preceding move.
+   */
+  private isSelfApproval(
+    workflow: WorkflowDefinition,
+    instance: WorkflowInstance | null,
+    userId: string,
+    entryAuthorId?: string | null,
+  ): boolean {
+    if (!instance) return false;
+    const actor = String(userId);
+    if (entryAuthorId && String(entryAuthorId) === actor) return true;
+    const instanceCreator = (instance as { createdBy?: unknown }).createdBy;
+    if (instanceCreator && String(instanceCreator) === actor) return true;
+    const history = instance.history ?? [];
+    const previousActor = history[history.length - 1]?.userId;
+    if (previousActor && String(previousActor) === actor) return true;
+    const initialStateId =
+      workflow.states.find((state) => state.isInitial)?.id ?? workflow.states[0]?.id;
+    if (
+      initialStateId &&
+      history.some((entry) => entry.fromState === initialStateId && String(entry.userId) === actor)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Look up the content entry's `createdBy` so an author cannot approve their
+   * own content even if a colleague moved it into review. Fails open (returns
+   * null) when the collection table is unavailable (e.g. unit-test stubs).
+   */
+  public async resolveEntryAuthorId(
+    collectionId: string,
+    entryId: string,
+    tenantId?: string,
+  ): Promise<string | null> {
+    if (!collectionId || !entryId) return null;
+    try {
+      const dbAdapter = await getDbAdapter();
+      const collectionName = collectionTableName(collectionId);
+      const result = await dbAdapter.crud.findOne(
+        collectionName,
+        { _id: entryId as DatabaseId } as any,
+        { tenantId: tenantId as DatabaseId },
+      );
+      if (result?.success && result.data) {
+        const createdBy = (result.data as { createdBy?: unknown }).createdBy;
+        if (createdBy) return String(createdBy);
+      }
+    } catch (error) {
+      logger.debug("[Workflow] Could not resolve entry author for self-approval check:", error);
+    }
+    return null;
   }
 
   /**
@@ -1249,24 +1314,36 @@ export class WorkflowService {
         }
       }
 
-      // 4c. No self-approval: the actor who moved the entry into the current step
-      // cannot sign it off in the next one (admins keep the explicit override).
+      // 4c. No self-approval: neither the entry's author, nor the actor who
+      // submitted it from the initial stage, nor the actor who moved it into
+      // the current step can sign it off (admins keep the explicit override).
       if (!actorIsAdmin && targetStateDef?.isFinal) {
-        const previousActor = instance!.history[instance!.history.length - 1]?.userId;
-        if (previousActor && String(previousActor) === String(user._id)) {
+        const entryAuthorId = await this.resolveEntryAuthorId(
+          instance!.collectionId,
+          entryId,
+          tenantId,
+        );
+        if (this.isSelfApproval(workflow, instance, user._id, entryAuthorId)) {
           deny(
-            "You cannot approve content you moved into this step yourself; another reviewer has to sign it off",
+            "You cannot approve your own content or content you moved into this step; another reviewer has to sign it off",
             403,
             "SELF_APPROVAL",
           );
         }
       }
 
-      // 4d. Assignment bookkeeping: set when entering a state (or pre-assign
-      // explicitly), clear automatically when moving into a state that does not
-      // require an assignee. Entering a review step unassigned is allowed — the
-      // entry is then shown as "unclaimed" and can be claimed from the UI.
+      // 4d. Assignment bookkeeping: only admins may pre-assign an arbitrary
+      // reviewer during a transition; non-admins leave the target step
+      // unclaimed so an eligible reviewer claims it via `assign()`. Clear
+      // automatically when moving into a state that does not require an assignee.
       if (assigneeId) {
+        if (!actorIsAdmin) {
+          deny(
+            "Only an administrator can set an assignee during a transition; claim the review step via assign() instead",
+            403,
+            "ASSIGNEE_FORBIDDEN",
+          );
+        }
         instance!.assigneeId = assigneeId;
       } else if (!targetStateDef?.requiresAssignee) {
         delete instance!.assigneeId;

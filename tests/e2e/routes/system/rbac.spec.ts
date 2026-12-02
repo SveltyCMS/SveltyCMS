@@ -5,7 +5,7 @@
  * Tests that different user roles have appropriate access permissions:
  * - admin: Full system access
  * - developer: API + config access, user management (has user:manage permission)
- * - editor: Content and user management, no system settings
+ * - editor: Content management only (no system settings or user:manage)
  *
  * Based on: docs/architecture/admin-user-management.mdx
  */
@@ -161,7 +161,7 @@ test.describe("Role-Based Access Control", () => {
     await logout(page);
   });
 
-  test("Editor: Can access content and user management, NOT system settings", async ({ page }) => {
+  test("Editor: Can access content, NOT system settings or user management", async ({ page }) => {
     await login(page, USERS.editor);
 
     // Editor CAN access dashboard (which serves as the content landing page when empty)
@@ -172,12 +172,9 @@ test.describe("Role-Based Access Control", () => {
     await page.goto("/config/system-settings");
     await expectAccessDenied(page);
 
-    // Editor CAN manage users (has user:manage permission)
+    // Editor visiting /config/user is redirected to their own profile (/user)
     await page.goto("/config/user");
-    await page.waitForLoadState("domcontentloaded");
-    await expect(page.locator("body")).not.toContainText(
-      /forbidden|unauthorized|access denied|insufficient permissions/i,
-    );
+    await expect(page).toHaveURL(/\/user/, { timeout: 10_000 });
 
     // Editor CANNOT access admin-only areas (e.g., access management)
     await page.goto("/config/access-management");

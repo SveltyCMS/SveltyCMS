@@ -149,13 +149,14 @@ describe("WorkflowNamespace", () => {
       currentState: "draft",
       history: [],
     });
+    const adminActor: User = { ...ACTOR, role: "admin", isAdmin: true };
     const instance = await ns.transition({
       collectionId: "posts",
       entryId: "entry-1",
       targetState: "review",
       comment: "submitting for review",
       assigneeId: ACTOR._id,
-      user: ACTOR,
+      user: adminActor,
       tenantId: "t1",
     });
     expect(instance.currentState).toBe("review");

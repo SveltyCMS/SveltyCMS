@@ -237,12 +237,28 @@ describe("workflow assignee semantics (transition)", () => {
     );
   });
 
-  it("stores the assignee when entering a requiresAssignee state", async () => {
+  it("blocks non-admins from setting an assignee during transition", async () => {
+    seedInstance();
+    await expectRejected(
+      workflowService.transition(
+        "entry-1",
+        "review",
+        EDITOR,
+        [],
+        TENANT,
+        "please review",
+        REVIEWER._id,
+      ),
+      "ASSIGNEE_FORBIDDEN",
+    );
+  });
+
+  it("lets admins pre-assign a reviewer when entering a requiresAssignee state", async () => {
     seedInstance();
     const instance = await workflowService.transition(
       "entry-1",
       "review",
-      EDITOR,
+      ADMIN,
       [],
       TENANT,
       "please review",
@@ -250,6 +266,21 @@ describe("workflow assignee semantics (transition)", () => {
     );
     expect(instance.currentState).toBe("review");
     expect(instance.assigneeId).toBe(REVIEWER._id);
+  });
+
+  it("blocks the original submitter from approving even after a colleague moves the entry", async () => {
+    seedInstance({
+      currentState: "review",
+      assigneeId: EDITOR._id,
+      history: [
+        { fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 1 },
+        { fromState: "review", toState: "review", userId: REVIEWER._id, timestamp: 2 },
+      ],
+    });
+    await expectRejected(
+      workflowService.transition("entry-1", "approved", EDITOR, [], TENANT),
+      "SELF_APPROVAL",
+    );
   });
 
   it("blocks advancement by a non-assignee while assigned", async () => {

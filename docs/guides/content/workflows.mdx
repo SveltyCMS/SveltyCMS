@@ -93,28 +93,25 @@ Review seats add these rules:
 - A non-admin cannot advance an unclaimed `requiresAssignee` step
   (`ASSIGNEE_REQUIRED`) or a step assigned to another reviewer (`ASSIGNEE_ONLY`).
 - Any holder of `workflow:transition` can claim an unassigned review step for
-  themselves. Handing the step to another user stays with admins and the current
-  assignee.
-- **No self-approval:** the actor who moved an entry into the current step cannot
-  approve it into a final state. The request is refused with `SELF_APPROVAL` and
-  the message "You cannot approve content you moved into this step yourself;
-  another reviewer has to sign it off". Admins keep the override.
+  themselves via `assign()`. Handing the step to another user stays with admins
+  and the current assignee; non-admins cannot set `assigneeId` during
+  `transition()` (`ASSIGNEE_FORBIDDEN`).
+- **No self-approval:** neither the entry's author (`createdBy`), nor the actor
+  who submitted it from the initial stage, nor the actor who moved it into the
+  current step can approve it into a final state. Both `transition()` and
+  `getTransitionOptions()` enforce this (`SELF_APPROVAL`). Admins keep the
+  override.
 - A backward move or a transition with `requireComment: true` requires a comment
   (`COMMENT_REQUIRED`).
 
 ## The publish gate
 
 The gate is a property of the workflow definition. When `gatePublication` is
-`true`, a non-admin may only write `status: "publish"` while the entry's workflow
-instance is in a final state. Admins and system writes bypass the gate. Bulk create
-is checked before any row is written.
-
-**Current limitation:** `gatePublication` defaults to `false` on all three SQL
-engines (`src/databases/sqlite/schema.ts:750`,
-`src/databases/mariadb/schema.ts:695`,
-`src/databases/postgresql/schema.ts:798`), and the builder at
-`/config/workflows` never sends the field. A workflow created in the UI therefore
-does **not** block publishing. A fix is landing in the same release.
+`true` (enabled by default for new workflows created in `/config/workflows`), a
+non-admin may only write `status: "publish"` while the entry's workflow instance
+is in a final state. Admins and system writes bypass the gate. Single writes,
+bulk create, bulk update, batch actions, and scheduled publishes are all checked
+before any row is written.
 
 ## API
 
