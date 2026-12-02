@@ -15,6 +15,9 @@ vi.mock("@src/databases/db", () => ({
         getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
       },
     },
+    crud: {
+      findOne: vi.fn().mockResolvedValue({ success: true, data: null }),
+    },
     media: {
       files: {
         getByFolder: vi.fn().mockResolvedValue({ success: true, data: { items: [], total: 0 } }),
@@ -43,7 +46,7 @@ vi.mock("@src/utils/media/media-service.server", () => ({
 
 vi.mock("@utils/media/media-storage.server", () => ({
   getImageSizes: vi.fn().mockReturnValue({}),
-  moveMediaToTrash: vi.fn(),
+  moveMediaToTrash: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@utils/media/media-utils", () => ({
@@ -417,6 +420,10 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
   it("passes explicit { tenantId: null } for global-scope admins instead of undefined", async () => {
     const { moveMediaToTrash } = await import("@utils/media/media-storage.server");
     vi.mocked(moveMediaToTrash).mockRejectedValueOnce(new Error("ENOENT: missing file"));
+    vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
+      success: true,
+      data: { _id: "media-missing-1", path: "global/original/missing.png", thumbnails: {} },
+    } as any);
     vi.mocked(dbAdapter.media.files.delete).mockResolvedValueOnce({
       success: true,
     } as any);
@@ -443,6 +450,10 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
   });
 
   it("forwards request-scoped tenantId to media.files.delete", async () => {
+    vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
+      success: true,
+      data: { _id: "media-demo-1", path: "global/original/demo.png", thumbnails: {} },
+    } as any);
     vi.mocked(dbAdapter.media.files.delete).mockResolvedValueOnce({
       success: true,
     } as any);
@@ -466,6 +477,15 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
     expect(dbAdapter.media.files.delete).toHaveBeenCalledWith("media-demo-1", {
       tenantId: "demo",
     });
+    // Adapter-contract pin (regression caught by the E2E media shard, 2 Dec 2026):
+    // the lookup is `findOne(collection, query, options)`. Tenant scope belongs in
+    // the OPTIONS bag — in the filter the real adapter matches no row and every
+    // gallery delete answers 404.
+    expect(dbAdapter.crud.findOne).toHaveBeenCalledWith(
+      "media",
+      { _id: "media-demo-1" },
+      { tenantId: "demo" },
+    );
   });
 
   it("throws 400 (not 500) when imageData contains malformed JSON", async () => {
@@ -482,6 +502,78 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
         request: { formData: async () => fd },
       } as any),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("takes the storage path from the stored record, never from the request body", async () => {
+    const { moveMediaToTrash } = await import("@utils/media/media-storage.server");
+    vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
+      success: true,
+      data: { _id: "media-real-1", path: "global/original/real.png", thumbnails: {} },
+    } as any);
+
+    const res = await actions.deleteMedia(
+      makeDeleteEvent(
+        { user: { _id: "admin-1", email: "a@b.co" }, isAdmin: true, roles: [], tenantId: null },
+        // A caller holding media:delete pairs a legitimate id with a foreign path.
+        { _id: "media-real-1", path: "global/original/../../private.ts" },
+      ),
+    );
+
+    expect(res).toEqual({ success: true });
+    const trashed = vi.mocked(moveMediaToTrash).mock.calls.map(([p]) => String(p));
+    expect(trashed.length).toBeGreaterThan(0);
+    expect(trashed.every((p) => p.includes("real.png"))).toBe(true);
+    expect(trashed.some((p) => p.includes("private.ts") || p.includes(".."))).toBe(false);
+  });
+
+  it("403s a guest delete before the record is even read", async () => {
+    // Guest holds content:read only - the tenant role set is irrelevant here,
+    // the caller's own roles decide (audit P2).
+    await expect(
+      actions.deleteMedia(
+        makeDeleteEvent(
+          {
+            user: { _id: "u-guest", email: "g@b.co", role: "guest" },
+            isAdmin: false,
+            roles: [{ _id: "guest", permissions: ["content:read"] }],
+            tenantId: null,
+          },
+          { _id: "media-real-1", path: "global/original/real.png" },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(dbAdapter.crud.findOne).not.toHaveBeenCalled();
+    expect(dbAdapter.media.files.delete).not.toHaveBeenCalled();
+  });
+
+  it("redirects an unauthenticated delete to login without touching the record", async () => {
+    await expect(
+      actions.deleteMedia(
+        makeDeleteEvent(
+          { user: null, isAdmin: false, roles: [], tenantId: null },
+          { _id: "media-real-1", path: "global/original/real.png" },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 302 });
+    expect(dbAdapter.crud.findOne).not.toHaveBeenCalled();
+    expect(dbAdapter.media.files.delete).not.toHaveBeenCalled();
+  });
+
+  it("404s and deletes nothing when the id has no stored record", async () => {
+    vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
+      success: true,
+      data: null,
+    } as any);
+
+    await expect(
+      actions.deleteMedia(
+        makeDeleteEvent(
+          { user: { _id: "admin-1", email: "a@b.co" }, isAdmin: true, roles: [], tenantId: null },
+          { _id: "media-ghost", path: "global/original/ghost.png" },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(dbAdapter.media.files.delete).not.toHaveBeenCalled();
   });
 });
 

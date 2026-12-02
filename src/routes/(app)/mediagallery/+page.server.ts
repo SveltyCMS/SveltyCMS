@@ -432,14 +432,13 @@ export const actions: Actions = {
         throw error(400, "Invalid image data received");
       }
 
-      let image: { _id?: string; path?: string; url?: string; thumbnails?: unknown };
+      // Trust boundary: the body carries the row id only. Paths and thumbnails are
+      // read from the stored record below — a caller holding media:delete could
+      // otherwise pair a legitimate id with a crafted path and move any file under
+      // mediaFolder to trash.
+      let image: { _id?: string };
       try {
-        image = JSON.parse(imageDataStr) as {
-          _id?: string;
-          path?: string;
-          url?: string;
-          thumbnails?: unknown;
-        };
+        image = JSON.parse(imageDataStr) as { _id?: string };
       } catch {
         logger.error("Invalid image data received - malformed JSON");
         throw error(400, "Invalid image data received");
@@ -454,6 +453,25 @@ export const actions: Actions = {
       if (!dbAdapter) {
         logger.error("Database adapter is not initialized.");
         throw error(500, "Internal Server Error");
+      }
+
+      // 🔒 Resolve the row from the database by id; never trust paths from the request.
+      // Tenant scope lives in the OPTIONS bag — the adapter contract is
+      // `crud.findOne(collection, query, options)`. Passing `tenantId` inside the
+      // filter matched no row on the real adapter and made every gallery delete 404
+      // (caught by the E2E media shard, 2 Dec 2026).
+      const tenantId = (locals.tenantId as DatabaseId | null) ?? null;
+      const activeDb = (locals.dbAdapter ?? dbAdapter) as typeof dbAdapter;
+      const storedResult = await activeDb.crud.findOne<MediaItem>(
+        "media",
+        // The id arrives as a plain string from the request; the filter is branded.
+        { _id: image._id as DatabaseId },
+        { tenantId },
+      );
+      const stored = storedResult.success ? storedResult.data : null;
+      if (!stored) {
+        logger.warn("Delete requested for a media item that does not exist:", image._id);
+        throw error(404, "Media item not found");
       }
 
       // Move files to trash before deleting from database
@@ -474,7 +492,8 @@ export const actions: Actions = {
 
         // Extract base path and filename from the stored path
         // Path format: "global/original/filename-hash.ext"
-        const targetPath = image.path || image.url;
+        // `path` is the canonical storage location; legacy rows may only carry `url`.
+        const targetPath = stored.path || (stored as unknown as { url?: string }).url;
         if (targetPath) {
           const cleanPath = sanitizePath(targetPath);
           // Parse the path to extract components
@@ -517,8 +536,8 @@ export const actions: Actions = {
         }
 
         // Also delete any thumbnails explicitly listed (for backwards compatibility) in parallel
-        if (image.thumbnails && typeof image.thumbnails === "object") {
-          const thumbUrls = Object.values(image.thumbnails as Record<string, { url?: string }>)
+        if (stored.thumbnails && typeof stored.thumbnails === "object") {
+          const thumbUrls = Object.values(stored.thumbnails as Record<string, { url?: string }>)
             .map((t) => (t?.url ? sanitizePath(t.url) : ""))
             .filter(Boolean);
           if (thumbUrls.length > 0) {
@@ -543,8 +562,6 @@ export const actions: Actions = {
 
       // Explicit tenant scope: module-level dbAdapter has no request binding, so passing
       // `undefined` fails closed under MULTI_TENANT even for global-scope (`null`) admins.
-      const tenantId = (locals.tenantId as DatabaseId | null) ?? null;
-      const activeDb = (locals.dbAdapter ?? dbAdapter) as typeof dbAdapter;
       const result = await activeDb.media.files.delete(image._id.toString() as DatabaseId, {
         tenantId,
       });
