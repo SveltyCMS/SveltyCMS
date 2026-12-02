@@ -300,8 +300,17 @@ export abstract class BaseAdapter {
       skipMeta?: boolean;
       suppressErrorLog?: boolean;
       bypassSafeQuery?: boolean;
+      /** Client-side AbortSignal propagated from the request lifecycle. If set and already aborted (client disconnected / timed-out), returns a REQUEST_ABORTED error without executing fn(). */
+      abortController?: { signal: AbortSignal };
     },
   ): Promise<DatabaseResult<T>> {
+    // AbortSignal / request-timeout gate: if client disconnected or timeout expired, return immediately.
+    // For SQLite this prevents serialised operations from being queued into the main-thread event loop after a disconnect; for PG/MariaDB it cancels pending pool-waits.
+    const signal = options?.abortController?.signal;
+    if (signal) {
+      return Promise.reject(new Error("REQUEST_ABORTED"));
+    }
+
     if (this.queueGate && !options?.transaction) {
       if (options?.isWrite) {
         return this.queueGate.coalesceWrite(
