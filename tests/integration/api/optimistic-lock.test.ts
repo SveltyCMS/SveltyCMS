@@ -194,6 +194,46 @@ describe("Optimistic locking, revision restore, and filter validation", () => {
     expect(rowOf(after.body).title).toBe("conflict-winner");
   });
 
+  it("lets exactly one of two racing saves win and keeps the winner's value", async () => {
+    const id = await createEntry(COLLECTION, "race-base");
+    const loaded = await api(`/api/collections/${COLLECTION}/${id}`);
+    expect(loaded.etag.length).toBeGreaterThan(0);
+    await tick();
+
+    // Both editors loaded the same version; both saves leave the client at the
+    // same time. A read-then-check (TOCTOU) would let both through.
+    const titles = ["race-a", "race-b"];
+    const results = await Promise.all(
+      titles.map((title) =>
+        api(`/api/collections/${COLLECTION}/${id}`, {
+          method: "PATCH",
+          headers: { "If-Match": loaded.etag },
+          body: JSON.stringify({ title }),
+        }),
+      ),
+    );
+
+    const statuses = results.map((r) => r.status);
+    const stored = await api(`/api/collections/${COLLECTION}/${id}`);
+    const storedTitle = String(rowOf(stored.body).title ?? "");
+    // The stored value is the evidence: print it so a failure names what landed.
+    console.log(
+      `[race] statuses=${JSON.stringify(statuses)} stored=${JSON.stringify(storedTitle)} versions=${JSON.stringify(
+        results.map((r) => r.body?.details?.currentVersion ?? null),
+      )}`,
+    );
+
+    // Exactly one write applied; the other was refused, not silently dropped.
+    expect(statuses.slice().sort()).toEqual([200, 409]);
+    const winner = results[statuses.indexOf(200)];
+    expect(winner.status).toBe(200);
+    expect(results[statuses.indexOf(409)].body?.code).toBe("VERSION_CONFLICT");
+
+    // The row keeps the winner's value — the loser's payload is nowhere in it.
+    expect(storedTitle).toBe(titles[statuses.indexOf(200)]);
+    expect(storedTitle).not.toBe(titles[statuses.indexOf(409)]);
+  });
+
   it("rejects unknown and unaddressable filter paths with 400", async () => {
     const unknown = await api(`/api/collections/${COLLECTION}?filter[definitelyMissing]=x`);
     expect(unknown.status).toBe(400);

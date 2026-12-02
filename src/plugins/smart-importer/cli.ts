@@ -20,6 +20,8 @@
 
 import { logger } from "@utils/logger";
 
+import type { LedgerRecord } from "./types";
+
 interface CLIArgs {
   command: string;
   file?: string;
@@ -30,6 +32,26 @@ interface CLIArgs {
   overwrite?: boolean;
   importMedia?: boolean;
   batchSize?: number;
+  /** Retention sweep window in days (`sweep --older-than=<days>`). */
+  olderThanDays?: number;
+  /** Retention sweep: actually delete (`sweep --apply`). Dry-run otherwise. */
+  apply?: boolean;
+}
+
+/**
+ * The slice of the database adapter the CLI touches. Structural, mirroring
+ * `ImportLifecycleDb` in `import-lifecycle.ts`: any adapter that implements
+ * `crud` satisfies it, and the CLI never reaches for the full `IDBAdapter`.
+ */
+type CliDbAdapter = {
+  crud: {
+    findOne: (collection: string, query: Record<string, unknown>) => Promise<unknown>;
+  };
+};
+
+/** Message from an unknown thrown value without assuming it is an `Error`. */
+function cliErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /**
@@ -47,6 +69,8 @@ export function parseCLIArgs(args: string[]): CLIArgs {
     else if (arg === "--overwrite") result.overwrite = true;
     else if (arg === "--import-media") result.importMedia = true;
     else if (arg.startsWith("--batch-size=")) result.batchSize = parseInt(arg.slice(13));
+    else if (arg.startsWith("--older-than=")) result.olderThanDays = parseInt(arg.slice(13));
+    else if (arg === "--apply") result.apply = true;
   }
 
   return result;
@@ -55,7 +79,7 @@ export function parseCLIArgs(args: string[]): CLIArgs {
 /**
  * Main CLI entry point
  */
-export async function runMigrationCLI(args: CLIArgs, dbAdapter?: any): Promise<void> {
+export async function runMigrationCLI(args: CLIArgs, dbAdapter?: CliDbAdapter): Promise<void> {
   const startTime = Date.now();
 
   switch (args.command) {
@@ -77,6 +101,9 @@ export async function runMigrationCLI(args: CLIArgs, dbAdapter?: any): Promise<v
     case "delta":
       await handleDelta(args);
       break;
+    case "sweep":
+      await handleSweep(args, dbAdapter);
+      break;
     case "preset":
       await handlePreset(args);
       break;
@@ -89,7 +116,7 @@ export async function runMigrationCLI(args: CLIArgs, dbAdapter?: any): Promise<v
   logger.info(`[Migration CLI] Completed in ${Date.now() - startTime}ms`);
 }
 
-async function handleImport(args: CLIArgs, dbAdapter?: any) {
+async function handleImport(args: CLIArgs, dbAdapter?: CliDbAdapter) {
   if (!args.file || !args.format || !args.collection) {
     console.error("❌ import requires --file, --format, and --collection");
     process.exit(1);
@@ -137,13 +164,13 @@ async function handleImport(args: CLIArgs, dbAdapter?: any) {
     if (result.transactionToken) {
       console.log(`   Transaction: ${result.transactionToken}`);
     }
-  } catch (err: any) {
-    console.error(`❌ Import failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Import failed: ${cliErrorMessage(err)}`);
     process.exit(1);
   }
 }
 
-async function handleRollback(args: CLIArgs, dbAdapter?: any) {
+async function handleRollback(args: CLIArgs, dbAdapter?: CliDbAdapter) {
   if (!args.token) {
     console.error("❌ rollback requires --token");
     process.exit(1);
@@ -155,24 +182,24 @@ async function handleRollback(args: CLIArgs, dbAdapter?: any) {
     const { rollbackTransaction } = await import("./index.server");
     const success = await rollbackTransaction(dbAdapter, args.token);
     console.log(success ? "✅ Rollback complete" : "⚠️ Transaction not found");
-  } catch (err: any) {
-    console.error(`❌ Rollback failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Rollback failed: ${cliErrorMessage(err)}`);
     process.exit(1);
   }
 }
 
-async function handleStatus(args: CLIArgs, dbAdapter?: any) {
+async function handleStatus(args: CLIArgs, dbAdapter?: CliDbAdapter) {
   if (!args.token) {
     console.error("❌ status requires --token");
     process.exit(1);
   }
 
   try {
-    const result = await dbAdapter?.crud.findOne("plugin_importer_ledger", {
+    const result = (await dbAdapter?.crud.findOne("plugin_importer_ledger", {
       transactionToken: args.token,
-    });
+    })) as { success?: boolean; data?: LedgerRecord | null } | null | undefined;
     if (result?.success && result.data) {
-      const ledger = result.data as any;
+      const ledger: LedgerRecord = result.data;
       console.log("📋 Migration Status:");
       console.log(`   Token:      ${ledger.transactionToken}`);
       console.log(`   Platform:   ${ledger.sourcePlatform}`);
@@ -182,8 +209,8 @@ async function handleStatus(args: CLIArgs, dbAdapter?: any) {
     } else {
       console.log("⚠️ Transaction not found");
     }
-  } catch (err: any) {
-    console.error(`❌ Status check failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Status check failed: ${cliErrorMessage(err)}`);
   }
 }
 
@@ -199,7 +226,7 @@ async function handleValidate(args: CLIArgs) {
     const { parseFileToSNC } = await import("./index.server");
     const fs = await import("node:fs");
     const text = fs.readFileSync(args.file, "utf-8");
-    const envelope = await parseFileToSNC(text, args.format as any, "validate");
+    const envelope = await parseFileToSNC(text, args.format, "validate");
 
     if (!envelope) {
       console.log("❌ Could not parse file");
@@ -217,12 +244,12 @@ async function handleValidate(args: CLIArgs) {
     if (envelope.entries.length > 3) {
       console.log(`   ... and ${envelope.entries.length - 3} more`);
     }
-  } catch (err: any) {
-    console.error(`❌ Validation failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Validation failed: ${cliErrorMessage(err)}`);
   }
 }
 
-async function handleScaffold(args: CLIArgs, dbAdapter?: any) {
+async function handleScaffold(args: CLIArgs, dbAdapter?: CliDbAdapter) {
   if (!args.file || !args.format) {
     console.error("❌ scaffold requires --file and --format");
     process.exit(1);
@@ -283,8 +310,8 @@ async function handleScaffold(args: CLIArgs, dbAdapter?: any) {
         `   - ${field.db_fieldName} (${widget.Name})${field.required ? " *required" : ""} — ${field.label}`,
       );
     }
-  } catch (err: any) {
-    console.error(`❌ Scaffold failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Scaffold failed: ${cliErrorMessage(err)}`);
     process.exit(1);
   }
 }
@@ -302,7 +329,7 @@ async function handleDelta(args: CLIArgs) {
     const { computeDelta } = await import("./delta-engine");
     const fs = await import("node:fs");
     const text = fs.readFileSync(args.file, "utf-8");
-    const envelope = await parseFileToSNC(text, args.format as any, "delta");
+    const envelope = await parseFileToSNC(text, args.format, "delta");
 
     if (!envelope) {
       console.log("❌ Could not parse file");
@@ -313,8 +340,41 @@ async function handleDelta(args: CLIArgs) {
     console.log(
       `✅ Delta: ${result.new} new, ${result.changed} changed, ${result.skipped} skipped`,
     );
-  } catch (err: any) {
-    console.error(`❌ Delta failed: ${err.message}`);
+  } catch (err: unknown) {
+    console.error(`❌ Delta failed: ${cliErrorMessage(err)}`);
+  }
+}
+
+/**
+ * Removes expired import artifacts. Dry-run unless `--apply` is passed.
+ */
+async function handleSweep(args: CLIArgs, dbAdapter?: CliDbAdapter) {
+  try {
+    const { runImportRetentionSweep } = await import("./import-runner");
+    const report = await runImportRetentionSweep({
+      dbAdapter,
+      olderThanDays: args.olderThanDays,
+      dryRun: args.apply !== true,
+    });
+
+    console.log(
+      `${report.dryRun ? "🔍 Dry run" : "🧹 Swept"} — artifacts older than ${report.olderThanDays} day(s) (cutoff ${report.cutoff})`,
+    );
+    for (const [collection, count] of Object.entries(report.swept)) {
+      console.log(`   ${collection}: ${count}`);
+    }
+    console.log(
+      `   Total: ${report.dryRun ? `${report.matched} row(s) would be removed` : `${report.deleted} row(s) removed`}`,
+    );
+    if (report.errors.length > 0) {
+      for (const error of report.errors) console.log(`   ⚠️ ${error}`);
+    }
+    if (report.dryRun && report.matched > 0) {
+      console.log("   Re-run with --apply to delete.");
+    }
+  } catch (err: unknown) {
+    console.error(`❌ Sweep failed: ${cliErrorMessage(err)}`);
+    process.exit(1);
   }
 }
 
@@ -335,6 +395,7 @@ Commands:
   validate  --file=<path> --format=<platform>
   scaffold  --file=<path> --format=<platform> [--collection=<name>]
   delta     --file=<path> --format=<platform> --collection=<name>
+  sweep     [--older-than=<days>] [--apply]
   preset    [--save | --list | --load]
 
 Examples:

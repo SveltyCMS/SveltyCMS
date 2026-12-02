@@ -503,7 +503,10 @@ function _populateTurboAuth(event: RequestEvent, user: any, roles: Role[]): void
       roles,
       event.locals.tenantId || null,
       event.locals.permMask,
-      undefined,
+      // The epoch the mask was compiled at. Omitting it made setTurboAuthContext
+      // default to the CURRENT version, i.e. it stamped a possibly stale mask as
+      // fresh and defeated every isPermissionBitsetStale() guard on the fast lanes.
+      event.locals.permRev,
       {
         amr: event.locals.sessionAmr,
         mfaVerifiedAt: event.locals.mfaVerifiedAt,

@@ -14,10 +14,12 @@ import { nowISODateString } from "@src/utils/date";
 import { logger } from "@utils/logger";
 import { AppError, raise } from "@utils/error-handling";
 import { isAdmin } from "@src/databases/auth/constants";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import type { Role, User } from "@src/databases/auth/types";
 import { prepareCollectionFields } from "@src/content/content-write-prep.server";
 import { copyDataWithFreshRowIds } from "@utils/data-utils";
 import {
-  getReadConstraint,
+  getWriteConstraint,
   rowMatchesConstraint,
 } from "@src/services/security/access-rule-service";
 import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
@@ -28,6 +30,7 @@ import type {
   EntityCreate,
   IDBAdapter,
   QueryFilter,
+  QueryMeta,
 } from "@src/databases/db-interface";
 import type { FieldInstance, Schema } from "@src/content/types";
 import type { EntryData } from "@utils/modify-request";
@@ -92,6 +95,177 @@ function sameShallowPayload(updates: Array<{ data: Record<string, unknown> }>): 
     }
   }
   return true;
+}
+
+/**
+ * Base permission for every bulk entry mutation.
+ *
+ * The catalog aliases the granular verbs (`collections:create` / `:update` /
+ * `:delete`) onto `collections:write` — "a mutation of a collection definition
+ * always requires the write gate; the granular verbs are aliases so roles never
+ * hold a weaker grant". Requiring the canonical id here therefore mirrors the
+ * `/api/collections` endpoint gate exactly instead of inventing a new one.
+ */
+export const BULK_BASE_PERMISSION = "collections:write";
+
+export type BulkOperation = "create" | "update" | "delete";
+
+/** One row refused by the per-item permission check. */
+export interface BulkDenial {
+  /** Entry id, or the payload `_id` / `#index` for a create batch. */
+  id: string;
+  reason: string;
+}
+
+/** Denials ride in `meta` — the only envelope field every response path keeps. */
+export function withBulkDenials<T>(
+  result: DatabaseResult<T>,
+  denied: readonly BulkDenial[],
+): DatabaseResult<T> {
+  if (!result.success || denied.length === 0) return result;
+  const meta = { ...result.meta, denied: [...denied] } as QueryMeta;
+  return { ...result, meta };
+}
+
+/**
+ * Role rows the actor's grants must be evaluated against.
+ *
+ * `options.roles` wins (the endpoint already resolved them for its own gate);
+ * otherwise the authoritative role table is read once per batch. `null` means
+ * the adapter exposes no role table at all — only test doubles and partial
+ * stubs do that, and there the endpoint gate stays the authority; denying on a
+ * source we cannot read would 403 every non-admin write in those harnesses.
+ */
+async function resolveActorRoles(
+  ctx: BulkContext,
+  options: LocalApiOptions,
+): Promise<Role[] | null> {
+  const declared = Array.isArray(options.roles) ? options.roles : [];
+  const supplied = declared.filter(
+    (role): role is Role => Boolean(role) && typeof role === "object",
+  );
+  if (supplied.length > 0) return supplied;
+
+  const auth = (ctx._dbAdapter as { auth?: { getAllRoles?: unknown } }).auth;
+  if (!auth || typeof auth.getAllRoles !== "function") return null;
+  try {
+    const rows = await (
+      auth.getAllRoles as (query: { tenantId?: DatabaseId | null }) => Promise<unknown>
+    )({ tenantId: options.tenantId });
+    return Array.isArray(rows) ? (rows as Role[]) : [];
+  } catch (error) {
+    // Fail closed: an unreadable role table is not evidence of a grant.
+    logger.warn("[collections-namespace] bulk RBAC precheck: role read failed", error);
+    return [];
+  }
+}
+
+/**
+ * BATCH PRECHECK — the actor must hold the base permission before a single row
+ * is read for writing or written. Missing it refuses the whole batch with 403
+ * and zero writes, instead of discovering the denial row by row.
+ */
+async function assertBulkBasePermission(
+  ctx: BulkContext,
+  operation: BulkOperation,
+  options: LocalApiOptions,
+): Promise<void> {
+  const { user, system } = options;
+  if (system || isAdmin(user)) return;
+  if (!user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+
+  const roles = await resolveActorRoles(ctx, options);
+  if (roles === null) {
+    logger.debug(
+      `[collections-namespace] bulk ${operation} RBAC precheck skipped: adapter exposes no role table`,
+    );
+    return;
+  }
+  if (hasPermissionWithRoles(user as User, BULK_BASE_PERMISSION, roles)) return;
+
+  throw new AppError(
+    `Forbidden: bulk ${operation} requires the '${BULK_BASE_PERMISSION}' permission`,
+    403,
+    "FORBIDDEN",
+  );
+}
+
+/**
+ * The write scope one row must satisfy: the schema's declared ownership
+ * (`scope: "own"`, resolved per row from the stored record) plus the
+ * `ACCESS_RULES` constraint for this operation (which may itself be `$user._id`).
+ */
+interface BulkWriteScope {
+  ownershipField: string | null;
+  ownerId: string | null;
+  access: Record<string, unknown> | null;
+}
+
+/**
+ * Ownership is not evaluated for `create`: the row does not exist yet, and the
+ * owner column is stamped by the write lane. A create batch is instead checked
+ * against the explicit `ACCESS_RULES[collection][role].create` rule.
+ */
+function resolveBulkWriteScope(
+  schema: Schema,
+  operation: BulkOperation,
+  user: unknown,
+  system: boolean | undefined,
+  tenantId: DatabaseId | null | undefined,
+): BulkWriteScope {
+  const ownership = operation === "create" ? false : ownershipFilter(schema, user, system);
+  const field = ownership ? (Object.keys(ownership)[0] ?? "") : "";
+  const access = getWriteConstraint(schema.name || String(schema._id), operation, {
+    user: user as { _id?: unknown; role?: unknown } | null | undefined,
+    role: (user as { role?: string } | undefined)?.role,
+    tenantId: tenantId ? String(tenantId) : null,
+  });
+  return {
+    ownershipField: field || null,
+    ownerId: field && ownership ? String(ownership[field]) : null,
+    access,
+  };
+}
+
+function hasWriteScope(scope: BulkWriteScope): boolean {
+  return scope.ownershipField !== null || scope.access !== null;
+}
+
+/** `null` = allowed; otherwise the reason this row is skipped. */
+function writeDenialReason(scope: BulkWriteScope, row: unknown, id: string): string | null {
+  if (!row || typeof row !== "object") return `Entry '${id}' not found`;
+  if (scope.ownershipField) {
+    const value = ownerValue(row, scope.ownershipField);
+    if (value === undefined || value === null || String(value) !== scope.ownerId) {
+      return `Entry '${id}' is not owned by the caller (${scope.ownershipField})`;
+    }
+  }
+  if (scope.access && !rowMatchesConstraint(row, scope.access)) {
+    return `Entry '${id}' is outside the caller's row access rule`;
+  }
+  return null;
+}
+
+/** One `WHERE _id IN (...)` read for the ids a bulk write is about to touch. */
+async function loadRowsById(
+  ctx: BulkContext,
+  schema: Schema,
+  tenantId: DatabaseId | null | undefined,
+  ids: readonly string[],
+): Promise<Map<string, Record<string, unknown>>> {
+  const rows = new Map<string, Record<string, unknown>>();
+  if (ids.length === 0) return rows;
+  const found = await ctx._dbAdapter.crud.findByIds(
+    ctx.getCollectionName(schema._id as string),
+    ids as DatabaseId[],
+    { tenantId: tenantId as DatabaseId, limit: ids.length },
+  );
+  if (found?.success && Array.isArray(found.data)) {
+    for (const row of found.data as Array<{ _id?: unknown }>) {
+      if (row && row._id !== undefined) rows.set(String(row._id), row as Record<string, unknown>);
+    }
+  }
+  return rows;
 }
 
 /** Stored rows for the publish gate, keyed by id — one query for the batch. */
@@ -215,6 +389,9 @@ export async function executeBulkCreate(
   validateBulkPayloadSize(data.length, "bulkCreate");
   const { user, tenantId, system } = options;
   if (!user && !system) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  // Nothing is read for writing and nothing is written when the batch-level
+  // permission is missing — the refusal precedes the schema load.
+  await assertBulkBasePermission(ctx, "create", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
   const hot = ensureSchemaHotFlags(schema);
   assertBulkSupportsJunctionFields(schema, data, "create");
@@ -292,8 +469,28 @@ export async function executeBulkCreate(
     return doc as EntryData;
   });
 
+  // PER-ITEM gate: a row the caller may not create (ACCESS_RULES create rule)
+  // is reported and skipped; the rest of the batch is still written.
+  const createScope = resolveBulkWriteScope(schema, "create", user, system, tenantId);
+  const denials: BulkDenial[] = [];
+  let writableEntries = entries;
+  if (createScope.access && entries.length > 0) {
+    writableEntries = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i] as unknown as Record<string, unknown>;
+      const entryId = String(entry?._id ?? `#${i}`);
+      const reason = writeDenialReason(createScope, entry, entryId);
+      if (reason) denials.push({ id: entryId, reason });
+      else writableEntries.push(entries[i]);
+    }
+    if (writableEntries.length === 0) {
+      // Zero writes: nothing survives the per-item check.
+      return withBulkDenials({ success: true, data: [] as unknown[] }, denials);
+    }
+  }
+
   if (hot._hasActiveWidgets) {
-    await applyWidgetPipeline(schema, entries, {
+    await applyWidgetPipeline(schema, writableEntries, {
       dbAdapter: ctx._dbAdapter,
       user: effectiveUser,
       type: "POST",
@@ -307,8 +504,8 @@ export async function executeBulkCreate(
 
   if (hot._hasEncryptedFields) {
     const encCtx = fieldEncryptionContext(schema, tenantId);
-    for (let i = 0; i < entries.length; i++) {
-      await encryptWritePayload(entries[i], hot, encCtx);
+    for (let i = 0; i < writableEntries.length; i++) {
+      await encryptWritePayload(writableEntries[i], hot, encCtx);
     }
   }
 
@@ -317,13 +514,13 @@ export async function executeBulkCreate(
   if (ctx._dbAdapter.batch && typeof ctx._dbAdapter.batch.bulkInsert === "function") {
     result = (await ctx._dbAdapter.batch.bulkInsert(
       ctx.getCollectionName(schema._id as string),
-      entries as EntityCreate<BaseEntity>[],
+      writableEntries as EntityCreate<BaseEntity>[],
       bulkOptions,
     )) as DatabaseResult<unknown[]>;
   } else if (ctx._dbAdapter.crud && typeof ctx._dbAdapter.crud.insertMany === "function") {
     result = (await ctx._dbAdapter.crud.insertMany(
       ctx.getCollectionName(schema._id as string),
-      entries as EntityCreate<BaseEntity>[],
+      writableEntries as EntityCreate<BaseEntity>[],
       bulkOptions,
     )) as DatabaseResult<unknown[]>;
   } else {
@@ -355,7 +552,7 @@ export async function executeBulkCreate(
         collection: schema.name || (schema._id as string),
         id: "bulk",
         action: "bulkCreate",
-        data: { count: entries.length },
+        data: { count: writableEntries.length },
         timestamp: nowISODateString(),
         tenantId,
         user,
@@ -365,7 +562,7 @@ export async function executeBulkCreate(
     }
   }
 
-  return result;
+  return withBulkDenials(result, denials);
 }
 
 /**
@@ -380,6 +577,7 @@ export async function executeBulkUpdate(
   validateBulkPayloadSize(updates.length, "bulkUpdate");
   const { user, tenantId, system } = options;
   if (!user && !system) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  await assertBulkBasePermission(ctx, "update", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
   const hot = ensureSchemaHotFlags(schema);
   assertBulkSupportsJunctionFields(
@@ -390,35 +588,32 @@ export async function executeBulkUpdate(
 
   const scope = ownershipFilter(schema, user, system);
   if (scope === null) throw new AppError("Entry not found", 404, "NOT_FOUND");
-  const access = getReadConstraint(schema.name || String(schema._id), {
-    user,
-    role: user?.role,
-    tenantId: tenantId ? String(tenantId) : null,
-  });
-  const ownershipScope = scope === false ? null : scope;
-  if ((ownershipScope || access) && updates.length > 0) {
-    const field = ownershipScope ? Object.keys(ownershipScope)[0] : "";
-    const ownerId = field && ownershipScope ? String(ownershipScope[field]) : "";
-    const targetIds = updates.map((u) => u.id as DatabaseId);
-    const found = await ctx._dbAdapter.crud.findByIds(
-      ctx.getCollectionName(schema._id as string),
-      targetIds,
-      { tenantId: tenantId as DatabaseId, limit: targetIds.length },
+
+  // PER-ITEM gate. The owner of each row is resolved with ONE `findByIds`, so
+  // an ownership scope ("own") and an `$user._id` access rule are evaluated
+  // against the stored record — not the payload. A refused row is reported and
+  // skipped; the survivors are the only ids that reach the adapter.
+  const writeScope = resolveBulkWriteScope(schema, "update", user, system, tenantId);
+  const denials: BulkDenial[] = [];
+  let writable = updates;
+  if (hasWriteScope(writeScope) && updates.length > 0) {
+    const rows = await loadRowsById(
+      ctx,
+      schema,
+      tenantId,
+      updates.map((u) => String(u.id)),
     );
-    const rows = found?.success && Array.isArray(found.data) ? found.data : [];
-    const wanted = new Set(updates.map((u) => String(u.id)));
-    let permitted = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] as { _id?: unknown };
-      if (!wanted.has(String(row?._id ?? ""))) continue;
-      if (access && !rowMatchesConstraint(row, access)) continue;
-      if (field) {
-        const value = ownerValue(row, field);
-        if (value === undefined || value === null || String(value) !== ownerId) continue;
-      }
-      permitted++;
+    writable = [];
+    for (const update of updates) {
+      const id = String(update.id);
+      const reason = writeDenialReason(writeScope, rows.get(id), id);
+      if (reason) denials.push({ id, reason });
+      else writable.push(update);
     }
-    if (permitted !== wanted.size) throw new AppError("Entry not found", 404, "NOT_FOUND");
+    if (writable.length === 0) {
+      // Every row was refused: this must not touch the adapter at all.
+      return withBulkDenials({ success: true, data: { modifiedCount: 0 } }, denials);
+    }
   }
 
   if (
@@ -429,7 +624,7 @@ export async function executeBulkUpdate(
     schema.fields.length > 0
   ) {
     const { assertWriteAllowed } = await import("@src/services/security/field-permission-service");
-    for (const u of updates) {
+    for (const u of writable) {
       await assertWriteAllowed(
         schema.fields as FieldInstance[],
         (u.data ?? {}) as Record<string, unknown>,
@@ -444,17 +639,17 @@ export async function executeBulkUpdate(
   }
 
   const rejections: BulkRejection[] = [];
-  if (updates.length > 0) {
+  if (writable.length > 0) {
     await collectBulkRejections(
       ctx,
       schema,
       hot,
-      updates,
+      writable,
       { user, system, tenantId, options },
       rejections,
     );
   }
-  assertBulkWriteValid(rejections, updates.length);
+  assertBulkWriteValid(rejections, writable.length);
 
   const now = nowISODateString();
   const encCtx = hot._hasEncryptedFields ? fieldEncryptionContext(schema, tenantId) : undefined;
@@ -463,7 +658,7 @@ export async function executeBulkUpdate(
   );
 
   const formattedUpdates: Array<{ id: DatabaseId; data: Record<string, unknown> }> = [];
-  for (const u of updates) {
+  for (const u of writable) {
     const raw = (u.data ?? {}) as Record<string, unknown>;
     const patched = isShallowPatch(raw)
       ? { ...raw }
@@ -508,7 +703,7 @@ export async function executeBulkUpdate(
     });
   }
 
-  return result;
+  return withBulkDenials(result, denials);
 }
 
 /**
@@ -526,6 +721,7 @@ export async function executeBulkDelete(
   validateBulkPayloadSize(ids.length, "bulkDelete");
   const { user, tenantId } = options;
   if (!user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  await assertBulkBasePermission(ctx, "delete", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
   if (schema?.disableBulkDelete) {
     throw new AppError(
@@ -537,38 +733,29 @@ export async function executeBulkDelete(
 
   const scope = ownershipFilter(schema, user, options.system);
   if (scope === null) throw new AppError("Entry not found", 404, "NOT_FOUND");
-  const access = getReadConstraint(schema.name || String(schema._id), {
-    user,
-    role: user?.role,
-    tenantId: tenantId ? String(tenantId) : null,
-  });
-  const ownershipScope = scope === false ? null : scope;
-  if (ownershipScope || access) {
-    const field = ownershipScope ? Object.keys(ownershipScope)[0] : "";
-    const ownerId = field && ownershipScope ? String(ownershipScope[field]) : "";
-    const found = await ctx._dbAdapter.crud.findByIds(
-      ctx.getCollectionName(schema._id as string),
-      ids as DatabaseId[],
-      { tenantId: tenantId as DatabaseId, limit: ids.length },
-    );
-    const rows = found?.success && Array.isArray(found.data) ? found.data : [];
-    const wanted = new Set(ids);
-    let permitted = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] as { _id?: unknown };
-      if (!wanted.has(String(row?._id ?? ""))) continue;
-      if (access && !rowMatchesConstraint(row, access)) continue;
-      if (field) {
-        const value = ownerValue(row, field);
-        if (value === undefined || value === null || String(value) !== ownerId) continue;
-      }
-      permitted++;
+
+  // PER-ITEM gate — same rule as bulkUpdate: the stored owner decides, refused
+  // ids are reported in `meta.denied` and never reach `deleteMany`.
+  const writeScope = resolveBulkWriteScope(schema, "delete", user, options.system, tenantId);
+  const denials: BulkDenial[] = [];
+  let deletable = ids;
+  if (hasWriteScope(writeScope)) {
+    const rows = await loadRowsById(ctx, schema, tenantId, ids);
+    deletable = [];
+    for (const id of ids) {
+      const entryId = String(id);
+      const reason = writeDenialReason(writeScope, rows.get(entryId), entryId);
+      if (reason) denials.push({ id: entryId, reason });
+      else deletable.push(id);
     }
-    if (permitted !== wanted.size) throw new AppError("Entry not found", 404, "NOT_FOUND");
+    if (deletable.length === 0) {
+      // Nothing the caller may delete: zero writes.
+      return withBulkDenials({ success: true, data: { deletedCount: 0 } }, denials);
+    }
   }
 
   let inboundRules: Awaited<ReturnType<typeof enforceOnDeleteBeforeDelete>> = [];
-  for (const id of ids) {
+  for (const id of deletable) {
     inboundRules = await enforceOnDeleteBeforeDelete({
       adapter: ctx._dbAdapter,
       targetSchema: schema,
@@ -580,7 +767,7 @@ export async function executeBulkDelete(
 
   const result = await ctx._dbAdapter.crud.deleteMany(
     ctx.getCollectionName(schema._id as string),
-    { _id: { $in: ids as DatabaseId[] } } as QueryFilter<BaseEntity>,
+    { _id: { $in: deletable as DatabaseId[] } } as QueryFilter<BaseEntity>,
     {
       tenantId: tenantId as DatabaseId,
       userId: user?._id as DatabaseId,
@@ -589,11 +776,11 @@ export async function executeBulkDelete(
   );
 
   if (result.success && !shouldSkipWriteSideEffects(options)) {
-    invalidateCache(schema, tenantId, { writtenIds: ids });
+    invalidateCache(schema, tenantId, { writtenIds: deletable });
   }
 
   if (result.success) {
-    for (const id of ids) {
+    for (const id of deletable) {
       await deleteJunctionLinksForEntry(ctx._dbAdapter, schema, id, tenantId);
       await applyOnDeleteAfterDelete({
         adapter: ctx._dbAdapter,
@@ -607,7 +794,7 @@ export async function executeBulkDelete(
     }
   }
 
-  return result;
+  return withBulkDenials(result, denials);
 }
 
 /**

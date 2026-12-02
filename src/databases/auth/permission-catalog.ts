@@ -192,6 +192,12 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   entry("content:read", "content", "Read content directly.", { bitIndex: 15 }),
   entry("content:write", "content", "Write content directly.", { bitIndex: 16 }),
   entry("content:delete", "content", "Delete content directly.", { bitIndex: 17 }),
+  entry(
+    "content:publish",
+    "content",
+    "Publish content directly, without moving it through a review workflow.",
+    { bitIndex: 45 },
+  ),
   entry("content:export", "content", "Export content packages.", {
     bitIndex: 18,
     capability: true,
@@ -446,6 +452,10 @@ export const DEFAULT_ROLE_GRANTS = {
     "collections:update",
     "collections:create",
     "content:builder",
+    // Direct publish/delete capabilities: the HTTP publish and delete gates
+    // require these ids, not `collections:write`.
+    "content:publish",
+    "content:delete",
     "config:collectionbuilder",
     "config:widgetManagement",
     "config:adminArea",
@@ -459,6 +469,11 @@ export const DEFAULT_ROLE_GRANTS = {
     // and scoring; the builder stays admin-gated separately.
     "ai:use",
   ],
+  // Editor = content editing, nothing administrative. Least privilege on
+  // purpose: `user:manage` (full user administration: create/edit/assign/delete
+  // accounts and roles) is NOT an editing right. An install that wants editors to
+  // administer users defines a custom role in Access Management instead of
+  // widening the built-in default.
   editor: [
     "collections:read",
     "collections:read_drafts",
@@ -467,6 +482,7 @@ export const DEFAULT_ROLE_GRANTS = {
     "content:editor",
     "content:read_drafts",
     "content:images",
+    "content:delete",
     "system:dashboard",
     "api:systemInfo",
     "api:collections",
@@ -476,7 +492,6 @@ export const DEFAULT_ROLE_GRANTS = {
     "media:read",
     "media:write",
     "media:delete",
-    "user:manage",
     "ai:use",
     // Review pipeline: an editor may submit for review (and, where a step has no
     // `requiredRole`, move it on); approval steps are narrowed with requiredRole.

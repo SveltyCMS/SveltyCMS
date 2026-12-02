@@ -3550,6 +3550,8 @@
   "workflows_add_state": "+ Zustand hinzufügen",
   "workflows_add_transition": "+ Übergang hinzufügen",
   "workflows_collection_placeholder": "Collection auswählen...",
+  "workflows_delete_definition": "Definition löschen",
+  "workflows_delete_definition_aria": "Diese Workflow-Definition löschen",
   "workflows_delete_state": "Zustand löschen",
   "workflows_delete_state_aria": "Zustand löschen",
   "workflows_delete_transition": "Übergang löschen",

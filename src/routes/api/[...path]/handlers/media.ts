@@ -354,11 +354,19 @@ async function handleDeleteRoutes(
   method: string | undefined,
   segments: string[],
 ) {
+  // Every DELETE on the media namespace destroys or deactivates something: the
+  // asset row (`:id`, `delete`, `trash`) or a share link. The dispatcher maps
+  // DELETE -> media:delete, but the handler is the last line of defence for
+  // direct/embedded callers and for targets added later, so require the catalog
+  // capability once, here, before dispatch.
+  if (!hasMediaPermission(event, user, "media:delete")) {
+    raise(403, "Insufficient access for asset deletion", "FORBIDDEN");
+  }
   if (method === "share") return handleMediaShareRevoke(event, cms, tenantId, user, segments);
   if (method === "delete" || method === "trash") return handleMediaPostDelete(event, cms, tenantId);
   if (method) {
     if (!hasMediaPermission(event, user, "media:delete")) {
-      throw new AppError("Insufficient access for asset deletion", 403, "FORBIDDEN");
+      raise(403, "Insufficient access for asset deletion", "FORBIDDEN");
     }
     // Fast 404 before expensive published-reference scan (integration OOM root cause)
     const existing = await cms.media.findById(method, { tenantId });

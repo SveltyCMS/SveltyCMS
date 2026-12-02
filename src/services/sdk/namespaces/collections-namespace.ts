@@ -790,7 +790,7 @@ export class CollectionsNamespace {
     const { query } = buildTenantQuery(
       scopedStreamFilter,
       tenantId,
-      { user: options.user, system: options.system },
+      { user: options.user, roles: options.roles, system: options.system },
       options.publicationFilter,
     );
     const findOptions = {
@@ -841,6 +841,8 @@ export class CollectionsNamespace {
       tenantId?: DatabaseId | null;
       filter?: any;
       user?: any;
+      /** Installed role rows — the publication policy reads draft grants from them. */
+      roles?: unknown;
       system?: boolean;
       validateFilter?: boolean;
       publicationFilter?: "published" | "draft" | "all";

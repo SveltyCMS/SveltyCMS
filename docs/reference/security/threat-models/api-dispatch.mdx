@@ -6,7 +6,7 @@ order: 70
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-11-30"
+updated: "2026-12-02"
 tags:
   - "security"
   - "threat-model"
@@ -20,6 +20,11 @@ Scope: `src/routes/api/**` plus the hooks that classify and gate API traffic
 `handle-turbo-get.ts`, `handle-turbo-pipeline.server.ts`, `handle-compression.ts`).
 The drift gate treats any file change in this surface as a reason to re-review
 this page (see `docs/reference/security/threat-models.mdx`).
+
+> **Review 2026-12-02** — the user-list response now returns identity fields
+> only (`_id`, `username`, `avatar`, first/last name) unless the caller holds
+> `user:manage`; e-mail, role/roleIds and permission data are no longer part
+> of a non-manager listing. API dispatch still fail-closes unmapped namespaces.
 
 ## STRIDE
 

@@ -195,6 +195,17 @@ class InMemorySessionManager implements SessionStore {
     }
   }
 
+  async updateSessionPermissions(
+    sessionId: string,
+    permMask: bigint | undefined,
+    permRev: number,
+  ): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    session.permMask = permMask;
+    session.permRev = permRev;
+  }
+
   async delete(sessionId: string): Promise<void> {
     this.sessions.delete(sessionId);
   }
@@ -434,6 +445,35 @@ class RedisSessionManager implements SessionStore {
     }
 
     await this.fallbackManager.refreshSessionIssuedAt(sessionId, newIssuedAtMs);
+  }
+
+  async updateSessionPermissions(
+    sessionId: string,
+    permMask: bigint | undefined,
+    permRev: number,
+  ): Promise<void> {
+    try {
+      if (this.redisClient) {
+        const raw = await this.redisClient.get(sessionId);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          // Same wire format the in-memory and read paths use: hex string for the
+          // 64-bit mask (JSON has no bigint), plain number for the epoch.
+          parsed.permMask = permMask === undefined ? undefined : `0x${permMask.toString(16)}`;
+          parsed.permRev = permRev;
+          const ttlSeconds = Math.floor((new Date(parsed.expiresAt).getTime() - Date.now()) / 1000);
+          if (ttlSeconds > 0) {
+            await this.redisClient.setex(sessionId, ttlSeconds, JSON.stringify(parsed));
+          }
+        }
+      }
+    } catch (err: unknown) {
+      logger.warn(
+        `Redis updateSessionPermissions failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    await this.fallbackManager.updateSessionPermissions(sessionId, permMask, permRev);
   }
 
   async delete(sessionId: string): Promise<void> {

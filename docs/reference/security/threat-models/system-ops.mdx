@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-11-29"
+updated: "2026-12-02"
 tags:
   - "security"
   - "threat-model"
@@ -20,6 +20,11 @@ system/test/audit/header hooks, the root layouts, `src/routes/setup/**`,
 `src/routes/(app)/email-previews/**`, the machine-readable endpoints
 (`robots.txt`, `sitemap*.xml`, `llms.txt`, `indexnow.txt`), the `system`/`testing`
 handlers and `src/utils/test-bypass.server.ts`.
+
+> **Review 2026-12-02** — the collection read lane forwards the caller's
+> tenant-scoped role rows into the SDK read path, so the publication clamp is
+> resolved from the same grant set as the dispatcher (no lane-specific bypass of
+> the draft policy).
 
 ## STRIDE
 

@@ -21,6 +21,7 @@ import type {
 import type { MongoAdapterCore } from "./adapter-core";
 import type { Session } from "@src/databases/auth/types";
 import { safeQuery } from "@src/utils/security/safe-query";
+import { publishPermissionEpoch } from "@src/databases/auth/permission-epoch.server";
 import mongoose, { type Connection } from "mongoose";
 import { getOrCreateModel } from "./mongodb-utils";
 import { SessionAdapter, SessionSchema } from "./auth-session";
@@ -356,6 +357,9 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
         { $set: role },
         { upsert: true, returnDocument: "after" },
       ).lean<Role>();
+      // New role → live sessions must re-resolve their mask (see
+      // permission-epoch.server.ts). Best-effort: the write already succeeded.
+      await publishPermissionEpoch().catch(() => {});
 
       return { success: true, data: res };
     } catch (err) {
@@ -443,6 +447,7 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
         { returnDocument: "after" },
       ).lean<Role>();
       if (!res) throw new Error("Role not found");
+      await publishPermissionEpoch().catch(() => {});
       return { success: true, data: res };
     } catch (err) {
       return {
@@ -462,6 +467,7 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
       });
 
       await ROLE_MODEL.deleteOne(filter);
+      await publishPermissionEpoch().catch(() => {});
       return { success: true, data: undefined };
     } catch (err) {
       return {

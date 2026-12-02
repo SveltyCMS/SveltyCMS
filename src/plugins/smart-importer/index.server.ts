@@ -30,6 +30,7 @@ import type {
   ProductVariant,
   MigrationProgress,
 } from "./types";
+import type { WorkflowEnrolFn } from "./import-lifecycle";
 
 const loadEgressGuardModule = /* @__PURE__ */ lazyModule(() => import("@src/utils/egress-guard"));
 const loadPerformanceModule = /* @__PURE__ */ lazyModule(() => import("./performance"));
@@ -311,6 +312,16 @@ export interface IngestionOptions {
   optimizeMedia?: boolean;
   /** Scrub PII from entry payloads before insert (Pro feature) */
   scrubPii?: boolean;
+  /**
+   * Replace an existing row keyed on its import source id instead of appending a
+   * duplicate (default: true). Re-importing the same export is a replace, not a
+   * second copy — and the existing row keeps its workflow state.
+   */
+  replaceExisting?: boolean;
+  /** Tenant used for workflow enrolment of imported rows. */
+  tenantId?: string | null;
+  /** Enrolment seam (defaults to the workflow service); tests inject a recorder. */
+  enrol?: WorkflowEnrolFn;
 }
 
 /** Build parent→child dependency graph from entries in the same import batch */
@@ -388,34 +399,68 @@ async function prepareEntryPayload(
   return processedPayload;
 }
 
+/**
+ * Third write site of the importer: one entry, keyed on its import source id.
+ *
+ * The old implementation had three mutually inconsistent behaviours — stub
+ * resolution (overwrote the row, status included), overwrite (overwrote the row
+ * wholesale) and the default (plain insert). All three are replaced by
+ * `writeImportedEntry`, which updates the existing row in place while keeping
+ * its workflow state, or inserts + enrols a new one.
+ */
 async function persistEntry(
   dbAdapter: unknown,
   targetCollection: string,
   entry: SNCEntry,
   payload: Record<string, unknown>,
   options: IngestionOptions,
-  resolveStubs: boolean,
 ): Promise<void> {
-  if (resolveStubs && !options.overwrite) {
-    const { resolveRelationStub } = await import("./advanced-features");
-    await resolveRelationStub({ dbAdapter }, targetCollection, entry.externalId, payload);
-    return;
-  }
+  const { writeImportedEntry } = await import("./import-lifecycle");
+  await writeImportedEntry(
+    dbAdapter as Parameters<typeof writeImportedEntry>[0],
+    targetCollection,
+    entry,
+    payload,
+    {
+      transactionToken: String(payload._transactionToken ?? ""),
+      tenantId: options.tenantId ?? null,
+      enrol: options.enrol,
+    },
+  );
+}
 
-  if (options.overwrite) {
-    const existingResult = await (dbAdapter as any).crud.findOne(targetCollection, {
-      _externalId: entry.externalId,
-    });
-    const existing = existingResult?.success ? existingResult.data : null;
-    if (existing) {
-      await (dbAdapter as any).crud.updateOne(targetCollection, { _id: existing._id }, payload);
-    } else {
-      await (dbAdapter as any).crud.insert(targetCollection, payload);
-    }
-    return;
-  }
+/**
+ * Translation rows for one imported entry, written through the same lifecycle
+ * as content rows (replace on re-import, enrol on create).
+ */
+async function persistEntryTranslations(
+  dbAdapter: unknown,
+  targetCollection: string,
+  entry: SNCEntry,
+  payload: Record<string, unknown>,
+  options: IngestionOptions,
+): Promise<void> {
+  const { extractEntryTranslations, writeImportedTranslations } =
+    await import("./import-lifecycle");
+  const translations = extractEntryTranslations(entry);
+  if (translations.length === 0) return;
 
-  await (dbAdapter as any).crud.insert(targetCollection, payload);
+  await writeImportedTranslations(
+    dbAdapter as Parameters<typeof writeImportedTranslations>[0],
+    targetCollection,
+    {
+      externalId: entry.externalId,
+      title: entry.title,
+      slug: entry.slug,
+      languageCode: entry.languageCode,
+    },
+    translations,
+    {
+      transactionToken: String(payload._transactionToken ?? ""),
+      tenantId: options.tenantId ?? null,
+      enrol: options.enrol,
+    },
+  );
 }
 
 async function pushToDlq(
@@ -514,9 +559,13 @@ export async function executeUCPIngestion(
       }
     }
 
+    // Bulk insert appends, which is only correct when the caller explicitly asked
+    // for an append-only run. The default is a replace keyed on `_externalId`,
+    // which needs one lookup per entry — that is the price of not duplicating.
     const canBulk =
       useBulk &&
       !options.overwrite &&
+      options.replaceExisting === false &&
       prepared.length >= BULK_INSERT_THRESHOLD &&
       prepared.every(({ entry }) => !entry.parentExternalId);
 
@@ -543,7 +592,10 @@ export async function executeUCPIngestion(
     } else {
       for (const { entry, payload } of prepared) {
         try {
-          await persistEntry(dbAdapter, targetCollection, entry, payload, options, resolveStubs);
+          await persistEntry(dbAdapter, targetCollection, entry, payload, options);
+          // Translation rows are ordinary creates for lifecycle purposes: they
+          // replace on re-import and are enrolled in the workflow.
+          await persistEntryTranslations(dbAdapter, targetCollection, entry, payload, options);
           imported++;
         } catch (err) {
           failed++;

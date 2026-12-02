@@ -108,6 +108,14 @@ vi.mock("@src/databases/auth/session-manager", () => ({
   getDefaultSessionStore: () => mocks.sessionStore,
 }));
 
+// The permission epoch is fixed so a session record can be pinned to it; the
+// refresh path is exercised by its own suite (permission-epoch-revocation).
+vi.mock("@src/databases/auth/permission-epoch.server", () => ({
+  getPermissionEpoch: async () => 1,
+  publishPermissionEpoch: async () => 1,
+  resetPermissionEpochMemoForTests: () => {},
+}));
+
 vi.mock("@src/services/setup/seed", () => ({
   seedDemoTenant: mocks.seedDemoTenant,
 }));
@@ -356,6 +364,7 @@ describe("handleAuthentication — deep behavioral coverage", () => {
         amr: ["pwd", "mfa"],
         mfaVerifiedAt: "2026-01-01T00:00:00.000Z",
         permMask: 7n,
+        permRev: 1,
         issuedAtMs: Date.now() - 1000,
       });
 

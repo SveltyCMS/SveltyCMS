@@ -844,13 +844,26 @@ function isDirectRun(): boolean {
   );
 }
 
+/**
+ * The certification import graph pulls in modules that register long-lived
+ * handles (cache janitor, logger flush). They keep the event loop alive after
+ * the report is printed, so the CLI would never return and every pre-push
+ * "Extension certification & sandbox tests" step would hang until the gate is
+ * killed. Flush stdout first (a piped write can still be queued), then exit.
+ */
+function exitWhenFlushed(code: number): void {
+  process.stdout.write("", () => {
+    process.exit(code);
+  });
+}
+
 if (isDirectRun()) {
   runCli(process.argv.slice(2))
     .then((code) => {
-      process.exitCode = code;
+      exitWhenFlushed(code);
     })
     .catch((err) => {
       console.error(`[certify-extension] ${err instanceof Error ? err.message : String(err)}`);
-      process.exitCode = 1;
+      exitWhenFlushed(1);
     });
 }

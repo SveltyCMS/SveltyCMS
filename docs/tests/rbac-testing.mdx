@@ -1,10 +1,10 @@
 ---
 path: "docs/tests/rbac-testing.mdx"
 title: "Role-Based Access Control (RBAC) Testing"
-description: "SveltyCMS role-based access control permission enforcement testing details."
+description: "Role-based access control enforcement: built-in roles, permission gates and the tests that cover them."
 author: "SveltyCMS Team"
 created: "2025-12-16"
-updated: "2026-04-03"
+updated: "2026-12-01"
 tags:
   - "testing"
   - "rbac"
@@ -16,67 +16,103 @@ tags:
 
 **File**: `tests/unit/auth/roles/role-permission-access.test.ts` (Unit)
 **File**: `tests/e2e/routes/system/rbac.spec.ts` (E2E)
-**File**: `tests/e2e/routes/admin/editor-boundary.spec.ts` (E2E — Editor Role Boundary)
+**File**: `tests/e2e/routes/admin/editor-boundary.spec.ts` (E2E - Editor Role Boundary)
+**File**: `tests/unit/services/workflow-role-matrix.test.ts` (Unit - workflow role gates)
 
-## Test Scenarios
+## Built-in roles
 
-### 1. Admin Role (Full Access)
+`src/databases/auth/default-roles.ts` seeds five roles: `admin`, `developer`,
+`editor`, `reviewer` and `guest`. The reviewer role was added in commit
+`1dbb0e82c` (PR #582). The permission ids live in
+`src/databases/auth/permission-catalog.ts`.
 
-Tests that admin users can:
+| Role      | Grant count | Notes                                                                |
+| :-------- | :---------- | :------------------------------------------------------------------- |
+| Admin     | all         | `isAdmin`; bypasses role and workflow checks                         |
+| Developer | 25          | config and API access; holds `user:manage` and `workflow:transition` |
+| Editor    | 20          | content editing; holds `user:manage` and `workflow:transition`       |
+| Reviewer  | 8           | read-only content plus drafts; holds `workflow:transition`           |
+| Guest     | 6           | read-only; no draft access, no `workflow:transition`                 |
 
-- ✅ Access all system settings (`/config/system-settings`)
-- ✅ Manage users (`/config/user`)
-- ✅ Configure access management (`/config/accessManagement`)
-- ✅ Create invitation tokens (Email Token button visible)
+The counts are the entries in `DEFAULT_ROLE_GRANTS`. Developer and Editor both
+hold `user:manage`; neither holds `permissions:update` or `system:admin`, so
+Access Management stays admin-only.
 
-### 2. Developer Role (Limited Access)
+## Test scenarios
 
-Tests that developer users:
+### 1. Admin role (full access)
 
-- ✅ CAN access system configuration
-- ✅ CAN access development tools and APIs
-- ❌ CANNOT manage users
-- ❌ CANNOT access user management pages
+Admin users can:
 
-**Expected Behavior**: Redirect or 403 Forbidden when accessing `/config/user`
+- Access all system settings (`/config/system-settings`)
+- Manage users (`/config/user`)
+- Configure access management (`/config/access-management`)
+- Create invitation tokens (Email Token button visible)
 
-### 3. Editor Role (Content Only)
+### 2. Developer role (technical access)
 
-Tests that editor users:
+Developer users:
 
-- ✅ CAN access collections (`/collection`)
-- ✅ CAN create and edit content
-- ❌ CANNOT access system settings
-- ❌ CANNOT manage users
-- ❌ CANNOT access access management
+- CAN access system settings (`/config/system-settings`)
+- CAN access the config area and API tools
+- CAN manage users (`/config/user`) through `user:manage`
+- CANNOT access access management (`/config/access-management`), which requires
+  `system:admin`
 
-**Expected Behavior**: Redirect or 403 Forbidden for all config pages
+**Expected behavior**: redirect or 403 Forbidden for Access Management.
 
-### 4. API Gatekeeper Enforcement (High-Frequency)
+### 3. Editor role (content and user management)
 
-All API endpoints are now protected by a central **Fail-Closed Dispatcher**. This layer ensures that:
+Editor users:
 
-- ✅ **100% Endpoint Coverage**: Every single route is mapped to specific permissions. Unmapped routes are denied by default.
-- ✅ **Fast Resolution**: RBAC matrix is pre-calculated in memory, achieving **sub-millisecond (0.15ms)** permission checks.
-- ✅ **Authentic Error Codes**: Strictly enforces `401 Unauthorized` for missing tokens and `403 Forbidden` for insufficient privileges.
+- CAN access collections and create/edit content
+- CAN manage users (`/config/user`) through `user:manage`
+- CANNOT access system settings
+- CANNOT access access management
 
-## Audit Integrity Verification
+**Expected behavior**: redirect or 403 Forbidden for system settings and Access
+Management.
 
-RBAC enforcement is coupled with the **Vectorized Audit Engine**:
+### 4. Reviewer role (review seat)
 
-- **Worker-Offloaded Chaining**: Cryptographic SHA-256 log chaining is moved to Node.js Worker Threads, ensuring security logic doesn't slow down the API.
-- **Tamper Evidence**: Tests verify that any attempt to modify a document results in an immutable, signed record linked to the user's `userId` and `tenantId`.
+Reviewer users:
 
-## Permission Matrix
+- CAN read content and drafts
+- CAN claim and run workflow steps (`workflow:transition`)
+- CANNOT create or edit content
+- CANNOT access config pages or user management
 
-| Feature            | Admin | Developer | Editor |
-| :----------------- | :---- | :-------- | :----- |
-| System Settings    | ✅    | ✅        | ❌     |
-| User Management    | ✅    | ❌        | ❌     |
-| Access Management  | ✅    | ❌        | ❌     |
-| API Tools          | ✅    | ✅        | ❌     |
-| Content Management | ✅    | ✅        | ✅     |
-| Media Library      | ✅    | ✅        | ✅     |
+### 5. Guest role (read-only)
+
+Guest users:
+
+- CAN read published collection and media content
+- CANNOT read drafts (`collections:read_drafts` / `content:read_drafts` are absent)
+- CANNOT run workflow transitions
+- CANNOT access any config page
+
+### 6. API gatekeeper enforcement
+
+The catch-all API dispatcher maps each namespace and method to a permission. An
+unmapped namespace is denied by default. The dispatcher answers `401 Unauthorized`
+when the request has no authenticated user and `403 Forbidden` when the user lacks
+the required grant.
+
+## Permission matrix
+
+| Feature                    | Admin | Developer | Editor | Reviewer | Guest |
+| :------------------------- | :---- | :-------- | :----- | :------- | :---- |
+| System settings            | ✅    | ✅        | ❌     | ❌       | ❌    |
+| User management            | ✅    | ✅        | ✅     | ❌       | ❌    |
+| Access management          | ✅    | ❌        | ❌     | ❌       | ❌    |
+| API tools (GraphQL/export) | ✅    | ✅        | ❌     | ❌       | ❌    |
+| Content editing            | ✅    | ✅        | ✅     | ❌       | ❌    |
+| Media write                | ✅    | ✅        | ✅     | ❌       | ❌    |
+| Workflow transitions       | ✅    | ✅        | ✅     | ✅       | ❌    |
+| Workflow definitions       | ✅    | ❌        | ❌     | ❌       | ❌    |
+
+`Workflow definitions` covers `POST` and `DELETE` on `/api/workflows`; both are
+admin-only in the handler.
 
 ---
 

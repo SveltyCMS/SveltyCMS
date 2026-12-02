@@ -46,6 +46,20 @@ const { store, fakeAdapter } = vi.hoisted(() => {
         if (idx !== -1) store[collection][idx] = { ...store[collection][idx], ...doc };
         return { success: true, data: store[collection][idx] ?? { ...doc } };
       },
+      // CAS surface used by the workflow transition/assign paths.
+      updateMany: async (
+        collection: string,
+        filter: Record<string, unknown>,
+        doc: Record<string, unknown>,
+      ) => {
+        let modifiedCount = 0;
+        store[collection] = store[collection].map((r) => {
+          if (!Object.entries(filter).every(([k, v]) => r[k] === v)) return r;
+          modifiedCount += 1;
+          return { ...r, ...doc };
+        });
+        return { success: true, data: { modifiedCount } };
+      },
     },
   };
   return { store, fakeAdapter };

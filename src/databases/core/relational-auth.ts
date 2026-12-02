@@ -8,7 +8,7 @@
 import { isoDateStringToDate, nowISODateString, toISOString } from "@src/utils/date";
 import { logger } from "@src/utils/logger";
 import { normalizeEmail } from "@src/utils/normalize-email";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type {
   BaseQueryOptions,
   DatabaseId,
@@ -31,11 +31,13 @@ import {
   convertSessionToISO,
   convertUserToISO,
   generateId,
+  getEffectiveTenantId,
   parseJsonField,
   shouldBypassTenantCheck,
 } from "./relational-utils";
 import type { ISODateString } from "@src/content/types";
 import { assertTenantContext } from "@src/utils/security/safe-query";
+import { publishPermissionEpoch } from "@src/databases/auth/permission-epoch.server";
 import { RAW_DECLINED, rowsAffected } from "./drizzle-sql-helpers";
 import type { SqlDialect } from "./sql-query-builder";
 
@@ -1295,6 +1297,11 @@ export class RelationalAuthModule implements IAuthAdapter {
 
         await db.insert(this.schema.roles).values(preparedValues);
 
+        // A new role changes what users resolve to: advance the permission epoch
+        // so every live session re-resolves its mask on its next request
+        // (see session-permissions.ts / permission-epoch.server.ts).
+        await publishPermissionEpoch();
+
         const [res] = await db
           .select(this.adapter.getPhysicalSelection(this.schema.roles))
           .from(this.schema.roles)
@@ -1333,6 +1340,9 @@ export class RelationalAuthModule implements IAuthAdapter {
           .update(this.schema.roles)
           .set(preparedUpdate)
           .where(eq(this.schema.roles._id, roleId as string));
+        // Permission change → live sessions must re-resolve (revocation reaches
+        // them on the next request instead of at session expiry).
+        await publishPermissionEpoch();
         const [res] = await db
           .select(this.adapter.getPhysicalSelection(this.schema.roles))
           .from(this.schema.roles)
@@ -1352,6 +1362,8 @@ export class RelationalAuthModule implements IAuthAdapter {
         await this.getDb(options)
           .delete(this.schema.roles)
           .where(eq(this.schema.roles._id, roleId as string));
+        // A deleted role removes grants from every member of it.
+        await publishPermissionEpoch();
       },
       "DELETE_ROLE_FAILED",
       undefined,
@@ -1384,10 +1396,30 @@ export class RelationalAuthModule implements IAuthAdapter {
   ): Promise<DatabaseResult<Role[]>> {
     return this.adapter.wrap(
       async () => {
-        const res = await this.getDb(dbOptions)
+        assertTenantContext(dbOptions, "sql.getRoles");
+        const conditions: SQL[] = [];
+        const tenantId = getEffectiveTenantId(dbOptions);
+        // Tenant scope for the role table: Access Management and the workflow
+        // builder's role picker must never offer another tenant's roles. The
+        // global layer stays visible — boot reconciliation seeds the built-in
+        // catalog once without a tenantId, and every tenant may assign those
+        // roles. A role from tenant B never matches tenant A's scope.
+        if (!shouldBypassTenantCheck(dbOptions) && tenantId !== undefined) {
+          const tenantScope =
+            tenantId === null
+              ? isNull(this.schema.roles.tenantId)
+              : or(
+                  eq(this.schema.roles.tenantId, tenantId as string),
+                  isNull(this.schema.roles.tenantId),
+                );
+          if (tenantScope) conditions.push(tenantScope);
+        }
+        let query = this.getDb(dbOptions)
           .select(this.adapter.getPhysicalSelection(this.schema.roles))
           .from(this.schema.roles)
-          .limit(options?.limit || 100);
+          .$dynamic();
+        if (conditions.length > 0) query = query.where(and(...conditions));
+        const res = await query.limit(options?.limit || 100);
         return res.map((r: any) => this.mapRole(r));
       },
       "GET_ROLES_FAILED",

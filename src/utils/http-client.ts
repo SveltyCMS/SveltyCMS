@@ -24,6 +24,12 @@ import { clientJsonHeaders } from "@utils/security/client-csrf";
 export interface ApiResponse<T = unknown> {
   code?: string; // Error code (e.g., 'VALIDATION_ERROR', 'FORBIDDEN')
   data?: T;
+  /**
+   * Structured context the server publishes on a 4xx (`AppError.details`).
+   * A `409 VERSION_CONFLICT` carries `{ currentVersion }` here, which is what
+   * lets the editor name the stored version in the conflict prompt.
+   */
+  details?: unknown;
   error?: string; // Alias for message (for backward compatibility)
   issues?: string[]; // Validation specific issues
   // Error fields
@@ -157,6 +163,7 @@ export async function fetchApi<T>(
       message: errorData.message || "An unknown error occurred",
       error: errorData.message || errorData.error || "An unknown error occurred", // Backward compat
       code: errorData.code || `HTTP_${response.status}`,
+      details: errorData.details,
       issues: errorData.issues,
     };
   } catch (error) {

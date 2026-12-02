@@ -336,6 +336,94 @@ export async function cloneEntries(rawEntries: Record<string, unknown>[], onSucc
   }
 }
 
+/**
+ * Version token for a conditional save, read from the form's own `updatedAt`.
+ *
+ * `saveEntry` receives `{ ...collections.activeValue }` and a successful save
+ * replaces that object with the row the server returned
+ * (`setCollectionValue(result.data)`), so the token is refreshed by every
+ * accepted write — a second save from the same form is conditional on the row
+ * the first one produced, not on the original load. Editing fields never
+ * touches `updatedAt`, so a stale token really does mean "someone else wrote".
+ *
+ * Read from the payload only: falling back to the store would make the guard
+ * depend on hidden state, and a payload without a token is exactly the
+ * documented last-write-wins case.
+ */
+function readEntryVersion(entryData: Record<string, unknown>): string | number | Date | undefined {
+  const raw = entryData.updatedAt;
+  if (raw instanceof Date) return raw;
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  return undefined;
+}
+
+/**
+ * The server refused a stale write (`409 VERSION_CONFLICT`): nothing was
+ * written. The only honest outcomes are "reload the stored row" or "keep my
+ * edits" — never a success toast, and never a silent overwrite.
+ */
+async function promptVersionConflict(
+  collId: string,
+  entryId: string,
+  details: unknown,
+): Promise<void> {
+  const rawCurrent =
+    details && typeof details === "object"
+      ? (details as { currentVersion?: unknown }).currentVersion
+      : undefined;
+  const currentVersion =
+    typeof rawCurrent === "string" || typeof rawCurrent === "number"
+      ? String(rawCurrent)
+      : undefined;
+
+  const reload = await showConfirm({
+    title: "This entry changed while you were editing",
+    body:
+      "Another editor saved this entry after you loaded it, so this save was refused and their version is still stored. " +
+      (currentVersion ? `The stored version is ${currentVersion}. ` : "") +
+      "Reloading shows the stored entry and discards your unsaved edits.",
+    confirmText: "Reload stored entry",
+    cancelText: "Keep my edits",
+    theme: DEFAULT_THEMES.archive,
+  });
+
+  if (!reload) {
+    logger.warn("[Version conflict] save refused; editor kept local edits", {
+      collectionId: collId,
+      entryId,
+      currentVersion,
+    });
+    toast.warning({
+      title: "Not saved",
+      description:
+        "The entry changed on the server. Reload it before saving again, or copy your changes elsewhere first.",
+      duration: Infinity,
+    });
+    return;
+  }
+
+  const { getEntry, invalidateCollectionCache } = await loadEntryApi();
+  const fresh = await getEntry(collId, entryId);
+  if (fresh.success && fresh.data) {
+    setCollectionValue(fresh.data);
+    invalidateCollectionCache(collId);
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(
+        new CustomEvent("clearEntryListCache", {
+          detail: { reason: "version-conflict-reload", collectionId: collId },
+        }),
+      );
+    }
+    toast.info("Reloaded the stored entry");
+    return;
+  }
+  toast.error({
+    description:
+      "Could not reload the stored entry. Reopen it from the list to see the current version.",
+  });
+}
+
 // Saves a new or existing entry
 export async function saveEntry(
   entryData: Record<string, unknown>,
@@ -361,9 +449,16 @@ export async function saveEntry(
   // Otherwise preserve the existing status from entryData
 
   const { createEntry, invalidateCollectionCache, updateEntry } = await loadEntryApi();
+  // An update is conditional on the version this editor loaded; without a
+  // version token the server falls back to last-write-wins (REST/SDK callers).
   const result = entryId
-    ? await updateEntry(collId, entryId, payload)
+    ? await updateEntry(collId, entryId, payload, { expectedVersion: readEntryVersion(payload) })
     : await createEntry(collId, payload);
+
+  if (!result.success && result.code === "VERSION_CONFLICT") {
+    await promptVersionConflict(collId, entryId!, result.details);
+    return false;
+  }
 
   if (result.success) {
     // Preview autosave passes `silent` so a debounced save does not spam toasts.

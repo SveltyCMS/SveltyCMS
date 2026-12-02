@@ -23,6 +23,7 @@ import type { ContentDraft } from "@src/databases/db-interface";
 import { StatusTypes } from "@src/content/types";
 import { prepareCollectionFields } from "@src/content/content-write-prep.server";
 import { collectionTableName, buildCollectionCacheTags } from "@src/databases/core/collection-name";
+import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 import { successResponse, fastSuccessResponse, rawResponse } from "./base";
@@ -30,6 +31,7 @@ import { prefersMinimalReturn } from "@utils/http-preferences";
 import {
   unwrapWritePayload,
   isPublishWrite,
+  PUBLISH_STATUSES,
   promoteStagedDraft,
   minimalWriteAck,
   extractExpectedVersion,
@@ -56,6 +58,44 @@ import {
   currentCollectionWeakEtag,
   tryCollectionNotModified,
 } from "@src/services/cache/collection-etag";
+
+// ─── Publish / delete capability gates ──────────────────────────────────────
+//
+// `content:publish` and `content:delete` answer "may this caller publish or
+// delete content at all". The workflow gate answers a different question ("may
+// THIS entry be published yet"), and collection writes were the only thing in
+// front of both: publishing rode on the workflow gate (absent for collections
+// without one and for direct status writes), deleting rode on
+// `collections:write`. Review roles keep `workflow:transition` and approve
+// through the pipeline; they do not get the direct capability.
+
+function isPublishPayload(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const status = (value as Record<string, unknown>).status;
+  return typeof status === "string" && PUBLISH_STATUSES.has(status.toLowerCase());
+}
+
+function assertContentPublishAllowed(event: RequestEvent, user: unknown): void {
+  if (event.locals.isAdmin) return;
+  const roles = event.locals.roles || [];
+  if (user && hasPermissionWithRoles(user as User, "content:publish", roles)) return;
+  raise(
+    403,
+    "You do not have permission to publish content (content:publish is required; review roles publish through the workflow)",
+    "FORBIDDEN",
+  );
+}
+
+function assertContentDeleteAllowed(event: RequestEvent, user: unknown): void {
+  if (event.locals.isAdmin) return;
+  const roles = event.locals.roles || [];
+  if (user && hasPermissionWithRoles(user as User, "content:delete", roles)) return;
+  raise(
+    403,
+    "You do not have permission to delete content (content:delete is required)",
+    "FORBIDDEN",
+  );
+}
 
 function resolveCollectionGetHeaders(
   conditionalEtag: string | null | undefined,
@@ -423,6 +463,9 @@ async function handleCollectionDrafts(
         );
       }
       if (isDraftsRoot && draftId && event.url.searchParams.get("action") === "promote") {
+        // Promotion writes the draft as a live entry — same direct capability
+        // as any other publish, not just `collections:write`.
+        assertContentPublishAllowed(event, user);
         return successResponse(
           event,
           await cms.drafts.promoteDraft(collectionId, draftId, { user, tenantId }),
@@ -524,6 +567,7 @@ export async function handleCollectionFind(
     const iteratorPromise = cms.collections.findStreaming(collectionId, {
       tenantId,
       user,
+      roles: event.locals.roles,
       limit: params.limit,
       offset: params.offset,
       sortField: params.sortField,
@@ -539,6 +583,7 @@ export async function handleCollectionFind(
         cms.collections.count(collectionId, {
           tenantId,
           user,
+          roles: event.locals.roles,
           publicationFilter: params.publicationFilter,
         }),
       ]);
@@ -550,6 +595,7 @@ export async function handleCollectionFind(
   const result = await cms.collections.find(collectionId, {
     tenantId,
     user,
+    roles: event.locals.roles,
     limit: params.limit,
     offset: params.offset,
     cursor: params.cursor,
@@ -599,6 +645,7 @@ export async function handleCollectionExport(
   const streamPromise = cms.collections.findStreaming(collectionId, {
     tenantId,
     user,
+    roles: _event.locals.roles,
     limit,
     offset: params.offset,
     sortField: params.sortField,
@@ -665,6 +712,7 @@ export async function handleCollectionEntry(
   const result = await cms.collections.findById(collectionId, entryId, {
     tenantId,
     user,
+    roles: event.locals.roles,
     publicationFilter,
     bypassCache: Boolean(asOf) || bypassCache,
     populate,
@@ -689,6 +737,102 @@ export async function handleCollectionEntry(
 }
 
 // ─── Write Handlers ──────────────────────────────────────────────────────────
+
+/**
+ * THE content write/delete gate.
+ *
+ * Every collection mutation below asks `can()` — the single decision function in
+ * `@src/databases/auth/can` — instead of calling `hasPermissionWithRoles`
+ * directly, so the mask, the string grants, the revocation epochs and the
+ * scope (`any` / `own` / `section:<id>`) are decided in exactly one place.
+ *
+ * Cost shape: an unscoped grant is answered from the session mask in one
+ * register test — no row read. Only when the actor holds an `own`-scoped grant
+ * (`collection:write!own`) does this read the row's `createdBy` and ask again
+ * with `scope: "own"`, so a role that must be limited to its own rows does not
+ * pay a read for tenants, admins, or editors that hold the unscoped grant.
+ *
+ * `collectionId` is passed as the section, so a `!section:<id>` grant is honoured
+ * on the same path.
+ */
+async function assertCollectionPermission(args: {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  user: User | null | undefined;
+  permissionId: string;
+  collectionId: string;
+  /** Entry being mutated. Omitted for a create. */
+  entryId?: string;
+  /** For a create: the owner the new row will carry (the actor). */
+  createOwnerId?: string | null;
+}): Promise<void> {
+  const { event, cms, tenantId, user, permissionId, collectionId, entryId } = args;
+  const tenant = tenantId ? String(tenantId) : null;
+  // The handler's `tenantId` is the request's resolved tenant (set by the auth
+  // hooks); it is authoritative for this actor, so the decision is scoped to it
+  // rather than to a possibly-unset `locals.tenantId`.
+  const actor = {
+    ...actorFromLocals(event.locals as Parameters<typeof actorFromLocals>[0]),
+    tenantId: tenant,
+  };
+
+  // Tenant-wide grant (the common case): mask / unscoped string grant.
+  if (can(actor, permissionId, { tenantId: tenant, sectionId: collectionId })) return;
+
+  // Row-scoped grants: only pay the owner read when the actor holds one.
+  if (holdsScopedGrant(actor, permissionId, "own")) {
+    const ownerId = entryId
+      ? await loadEntryOwnerId(cms, collectionId, entryId, tenantId, user)
+      : (args.createOwnerId ?? null);
+    if (
+      can(actor, permissionId, { scope: "own", ownerId, tenantId: tenant, sectionId: collectionId })
+    ) {
+      return;
+    }
+  }
+
+  // Section-scoped grants (`collection:write!section:blog`).
+  if (holdsScopedGrant(actor, permissionId, `section:${collectionId}`)) {
+    if (
+      can(actor, permissionId, {
+        scope: `section:${collectionId}`,
+        tenantId: tenant,
+        sectionId: collectionId,
+      })
+    ) {
+      return;
+    }
+  }
+
+  logger.warn(
+    `[collections] User "${user?._id || user?.email || "anonymous"}" denied ${permissionId} on "${collectionId}"${
+      entryId ? ` entry "${entryId}"` : ""
+    }`,
+  );
+  raise(403, "Forbidden: insufficient permission for this content operation", "FORBIDDEN");
+}
+
+/** Reads the row owner (`createdBy`) for an `own`-scoped decision. */
+async function loadEntryOwnerId(
+  cms: LocalCMS,
+  collectionId: string,
+  entryId: string,
+  tenantId: DatabaseId,
+  user: User | null | undefined,
+): Promise<string | null> {
+  try {
+    const row = await cms.collections.findById(collectionId, entryId, {
+      tenantId,
+      user: user as User,
+    });
+    const owner = (row as { data?: { createdBy?: unknown } } | null | undefined)?.data?.createdBy;
+    return owner === undefined || owner === null || owner === "" ? null : String(owner);
+  } catch {
+    // An unreadable row must not turn into a grant.
+    return null;
+  }
+}
 
 /**
  * Shared pre-validation for bulk update payloads (Array<{ id: string; data: Record }>).
@@ -745,12 +889,27 @@ async function executeCollectionCreate(
   user: User | null | undefined,
   collectionId: string,
 ) {
+  await assertCollectionPermission({
+    event,
+    cms,
+    tenantId,
+    user,
+    permissionId: "collections:write",
+    collectionId,
+    // A created row is stamped `createdBy: user._id`, so an `own`-scoped grant
+    // ("you may create rows you own") is decided without reading anything.
+    createOwnerId: user?._id ? String(user._id) : null,
+  });
+
   const rawData = unwrapWritePayload(
     (event.locals as any)?.__parsedJsonBody ||
       (PROFILE_WRITE_ENABLED
         ? await profileSpan("handler:json", () => event.request.json())
         : await event.request.json()),
   );
+
+  const publishItems = Array.isArray(rawData) ? rawData : [rawData];
+  if (publishItems.some(isPublishPayload)) assertContentPublishAllowed(event, user);
 
   if (Array.isArray(rawData)) {
     const result = await cms.collections.bulkCreate(collectionId, rawData, {
@@ -809,6 +968,16 @@ export async function handleCollectionUpdate(
   collectionId: string,
   entryId: string,
 ) {
+  await assertCollectionPermission({
+    event,
+    cms,
+    tenantId,
+    user,
+    permissionId: "collections:write",
+    collectionId,
+    entryId,
+  });
+
   // 🚀 SKIP DOUBLE SCHEMA FETCH: validateWritePayload resolves the schema,
   // then cms.collections.update() resolves it AGAIN internally. The namespace
   // already does sanitization, numeric range validation, and hook processing —
@@ -819,6 +988,7 @@ export async function handleCollectionUpdate(
         ? await profileSpan("handler:json", () => event.request.json())
         : await event.request.json()),
   );
+  if (isPublishWrite(rawData)) assertContentPublishAllowed(event, user);
   const isMinimal = prefersMinimalReturn(event.request.headers.get("prefer"), event.url);
   const expectedVersion = extractExpectedVersion(event, rawData);
   // 🔭 FIELD PROJECTION: `?fields=_id,count,updatedAt` prunes the UPDATE's
@@ -884,7 +1054,21 @@ export async function handleCollectionDelete(
   collectionId: string,
   entryId: string,
 ) {
+  // The same `collections:write` capability the endpoint map requires for
+  // DELETE — decided here through `can()` so an `own`/`section:` grant is
+  // honoured (and a row the actor does not own is refused).
+  await assertCollectionPermission({
+    event,
+    cms,
+    tenantId,
+    user,
+    permissionId: "collections:write",
+    collectionId,
+    entryId,
+  });
+
   const permanent = url.searchParams.get("permanent") === "true";
+  assertContentDeleteAllowed(event, user);
   return successResponse(
     event,
     await cms.collections.delete(collectionId, entryId, {
@@ -970,6 +1154,9 @@ export async function handleCollectionBulkCreate(
   collectionId: string,
 ) {
   const rawData = await event.request.json();
+  if (Array.isArray(rawData) && rawData.some(isPublishPayload)) {
+    assertContentPublishAllowed(event, user);
+  }
   return successResponse(
     event,
     await cms.collections.bulkCreate(collectionId, rawData as any[], {
@@ -988,6 +1175,10 @@ export async function handleCollectionBulkUpdate(
   collectionId: string,
 ) {
   const payload = await event.request.json();
+  const publishing = Array.isArray(payload)
+    ? payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data))
+    : false;
+  if (publishing) assertContentPublishAllowed(event, user);
   if (Array.isArray(payload) && payload.length > MAX_BULK_ITEMS) {
     throw new AppError(
       `Bulk update limit exceeded: ${payload.length} items. Maximum is ${MAX_BULK_ITEMS}.`,
@@ -1016,9 +1207,14 @@ export async function handleCollectionBulkUpdate(
 
   // 🛡️ Permission check: verify delete permission when bulk update includes deletion markers
   if (hasDeleteIntent && user) {
-    const roles = event.locals.roles || [];
-    const canDelete =
-      event.locals.isAdmin || hasPermissionWithRoles(user, "collection:delete", roles);
+    // One decision function: the mask fast path for a live session, string
+    // grants for an epoch-stale one. `content:delete` is the capability the
+    // catalog grants to developer + editor; reviewer and guest do not hold it.
+    const canDelete = can(
+      actorFromLocals(event.locals as Parameters<typeof actorFromLocals>[0]),
+      "content:delete",
+      { tenantId: tenantId ? String(tenantId) : null, sectionId: collectionId },
+    );
     if (!canDelete) {
       logger.warn(
         `[handleCollectionBulkUpdate] User "${user._id || user.email}" attempted bulk update with delete intent on "${collectionId}" without permission`,
@@ -1148,6 +1344,7 @@ export async function handleCollectionStatusUpdate(
   if (typeof status !== "string" || !status) {
     throw new AppError("status is required", 400);
   }
+  if (PUBLISH_STATUSES.has(status.toLowerCase())) assertContentPublishAllowed(event, user);
 
   const ids = extractEntryIds(body);
   if (ids.length > 0) {
@@ -1217,6 +1414,19 @@ async function runBulkDelete(
       413,
     );
   }
+  assertContentDeleteAllowed(event, user);
+
+  // Bulk delete is a tenant-wide operation on many rows at once, so it requires
+  // the unscoped `collections:write` grant (`can()` refuses to guess an owner
+  // for each id). An `own`-only actor deletes row by row instead.
+  await assertCollectionPermission({
+    event,
+    cms,
+    tenantId,
+    user,
+    permissionId: "collections:write",
+    collectionId,
+  });
 
   // Schema disableBulkDelete + tenant-scoped DELETE/UPDATE WHERE _id IN (...) live in the SDK.
   // `permanent: false` = move to Trash (soft delete), the default for the UI.
@@ -1249,6 +1459,8 @@ async function runBulkStatusUpdate(
       413,
     );
   }
+
+  if (PUBLISH_STATUSES.has(status.toLowerCase())) assertContentPublishAllowed(event, user);
 
   const extra = extraStatusFields(body);
   const updates = ids.map((id) => ({

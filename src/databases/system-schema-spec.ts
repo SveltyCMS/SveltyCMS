@@ -1745,6 +1745,154 @@ export const SYSTEM_SCHEMA: SchemaItem[] = [
     ],
   },
 
+  // -- Messages (inbox: notifications + direct messages) ---------------------
+  {
+    kind: "table",
+    name: "messages",
+    comment: "Messages (system notifications and direct messages)",
+    order: { sqlite: 26 },
+    columns: [
+      pkId(),
+      { name: "tenantId", type: varchar(36) },
+      { name: "senderUserId", type: varchar(36) },
+      { name: "recipientUserId", type: varchar(36) },
+      { name: "recipientRoleId", type: varchar(36) },
+      { name: "kind", type: varchar(20), notNull: true, default: dStr("notification") },
+      { name: "subject", type: varchar(255), notNull: true },
+      { name: "body", type: text(), notNull: true },
+      { name: "threadId", type: varchar(36) },
+      { name: "dedupeKey", type: varchar(200) },
+      { name: "readAt", type: tsCol() },
+      {
+        name: "metadata",
+        type: jsonCol(),
+        // One nullability across every engine: `deliver()` always writes a JSON
+        // object (`input.metadata ?? {}`), and a nullable column made `{}` vs
+        // NULL depend on the engine.
+        notNull: true,
+        default: { sqlite: dStr("{}").sqlite, postgresql: dStr("{}").postgresql },
+      },
+      ...timestamps(),
+    ],
+    extensions: {
+      // The dedupe slot is single-owner. `deliver()` pre-checks the 24h window and
+      // then inserts; two concurrent callers used to both pass the check and both
+      // insert. The unique index below makes the loser of that race fail the
+      // insert instead of writing a second announcement. Duplicate rows from
+      // before the index existed would make the CREATE fail, so they are collapsed
+      // first (keep the newest row per tenant+key).
+      postgresql: [
+        `DELETE FROM "messages" old USING "messages" newe
+           WHERE old."dedupeKey" IS NOT NULL AND newe."dedupeKey" = old."dedupeKey"
+             AND COALESCE(newe."tenantId", '') = COALESCE(old."tenantId", '')
+             AND newe."_id" <> old."_id"
+             AND (newe."createdAt" > old."createdAt"
+                  OR (newe."createdAt" = old."createdAt" AND newe."_id" > old."_id"))`,
+      ],
+      mariadb: [
+        `DELETE old FROM messages old INNER JOIN messages newe
+           ON old.dedupeKey = newe.dedupeKey
+          AND COALESCE(old.tenantId, '') = COALESCE(newe.tenantId, '')
+          AND (old.createdAt < newe.createdAt
+               OR (old.createdAt = newe.createdAt AND old._id < newe._id))
+          WHERE old.dedupeKey IS NOT NULL`,
+      ],
+    },
+    indexes: [
+      {
+        name: {
+          postgresql: "messages_recipient_user_read_idx",
+          mariadb: "messages_recipient_user_read_idx",
+          sqlite: "idx_messages_recipient_user_read",
+        },
+        columns: {
+          postgresql: ["recipientUserId", "readAt"],
+          mariadb: ["recipientUserId", "readAt"],
+          sqlite: ["recipientUserId", "readAt"],
+        },
+      },
+      {
+        name: {
+          postgresql: "messages_recipient_role_read_idx",
+          mariadb: "messages_recipient_role_read_idx",
+          sqlite: "idx_messages_recipient_role_read",
+        },
+        columns: {
+          postgresql: ["recipientRoleId", "readAt"],
+          mariadb: ["recipientRoleId", "readAt"],
+          sqlite: ["recipientRoleId", "readAt"],
+        },
+      },
+      {
+        name: {
+          postgresql: "messages_tenant_created_idx",
+          mariadb: "messages_tenant_created_idx",
+          sqlite: "idx_messages_tenant_created",
+        },
+        columns: {
+          postgresql: ["tenantId", "createdAt"],
+          mariadb: ["tenantId", "createdAt"],
+          sqlite: ["tenantId", "createdAt"],
+        },
+      },
+      // At-most-one row per (tenant, dedupeKey). `deliver()` cannot make its
+      // "no fresh row" read and its insert atomic, so the constraint is the
+      // arbiter: the slower of two concurrent callers fails the insert and reuses
+      // the winner (see deliver()). `dedupeKey IS NULL` rows are ordinary
+      // messages and are excluded.
+      //
+      // PostgreSQL: NULLS NOT DISTINCT, so a NULL tenantId (single-tenant mode)
+      // collides too — a plain unique index treats two NULL tenants as distinct.
+      {
+        name: { postgresql: "messages_dedupe_unique_idx" },
+        columns: { postgresql: ["tenantId", "dedupeKey"] },
+        unique: { postgresql: true },
+        nullsNotDistinct: { postgresql: true },
+        where: { postgresql: '"dedupeKey" IS NOT NULL' },
+      },
+      // MariaDB has neither partial indexes nor NULLS NOT DISTINCT: this covers
+      // every tenant-scoped key, and the null-tenant case keeps the pre-insert
+      // check (the insert still succeeds there, only dedupe is best-effort).
+      {
+        name: { mariadb: "messages_dedupe_unique_idx" },
+        columns: { mariadb: ["tenantId", "dedupeKey"] },
+        unique: { mariadb: true },
+      },
+      // SQLite: two partial indexes, mirroring the auth_users email precedent —
+      // a NULL tenantId is distinct in a plain unique index, so single-tenant
+      // rows need their own constraint.
+      {
+        name: { sqlite: "idx_messages_dedupe_global" },
+        columns: { sqlite: ["dedupeKey"] },
+        unique: { sqlite: true },
+        where: { sqlite: `"dedupeKey" IS NOT NULL AND "tenantId" IS NULL` },
+      },
+      {
+        name: { sqlite: "idx_messages_dedupe_tenant" },
+        columns: { sqlite: ["tenantId", "dedupeKey"] },
+        unique: { sqlite: true },
+        where: { sqlite: `"dedupeKey" IS NOT NULL AND "tenantId" IS NOT NULL` },
+      },
+    ],
+  },
+
+  // ── SQLite: messages dedupe-key uniqueness (legacy dedupe before the index) ─
+  // The unique indexes themselves are declared on the table above; this runs
+  // BEFORE the grouped index section (no `sqliteAfterGroupedIndexes`), because a
+  // legacy row written by the old find-then-insert race would otherwise make
+  // CREATE UNIQUE INDEX fail and abort the whole batch.
+  {
+    kind: "raw",
+    sql: {
+      sqlite: [
+        `      DELETE FROM "messages" WHERE "dedupeKey" IS NOT NULL AND "_id" NOT IN (
+        SELECT MAX("_id") FROM "messages" WHERE "dedupeKey" IS NOT NULL
+        GROUP BY "dedupeKey", COALESCE("tenantId", '')
+      );`,
+      ],
+    },
+  },
+
   // ── SQLite-only tables (collection_redirects / collection_404_logs) ────────
   {
     kind: "raw",

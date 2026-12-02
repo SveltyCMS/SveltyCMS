@@ -7,7 +7,8 @@
  * ### Features:
  * - list collections / roles for builder chrome
  * - load workflow by collectionId
- * - save workflow definition
+ * - save workflow definition (answers with the instance-migration counts)
+ * - delete workflow definition (409 while entries are enrolled)
  */
 
 import { fetchApi, unwrapList, type ApiResponse } from "@utils/http-client";
@@ -22,6 +23,36 @@ export interface WorkflowRoleOption {
   _id?: string;
   id?: string;
   name?: string;
+}
+
+/** One entry a definition save moved or flagged (server `DefinitionMigrationReport`). */
+export interface WorkflowMigrationReport {
+  collectionId: string;
+  scanned: number;
+  unchanged: number;
+  migrated: number;
+  flagged: number;
+  alreadyFlagged: number;
+  conflicts: number;
+  details: Array<{
+    entryId: string;
+    collectionId: string;
+    fromState: string;
+    toState: string;
+    reason: string;
+  }>;
+}
+
+/** A saved definition, plus what the save did to the entries it governs. */
+export type SavedWorkflowDefinition = WorkflowDefinition & {
+  migration?: WorkflowMigrationReport | null;
+};
+
+/** `details` the server publishes on `409 WORKFLOW_HAS_ENROLLED_INSTANCES`. */
+export interface WorkflowDeleteConflict {
+  workflowId: string;
+  collectionId?: string;
+  enrolled: number;
 }
 
 export async function listWorkflowCollections(): Promise<WorkflowCollectionOption[]> {
@@ -44,9 +75,24 @@ export async function loadWorkflow(
 
 export async function saveWorkflowDefinition(
   definition: WorkflowDefinition,
-): Promise<ApiResponse<WorkflowDefinition>> {
-  return fetchApi<WorkflowDefinition>("/api/workflows", {
+): Promise<ApiResponse<SavedWorkflowDefinition>> {
+  return fetchApi<SavedWorkflowDefinition>("/api/workflows", {
     method: "POST",
     body: JSON.stringify(definition),
+  });
+}
+
+/**
+ * Deletes a definition. Without `force` the server refuses with
+ * `409 WORKFLOW_HAS_ENROLLED_INSTANCES` while entries are enrolled; with
+ * `force` it deletes and marks those entries for migration (trail kept).
+ */
+export async function deleteWorkflowDefinition(
+  workflowId: string,
+  force = false,
+): Promise<ApiResponse<{ success: boolean; deleted: string; enrolled: number; flagged: number }>> {
+  const query = force ? "?force=true" : "";
+  return fetchApi(`/api/workflows/${encodeURIComponent(workflowId)}${query}`, {
+    method: "DELETE",
   });
 }

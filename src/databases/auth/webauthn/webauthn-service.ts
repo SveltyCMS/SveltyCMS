@@ -11,6 +11,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type { Authenticator, User } from "@src/databases/auth/types";
+import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { nowISODateString } from "@utils/date";
 import { parseAuthData, verifyAssertionSignature } from "./attestation";
 import { decodeCBOR } from "./cbor-decoder";
@@ -101,6 +102,9 @@ export function verifyRpIdHash(authData: Buffer, rpId: string): boolean {
 }
 
 export function buildRegistrationOptions(user: User, rpId: string, challenge: string) {
+  // `authenticators` is a JSON column: on SQLite/MariaDB the raw fast path can
+  // hand back TEXT, and `.map()` on a string throws (passkey enrolment 500).
+  const authenticators = parseJsonArrayField<Authenticator>(user.authenticators);
   return {
     challenge: base64UrlToBuffer(challenge),
     rp: { name: "SveltyCMS", id: rpId },
@@ -123,7 +127,7 @@ export function buildRegistrationOptions(user: User, rpId: string, challenge: st
     // cannot be enrolled twice (mirrors `allowCredentials` in
     // buildAuthenticationOptions: stored ids are base64url and are converted to
     // buffers here, then re-encoded for transport by the remote function).
-    excludeCredentials: (user.authenticators ?? []).map((cred) => ({
+    excludeCredentials: authenticators.map((cred) => ({
       type: "public-key" as const,
       id: base64UrlToBuffer(cred.credentialID),
       transports: cred.transports,
@@ -298,5 +302,9 @@ export function findAuthenticatorByCredentialId(
   authenticators: Authenticator[] | undefined,
   credentialId: string,
 ): Authenticator | undefined {
-  return (authenticators || []).find((a) => a.credentialID === credentialId);
+  // Tolerates the storage shape (JSON text from the raw fast path) so passkey
+  // login degrades to "unknown credential" instead of throwing on a string.
+  return parseJsonArrayField<Authenticator>(authenticators).find(
+    (a) => a.credentialID === credentialId,
+  );
 }

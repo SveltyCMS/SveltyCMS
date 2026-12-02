@@ -1,100 +1,81 @@
 /**
  * @file src/routes/sitemap.xml/+server.ts
- * @description Dynamic XML sitemap for all public collections.
+ * @description Sitemap index for the public site (sitemaps.org `<sitemapindex>`).
  *
  * ### Features
- * - Publishes published entries of every non-system collection, paginated so
- *   the SDK's page-size clamp never truncates the sitemap
- * - Respects per-entry indexing controls (SEO widget `noindex`, external
- *   canonical URLs) via the shared sitemap builder
- * - Maps `pages` entries to the real site-starter routes with hreflang
- *   alternates when the site starter is enabled
+ * - Explicit public contract: reachable anonymously via `PUBLIC_EXACT_ROUTES`
+ *   regardless of the site-starter flag, always answering with the same shape
+ * - Emits a `<sitemapindex>`; the URLs live in chunked child files
+ *   (`/sitemap-<collection>-<n>.xml`) so no file exceeds 50 000 URLs / 50 MB
+ * - Tenant-scoped: collections and entries are loaded for `locals.tenantId`, and
+ *   the 5-minute cache key is that tenant id
+ * - `<loc>` values come from the sitemap plugin's `frontendDomain` when it is
+ *   set, so a headless install never advertises the API host
+ * - Honours per-entry indexing controls and per-collection `seo.sitemap: false`
  * - 5-minute in-memory cache per tenant
  */
 
 import type { RequestHandler } from "@sveltejs/kit";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
+import { pluginRegistry } from "@src/plugins/registry";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
-import { buildSitemapXml, type SitemapEntryInput } from "@src/services/content/seo/sitemap-builder";
 import { getCachedSitemap, setCachedSitemap } from "@src/services/content/seo/sitemap-cache";
+import {
+  buildSitemapPlan,
+  loadSitemapEntries,
+  resolvePublicBase,
+  type SitemapCollectionSource,
+} from "@src/services/content/seo/sitemap-plan.server";
 
-const PAGE_SIZE = 200;
-const MAX_ENTRIES_PER_COLLECTION = 100_000;
+const XML_HEADERS = {
+  "Content-Type": "application/xml",
+  "Cache-Control": "max-age=300",
+} as const;
+
+/** The plugin's `frontendDomain` setting names the public site of a headless install. */
+async function resolvePublicBaseForTenant(
+  tenantId: string | undefined,
+  requestOrigin: string,
+): Promise<string> {
+  const state = await pluginRegistry.getPluginState("sitemap", tenantId || "default");
+  const settings = (state?.settings ?? {}) as Record<string, unknown>;
+  return resolvePublicBase(settings.frontendDomain, requestOrigin);
+}
 
 export const GET: RequestHandler = async ({ locals, url }) => {
   const tenantId = (locals.tenantId as string | null | undefined) ?? undefined;
   if (!dbAdapter) return new Response("Database not initialized", { status: 500 });
 
-  const cacheKey = `${tenantId ?? "global"}`;
-
-  // Try cache first
+  const cacheKey = tenantId ?? "global";
   const cached = getCachedSitemap(cacheKey);
-  if (cached) {
-    return new Response(cached, {
-      headers: {
-        "Content-Type": "application/xml",
-        "Cache-Control": "max-age=300",
-      },
-    });
-  }
+  if (cached) return new Response(cached, { headers: XML_HEADERS });
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
+  const collections = (await cms.collections.list()) as SitemapCollectionSource[];
 
-  // 1. Fetch all public collections concurrently (eliminates N-collection serial waterfall)
-  const collections = await cms.collections.list();
-  const publicCollections = collections.filter(
-    (col: { name: string }) => !col.name.startsWith("system_") && col.name !== "redirects",
-  );
-
-  const perCollection = await Promise.all(
-    publicCollections.map(async (col: { name: string }): Promise<SitemapEntryInput[]> => {
-      const colEntries: SitemapEntryInput[] = [];
-      try {
-        // Paginate: the SDK clamps the list size, so a single find() call would
-        // silently truncate large collections out of the sitemap.
-        let offset = 0;
-        for (;;) {
-          const result = await cms.collections.find(col.name, {
-            publicationFilter: "published",
-            tenantId,
-            limit: PAGE_SIZE,
-            offset,
-          });
-
-          const rows = Array.isArray(result?.data) ? result.data : [];
-          for (const entry of rows) {
-            colEntries.push({ ...(entry as Record<string, unknown>), collection: col.name });
-          }
-
-          if (rows.length < PAGE_SIZE) break;
-          offset += PAGE_SIZE;
-          if (offset >= MAX_ENTRIES_PER_COLLECTION) break;
-        }
-      } catch {
-        // Gracefully skip collections that fail to resolve (e.g., schema cache mismatch)
-      }
-      return colEntries;
-    }),
-  );
-  const entries = perCollection.flat();
-
-  // 2. Generate XML
-  const xml = buildSitemapXml({
+  const plan = await buildSitemapPlan({
+    collections,
+    loadEntries: (collection) =>
+      loadSitemapEntries(async (name, limit, offset) => {
+        const result = await cms.collections.find(name, {
+          publicationFilter: "published",
+          tenantId,
+          limit,
+          offset,
+        });
+        return Array.isArray(result?.data) ? result.data : [];
+      }, collection),
     origin: url.origin,
-    entries,
+    publicBase: await resolvePublicBaseForTenant(tenantId, url.origin),
     defaultLang: getPublicSettingSync("DEFAULT_CONTENT_LANGUAGE") || "en",
     siteStarterEnabled: isSiteStarterEnabled(),
   });
 
-  // Update cache
-  setCachedSitemap(cacheKey, xml);
+  setCachedSitemap(cacheKey, plan.indexXml);
 
-  return new Response(xml, {
-    headers: {
-      "Content-Type": "application/xml",
-      "Cache-Control": "max-age=3600",
-    },
+  return new Response(plan.indexXml, {
+    headers: { "Content-Type": "application/xml", "Cache-Control": "max-age=3600" },
   });
 };

@@ -9,6 +9,7 @@
  * - Role/permission management
  * - Test-mode bypass for integration/E2E suites
  */
+import type { BaseQueryOptions } from "@src/databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
 const loadSsoSessionModule = /* @__PURE__ */ lazyModule(
@@ -40,6 +41,7 @@ import {
   invalidatePermissionCache,
 } from "@src/databases/auth/permissions";
 import type { User } from "@src/databases/auth/types";
+import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
 import { successResponse, rawResponse } from "./base";
 import {
   explainCollectionAccess,
@@ -115,6 +117,24 @@ const apiLoginLimiter = new RateLimiter({
 /** Strip all credential material and lockout fields before sending a user to the client. */
 function sanitizeUserForResponse(user: any) {
   return sanitizeUserForClient(user);
+}
+
+/**
+ * Identity fields a caller without `user:manage` needs to render a user picker
+ * or an author byline. E-mail addresses, role/roleIds, permissions, lockout and
+ * activity fields stay admin-only: the list endpoint is reachable by any
+ * authenticated principal that holds `api:user`, and returning the full row
+ * turned it into a directory dump (P11).
+ */
+const RESTRICTED_USER_LIST_FIELDS = new Set(["_id", "username", "avatar", "firstName", "lastName"]);
+
+function toRestrictedUserListRow(user: unknown): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (!user || typeof user !== "object") return row;
+  for (const [key, value] of Object.entries(user as Record<string, unknown>)) {
+    if (RESTRICTED_USER_LIST_FIELDS.has(key)) row[key] = value;
+  }
+  return row;
 }
 
 interface CookieConfig {
@@ -325,7 +345,15 @@ export async function handleListUsers(event: RequestEvent, cms: LocalCMS, tenant
     : Array.isArray((inner as { data?: unknown })?.data)
       ? (inner as { data: unknown[] }).data
       : [];
-  const safe = items.map((u) => sanitizeUserForResponse(u));
+  const caller = event.locals.user;
+  const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
+  const canManageUsers =
+    Boolean(caller) &&
+    (isAdmin(caller) || hasPermissionWithRoles(caller as User, "user:manage", roles));
+  const safe = items.map((u) => {
+    const sanitized = sanitizeUserForResponse(u);
+    return canManageUsers ? sanitized : toRestrictedUserListRow(sanitized);
+  });
 
   recordListQuery({
     source: "UserManagement.list",
@@ -749,7 +777,7 @@ export async function handleOidcLoginCallback(
   }
 
   const provider = getSsoProvider(stored.providerId, tenantId as string);
-  const targetRole = provider ? resolveJitRole(exchanged.payload || {}, provider) : "user";
+  const requestedRole = provider ? resolveJitRole(exchanged.payload || {}, provider) : "user";
 
   const userRes = await cms.auth.getUserByEmail(email, { tenantId });
   let user = userRes?.success ? userRes.data : null;
@@ -758,6 +786,28 @@ export async function handleOidcLoginCallback(
   if (!auth?.createSession) {
     throw new AppError("Auth adapter createSession unavailable", 500);
   }
+
+  // An IdP role name is not a CMS role name. Assigning the claim value verbatim
+  // ("user", "staff", "Admins") provisioned accounts whose role resolved to no
+  // permission bits, so every request answered 403 for the life of the user.
+  // Resolve against the installed role set and fall back explicitly.
+  const installedRolesRaw = await auth.getAllRoles?.(
+    tenantId ? { tenantId } : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+  );
+  const installedRoles = Array.isArray(installedRolesRaw) ? installedRolesRaw : [];
+  const roleResolution = resolveExistingRoleWithWarning(
+    requestedRole,
+    installedRoles,
+    `OIDC JIT (${stored.providerId})`,
+  );
+  if (!roleResolution.roleId) {
+    raise(
+      500,
+      "No assignable role exists on this installation — cannot provision the SSO user",
+      "NO_ASSIGNABLE_ROLE",
+    );
+  }
+  const targetRole = roleResolution.roleId;
 
   let skipSessionReuse = false;
   if (!user?._id) {
@@ -789,7 +839,7 @@ export async function handleOidcLoginCallback(
     }
     user = createRes.data;
     skipSessionReuse = true;
-  } else if (provider?.syncRolesOnLogin && user.role !== targetRole) {
+  } else if (provider?.syncRolesOnLogin && String(user.role ?? "") !== String(targetRole)) {
     if (typeof auth.updateUserAttributes === "function") {
       await auth.updateUserAttributes(
         user._id as any,

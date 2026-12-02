@@ -91,6 +91,7 @@ import { logger } from "@utils/logger";
 import { corePermissions } from "./core-permissions";
 import { isAdmin } from "./constants";
 import { computeUserPermMask, ADMIN_PERM_MASK } from "./permission-bitmask";
+import { getPermissionEpoch } from "./permission-epoch.server";
 import type { Permission, Role, Session, SessionStore, Token, User, ApiKey } from "./types";
 import { hasTenantBypass } from "@src/databases/system-tenant-scope";
 import { publishUserRevocation } from "./revocation-publish.server";
@@ -522,6 +523,11 @@ export class Auth {
         (sessionData as any).mfaVerifiedAt ??
         (sessionData.amr?.includes("mfa") ? (nowISODateString() as ISODateString) : undefined),
       ...(permMaskHex !== undefined ? { permMask: permMaskHex } : {}),
+      // The mask above was resolved from the role rows read moments ago, so it is
+      // valid at the CURRENT epoch. Stamping it lets the session skip the
+      // re-resolve pass until a role/permission change advances the epoch — and
+      // makes a revocation land on the next request instead of at session expiry.
+      ...(permMaskHex !== undefined ? { permRev: await getPermissionEpoch() } : {}),
     };
     await this.sessionStore.set(session._id, user, sessionData.expires, sessionMetadata);
     session.permMask = permMaskHex;

@@ -177,6 +177,8 @@ export interface CountOptionsBag {
   tenantId?: DatabaseId | null;
   filter?: unknown;
   user?: LocalApiOptions["user"];
+  /** Installed role rows — the publication policy reads draft grants from them. */
+  roles?: LocalApiOptions["roles"];
   system?: boolean;
   validateFilter?: boolean;
   publicationFilter?: string;
@@ -351,7 +353,7 @@ export async function countEntries(
   const { query } = buildTenantQuery(
     scopedFilter,
     tenantId,
-    { user: options.user, system: options.system },
+    { user: options.user, roles: options.roles, system: options.system },
     options.publicationFilter,
   );
 
@@ -491,8 +493,8 @@ export async function executeSearch(
   });
 
   const effectivePublicationFilter = resolvePublicationFilter(
-    { user: options.user, system: options.system },
-    status || (isAdmin ? "all" : "published"),
+    { user: options.user, roles: options.roles, system: options.system },
+    status || (isAdmin ? "all" : null),
   );
   applyPublicationToQuery(baseFilter, effectivePublicationFilter);
   if (effectivePublicationFilter === "all" && status) {
@@ -742,7 +744,7 @@ export async function executeFind(
   const { query, effectiveFilter: effectivePublicationFilter } = buildTenantQuery(
     scopedQuery,
     tenantId,
-    { user: options.user, system: options.system },
+    { user: options.user, roles: options.roles, system: options.system },
     options.publicationFilter,
   );
 

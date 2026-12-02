@@ -3536,6 +3536,8 @@
   "workflows_add_transition": "+ إضافة انتقال",
   "workflows_collection_placeholder": "اختر مجموعة...",
   "workflows_delete_state": "حذف الحالة",
+  "workflows_delete_definition": "حذف التعريف",
+  "workflows_delete_definition_aria": "حذف تعريف سير العمل هذا",
   "workflows_delete_state_aria": "حذف الحالة",
   "workflows_delete_transition": "حذف الانتقال",
   "workflows_description_placeholder": "وصف اختياري",

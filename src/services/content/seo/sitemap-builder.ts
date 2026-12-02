@@ -16,6 +16,7 @@
  */
 
 import { isISODateString } from "@utils/date";
+import { isPublishedStatusValue } from "@content/status";
 import { decodeStoredHtmlEntities, pickSeoLocaleData } from "./seo-head-core";
 import type { SeoWidgetStoredValue } from "./seo-head";
 
@@ -25,6 +26,7 @@ const LOCALE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 export interface SitemapEntryInput {
   collection: string;
   slug?: unknown;
+  status?: unknown;
   updatedAt?: unknown;
   createdAt?: unknown;
   seo?: unknown;
@@ -33,7 +35,7 @@ export interface SitemapEntryInput {
 }
 
 export interface BuildSitemapOptions {
-  /** Absolute base (request origin), e.g. `https://example.com`. */
+  /** Absolute public base for `<loc>` (frontend domain on headless installs). */
   origin: string;
   entries: SitemapEntryInput[];
   defaultLang: string;
@@ -185,20 +187,41 @@ export function publicEntryUrl(options: PublicEntryUrlOptions): string {
     : `${base}/${encodeURIComponent(options.collection)}/${slug}`;
 }
 
+/** Sitemaps.org hard limit: URLs per sitemap file (and 50 MB, whichever comes first). */
+export const SITEMAP_MAX_URLS_PER_FILE = 50_000;
+
+/** One `<url>` block plus the timestamp it advertises (`null` when unknown). */
+export interface SitemapUrlBlock {
+  xml: string;
+  lastmod: string | null;
+}
+
+export interface SitemapIndexEntry {
+  loc: string;
+  lastmod?: string | null;
+}
+
 /**
- * Builds the complete sitemap XML for the given entries.
- * Pure — no cache, no DB access; the route feeds it entries and caches the result.
+ * Serializes the indexable entries of one collection into `<url>` blocks.
+ *
+ * Deliberately omits `<changefreq>` and `<priority>`: Google ignores both, and
+ * a hard-coded value is a guess a crawler cannot use. `<lastmod>` is emitted
+ * only when the entry carries a real timestamp.
  */
-export function buildSitemapXml(options: BuildSitemapOptions): string {
+export function sitemapUrlBlocks(options: BuildSitemapOptions): SitemapUrlBlock[] {
   const { origin, entries, defaultLang, siteStarterEnabled } = options;
 
-  const urls: string[] = [];
+  const blocks: SitemapUrlBlock[] = [];
   for (const entry of entries) {
     if (typeof entry.slug !== "string" || !entry.slug.trim()) continue;
+    // Defense in depth: the query filters on `publicationFilter: "published"`,
+    // but a draft row must never leak into a public document even if a caller
+    // hands one in. A row without a status field keeps the historical contract
+    // (the caller already filtered it).
+    if (entry.status !== undefined && !isPublishedStatusValue(entry.status)) continue;
     if (!entryIsIndexable(entry, origin, defaultLang)) continue;
 
     const isPage = siteStarterEnabled === true && entry.collection === "pages";
-    const slug = encodeSlug(entry.slug);
     const loc = publicEntryUrl({
       origin,
       collection: entry.collection,
@@ -208,7 +231,6 @@ export function buildSitemapXml(options: BuildSitemapOptions): string {
     if (!loc) continue;
 
     const lastmod = toW3CDateTime(entry.updatedAt ?? entry.createdAt);
-    const priority = isPage && slug === "home" ? "1.0" : isPage ? "0.8" : "0.7";
 
     // hreflang alternates only where the URL scheme is known (site starter).
     const alternates: string[] = [];
@@ -226,19 +248,64 @@ export function buildSitemapXml(options: BuildSitemapOptions): string {
       }
     }
 
-    urls.push(
-      `  <url>
-    <loc>${escapeXml(loc)}</loc>${lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : ""}
-    <changefreq>daily</changefreq>
-    <priority>${priority}</priority>${alternates.join("")}
+    blocks.push({
+      lastmod,
+      xml: `  <url>
+    <loc>${escapeXml(loc)}</loc>${lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : ""}${alternates.join("")}
   </url>`,
-    );
+    });
   }
 
+  return blocks;
+}
+
+/** Wraps `<url>` blocks in the sitemaps.org `<urlset>` envelope. */
+export function buildUrlsetXml(blocks: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.join("\n")}
+${blocks.join("\n")}
 </urlset>`;
+}
+
+/**
+ * Builds the complete sitemap XML for the given entries.
+ * Pure — no cache, no DB access; the route feeds it entries and caches the result.
+ */
+export function buildSitemapXml(options: BuildSitemapOptions): string {
+  return buildUrlsetXml(sitemapUrlBlocks(options).map((block) => block.xml));
+}
+
+/**
+ * Splits blocks into files no larger than the sitemaps.org limit. `max` is
+ * clamped to `SITEMAP_MAX_URLS_PER_FILE` so a caller can never emit a file the
+ * crawler will reject (50 000 URLs / 50 MB), whatever it asks for.
+ */
+export function chunkSitemapBlocks(
+  blocks: SitemapUrlBlock[],
+  max: number = SITEMAP_MAX_URLS_PER_FILE,
+): SitemapUrlBlock[][] {
+  const cap = Math.min(Math.max(1, Math.floor(max) || 1), SITEMAP_MAX_URLS_PER_FILE);
+  const chunks: SitemapUrlBlock[][] = [];
+  for (let i = 0; i < blocks.length; i += cap) {
+    chunks.push(blocks.slice(i, i + cap));
+  }
+  return chunks;
+}
+
+/**
+ * Builds the `<sitemapindex>` that points at the chunked child sitemaps.
+ * Emitted even for a single child so `/sitemap.xml` is always one stable shape.
+ */
+export function buildSitemapIndexXml(children: SitemapIndexEntry[]): string {
+  const entries = children.map((child) => {
+    const lastmod = child.lastmod ? `\n    <lastmod>${escapeXml(child.lastmod)}</lastmod>` : "";
+    return `  <sitemap>\n    <loc>${escapeXml(child.loc)}</loc>${lastmod}\n  </sitemap>`;
+  });
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries.join("\n")}
+</sitemapindex>`;
 }
 
 export interface BuildImageSitemapOptions {
@@ -466,6 +533,12 @@ export function buildRobotsTxt(
     "Disallow: /setup",
     "Disallow: /share",
     "Disallow: /email-previews",
+    "Disallow: /config",
+    "Disallow: /dashboard",
+    "Disallow: /user",
+    "Disallow: /mediagallery",
+    "Disallow: /plugin",
+    "Disallow: /audit-history",
     "",
     `Sitemap: ${sitemapUrl}`,
     "",

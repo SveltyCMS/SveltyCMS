@@ -11,6 +11,8 @@ import { command, query, getRequestEvent } from "$app/server";
 import * as v from "valibot";
 import { getRequestLocalCMS, remoteErrorMessage } from "@utils/server/request-cms.server";
 import { settingsGroups } from "@src/services/system/settings-groups.server";
+import type { SettingGroup } from "@src/services/system/settings-groups.meta";
+import { isAdmin } from "@src/databases/auth/constants";
 import { AppError } from "@utils/error-handling";
 
 const groupIdSchema = v.pipe(v.string(), v.maxLength(128));
@@ -32,13 +34,58 @@ function requireUser() {
   return event;
 }
 
+function hasAdminAccess(locals: App.Locals): boolean {
+  return locals.isAdmin === true || isAdmin(locals.user);
+}
+
 function requireAdmin() {
   const event = requireUser();
-  const user = event.locals.user;
-  if (!event.locals.isAdmin && user?.role !== "admin" && !user?.isAdmin) {
+  if (!hasAdminAccess(event.locals)) {
     throw new AppError("Admin access required for settings management", 403, "FORBIDDEN");
   }
   return event;
+}
+
+/**
+ * Read gate for `loadSettingsGroup`.
+ *
+ * Admin-only groups (and the `all` / `general` aggregate payload, which has no
+ * field catalog to filter on) expose stored credentials, so they require an
+ * admin session. Groups that are not `adminOnly` stay readable by any
+ * signed-in account — they are the public/general configuration surface.
+ */
+function requireReadAccess(groupId: string, group: SettingGroup | undefined) {
+  const event = requireUser();
+  if (groupId === "all" || groupId === "general" || group?.adminOnly === true) {
+    requireAdmin();
+  }
+  return event;
+}
+
+/** Placeholder substituted for a stored secret instead of its value. */
+const MASKED_SECRET = "••••••••";
+
+/**
+ * Defence-in-depth for the read path: fields flagged `sensitive` in the group
+ * catalog — plus any key that names a credential — never leave the server
+ * verbatim for a non-admin reader, even if a group loses its `adminOnly` flag.
+ */
+const SENSITIVE_KEY_RE =
+  /(secret|pass(word|wd)?|token|api[_-]?key|private[_-]?key|credential|refresh|jwt|encryption)/i;
+
+function maskSensitiveValues(
+  values: Record<string, unknown>,
+  group: SettingGroup | undefined,
+): Record<string, unknown> {
+  const flaggedKeys = new Set(
+    (group?.fields ?? []).filter((field) => field.sensitive === true).map((field) => field.key),
+  );
+  for (const key of Object.keys(values)) {
+    if (!flaggedKeys.has(key) && !SENSITIVE_KEY_RE.test(key)) continue;
+    const value = values[key];
+    values[key] = value === undefined || value === null || value === "" ? "" : MASKED_SECRET;
+  }
+  return values;
 }
 
 export const loadSettingsGroup = query(
@@ -51,10 +98,14 @@ export const loadSettingsGroup = query(
     values?: Record<string, unknown>;
     error?: string;
   }> => {
+    // Gate before the try: auth failures must surface as 401/403, not as a
+    // soft `{ success: false }` that the client could mistake for a data error.
+    const group = SETTINGS_GROUP_MAP.get(groupId);
+    const event = requireReadAccess(groupId, group);
+    const viewerIsAdmin = hasAdminAccess(event.locals);
+
     try {
-      requireUser();
       const { cms, tenantId } = await getRequestLocalCMS();
-      const group = SETTINGS_GROUP_MAP.get(groupId);
       if (!group && groupId && groupId !== "all" && groupId !== "general") {
         return { success: false, error: `Settings group ${groupId} not found` };
       }
@@ -91,7 +142,10 @@ export const loadSettingsGroup = query(
         }
       }
 
-      return { success: true, values };
+      return {
+        success: true,
+        values: viewerIsAdmin ? values : maskSensitiveValues(values, group),
+      };
     } catch (err) {
       return { success: false, error: remoteErrorMessage(err, "Failed to load settings") };
     }
@@ -115,8 +169,11 @@ export const saveSettingsGroup = command(
       error?: string;
     };
   }> => {
+    // Gate before the try, exactly like the read path above: a 403 must surface
+    // as an HTTP error, not as `{ success: false }` inside a 200 response that
+    // the client would read as a data error.
+    requireAdmin();
     try {
-      requireAdmin();
       const { cms, tenantId } = await getRequestLocalCMS();
       const group = SETTINGS_GROUP_MAP.get(groupId);
       if (group) {

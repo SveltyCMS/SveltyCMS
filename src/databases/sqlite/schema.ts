@@ -13,7 +13,7 @@
  */
 
 import { desc, sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { TenantQuota, TenantUsage } from "../db-interface";
 
@@ -793,6 +793,47 @@ export const workflowInstances = sqliteTable(
   }),
 );
 
+// Messages Table (inbox: system notifications + direct messages)
+export const messages = sqliteTable(
+  "messages",
+  {
+    _id: uuidPk(),
+    tenantId: tenantField(),
+    senderUserId: text("senderUserId", { length: 36 }),
+    recipientUserId: text("recipientUserId", { length: 36 }),
+    recipientRoleId: text("recipientRoleId", { length: 36 }),
+    kind: text("kind", { length: 20 }).notNull().default("notification"),
+    subject: text("subject", { length: 255 }).notNull(),
+    body: text("body").notNull(),
+    threadId: text("threadId", { length: 36 }),
+    dedupeKey: text("dedupeKey", { length: 200 }),
+    readAt: integer("readAt", { mode: "timestamp_ms" }),
+    metadata: text("metadata", { mode: "json" })
+      .notNull()
+      .default(sql`'{}'`),
+    ...timestamps,
+  },
+  (table) => ({
+    recipientUserReadIdx: index("idx_messages_recipient_user_read").on(
+      table.recipientUserId,
+      table.readAt,
+    ),
+    recipientRoleReadIdx: index("idx_messages_recipient_role_read").on(
+      table.recipientRoleId,
+      table.readAt,
+    ),
+    tenantCreatedIdx: index("idx_messages_tenant_created").on(table.tenantId, table.createdAt),
+    // (tenant, dedupeKey) is unique: two partial indexes because SQLite treats a
+    // NULL tenantId as distinct in a plain unique index.
+    dedupeGlobalUnique: uniqueIndex("idx_messages_dedupe_global")
+      .on(table.dedupeKey)
+      .where(sql`"dedupeKey" IS NOT NULL AND "tenantId" IS NULL`),
+    dedupeTenantUnique: uniqueIndex("idx_messages_dedupe_tenant")
+      .on(table.tenantId, table.dedupeKey)
+      .where(sql`"dedupeKey" IS NOT NULL AND "tenantId" IS NOT NULL`),
+  }),
+);
+
 // Export all tables as a schema object for Drizzle
 export const schema = {
   authUsers,
@@ -821,5 +862,6 @@ export const schema = {
   fourOhFourLogs,
   workflowDefinitions,
   workflowInstances,
+  messages,
   redirectsMV,
 };

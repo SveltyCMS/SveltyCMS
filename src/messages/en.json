@@ -3580,6 +3580,8 @@
   "workflows_add_state": "+ Add State",
   "workflows_add_transition": "+ Add Transition",
   "workflows_collection_placeholder": "Select Collection...",
+  "workflows_delete_definition": "Delete definition",
+  "workflows_delete_definition_aria": "Delete this workflow definition",
   "workflows_delete_state": "Delete State",
   "workflows_delete_state_aria": "Delete state",
   "workflows_delete_transition": "Delete Transition",

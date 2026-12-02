@@ -1,12 +1,12 @@
 ---
 path: "docs/guides/content/workflows.mdx"
-title: "Visual Workflow Engine"
-description: "Complete guide to building and managing content lifecycles using the visual FSM engine in SveltyCMS."
+title: "Content Workflows"
+description: "Finite-state review workflows: stages, role-gated transitions, review seats, the publish gate and the workflow API."
 order: 19
 icon: "mdi:state-machine"
 author: "SveltyCMS Team"
 created: "2026-03-14"
-updated: "2026-09-22"
+updated: "2026-12-01"
 tags:
   - "workflows"
   - "fsm"
@@ -14,162 +14,185 @@ tags:
   - "governance"
 ---
 
-# Visual Workflow Engine
+# Content Workflows
 
-The SveltyCMS Workflow Engine allows you to define complex, non-linear content lifecycles using a visual **Finite State Machine (FSM)** editor. This ensures strict governance and compliance across multi-stage editorial processes.
+A workflow is a finite state machine (FSM) stored per collection. It defines the
+stages an entry moves through, the allowed transitions between them, and the role
+required for each transition. Entries are enrolled when they are created; an entry
+without an instance can start its workflow through the API.
 
----
-
-## 🏗️ Core Concepts
+## Core concepts
 
 ### States
 
-A **State** represents a stage in the content lifecycle (e.g., `Draft`, `Legal Review`, `Live`).
+A state has an `id`, a `label`, a canvas `color` and optional flags:
 
-- **Start State**: The initial state for all new entries.
-- **Terminal States**: States from which no further transitions are possible (e.g., `Archived`).
+- `isInitial` marks the start state for new entries.
+- `isFinal` marks a publishable end state. Publishing is checked against this state
+  when the collection's publish gate is enabled.
+- `requiresAssignee` turns the state into a review seat. An entry may enter it
+  unassigned; it must be claimed before a non-admin can move it on.
+
+Canvas position (`x`, `y`) is persisted so the builder layout survives reloads.
 
 ### Transitions
 
-**Transitions** define the valid paths between states.
+A transition has `from`, `to` and `label`. Two optional fields control enforcement:
 
-- **Triggers**: Actions that initiate a move (e.g., "Submit for Review").
-- **Guards**: Conditional logic that must pass for a transition to occur (e.g., "Requires valid SEO title").
-- **Actions**: Automated side effects (e.g., "Send notification to Legal team").
+- `requiredRole` accepts one role id or a list with OR semantics. An actor must
+  still hold the base `workflow:transition` permission.
+- `requireComment` requires a non-empty comment. Backward moves (rejections) require
+  a comment even without this flag.
 
----
+The engine executes no transition-level actions. A successful transition writes the
+audit history and emits `workflow:transitioned` on the event bus.
 
-## 🎨 The Workflow Builder
+## Built-in roles
 
-Located at **Config > Workflows**, the builder provides a node-based interface for architecting your lifecycles.
+Five roles are seeded (`src/databases/auth/default-roles.ts`): `admin`,
+`developer`, `editor`, `reviewer` and `guest`. The reviewer role was added in
+commit `1dbb0e82c` (PR #582).
 
-### Creating a Workflow
+| Role      | Default grants | Workflow rights                                                           |
+| :-------- | :------------- | :------------------------------------------------------------------------ |
+| Admin     | all            | every transition; explicit override over role and assignee gates          |
+| Developer | 25             | holds `workflow:transition`; may run steps without `requiredRole`         |
+| Editor    | 20             | holds `workflow:transition`; create/edit content, submit for review       |
+| Reviewer  | 8              | reads content and drafts, holds `workflow:transition`; no content editing |
+| Guest     | 6              | read-only, no draft access, no `workflow:transition`                      |
 
-1. Click **New Workflow** and assign it to a collection.
-2. **Add States**: Use the canvas to place nodes for each stage.
-3. **Connect Nodes**: Drag from one state to another to create a transition.
-4. **Configure Details**: Click a transition to define its label, color, and requirements.
+The counts are the permission ids in `DEFAULT_ROLE_GRANTS`
+(`src/databases/auth/permission-catalog.ts`). Developer and Editor both hold
+`user:manage`; `developer` also holds `config:settings` and `config:adminArea`.
+Reviewer's 8 grants are `system:dashboard`, `collections:read`,
+`collections:read_drafts`, `content:read_drafts`, `api:collections`, `api:media`,
+`media:read` and `workflow:transition`. Guest's 6 grants are `collections:read`,
+`api:collections`, `api:media`, `media:read`, `graphql:read` and `api:graphql`.
 
-### Integration with Content Editor
+## Workflow builder
 
-Once active, the workflow replaces the standard "Publish" dropdown in the entry editor with a dynamic **Action Hub** matching the current state's valid transitions.
+The builder is at **Config > Workflows**. Select a collection, then place states on
+the canvas and connect them with transitions. A collection with no stored workflow
+falls back to the starter template `Draft -> In Review -> Published`; it is not
+saved until the definition is saved.
 
----
+A definition is written as a whole: `states` and `transitions` in one request.
+Creating or deleting a definition is admin-only.
 
-## 🔒 Governance & Security
+## Role gates and review seats
 
-### Multi-Stage Review Pipeline
+Every transition runs two checks in
+`src/services/background/workflow-service.ts`:
 
-SveltyCMS supports non-binary editorial review pipelines beyond standard draft/published toggles:
+1. The actor holds `workflow:transition`.
+2. If `requiredRole` is set, one of the named roles matches the actor.
+   Admins and super-admins keep an explicit override.
 
-```
-[Draft] ──> [In Review] ──> [Approved] ──> [Scheduled] ──> [Published]
-   │             │               │                              │
-   └──<──────────┴───────<───────┴──────────────<───────────────┴──> [Archived]
-```
+Review seats add these rules:
 
-Standard editorial stages include:
+- A non-admin cannot advance an unclaimed `requiresAssignee` step
+  (`ASSIGNEE_REQUIRED`) or a step assigned to another reviewer (`ASSIGNEE_ONLY`).
+- Any holder of `workflow:transition` can claim an unassigned review step for
+  themselves. Handing the step to another user stays with admins and the current
+  assignee.
+- **No self-approval:** the actor who moved an entry into the current step cannot
+  approve it into a final state. The request is refused with `SELF_APPROVAL` and
+  the message "You cannot approve content you moved into this step yourself;
+  another reviewer has to sign it off". Admins keep the override.
+- A backward move or a transition with `requireComment: true` requires a comment
+  (`COMMENT_REQUIRED`).
 
-- `draft`: Initial authoring and scratch editing.
-- `in_review`: Submitted for editorial or peer review.
-- `approved`: Formally approved by editors/legal.
-- `scheduled`: Queued for automated time-delayed release.
-- `published`: Live in production and exposed to public readers.
-- `archived`: Deprecated or unlisted historical content.
+## The publish gate
 
-### Role-Based Transition Gates
+The gate is a property of the workflow definition. When `gatePublication` is
+`true`, a non-admin may only write `status: "publish"` while the entry's workflow
+instance is in a final state. Admins and system writes bypass the gate. Bulk create
+is checked before any row is written.
 
-Every stage change passes two independent checks:
+**Current limitation:** `gatePublication` defaults to `false` on all three SQL
+engines (`src/databases/sqlite/schema.ts:750`,
+`src/databases/mariadb/schema.ts:695`,
+`src/databases/postgresql/schema.ts:798`), and the builder at
+`/config/workflows` never sends the field. A workflow created in the UI therefore
+does **not** block publishing. A fix is landing in the same release.
 
-1. the actor holds the base permission `workflow:transition`, and
-2. if the transition names roles (`requiredRole`), one of them matches the actor.
-
-`requiredRole` accepts one role or a list with **OR** semantics — `["editor", "reviewer"]`
-lets either role run the step. Admins and super-admins keep an explicit override.
-
-Default seats on a fresh install:
-
-| Role      | May do                                                                                     |
-| :-------- | :----------------------------------------------------------------------------------------- |
-| Admin     | everything, including the override                                                         |
-| Editor    | create/edit content, start a workflow, submit for review, run steps without `requiredRole` |
-| Reviewer  | read content, claim a review step, approve/reject (no editing rights)                      |
-| Developer | technical access; holds `workflow:transition` for setup/testing                            |
-| Guest     | read-only                                                                                  |
-
-Before this split the base permission was granted to nobody but admins, so a fresh install
-had the admin as the whole review team. Installs seeded earlier are upgraded automatically
-when their built-in role still carries the untouched default set; a customised role is left
-alone and needs the permission added in **Access management**.
-
-### Review Steps: claim, assignee lock, self-approval
-
-- A state with `requiresAssignee` is a **review seat**. Entering it unassigned is allowed;
-  the entry is then shown as _unclaimed_.
-- A non-admin cannot advance an unclaimed review step (`ASSIGNEE_REQUIRED`) or a step that
-  belongs to another reviewer (`ASSIGNEE_ONLY`). Any holder of `workflow:transition` can
-  **claim** an unassigned step for themselves; handing it to someone else stays with admins
-  and the current assignee.
-- **No self-approval:** the actor who moved the entry into the current step cannot sign it
-  off in the next one (`SELF_APPROVAL`). Another reviewer has to do it; admins keep the
-  override.
-- **Rejections need a reason:** a step that moves the entry backwards (or carries
-  `requireComment: true`) is refused without a comment (`COMMENT_REQUIRED`).
-
-### Enrolment and the publish gate
-
-- A new entry is enrolled in its collection's workflow on creation, independent of any
-  cache state. Enrolment is idempotent, so a retry cannot create a second instance.
-- An entry with no instance can **start** its workflow: `PATCH /api/workflows` with
-  `{ entryId, collectionId, targetStateId: <initial state> }` creates the instance and
-  writes an audit entry instead of answering `404`.
-- Publishing (`status: "publish"`) is gated by the workflow **definition**
-  (`gatePublication: true`), not by a schema flag: a non-admin may publish only while the
-  instance sits in a final state. Bulk create is gated before anything is written.
-- The check reads the cached definition, so it costs one lookup per collection and minute;
-  collections with a confirmed "no workflow" answer stay off the path entirely.
-
-### API surface
+## API
 
 ```http
 GET   /api/workflows?entryId=<id>&collectionId=<collection>
-      → instance (+ history) with `allowedTransitions`: per-actor options carrying
-        `allowed` and the blocking `reason` (missing permission, required role,
-        another reviewer's assignment, unclaimed step)
+      -> instance and history, plus per-actor `allowedTransitions`
 PATCH /api/workflows  { entryId, collectionId?, targetStateId, comment?, assigneeId? }
-      → transition, or start when the entry has no instance and targetStateId is the initial state
-PATCH /api/workflows  { entryId, assigneeId }  → assign / claim
-POST  /api/workflows  { collectionId, name, states, transitions, gatePublication }  → admin only
+      -> transition, or start when the entry has no instance and targetStateId is the initial state
+PATCH /api/workflows  { entryId, assigneeId }  -> assign or claim
+POST  /api/workflows  { collectionId, name, states, transitions, gatePublication }  -> admin only
+DELETE /api/workflows?id=<workflowId>[&force=true]
+      -> 409 WORKFLOW_HAS_ENROLLED_INSTANCES while entries are enrolled; force=true
+         deletes the definition and marks those entries `needs_migration`
 ```
 
-The UI consumes `allowedTransitions`, so a step the server would reject is rendered
-disabled with its reason instead of failing after the click.
+`GET` requires `collections:read`; `PATCH` requires `workflow:transition`.
+Definition `POST` and `DELETE` stay admin-only. The namespace is registered as
+`api:workflows` in the permission catalog; the review API has been reachable for
+non-admins since PR #583.
 
-### Immutable Audit Trail & Editorial Comments
+The entry UI consumes `allowedTransitions`, so a step the server would reject is
+rendered disabled with its reason instead of failing after the click. Blocked
+reasons include the missing permission, a required role, another reviewer's
+assignment and an unclaimed step.
 
-Every transition automatically creates an audit history record:
+## Editing or deleting a definition
+
+Every enrolled entry keeps the stage id it was enrolled in. Saving a definition
+therefore migrates its instances in the same request:
+
+1. If the stage id still exists, the entry stays, unless that stage became a dead
+   end (non-final with no outgoing transition).
+2. If the id is gone but the previous stage label exists exactly once, the entry
+   follows the step to its new id.
+3. Otherwise the entry is marked with the reserved stage `__needs_migration__`
+   and the change is appended to its trail. The marker cannot be declared as a
+   real state (`400 INVALID_STATE`).
+
+An entry in `__needs_migration__` can be re-enrolled to the definition's initial
+stage by an admin. Publishing it answers `403 WORKFLOW_NEEDS_MIGRATION`. A re-added
+stage restores the entry on the next save.
+
+Deleting a definition with enrolled entries is refused with
+`409 WORKFLOW_HAS_ENROLLED_INSTANCES`. The explicit `force=true` escape hatch
+deletes the definition and marks the affected instances `__needs_migration__` with
+their trail intact.
+
+Bulk repair is idempotent and dry-run by default:
+
+```bash
+bun scripts/repair-workflow-instances.ts                  # list, counts only
+bun scripts/repair-workflow-instances.ts --apply          # write the repairs
+bun scripts/repair-workflow-instances.ts --tenant <id> --apply --json
+bun scripts/repair-workflow-instances.ts --purge-orphans --apply
+```
+
+`--purge-orphans` deletes instances whose collection has no definition left;
+without it they are only reported.
+
+## Audit history and SDK
+
+Every transition appends a history record:
 
 ```typescript
 interface WorkflowHistoryEntry {
   fromState: string;
   toState: string;
-  userId: string; // Actor
+  userId: string;
   timestamp: number; // epoch ms
-  comment?: string; // Editorial review feedback (required for rejections)
+  comment?: string;
 }
 ```
 
-History can be inspected in the UI or retrieved programmatically:
+Read it in the entry UI or through the SDK:
 
 ```typescript
 const history = await cms.workflow.getHistory("articles", "entry_123");
-```
 
-### Programmatic SDK Transition
-
-Workflows can be advanced programmatically via the `LocalCMS` SDK:
-
-```typescript
 const result = await cms.workflow.transition({
   collectionId: "articles",
   entryId: "entry_123",
@@ -179,55 +202,35 @@ const result = await cms.workflow.transition({
 });
 ```
 
-### Signed Approval Links
+The SDK delegates to the same workflow service as the REST API, so role gates,
+assignee locks, the publish gate and the audit trail behave identically.
 
-For external stakeholders without CMS access, the engine can generate HMAC-signed one-click approval links via the **Automation System**.
+## Automation
 
----
+A successful transition emits `workflow:transitioned`. Automation flows can
+subscribe to that event and react to it. The workflow service does not send mail
+or create tasks.
 
-## 🤖 AI & Automation
+`workflowAlignmentGuard` in
+`src/services/intelligence/multiplatform-syndication.ts` is a standalone content
+policy check that a caller can run before requesting a transition. The workflow
+service does not call it automatically.
 
-The Workflow Engine integrates deeply with:
+## Known limitations
 
-- **Automation System**: Automatically trigger workflows based on events.
-- **AI Agent**: Use the agent to "Analyze and advance" content based on quality checks.
-- **Corporate Governance & Alignment Guard**: Automated policy auditing before allowing transitions into `approved`, `scheduled`, or `published` states.
+- **No notification system.** There is no messages table, no reviewer inbox and no
+  transition action that sends a notification. A transition records its history
+  and emits `workflow:transitioned`; informing a reviewer is the caller's job.
+- **The publish gate is opt-in and the builder omits it.** See
+  [The publish gate](#the-publish-gate); a fix is landing in the same release.
+- **No signed approval links.** The workflow service does not generate external
+  approval links.
 
-### Multi-Platform Corporate Alignment Guard
+## Related Documentation
 
-In multi-tenant or multi-platform environments, content must comply with corporate guidelines, brand tone, and regional legal standards before going live:
-
-```typescript
-import { workflowAlignmentGuard } from "@src/services/intelligence/multiplatform-syndication";
-
-// Automated pre-transition check
-const { allow, reason, report } = await workflowAlignmentGuard({
-  collectionId: "articles",
-  entryId: "entry_123",
-  targetState: "approved",
-  minScore: 80, // Minimum acceptable score out of 100
-});
-
-if (!allow) {
-  // Rejects transition and records violations in the editorial review history
-  throw new AppError(reason, 400, "ALIGNMENT_VIOLATION");
-}
-```
-
-#### What the Guard Evaluates (<2ms execution):
-
-1. **Regulatory Compliance**: Flags unsupported superlative claims under EU UWG §6 ("the best", "unbeatable") and missing regional legal disclosures.
-2. **Fair Competition**: Prevents discrediting competitor remarks ("broken", "inferior").
-3. **Terminology Consistency**: Enforces corporate product names, trademark symbols, and casing.
-4. **Platform Formats**: Validates title and body length limits for specific channels (e.g. Mobile $\le 60$ char titles, Kiosk $\le 350$ char plain-text).
-
----
-
-## 📚 Related Documentation
-
-- **[Automation System](./automations.mdx)**: For triggering transitions via events.
-- **[Content System Architecture](../../reference/architecture/index.mdx)**: For understanding node structures.
-- **[Access management](../configuration/access-management.mdx)**: Roles that may run a transition.
+- **[Automation System](./automations.mdx)**: Event triggers, including `workflow:transitioned`.
+- **[Content System Architecture](../../reference/architecture/index.mdx)**: Node and collection structures.
+- **[Access management](../configuration/access-management.mdx)**: Roles and permissions that gate transitions.
 
 ---
 

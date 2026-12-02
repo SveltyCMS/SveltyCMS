@@ -3536,6 +3536,8 @@
   "workflows_add_transition": "+ Overgang toevoegen",
   "workflows_collection_placeholder": "Collectie selecteren...",
   "workflows_delete_state": "Status verwijderen",
+  "workflows_delete_definition": "Definitie verwijderen",
+  "workflows_delete_definition_aria": "Deze workflowdefinitie verwijderen",
   "workflows_delete_state_aria": "Status verwijderen",
   "workflows_delete_transition": "Overgang verwijderen",
   "workflows_description_placeholder": "Optionele beschrijving",
