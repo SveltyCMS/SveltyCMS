@@ -326,7 +326,12 @@ describe("workflow role matrix — who may move content", () => {
       "needs a better headline",
     );
     await workflowService.transition(ENTRY, "review", REVIEWER, [ROLE_REVIEWER], TENANT);
-    await workflowService.assign(ENTRY, "u-reviewer", REVIEWER, TENANT, [ROLE_REVIEWER]);
+    // Self-claim is blocked for the actor who just submitted the entry (audit C2).
+    await expect(
+      workflowService.assign(ENTRY, "u-reviewer", REVIEWER, TENANT, [ROLE_REVIEWER]),
+    ).rejects.toMatchObject({ code: "SELF_APPROVAL" });
+    // Even if an admin assigns it back to them, final approval is still refused.
+    await workflowService.assign(ENTRY, "u-reviewer", ADMIN, TENANT, [ROLE_EDITOR]);
 
     await expect(
       workflowService.transition(ENTRY, "approved", REVIEWER, [ROLE_REVIEWER], TENANT),

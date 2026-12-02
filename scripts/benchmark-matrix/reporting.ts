@@ -286,9 +286,7 @@ export function printSummaryTable(results: BenchmarkResult[]) {
     ].join("  ");
     console.log(`${meta.color}${row}\x1b[0m`);
 
-    if (violations.length > 0) {
-      for (const v of violations) console.log(`\x1b[33m    ⚠ ${v}\x1b[0m`);
-    }
+    for (const v of violations) console.log(`\x1b[33m    ⚠ ${v}\x1b[0m`);
     if (res.error) console.log(`\x1b[31m    ✗ ${res.error}\x1b[0m`);
   }
 }

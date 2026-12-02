@@ -657,13 +657,11 @@ export async function rollbackTransaction(
   });
 
   // 2. Remove mirrored assets (best-effort via media adapter delete)
-  if (ledger.mirroredAssetPaths.length > 0) {
-    for (const path of ledger.mirroredAssetPaths) {
-      try {
-        await dbAdapter.crud.deleteMany("media", { absolutePath: path } as any);
-      } catch (err) {
-        logger.error(`[SmartImporter] Failed to prune media asset: ${path}`, err);
-      }
+  for (const path of ledger.mirroredAssetPaths) {
+    try {
+      await dbAdapter.crud.deleteMany("media", { absolutePath: path } as any);
+    } catch (err) {
+      logger.error(`[SmartImporter] Failed to prune media asset: ${path}`, err);
     }
   }
 

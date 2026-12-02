@@ -1326,9 +1326,9 @@ export async function handleCollectionBatchAction(
     if (hasDeleteIntent) {
       const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
       if (schema?.disableBulkDelete) {
-        throw new AppError(
-          `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+        raise(
           403,
+          `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
           "BULK_DELETE_DISABLED",
         );
       }
@@ -1485,9 +1485,9 @@ async function runBulkStatusUpdate(
   if (lowerStatus === "deleted" || lowerStatus === "trashed" || extra._deleted === true) {
     const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
     if (schema?.disableBulkDelete) {
-      throw new AppError(
-        `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
+      raise(
         403,
+        `Bulk delete is disabled for collection "${schema.name || collectionId}". Use individual delete instead.`,
         "BULK_DELETE_DISABLED",
       );
     }

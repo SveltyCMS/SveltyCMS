@@ -872,14 +872,21 @@ export class WorkflowService {
     eventKey: number,
   ): Promise<void> {
     const roleIds = new Set<string>();
+    let hasOutgoing = false;
     for (const transition of workflow.transitions) {
       if (transition.from !== stateId) continue;
+      hasOutgoing = true;
       for (const roleId of requiredRoleIds(transition)) roleIds.add(roleId);
+    }
+    const stateDef = workflow.states.find((state) => state.id === stateId);
+    if (roleIds.size === 0 && hasOutgoing && !stateDef?.isFinal && !stateDef?.isInitial) {
+      roleIds.add("reviewer");
     }
     if (roleIds.size === 0) return;
 
-    const stateLabel = workflow.states.find((state) => state.id === stateId)?.label ?? stateId;
+    const stateLabel = stateDef?.label ?? stateId;
     const tenantKey = tenantId && String(tenantId).length > 0 ? String(tenantId) : "global";
+    const editUrl = `/en/collection/${workflow.collectionId}?edit=${encodeURIComponent(entryId)}`;
 
     for (const roleId of roleIds) {
       try {
@@ -888,7 +895,7 @@ export class WorkflowService {
           recipientRoleId: roleId,
           kind: "notification",
           subject: `Review required: ${stateLabel}`,
-          body: `Entry ${entryId} in "${workflow.collectionId}" is waiting at "${stateLabel}" for ${roleId}.`,
+          body: `An entry in "${workflow.collectionId}" is waiting at "${stateLabel}" for ${roleId}. Open: ${editUrl}`,
           threadId: entryId,
           dedupeKey: `workflow-transition:${tenantKey}:${entryId}:${stateId}:${roleId}:${eventKey}`,
           metadata: {
@@ -897,6 +904,7 @@ export class WorkflowService {
             entryId,
             stateId,
             requiredRole: roleId,
+            url: editUrl,
           },
         });
       } catch (error) {
@@ -952,7 +960,7 @@ export class WorkflowService {
       const collectionName = collectionTableName(collectionId);
       const result = await dbAdapter.crud.findOne(
         collectionName,
-        { _id: entryId as DatabaseId } as any,
+        { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
         { tenantId: tenantId as DatabaseId },
       );
       if (result?.success && result.data) {
@@ -1389,6 +1397,23 @@ export class WorkflowService {
       }
     }
 
+    // 5b. Auto-publish entry when a gated workflow reaches a final state so
+    // "Approve & Publish" actually makes the entry live (audit A1).
+    const landedStateDef = workflow.states.find((s) => s.id === targetStateId);
+    if (landedStateDef?.isFinal && workflow.gatePublication) {
+      try {
+        const dbAdapter = await getDbAdapter();
+        await dbAdapter.crud.updateMany(
+          collectionTableName(instance!.collectionId),
+          { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
+          { status: "publish" } as Partial<BaseEntity>,
+          { tenantId: tenantId as DatabaseId },
+        );
+      } catch (error) {
+        logger.debug("[Workflow] Could not auto-publish entry on final state:", error);
+      }
+    }
+
     // 6. Audit Log (Fixed API Mismatch)
     await auditLogService.logEvent({
       eventType: AuditEventType.WORKFLOW_TRANSITION,
@@ -1472,14 +1497,32 @@ export class WorkflowService {
       );
     }
 
+    // Block the entry's author or submitter from claiming their own review step (audit C2).
+    if (isSelfClaim && !isAdminActor(user)) {
+      const entryAuthorId = await this.resolveEntryAuthorId(
+        instance.collectionId,
+        entryId,
+        tenantId,
+      );
+      const workflow = await this.getWorkflowForCollection(instance.collectionId, tenantId);
+      if (workflow && this.isSelfApproval(workflow, instance, user._id, entryAuthorId)) {
+        deny(
+          "You cannot claim a review step for your own content; another reviewer has to claim it",
+          403,
+          "SELF_APPROVAL",
+        );
+      }
+    }
+
     const previousAssignee = instance.assigneeId;
     instance.assigneeId = assigneeId;
     const dbAdapter = await getDbAdapter();
-    // Only the column this call owns: writing the whole row from this stale read
-    // would overwrite a concurrent transition's state and history entry.
+    // Atomic claim: when claiming an unassigned step, gate on `assigneeId: null`
+    // so two reviewers racing to claim cannot silently overwrite each other.
+    const filter = isSelfClaim ? { _id: instance._id, assigneeId: null } : { _id: instance._id };
     const assigned = await dbAdapter.crud.updateMany(
       this.INSTANCES_COLLECTION,
-      { _id: instance._id } as any,
+      filter as any,
       { assigneeId } as any,
       { tenantId: tenantId as DatabaseId },
     );
@@ -1489,6 +1532,18 @@ export class WorkflowService {
         500,
         "WORKFLOW_UPDATE_FAILED",
       );
+    }
+    if (isSelfClaim) {
+      const modified = Number(
+        (assigned?.data as { modifiedCount?: number } | undefined)?.modifiedCount ?? 1,
+      );
+      if (modified === 0) {
+        deny(
+          "Another reviewer just claimed this step. Reload the entry to see the current assignee.",
+          409,
+          "WORKFLOW_CONFLICT",
+        );
+      }
     }
 
     await auditLogService.logEvent({

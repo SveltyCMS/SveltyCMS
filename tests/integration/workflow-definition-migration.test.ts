@@ -182,16 +182,21 @@ describe("workflow definition edit — enrolled entries are migrated", () => {
       toState: "review-v2",
     });
 
-    // ... and it is still publishable: a legal transition exists and the gate opens.
+    // ... and it is still publishable by a reviewer: a legal transition exists and the gate opens.
+    const REVIEWER = {
+      ...AUTHOR,
+      _id: "u-reviewer-mig" as unknown as User["_id"],
+      email: "reviewer@test.dev",
+    };
     const options = workflowService.getTransitionOptions(
       (await workflowService.getWorkflowForCollection(COLLECTION, TENANT)) as WorkflowDefinition,
       await workflowService.getWorkflowInstance("entry-1", TENANT, COLLECTION),
-      AUTHOR,
+      REVIEWER,
       [ROLE_EDITOR],
     );
     expect(options.some((option: any) => option.to === "published" && option.allowed)).toBe(true);
 
-    await workflowService.transition("entry-1", "published", AUTHOR, [ROLE_EDITOR], TENANT);
+    await workflowService.transition("entry-1", "published", REVIEWER, [ROLE_EDITOR], TENANT);
     await expect(
       workflowService.assertPublishAllowed(COLLECTION, TENANT, AUTHOR, "entry-1"),
     ).resolves.toBeUndefined();

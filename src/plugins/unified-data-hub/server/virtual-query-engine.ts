@@ -160,58 +160,56 @@ export async function executeVirtualRead(
 
   let joinTelemetry: ReturnType<typeof computeJoinTelemetry> | undefined;
 
-  if (includeRelations.length > 0) {
-    for (const relation of includeRelations) {
-      const resolved = await resolveJoinTarget(db, tenantId, collection, relation, connector, {
-        allowCrossSource: crossSourceAlpha,
-      });
-      const target = resolved.collection;
-      const joinConnector = resolved.connector;
-      const joinInstance = getConnectorInstance(joinConnector.type);
+  for (const relation of includeRelations) {
+    const resolved = await resolveJoinTarget(db, tenantId, collection, relation, connector, {
+      allowCrossSource: crossSourceAlpha,
+    });
+    const target = resolved.collection;
+    const joinConnector = resolved.connector;
+    const joinInstance = getConnectorInstance(joinConnector.type);
 
-      const joinKeys = collectJoinKeys(rows, relation.localField);
-      assertJoinKeyBudget(joinKeys.length);
-      joinTelemetry = computeJoinTelemetry(joinKeys.length);
+    const joinKeys = collectJoinKeys(rows, relation.localField);
+    assertJoinKeyBudget(joinKeys.length);
+    joinTelemetry = computeJoinTelemetry(joinKeys.length);
 
-      if (joinKeys.length === 0) {
-        rows = mergeRelationIntoRows(
-          rows,
-          relation.name,
-          relation.localField,
-          relation.foreignField,
-          [],
-        );
-        continue;
-      }
-
-      const joinPlanned = planVirtualQuery(
-        {
-          tenantId,
-          filter: buildInFilter(relation.foreignField, joinKeys, target),
-          limit: joinKeys.length,
-          bypassCache: true,
-          user: options.user,
-        },
-        target,
-        joinConnector,
-      );
-
-      const related = await joinInstance.executeRead({
-        connector: joinConnector,
-        collection: target,
-        request: joinPlanned.request,
-        restQueryParams: joinPlanned.restQueryParams,
-        clientFilters: joinPlanned.clientFilters,
-      });
-
+    if (joinKeys.length === 0) {
       rows = mergeRelationIntoRows(
         rows,
         relation.name,
         relation.localField,
         relation.foreignField,
-        related.rows,
+        [],
       );
+      continue;
     }
+
+    const joinPlanned = planVirtualQuery(
+      {
+        tenantId,
+        filter: buildInFilter(relation.foreignField, joinKeys, target),
+        limit: joinKeys.length,
+        bypassCache: true,
+        user: options.user,
+      },
+      target,
+      joinConnector,
+    );
+
+    const related = await joinInstance.executeRead({
+      connector: joinConnector,
+      collection: target,
+      request: joinPlanned.request,
+      restQueryParams: joinPlanned.restQueryParams,
+      clientFilters: joinPlanned.clientFilters,
+    });
+
+    rows = mergeRelationIntoRows(
+      rows,
+      relation.name,
+      relation.localField,
+      relation.foreignField,
+      related.rows,
+    );
   }
 
   const result: VirtualReadResult = {

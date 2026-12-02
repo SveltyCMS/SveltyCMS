@@ -63,7 +63,7 @@
 		const next = slugify(sourceText());
 		const current = typeof value === 'string' ? value : '';
 		if (locked) return;
-		if (current && current !== generated) {
+		if (current && current !== generated && (!next || !next.startsWith(current))) {
 			locked = true;
 			return;
 		}

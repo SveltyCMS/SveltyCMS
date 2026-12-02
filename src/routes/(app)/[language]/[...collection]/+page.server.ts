@@ -221,6 +221,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
         search: listQuery.search,
         language,
         user: typedUser,
+        roles: locals.roles,
         tenantId,
         editEntryId: editEntryId || undefined,
         swr: true,

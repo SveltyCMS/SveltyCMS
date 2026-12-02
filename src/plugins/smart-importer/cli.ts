@@ -366,9 +366,7 @@ async function handleSweep(args: CLIArgs, dbAdapter?: CliDbAdapter) {
     console.log(
       `   Total: ${report.dryRun ? `${report.matched} row(s) would be removed` : `${report.deleted} row(s) removed`}`,
     );
-    if (report.errors.length > 0) {
-      for (const error of report.errors) console.log(`   ⚠️ ${error}`);
-    }
+    for (const error of report.errors) console.log(`   ⚠️ ${error}`);
     if (report.dryRun && report.matched > 0) {
       console.log("   Re-run with --apply to delete.");
     }
