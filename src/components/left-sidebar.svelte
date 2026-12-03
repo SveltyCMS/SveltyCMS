@@ -600,6 +600,47 @@ Route-driven sidebar content (no dual collapsible section headers):
 		<Slot name="sidebar" />
 		<AdminZone zone="sidebar" />
 	</div>
+
+	<!-- Workflow Inbox (authenticated users) -->
+	{#if user}
+		<div class="mt-2 w-full px-1">
+			<SystemTooltip
+				title="Inbox"
+				positioning={{ placement: isRTL ? 'left' : 'right' }}
+				triggerClass="w-full"
+			>
+				<a
+					href="/inbox"
+					data-sveltekit-preload-data="hover"
+					data-testid="nav-inbox"
+					aria-label="Inbox"
+					aria-current={currentPath.startsWith('/inbox') ? 'page' : undefined}
+					onclick={handleConfigClick}
+					class="flex w-full items-center gap-2 rounded-lg min-h-10 py-1.5 text-xs font-bold uppercase tracking-wider no-underline! transition-colors {currentPath.startsWith(
+						'/inbox'
+					)
+						? 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-400'
+						: 'bg-surface-200/80 dark:bg-surface-800 hover:bg-surface-300 dark:hover:bg-surface-700 text-surface-900 dark:text-white'} {isSidebarFull
+						? 'justify-start ps-4 pe-3'
+						: 'flex-col justify-center px-1'}"
+				>
+					<iconify-icon
+						icon="mdi:inbox-outline"
+						width={isSidebarFull ? 20 : 18}
+						class="shrink-0 text-tertiary-500 dark:text-primary-500"
+						aria-hidden="true"
+					></iconify-icon>
+					<span
+						class="truncate text-center {isSidebarFull
+							? 'text-xs'
+							: 'text-[9px] leading-tight font-bold'}"
+					>
+						Inbox
+					</span>
+				</a>
+			</SystemTooltip>
+		</div>
+	{/if}
 	<!-- Footer -->
 	<div class="mb-2 mt-auto w-full">
 		<div class="mb-2 border-0 border-t" style="border-color: var(--admin-border-subtle)"></div>
@@ -669,12 +710,12 @@ Route-driven sidebar content (no dual collapsible section headers):
 			>
 				<SystemTooltip
 					title={applayout_systemlanguage()}
-					positioning={{ placement: 'right' }}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
 					role={null}
 					tabindex={null}
 				>
 					<div class="language-selector relative" data-testid="language-selector">
-						<Dropdown position="right-start" class="w-56">
+						<Dropdown position={isRTL ? 'left-start' : 'right-start'} class="w-56">
 							{#snippet trigger()}
 								<Button
 									variant="ghost"

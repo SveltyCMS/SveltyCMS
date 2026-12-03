@@ -18,7 +18,9 @@
  *   per-user fan-out), and each holder's inbox query includes role-addressed
  *   rows, so adding a reviewer to a role later shows them the existing backlog
  *   instead of losing it. Role ids accept either the role `_id` or its name,
- *   matching the workflow `requiredRole` semantics.
+ *   matching the workflow `requiredRole` semantics. Per-user read timestamps
+ *   live in `metadata.readBy` so one reviewer marking a shared notification
+ *   read never clears it for another holder of the same role.
  *
  * A NULL `senderUserId` is the system actor. `kind` is `notification` (system
  * generated) or `direct` (user to user).
@@ -36,9 +38,16 @@
  */
 
 import { getDb } from "@src/databases/db";
-import type { BaseEntity, DatabaseId, IDBAdapter, QueryFilter } from "@src/databases/db-interface";
+import type {
+  BaseEntity,
+  DatabaseId,
+  EntityUpdate,
+  IDBAdapter,
+  QueryFilter,
+} from "@src/databases/db-interface";
 import type { Role } from "@src/databases/auth/types";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { generateUUID } from "@src/utils/native-utils";
 
@@ -114,6 +123,7 @@ export interface InboxQuery extends InboxScope {
 }
 
 const MAX_INBOX_LIMIT = 200;
+const ROLE_UNREAD_SCAN_LIMIT = 1000;
 const PRUNE_BATCH = 200;
 
 type Adapter = IDBAdapter;
@@ -359,13 +369,70 @@ export async function deliver(input: DeliverInput, db?: Adapter | null): Promise
   }
 }
 
-/** Merge two already-sorted inbox halves, de-duplicating by `_id`. */
-function mergeInbox(parts: Message[][], limit: number, unreadOnly: boolean): Message[] {
+/**
+ * Parse `row.metadata` defensively across all four DB adapters.
+ *
+ * SQLite and MariaDB JSON columns can arrive as JSON strings depending on the
+ * query path; PostgreSQL and MongoDB return plain objects. Malformed payloads
+ * degrade cleanly to `{}`.
+ */
+export function parseMessageMetadata(metadata: unknown): Record<string, unknown> {
+  if (metadata == null) return {};
+  if (typeof metadata === "string") {
+    if (!metadata.trim()) return {};
+    try {
+      const parsed: unknown = JSON.parse(metadata);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+      return {};
+    } catch (error) {
+      logger.debug("[Messaging] malformed message metadata JSON, ignoring", error);
+      return {};
+    }
+  }
+  if (typeof metadata === "object" && !Array.isArray(metadata)) {
+    return metadata as Record<string, unknown>;
+  }
+  return {};
+}
+
+/**
+ * Resolve the caller-specific `readAt` timestamp for one message row.
+ *
+ * Direct user messages stamp the `readAt` column directly; role-addressed
+ * messages leave `readAt` NULL and store per-user ISO timestamps in
+ * `metadata.readBy[userId]`.
+ */
+export function readAtForUser(row: Message, userId: string): Date | string | null {
+  const directMs = toEpochMs(row.readAt);
+  if (directMs !== null) {
+    return typeof row.readAt === "number" ? new Date(directMs) : (row.readAt as Date | string);
+  }
+  const meta = parseMessageMetadata(row.metadata);
+  const readBy = meta.readBy;
+  if (!readBy || typeof readBy !== "object" || Array.isArray(readBy)) return null;
+  const key = String(userId);
+  if (!Object.prototype.hasOwnProperty.call(readBy, key)) return null;
+  const stamp = (readBy as Record<string, unknown>)[key];
+  if (stamp == null || toEpochMs(stamp) === null) return null;
+  return stamp instanceof Date || typeof stamp === "string" ? stamp : String(stamp);
+}
+
+/** Merge two already-sorted inbox halves, de-duplicating by `_id` and projecting per-user `readAt`. */
+function mergeInbox(
+  parts: Message[][],
+  userId: string,
+  limit: number,
+  unreadOnly: boolean,
+): Message[] {
   const byId = new Map<string, Message>();
   for (const part of parts) {
     for (const row of part) {
       const id = String(row._id);
-      if (!byId.has(id)) byId.set(id, row);
+      if (!byId.has(id)) {
+        byId.set(id, { ...row, readAt: readAtForUser(row, userId) });
+      }
     }
   }
   const merged = [...byId.values()].sort(
@@ -377,7 +444,8 @@ function mergeInbox(parts: Message[][], limit: number, unreadOnly: boolean): Mes
 
 /**
  * The inbox read model: rows addressed to the user directly OR to any role the
- * user holds, newest first, bounded by `limit`.
+ * user holds, newest first, bounded by `limit`. Every returned row has its
+ * `readAt` projected for `query.userId`.
  *
  * Two indexed queries instead of one `$or` so every engine uses the
  * `recipientUserId+readAt` / `recipientRoleId+readAt` indexes.
@@ -386,14 +454,19 @@ export async function listInbox(query: InboxQuery, db?: Adapter | null): Promise
   const adapter = requireDb(db);
   const limit = Math.min(Math.max(1, query.limit ?? 50), MAX_INBOX_LIMIT);
   const options = tenantOptions(query.tenantId);
+  const userId = String(query.userId);
   const roleIds = (query.roleIds ?? []).filter(Boolean).map(String);
+  const unreadOnly = query.unreadOnly === true;
+
+  const directFilter: Record<string, unknown> = {
+    tenantId: (query.tenantId ?? null) as string | null,
+    recipientUserId: userId,
+  };
+  if (unreadOnly) directFilter.readAt = null;
 
   const direct = await adapter.crud.findMany<Message>(
     MESSAGES_COLLECTION,
-    {
-      tenantId: (query.tenantId ?? null) as string | null,
-      recipientUserId: String(query.userId),
-    } as unknown as QueryFilter<Message>,
+    directFilter as unknown as QueryFilter<Message>,
     { ...options, limit, sort: { createdAt: "desc" } },
   );
   if (!direct.success) {
@@ -403,13 +476,15 @@ export async function listInbox(query: InboxQuery, db?: Adapter | null): Promise
 
   let roleRows: Message[] = [];
   if (roleIds.length > 0) {
+    const roleFilter: Record<string, unknown> = {
+      tenantId: (query.tenantId ?? null) as string | null,
+      recipientRoleId: { $in: roleIds },
+    };
+    if (unreadOnly) roleFilter.readAt = null;
     const byRole = await adapter.crud.findMany<Message>(
       MESSAGES_COLLECTION,
-      {
-        tenantId: (query.tenantId ?? null) as string | null,
-        recipientRoleId: { $in: roleIds },
-      } as unknown as QueryFilter<Message>,
-      { ...options, limit, sort: { createdAt: "desc" } },
+      roleFilter as unknown as QueryFilter<Message>,
+      { ...options, limit: unreadOnly ? MAX_INBOX_LIMIT : limit, sort: { createdAt: "desc" } },
     );
     if (byRole.success) {
       roleRows = Array.isArray(byRole.data) ? byRole.data : [];
@@ -420,8 +495,9 @@ export async function listInbox(query: InboxQuery, db?: Adapter | null): Promise
 
   return mergeInbox(
     [Array.isArray(direct.data) ? direct.data : [], roleRows],
+    userId,
     limit,
-    query.unreadOnly === true,
+    unreadOnly,
   );
 }
 
@@ -429,13 +505,14 @@ export async function listInbox(query: InboxQuery, db?: Adapter | null): Promise
 export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promise<number> {
   const adapter = requireDb(db);
   const options = { ...tenantOptions(scope.tenantId), mode: "exact" as const };
+  const userId = String(scope.userId);
   const roleIds = (scope.roleIds ?? []).filter(Boolean).map(String);
 
   const direct = await adapter.crud.count<Message>(
     MESSAGES_COLLECTION,
     {
       tenantId: (scope.tenantId ?? null) as string | null,
-      recipientUserId: String(scope.userId),
+      recipientUserId: userId,
       readAt: null,
     } as unknown as QueryFilter<Message>,
     options,
@@ -443,24 +520,36 @@ export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promi
   let total = direct.success && typeof direct.data === "number" ? direct.data : 0;
 
   if (roleIds.length > 0) {
-    const byRole = await adapter.crud.count<Message>(
+    // Role-addressed rows leave `readAt` NULL and record per-user read state in
+    // `metadata.readBy`, so count only rows unread for this caller.
+    const byRole = await adapter.crud.findMany<Message>(
       MESSAGES_COLLECTION,
       {
         tenantId: (scope.tenantId ?? null) as string | null,
         recipientRoleId: { $in: roleIds },
         readAt: null,
       } as unknown as QueryFilter<Message>,
-      options,
+      { ...tenantOptions(scope.tenantId), limit: ROLE_UNREAD_SCAN_LIMIT },
     );
-    if (byRole.success && typeof byRole.data === "number") total += byRole.data;
+    if (byRole.success && Array.isArray(byRole.data)) {
+      for (const row of byRole.data) {
+        if (readAtForUser(row, userId) === null) total += 1;
+      }
+    } else if (!byRole.success) {
+      logger.warn(`[Messaging] unreadCount (role) read failed: ${describe(byRole)}`);
+    }
   }
   return total;
 }
 
 /**
- * Stamp `readAt` on rows the caller is actually addressed by. Ids that belong to
- * another user/tenant, or that no longer exist, are ignored — the count is what
- * was really marked.
+ * Mark rows addressed to the caller as read.
+ *
+ * Direct user messages stamp `readAt`; role-addressed messages leave `readAt`
+ * untouched and record `metadata.readBy[userId]` so reading a shared role
+ * notification never marks it read for other reviewers. Ids that belong to
+ * another user/tenant, are already read by the caller, or no longer exist are
+ * ignored — the count is what was newly marked.
  */
 export async function markRead(
   ids: string[],
@@ -469,6 +558,8 @@ export async function markRead(
 ): Promise<number> {
   const adapter = requireDb(db);
   if (!Array.isArray(ids) || ids.length === 0) return 0;
+  const userId = String(scope.userId);
+  const expectedTenant = scope.tenantId ? String(scope.tenantId) : null;
   const roleIds = new Set((scope.roleIds ?? []).filter(Boolean).map(String));
   const options = tenantOptions(scope.tenantId);
   let updated = 0;
@@ -486,17 +577,47 @@ export async function markRead(
     );
     if (!found.success || !found.data) continue;
     const row = found.data as Message;
-    if (toEpochMs(row.readAt) !== null) continue;
 
-    const addressedToUser =
-      row.recipientUserId && String(row.recipientUserId) === String(scope.userId);
-    const addressedToRole = row.recipientRoleId && roleIds.has(String(row.recipientRoleId));
+    const rowTenant = row.tenantId ? String(row.tenantId) : null;
+    if (rowTenant !== expectedTenant) continue;
+
+    const addressedToUser = Boolean(row.recipientUserId) && String(row.recipientUserId) === userId;
+    const addressedToRole =
+      !row.recipientUserId &&
+      Boolean(row.recipientRoleId) &&
+      roleIds.has(String(row.recipientRoleId));
     if (!addressedToUser && !addressedToRole) continue;
 
+    if (readAtForUser(row, userId) !== null) continue;
+
+    if (addressedToUser) {
+      const written = await adapter.crud.update<Message>(
+        MESSAGES_COLLECTION,
+        id as DatabaseId,
+        { readAt: new Date() } as EntityUpdate<Message>,
+        options,
+      );
+      if (written.success) updated += 1;
+      continue;
+    }
+
+    const existingMeta = parseMessageMetadata(row.metadata);
+    const rawReadBy = existingMeta.readBy;
+    const existingReadBy: Record<string, unknown> =
+      rawReadBy && typeof rawReadBy === "object" && !Array.isArray(rawReadBy)
+        ? { ...(rawReadBy as Record<string, unknown>) }
+        : {};
+    const nextMetadata: Record<string, unknown> = {
+      ...existingMeta,
+      readBy: {
+        ...existingReadBy,
+        [userId]: nowISODateString(),
+      },
+    };
     const written = await adapter.crud.update<Message>(
       MESSAGES_COLLECTION,
       id as DatabaseId,
-      { readAt: new Date() } as any,
+      { metadata: nextMetadata } as EntityUpdate<Message>,
       options,
     );
     if (written.success) updated += 1;

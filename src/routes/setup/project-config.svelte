@@ -3,13 +3,14 @@
 @component
 **Project Blueprint step for the setup wizard.**
 
-Lets the operator pick a starting blueprint and set the regional defaults (country,
-currency, and suggested tax rates) that the Review step prints.
+Lets the operator pick a starting blueprint and set regional defaults (plus
+currency, shop language, and tax rates for commerce blueprints).
 
 Features:
 - Preset carousel bound to `systemSettings.preset`
-- Market block shown for every blueprint, because Review always prints these values
-- Country selection applies suggested currency, tax rates, and shop language
+- Country selector shown for all blueprints (drives legal templates and regional defaults)
+- Shop/tax fields (currency, shop language, VAT rates) shown only for commerce blueprints
+- Country selection applies suggested defaults behind the scenes so blueprint switching stays seamless
 - RTL-safe logical properties, status-shade contract, native `@components/ui` controls
 -->
 <script lang="ts">
@@ -28,11 +29,16 @@ Features:
 	const presets = PRESET_METADATA;
 	const countryChoices = countryOptions();
 
-	// The market block used to be gated on `preset === 'ecommerce'`, but Review prints
-	// country, currency, shop language and tax for EVERY blueprint — so a `website` run
-	// showed the seeded DE/EUR/19%/7% with no way to edit them (SV-036). It is always
-	// shown now; only the explanatory copy changes for non-commerce blueprints.
-	const isCommerce = $derived(systemSettings.preset === 'ecommerce');
+	// Shop/tax fields apply only to commerce blueprints (e.g. ecommerce/shop or
+	// blueprints scaffolding a product/order catalog). Review mirrors this guard so
+	// non-commerce setups (Blog, Website, Blank, etc.) stay focused on regional country defaults.
+	const isCommerce = $derived.by(() => {
+		const id = systemSettings.preset;
+		if (!id) return false;
+		if (id === 'ecommerce' || id === 'shop') return true;
+		const preset = presets.find((p) => p.id === id);
+		return Boolean(preset?.collections?.some((c) => c.name === 'products' || c.name === 'orders'));
+	});
 
 	function applyCountry(code: string) {
 		const suggestion = suggestMarket(code, systemSettings.defaultContentLanguage);
@@ -62,17 +68,17 @@ Features:
 		aria-labelledby="market-heading"
 	>
 		<div>
-			<h2 id="market-heading" class="font-medium">Country and market defaults</h2>
+			<h2 id="market-heading" class="font-medium">
+				{isCommerce ? 'Country and store defaults' : 'Regional defaults'}
+			</h2>
 			<p class="mt-1 text-xs leading-relaxed text-tertiary-600 dark:text-primary-400">
 				{#if isCommerce}
 					Pick a country to fill currency, shop language, and a suggested tax rate. Edit every
 					value. Leave the country empty and no tax row is created. Suggested rates were checked on
 					5 October 2026. They are a starting point, not a tax ruling.
 				{:else}
-					Review lists these regional values for every blueprint. Pick a country to fill currency,
-					shop language, and a suggested tax rate — or leave them as they are if this blueprint
-					ships no catalog or checkout. Suggested rates were checked on 5 October 2026. They are a
-					starting point, not a tax ruling.
+					Pick a home country for regional defaults such as legal page templates and address
+					formats. Store currency and tax settings are only needed for commerce blueprints.
 				{/if}
 			</p>
 		</div>
@@ -84,41 +90,43 @@ Features:
 				options={countryChoices}
 				onchange={applyCountry}
 			/>
-			<Input
-				id="market-currency"
-				label="Currency"
-				bind:value={systemSettings.currency}
-				maxlength={3}
-				autocomplete="off"
-			/>
-			<Select
-				id="store-language"
-				label="Shop language"
-				bind:value={systemSettings.storeLanguage}
-				options={[
-					{ value: 'en', label: 'English' },
-					{ value: 'de', label: 'German' }
-				]}
-			/>
-			<Checkbox
-				bind:checked={systemSettings.pricesIncludeTax}
-				label="Prices include tax"
-				description="Catalog prices are the amount the buyer pays. Tax is extracted, not added."
-			/>
-			<Input
-				id="tax-rate"
-				label="Standard tax %"
-				bind:value={systemSettings.taxRate}
-				inputmode="decimal"
-				autocomplete="off"
-			/>
-			<Input
-				id="reduced-rate"
-				label="Reduced tax %"
-				bind:value={systemSettings.reducedRate}
-				inputmode="decimal"
-				autocomplete="off"
-			/>
+			{#if isCommerce}
+				<Input
+					id="market-currency"
+					label="Currency"
+					bind:value={systemSettings.currency}
+					maxlength={3}
+					autocomplete="off"
+				/>
+				<Select
+					id="store-language"
+					label="Shop language"
+					bind:value={systemSettings.storeLanguage}
+					options={[
+						{ value: 'en', label: 'English' },
+						{ value: 'de', label: 'German' }
+					]}
+				/>
+				<Checkbox
+					bind:checked={systemSettings.pricesIncludeTax}
+					label="Prices include tax"
+					description="Catalog prices are the amount the buyer pays. Tax is extracted, not added."
+				/>
+				<Input
+					id="tax-rate"
+					label="Standard tax %"
+					bind:value={systemSettings.taxRate}
+					inputmode="decimal"
+					autocomplete="off"
+				/>
+				<Input
+					id="reduced-rate"
+					label="Reduced tax %"
+					bind:value={systemSettings.reducedRate}
+					inputmode="decimal"
+					autocomplete="off"
+				/>
+			{/if}
 		</div>
 	</section>
 </div>

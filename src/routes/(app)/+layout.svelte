@@ -350,6 +350,7 @@ This layout provides the administrative shell, including sidebars and header con
 
 	// Debounced save: admins → tenant theme; others → per-user layout prefs (diff from tenant)
 	let layoutSaveTimer: ReturnType<typeof setTimeout>;
+	let layoutSaveForbidden = false;
 	$effect(() => {
 		void ui.state.leftSidebar;
 		void ui.state.rightSidebar;
@@ -360,7 +361,7 @@ This layout provides the administrative shell, including sidebars and header con
 
 		clearTimeout(layoutSaveTimer);
 		layoutSaveTimer = setTimeout(async () => {
-			if (!data.user) return;
+			if (!data.user || layoutSaveForbidden) return;
 			// Never persist temporary viewport-driven collapse (e.g. mobile inspection or phone visit)
 			// to permanent desktop layout preferences.
 			if (screen.isMobile) return;
@@ -391,8 +392,13 @@ This layout provides the administrative shell, including sidebars and header con
 				prefs,
 				dbAdminConfig?.layoutState as Parameters<typeof diffLayoutPrefsFromTenant>[1]
 			);
+			const hasExistingUserLayout = Boolean(
+				userThemePrefs.getEffective(data.user?.preferences?.theme)?.layoutState
+			);
+			if (Object.keys(diff).length === 0 && !hasExistingUserLayout) return;
+
 			try {
-				await fetch('/api/user/update-user-attributes', {
+				const res = await fetch('/api/user/update-user-attributes', {
 					method: 'PUT',
 					headers: clientJsonHeaders(),
 					body: JSON.stringify({
@@ -400,7 +406,15 @@ This layout provides the administrative shell, including sidebars and header con
 						newUserData: { preferences: { theme: { layoutState: diff } } }
 					})
 				});
-				userThemePrefs.apply({ layoutState: diff as unknown as Record<string, 'full' | 'hidden'> });
+				if (res.status === 401 || res.status === 403) {
+					layoutSaveForbidden = true;
+					return;
+				}
+				if (res.ok) {
+					userThemePrefs.apply({
+						layoutState: diff as unknown as Record<string, 'full' | 'hidden'>
+					});
+				}
 			} catch {
 				/* silent — layout state save is best-effort */
 			}

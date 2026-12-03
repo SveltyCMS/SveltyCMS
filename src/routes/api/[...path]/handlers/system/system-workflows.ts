@@ -65,6 +65,7 @@ export async function handleWorkflowRoutes(
         tid,
         actorRoles,
       );
+      assigned.actorNames = await workflowService.resolveActorNames(assigned, tid);
       return successResponse(event, assigned);
     }
 
@@ -99,10 +100,16 @@ export async function handleWorkflowRoutes(
         entryAuthorId,
       );
     }
+    instance.actorNames = await workflowService.resolveActorNames(instance, tid);
     return successResponse(event, instance);
   }
 
   if (request.method === "GET") {
+    if (url.searchParams.get("queue") === "mine") {
+      const items = await workflowService.getPendingQueue(user, actorRoles, tid);
+      return successResponse(event, items);
+    }
+
     const collectionId = url.searchParams.get("collectionId") || segments[1];
     const entryId = url.searchParams.get("entryId");
 
@@ -130,6 +137,7 @@ export async function handleWorkflowRoutes(
             entryAuthorId,
           );
         }
+        instance.actorNames = await workflowService.resolveActorNames(instance, tid);
       }
       return successResponse(event, instance);
     }

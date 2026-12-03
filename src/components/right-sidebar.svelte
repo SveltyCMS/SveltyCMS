@@ -73,10 +73,24 @@
 
 	let isFormValid = $derived(validationStore.isValid);
 	let hasChanges = $derived(collections.hasChanges);
+	let saveTargetKey = $derived(`${currentMode}:${currentEntry?._id ?? 'new'}`);
+	let failedSaveTarget = $state<string | null>(null);
+	let hasSaveError = $derived(
+		Boolean(collections.error) || (failedSaveTarget !== null && failedSaveTarget === saveTargetKey)
+	);
+	let hasValidationError = $derived(
+		!isFormValid && (currentMode !== 'create' || validationStore.surfaced || collections.interacted)
+	);
+	let hasStatusError = $derived(hasSaveError || hasValidationError);
 
 	let canWrite = $derived(currentCollection?.permissions?.[user?.role]?.write !== false);
 	let canCreate = $derived(currentCollection?.permissions?.[user?.role]?.create !== false);
 	let canDelete = $derived(currentCollection?.permissions?.[user?.role]?.delete !== false);
+	let canPublish = $derived(
+		isAdmin ||
+			(Array.isArray(user?.permissions) &&
+				(user.permissions as string[]).includes('content:publish'))
+	);
 
 	let scheduleTimestamp = $derived(
 		currentEntry?._scheduled ? Number(currentEntry._scheduled) : null
@@ -93,7 +107,8 @@
 	);
 
 	let shouldDisableStatusToggle = $derived(
-		(currentMode === 'create' && !ui.isRightSidebarVisible) ||
+		!canPublish ||
+			(currentMode === 'create' && !ui.isRightSidebarVisible) ||
 			(currentMode === 'edit' && !ui.isRightSidebarVisible && !screen.isDesktop) ||
 			collections.isStatusLoading
 	);
@@ -296,8 +311,10 @@
 			logger.debug('[RightSidebar] Saving entry:', dataToSave);
 		}
 
+		failedSaveTarget = null;
 		const success = await saveEntry(dataToSave);
 		if (!success) {
+			failedSaveTarget = saveTargetKey;
 			return;
 		}
 
@@ -342,12 +359,22 @@
 							>
 								Status
 							</p>
-							<p class="mt-0.5 truncate text-xs font-medium text-(--admin-text-body)">
-								{currentMode === 'create'
-									? 'Not saved yet'
-									: hasChanges
-										? 'Unsaved changes'
-										: 'All changes saved'}
+							<p
+								class="mt-0.5 truncate text-xs font-medium {collections.isStatusLoading
+									? 'text-(--admin-text-body)'
+									: hasStatusError
+										? 'text-error-500'
+										: 'text-(--admin-text-body)'}"
+							>
+								{collections.isStatusLoading
+									? 'Updating status...'
+									: hasStatusError
+										? 'Not saved — fix errors'
+										: currentMode === 'create'
+											? 'Not saved yet'
+											: hasChanges
+												? 'Unsaved changes'
+												: 'All changes saved'}
 							</p>
 						</div>
 						<Badge variant={collections.isPublish ? 'success' : 'warning'} size="sm">
@@ -360,7 +387,9 @@
 						type="button"
 						onclick={save}
 						disabled={!isFormValid || !canWrite}
-						aria-describedby={!isFormValid ? 'entry-save-blocked' : undefined}
+						aria-describedby={!isFormValid && validationStore.surfaced
+							? 'entry-save-blocked'
+							: undefined}
 						title={!isFormValid ? 'Fix validation errors before saving' : 'Save changes'}
 						class="w-full gap-2"
 					>
@@ -382,6 +411,7 @@
 
 					<div
 						class="mt-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
+						title={!canPublish ? 'Publishing requires the content:publish permission' : undefined}
 					>
 						<Toggle
 							value={collections.isPublish}
@@ -390,6 +420,7 @@
 							   and paints an off switch as an error (AUD-017). The Badge above
 							   already states Published/Unpublished. */
 							label={status_publish()}
+							description={!canPublish ? 'Requires publish permission' : undefined}
 							iconOn="ic:baseline-check-circle"
 							iconOff="material-symbols:close"
 							disabled={shouldDisableStatusToggle}

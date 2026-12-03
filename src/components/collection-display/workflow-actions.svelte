@@ -25,9 +25,13 @@
 		entryId: string;
 	}
 
+	type WorkflowInstanceWithActors = WorkflowInstance & {
+		actorNames?: Record<string, string>;
+	};
+
 	const { collectionId, entryId }: Props = $props();
 
-	let instanceOverride = $state<WorkflowInstance | null>(null);
+	let instanceOverride = $state<WorkflowInstanceWithActors | null>(null);
 	let transitioning = $state(false);
 	let claiming = $state(false);
 	let comment = $state('');
@@ -53,7 +57,7 @@
 			const [wfData, instData] = await Promise.all([wfRes.json(), instRes.json()]);
 			return {
 				workflow: wfData.success ? (wfData.data as WorkflowDefinition) : null,
-				instance: instData.success ? (instData.data as WorkflowInstance) : null
+				instance: instData.success ? (instData.data as WorkflowInstanceWithActors) : null
 			};
 		},
 		{
@@ -134,7 +138,14 @@
 
 			const data = await res.json();
 			if (data.success && data.data) {
-				instanceOverride = data.data as WorkflowInstance;
+				const next = data.data as WorkflowInstanceWithActors;
+				instanceOverride = {
+					...next,
+					actorNames: {
+						...instance?.actorNames,
+						...next.actorNames
+					}
+				};
 				toast.success('State transitioned successfully');
 				selectedTargetStateId = '';
 				comment = '';
@@ -164,9 +175,13 @@
 			const data = await res.json();
 			if (data.success && data.data) {
 				// Keep the per-actor verdict: the claim does not re-query the server.
-				const next = data.data as WorkflowInstance;
+				const next = data.data as WorkflowInstanceWithActors;
 				instanceOverride = {
 					...next,
+					actorNames: {
+						...instance?.actorNames,
+						...next.actorNames
+					},
 					// Only the assignment lock is lifted by claiming — a role or base
 					// permission rejection stays exactly as the server reported it.
 					allowedTransitions: availableTransitions.map((option) =>
@@ -192,6 +207,12 @@
 		const raw = option.requiredRole;
 		const roles = Array.isArray(raw) ? raw : raw ? [raw] : [];
 		return roles.join(' or ');
+	}
+
+	function formatActor(id: string | undefined): string {
+		if (!id) return '';
+		if (id === currentUserId) return 'you';
+		return instance?.actorNames?.[id]?.trim() || id.slice(0, 8);
 	}
 </script>
 
@@ -249,7 +270,7 @@
 					<p class="text-[11px] opacity-60">
 						Assigned reviewer:
 						<span class="font-semibold">
-							{instance.assigneeId === currentUserId ? 'you' : instance.assigneeId}
+							{formatActor(instance.assigneeId)}
 						</span>
 					</p>
 				{/if}
@@ -386,7 +407,7 @@
 									<span>
 										{formatDate(log.timestamp)}
 										{#if log.userId}
-											· {log.userId === currentUserId ? 'you' : log.userId}
+											· {formatActor(log.userId)}
 										{/if}
 									</span>
 								</div>

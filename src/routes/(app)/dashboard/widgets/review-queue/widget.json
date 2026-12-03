@@ -1,0 +1,19 @@
+{
+  "id": "review-queue",
+  "name": "Review Queue",
+  "description": "Content entries waiting for your workflow review",
+  "icon": "mdi:clipboard-check-outline",
+  "version": "1.0.0",
+  "type": "dashboard-widget",
+  "author": "SveltyCMS",
+  "license": "free",
+  "price": 0,
+  "component": "index",
+  "defaultSize": {
+    "w": 1,
+    "h": 2
+  },
+  "category": "content",
+  "sveltycms": ">=0.0.8",
+  "requiresPermission": "workflow:transition"
+}

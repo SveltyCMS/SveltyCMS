@@ -50,7 +50,7 @@
 		iconOff?: string;
 		size?: 'sm' | 'md' | 'lg';
 		class?: string;
-		onToggle?: (value: boolean) => void | Promise<any>;
+		onToggle?: (value: boolean) => boolean | void | Promise<boolean | void>;
 	} & HTMLAttributes<HTMLDivElement>;
 
 	let {
@@ -95,10 +95,23 @@
 		}
 	};
 
-	function toggle() {
+	async function toggle() {
 		if (disabled) return;
-		value = !value;
-		if (onToggle) onToggle(value);
+		const next = !value;
+		if (onToggle) {
+			const result = onToggle(next);
+			if (result instanceof Promise) {
+				const resolved = await result;
+				if (resolved !== false) {
+					value = next;
+				}
+				return;
+			}
+			if (result === false) {
+				return;
+			}
+		}
+		value = next;
 	}
 
 	const id = generateId('toggle');
@@ -112,10 +125,13 @@
 			class="peer sr-only"
 			tabindex="-1"
 			aria-hidden="true"
-			bind:checked={value}
+			checked={value}
 			{disabled}
 			{id}
-			onchange={() => onToggle?.(value)}
+			onchange={(e) => {
+				e.currentTarget.checked = value;
+				void toggle();
+			}}
 		/>
 		<button
 			type="button"

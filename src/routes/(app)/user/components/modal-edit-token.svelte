@@ -388,7 +388,10 @@ It handles token creation, updates, and deletion with proper validation and erro
 				name="email"
 				label={m_email()}
 				bind:value={tokenForm.data.email}
-				onkeydown={() => (tokenForm.errors.email = [])}
+				onkeydown={() => {
+					const empty: string[] = [];
+					tokenForm.errors.email = empty;
+				}}
 				required
 				autocomplete="email"
 				icon="mdi:email"

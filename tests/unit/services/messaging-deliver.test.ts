@@ -17,6 +17,8 @@
  * - an unknown role key is preserved (fail-soft, still reachable by name)
  * - a unique-violation on insert re-reads the winner and reports `deduped`
  * - the same race reported as `{ success: false, message }` is settled the same way
+ * - role-addressed notifications track per-user read state in `metadata.readBy`
+ * - JSON-stringified `metadata` (SQLite/MariaDB) is handled defensively
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,24 +32,50 @@ const state = vi.hoisted(() => ({
   insertResult: null as null | (() => { success: boolean; message?: string }),
 }));
 
+function matchesFilter(row: any, filter: Record<string, any>): boolean {
+  for (const [key, expected] of Object.entries(filter ?? {})) {
+    if (expected === undefined) continue;
+    const value = row[key];
+    if (expected && typeof expected === "object" && "$in" in expected) {
+      if (!(expected.$in as unknown[]).map(String).includes(String(value))) return false;
+      continue;
+    }
+    if (expected === null) {
+      if (value !== null && value !== undefined) return false;
+      continue;
+    }
+    if (String(value) !== String(expected)) return false;
+  }
+  return true;
+}
+
 const adapter = vi.hoisted(() => ({
   auth: {
     getAllRoles: vi.fn(async () => state.roles),
   },
   crud: {
-    findMany: vi.fn(async (_collection: string, filter: any) => ({
+    findMany: vi.fn(async (_collection: string, filter: any, options?: any) => {
+      const matched = state.rows.filter((row) => matchesFilter(row, filter));
+      const sorted = [...matched].sort(
+        (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
+      );
+      const limit = options?.limit ?? sorted.length;
+      return { success: true, data: sorted.slice(0, limit) };
+    }),
+    findOne: vi.fn(async (_collection: string, filter: any) => ({
       success: true,
-      data: state.rows.filter(
-        (row) =>
-          (filter.dedupeKey === undefined || row.dedupeKey === filter.dedupeKey) &&
-          (filter.tenantId === undefined || row.tenantId === filter.tenantId),
-      ),
+      data: state.rows.find((row) => matchesFilter(row, filter)) ?? null,
+    })),
+    count: vi.fn(async (_collection: string, filter: any) => ({
+      success: true,
+      data: state.rows.filter((row) => matchesFilter(row, filter)).length,
     })),
     insert: vi.fn(async (_collection: string, row: any) => {
       if (state.insertError) state.insertError();
       if (state.insertResult) return state.insertResult();
-      state.rows.push({ ...row, createdAt: new Date() });
-      return { success: true, data: row };
+      const stored = { ...row, createdAt: new Date() };
+      state.rows.push(stored);
+      return { success: true, data: stored };
     }),
     update: vi.fn(async (_collection: string, id: any, patch: any) => {
       const row = state.rows.find((entry) => String(entry._id) === String(id));
@@ -196,5 +224,146 @@ describe("deliver(): dedupe is decided by the unique index, not only by the read
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("connection reset");
+  });
+});
+
+describe("per-user read state on shared role notifications", () => {
+  beforeEach(() => {
+    state.rows = [];
+    state.roles = [{ _id: "reviewer", name: "Reviewer" }];
+    state.insertError = null;
+    state.insertResult = null;
+    adapter.auth.getAllRoles.mockImplementation(async () => state.roles);
+    vi.clearAllMocks();
+  });
+
+  it("keeps a role message unread for Reviewer B after Reviewer A marks it read, then marks read for both when B reads it", async () => {
+    const { deliver, listInbox, markRead, unreadCount } = await loadDeliver();
+
+    const delivered = await deliver({
+      tenantId: "tenant-1",
+      recipientRoleId: "reviewer",
+      subject: "Review required: In review",
+      body: "Entry e-42 is waiting",
+      threadId: "e-42",
+      metadata: {
+        source: "workflow",
+        url: "/en/collection/posts?edit=e-42",
+      },
+    });
+    expect(delivered.success).toBe(true);
+    const id = String(delivered.message?._id);
+
+    const reviewerA = { tenantId: "tenant-1", userId: "u-reviewer-a", roleIds: ["reviewer"] };
+    const reviewerB = { tenantId: "tenant-1", userId: "u-reviewer-b", roleIds: ["reviewer"] };
+
+    // Initially unread for both reviewers.
+    expect(await unreadCount(reviewerA)).toBe(1);
+    expect(await unreadCount(reviewerB)).toBe(1);
+    expect((await listInbox(reviewerA))[0]?.readAt).toBeNull();
+    expect((await listInbox(reviewerB))[0]?.readAt).toBeNull();
+
+    // Reviewer A marks the shared role message read.
+    expect(await markRead([id], reviewerA)).toBe(1);
+
+    // The shared readAt column stays NULL; per-user state lives in metadata.readBy.
+    expect(state.rows[0].readAt).toBeNull();
+    expect(state.rows[0].metadata).toMatchObject({
+      source: "workflow",
+      url: "/en/collection/posts?edit=e-42",
+      readBy: {
+        "u-reviewer-a": expect.any(String),
+      },
+    });
+
+    // Reviewer A now sees it as read everywhere (and a second markRead is a no-op).
+    expect(await unreadCount(reviewerA)).toBe(0);
+    expect((await listInbox(reviewerA))[0]?.readAt).toEqual(expect.any(String));
+    expect(await listInbox({ ...reviewerA, unreadOnly: true })).toHaveLength(0);
+    expect(await markRead([id], reviewerA)).toBe(0);
+
+    // Reviewer B STILL sees the exact same row as unread in both listInbox() and unreadCount().
+    expect(await unreadCount(reviewerB)).toBe(1);
+    const inboxB = await listInbox(reviewerB);
+    expect(inboxB).toHaveLength(1);
+    expect(inboxB[0]?.readAt).toBeNull();
+    expect(await listInbox({ ...reviewerB, unreadOnly: true })).toHaveLength(1);
+
+    // Reviewer B marks it read: now read for BOTH reviewers, preserving A's timestamp.
+    expect(await markRead([id], reviewerB)).toBe(1);
+    expect(state.rows[0].readAt).toBeNull();
+    expect(state.rows[0].metadata.readBy).toMatchObject({
+      "u-reviewer-a": expect.any(String),
+      "u-reviewer-b": expect.any(String),
+    });
+
+    expect(await unreadCount(reviewerA)).toBe(0);
+    expect(await unreadCount(reviewerB)).toBe(0);
+    expect((await listInbox(reviewerA))[0]?.readAt).toEqual(expect.any(String));
+    expect((await listInbox(reviewerB))[0]?.readAt).toEqual(expect.any(String));
+    expect(await listInbox({ ...reviewerB, unreadOnly: true })).toHaveLength(0);
+  });
+
+  it("still stamps the row readAt column directly for direct user messages", async () => {
+    const { deliver, listInbox, markRead, unreadCount } = await loadDeliver();
+
+    const delivered = await deliver({
+      tenantId: "tenant-1",
+      recipientUserId: "u-direct",
+      subject: "Approved",
+      body: "Your entry was approved",
+    });
+    const id = String(delivered.message?._id);
+    const scope = { tenantId: "tenant-1", userId: "u-direct", roleIds: [] };
+
+    expect(await unreadCount(scope)).toBe(1);
+    expect(await markRead([id], scope)).toBe(1);
+    expect(state.rows[0].readAt).toBeInstanceOf(Date);
+    expect(state.rows[0].metadata?.readBy).toBeUndefined();
+    expect(await unreadCount(scope)).toBe(0);
+    expect((await listInbox(scope))[0]?.readAt).toBeInstanceOf(Date);
+  });
+
+  it("handles JSON-stringified metadata defensively (SQLite/MariaDB)", async () => {
+    const { listInbox, markRead, readAtForUser, unreadCount } = await loadDeliver();
+
+    state.rows.push({
+      _id: "msg-json-str",
+      tenantId: null,
+      senderUserId: null,
+      recipientUserId: null,
+      recipientRoleId: "reviewer",
+      kind: "notification",
+      subject: "Review required",
+      body: "Waiting",
+      readAt: null,
+      metadata: JSON.stringify({
+        url: "/en/collection/posts?edit=e-99",
+        readBy: { "u-reviewer-a": "2026-06-01T10:00:00.000Z" },
+      }),
+      createdAt: new Date("2026-06-01T09:00:00.000Z"),
+    });
+
+    expect(readAtForUser(state.rows[0], "u-reviewer-a")).toBe("2026-06-01T10:00:00.000Z");
+    expect(readAtForUser(state.rows[0], "u-reviewer-b")).toBeNull();
+
+    const reviewerA = { tenantId: null, userId: "u-reviewer-a", roleIds: ["reviewer"] };
+    const reviewerB = { tenantId: null, userId: "u-reviewer-b", roleIds: ["reviewer"] };
+
+    expect(await unreadCount(reviewerA)).toBe(0);
+    expect(await unreadCount(reviewerB)).toBe(1);
+    expect((await listInbox(reviewerA))[0]?.readAt).toBe("2026-06-01T10:00:00.000Z");
+    expect((await listInbox(reviewerB))[0]?.readAt).toBeNull();
+
+    // Marking read parses the stringified metadata and preserves existing keys + A's timestamp.
+    expect(await markRead(["msg-json-str"], reviewerB)).toBe(1);
+    expect(state.rows[0].metadata).toMatchObject({
+      url: "/en/collection/posts?edit=e-99",
+      readBy: {
+        "u-reviewer-a": "2026-06-01T10:00:00.000Z",
+        "u-reviewer-b": expect.any(String),
+      },
+    });
+    expect(await unreadCount(reviewerB)).toBe(0);
   });
 });

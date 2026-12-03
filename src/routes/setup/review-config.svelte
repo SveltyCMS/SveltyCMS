@@ -84,6 +84,16 @@ This component presents a summary of all configuration steps before finalizing t
 		})()
 	);
 
+	// Mirror ProjectConfig's commerce guard so non-commerce blueprints don't print
+	// hidden shop/VAT defaults on the review screen.
+	const isCommerceBlueprint = $derived.by(() => {
+		const id = systemSettings.preset;
+		if (!id) return false;
+		if (id === 'ecommerce' || id === 'shop') return true;
+		const preset = PRESET_METADATA.find((p) => p.id === id);
+		return Boolean(preset?.collections?.some((c) => c.name === 'products' || c.name === 'orders'));
+	});
+
 	// Redaction helper (masking)
 	function redact(value: string | undefined): string {
 		if (!value) return '-';
@@ -379,7 +389,9 @@ This component presents a summary of all configuration steps before finalizing t
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							Country:
 							<SystemTooltip
-								title="Home country used for regional defaults such as tax rates and address formats."
+								title={isCommerceBlueprint
+									? 'Home country used for regional defaults such as tax rates and address formats.'
+									: 'Home country used for regional defaults such as legal pages and address formats.'}
 							>
 								<HelpIcon ariaLabel="Help for Country" />
 							</SystemTooltip>
@@ -387,31 +399,35 @@ This component presents a summary of all configuration steps before finalizing t
 						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold">
 							{systemSettings.homeCountry || 'Not set'}
 						</dd>
-						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
-							Currency:
-							<SystemTooltip title="Currency used for store prices and tax calculations.">
-								<HelpIcon ariaLabel="Help for Currency" />
-							</SystemTooltip>
-						</dt>
-						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold">
-							{systemSettings.currency || 'EUR'}
-							{systemSettings.pricesIncludeTax ? '(prices include tax)' : '(tax added at checkout)'}
-						</dd>
-						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
-							Shop language:
-							<SystemTooltip title="Default language for the storefront.">
-								<HelpIcon ariaLabel="Help for Shop Language" />
-							</SystemTooltip>
-						</dt>
-						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold uppercase">
-							{systemSettings.storeLanguage}
-							{#if systemSettings.taxRate}
-								· {systemSettings.taxRate}%
-								{#if systemSettings.reducedRate}
-									/ {systemSettings.reducedRate}%
+						{#if isCommerceBlueprint}
+							<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
+								Currency:
+								<SystemTooltip title="Currency used for store prices and tax calculations.">
+									<HelpIcon ariaLabel="Help for Currency" />
+								</SystemTooltip>
+							</dt>
+							<dd class="text-tertiary-500 dark:text-primary-500 font-semibold">
+								{systemSettings.currency || 'EUR'}
+								{systemSettings.pricesIncludeTax
+									? '(prices include tax)'
+									: '(tax added at checkout)'}
+							</dd>
+							<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
+								Shop language:
+								<SystemTooltip title="Default language for the storefront.">
+									<HelpIcon ariaLabel="Help for Shop Language" />
+								</SystemTooltip>
+							</dt>
+							<dd class="text-tertiary-500 dark:text-primary-500 font-semibold uppercase">
+								{systemSettings.storeLanguage}
+								{#if systemSettings.taxRate}
+									· {systemSettings.taxRate}%
+									{#if systemSettings.reducedRate}
+										/ {systemSettings.reducedRate}%
+									{/if}
 								{/if}
-							{/if}
-						</dd>
+							</dd>
+						{/if}
 						{#if presetCollections.length > 0}
 							<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 								Creates:

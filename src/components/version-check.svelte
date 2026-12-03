@@ -33,6 +33,7 @@ tab and re-checks once when the tab becomes visible.
 	import { logger } from '@utils/logger';
 	import { onDestroy, onMount } from 'svelte';
 	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import SystemTooltip from './system/system-tooltip.svelte';
 
 	/** Payload of GET /api/system/version/check — see handlers/system.ts. */
@@ -147,8 +148,6 @@ tab and re-checks once when the tab becomes visible.
 		unknown: 'bg-surface-500 text-white'
 	};
 
-	const pkg = $derived(publicEnv?.PKG_VERSION || '0.0.0');
-
 	let state = $state<CheckState>({
 		error: null,
 		lastChecked: null,
@@ -156,6 +155,13 @@ tab and re-checks once when the tab becomes visible.
 		outcome: 'loading',
 		remoteVersion: null
 	});
+
+	const pkg = $derived(
+		(page.data?.settings?.PKG_VERSION as string | undefined) ||
+			publicEnv?.PKG_VERSION ||
+			state.remoteVersion ||
+			'0.0.0'
+	);
 
 	// Route context — resolved in the browser only, defensively (SSR has no location).
 	const isLoginRoute = $derived(browser ? window.location.pathname.startsWith('/login') : false);

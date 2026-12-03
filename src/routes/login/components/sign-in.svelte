@@ -726,8 +726,8 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				<div class="flex flex-row gap-3 items-center">
 					<SveltyCMSLogo size={68} className="w-14" fill="red" />
 					<h1 class="text-3xl font-bold text-black lg:text-4xl">
-						<div class="text-xs text-surface-300">
-							<SiteName {siteName} highlight="CMS" textClass="text-black" />
+						<div class="text-xs text-surface-900">
+							<SiteName {siteName} highlight="CMS" textClass="text-surface-900" />
 						</div>
 						{#if !P_WFORGOT && !P_WRESET && !P_WMAGIC}
 							<div class="lg:-mt-1">{form_signin()}</div>

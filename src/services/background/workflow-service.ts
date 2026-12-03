@@ -8,6 +8,8 @@ import type {
   WorkflowDefinition,
   WorkflowHistoryEntry,
   WorkflowInstance,
+  WorkflowQueueItem,
+  WorkflowState,
   WorkflowTransition,
   WorkflowTransitionOption,
 } from "@src/types/workflow-types";
@@ -18,6 +20,7 @@ import type {
   QueryFilter,
   BaseEntity,
   BaseQueryOptions,
+  ContentDraft,
 } from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
@@ -150,12 +153,87 @@ function roleMatches(roles: Role[], roleId: string): boolean {
   );
 }
 
+/** Keys on a staged draft payload that must never overwrite live system metadata. */
+const PROTECTED_DRAFT_PROMOTE_KEYS = new Set([
+  "_id",
+  "id",
+  "tenantId",
+  "createdAt",
+  "createdBy",
+  "isDeleted",
+  "deletedAt",
+  "deletedBy",
+  "status",
+  "__draft",
+]);
+
+function readLocalizedString(value: unknown): string | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.en === "string" && rec.en.trim().length > 0) return rec.en.trim();
+    for (const candidate of Object.values(rec)) {
+      if (typeof candidate === "string" && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
+    }
+  }
+  return null;
+}
+
+/** Resolve a human-readable entry title from a collection row (`title` | `name` | `slug` | fallback). */
+function extractEntryTitle(row: Record<string, unknown> | null, fallback: string): string {
+  if (!row) return fallback;
+  const nested =
+    row.data && typeof row.data === "object" && !Array.isArray(row.data)
+      ? (row.data as Record<string, unknown>)
+      : null;
+  for (const key of ["title", "name", "slug"] as const) {
+    const direct = readLocalizedString(row[key]);
+    if (direct) return direct;
+    if (nested) {
+      const fromData = readLocalizedString(nested[key]);
+      if (fromData) return fromData;
+    }
+  }
+  return fallback;
+}
+
+/** Extract safe content fields from a staged `content_drafts` row for promotion on final approval. */
+function extractStagedDraftFields(draft: ContentDraft | null): Record<string, unknown> | null {
+  if (!draft || draft.status === "archived") return null;
+  let raw: unknown = draft.data;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch (err) {
+      logger.debug("[Workflow] Could not parse staged draft JSON payload:", err);
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const marker = record.__draft as { kind?: unknown } | undefined;
+  if (marker?.kind === "new") return null;
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!PROTECTED_DRAFT_PROMOTE_KEYS.has(key)) {
+      fields[key] = value;
+    }
+  }
+  return fields;
+}
+
 /**
  * Workflow Service (Singleton)
  */
 export class WorkflowService {
   private readonly DEFINITIONS_COLLECTION = "workflow_definitions";
   private readonly INSTANCES_COLLECTION = "workflow_instances";
+  private readonly DRAFTS_COLLECTION = "content_drafts";
 
   /**
    * Negative + positive cache for getWorkflowForCollection.
@@ -825,12 +903,10 @@ export class WorkflowService {
             } else {
               // Same rule the transition path enforces: neither the actor who
               // moved the entry into the current step nor the author/initial
-              // submitter can sign it off (admins keep the explicit override).
-              const targetIsFinal = workflow.states.find(
-                (state) => state.id === transition.to,
-              )?.isFinal;
+              // submitter can sign off a final or role-gated forward step
+              // (admins keep the explicit override).
               if (
-                targetIsFinal &&
+                this.requiresIndependentApproval(workflow, transition) &&
                 this.isSelfApproval(workflow, instance, user._id, entryAuthorId)
               ) {
                 allowed = false;
@@ -914,7 +990,92 @@ export class WorkflowService {
   }
 
   /**
-   * True when `userId` is not allowed to sign off a final approval step:
+   * Notify the entry's author directly when their content is rejected (moved
+   * backward) or reaches final approval, unless they performed the transition.
+   */
+  private async notifyAuthorOfOutcome(
+    workflow: WorkflowDefinition,
+    entryId: string,
+    fromStateId: string,
+    toStateId: string,
+    actorId: string,
+    tenantId: string | undefined,
+    eventKey: number,
+    comment?: string,
+  ): Promise<void> {
+    const targetStateDef = workflow.states.find((state) => state.id === toStateId);
+    const isFinal = Boolean(targetStateDef?.isFinal);
+    const isBackward = this.isBackwardTransition(workflow, fromStateId, toStateId);
+    if (!isBackward && !isFinal) return;
+
+    const entryAuthorId = await this.resolveEntryAuthorId(workflow.collectionId, entryId, tenantId);
+    if (!entryAuthorId || entryAuthorId === String(actorId)) return;
+
+    const stateLabel = targetStateDef?.label ?? toStateId;
+    const tenantKey = tenantId && String(tenantId).length > 0 ? String(tenantId) : "global";
+    const editUrl = `/en/collection/${workflow.collectionId}?edit=${encodeURIComponent(entryId)}`;
+    const trimmedComment = comment?.trim();
+    const subject = isBackward ? `Changes requested: ${stateLabel}` : `Approved: ${stateLabel}`;
+    const body = isBackward
+      ? `Your entry in "${workflow.collectionId}" was returned to "${stateLabel}"${trimmedComment ? `: ${trimmedComment}` : ""}. Open: ${editUrl}`
+      : `Your entry in "${workflow.collectionId}" was approved (${stateLabel}). Open: ${editUrl}`;
+
+    try {
+      await deliver({
+        tenantId: tenantId ?? null,
+        recipientUserId: entryAuthorId,
+        kind: "notification",
+        subject,
+        body,
+        threadId: entryId,
+        dedupeKey: `workflow-author:${tenantKey}:${entryId}:${toStateId}:${eventKey}`,
+        metadata: {
+          source: "workflow",
+          outcome: isBackward ? "rejected" : "approved",
+          collectionId: workflow.collectionId,
+          entryId,
+          stateId: toStateId,
+          ...(isBackward && trimmedComment ? { comment: trimmedComment } : {}),
+          url: editUrl,
+        },
+      });
+    } catch (error) {
+      logger.warn(`[Workflow] could not notify author ${entryAuthorId} for ${entryId}:`, error);
+    }
+  }
+
+  /**
+   * True when a transition is an approval step that cannot be self-approved:
+   * - any transition into a final state, or
+   * - any forward transition gated by an explicit `requiredRole`.
+   */
+  private requiresIndependentApproval(
+    workflow: WorkflowDefinition,
+    transition: WorkflowTransition,
+  ): boolean {
+    const targetIsFinal = workflow.states.find((state) => state.id === transition.to)?.isFinal;
+    if (targetIsFinal) return true;
+    if (requiredRoleIds(transition).length === 0) return false;
+    const order = (stateId: string) => workflow.states.findIndex((state) => state.id === stateId);
+    const from = order(transition.from);
+    const to = order(transition.to);
+    return from >= 0 && to >= 0 && to > from;
+  }
+
+  /** True when a transition moves content back to an earlier stage. */
+  private isBackwardTransition(
+    workflow: WorkflowDefinition,
+    fromStateId: string,
+    toStateId: string,
+  ): boolean {
+    const order = (stateId: string) => workflow.states.findIndex((state) => state.id === stateId);
+    const from = order(fromStateId);
+    const to = order(toStateId);
+    return from >= 0 && to >= 0 && to < from;
+  }
+
+  /**
+   * True when `userId` is not allowed to sign off an approval step:
    * - the entry's author (`entryAuthorId` / `instance.createdBy`),
    * - the actor who submitted the entry from the initial stage, or
    * - the actor who made the immediately preceding move.
@@ -945,15 +1106,14 @@ export class WorkflowService {
   }
 
   /**
-   * Look up the content entry's `createdBy` so an author cannot approve their
-   * own content even if a colleague moved it into review. Fails open (returns
-   * null) when the collection table is unavailable (e.g. unit-test stubs).
+   * Load a collection row best-effort (fails open to `null` when the collection
+   * table is absent, e.g. unit-test stubs).
    */
-  public async resolveEntryAuthorId(
+  private async loadEntryRow(
     collectionId: string,
     entryId: string,
     tenantId?: string,
-  ): Promise<string | null> {
+  ): Promise<Record<string, unknown> | null> {
     if (!collectionId || !entryId) return null;
     try {
       const dbAdapter = await getDbAdapter();
@@ -963,14 +1123,373 @@ export class WorkflowService {
         { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
         { tenantId: tenantId as DatabaseId },
       );
-      if (result?.success && result.data) {
-        const createdBy = (result.data as { createdBy?: unknown }).createdBy;
-        if (createdBy) return String(createdBy);
+      if (result?.success && result.data && typeof result.data === "object") {
+        return result.data as unknown as Record<string, unknown>;
       }
     } catch (error) {
-      logger.debug("[Workflow] Could not resolve entry author for self-approval check:", error);
+      logger.debug("[Workflow] Could not load entry row:", error);
     }
     return null;
+  }
+
+  /**
+   * Look up the content entry's `createdBy` so an author cannot approve their
+   * own content even if a colleague moved it into review. Fails open (returns
+   * null) when the collection table is unavailable (e.g. unit-test stubs).
+   */
+  public async resolveEntryAuthorId(
+    collectionId: string,
+    entryId: string,
+    tenantId?: string,
+  ): Promise<string | null> {
+    const row = await this.loadEntryRow(collectionId, entryId, tenantId);
+    const createdBy = row?.createdBy;
+    return createdBy ? String(createdBy) : null;
+  }
+
+  /**
+   * Resolve display names (`username || email || id`) for every distinct user
+   * referenced in `instance.history` and `instance.assigneeId` (A10).
+   */
+  public async resolveActorNames(
+    instance: WorkflowInstance,
+    tenantId?: string,
+  ): Promise<Record<string, string>> {
+    const ids = new Set<string>();
+    for (const entry of instance.history ?? []) {
+      if (entry.userId) ids.add(String(entry.userId));
+    }
+    if (instance.assigneeId) ids.add(String(instance.assigneeId));
+    if (ids.size === 0) return {};
+
+    const names: Record<string, string> = {};
+    const dbAdapter = await getDbAdapter();
+    if (typeof dbAdapter?.auth?.getUserById !== "function") {
+      for (const id of ids) names[id] = id;
+      return names;
+    }
+
+    const queryOptions: BaseQueryOptions | undefined = tenantId
+      ? { tenantId: tenantId as DatabaseId }
+      : undefined;
+
+    await Promise.all(
+      [...ids].map(async (id) => {
+        try {
+          const res = await dbAdapter.auth.getUserById(id as DatabaseId, queryOptions);
+          const user = res && res.success ? res.data : null;
+          const username = typeof user?.username === "string" ? user.username.trim() : "";
+          const email = typeof user?.email === "string" ? user.email.trim() : "";
+          names[id] = username || email || id;
+        } catch (err) {
+          logger.debug(`[Workflow] Could not resolve actor name for ${id}:`, err);
+          names[id] = id;
+        }
+      }),
+    );
+
+    return names;
+  }
+
+  /**
+   * Return all enrolled non-final workflow instances in `tenantId` where the
+   * caller has at least one `allowed: true` transition (A9 review queue).
+   */
+  public async getPendingQueue(
+    user: User,
+    roles: Role[] = [],
+    tenantId?: string,
+  ): Promise<WorkflowQueueItem[]> {
+    const dbAdapter = await getDbAdapter();
+    const definitions = new Map<string, WorkflowDefinition>();
+    try {
+      const listedDefinitions = await dbAdapter.crud.findMany<BaseEntity>(
+        this.DEFINITIONS_COLLECTION,
+        {} as QueryFilter<BaseEntity>,
+        { tenantId: tenantId as DatabaseId, bypassCache: true, limit: 5000 },
+      );
+      if (listedDefinitions?.success && Array.isArray(listedDefinitions.data)) {
+        for (const row of listedDefinitions.data) {
+          const def = this.normalizeDefinition(row as unknown as Record<string, unknown>);
+          if (tenantId && def.tenantId && String(def.tenantId) !== String(tenantId)) continue;
+          if (def.collectionId) definitions.set(def.collectionId, def);
+        }
+      }
+    } catch (err) {
+      if ((err as Error).message?.includes("no such table")) return [];
+      throw err;
+    }
+    if (definitions.size === 0) return [];
+
+    const allInstances = await this.listInstances({}, tenantId);
+    // Deduplicate historic double-enrolments per (collectionId, entryId), keeping newest activity.
+    const latestByEntry = new Map<string, WorkflowInstance>();
+    const instanceActivity = (row: WorkflowInstance): number => {
+      const updated = versionKey((row as unknown as { updatedAt?: unknown }).updatedAt);
+      if (updated !== null) return updated;
+      const last = row.history[row.history.length - 1];
+      return Number(last?.timestamp ?? 0);
+    };
+    for (const instance of allInstances) {
+      if (tenantId && instance.tenantId && String(instance.tenantId) !== String(tenantId)) continue;
+      if (!instance.collectionId || !instance.entryId) continue;
+      const key = `${instance.collectionId}:${instance.entryId}`;
+      const existing = latestByEntry.get(key);
+      if (!existing || instanceActivity(instance) >= instanceActivity(existing)) {
+        latestByEntry.set(key, instance);
+      }
+    }
+
+    const items: WorkflowQueueItem[] = [];
+    for (const instance of latestByEntry.values()) {
+      const workflow = definitions.get(instance.collectionId);
+      if (!workflow) continue;
+      const stateDef = workflow.states.find((state) => state.id === instance.currentState);
+      if (!stateDef || stateDef.isFinal) continue;
+
+      // Cheap pre-filter before touching collection tables: authorId can only restrict, never allow.
+      const preliminary = this.getTransitionOptions(workflow, instance, user, roles);
+      if (!preliminary.some((option) => option.allowed)) continue;
+
+      const row = await this.loadEntryRow(instance.collectionId, instance.entryId, tenantId);
+      const entryAuthorId = row?.createdBy ? String(row.createdBy) : null;
+      if (entryAuthorId) {
+        const verified = this.getTransitionOptions(workflow, instance, user, roles, entryAuthorId);
+        if (!verified.some((option) => option.allowed)) continue;
+      }
+
+      const entryTitle = extractEntryTitle(row, instance.entryId);
+      const updatedAt = instanceActivity(instance);
+      const editUrl = `/en/collection/${instance.collectionId}?edit=${encodeURIComponent(instance.entryId)}`;
+
+      items.push({
+        entryId: instance.entryId,
+        collectionId: instance.collectionId,
+        entryTitle,
+        currentState: instance.currentState,
+        stateLabel: stateDef.label || instance.currentState,
+        ...(instance.assigneeId ? { assigneeId: instance.assigneeId } : {}),
+        updatedAt,
+        editUrl,
+      });
+    }
+
+    items.sort((a, b) => b.updatedAt - a.updatedAt);
+    return items;
+  }
+
+  /**
+   * Pick the re-review state when a published entry on a gated collection is
+   * edited: first non-initial, non-final review stage reachable from the
+   * initial stage, falling back to the first intermediate stage or initial stage.
+   */
+  private resolveReopenState(workflow: WorkflowDefinition): WorkflowState | undefined {
+    const initialState = workflow.states.find((state) => state.isInitial) ?? workflow.states[0];
+    if (initialState) {
+      for (const transition of workflow.transitions) {
+        if (transition.from !== initialState.id) continue;
+        const candidate = workflow.states.find((state) => state.id === transition.to);
+        if (candidate && !candidate.isInitial && !candidate.isFinal) {
+          return candidate;
+        }
+      }
+    }
+    const firstIntermediate = workflow.states.find((state) => !state.isInitial && !state.isFinal);
+    return firstIntermediate ?? initialState;
+  }
+
+  /**
+   * Reopen a gated workflow instance when a non-admin edits an already-published
+   * entry whose workflow sits in a final state (A5).
+   *
+   * Atomically transitions the instance back to the first review/initial stage,
+   * clears `assigneeId`, records `"Edited after approval — requires re-review"`,
+   * and notifies pending reviewers. Returns `null` when no gated final-state
+   * instance applies.
+   */
+  public async reopenPublishedOnEdit(
+    collectionId: string,
+    entryId: string,
+    user: Pick<User, "_id"> & { email?: string },
+    tenantId?: string,
+  ): Promise<WorkflowInstance | null> {
+    const workflow = await this.getWorkflowForCollection(collectionId, tenantId);
+    if (!workflow || workflow.gatePublication !== true) return null;
+
+    const targetState = this.resolveReopenState(workflow);
+    if (!targetState) return null;
+
+    const actorId = String(user._id ?? "");
+    const actorEmail = typeof user.email === "string" ? user.email : "";
+    let instance = await this.getWorkflowInstance(entryId, tenantId, collectionId, {
+      bypassCache: true,
+    });
+    if (!instance) return null;
+
+    const initialDef = workflow.states.find((state) => state.id === instance!.currentState);
+    if (!initialDef?.isFinal || targetState.id === instance.currentState) return null;
+
+    let fromState = instance.currentState;
+    for (let attempt = 1; ; attempt += 1) {
+      if (attempt > 1) {
+        const fresh = await this.getWorkflowInstance(entryId, tenantId, collectionId, {
+          bypassCache: true,
+        });
+        if (!fresh) return null;
+        const freshDef = workflow.states.find((state) => state.id === fresh.currentState);
+        // Another concurrent edit already reopened this entry — nothing left to do.
+        if (!freshDef?.isFinal) return fresh;
+        instance = fresh;
+        fromState = fresh.currentState;
+      }
+
+      const nextHistory: WorkflowHistoryEntry[] = [
+        ...instance.history,
+        {
+          fromState,
+          toState: targetState.id,
+          userId: actorId,
+          timestamp: Date.now(),
+          comment: "Edited after approval — requires re-review",
+        },
+      ];
+      const won = await this.casInstanceWrite(
+        instance,
+        fromState,
+        {
+          currentState: targetState.id,
+          assigneeId: null,
+          history: nextHistory,
+        },
+        tenantId,
+      );
+      if (won) {
+        instance.currentState = targetState.id;
+        delete instance.assigneeId;
+        instance.history = nextHistory;
+        break;
+      }
+      if (attempt >= TRANSITION_MAX_ATTEMPTS) {
+        deny(
+          `Another actor changed this workflow entry while reopening it for re-review (${TRANSITION_MAX_ATTEMPTS} attempts).`,
+          409,
+          "WORKFLOW_CONFLICT",
+          { expectedState: fromState, targetState: targetState.id },
+        );
+      }
+    }
+
+    await auditLogService.logEvent({
+      eventType: AuditEventType.WORKFLOW_TRANSITION,
+      action: `Workflow reopened on edit: ${fromState} → ${targetState.id}`,
+      actorId: actorId as DatabaseId,
+      actorEmail,
+      severity: "low",
+      result: "success",
+      details: {
+        from: fromState,
+        to: targetState.id,
+        collectionId: instance.collectionId,
+        entryId,
+        comment: "Edited after approval — requires re-review",
+        reason: "post-approval-edit",
+      },
+      targetType: "workflow_instance",
+      targetId: entryId as DatabaseId,
+      tenantId: tenantId as DatabaseId,
+    });
+
+    eventBus.emit("workflow:transitioned", {
+      tenantId: String(tenantId || "global"),
+      collection: instance.collectionId,
+      entryId,
+      user: { _id: actorId, email: actorEmail },
+      data: { fromState, toState: targetState.id },
+    });
+
+    await this.notifyPendingTransitions(
+      workflow,
+      entryId,
+      targetState.id,
+      tenantId,
+      instance.history.length,
+    );
+
+    return instance;
+  }
+
+  /**
+   * Look up the newest staged draft for `(collectionId, entryId)` so final
+   * approval can promote staged post-approval edits onto the live row (A5).
+   */
+  private async findStagedDraft(
+    dbAdapter: IDBAdapter,
+    collectionId: string,
+    entryId: string,
+    tenantId?: string,
+  ): Promise<ContentDraft | null> {
+    try {
+      if (typeof dbAdapter.content?.drafts?.getLatestForContent === "function") {
+        const res = await dbAdapter.content.drafts.getLatestForContent(entryId as DatabaseId, {
+          tenantId: tenantId as DatabaseId,
+        });
+        if (
+          res?.success &&
+          res.data &&
+          (!res.data.collectionId || String(res.data.collectionId) === String(collectionId))
+        ) {
+          return res.data;
+        }
+        return null;
+      }
+      if (typeof dbAdapter.crud?.findMany === "function") {
+        const res = await dbAdapter.crud.findMany<BaseEntity>(
+          this.DRAFTS_COLLECTION,
+          { contentId: entryId, collectionId } as QueryFilter<BaseEntity>,
+          { tenantId: tenantId as DatabaseId, bypassCache: true },
+        );
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const rows = [...(res.data as unknown as ContentDraft[])];
+          rows.sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0));
+          return rows[0] ?? null;
+        }
+      }
+    } catch (error) {
+      logger.debug("[Workflow] Staged draft lookup skipped during auto-publish:", error);
+    }
+    return null;
+  }
+
+  /** Remove a staged draft once its fields have landed on the live row. */
+  private async deletePromotedDraft(
+    dbAdapter: IDBAdapter,
+    draft: ContentDraft,
+    entryId: string,
+    tenantId?: string,
+  ): Promise<void> {
+    try {
+      if (draft._id && typeof dbAdapter.content?.drafts?.delete === "function") {
+        await dbAdapter.content.drafts.delete(draft._id, {
+          tenantId: tenantId as DatabaseId,
+        });
+      } else if (typeof dbAdapter.content?.drafts?.deleteForContent === "function") {
+        await dbAdapter.content.drafts.deleteForContent(entryId as DatabaseId, {
+          tenantId: tenantId as DatabaseId,
+        });
+      } else if (draft._id && typeof dbAdapter.crud?.delete === "function") {
+        await dbAdapter.crud.delete(this.DRAFTS_COLLECTION, draft._id, {
+          tenantId: tenantId as DatabaseId,
+        });
+      } else if (typeof dbAdapter.crud?.deleteMany === "function") {
+        await dbAdapter.crud.deleteMany(
+          this.DRAFTS_COLLECTION,
+          { contentId: entryId } as QueryFilter<BaseEntity>,
+          { tenantId: tenantId as DatabaseId },
+        );
+      }
+    } catch (error) {
+      logger.debug("[Workflow] Promoted staged draft but could not delete it:", error);
+    }
   }
 
   /**
@@ -982,10 +1501,7 @@ export class WorkflowService {
     transition: WorkflowTransition,
   ): boolean {
     if (transition.requireComment === true) return true;
-    const order = (stateId: string) => workflow.states.findIndex((state) => state.id === stateId);
-    const from = order(transition.from);
-    const to = order(transition.to);
-    return from >= 0 && to >= 0 && to < from;
+    return this.isBackwardTransition(workflow, transition.from, transition.to);
   }
 
   /**
@@ -1324,8 +1840,9 @@ export class WorkflowService {
 
       // 4c. No self-approval: neither the entry's author, nor the actor who
       // submitted it from the initial stage, nor the actor who moved it into
-      // the current step can sign it off (admins keep the explicit override).
-      if (!actorIsAdmin && targetStateDef?.isFinal) {
+      // the current step can sign off a final or role-gated forward step
+      // (admins keep the explicit override).
+      if (!actorIsAdmin && this.requiresIndependentApproval(workflow, transition)) {
         const entryAuthorId = await this.resolveEntryAuthorId(
           instance!.collectionId,
           entryId,
@@ -1398,17 +1915,31 @@ export class WorkflowService {
     }
 
     // 5b. Auto-publish entry when a gated workflow reaches a final state so
-    // "Approve & Publish" actually makes the entry live (audit A1).
+    // "Approve & Publish" actually makes the entry live (audit A1), and promote
+    // any staged post-approval review draft onto the live row (A5).
     const landedStateDef = workflow.states.find((s) => s.id === targetStateId);
     if (landedStateDef?.isFinal && workflow.gatePublication) {
       try {
         const dbAdapter = await getDbAdapter();
-        await dbAdapter.crud.updateMany(
+        const stagedDraft = await this.findStagedDraft(
+          dbAdapter,
+          instance!.collectionId,
+          entryId,
+          tenantId,
+        );
+        const stagedFields = extractStagedDraftFields(stagedDraft);
+        const publishPatch: Record<string, unknown> = stagedFields
+          ? { ...stagedFields, status: "publish" }
+          : { status: "publish" };
+        const publishResult = await dbAdapter.crud.updateMany(
           collectionTableName(instance!.collectionId),
           { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
-          { status: "publish" } as Partial<BaseEntity>,
+          publishPatch as Partial<BaseEntity>,
           { tenantId: tenantId as DatabaseId },
         );
+        if (stagedDraft && publishResult?.success !== false) {
+          await this.deletePromotedDraft(dbAdapter, stagedDraft, entryId, tenantId);
+        }
       } catch (error) {
         logger.debug("[Workflow] Could not auto-publish entry on final state:", error);
       }
@@ -1453,6 +1984,18 @@ export class WorkflowService {
       targetStateId,
       tenantId,
       instance!.history.length,
+    );
+
+    // 8b. Author inbox: notify the author on rejection (backward move) or final approval.
+    await this.notifyAuthorOfOutcome(
+      workflow,
+      entryId,
+      oldState,
+      targetStateId,
+      String(user._id),
+      tenantId,
+      instance!.history.length,
+      comment,
     );
 
     return instance!;

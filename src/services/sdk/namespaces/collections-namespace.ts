@@ -33,7 +33,13 @@ import { logger } from "@utils/logger";
 import { AppError, raise } from "@utils/error-handling";
 import { isAdmin } from "@src/databases/auth/constants";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
-import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
+import type {
+  BaseEntity,
+  DatabaseId,
+  IDBAdapter,
+  QueryFilter,
+  QueryMeta,
+} from "@src/databases/db-interface";
 import type { contentSystem as serverContentSystem } from "@src/content/index.server";
 import type { FieldInstance, Schema } from "@src/content/types";
 import { DEFAULT_REVISION_LIMIT } from "@src/content/revision-defaults";
@@ -241,6 +247,24 @@ function touchesRequiredFields(hot: SchemaHotFlags, payload: unknown): boolean {
   }
   return false;
 }
+
+/** Non-content system/lifecycle keys excluded when checking if an update edits content fields (A5). */
+const NON_CONTENT_UPDATE_KEYS = new Set([
+  "_id",
+  "id",
+  "status",
+  "createdAt",
+  "updatedAt",
+  "createdBy",
+  "updatedBy",
+  "tenantId",
+  "isDeleted",
+  "deletedAt",
+  "deletedBy",
+  "_scheduled",
+  "_scheduledBy",
+  "__draft",
+]);
 
 const EMPTY_JUNCTION_PAYLOAD = Object.freeze({
   stripped: Object.freeze({}) as Record<string, unknown>,
@@ -1478,6 +1502,99 @@ export class CollectionsNamespace {
     m2u?.();
     markWritePhase(options, "prep", tPrep);
 
+    // 🔄 Post-approval re-review (A5): when a non-admin edits content fields of an
+    // already-published entry on a gated collection whose workflow sits in a final
+    // state (or already has a staged review draft pending re-approval), stage the
+    // unreviewed changes into `content_drafts` so the live published row stays
+    // untouched, and reopen the workflow for re-review.
+    const rawKeys =
+      data !== null && typeof data === "object" ? Object.keys(data as Record<string, unknown>) : [];
+    const modifiesContentFields = rawKeys.some((key) => !NON_CONTENT_UPDATE_KEYS.has(key));
+    if (
+      !system &&
+      !isAdmin(effectiveUser) &&
+      effectiveUser?.role !== "admin" &&
+      requestedStatus !== "unpublish" &&
+      requestedStatus !== "draft" &&
+      modifiesContentFields &&
+      !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
+    ) {
+      let wfService: Awaited<ReturnType<typeof getWorkflowServiceLazy>> | null = null;
+      let gatedWorkflow: Awaited<
+        ReturnType<Awaited<ReturnType<typeof getWorkflowServiceLazy>>["getWorkflowForCollection"]>
+      > = null;
+      try {
+        wfService = await getWorkflowServiceLazy();
+        gatedWorkflow = await wfService.getWorkflowForCollection(
+          schema._id as string,
+          (tenantId as string | undefined) ?? undefined,
+        );
+      } catch (err) {
+        logger.debug("[collections] Post-approval workflow lookup skipped:", err);
+      }
+
+      if (wfService && gatedWorkflow?.gatePublication === true) {
+        const existing = await loadExistingRow();
+        const existingData =
+          existing.success && existing.data
+            ? (existing.data as unknown as Record<string, unknown>)
+            : undefined;
+        const alreadyPublished =
+          existingData?.status === "publish" || existingData?.status === "published";
+        if (alreadyPublished) {
+          const instance = await wfService.getWorkflowInstance(
+            entryId,
+            (tenantId as string | undefined) ?? undefined,
+            schema._id as string,
+            { bypassCache: true },
+          );
+          const currentStateDef = instance
+            ? gatedWorkflow.states.find((state) => state.id === instance.currentState)
+            : undefined;
+          const isFinal = Boolean(currentStateDef?.isFinal);
+          const existingReviewDraft =
+            !isFinal && instance
+              ? await this._findStagedReviewDraft(String(schema._id), entryId, tenantId)
+              : null;
+
+          if (isFinal || existingReviewDraft) {
+            const stagedData: Record<string, unknown> = existingReviewDraft
+              ? { ...existingReviewDraft }
+              : {};
+            if (finalData && typeof finalData === "object") {
+              for (const [key, value] of Object.entries(finalData as Record<string, unknown>)) {
+                if (!NON_CONTENT_UPDATE_KEYS.has(key)) {
+                  stagedData[key] = value;
+                }
+              }
+            }
+            const staged = await this._stageReviewDraft(
+              String(schema._id),
+              entryId,
+              stagedData,
+              String(effectiveUser?._id ?? ""),
+              tenantId,
+            );
+            if (staged) {
+              if (isFinal) {
+                await wfService.reopenPublishedOnEdit(
+                  schema._id as string,
+                  entryId,
+                  effectiveUser as { _id: DatabaseId; email?: string },
+                  (tenantId as string | undefined) ?? undefined,
+                );
+              }
+              return {
+                success: true as const,
+                data: existingData,
+                meta: { pendingReview: true } as QueryMeta & { pendingReview: true },
+              };
+            }
+          }
+        }
+      }
+    }
+
     // 🔗 Junction fields present in this request are extracted and stripped; an
     // omitted field leaves its existing edges untouched.
     const junction = plan.hasJunctions
@@ -1759,6 +1876,136 @@ export class CollectionsNamespace {
     options: LocalApiOptions = {},
   ) {
     return restoreEntryRevision(this, collectionId, entryId, version, options);
+  }
+
+  /**
+   * Look up an existing `"review"` staged draft for `(collectionId, entryId)` so
+   * follow-up edits while an entry is already awaiting re-review keep staging
+   * instead of overwriting the live published row.
+   */
+  private async _findStagedReviewDraft(
+    collectionId: string,
+    entryId: string,
+    tenantId: DatabaseId | null | undefined,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      if (typeof this._dbAdapter.content?.drafts?.getLatestForContent === "function") {
+        const res = await this._dbAdapter.content.drafts.getLatestForContent(
+          entryId as DatabaseId,
+          { tenantId },
+        );
+        const draft = res?.success ? res.data : null;
+        if (
+          draft &&
+          draft.status === "review" &&
+          (!draft.collectionId || String(draft.collectionId) === collectionId) &&
+          draft.data &&
+          typeof draft.data === "object" &&
+          !Array.isArray(draft.data)
+        ) {
+          return draft.data as Record<string, unknown>;
+        }
+        return null;
+      }
+      if (typeof this._dbAdapter.crud?.findMany === "function") {
+        const res = await this._dbAdapter.crud.findMany<BaseEntity>(
+          "content_drafts",
+          { contentId: entryId, collectionId, status: "review" } as QueryFilter<BaseEntity>,
+          { tenantId: tenantId as DatabaseId, bypassCache: true },
+        );
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const rows = res.data as unknown as Array<Record<string, unknown>>;
+          const latest = rows[rows.length - 1];
+          if (latest?.data && typeof latest.data === "object" && !Array.isArray(latest.data)) {
+            return latest.data as Record<string, unknown>;
+          }
+        }
+      }
+    } catch (err) {
+      logger.debug(
+        `[collections] Staged review draft lookup skipped for ${collectionId}/${entryId}:`,
+        err,
+      );
+    }
+    return null;
+  }
+
+  /**
+   * Stage post-approval content edits into `content_drafts` so the live
+   * published row stays untouched until a reviewer approves the re-review (A5).
+   * Degrades cleanly (`false`) when the adapter has no `content_drafts` store.
+   */
+  private async _stageReviewDraft(
+    collectionId: string,
+    entryId: string,
+    stagedData: Record<string, unknown>,
+    authorId: string,
+    tenantId: DatabaseId | null | undefined,
+  ): Promise<boolean> {
+    try {
+      if (typeof this._dbAdapter.content?.drafts?.upsertDraft === "function") {
+        const upserted = await this._dbAdapter.content.drafts.upsertDraft(
+          {
+            authorId: authorId as DatabaseId,
+            collectionId: collectionId as DatabaseId,
+            contentId: entryId as DatabaseId,
+            data: stagedData,
+            status: "review",
+            tenantId,
+          },
+          { tenantId },
+        );
+        return Boolean(upserted?.success);
+      }
+      if (typeof this._dbAdapter.crud?.insert === "function") {
+        const existing =
+          typeof this._dbAdapter.crud.findMany === "function"
+            ? await this._dbAdapter.crud.findMany<BaseEntity>(
+                "content_drafts",
+                { contentId: entryId, collectionId } as QueryFilter<BaseEntity>,
+                { tenantId: tenantId as DatabaseId, bypassCache: true },
+              )
+            : null;
+        const rows =
+          existing?.success && Array.isArray(existing.data)
+            ? (existing.data as unknown as Array<Record<string, unknown>>)
+            : [];
+        const latest = rows[rows.length - 1];
+        if (latest?._id && typeof this._dbAdapter.crud.update === "function") {
+          const updated = await this._dbAdapter.crud.update(
+            "content_drafts",
+            String(latest._id) as DatabaseId,
+            {
+              data: stagedData,
+              status: "review",
+              version: Number(latest.version ?? 1) + 1,
+            } as Partial<BaseEntity>,
+            { tenantId: tenantId as DatabaseId },
+          );
+          return Boolean(updated?.success);
+        }
+        const inserted = await this._dbAdapter.crud.insert(
+          "content_drafts",
+          {
+            contentId: entryId,
+            collectionId,
+            authorId,
+            data: stagedData,
+            status: "review",
+            version: 1,
+            tenantId,
+          } as unknown as BaseEntity,
+          { tenantId: tenantId as DatabaseId },
+        );
+        return Boolean(inserted?.success);
+      }
+    } catch (err) {
+      logger.debug(
+        `[collections] Could not stage review draft for ${collectionId}/${entryId}:`,
+        err,
+      );
+    }
+    return false;
   }
 
   private async recordRevision(
