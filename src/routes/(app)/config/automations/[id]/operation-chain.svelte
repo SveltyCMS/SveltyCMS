@@ -194,7 +194,7 @@ config forms never enter the initial chunk.
 			aria-label={automation_chain_aria()}
 		>
 			{#each operations as op, i (op.id)}
-				{const meta = getOperationMeta(op.type)}
+				{@const meta = getOperationMeta(op.type)}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
 					class="card p-4 border border-surface-500/30 dark:border-surface-600 rounded bg-surface-500/10 dark:bg-surface-900 relative"
@@ -257,7 +257,7 @@ config forms never enter the initial chunk.
 
 					<!-- Webhook Config -->
 					{#if op.type === 'webhook'}
-						{const cfg = op.config as WebhookOperationConfig}
+						{@const cfg = op.config as WebhookOperationConfig}
 						<div class="space-y-3">
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
 								<div class="md:col-span-2">
@@ -330,7 +330,7 @@ config forms never enter the initial chunk.
 
 					<!-- Email Config -->
 					{#if op.type === 'email'}
-						{const cfg = op.config as EmailOperationConfig}
+						{@const cfg = op.config as EmailOperationConfig}
 						<div class="space-y-3">
 							<div class="relative">
 								<Input
@@ -448,7 +448,7 @@ config forms never enter the initial chunk.
 
 					<!-- Log Config -->
 					{#if op.type === 'log'}
-						{const cfg = op.config as LogOperationConfig}
+						{@const cfg = op.config as LogOperationConfig}
 						<div class="space-y-3">
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
 								<div class="relative md:col-span-2">
@@ -499,7 +499,7 @@ config forms never enter the initial chunk.
 
 					<!-- Set Field Config -->
 					{#if op.type === 'set_field'}
-						{const cfg = op.config as SetFieldOperationConfig}
+						{@const cfg = op.config as SetFieldOperationConfig}
 						<div class="grid grid-cols-2 gap-3">
 							<Input
 								bind:value={cfg.field}
@@ -549,7 +549,7 @@ config forms never enter the initial chunk.
 
 					<!-- Condition Config -->
 					{#if op.type === 'condition'}
-						{const cfg = op.config as ConditionOperationConfig}
+						{@const cfg = op.config as ConditionOperationConfig}
 						<div class="grid grid-cols-3 gap-3">
 							<Input
 								bind:value={cfg.field}

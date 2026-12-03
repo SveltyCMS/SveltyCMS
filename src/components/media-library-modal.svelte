@@ -520,7 +520,7 @@
 				{:else}
 					<div class={gridClass} data-testid="media-library-grid">
 						{#each filteredFiles as file (getFileId(file))}
-							{const fileId = getFileId(file)}
+							{@const fileId = getFileId(file)}
 							<button
 								type="button"
 								class="group relative flex w-full flex-col overflow-hidden rounded-xl border bg-white text-start shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:bg-surface-900 dark:focus-visible:outline-primary-500 {selectedFiles.has(

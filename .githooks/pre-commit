@@ -99,24 +99,36 @@ elif run "🛡️  Risk audit (DB/SvelteKit/deps/OSV)" pm_run risk:audit; then
   record_gate --index risk
 fi
 
-# Step 5 — Unit tests (skip if only docs changed). The wrapper emits the JSON
-# report from this same run and enforces the per-area test-inventory floor, so a
-# subset/partial run can never be recorded as a full green suite again.
+# Step 5 — Unit tests (skip if only docs changed). By default runs changed-only
+# tests (`--changed --passWithNoTests`) for fast commits (~15s). Set
+# `PRECOMMIT_FULL=1` to run the full unit suite and enforce the inventory floor.
 if has_staged_changes '\.(md|mdx)$' && ! has_staged_changes '\.(ts|js|svelte)$'; then
   warn "Only docs changed — skipping unit tests"
   TOTAL=$((TOTAL - 1))
-elif run "🧪  Unit tests" pm_run scripts/test/run-unit-suite.ts; then
-  OK=$((OK + 1))
-  record_gate --index unit
+elif [ "${PRECOMMIT_FULL:-0}" = "1" ]; then
+  if run "🧪  Unit tests (full)" pm_run scripts/test/run-unit-suite.ts; then
+    OK=$((OK + 1))
+    record_gate --index unit
+  fi
+else
+  if run "🧪  Unit tests (changed)" pm_run scripts/test/run-unit-suite.ts --changed --passWithNoTests; then
+    OK=$((OK + 1))
+  fi
 fi
 
 # Step 6 — Component interaction tests (real DOM mount; runs when UI/Svelte/component/store files are staged)
-if ! has_staged_changes '\.svelte$|^(src/(components|routes|widgets|stores)/|tests/unit/components/|vitest\.dom\.config\.ts)'; then
+if ! has_staged_changes '\.svelte$|^(src/(components|routes|widgets|stores)/|tests/unit/components/|tests/config/vitest\.dom\.config\.ts|vitest\.dom\.config\.ts)'; then
   info "No UI/component changes staged — skipping DOM component tests"
   TOTAL=$((TOTAL - 1))
-elif run "🧩  Component interactions" pm_run test:unit:components; then
-  OK=$((OK + 1))
-  record_gate --index components
+elif [ "${PRECOMMIT_FULL:-0}" = "1" ]; then
+  if run "🧩  Component interactions (full)" pm_run test:unit:components; then
+    OK=$((OK + 1))
+    record_gate --index components
+  fi
+else
+  if run "🧩  Component interactions (changed)" pm_run scripts/test/run-unit-suite.ts --config=tests/config/vitest.dom.config.ts --layer=components --changed --passWithNoTests; then
+    OK=$((OK + 1))
+  fi
 fi
 
 # Step 7 — SBOM sync (keeps sbom.json in lockstep with bun.lock)

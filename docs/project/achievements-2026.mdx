@@ -6,7 +6,7 @@ order: 100
 icon: "mdi:chart-box-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-11-30"
+updated: "2026-12-03"
 tags:
   - "achievements"
   - "log"
@@ -958,6 +958,11 @@ To cement its position as the undisputed category leader against platforms like 
 - **Verification pillars wired**: API/GraphQL contract gate in `bun run check`; asserting all-route UX audit with a per-route contrast ratchet; kernel/extension inventory ratchets; 4-DB differential equivalence, frozen upgrade-path dumps, rolling-restart chaos soak, opt-in Firefox/WebKit projects, and the release trust-manifest generator. Open follow-ups stay in the [roadmap](./roadmap-2026.mdx).
 - **Security follow-ups (2026-11-30)**: async share-link password hashing (public verify path no longer blocks the event loop); WebSocket test secrets are header-only and the per-IP limit uses an O(1) counter; GraphQL query cost expands fragments at each use and aborts on a fragment bomb; the DB differential/interface suites use the public `collection.createModel` and a complete Svelte rune shim, restoring the Postgres/Mongo CI matrix.
 - **Security hardening (2026-11-29)**: optional `SETUP_TOKEN` with a process-wide completion lock; SAML single-use assertion cache plus email-claim/domain enforcement; OAuth state MAC moved from synchronous scrypt to HMAC-SHA-256; WebSocket tenant selection no longer trusts `x-tenant-id` and the yjs server supplies the real peer address; SQLite JSON patch paths quote non-identifier keys; a production boot now rejects test-mode flags without an explicit harness opt-in. Pinned by the unit suites listed in [Authentication & Session](../reference/security/threat-models/auth-session.mdx) and [System Operations](../reference/security/threat-models/system-ops.mdx).
+
+### December 2026
+
+- **RBAC, Editorial Approval & Bulk Hardening (2026-12-02)**: 256-bit permission index, `can(actor, permission, subject)` with `any | own | section` scopes, live permission-epoch revocation (`permRev`), admin-defined custom roles (reachable over HTTP), default `Reviewer` seat, compare-and-swap workflow transitions, auto-publish on gated final states, atomic review-step claiming with author/submitter self-approval prevention, `/inbox` notification backbone, and per-item bulk/batch RBAC & workflow publish gates.
+- **Strict RBAC Audit Logs & Per-Widget Dashboard Access (2026-12-03)**: dedicated `/config/audit-logs` viewer gated on `config:audit` with search, actor/event/IP/date-range filters, CSV/JSON export, and hash-chain verification (`Verify Chain`); explicit `requiresPermission` (and `requiresAdmin` where applicable) added to all 25 core dashboard widget manifests.
 
 ## Related
 

@@ -338,7 +338,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="w-full py-0.5 px-2.5 pb-1">
 				{#key toolbarControls!.component}
-					{const Component = toolbarControls!.component}
+					{@const Component = toolbarControls!.component}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -378,7 +378,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="w-full py-0.5 px-2.5 pb-1">
 				{#key toolbarControls!.component}
-					{const Component = toolbarControls!.component}
+					{@const Component = toolbarControls!.component}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -417,7 +417,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{const Component = toolbarControls!.component}
+					{@const Component = toolbarControls!.component}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -487,7 +487,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{const Component = toolbarControls!.component}
+					{@const Component = toolbarControls!.component}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -568,7 +568,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{const Component = toolbarControls!.component}
+					{@const Component = toolbarControls!.component}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -582,7 +582,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 			>
 				<div class="p-0 w-full min-w-0">
 					{#key toolbarControls!.component}
-						{const Component = toolbarControls!.component}
+						{@const Component = toolbarControls!.component}
 						<Component {...toolbarControls!.props} />
 					{/key}
 				</div>

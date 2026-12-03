@@ -781,7 +781,7 @@ This layout provides the administrative shell, including sidebars and header con
 						{#if !pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent}
 							<div
 								data-sticky-action-bar
-								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-white/95 dark:bg-surface-900/95 backdrop-blur-md"
+								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-(--admin-surface-card)/95 backdrop-blur-md"
 								style="min-height: var(--admin-sticky-bar-height, 56px);"
 								role="toolbar"
 								aria-label={applayout_page_actions()}
@@ -810,7 +810,7 @@ This layout provides the administrative shell, including sidebars and header con
 					{#if !screen.isMobile && rightSidebarState !== 'hidden'}
 						<aside
 							data-testid="app-right-sidebar"
-							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s bg-white bg-linear-to-r dark:border-surface-500 dark:from-surface-700 dark:to-surface-900 md:max-lg:hidden"
+							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s border-(--admin-border-default) bg-(--admin-surface-sidebar) md:max-lg:hidden"
 							aria-label={applayout_right_sidebar()}
 						>
 							{#await loadRightSidebar()}

@@ -453,7 +453,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 			<!-- Scrollable Step Content -->
 			<div class="min-h-0 flex-1 overflow-y-auto space-y-3 pb-4 pe-0.5">
 				<AdminCard
-					class="overflow-hidden border border-surface-500/30 bg-white dark:border-surface-500/40 dark:bg-surface-900/50"
+					class="overflow-hidden border border-(--admin-border-default) bg-(--admin-surface-card)"
 				>
 					<!-- STEP 1: Trigger -->
 					{#if activeStep === 1}
@@ -499,7 +499,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 										data-testid="automation-trigger-types"
 									>
 										{#each [{ type: 'event', label: 'Event Hook', icon: 'mdi:flash-outline', desc: automation_trigger_event_desc() }, { type: 'schedule', label: 'Schedule', icon: 'mdi:clock-outline', desc: automation_trigger_schedule_desc() }, { type: 'manual', label: 'Manual', icon: 'mdi:gesture-tap', desc: automation_trigger_manual_desc() }] as triggerOption (triggerOption.type)}
-											{const isSelected = flow.trigger.type === triggerOption.type}
+											{@const isSelected = flow.trigger.type === triggerOption.type}
 											<Button
 												variant="transparent"
 												aria-pressed={isSelected}

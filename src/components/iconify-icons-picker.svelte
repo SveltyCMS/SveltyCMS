@@ -797,8 +797,8 @@ Advanced icon picker with search, pagination, and favorites.
 						in:fade={{ duration: prefersReducedMotion ? 0 : 300 }}
 					>
 						{#each displayIcons as icon, index (icon)}
-							{const fullIconName = icon.includes(':') ? icon : `${selectedLibrary}:${icon}`}
-							{const isSelectedIcon = iconselected === fullIconName}
+							{@const fullIconName = icon.includes(':') ? icon : `${selectedLibrary}:${icon}`}
+							{@const isSelectedIcon = iconselected === fullIconName}
 							<div
 								onclick={() => selectIcon(icon)}
 								onkeydown={(e) => {

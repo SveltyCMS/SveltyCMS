@@ -165,6 +165,10 @@ export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
     testFiles: ["tests/unit/routes/monitor-page-server.test.ts"],
   },
   {
+    route: "config/audit-logs",
+    testFiles: ["tests/unit/routes/audit-logs-page-server.test.ts"],
+  },
+  {
     route: "config/queue",
     testFiles: [
       "tests/unit/routes/queue-page-server.test.ts",

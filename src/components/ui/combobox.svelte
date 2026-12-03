@@ -363,9 +363,9 @@ async loading, grouped options, configurable debounce, and clearable selection.
 						{group.name}
 					</div>
 					{#each group.items as opt (opt.value)}
-						{const flatIndex = flatFilteredOptions.indexOf(opt)}
-						{const active = flatIndex === activeIndex}
-						{const selected = opt.value === value}
+						{@const flatIndex = flatFilteredOptions.indexOf(opt)}
+						{@const active = flatIndex === activeIndex}
+						{@const selected = opt.value === value}
 
 						<button
 							type="button"
@@ -401,8 +401,8 @@ async loading, grouped options, configurable debounce, and clearable selection.
 				<!-- Flat options -->
 			{:else if filteredOptions.length > 0}
 				{#each filteredOptions as opt, i (opt.value)}
-					{const active = i === activeIndex}
-					{const selected = opt.value === value}
+					{@const active = i === activeIndex}
+					{@const selected = opt.value === value}
 
 					<button
 						type="button"

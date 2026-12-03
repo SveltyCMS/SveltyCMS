@@ -861,7 +861,7 @@
 										{formatDate(token.createdAt)}
 									{:else if header.key === 'expiresAt'}
 										{#if token.expiresAt}
-											{const daysLeft = Math.ceil(
+											{@const daysLeft = Math.ceil(
 												(new Date(token.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
 											)}
 											<span

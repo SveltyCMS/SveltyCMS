@@ -1873,7 +1873,7 @@ bulk actions, and predictive preloading.
 																</div>
 															{:else if (header as TableHeader).component}
 																<!-- Dynamic Plugin Component Injection -->
-																{const pluginId = ((header as TableHeader).id || '').split('-')[0]}
+																{@const pluginId = ((header as TableHeader).id || '').split('-')[0]}
 
 																<PluginComponent
 																	{pluginId}

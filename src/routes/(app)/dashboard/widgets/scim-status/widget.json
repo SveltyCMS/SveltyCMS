@@ -14,6 +14,7 @@
     "h": 2
   },
   "category": "static",
-  "sveltycms": ">=0.0.8",
+  "sveltycms": "\u003e=0.0.8",
+  "requiresPermission": "config:accessManagement",
   "requiresAdmin": true
 }

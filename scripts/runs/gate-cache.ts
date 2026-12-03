@@ -40,7 +40,7 @@ const KEYED_FILES = [
   "package.json",
   "bun.lock",
   "vitest.config.ts",
-  "vitest.dom.config.ts",
+  "tests/config/vitest.dom.config.ts",
   "playwright.config.ts",
   "scripts/test/coverage-budget.json",
 ] as const;

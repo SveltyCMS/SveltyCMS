@@ -34,9 +34,9 @@ describe("package gate scripts", () => {
 
   it("exposes the DOM interaction and E2E smoke gates", () => {
     const scripts = readPkgScripts();
-    expect(scripts["test:unit:components"]).toContain("vitest.dom.config.ts");
+    expect(scripts["test:unit:components"]).toContain("tests/config/vitest.dom.config.ts");
     expect(scripts["test:e2e:smoke"]).toContain("tests/e2e/smoke.spec.ts");
-    expect(existsSync(join(ROOT, "vitest.dom.config.ts"))).toBe(true);
+    expect(existsSync(join(ROOT, "tests/config/vitest.dom.config.ts"))).toBe(true);
     expect(existsSync(join(ROOT, "tests/e2e/smoke.spec.ts"))).toBe(true);
   });
 
@@ -98,8 +98,8 @@ describe("pre-push hook", () => {
     expect(prePush).toContain("test:coverage");
     expect(prePush).toContain("test:unit:components");
     expect(prePush).toContain("scripts/test/mutate-core.ts");
-    // The plain suite is not re-run: pre-commit already did it.
-    expect(prePush).not.toMatch(/(?:pm_run|bun run) test:unit(?!:)/);
+    // Pre-commit runs changed-only unit tests for speed; pre-push runs the full suite.
+    expect(prePush).toMatch(/(?:pm_run|bun run) test:unit(?!:)/);
     expect(prePush).toContain("run-integration.ts");
     expect(prePush).not.toContain("run-integration-tests");
   });

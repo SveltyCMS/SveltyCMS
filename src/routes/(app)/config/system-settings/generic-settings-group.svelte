@@ -948,7 +948,7 @@ Handles all field types and validation automatically
 											: 'border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-700/40'}"
 									>
 										{#if (values[availableLangsField.key] as string[])?.length > 0}
-											{const languages = values[availableLangsField.key] as string[]}
+											{@const languages = values[availableLangsField.key] as string[]}
 											{#each languages as langCode (langCode)}
 												<Badge
 													variant="tertiary"
@@ -1147,7 +1147,7 @@ Handles all field types and validation automatically
 											: 'border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-700/40'}"
 									>
 										{#if (values[localesField.key] as string[])?.length > 0}
-											{const locales = values[localesField.key] as string[]}
+											{@const locales = values[localesField.key] as string[]}
 											{#each locales as langCode (langCode)}
 												<Badge
 													variant="tertiary"
@@ -1538,7 +1538,7 @@ Handles all field types and validation automatically
 											: 'border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-700/40'}"
 									>
 										{#if (values[field.key] as string[])?.length > 0}
-											{const languages = values[field.key] as string[]}
+											{@const languages = values[field.key] as string[]}
 											{#each languages as langCode (langCode)}
 												<Badge
 													variant="tertiary"
@@ -1638,7 +1638,7 @@ Handles all field types and validation automatically
 											: 'border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-700/40'}"
 									>
 										{#if (values[field.key] as LogLevel[])?.length > 0}
-											{const levels = values[field.key] as LogLevel[]}
+											{@const levels = values[field.key] as LogLevel[]}
 											{#each levels as level (level)}
 												<Badge
 													variant="tertiary"
@@ -1678,7 +1678,7 @@ Handles all field types and validation automatically
 										>
 											<div class="max-h-48 overflow-auto">
 												{#each LOG_LEVELS as level (level)}
-													{const currentValues = (values[field.key] as LogLevel[]) || []}
+													{@const currentValues = (values[field.key] as LogLevel[]) || []}
 													{#if !currentValues.includes(level)}
 														<Button
 															variant="transparent"

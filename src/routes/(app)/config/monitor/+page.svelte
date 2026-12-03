@@ -370,7 +370,7 @@
 				<div class="space-y-3">
 					{#if data.security?.recentIncidents?.length > 0}
 						{#each data.security.recentIncidents as incident (incident._id)}
-							{const inc = incident as any}
+							{@const inc = incident as any}
 							<div
 								class="flex items-center gap-3 rounded border-s-4 border-error-500 bg-surface-500/10 p-3 dark:bg-surface-800"
 							>

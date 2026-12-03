@@ -209,7 +209,7 @@ Designed to be used in a dashboard layout (e.g. side-by-side with preview).
 					<div class="space-y-2">
 						{#if analysisResult.suggestions.length > 0}
 							{#each analysisResult.suggestions as suggestion (suggestion.id)}
-								{const suggestionIcon =
+								{@const suggestionIcon =
 									suggestion.type === 'error'
 										? 'mdi:alert-circle'
 										: suggestion.type === 'warning'

@@ -114,7 +114,7 @@ Displays detailed SEO analysis results in a modal overlay.
 					<!-- Group by priority/type implicitly by sorting -->
 					<h4 class="h4">{seo_analysis_room_improvement()}</h4>
 					{#each analysisResult.suggestions as suggestion (suggestion.title)}
-						{const suggestionIcon =
+						{@const suggestionIcon =
 							suggestion.type === 'error'
 								? 'mdi:alert-circle'
 								: suggestion.type === 'warning'

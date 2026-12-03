@@ -1042,6 +1042,7 @@ export default defineConfig(() => {
         outputStructure: "message-modules",
         emitTsDeclarations: true,
         isServer: "import.meta.env.SSR",
+        lazyUrlPatternPolyfill: true,
       }),
     ],
     resolve: {

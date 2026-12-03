@@ -109,7 +109,7 @@ token reference stay out of the initial chunk.
 			<span class="font-medium">{automation_trigger_label()}</span>
 			{#if flow.trigger.type === 'event'}
 				{#each flow.trigger.events || [] as event (event)}
-					{const meta = AUTOMATION_EVENTS.find((e) => e.event === event)}
+					{@const meta = AUTOMATION_EVENTS.find((e) => e.event === event)}
 					<Badge preset="tonal" color="primary" size="sm">
 						<iconify-icon icon={meta?.icon || 'mdi:flash'} class="me-1"></iconify-icon>
 						{meta?.label || event}
@@ -129,7 +129,7 @@ token reference stay out of the initial chunk.
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			<span class="font-medium">{automation_chain_label()}</span>
 			{#each flow.operations as op, i (op.id)}
-				{const meta = getOperationMeta(op.type)}
+				{@const meta = getOperationMeta(op.type)}
 				<Badge preset="tonal" color="secondary" size="sm">
 					<iconify-icon icon={meta?.icon || 'mdi:cog'} class="me-1"></iconify-icon>
 					{meta?.label || op.type}
@@ -207,7 +207,7 @@ token reference stay out of the initial chunk.
 				</div>
 
 				{#each testResult.operationResults as opResult, i (i)}
-					{const opMeta = OPERATION_TYPES.find((t) => t.type === opResult.type)}
+					{@const opMeta = OPERATION_TYPES.find((t) => t.type === opResult.type)}
 					<div class="py-2 border-t border-(--admin-border-default)">
 						<div class="flex items-center gap-2 text-sm mb-1">
 							<iconify-icon

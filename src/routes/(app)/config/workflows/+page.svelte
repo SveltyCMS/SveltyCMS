@@ -732,7 +732,7 @@ Professional free-form canvas with:
 		<div class="-mt-1 flex min-h-0 flex-1 flex-col gap-2 sm:mt-0 sm:gap-4 pb-1">
 			<!-- Toolbar (collapsible on mobile) -->
 			<AdminCard
-				class="shrink-0 border border-surface-500/20 bg-white p-2.5 sm:p-4 shadow-sm dark:border-surface-500/30 dark:bg-surface-900"
+				class="shrink-0 border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-4 shadow-sm"
 				data-testid="workflow-toolbar"
 			>
 				<button
@@ -961,7 +961,7 @@ Professional free-form canvas with:
 										class="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm transition-all duration-150
 										{link.selected || hoveredConnectorId === link.id
 											? 'border-primary-500 bg-primary-500 text-white scale-105 ring-2 ring-primary-500/20'
-											: 'border-surface-500/30 bg-white text-surface-900 shadow-xs dark:border-surface-600 dark:bg-surface-800 dark:text-surface-100'}"
+											: 'border-(--admin-border-default) bg-(--admin-surface-card) text-surface-900 shadow-xs dark:text-surface-100'}"
 										style="left: {link.lx}px; top: {link.ly}px;"
 									>
 										<span class="max-w-35 truncate">{link.label}</span>
@@ -991,7 +991,7 @@ Professional free-form canvas with:
 								data-testid={`workflow-state-${state.id}`}
 								data-wf-state-id={state.id}
 								aria-label={`State: ${state.label}`}
-								class="group absolute z-10 w-55 cursor-grab touch-none rounded-xl border bg-white shadow-sm transition-all duration-150 active:cursor-grabbing dark:bg-surface-900
+								class="group absolute z-10 w-55 cursor-grab touch-none rounded-xl border bg-(--admin-surface-card) shadow-sm transition-all duration-150 active:cursor-grabbing
 								{isSelected
 									? 'border-primary-500 shadow-lg ring-4 ring-primary-500/15 scale-[1.015]'
 									: 'border-surface-500/30 hover:border-surface-500/30 hover:shadow-md dark:border-surface-500/40 dark:hover:border-surface-600'}"
@@ -1108,7 +1108,7 @@ Professional free-form canvas with:
 
 					<!-- Bottom-Right Canvas Controls (desktop only; moved into Properties header on <lg) -->
 					<div
-						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-surface-500/30 bg-white/90 p-1 shadow-md backdrop-blur-sm dark:border-surface-500/40 dark:bg-surface-900/90"
+						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-surface-card)/90 p-1 shadow-md backdrop-blur-sm"
 					>
 						<Tooltip title="Zoom out">
 							<button
@@ -1149,11 +1149,11 @@ Professional free-form canvas with:
 
 				<!-- Properties Inspector (sticky footer on <lg, right sidebar on lg+) -->
 				<AdminCard
-					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-surface-500/20 bg-white p-2.5 sm:p-5 shadow-md lg:shadow-sm dark:border-surface-500/30 dark:bg-surface-900"
+					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-5 shadow-md lg:shadow-sm"
 				>
 					<div
 						class="{propertiesOpen
-							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-white dark:bg-surface-900 lg:static lg:m-0 lg:border-b-0 lg:p-0'
+							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-(--admin-surface-card) lg:static lg:m-0 lg:border-b-0 lg:p-0'
 							: ''} flex items-center justify-between gap-2"
 					>
 						<button

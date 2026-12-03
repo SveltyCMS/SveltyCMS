@@ -237,7 +237,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 	>
 		<!-- Search & Bulk Actions -->
 		<AdminCard
-			class="space-y-2 sm:space-y-4 border border-surface-500/30 bg-white p-2.5 sm:p-5 shadow-sm backdrop-blur-md dark:border-surface-500/40 dark:bg-surface-900/50"
+			class="space-y-2 sm:space-y-4 border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-5 shadow-sm backdrop-blur-md"
 		>
 			<div class="flex flex-col md:flex-row items-center gap-2 sm:gap-4">
 				<div class="relative flex-1 w-full">
@@ -315,7 +315,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 
 		{#if isLoading}
 			<AdminCard
-				class="border border-surface-500/30 bg-white p-6 shadow-sm backdrop-blur-md dark:border-surface-500/40 dark:bg-surface-900/50"
+				class="border border-(--admin-border-default) bg-(--admin-surface-card) p-6 shadow-sm backdrop-blur-md"
 				data-testid="automations-loading"
 			>
 				<div class="flex flex-col items-center justify-center gap-4 py-20 grayscale opacity-50">
@@ -330,7 +330,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 			</AdminCard>
 		{:else if flows.length === 0}
 			<AdminCard
-				class="border-2 border-dashed border-surface-500/30 bg-white p-12 text-center shadow-sm backdrop-blur-md dark:border-surface-500/40 dark:bg-surface-900/50"
+				class="border-2 border-dashed border-(--admin-border-default) bg-(--admin-surface-card) p-12 text-center shadow-sm backdrop-blur-md"
 				data-testid="automations-empty"
 			>
 				<iconify-icon
@@ -357,7 +357,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 			</AdminCard>
 		{:else}
 			<AdminCard
-				class="space-y-4 border border-surface-500/30 bg-white p-6 shadow-sm backdrop-blur-md dark:border-surface-500/40 dark:bg-surface-900/50"
+				class="space-y-4 border border-(--admin-border-default) bg-(--admin-surface-card) p-6 shadow-sm backdrop-blur-md"
 				data-testid="automations-list"
 			>
 				<div class="grid gap-4">

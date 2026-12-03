@@ -167,7 +167,9 @@ test("audit all 21 admin routes (light + dark, desktop + mobile, Axe WCAG 2.2 AA
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
 
-      const axe = await new AxeBuilder({ page })
+      const axe = await new AxeBuilder({
+        page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
+      })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
         .analyze();
 

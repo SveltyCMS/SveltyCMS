@@ -84,7 +84,7 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 {#if isEmptyCell}
 	<span aria-label={table_no_value()}><span aria-hidden="true">–</span></span>
 {:else if DisplayComponent && !loadFailed}
-	{const Component = DisplayComponent}
+	{@const Component = DisplayComponent}
 	<Component
 		field={{ db_fieldName: fieldName, label: fieldName, widget: { Name: widgetName } }}
 		value={displayValue}

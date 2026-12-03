@@ -214,9 +214,9 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 		{:else}
 			<div class="grid grid-cols-1 gap-2 p-1">
 				{#each filteredEntries as entry (entry._id || entry.id)}
-					{const id = entry._id || entry.id || ''}
-					{const idStr = String(id)}
-					{const isSelected = selected.has(idStr)}
+					{@const id = entry._id || entry.id || ''}
+					{@const idStr = String(id)}
+					{@const isSelected = selected.has(idStr)}
 					<Button
 						variant="outline"
 						type="button"

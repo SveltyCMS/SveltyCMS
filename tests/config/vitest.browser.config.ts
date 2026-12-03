@@ -14,9 +14,9 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { playwright } from "@vitest/browser-playwright";
 import type { PluginOption } from "vite";
 import { defineConfig } from "vitest/config";
-import { pathAliases } from "./path-aliases.ts";
+import { pathAliases } from "../../path-aliases.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 const resolvedAliases = Object.fromEntries(
   Object.entries(pathAliases).map(([key, value]) => [key, path.resolve(__dirname, value)]),

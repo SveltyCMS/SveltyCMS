@@ -148,7 +148,7 @@ optional custom content via snippet.
 					<p class="px-3 py-2 text-center text-xs text-surface-400">{emptyMessage}</p>
 				{:else}
 					{#each filteredOptions as opt (opt.value)}
-						{const selected = value === opt.value}
+						{@const selected = value === opt.value}
 						<button
 							type="button"
 							class={cn(

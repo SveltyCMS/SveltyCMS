@@ -451,7 +451,7 @@ Comprehensive image editing interface with svelte-canvas integration.
 									{#each editorWidgets as widget (widget.key)}
 										{#if activatedTools.has(widget.key) || activeState === widget.key}
 											{#if widget.tool}
-												{const Component = widget.tool}
+												{@const Component = widget.tool}
 												<Component
 													bind:this={toolInstances[widget.key]}
 													onCancel={() => imageEditorStore.cancelActiveTool()}
@@ -501,7 +501,7 @@ Comprehensive image editing interface with svelte-canvas integration.
 					class="editor-bottom-dock editor-desktop-dock editor-glass-dock absolute inset-x-0 bottom-0 z-20 overflow-x-auto px-2 py-1.5 md:px-3 w-full h-fit max-h-fit bg-(--editor-chrome-bg) border-t border-(--editor-chrome-border)"
 				>
 					{#key toolbarControls.component}
-						{const Component = toolbarControls.component}
+						{@const Component = toolbarControls.component}
 						<Component {...toolbarControls.props} />
 					{/key}
 				</div>
