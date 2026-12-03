@@ -15,7 +15,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-03",
-      "fingerprint": "55e8551b28cd12bd58d918a289378ed99bb10d2c5f720369c66594b421385497"
+      "fingerprint": "80781e55b34e8dd544f7ba76b65a7c072851b19f719b16ad9f0efad1b91354d1"
     },
     {
       "id": "auth-session",
