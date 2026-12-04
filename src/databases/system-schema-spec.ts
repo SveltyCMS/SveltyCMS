@@ -28,7 +28,7 @@
  * - verbatim raw-SQL escape hatch for hand-tuned dialect constructs
  */
 
-export const DIALECTS = ["sqlite", "postgresql", "mariadb"] as const;
+const DIALECTS = ["sqlite", "postgresql", "mariadb"] as const;
 export type Dialect = (typeof DIALECTS)[number];
 
 /** SQL column: logical name + per-dialect type/nullability/default. */

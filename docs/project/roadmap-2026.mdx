@@ -100,7 +100,6 @@ tags:
   - Run the Firefox/WebKit projects on a nightly gate (`CROSS_BROWSER=true`; CI never sets it).
   - Burn down the 75 known serious `color-contrast` nodes (26 route/mode rows) recorded by the UX-audit ratchet.
   - Unify the 4-DB differential runner (fast tier uses `test:kernel`/SQLite; the full matrix uses `run-integration.ts`/`bun test`).
-- **Transient-error classification**: add one shared `isTransientPlatformError()` (module runner, `ECONNRESET`/`EPIPE`, shutdown) and route cache/service catches through it.
 - **Editorial journey matrix**:
   - Extend the composite journey to `MediaUpload`, `Date`, `Tags`, and `Repeater`.
   - Add a shared-harness `page.on("pageerror")` trap to the whole Chromium project.
@@ -135,8 +134,8 @@ tags:
 ## 10. UX & Design-System Consistency (Active Backlog)
 
 - **Permissions matrix**: move the bespoke access-management table onto `SmartTableShell`/native table primitives.
-- **Save models**: define one dirty-state/save contract across user overrides, admin theme, and preset import; make the action bar consistent.
-- **SmartTableShell adoption**: migrate media table, trash, queue, and webhook logs so list chrome has one owner.
+- **Save models**: extend the shared `AdminSaveBar` dirty-state/save contract (adopted on admin theme + preset import, system settings, and workflows) to user permission overrides.
+- **SmartTableShell adoption**: migrate the media table onto `SmartTableShell` (trash, queue, and webhook logs now share unified `SmartTableShell` toolbars, empty states, and retry recovery).
 
 ---
 

@@ -55,7 +55,7 @@ function firstNonEmpty(...values: Array<string | undefined | null>): string | un
  * Applies a `%s` title template to a base page title cleanly without double-applying
  * if the raw title already ends with the templated suffix.
  */
-export function applySeoTitleTemplate(rawTitle: string, template?: string | null): string {
+function applySeoTitleTemplate(rawTitle: string, template?: string | null): string {
   const cleanTitle = rawTitle.trim();
   const cleanTemplate = template?.trim();
   if (!cleanTitle || !cleanTemplate) return cleanTitle;

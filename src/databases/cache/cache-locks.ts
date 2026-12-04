@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { isTransientPlatformError } from "@utils/transient-error";
 import { generateUUID } from "@utils/native-utils";
 
 /**
@@ -116,7 +117,11 @@ export class CacheLockManager {
       this.activeLocks.set(key, ownerId);
       return ownerId;
     } catch (err) {
-      logger.error(`[CacheLock] Failed to acquire lock for ${key}`, err);
+      if (isTransientPlatformError(err)) {
+        logger.debug(`[CacheLock] Transient error acquiring lock for ${key}`, err);
+      } else {
+        logger.error(`[CacheLock] Failed to acquire lock for ${key}`, err);
+      }
       // 🔴 FIX 6: signal a genuine L2 error distinctly from "lock is held".
       // Returning null here made get() poll waitForCache for 1000ms against a
       // dead Redis — and on a real Redis outage the "winner" never populates,
@@ -149,7 +154,11 @@ export class CacheLockManager {
         if (currentOwner === lockOwner) await l2.del(lockKey);
       }
     } catch (err) {
-      logger.error(`[CacheLock] Failed to release lock for ${key}`, err);
+      if (isTransientPlatformError(err)) {
+        logger.debug(`[CacheLock] Transient error releasing lock for ${key}`, err);
+      } else {
+        logger.error(`[CacheLock] Failed to release lock for ${key}`, err);
+      }
     } finally {
       this.activeLocks.delete(key);
     }

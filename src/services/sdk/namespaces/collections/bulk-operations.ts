@@ -118,7 +118,7 @@ export interface BulkDenial {
 }
 
 /** Denials ride in `meta` — the only envelope field every response path keeps. */
-export function withBulkDenials<T>(
+function withBulkDenials<T>(
   result: DatabaseResult<T>,
   denied: readonly BulkDenial[],
 ): DatabaseResult<T> {

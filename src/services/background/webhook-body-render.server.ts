@@ -85,7 +85,7 @@ export function resolveWebhookEntryId(payload: unknown): string | undefined {
 }
 
 /** JSON serialization that cannot abort a delivery on a circular payload. */
-export function serializeWebhookPayload(payload: unknown): string {
+function serializeWebhookPayload(payload: unknown): string {
   try {
     return JSON.stringify(payload) ?? "null";
   } catch {

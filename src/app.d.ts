@@ -68,6 +68,8 @@ declare global {
       language: string;
       permissions: string[];
       roles: Role[];
+      /** Narrowed subset of `roles` actually held by the current `user` (memoized once in `handleAuthorization`). */
+      callerRoles?: Role[];
       session_id?: DatabaseId;
       /**
        * Session id parsed once by `classifyRequest` on API GET/HEAD/OPTIONS.

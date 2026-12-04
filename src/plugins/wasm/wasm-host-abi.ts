@@ -17,10 +17,10 @@ import { isBlockedEgressHost } from "@utils/egress-guard";
 import { WasmErrorCode, WasmLogLevel, type WasmHostContext } from "./types";
 
 /** Maximum DB queries a WASM plugin can execute per hook call */
-export const MAX_QUERIES_PER_HOOK = 100;
+const MAX_QUERIES_PER_HOOK = 100;
 
 /** Tables that a WASM plugin is NEVER permitted to read or write */
-export const PROTECTED_COLLECTIONS = new Set([
+const PROTECTED_COLLECTIONS = new Set([
   "users",
   "sessions",
   "tokens",

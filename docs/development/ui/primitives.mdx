@@ -356,6 +356,35 @@ Because the dialog is portaled, a Playwright locator scoped to the button that o
 | `contentClass`                 | `string`                                                                                   | —           | Classes on the scrollable body.                                                                      |
 | `headerClass`                  | `string`                                                                                   | —           | Classes on the header bar.                                                                           |
 
+## AdminSaveBar
+
+`src/components/ui/admin-save-bar.svelte`. Shared dirty-state action bar and navigation guard for configuration and settings screens. Renders nothing when `dirty` is `false` (unless `errorMessage` is set), and guards both in-app SvelteKit navigation (`beforeNavigate` confirmation modal) and browser tab closes (`beforeunload`) while `dirty && !saving`.
+
+```svelte
+<AdminSaveBar
+  dirty={hasChanges}
+  saving={isSaving}
+  summary="You have unsaved changes."
+  errorMessage={saveError}
+  onSave={handleSave}
+  onDiscard={handleDiscard}
+/>
+```
+
+| Prop                                    | Type                          | Default                       | Role                                                                                          |
+| :-------------------------------------- | :---------------------------- | :---------------------------- | :-------------------------------------------------------------------------------------------- |
+| `dirty`                                 | `boolean`                     | —                             | Controls visibility, navigation guard, and `Ctrl+S`/`Cmd+S` save shortcut.                    |
+| `saving`                                | `boolean`                     | `false`                       | Locks Save/Discard and disables double-submit while a save request is in flight.              |
+| `disabled`                              | `boolean`                     | `false`                       | Disables Save (for validation errors) while leaving Discard active.                           |
+| `summary`                               | `string`                      | `'You have unsaved changes.'` | Plain-language dirty-state summary inside the `role="region"` / `aria-live="polite"` bar.     |
+| `errorMessage`                          | `string \| null`              | `null`                        | Inline error banner rendered with `role="alert"` for in-place recovery.                       |
+| `onSave`, `onDiscard`                   | `() => void \| Promise<void>` | —                             | Primary save and optional discard handlers.                                                   |
+| `guardNavigation`                       | `boolean`                     | `true`                        | Enables `beforeNavigate` modal confirmation and `beforeunload` warning while `dirty`.         |
+| `ignoreSamePathname`                    | `boolean`                     | `true`                        | Lets query/tab changes on the same pathname pass without prompting (`false` guards tabs too). |
+| `enableShortcut`                        | `boolean`                     | `true`                        | Binds `Ctrl+S` / `Cmd+S` to `onSave` when `dirty && !saving && !disabled`.                    |
+| `sticky`                                | `boolean`                     | `true`                        | Sticks the bar to the bottom edge; pass `false` for inline header placement.                  |
+| `saveTestId`, `discardTestId`, `testId` | `string`                      | —                             | Forwarded `data-testid` hooks for Playwright and DOM tests.                                   |
+
 ## Next steps
 
 - Compose them inside [Page shells](./shells.mdx).

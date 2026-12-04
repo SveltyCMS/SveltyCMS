@@ -189,7 +189,7 @@ export function virtualCollectionsResolvers(dbAdapter: IDBAdapter, tenantId?: st
   return virtualCollectionsQueryResolvers(dbAdapter, tenantId);
 }
 
-export function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: string | null) {
+function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: string | null) {
   const tid = tenantId ?? "default";
 
   return {

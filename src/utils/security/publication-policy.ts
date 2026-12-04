@@ -32,7 +32,6 @@ export type PublicationFilter = "published" | "draft" | "all";
  * here; `scripts/content-status-repair.ts` migrates the legacy rows.
  */
 export const PUBLISHED_STATUS_LIST: readonly string[] = CANONICAL_PUBLISHED_STATUS_VALUES;
-export const PUBLISHED_STATUS_VALUES: ReadonlySet<string> = new Set(PUBLISHED_STATUS_LIST);
 
 /** True when a row's `status` means "published" (either spelling, case-insensitive). */
 export function isPublishedStatus(row: unknown): boolean {

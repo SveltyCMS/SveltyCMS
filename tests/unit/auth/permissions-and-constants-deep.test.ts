@@ -28,6 +28,7 @@ import {
   isAdminRoleWithRoles,
   isMfaRequiredForUser,
   registerPermission,
+  resolveCallerRoles,
   setRolePermissions,
   validateSessionMfaRequirement,
   validateUserPermission,
@@ -223,22 +224,13 @@ describe("permissions.ts deep coverage", () => {
     ).toBe(false);
   });
 
-  it("evaluates unmapped permissions outside the 64-bit dynamic window via fallback in both hasPermissionWithRoles and hasPermissionByAction", () => {
-    // Fill remaining dynamic bit slots (bits 45..62, at most 18 slots) so subsequent dynamic ids return 0n
-    for (let i = 0; i < 25; i++) {
-      registerPermission({
-        _id: `plugin:fill-slot-${i}` as DatabaseId,
-        name: `Fill Slot ${i}`,
-        action: PermissionAction.READ,
-        type: PermissionType.PLUGIN,
-        contextId: `fill-slot-${i}`,
-      });
-    }
-
-    const overflowPermId = "plugin:overflow-unmapped-perm" as DatabaseId;
+  it("evaluates unmapped permissions (derived workflow ids outside bitmask) via fallback in both hasPermissionWithRoles and hasPermissionByAction", () => {
+    // Derived workflow permissions (`workflow:<wf>:<transition>`) are never allocated a bitmask slot,
+    // so `getPermissionBit()` returns 0n and exercises `evaluateUnmappedPermission` + `hasPermissionByAction` fallback.
+    const overflowPermId = "workflow:wf-deep:approve" as DatabaseId;
     registerPermission({
       _id: overflowPermId,
-      name: "Overflow Unmapped Permission",
+      name: "Workflow Deep Approve",
       action: PermissionAction.EXECUTE,
       type: PermissionType.PLUGIN,
       contextId: "overflow-unmapped",
@@ -265,6 +257,10 @@ describe("permissions.ts deep coverage", () => {
       name: "DeniedOv",
       permissions: [],
     });
+
+    // Admin fast-path & single-user cache invalidation
+    expect(hasPermissionWithRoles(makeUser({ isAdmin: true }), overflowPermId, [])).toBe(true);
+    invalidatePermissionCache("ov-1");
 
     // evaluateUnmappedPermission branches
     expect(
@@ -295,6 +291,11 @@ describe("permissions.ts deep coverage", () => {
         [deniedRole],
       ),
     ).toBe(false);
+    expect(
+      hasPermissionWithRoles(makeUser({ _id: "ov-5" as DatabaseId, role: "" }), overflowPermId, [
+        deniedRole,
+      ]),
+    ).toBe(false);
 
     // hasPermissionByAction fallback line (reqBit === 0n -> userRole.permissions?.includes(...))
     expect(
@@ -313,6 +314,20 @@ describe("permissions.ts deep coverage", () => {
         PermissionType.PLUGIN,
         "overflow-unmapped",
         [deniedRole],
+      ),
+    ).toBe(false);
+    const noPermsRole = makeRole({
+      _id: "no-perms-ov" as DatabaseId,
+      name: "NoPermsOv",
+      permissions: undefined as unknown as string[],
+    });
+    expect(
+      hasPermissionByAction(
+        makeUser({ role: "no-perms-ov" }),
+        PermissionAction.EXECUTE,
+        PermissionType.PLUGIN,
+        "overflow-unmapped",
+        [noPermsRole],
       ),
     ).toBe(false);
   });
@@ -337,6 +352,33 @@ describe("permissions.ts deep coverage", () => {
         PermissionAction.DELETE,
         PermissionType.SYSTEM,
         "media",
+      ),
+    ).toBe(true);
+
+    // Missing userRoles defaults to deny for non-admin
+    expect(
+      hasPermissionByAction(
+        makeUser({ role: "editor" }),
+        PermissionAction.READ,
+        PermissionType.SYSTEM,
+        "media",
+      ),
+    ).toBe(false);
+
+    // Role with isAdmin=true grants action automatically even when user.isAdmin is false
+    const roleLevelAdmin = makeRole({
+      _id: "role-super" as DatabaseId,
+      name: "RoleSuper",
+      isAdmin: true,
+      permissions: [],
+    });
+    expect(
+      hasPermissionByAction(
+        makeUser({ role: "role-super", isAdmin: false }),
+        PermissionAction.DELETE,
+        PermissionType.SYSTEM,
+        "media",
+        [roleLevelAdmin],
       ),
     ).toBe(true);
 
@@ -470,18 +512,81 @@ describe("permissions.ts deep coverage", () => {
     expect(getCallerRoles(makeUser({ role: "ROLE-EDITOR" }), catalog).map((r) => r._id)).toEqual([
       "role-editor",
     ]);
+    // Unknown primary role on single-role fast path returns empty array
+    expect(getCallerRoles(makeUser({ role: "nonexistent-role" }), catalog)).toEqual([]);
+    // Non-string user.role without roleIds returns empty array
+    expect(
+      getCallerRoles(makeUser({ role: undefined as unknown as string, roleIds: [] }), catalog),
+    ).toEqual([]);
 
-    // Multi-role caller via roleIds + hydrated user.roles entries (with and without _id)
+    // Mixed-case role _id: primary matches case-insensitively, roleIds enforces exact _id match
+    const mixedRole = makeRole({
+      _id: "Role-Mixed" as DatabaseId,
+      name: "MixedCase",
+      permissions: ["collection:read"],
+    });
+    const mixedCatalog: Role[] = [
+      { _id: "" as DatabaseId, name: "   ", permissions: [] },
+      mixedRole,
+      makeRole({ _id: "role-dup-name" as DatabaseId, name: "MixedCase", permissions: [] }),
+    ];
+    expect(getCallerRoles(makeUser({ role: "role-mixed" }), mixedCatalog)).toEqual([mixedRole]);
+    expect(
+      getCallerRoles(makeUser({ role: "", roleIds: ["Role-Mixed" as DatabaseId] }), mixedCatalog),
+    ).toEqual([mixedRole]);
+    // roleIds must not match by role name or wrong-case _id
+    expect(
+      getCallerRoles(
+        makeUser({
+          role: "ghost",
+          roleIds: ["mixedcase" as DatabaseId, "role-mixed" as DatabaseId],
+        }),
+        mixedCatalog,
+      ),
+    ).toEqual([]);
+
+    // Multi-role caller via roleIds + hydrated user.roles entries (with dedup and nameless/unknown entries)
     const multiRoleUser = Object.assign(
       makeUser({
         _id: "u-multi" as DatabaseId,
         role: "role-editor",
-        roleIds: ["role-reviewer" as DatabaseId],
+        roleIds: [
+          "role-editor" as DatabaseId,
+          "role-reviewer" as DatabaseId,
+          "unknown-id" as DatabaseId,
+        ],
       }),
-      { roles: [{ _id: "role-publisher" }, { name: "NamelessOnly" }] },
+      {
+        roles: [
+          { _id: "role-reviewer" },
+          { _id: "role-publisher" },
+          { _id: "editor" },
+          { name: "NamelessOnly" },
+        ],
+      },
     );
     const held = getCallerRoles(multiRoleUser, catalog);
     expect(held.map((r) => r._id)).toEqual(["role-editor", "role-reviewer", "role-publisher"]);
+
+    // resolveCallerRoles: reuses memoized locals.callerRoles, handles missing user, locals.roles, and fallbackCatalog
+    const precomputed = [reviewerRole];
+    expect(resolveCallerRoles({ callerRoles: precomputed, user: null, roles: catalog })).toBe(
+      precomputed,
+    );
+    expect(resolveCallerRoles({ user: null, roles: catalog })).toEqual([]);
+    expect(resolveCallerRoles({ user: makeUser({ role: "editor" }), roles: catalog })).toEqual([
+      editorRole,
+    ]);
+    expect(resolveCallerRoles({ user: makeUser({ role: "publisher" }) }, catalog)).toEqual([
+      publisherRole,
+    ]);
+    expect(resolveCallerRoles({ user: makeUser({ role: "editor" }) })).toEqual([]);
+
+    // Caller with hydrated user.roles ONLY (no primary user.role and no user.roleIds)
+    const hydratedOnlyUser = Object.assign(makeUser({ _id: "u-hyd" as DatabaseId, role: "" }), {
+      roles: [{ _id: "role-publisher" }],
+    });
+    expect(getCallerRoles(hydratedOnlyUser, catalog).map((r) => r._id)).toEqual(["role-publisher"]);
 
     // Caller with roleIds ONLY (no primary user.role)
     const secondaryOnlyUser = makeUser({

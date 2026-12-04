@@ -18,7 +18,7 @@
  */
 
 /** Attribute stamped on `<html>` once the client has taken over the SSR tree. */
-export const HYDRATION_ATTRIBUTE = "data-hydrated";
+const HYDRATION_ATTRIBUTE = "data-hydrated";
 
 /** Value that attribute carries once hydration completed. */
 const HYDRATION_VALUE = "true";

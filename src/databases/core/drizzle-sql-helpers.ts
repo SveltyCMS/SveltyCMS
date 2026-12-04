@@ -621,7 +621,7 @@ export const SQL_TABLE_ALIASES: Record<string, string> = {
   systemVirtualFolders: "systemVirtualFolders",
 };
 
-export const SYSTEM_COLLECTIONS = new Set([
+const SYSTEM_COLLECTIONS = new Set([
   ...Object.keys(SQL_TABLE_ALIASES),
   "audit_logs",
   "auditLogs",

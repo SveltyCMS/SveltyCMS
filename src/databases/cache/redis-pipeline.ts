@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { isTransientPlatformError } from "@utils/transient-error";
 
 export interface RedisWriteEntry {
   key: string;
@@ -91,7 +92,11 @@ export class RedisWriteBatcher {
     if (this.writeFlushTimer) return;
     this.writeFlushTimer = setTimeout(() => {
       this.flush(l2).catch((err) => {
-        logger.error("[RedisBatcher] Background flush error:", err);
+        if (isTransientPlatformError(err)) {
+          logger.debug("[RedisBatcher] Background flush skipped (transient):", err);
+        } else {
+          logger.error("[RedisBatcher] Background flush error:", err);
+        }
       });
     }, this.WRITE_BATCH_MS);
 
@@ -166,7 +171,11 @@ export class RedisWriteBatcher {
         }
       }
     } catch (err) {
-      logger.error("[RedisBatcher] Pipeline flush failure:", err);
+      if (isTransientPlatformError(err)) {
+        logger.debug("[RedisBatcher] Pipeline flush skipped (transient):", err);
+      } else {
+        logger.error("[RedisBatcher] Pipeline flush failure:", err);
+      }
     }
   }
 

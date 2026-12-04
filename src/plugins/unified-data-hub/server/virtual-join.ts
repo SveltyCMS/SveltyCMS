@@ -176,18 +176,6 @@ export function buildInFilter(
   return { [key]: keys };
 }
 
-export function filterRowsByIn(
-  rows: FederatedRow[],
-  foreignField: string,
-  keys: string[],
-): FederatedRow[] {
-  const keySet = new Set(keys.map(String));
-  return rows.filter((row) => {
-    const value = row[foreignField] ?? row._source.sourceKey;
-    return keySet.has(String(value));
-  });
-}
-
 export function mergeRelationIntoRows(
   primaryRows: FederatedRow[],
   relationName: string,
@@ -223,5 +211,3 @@ export function assertJoinKeyBudget(keyCount: number): void {
     );
   }
 }
-
-export { applyInFilters } from "./in-filter-utils";

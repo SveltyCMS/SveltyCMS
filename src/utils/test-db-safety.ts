@@ -13,7 +13,7 @@
  */
 
 /** DB names that must never appear in live `config/private.ts` (developer machine). */
-export const LIVE_DEVELOPER_FORBIDDEN_DB_NAMES = new Set(["benchmark_shared", "sveltycms_test"]);
+const LIVE_DEVELOPER_FORBIDDEN_DB_NAMES = new Set(["benchmark_shared", "sveltycms_test"]);
 
 /**
  * True when a live developer config points at an isolated test/benchmark database.

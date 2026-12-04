@@ -788,7 +788,7 @@ export function readEncryptionContext(
 }
 
 /** Admins and system callers keep every field. Everyone else is redacted. */
-export function readerMaySeeGuardedFields(
+function readerMaySeeGuardedFields(
   user: { _id?: unknown; role?: unknown; isAdmin?: unknown } | null | undefined,
   system?: boolean,
 ): boolean {

@@ -21,7 +21,7 @@ export function assertIdentifier(value: string, label: string): string {
   return value;
 }
 
-export function quoteIdentifier(dialect: SqlDialect, name: string): string {
+function quoteIdentifier(dialect: SqlDialect, name: string): string {
   const safe = assertIdentifier(name, "identifier");
   if (dialect === "mariadb") return `\`${safe}\``;
   return `"${safe}"`;

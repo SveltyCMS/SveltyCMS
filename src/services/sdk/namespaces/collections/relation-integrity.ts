@@ -17,7 +17,7 @@ import type { BaseEntity, DatabaseId, IDBAdapter } from "@src/databases/db-inter
 import type { RelationOnDeleteAction } from "@src/widgets/core/relation/types";
 import { schemaCacheEntries } from "./schema-store";
 
-export const MAX_RELATIONAL_ON_DELETE_FANOUT = 100;
+const MAX_RELATIONAL_ON_DELETE_FANOUT = 100;
 
 export interface InboundRelationRule {
   sourceSchema: Schema;
@@ -71,7 +71,7 @@ function schemaMatchesTarget(targetSchema: Schema, targetRef: string): boolean {
  * Collect all unique schemas currently loaded in memory alongside any explicitly
  * supplied candidate schemas.
  */
-export function resolveCandidateSchemas(explicitSchemas?: readonly Schema[]): Schema[] {
+function resolveCandidateSchemas(explicitSchemas?: readonly Schema[]): Schema[] {
   const byKey = new Map<string, Schema>();
   const add = (schema: Schema | null | undefined) => {
     if (!schema) return;
@@ -87,7 +87,7 @@ export function resolveCandidateSchemas(explicitSchemas?: readonly Schema[]): Sc
 }
 
 /** Discover inbound relation fields referencing `targetSchema` that declare `onDelete`. */
-export function collectInboundRelationRules(
+function collectInboundRelationRules(
   targetSchema: Schema,
   candidateSchemas?: readonly Schema[],
 ): InboundRelationRule[] {

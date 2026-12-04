@@ -1,13 +1,18 @@
 /**
  * @file tests/unit/databases/mongo-upsert-one-rt.test.ts
- * @description Mongo upsert is one findOneAndUpdate (upsert:true) — not
- *   update-then-create. _id lives on the filter so $setOnInsert stays free of it
- *   (Mongoose 9 rejects `_id` in $setOnInsert).
+ * @description Contract tests for MongoCrudMethods single-round-trip upsert and
+ *   unified `withNativeCollection` raw-collection fast path + logged Mongoose fallback.
+ *
+ * Features:
+ * - Single-round-trip `upsert` via `findOneAndUpdate` (`upsert: true`, no `_id` in `$setOnInsert`)
+ * - Raw native collection execution with ISO date coercion and scalar/object `writeConcern`
+ * - Logged Mongoose fallback (`logger.debug`) across permanent delete, soft delete, single delete, and updateMany
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MongoCrudMethods } from "@src/databases/mongodb/crud-methods";
 import type { DatabaseId } from "@src/content/types";
+import { logger } from "@utils/logger";
 
 describe("MongoCrudMethods.upsert", () => {
   it("issues a single findOneAndUpdate with upsert:true and no _id in $setOnInsert", async () => {
@@ -138,5 +143,239 @@ describe("MongoCrudMethods.deleteMany & updateMany raw collection parity", () =>
       Record<string, unknown>,
     ];
     expect(fallbackOpts.strict).toBe(false);
+  });
+});
+
+describe("MongoCrudMethods.withNativeCollection raw success & logged fallback", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("logs and falls back to model.deleteMany on permanent deleteMany driver error", async () => {
+    const driverErr = new Error("raw deleteMany failed");
+    const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    const rawDeleteMany = vi.fn().mockRejectedValue(driverErr);
+    const modelDeleteMany = vi.fn().mockResolvedValue({ deletedCount: 4 });
+    const crud = new MongoCrudMethods(
+      {
+        deleteMany: modelDeleteMany,
+        collection: { name: "posts", deleteMany: rawDeleteMany },
+        schema: { strict: true, paths: {} },
+      } as never,
+      { mapQuery: (q: unknown) => q },
+    );
+
+    const res = await crud.deleteMany({ status: "archived" } as never, {
+      permanent: true,
+      tenantId: "tenant-1" as DatabaseId,
+      hints: { mongo: { writeConcern: 1 } },
+    });
+
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data).toEqual({ deletedCount: 4, matchedCount: 4 });
+    }
+    expect(rawDeleteMany).toHaveBeenCalledTimes(1);
+    expect(modelDeleteMany).toHaveBeenCalledTimes(1);
+    expect(debugSpy).toHaveBeenCalledWith(
+      "[MongoCrud] raw deleteMany fell back to Mongoose model:",
+      driverErr,
+    );
+  });
+
+  it("logs and falls back to model.updateMany with strict:false on soft deleteMany driver error", async () => {
+    const driverErr = new Error("raw soft deleteMany failed");
+    const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    const rawUpdateMany = vi.fn().mockRejectedValue(driverErr);
+    const modelUpdateMany = vi.fn().mockResolvedValue({ modifiedCount: 2, matchedCount: 3 });
+    const crud = new MongoCrudMethods(
+      {
+        updateMany: modelUpdateMany,
+        collection: { name: "posts", updateMany: rawUpdateMany },
+        schema: { strict: true, paths: {} },
+      } as never,
+      { mapQuery: (q: unknown) => q },
+    );
+
+    const res = await crud.deleteMany({ status: "draft" } as never, {
+      tenantId: "tenant-1" as DatabaseId,
+      userId: "user-9" as DatabaseId,
+    });
+
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data).toEqual({ deletedCount: 2, matchedCount: 3 });
+    }
+    expect(modelUpdateMany).toHaveBeenCalledTimes(1);
+    const [, , opts] = modelUpdateMany.mock.calls[0] as [unknown, unknown, Record<string, unknown>];
+    expect(opts.strict).toBe(false);
+    expect(debugSpy).toHaveBeenCalledWith(
+      "[MongoCrud] raw soft deleteMany fell back to Mongoose model:",
+      driverErr,
+    );
+  });
+
+  it("handles raw success and logged fallback for single permanent delete", async () => {
+    const driverErr = new Error("raw deleteOne failed");
+    const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    const rawDeleteOne = vi
+      .fn()
+      .mockResolvedValueOnce({ deletedCount: 1 })
+      .mockRejectedValueOnce(driverErr);
+    const modelDeleteOne = vi.fn().mockResolvedValue({ deletedCount: 1 });
+    const crud = new MongoCrudMethods(
+      {
+        modelName: "posts",
+        deleteOne: modelDeleteOne,
+        collection: { name: "posts", deleteOne: rawDeleteOne },
+        schema: { strict: true, paths: {} },
+      } as never,
+      { mapQuery: (q: unknown) => q },
+    );
+
+    const ok = await crud.delete("entry-1" as DatabaseId, {
+      permanent: true,
+      tenantId: "tenant-1" as DatabaseId,
+      hints: { mongo: { writeConcern: "majority" } },
+    });
+    expect(ok.success).toBe(true);
+    expect(modelDeleteOne).not.toHaveBeenCalled();
+    expect(rawDeleteOne.mock.calls[0]?.[1]).toEqual({ writeConcern: { w: "majority" } });
+
+    const fallback = await crud.delete("entry-2" as DatabaseId, {
+      permanent: true,
+      tenantId: "tenant-1" as DatabaseId,
+      hints: { mongo: { writeConcern: "majority" } },
+    });
+    expect(fallback.success).toBe(true);
+    expect(modelDeleteOne).toHaveBeenCalledTimes(1);
+    expect(debugSpy).toHaveBeenCalledWith(
+      "[MongoCrud] raw deleteOne fell back to Mongoose model:",
+      driverErr,
+    );
+  });
+
+  it("handles raw success and logged fallback for single soft delete", async () => {
+    const driverErr = new Error("raw updateOne failed");
+    const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    const rawFindOne = vi.fn().mockResolvedValue({ _id: "entry-1", slug: "hello" });
+    const rawUpdateOne = vi
+      .fn()
+      .mockResolvedValueOnce({ modifiedCount: 1 })
+      .mockRejectedValueOnce(driverErr);
+    const modelFindOne = vi.fn();
+    const modelUpdateOne = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    const crud = new MongoCrudMethods(
+      {
+        modelName: "posts",
+        findOne: modelFindOne,
+        updateOne: modelUpdateOne,
+        collection: { name: "posts", findOne: rawFindOne, updateOne: rawUpdateOne },
+        schema: {
+          strict: true,
+          paths: { slug: { _userProvidedOptions: { unique: true } } },
+          indexes: () => [],
+        },
+      } as never,
+      { mapQuery: (q: unknown) => q },
+    );
+
+    const ok = await crud.delete("entry-1" as DatabaseId, {
+      tenantId: "tenant-1" as DatabaseId,
+      userId: "user-7" as DatabaseId,
+      hints: { mongo: { writeConcern: { w: "majority", j: true } } },
+    });
+    expect(ok.success).toBe(true);
+    expect(modelUpdateOne).not.toHaveBeenCalled();
+    const [, rawSet, rawOpts] = rawUpdateOne.mock.calls[0] as [
+      unknown,
+      { $set: Record<string, unknown> },
+      Record<string, unknown>,
+    ];
+    expect(rawSet.$set.isDeleted).toBe(true);
+    expect(rawSet.$set.deletedBy).toBe("user-7");
+    expect(String(rawSet.$set.slug)).toMatch(/^hello_DELETED_\d+$/);
+    expect(rawOpts).toEqual({ writeConcern: { w: "majority", j: true } });
+
+    const fallback = await crud.delete("entry-1" as DatabaseId, {
+      tenantId: "tenant-1" as DatabaseId,
+      userId: "user-7" as DatabaseId,
+    });
+    expect(fallback.success).toBe(true);
+    expect(modelUpdateOne).toHaveBeenCalledTimes(1);
+    const [, , modelOpts] = modelUpdateOne.mock.calls[0] as [
+      unknown,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(modelOpts.strict).toBe(false);
+    expect(debugSpy).toHaveBeenCalledWith(
+      "[MongoCrud] raw soft delete fell back to Mongoose model:",
+      driverErr,
+    );
+  });
+
+  it("handles raw success and logged fallback for updateMany", async () => {
+    const driverErr = new Error("raw updateMany failed");
+    const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    const rawUpdateMany = vi
+      .fn()
+      .mockResolvedValueOnce({ modifiedCount: 5 })
+      .mockRejectedValueOnce(driverErr);
+    const modelUpdateMany = vi.fn().mockResolvedValue({ modifiedCount: 2 });
+    const crud = new MongoCrudMethods(
+      {
+        updateMany: modelUpdateMany,
+        collection: { name: "posts", updateMany: rawUpdateMany },
+        schema: { strict: true, paths: {} },
+      } as never,
+      { mapQuery: (q: unknown) => q },
+    );
+
+    const cutoff = new Date("2026-07-01T00:00:00.000Z");
+    const ok = await crud.updateMany(
+      { updatedAt: { $lt: cutoff } } as never,
+      { status: "published" } as never,
+      {
+        tenantId: "tenant-1" as DatabaseId,
+        hints: { mongo: { writeConcern: 1 } },
+      },
+    );
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data).toEqual({ modifiedCount: 5 });
+    }
+    expect(modelUpdateMany).not.toHaveBeenCalled();
+    const [rawFilter, , rawOpts] = rawUpdateMany.mock.calls[0] as [
+      Record<string, unknown>,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(rawFilter.updatedAt).toEqual({
+      $lt: "2026-07-01T00:00:00.000Z",
+    });
+    expect(rawOpts).toEqual({ writeConcern: { w: 1 } });
+
+    const fallback = await crud.updateMany(
+      { status: "draft" } as never,
+      { status: "published" } as never,
+      { tenantId: "tenant-1" as DatabaseId },
+    );
+    expect(fallback.success).toBe(true);
+    if (fallback.success) {
+      expect(fallback.data).toEqual({ modifiedCount: 2 });
+    }
+    expect(modelUpdateMany).toHaveBeenCalledTimes(1);
+    const [, , fallbackOpts] = modelUpdateMany.mock.calls[0] as [
+      unknown,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(fallbackOpts.strict).toBe(false);
+    expect(fallbackOpts.cloneUpdate).toBe(false);
+    expect(debugSpy).toHaveBeenCalledWith(
+      "[MongoCrud] raw updateMany fell back to Mongoose model:",
+      driverErr,
+    );
   });
 });

@@ -147,7 +147,7 @@ async function resolveDb(event: RequestEvent): Promise<IDBAdapter | null> {
 }
 
 /** Clamp `expires_in` to the 60–3600 s window (default 900). */
-export function clampTokenTtlSeconds(raw: string | undefined): number {
+function clampTokenTtlSeconds(raw: string | undefined): number {
   const text = raw?.trim() ?? "";
   if (!/^\d+$/.test(text)) return DEFAULT_TOKEN_TTL_SECONDS;
   const parsed = Number.parseInt(text, 10);
@@ -162,7 +162,7 @@ export function clampTokenTtlSeconds(raw: string | undefined): number {
  * behaviour). Any requested value outside the client's allowlist is rejected
  * outright rather than silently narrowed.
  */
-export function resolveTokenScopes(
+function resolveTokenScopes(
   rawScope: string | undefined,
   allowedScopes: readonly WebMcpOAuthScope[],
 ): WebMcpOAuthScope[] | null {

@@ -13,7 +13,7 @@
  * - Validates href/src attributes against allowlisted protocols
  */
 
-import { sanitizeHtml, HTML_ALLOWED_TAGS } from "@src/utils/sanitize-html.server";
+import { sanitizeHtml } from "@src/utils/sanitize-html.server";
 import { decodeHtmlEntities } from "@src/utils/sanitize-html";
 
 // ── Fast-path matchers (module scope = compiled once, zero per-call cost) ──
@@ -27,9 +27,6 @@ const XSS_URL_SCHEME_RE =
 // Any `on…=` handler — separator is whitespace, quote (post-quote injection
 // `"onerror=…`), `/` (self-closing), `>` or string start. Case-insensitive.
 const XSS_EVENT_HANDLER_RE = /(?:^|[\s"'>/])on\w+\s*=/i;
-
-/** Allowlisted safe HTML tags to preserve (mirrors the parser allowlist). */
-export const SAFE_TAGS = new Set<string>(HTML_ALLOWED_TAGS);
 
 /**
  * Sanitize a single string value against XSS vectors.

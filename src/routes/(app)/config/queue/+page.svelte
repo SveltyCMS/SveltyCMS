@@ -100,8 +100,55 @@
 	let isRetryingFailed = $state(false);
 	let isDeleting = $state(false);
 	let isClearing = $state(false);
+	let isRefreshing = $state(false);
 	let detailsOpen = $state(false);
 	let selectedJob = $state<QueueJob | null>(null);
+
+	const activeStatusFilter = $derived(page.url.searchParams.get('status'));
+	const hideRoutineActive = $derived(page.url.searchParams.get('hideRoutine') === 'true');
+	const hasActiveFilter = $derived(Boolean(activeStatusFilter) || hideRoutineActive);
+	const QUEUE_IDLE_EMPTY_DESC = 'Jobs appear here once a background task is queued.';
+	const QUEUE_FILTERED_EMPTY_DESC =
+		'No jobs match the active status or heartbeat filter. Clear filters to view all jobs.';
+
+	function getResetFiltersUrl() {
+		const params = new URLSearchParams(page.url.searchParams.toString());
+		params.delete('status');
+		params.delete('hideRoutine');
+		params.set('offset', '0');
+		return `?${params.toString()}`;
+	}
+
+	async function handleRefresh() {
+		if (isRefreshing) return;
+		isRefreshing = true;
+		try {
+			await refreshAll();
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message || String(e) : 'Failed to refresh queue.');
+		} finally {
+			isRefreshing = false;
+		}
+	}
+
+	async function handleRetrySingleJob(jobId: string, closeDetailsOnSuccess = false) {
+		if (isRetrying) return;
+		isRetrying = true;
+		try {
+			const result = await retryJob(jobId);
+			if (result.success) {
+				toast.success('Job rescheduled.');
+				if (closeDetailsOnSuccess) detailsOpen = false;
+				await refreshAll();
+			} else {
+				toast.error('Failed to retry job.');
+			}
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message || String(e) : 'Failed to retry job.');
+		} finally {
+			isRetrying = false;
+		}
+	}
 
 	/** What each built-in handler actually does — shown in the row detail dialog. */
 	const taskDescriptions: Record<string, string> = {
@@ -601,8 +648,8 @@
 				<SmartTableShell
 					empty={data.jobs.length === 0}
 					emptyTitle={queue_empty()}
-					emptyDescription="Jobs appear here once a background task is queued."
-					emptyIcon="mdi:tray-off"
+					emptyDescription={hasActiveFilter ? QUEUE_FILTERED_EMPTY_DESC : QUEUE_IDLE_EMPTY_DESC}
+					emptyIcon={hasActiveFilter ? 'mdi:filter-off-outline' : 'mdi:tray-off'}
 					showPagination={data.totalCount > 0}
 					{currentPage}
 					rowsPerPage={pageSize}
@@ -612,25 +659,55 @@
 					onUpdatePage={(next) => goto(getPaginationUrl((next - 1) * pageSize))}
 					onUpdateRowsPerPage={(rows) => goto(getLimitUrl(rows))}
 				>
+					{#snippet emptyAction()}
+						<div data-testid="queue-empty-action" class="flex items-center justify-center gap-2">
+							{#if hasActiveFilter}
+								<Button
+									variant="tertiary"
+									size="sm"
+									href={getResetFiltersUrl()}
+									leadingIcon="mdi:filter-off-outline"
+									data-testid="queue-empty-clear-filter"
+								>
+									{queue_clear_filter()}
+								</Button>
+							{:else}
+								<Button
+									variant="ghost"
+									size="sm"
+									onclick={handleRefresh}
+									loading={isRefreshing}
+									leadingIcon="mdi:refresh"
+								>
+									{button_refresh()}
+								</Button>
+							{/if}
+						</div>
+					{/snippet}
+
 					<table class={SMART_TABLE}>
 						<thead class={SMART_TABLE_THEAD}>
 							<tr
 								class="border-b border-surface-500/30 text-xs uppercase tracking-wide dark:border-surface-600"
 							>
 								{#each [{ key: '_id', label: queue_job_id() }, { key: 'taskType', label: queue_task_type() }, { key: 'status', label: queue_status() }, { key: 'attempts', label: queue_attempts() }, { key: 'nextRunAt', label: queue_next_run() }, { key: 'createdAt', label: queue_created() }] as col (col.key)}
-									<th class="{SMART_TABLE_TH} text-center">
+									{@const isSorted = (page.url.searchParams.get('sort') || 'createdAt') === col.key}
+									{@const sortDir =
+										page.url.searchParams.get('order') === 'asc' ? 'ascending' : 'descending'}
+									<th class="{SMART_TABLE_TH} text-center" aria-sort={isSorted ? sortDir : 'none'}>
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+											class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => handleSort(col.key)}
 										>
 											{col.label}
-											{#if (page.url.searchParams.get('sort') || 'createdAt') === col.key}
+											{#if isSorted}
 												<iconify-icon
 													icon={page.url.searchParams.get('order') === 'asc'
 														? 'mdi:arrow-up'
 														: 'mdi:arrow-down'}
 													class="text-primary-500"
+													aria-hidden="true"
 												></iconify-icon>
 											{/if}
 										</button>
@@ -709,29 +786,11 @@
 													<Button
 														variant="primary"
 														disabled={isRetrying}
-														onclick={async () => {
-															isRetrying = true;
-															try {
-																const result = await retryJob(job._id);
-																if (result.success) {
-																	toast.success('Job rescheduled.');
-																	await refreshAll();
-																} else {
-																	toast.error('Failed to retry job.');
-																}
-															} catch (e: unknown) {
-																toast.error(
-																	e instanceof Error
-																		? e.message || String(e)
-																		: 'Failed to retry job.'
-																);
-															} finally {
-																isRetrying = false;
-															}
-														}}
+														onclick={() => handleRetrySingleJob(job._id)}
+														aria-label={queue_retry_title()}
 														size="sm"
 													>
-														<iconify-icon icon="mdi:replay"></iconify-icon>
+														<iconify-icon icon="mdi:replay" aria-hidden="true"></iconify-icon>
 													</Button>
 												</Tooltip>
 											{/if}
@@ -838,7 +897,19 @@
 		{/if}
 
 		{#snippet footer()}
-			<div class="flex justify-end">
+			<div class="flex justify-end gap-2">
+				{#if selectedJob?.status === 'failed'}
+					<Button
+						variant="primary"
+						loading={isRetrying}
+						disabled={isRetrying}
+						leadingIcon="mdi:replay"
+						onclick={() => selectedJob && handleRetrySingleJob(selectedJob._id, true)}
+						data-testid="queue-details-retry"
+					>
+						{button_retry()}
+					</Button>
+				{/if}
 				<Button variant="secondary" onclick={() => (detailsOpen = false)}>{button_close()}</Button>
 			</div>
 		{/snippet}
@@ -848,7 +919,9 @@
 		<div class="flex w-full items-center justify-center sm:justify-end">
 			<Button
 				variant="surface"
-				onclick={() => refreshAll()}
+				onclick={handleRefresh}
+				loading={isRefreshing}
+				disabled={isRefreshing}
 				leadingIcon="mdi:refresh"
 				data-testid="queue-refresh"
 				aria-label={queue_refresh_aria()}

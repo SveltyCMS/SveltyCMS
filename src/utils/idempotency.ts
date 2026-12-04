@@ -26,7 +26,7 @@ import { assertSafeJsonObject, JsonGuardError } from "@utils/security/json-guard
 export const IDEMPOTENCY_TTL_SECONDS = 86_400;
 
 /** Maximum accepted header length to bound cache key memory. */
-export const MAX_IDEMPOTENCY_KEY_LENGTH = 256;
+const MAX_IDEMPOTENCY_KEY_LENGTH = 256;
 
 /** Maximum serialized response body size cached per idempotency entry (2 MiB). */
 const MAX_CACHED_BODY_BYTES = 2 * 1024 * 1024;

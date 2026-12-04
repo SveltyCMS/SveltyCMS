@@ -53,10 +53,10 @@ import {
 } from "./tool-registry";
 
 /** MCP protocol revision this endpoint implements. */
-export const MCP_PROTOCOL_VERSION = "2025-06-18";
+const MCP_PROTOCOL_VERSION = "2025-06-18";
 
 /** `serverInfo.name` reported by `initialize`. */
-export const MCP_SERVER_NAME = "sveltycms-webmcp";
+const MCP_SERVER_NAME = "sveltycms-webmcp";
 
 /** Bearer scheme prefix (case-insensitive, 7 characters). */
 const BEARER_SCHEME = "bearer ";
@@ -150,7 +150,7 @@ async function resolveDb(event: RequestEvent): Promise<IDBAdapter | null> {
 }
 
 /** Extract the bearer value from `Authorization: Bearer …` (null when absent/malformed). */
-export function readBearerToken(request: Request): string | null {
+function readBearerToken(request: Request): string | null {
   const header = request.headers.get("authorization");
   if (!header) return null;
 
@@ -241,7 +241,7 @@ async function ensureToolsRegistered(db: IDBAdapter): Promise<void> {
 }
 
 /** Derive the JSON Schema advertised by `tools/list`. */
-export function buildToolInputSchema(tool: ServerToolDef): Record<string, unknown> {
+function buildToolInputSchema(tool: ServerToolDef): Record<string, unknown> {
   if (tool.inputSchema) return tool.inputSchema;
 
   const properties: Record<string, unknown> = {};
@@ -258,7 +258,7 @@ export function buildToolInputSchema(tool: ServerToolDef): Record<string, unknow
 }
 
 /** Shape a registry tool for `tools/list`. */
-export function toMcpTool(tool: ServerToolDef): Record<string, unknown> {
+function toMcpTool(tool: ServerToolDef): Record<string, unknown> {
   return {
     name: tool.name,
     description: tool.description,

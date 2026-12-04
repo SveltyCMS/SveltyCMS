@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { isRuntimeTeardownError, isTransientPlatformError } from "@utils/transient-error";
 import { isSetupComplete } from "../../utils/setup-check-fast";
 import { cacheService } from "./cache-service";
 import { CacheCategory } from "./types";
@@ -153,15 +154,19 @@ export class CacheWarmingService {
       logger.info(`✨ Cache Warming Complete in ${(performance.now() - start).toFixed(2)}ms`);
       return true;
     } catch (err) {
-      // Vite closes its module runner during HMR reloads and dev-server shutdown.
-      // A warm that was awaiting a dynamic import then rejects with this message;
-      // it is expected teardown noise, not a cache failure.
-      if (err instanceof Error && err.message.includes("Vite module runner has been closed")) {
-        logger.debug("[CacheWarming] Skipped: dev module runner closed during reload/shutdown");
-        // The timer belongs to the old module graph. Stop it now instead of
-        // retrying every 4 minutes against a closed runner; the next HMR
-        // evaluation installs a fresh singleton.
-        this.dispose();
+      // Vite closes its module runner during HMR reloads and dev-server shutdown,
+      // and transient DB/socket blips can interrupt a background warm without
+      // indicating a broken cache service.
+      if (isTransientPlatformError(err)) {
+        if (isRuntimeTeardownError(err)) {
+          logger.debug("[CacheWarming] Skipped: dev module runner closed during reload/shutdown");
+          // The timer belongs to the old module graph. Stop it now instead of
+          // retrying every 4 minutes against a closed runner; the next HMR
+          // evaluation installs a fresh singleton.
+          this.dispose();
+        } else {
+          logger.debug("[CacheWarming] Skipped due to transient platform error:", err);
+        }
       } else {
         logger.error("Failed to warm cache", err);
       }

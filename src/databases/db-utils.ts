@@ -38,11 +38,3 @@ export const KNOWN_PRIVATE_KEYS =
   privateConfigSchema && "entries" in privateConfigSchema
     ? Object.keys(privateConfigSchema.entries).filter((key) => !INFRASTRUCTURE_KEYS.has(key))
     : [];
-
-// --- Optimization Constants ---
-export const CRITICAL_SETTINGS = [
-  "MEDIA_FOLDER",
-  "MULTI_TENANT",
-  "BASE_LOCALE",
-  "DEFAULT_CONTENT_LANGUAGE",
-];

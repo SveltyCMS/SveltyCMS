@@ -14,7 +14,7 @@ export interface RoleOption {
 }
 
 /** Preference order for the least-privileged default (most useful non-admin first). */
-export const PREFERRED_NON_ADMIN_ROLES = ["editor", "user", "viewer"] as const;
+const PREFERRED_NON_ADMIN_ROLES = ["editor", "user", "viewer"] as const;
 
 /** True for the built-in administrator role, by id or by display name. */
 export function isAdminRole(entry: Pick<RoleOption, "_id" | "name">): boolean {

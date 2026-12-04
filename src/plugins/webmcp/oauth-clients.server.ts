@@ -124,7 +124,7 @@ export function hashWebMcpClientSecret(secret: string): string {
 }
 
 /** Constant-time comparison for two equal-length hex/base64 digests. */
-export function constantTimeEqual(a: string, b: string): boolean {
+function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   return timingSafeEqual(Buffer.from(a, "utf-8"), Buffer.from(b, "utf-8"));
 }
@@ -182,25 +182,6 @@ function toClient(row: WebMcpOAuthClientRecord): WebMcpOAuthClient | null {
     name: typeof row.name === "string" ? row.name : row.clientId,
     tenantId: row.tenantId ?? null,
   };
-}
-
-/**
- * Look up an OAuth client by id (disabled clients included — callers decide).
- *
- * Reads under the branded `"plugin"` system scope because the client id is
- * globally unique and the tenant is only known after the record is loaded.
- */
-export async function getWebMcpOAuthClient(
-  db: IDBAdapter,
-  clientId: string,
-): Promise<WebMcpOAuthClient | null> {
-  const result = await db.crud.findOne<WebMcpOAuthClientRecord>(
-    WEBMCP_OAUTH_CLIENT_COLLECTION,
-    { clientId },
-    withSystemScope("plugin"),
-  );
-  if (!result.success || !result.data) return null;
-  return toClient(result.data);
 }
 
 /**

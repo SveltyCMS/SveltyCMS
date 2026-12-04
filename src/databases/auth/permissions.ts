@@ -356,6 +356,33 @@ export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[
   return false;
 }
 
+const _roleLookupCache = new WeakMap<Role[], Map<string, Role>>();
+
+function getRoleLookupMap(roles: Role[]): Map<string, Role> {
+  let map = _roleLookupCache.get(roles);
+  if (map) return map;
+  map = new Map<string, Role>();
+  for (let i = 0; i < roles.length; i++) {
+    const role = roles[i];
+    if (role?._id != null) {
+      const id = String(role._id);
+      if (id !== "") {
+        map.set(id, role);
+        const lowerId = id.toLowerCase();
+        if (!map.has(lowerId)) map.set(lowerId, role);
+      }
+    }
+    if (typeof role?.name === "string") {
+      const lowerName = role.name.trim().toLowerCase();
+      if (lowerName !== "" && !map.has(lowerName)) {
+        map.set(lowerName, role);
+      }
+    }
+  }
+  _roleLookupCache.set(roles, map);
+  return map;
+}
+
 /**
  * Narrows a tenant-wide role catalog (such as `locals.roles`) to the roles the
  * caller actually holds (`user.role`, `user.roleIds`, and `user.roles`).
@@ -369,23 +396,68 @@ export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[
 export function getCallerRoles(user: User, roles: Role[] = []): Role[] {
   if (!Array.isArray(roles) || roles.length === 0) return [];
   const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
-  const ids = new Set<string>();
-  for (const roleId of Array.isArray(user.roleIds) ? user.roleIds : []) {
-    ids.add(String(roleId));
-  }
-  for (const held of Array.isArray(withRoles.roles) ? withRoles.roles : []) {
-    if (held?._id !== undefined) ids.add(String(held._id));
-  }
+  const roleIds = Array.isArray(user.roleIds) ? user.roleIds : null;
+  const hydratedRoles = Array.isArray(withRoles.roles) ? withRoles.roles : null;
   const primary = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
-  if (ids.size === 0 && !primary) return [];
+  const hasRoleIds = roleIds !== null && roleIds.length > 0;
+  const hasHydrated = hydratedRoles !== null && hydratedRoles.length > 0;
+  if (!primary && !hasRoleIds && !hasHydrated) return [];
 
-  return roles.filter((role) => {
-    const roleId = role?._id !== undefined ? String(role._id) : "";
-    if (roleId !== "" && ids.has(roleId)) return true;
-    if (!primary) return false;
-    const name = typeof role?.name === "string" ? role.name.trim().toLowerCase() : "";
-    return name === primary || roleId.toLowerCase() === primary;
-  });
+  const roleMap = getRoleLookupMap(roles);
+
+  // Fast path: single primary role (no secondary roleIds or hydrated user.roles).
+  // Avoids Set and intermediate array allocations on the common single-role path.
+  if (!hasRoleIds && !hasHydrated) {
+    const match = roleMap.get(primary);
+    return match ? [match] : [];
+  }
+
+  const result: Role[] = [];
+  if (primary) {
+    const match = roleMap.get(primary);
+    if (match) result.push(match);
+  }
+  if (hasRoleIds) {
+    for (let i = 0; i < roleIds.length; i++) {
+      const idStr = String(roleIds[i]);
+      const match = roleMap.get(idStr);
+      if (match && String(match._id) === idStr && !result.includes(match)) {
+        result.push(match);
+      }
+    }
+  }
+  if (hasHydrated) {
+    for (let i = 0; i < hydratedRoles.length; i++) {
+      const held = hydratedRoles[i];
+      if (held?._id === undefined) continue;
+      const idStr = String(held._id);
+      const match = roleMap.get(idStr);
+      if (match && String(match._id) === idStr && !result.includes(match)) {
+        result.push(match);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Returns the caller's narrowed roles from `locals`, reusing `locals.callerRoles`
+ * when memoized by `handleAuthorization` and falling back to `getCallerRoles()`
+ * for synthetic/test locals or fast lanes that only populate `locals.roles`.
+ */
+export function resolveCallerRoles(
+  locals: { user?: User | null; roles?: Role[]; callerRoles?: Role[] },
+  fallbackCatalog?: Role[],
+): Role[] {
+  if (Array.isArray(locals.callerRoles)) return locals.callerRoles;
+  const user = locals.user;
+  if (!user) return [];
+  const catalog = Array.isArray(locals.roles)
+    ? locals.roles
+    : Array.isArray(fallbackCatalog)
+      ? fallbackCatalog
+      : [];
+  return getCallerRoles(user, catalog);
 }
 
 /**

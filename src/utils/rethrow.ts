@@ -19,7 +19,7 @@
 import { isRedirect, type HttpError } from "@sveltejs/kit";
 
 /** True when `err` is a SvelteKit HTTP error (4xx/5xx) carrying a body. */
-export function isHttpError(err: unknown): err is HttpError {
+function isHttpError(err: unknown): err is HttpError {
   if (typeof err !== "object" || err === null) return false;
   if (!("status" in err) || !("body" in err)) return false;
   const status = (err as { status: unknown }).status;

@@ -33,7 +33,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import AdminCard from '@components/admin-card.svelte';
 	import Select from '@components/ui/select.svelte';
-	import StickyActions from '@components/ui/sticky-actions.svelte';
+	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import Textarea from '@components/ui/textarea.svelte';
 	import Toggle from '@components/ui/toggle.svelte';
 	import Tooltip from '@components/ui/tooltip.svelte';
@@ -156,8 +156,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		type LayoutPrefKey
 	} from '@utils/layout-state-prefs';
 	import { untrack, onMount } from 'svelte';
-	import { beforeNavigate, goto, invalidate } from '$app/navigation';
-	import { createUnsavedLeaveHandler, showConfirm } from '@utils/modal.svelte';
+	import { goto, invalidate } from '$app/navigation';
+	import { showConfirm } from '@utils/modal.svelte';
 	import { page } from '$app/state';
 	import { browser } from '$app/env';
 	import {
@@ -569,6 +569,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	} satisfies AdminLockedSettings);
 
 	let saving = $state(false);
+	let saveThemeError = $state<string | null>(null);
+	const LEAVE_THEME_MESSAGE = 'You have unsaved theme changes. Leave this page anyway?';
 
 	// ── Draft tracking ──
 	// The form edits a *draft* of the persisted theme. `savedDraft` is the snapshot the
@@ -677,25 +679,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	});
 
 	function discardChanges() {
+		saveThemeError = null;
 		restoreDraft(savedDraft);
 	}
-
-	// ── Leave guard ──
-	beforeNavigate(
-		createUnsavedLeaveHandler({
-			isDirty: () => hasChanges && isAdmin && !saving,
-			body: 'You have unsaved theme changes. Leave this page anyway?',
-			onDiscard: discardChanges,
-			navigate: (href, url) => {
-				if (url.origin !== page.url.origin) {
-					window.location.href = url.href;
-					return;
-				}
-				// slop:suppress — resuming an interrupted navigation after user confirmed discard
-				return goto(href);
-			}
-		})
-	);
 
 	// ── Options ──
 	const densityOptions = [
@@ -736,6 +722,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			}
 			if (a.customCss) customCss = a.customCss;
 			// The activated theme is now the persisted baseline — no dirty state.
+			saveThemeError = null;
 			savedDraft = captureDraft();
 			await loadThemes();
 			toast.success(`Activated "${a.name}"`);
@@ -813,6 +800,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	// ── Save / Reset / Import / Export ──
 	async function saveTheme() {
 		saving = true;
+		saveThemeError = null;
 		try {
 			const payload: Partial<StoredAdminTheme> = {
 				density,
@@ -833,7 +821,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			toast.success('Theme saved');
 			savedDraft = captureDraft();
 		} catch (e: unknown) {
-			toast.error(e instanceof Error ? e.message : String(e));
+			const message = e instanceof Error ? e.message : String(e);
+			saveThemeError = message;
+			toast.error(message);
 		} finally {
 			saving = false;
 		}
@@ -859,6 +849,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 					false;
 			collectionsLayout = 'left';
 			customCss = '';
+			saveThemeError = null;
 			savedDraft = captureDraft();
 			toast.success('Reset to defaults');
 		} catch (e: unknown) {
@@ -895,6 +886,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			}
 			if (imported.customCss) customCss = imported.customCss;
 			importPresetJson = '';
+			saveThemeError = null;
+			// Preset import persists directly to the server — promote the imported state to the saved baseline.
+			savedDraft = captureDraft();
 			if (warnings.length > 0) {
 				const summary = warnings
 					.slice(0, 2)
@@ -1767,37 +1761,19 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	</div>
 
 	<!-- Save Bar (admin theme edits only) -->
-	{#if hasChanges && isAdmin && activeTab !== 'overrides' && activeTab !== 'preview'}
-		<StickyActions>
-			<div class="flex w-full flex-wrap items-center justify-between gap-2 sm:gap-3">
-				<p
-					class="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-warning-600 dark:text-warning-400"
-				>
-					<iconify-icon icon="mdi:alert-circle" class="shrink-0" width="16"></iconify-icon>
-					<span class="truncate">{theme_unsaved()}</span>
-				</p>
-				<div class="flex items-center gap-2 ms-auto">
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={discardChanges}
-						data-testid="appearance-theme-discard"
-						class="h-9 sm:h-10 sm:px-4"
-					>
-						{theme_discard()}
-					</Button>
-					<Button
-						variant="primary"
-						size="sm"
-						onclick={saveTheme}
-						loading={saving}
-						data-testid="appearance-theme-save"
-						class="h-9 sm:h-10 sm:px-4"
-					>
-						{theme_save_theme()}
-					</Button>
-				</div>
-			</div>
-		</StickyActions>
-	{/if}
+	<AdminSaveBar
+		dirty={hasChanges && isAdmin}
+		hidden={activeTab === 'overrides' || activeTab === 'preview'}
+		{saving}
+		errorMessage={saveThemeError}
+		summary={theme_unsaved()}
+		saveLabel={theme_save_theme()}
+		discardLabel={theme_discard()}
+		leaveMessage={LEAVE_THEME_MESSAGE}
+		onSave={saveTheme}
+		onDiscard={discardChanges}
+		testId="appearance-theme-save-bar"
+		saveTestId="appearance-theme-save"
+		discardTestId="appearance-theme-discard"
+	/>
 </AdminPageShell>

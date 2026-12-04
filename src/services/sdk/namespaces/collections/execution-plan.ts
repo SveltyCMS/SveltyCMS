@@ -145,8 +145,6 @@ export function getCollectionExecutionPlan(schema: Schema): CollectionExecutionP
   return plan;
 }
 
-export const getExecutionPlan = getCollectionExecutionPlan;
-
 /** Returns true when the collection schema has no active widgets, encryption, workflows, or relation hydration. */
 export function isPlainCollection(schema: Schema): boolean {
   return getCollectionExecutionPlan(schema).isPlain;

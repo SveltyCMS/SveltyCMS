@@ -27,13 +27,7 @@ import { decodeStoredHtmlEntities, isSeoLocaleData, pickSeoLocaleData } from "./
 import { mergeSeoCascade, type SeoDefaultsConfig } from "./seo-cascade";
 
 export { decodeStoredHtmlEntities, pickSeoLocaleData, pickSeoPageTitle } from "./seo-head-core";
-export {
-  applySeoTitleTemplate,
-  mergeSeoCascade,
-  type SeoDefaultsConfig,
-  type MergeSeoCascadeInput,
-  type MergedSeoDefaults,
-} from "./seo-cascade";
+export type { SeoDefaultsConfig, MergeSeoCascadeInput, MergedSeoDefaults } from "./seo-cascade";
 
 /**
  * One locale's data inside the SEO widget's stored value.
@@ -231,7 +225,7 @@ function buildJsonLdScript(schemaMarkup: string | undefined): string | undefined
  * `<` is emitted as `\u003c` so a stored string can never terminate the
  * script element; \u2028/\u2029 are legal JSON but not legal JS literals.
  */
-export function serializeJsonLd(value: unknown): string {
+function serializeJsonLd(value: unknown): string {
   const json = JSON.stringify(value)
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")

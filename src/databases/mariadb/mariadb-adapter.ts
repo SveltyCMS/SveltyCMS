@@ -130,9 +130,7 @@ export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
 
   public async disconnect(): Promise<DatabaseResult<void>> {
     this._versionCache = null;
-    // Clear shared SQL adapter caches
-    this.tableRegistry.clear();
-    this.dynamicTables.clear();
+    this.resetRuntimeCaches();
 
     return super.disconnect();
   }
@@ -147,6 +145,7 @@ export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
       const tables = (rows as Record<string, string>[]).map((row) => Object.values(row)[0]);
 
       if (tables.length === 0) {
+        this.resetRuntimeCaches();
         const { bootstrapSystemSchema } = await import("../core/system-schema-bootstrap");
         const migrationResult = await bootstrapSystemSchema("mariadb", this.pool);
         if (!migrationResult.success) {
@@ -179,14 +178,7 @@ export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
         await this.pool.query("SET FOREIGN_KEY_CHECKS = 1");
       }
 
-      this.tableRegistry.clear();
-      this.dynamicTables.clear();
-      this.modelRegistry.clear();
-      this._tableColumnsCache.clear();
-      this._selectionCache.clear();
-      // Collection tables were physically dropped — forget the cold-start
-      // fast-path flags so createModel re-runs DDL on the next access.
-      this._provisionedTables.clear();
+      this.resetRuntimeCaches();
 
       logger.info("[MariaDB Adapter] Database tables cleared/dropped (resilient clear)");
     }, "CLEAR_DATABASE_FAILED");

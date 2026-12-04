@@ -15,7 +15,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "b2ae873a51f3c4402c171649c07185c7bd6b76ef69a447f2e1dbb7ff11cc33f9"
+      "fingerprint": "1106b92520e78154e195f36986420767f0b104a01127b080f33910500b6e5ef9"
     },
     {
       "id": "auth-session",
@@ -38,7 +38,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "f60bcdf43c5ea758812ed4ddd5ddc4f73220f11d9640ce51c7636f4a5b14d364"
+      "fingerprint": "0726a0bf6b1268018ca5d9622ae5c4d888760242afa8a1d06ccb8be8b5093142"
     },
     {
       "id": "content-write",
@@ -58,7 +58,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "125557e7f6666501e606c157366152f9f663decac5f63b692f5d8380d9e35944"
+      "fingerprint": "8cc7005b932c96a1886ce9e0adab11c51e6dd65ec3a1217300c669227b9501d4"
     },
     {
       "id": "media-files",
@@ -75,7 +75,7 @@
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "a51a90fa9ac8cc00535e57d90cf154378e731ef5465a5877bb7b98ec705e2cc9"
+      "fingerprint": "d2753c776f44ccab3c2e042e21b508f6969c4d100cda5b3a2f7cebfe341d100c"
     },
     {
       "id": "admin-pages",
@@ -91,7 +91,7 @@
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "cf9e656a79c3f4393a336385e16db3a7957d53b8fd17cc11c69169ff0722c05e"
+      "fingerprint": "5cd2bab8c5cbe9168ecf6a24b023493e8f804bb3f428d2140520f406cf5cd76a"
     },
     {
       "id": "system-ops",
@@ -133,7 +133,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "421c85babb3cb9a13d141a854c6646a745aa55337463f3f9669e1a57f796993a"
+      "fingerprint": "d22f625ed4b1b9550481ba935eb02d5084e0642f8187b82f74dc18d699094bee"
     }
   ]
 }

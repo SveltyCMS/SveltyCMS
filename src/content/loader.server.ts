@@ -19,6 +19,7 @@ import { Worker } from "node:worker_threads";
 import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 import { getHardwareProfile } from "@utils/hardware-profile";
 import { logger } from "@utils/logger";
+import { isTransientPlatformError } from "@utils/transient-error";
 import { assertCompiledSchema } from "./schema-contract";
 import type { Schema } from "./types";
 
@@ -51,17 +52,8 @@ export const contentRuntime = {
  * recompile, which loops until the runner is back (7 identical warnings in one
  * second at 19:50). These errors must be deferred, never "repaired".
  */
-const TRANSIENT_LOAD_ERROR_PATTERNS = [
-  /module runner has been closed/i,
-  /the server is being restarted/i,
-  /err_closed_message_port/i,
-];
-
-/** True when a schema import failed only because the dev runner was restarting. */
 export function isTransientSchemaLoadError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (!message) return false;
-  return TRANSIENT_LOAD_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+  return isTransientPlatformError(error);
 }
 
 /** Result of a schema load; `transient` means "retry later", not "broken file". */

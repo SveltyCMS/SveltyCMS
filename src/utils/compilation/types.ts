@@ -69,14 +69,3 @@ export interface CompilationResult {
   /** True when a category directory was added to the manifest this run */
   structureChanged?: boolean;
 }
-
-export class CompilationError extends Error {
-  constructor(
-    message: string,
-    public file?: string,
-    public originalError?: unknown,
-  ) {
-    super(message);
-    this.name = "CompilationError";
-  }
-}

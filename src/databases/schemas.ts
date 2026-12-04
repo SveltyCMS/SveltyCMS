@@ -3,7 +3,6 @@
  * @description Defines validation schemas for application configuration and base database structures.
  */
 
-import { logger } from "@utils/logger";
 import {
   array,
   boolean,
@@ -17,7 +16,6 @@ import {
   toNumber,
   transform,
   union,
-  safeParse,
 } from "valibot";
 import type { BaseIssue, BaseSchema, InferOutput } from "valibot";
 import type { DatabaseId, ISODateString } from "../content/types";
@@ -29,8 +27,7 @@ const coercedNumber = optional(union([number(), pipe(string(), toNumber(), numbe
 
 // ----------------- CONFIGURATION SCHEMAS -----------------
 
-// Re-export privateConfigSchema from its own file
-export { privateConfigSchema } from "./private-config-schema";
+// Re-export PrivateConfig type from its own file
 export type { PrivateConfig } from "./private-config-schema";
 
 // Re-export publicConfigSchema from its own file
@@ -39,7 +36,7 @@ export type { PublicConfig } from "./public-config-schema";
 
 // ----------------- OTHER SCHEMAS -----------------
 
-export const websiteTokenSchema = object({
+const websiteTokenSchema = object({
   _id: pipe(
     string(),
     transform((input) => input as DatabaseId),
@@ -104,21 +101,6 @@ export const roleSchema = object({
 });
 
 export type Role = InferOutput<typeof roleSchema>;
-
-/**
- * Validates any config object against a given schema.
- */
-export function validateConfig(
-  schema: BaseSchema<unknown, unknown, BaseIssue<unknown>>,
-  config: unknown,
-  configName: string,
-): unknown {
-  const result = safeParse(schema, config, { abortEarly: false });
-  if (result.success) return result.output;
-
-  logger.error(`❌ ${configName} validation failed:`, JSON.stringify(result.issues, null, 2));
-  process.exit(1);
-}
 
 // ----------------- SETUP & TEST CONFIG -----------------
 

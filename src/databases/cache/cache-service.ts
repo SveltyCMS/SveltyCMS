@@ -14,6 +14,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { isTransientPlatformError } from "@utils/transient-error";
 import { FastLRU, generateUUID } from "@utils/native-utils";
 import { CacheCategory, type CacheStats } from "./types";
 import { buildCollectionCacheTags } from "../core/collection-name";
@@ -268,6 +269,14 @@ export class CacheService {
     return Boolean(this.l2 && this.l2.isOpen);
   }
 
+  private logL2Failure(message: string, err: unknown): void {
+    if (isTransientPlatformError(err)) {
+      logger.debug(message, err);
+    } else {
+      logger.error(message, err);
+    }
+  }
+
   /**
    * Raw L2 Redis client (WAF rate limiters + security counters).
    * Returns null when Redis is not configured/connected.
@@ -485,7 +494,7 @@ export class CacheService {
         await this.fallbackTransport.publish(message);
       }
     } catch (err) {
-      logger.error("[CacheSync] Failed to publish collection epoch:", err);
+      this.logL2Failure("[CacheSync] Failed to publish collection epoch:", err);
     }
   }
 
@@ -514,7 +523,7 @@ export class CacheService {
       }
       this.triggerCdnPurge(pattern, tags);
     } catch (err) {
-      logger.error("[CacheSync] Failed to publish invalidation:", err);
+      this.logL2Failure("[CacheSync] Failed to publish invalidation:", err);
     }
   }
 
@@ -650,7 +659,7 @@ export class CacheService {
             return parsed as T;
           }
         } catch (err) {
-          logger.error(`L2 Cache Get Failure: ${fullKey}`, err);
+          this.logL2Failure(`L2 Cache Get Failure: ${fullKey}`, err);
         }
       }
 
@@ -754,7 +763,7 @@ export class CacheService {
       }
       cacheMetrics.recordLatency(performance.now() - start);
     } catch (err) {
-      logger.error("[CacheService] L2 mGet Failure:", err);
+      this.logL2Failure("[CacheService] L2 mGet Failure:", err);
     }
 
     return results;
@@ -797,7 +806,7 @@ export class CacheService {
           tagPrefix,
         });
       } catch (err) {
-        logger.error(`L2 Cache Set Failure: ${fullKey}`, err);
+        this.logL2Failure(`L2 Cache Set Failure: ${fullKey}`, err);
       }
     }
 
@@ -854,7 +863,7 @@ export class CacheService {
         cacheMetrics.recordHit(fullKey, _category, tenantId);
         return next as number;
       } catch (err) {
-        logger.error(`[CacheService] L2 increment failure for ${fullKey}`, err);
+        this.logL2Failure(`[CacheService] L2 increment failure for ${fullKey}`, err);
         // fall through to L1 cooperative counter so a Redis blip doesn't lose the bump
       }
     }
@@ -953,7 +962,7 @@ export class CacheService {
         tags,
         tagPrefix,
       })
-      .catch((err: unknown) => logger.error(`L2 SWR Set Failure: ${fullKey}`, err));
+      .catch((err: unknown) => this.logL2Failure(`L2 SWR Set Failure: ${fullKey}`, err));
   }
 
   async getOrSetSWR<T>(
@@ -1077,7 +1086,7 @@ export class CacheService {
         // is now a pattern, but the CDN side still keys on the raw cache key).
         this.triggerCdnPurge(key, [key]);
       } catch (err) {
-        logger.error(`L2 Cache Delete Failure: ${fullKey}`, err);
+        this.logL2Failure(`L2 Cache Delete Failure: ${fullKey}`, err);
       }
     } else if (this.fallbackTransport) {
       await this.publishInvalidation(key, tenantId);
@@ -1281,7 +1290,7 @@ export class CacheService {
       }
       await this.publishInvalidation(null, tenantId, tags);
     } catch (err) {
-      logger.error(`L2 Cache ClearByTags Failure: ${tags.join(",")}`, err);
+      this.logL2Failure(`L2 Cache ClearByTags Failure: ${tags.join(",")}`, err);
     }
   }
 
@@ -1478,7 +1487,7 @@ export class CacheService {
 
         await this.publishInvalidation(pattern, tenantId);
       } catch (err) {
-        logger.error(`L2 Cache ClearByPattern Failure: ${pattern}`, err);
+        this.logL2Failure(`L2 Cache ClearByPattern Failure: ${pattern}`, err);
       }
     } else if (this.fallbackTransport) {
       await this.publishInvalidation(pattern, tenantId);

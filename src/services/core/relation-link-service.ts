@@ -31,7 +31,7 @@ import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 
 /** Canonical collection name the CRUD layer maps to the `content_relations` table. */
-export const RELATION_LINK_COLLECTION = "contentRelations";
+const RELATION_LINK_COLLECTION = "contentRelations";
 
 /** Minimal adapter surface the service needs (keeps unit tests cheap). */
 export type RelationLinkAdapter = Pick<IDBAdapter, "crud">;

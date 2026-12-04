@@ -22,8 +22,6 @@ import {
 } from "./stitch-telemetry";
 import { logFederationAccess } from "./audit";
 
-export { MAX_NATIVE_STITCH_KEYS };
-
 export interface NativeVirtualStitchOptions extends VirtualCollectionReadOptions {
   /** Virtual collection field to match (default: id) */
   virtualKeyField?: string;

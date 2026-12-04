@@ -510,6 +510,28 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     clearCompiledSqlCache();
   }
 
+  /**
+   * Reset all shared runtime table, schema, column, and statement caches.
+   * Called after destructive DDL (`clearDatabase`) or connection teardown (`disconnect`)
+   * so subsequent queries never reuse stale table definitions, materialized columns,
+   * provisioning flags, or prepared statements.
+   */
+  protected resetRuntimeCaches(): void {
+    this.tableRegistry.clear();
+    this.dynamicTables.clear();
+    this.modelRegistry.clear();
+    this._provisionedTables.clear();
+    this.materializedColumns?.clear?.();
+    this._tableColumnsCache.clear();
+    this._selectionCache.clear();
+    this._registeredSchemas.clear();
+    this._listSortIndexKeys.clear();
+    this.preparedStatements.clear();
+    this._lastTableRef.table = null;
+    this._lastTableRef.cols = null;
+    this.clearStatementCaches();
+  }
+
   /** FIFO-evict a Map cache at `cap` entries. */
   protected evictIfFull(cache: Map<unknown, unknown>, cap = 256): void {
     if (cache.size >= cap) {

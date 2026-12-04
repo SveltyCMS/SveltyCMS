@@ -17,7 +17,7 @@
 import { fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
-import { getCallerRoles } from "@src/databases/auth/permissions";
+import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import type { Role, User } from "@src/databases/auth/types";
@@ -113,7 +113,7 @@ function scopeFor(locals: App.Locals): InboxScope {
   const user = getAuthenticatedUser(locals);
   // locals.roles is the WHOLE tenant role table (the access matrix renders from
   // it); the inbox scope may only carry the roles this caller actually holds.
-  const callerRoles = getCallerRoles(user, Array.isArray(locals.roles) ? locals.roles : []);
+  const callerRoles = resolveCallerRoles(locals);
   return {
     tenantId: (locals.tenantId as string | null | undefined) ?? null,
     userId: String(user._id),

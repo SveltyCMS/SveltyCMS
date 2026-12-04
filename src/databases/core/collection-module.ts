@@ -20,7 +20,7 @@ import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { SYSTEM_TABLE_SQL_LIST, type ColumnSpec } from "../system-schema-spec";
 
 /** Runtime-only marker on the physical-table stub produced by `listSchemas`. */
-export const PHYSICAL_TABLE_FALLBACK = "_physicalTableFallback";
+const PHYSICAL_TABLE_FALLBACK = "_physicalTableFallback";
 
 /** `notifications` / `my_pages` → `Notifications` / `My Pages`. */
 function humanizeCollectionName(name: string): string {

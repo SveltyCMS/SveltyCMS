@@ -19,7 +19,7 @@ import type {
   VirtualRelation,
 } from "../types";
 import { FederationError } from "../types";
-import type { FederatedQueryAST, PlannedVirtualQuery } from "./query-planner";
+import type { PlannedVirtualQuery } from "./query-planner";
 import { planVirtualQuery } from "./query-planner";
 
 export type MergeStrategy = "passthrough" | "hash-join" | "nested-loop" | "materialized";
@@ -150,22 +150,5 @@ export function annotateDecompositionForAlpha(
     ...plan,
     mergeStrategy: "hash-join",
     blockedReason: undefined,
-  };
-}
-
-/** Summarize AST for meta payloads without leaking full filter values */
-export function summarizeAst(ast: FederatedQueryAST): {
-  filterCount: number;
-  hasSort: boolean;
-  limit: number;
-  offset: number;
-  clamped: boolean;
-} {
-  return {
-    filterCount: ast.filters.length,
-    hasSort: ast.sort !== null,
-    limit: ast.limit,
-    offset: ast.offset,
-    clamped: ast.clamped,
   };
 }

@@ -18,6 +18,7 @@
 	import { formatTrashActor } from '@utils/trash-item';
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
+	import Input from '@components/ui/input.svelte';
 	import AdminCard from '@components/admin-card.svelte';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import StickyActions from '@components/ui/sticky-actions.svelte';
@@ -31,6 +32,13 @@
 	} from '@components/ui/smart-table/chrome';
 	import {
 		button_refresh,
+		button_retry,
+		clear_search,
+		common_error,
+		settings_no_matches,
+		settings_no_results,
+		table_search_aria,
+		table_search_placeholder,
 		trash_aria_refresh,
 		trash_aria_restore,
 		trash_empty_description,
@@ -60,8 +68,13 @@
 	// back to the raw id until the next load.
 	const actorNames = $derived((data.actorNames ?? {}) as Record<string, string>);
 	let isLoading = $state(false);
+	let loadError = $state<string | null>(null);
+	let restoringId = $state<string | null>(null);
+	let searchQuery = $state('');
 	let sortField = $state<SortField>('deletedAt');
 	let sortOrder = $state<SortOrder>('desc');
+
+	const hasActiveSearch = $derived(searchQuery.trim().length > 0);
 
 	function toggleSort(field: SortField) {
 		if (sortField === field) {
@@ -72,8 +85,23 @@
 		}
 	}
 
+	const filteredItems = $derived.by(() => {
+		const q = searchQuery.trim().toLowerCase();
+		if (!q) return trashedItems;
+		return trashedItems.filter((item) => {
+			const title = (item.title || item.name || item._id || '').toLowerCase();
+			const id = (item._id || '').toLowerCase();
+			const collection = (item.collectionName || item.collectionId || '').toLowerCase();
+			const actor = formatTrashActor(
+				item.deletedBy,
+				actorNames[item.deletedBy ?? '']
+			).toLowerCase();
+			return title.includes(q) || id.includes(q) || collection.includes(q) || actor.includes(q);
+		});
+	});
+
 	const sortedItems = $derived.by(() => {
-		const items = [...trashedItems];
+		const items = [...filteredItems];
 		items.sort((a, b) => {
 			let cmp = 0;
 			switch (sortField) {
@@ -109,27 +137,45 @@
 
 	async function loadTrash() {
 		isLoading = true;
-		const response = await listTrash();
-		if (response.success) {
-			trashedItems = unwrapTrashList(response);
-		} else {
-			toast.error(response.message || trash_load_failed());
+		loadError = null;
+		try {
+			const response = await listTrash();
+			if (response.success) {
+				trashedItems = unwrapTrashList(response);
+			} else {
+				const message = response.message || trash_load_failed();
+				loadError = message;
+				toast.error(message);
+			}
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : trash_load_failed();
+			loadError = message;
+			toast.error(message);
+		} finally {
+			isLoading = false;
 		}
-		isLoading = false;
 	}
 
 	function restoreItem(collectionId: string, entryId: string, label: string) {
+		if (restoringId) return;
 		showConfirm({
 			title: trash_restore_confirm_title(),
 			body: trash_restore_confirm_body({ label }),
 			onConfirm: async () => {
-				const response = await restoreTrashItem(collectionId, entryId);
+				restoringId = entryId;
+				try {
+					const response = await restoreTrashItem(collectionId, entryId);
 
-				if (response.success) {
-					toast.success(trash_restore_success());
-					await loadTrash();
-				} else {
-					toast.error(response.message || trash_restore_failed());
+					if (response.success) {
+						toast.success(trash_restore_success());
+						await loadTrash();
+					} else {
+						toast.error(response.message || trash_restore_failed());
+					}
+				} catch (error: unknown) {
+					toast.error(error instanceof Error ? error.message : trash_restore_failed());
+				} finally {
+					restoringId = null;
 				}
 			}
 		});
@@ -153,6 +199,34 @@
 						<SmartTableShell loading={true} />
 					</AdminCard>
 				</div>
+			{:else if loadError}
+				<AdminCard
+					class="my-2 flex flex-col items-center justify-center gap-3 border border-error-500/30 bg-error-500/10 p-6 text-center sm:my-3 dark:border-error-500/40 dark:bg-error-900/20"
+					data-testid="trash-error"
+					role="alert"
+				>
+					<iconify-icon
+						icon="mdi:alert-circle-outline"
+						width="32"
+						class="text-error-600 dark:text-error-400"
+						aria-hidden="true"
+					></iconify-icon>
+					<div class="space-y-1">
+						<h3 class="text-base font-semibold text-error-600 dark:text-error-400">
+							{common_error()}
+						</h3>
+						<p class="max-w-md text-sm text-error-600 dark:text-error-400">{loadError}</p>
+					</div>
+					<Button
+						variant="tertiary"
+						size="sm"
+						leadingIcon="mdi:refresh"
+						onclick={loadTrash}
+						data-testid="trash-error-retry"
+					>
+						{button_retry()}
+					</Button>
+				</AdminCard>
 			{:else}
 				<div in:adminFade class="flex min-h-0 flex-1 flex-col">
 					<AdminCard
@@ -161,13 +235,69 @@
 					>
 						<SmartTableShell
 							empty={sortedItems.length === 0}
-							emptyTitle={trash_empty_title()}
-							emptyDescription={trash_empty_description()}
-							emptyIcon="mdi:trash-can-outline"
+							emptyTitle={hasActiveSearch ? settings_no_results() : trash_empty_title()}
+							emptyDescription={hasActiveSearch ? settings_no_matches() : trash_empty_description()}
+							emptyIcon={hasActiveSearch ? 'mdi:magnify-remove-outline' : 'mdi:trash-can-outline'}
 							showPagination={false}
 						>
+							{#snippet toolbar()}
+								{#if trashedItems.length > 0 || hasActiveSearch}
+									<div class="flex w-full flex-wrap items-center justify-between gap-2 px-3">
+										<div class="w-full sm:max-w-xs">
+											<Input
+												bind:value={searchQuery}
+												type="search"
+												inputClass="h-8 text-sm"
+												placeholder={table_search_placeholder()}
+												aria-label={table_search_aria()}
+												data-testid="trash-search"
+											/>
+										</div>
+										<div class="flex items-center gap-2">
+											<Badge preset="tonal" color="surface" size="sm" data-testid="trash-count">
+												{hasActiveSearch
+													? `${sortedItems.length} / ${trashedItems.length}`
+													: trashedItems.length}
+											</Badge>
+											{#if hasActiveSearch}
+												<Button
+													variant="ghost"
+													size="sm"
+													onclick={() => (searchQuery = '')}
+													data-testid="trash-clear-search"
+												>
+													{clear_search()}
+												</Button>
+											{/if}
+										</div>
+									</div>
+								{/if}
+							{/snippet}
+
 							{#snippet emptyAction()}
-								<div data-testid="trash-empty" class="contents"></div>
+								<div data-testid="trash-empty" class="flex items-center justify-center gap-2">
+									{#if hasActiveSearch}
+										<Button
+											variant="tertiary"
+											size="sm"
+											leadingIcon="mdi:close-circle-outline"
+											onclick={() => (searchQuery = '')}
+											data-testid="trash-empty-clear-search"
+										>
+											{clear_search()}
+										</Button>
+									{:else}
+										<Button
+											variant="ghost"
+											size="sm"
+											leadingIcon="mdi:refresh"
+											onclick={loadTrash}
+											disabled={isLoading}
+										>
+											{button_refresh()}
+										</Button>
+									{/if}
+								</div>
 							{/snippet}
 
 							<table class={SMART_TABLE}>
@@ -175,10 +305,17 @@
 									<tr
 										class="border-b border-surface-500/30 text-xs uppercase tracking-wide dark:border-surface-600"
 									>
-										<th class="{SMART_TABLE_TH} text-center">
+										<th
+											class="{SMART_TABLE_TH} text-center"
+											aria-sort={sortField === 'content'
+												? sortOrder === 'asc'
+													? 'ascending'
+													: 'descending'
+												: 'none'}
+										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('content')}
 											>
 												{trash_th_content()}
@@ -186,14 +323,22 @@
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 														class="text-primary-500"
+														aria-hidden="true"
 													></iconify-icon>
 												{/if}
 											</button>
 										</th>
-										<th class="{SMART_TABLE_TH} text-center">
+										<th
+											class="{SMART_TABLE_TH} text-center"
+											aria-sort={sortField === 'collection'
+												? sortOrder === 'asc'
+													? 'ascending'
+													: 'descending'
+												: 'none'}
+										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('collection')}
 											>
 												{trash_th_collection()}
@@ -201,14 +346,22 @@
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 														class="text-primary-500"
+														aria-hidden="true"
 													></iconify-icon>
 												{/if}
 											</button>
 										</th>
-										<th class="{SMART_TABLE_TH} text-center">
+										<th
+											class="{SMART_TABLE_TH} text-center"
+											aria-sort={sortField === 'deletedAt'
+												? sortOrder === 'asc'
+													? 'ascending'
+													: 'descending'
+												: 'none'}
+										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('deletedAt')}
 											>
 												{trash_th_deleted_at()}
@@ -216,14 +369,22 @@
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 														class="text-primary-500"
+														aria-hidden="true"
 													></iconify-icon>
 												{/if}
 											</button>
 										</th>
-										<th class="{SMART_TABLE_TH} text-center">
+										<th
+											class="{SMART_TABLE_TH} text-center"
+											aria-sort={sortField === 'deletedBy'
+												? sortOrder === 'asc'
+													? 'ascending'
+													: 'descending'
+												: 'none'}
+										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('deletedBy')}
 											>
 												{trash_th_deleted_by()}
@@ -231,6 +392,7 @@
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 														class="text-primary-500"
+														aria-hidden="true"
 													></iconify-icon>
 												{/if}
 											</button>
@@ -264,6 +426,8 @@
 																item._id,
 																item.title || item.name || item._id
 															)}
+														loading={restoringId === item._id}
+														disabled={restoringId !== null}
 														size="sm"
 														leadingIcon="mdi:restore"
 														data-testid="trash-restore"

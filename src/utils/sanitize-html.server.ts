@@ -10,7 +10,7 @@
  * - `sanitizeHtml()` — rich-text allowlist (formatting, links, images, tables)
  * - `sanitizeSvgMarkup()` — strict SVG allowlist; `href`/`xlink:href` only `#…`
  * - Plain-text fast path: no parser call when the input has no `<`
- * - `HTML_ALLOWED_TAGS` exported as the single source of truth for input triage
+ * - `HTML_ALLOWED_TAGS` defines the single rich-text allowlist for parser sanitization
  *
  * Server-only by design: `sanitize-html` uses postcss for style parsing and is
  * not part of the browser bundle. Browser paths receive content already
@@ -27,7 +27,7 @@ type SanitizeOptions = NonNullable<Parameters<typeof sanitize>[1]>;
  * images, lists, tables) and is the same vocabulary `input-sanitizer` uses for
  * its triage reference.
  */
-export const HTML_ALLOWED_TAGS = [
+const HTML_ALLOWED_TAGS = [
   "a",
   "abbr",
   "address",

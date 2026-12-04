@@ -1,6 +1,12 @@
 /**
- * @file src/databases/mongodb/methods/crud-methods.ts
+ * @file src/databases/mongodb/crud-methods.ts
  * @description Generic, reusable CRUD operations for any MongoDB collection.
+ *
+ * Features:
+ * - Unified native MongoDB collection fast-path with logged Mongoose fallback (`withNativeCollection`)
+ * - Multi-tenant isolation via `safeQuery` and ISO-date filter coercion
+ * - Single-round-trip `$facet` pagination and `upsert` (`findOneAndUpdate` with `upsert: true`)
+ * - Soft-delete with unique-field mangling and collision-safe `restore`
  */
 
 import { safeQuery, isMultiTenantMode } from "@src/utils/security/safe-query";
@@ -158,15 +164,93 @@ function coerceFilterDates(model: unknown, filter: Record<string, unknown>): voi
   walk(filter);
 }
 
+export interface MongoQueryMapper {
+  mapQuery(query: Record<string, unknown>): unknown;
+}
+
+interface SchemaPathLike {
+  instance?: string;
+  options?: { type?: unknown };
+  _userProvidedOptions?: { unique?: boolean };
+}
+
+interface AggregationStage {
+  $match?: Record<string, unknown>;
+  $lookup?: { pipeline?: Record<string, unknown>[] };
+  $unionWith?: string | { coll?: string; pipeline?: Record<string, unknown>[] };
+  [key: string]: unknown;
+}
+
+type MongoReadOptions = {
+  readConcern?: NonNullable<NonNullable<BaseQueryOptions["hints"]>["mongo"]>["readConcern"];
+  readPreference?: NonNullable<NonNullable<BaseQueryOptions["hints"]>["mongo"]>["readPreference"];
+};
+
+type RawWriteOptions = Pick<
+  NonNullable<Parameters<Model<BaseEntity>["collection"]["updateMany"]>[2]>,
+  "writeConcern"
+>;
+
 export class MongoCrudMethods<T extends BaseEntity> {
   public readonly model: Model<T>;
-  protected readonly adapter: any;
+  protected readonly adapter: MongoQueryMapper;
   private _skipDateWalk: boolean | null = null;
   private _uniqueFields: Set<string> | null = null;
 
-  constructor(model: Model<T>, adapter: any) {
+  constructor(model: Model<T>, adapter: MongoQueryMapper) {
     this.model = model;
     this.adapter = adapter;
+  }
+
+  private mapQuery(query: Record<string, unknown>): Record<string, unknown> {
+    return this.adapter.mapQuery(query) as Record<string, unknown>;
+  }
+
+  private buildReadOptions(options?: BaseQueryOptions): MongoReadOptions {
+    const readOptions: MongoReadOptions = {};
+    if (options?.hints?.mongo?.readConcern) {
+      readOptions.readConcern = options.hints.mongo.readConcern;
+    }
+    if (options?.hints?.mongo?.readPreference) {
+      readOptions.readPreference = options.hints.mongo.readPreference;
+    }
+    return readOptions;
+  }
+
+  private buildBulkOptions(options: BaseQueryOptions): mongoose.MongooseBulkWriteOptions {
+    const bulkOptions: mongoose.MongooseBulkWriteOptions & { w?: unknown } = {
+      ordered: options.ordered ?? options.hints?.mongo?.ordered ?? false,
+    };
+    const writeConcern = this.resolveWriteConcern(options);
+    if (writeConcern !== undefined) {
+      bulkOptions.w = writeConcern;
+    }
+    return bulkOptions;
+  }
+
+  /**
+   * Run an operation against the native MongoDB driver collection when available,
+   * logging and falling back to the Mongoose model on driver error (unless
+   * `shouldFallback` opts to rethrow, e.g. duplicate-key errors on `insertOne`).
+   */
+  private async withNativeCollection<R>(
+    op: string,
+    isAvailable: () => boolean,
+    rawFn: () => Promise<R>,
+    fallbackFn: () => Promise<R>,
+    shouldFallback?: (err: unknown) => boolean,
+  ): Promise<R> {
+    if (isAvailable()) {
+      try {
+        return await rawFn();
+      } catch (rawErr) {
+        if (shouldFallback && !shouldFallback(rawErr)) {
+          throw rawErr;
+        }
+        logger.debug(`[MongoCrud] raw ${op} fell back to Mongoose model:`, rawErr);
+      }
+    }
+    return fallbackFn();
   }
 
   private getUniqueFields(): Set<string> {
@@ -176,19 +260,21 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const schemaPaths = this.model.schema?.paths;
       if (schemaPaths) {
         for (const [path, definition] of Object.entries(schemaPaths)) {
-          if ((definition as any)._userProvidedOptions?.unique) set.add(path);
+          if ((definition as unknown as SchemaPathLike)._userProvidedOptions?.unique) {
+            set.add(path);
+          }
         }
       }
       if (typeof this.model.schema?.indexes === "function") {
         const indexes = this.model.schema.indexes();
         for (const [indexFields, options] of indexes) {
-          if ((options as any)?.unique) {
+          if ((options as { unique?: boolean } | undefined)?.unique) {
             Object.keys(indexFields).forEach((field) => set.add(field));
           }
         }
       }
-    } catch {
-      // safe fallback
+    } catch (err) {
+      logger.debug("[MongoCrud] Failed to inspect unique schema paths:", err);
     }
     this._uniqueFields = set;
     return set;
@@ -212,23 +298,17 @@ export class MongoCrudMethods<T extends BaseEntity> {
    * `this.model.collection.*` calls, handling both scalar (`1`, `"majority"`)
    * and object (`{ w, wtimeout, j }`) hints.
    */
-  private rawWriteOptions(
-    options?: BaseQueryOptions,
-  ): NonNullable<Parameters<typeof this.model.collection.updateMany>[2]> {
+  private rawWriteOptions(options?: BaseQueryOptions): RawWriteOptions {
     const writeConcern = this.resolveWriteConcern(options);
     if (writeConcern === undefined) return {};
     if (typeof writeConcern === "object" && writeConcern !== null) {
       return {
-        writeConcern: writeConcern as NonNullable<
-          Parameters<typeof this.model.collection.updateMany>[2]
-        >["writeConcern"],
+        writeConcern: writeConcern as RawWriteOptions["writeConcern"],
       };
     }
     return {
       writeConcern: {
-        w: writeConcern as NonNullable<
-          NonNullable<Parameters<typeof this.model.collection.updateMany>[2]>["writeConcern"]
-        >["w"],
+        w: writeConcern as NonNullable<RawWriteOptions["writeConcern"]>["w"],
       },
     };
   }
@@ -265,15 +345,24 @@ export class MongoCrudMethods<T extends BaseEntity> {
   protected mapDates<T2>(data: T2): T2 {
     if (this._skipDateWalk === null) {
       try {
-        const schema = (this.model as any).schema;
-        const paths: Record<string, any> = schema?.paths || {};
+        const schema = this.model.schema as unknown as
+          | {
+              paths?: Record<string, SchemaPathLike>;
+              strict?: boolean;
+              $isMongooseArray?: boolean;
+            }
+          | undefined;
+        const paths = schema?.paths ?? {};
         const hasDatePaths = Object.values(paths).some(
-          (p: any) => p?.instance === "Date" || p?.options?.type === Date,
+          (p) => p?.instance === "Date" || p?.options?.type === Date,
         );
         const isGeneric =
-          schema?.strict === false || Object.keys(paths).length <= 5 || schema?.$isMongooseArray;
+          schema?.strict === false ||
+          Object.keys(paths).length <= 5 ||
+          Boolean(schema?.$isMongooseArray);
         this._skipDateWalk = !hasDatePaths && isGeneric;
-      } catch {
+      } catch (err) {
+        logger.debug("[MongoCrud] Failed to inspect date schema paths:", err);
         this._skipDateWalk = false;
       }
     }
@@ -320,7 +409,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
         }
       }
 
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -328,55 +417,43 @@ export class MongoCrudMethods<T extends BaseEntity> {
         }),
       );
       // Date -> ISO string for String-typed date columns (see coerceFilterDates).
-      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
+      coerceFilterDates(this.model, secureQuery);
 
-      const queryOptions: any = {};
-      if (options.hints?.mongo?.readConcern) {
-        queryOptions.readConcern = options.hints.mongo.readConcern;
-      }
-      if (options.hints?.mongo?.readPreference) {
-        queryOptions.readPreference = options.hints.mongo.readPreference;
-      }
+      const queryOptions = this.buildReadOptions(options);
+      const projection = options.fields?.length
+        ? Object.fromEntries(options.fields.map((f) => [f, 1]))
+        : undefined;
 
       // 🚀 Driver Fast-Path: bypass Mongoose Query instantiation when native collection is available
-      if (
-        this.model.collection &&
-        typeof (this.model.collection as any).findOne === "function" &&
-        this.model.collection?.name !== "auth_tokens" &&
-        this.model.collection?.name !== "sessions"
-      ) {
-        try {
-          const projection = options.fields?.length
-            ? Object.fromEntries(options.fields.map((f) => [f, 1]))
-            : undefined;
-          const rawDoc = await (this.model.collection as any).findOne(secureQuery, {
+      const result = await this.withNativeCollection<T | null>(
+        "findOne",
+        () =>
+          typeof this.model.collection?.findOne === "function" &&
+          this.model.collection.name !== "auth_tokens" &&
+          this.model.collection.name !== "sessions",
+        async () => {
+          const rawDoc = await this.model.collection.findOne(secureQuery, {
             ...queryOptions,
             ...(projection ? { projection } : {}),
           });
-          const meta = { executionTime: performance.now() - startTime };
-          if (!rawDoc) {
-            return { success: true, data: null, meta };
-          }
-          return {
-            success: true,
-            data: this.mapDates(plainNativeDoc<T>(rawDoc)),
-            meta,
-          };
-        } catch {
-          // Fall back to Mongoose query execution below
-        }
-      }
-
-      const result = await this.model
-        .findOne(secureQuery, options.fields?.join(" "), queryOptions)
-        .lean()
-        .exec();
+          return rawDoc ? plainNativeDoc<T>(rawDoc) : null;
+        },
+        () =>
+          this.model
+            .findOne(
+              secureQuery,
+              options.fields?.join(" "),
+              queryOptions as mongoose.QueryOptions<T>,
+            )
+            .lean<T>()
+            .exec(),
+      );
 
       const meta = { executionTime: performance.now() - startTime };
       if (!result) {
         return { success: true, data: null, meta };
       }
-      return { success: true, data: this.mapDates(result) as T, meta };
+      return { success: true, data: this.mapDates(result), meta };
     } catch (error) {
       return {
         success: false,
@@ -403,7 +480,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
   ): Promise<DatabaseResult<{ wireBody: string; etag: string } | null>> {
     try {
       // Fail closed on a missing tenant, exactly like `findOne`.
-      const filter = this.adapter.mapQuery(
+      const filter = this.mapQuery(
         safeQuery({ _id: id } as unknown as QueryFilter<T>, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -432,9 +509,10 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const wireBody = serializeSuccessEnvelope(JSON.stringify(doc));
       const etag = `"${String(id)}-${updatedAt}"`;
       return { success: true, data: { wireBody, etag } };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errMessage = (err as { message?: string } | null)?.message;
       const message =
-        err?.message || `Failed to stream point wire payload from ${this.model.modelName}`;
+        errMessage || `Failed to stream point wire payload from ${this.model.modelName}`;
       return {
         success: false,
         message,
@@ -448,7 +526,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
     try {
       // Always route through safeQuery for tenant isolation enforcement.
       // No fast-path bypass — multi-tenant data leakage is non-negotiable.
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery({ _id: { $in: ids } } as unknown as QueryFilter<T>, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -475,7 +553,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
           const cursor = this.model.collection.find(filter, { projection });
           const rawDocs = await cursor.toArray();
-          const data = this.mapDates(rawDocs.map((doc) => plainNativeDoc<T>(doc))) as T[];
+          const data = this.mapDates(rawDocs.map((doc) => plainNativeDoc<T>(doc)));
           return {
             success: true,
             data,
@@ -484,21 +562,19 @@ export class MongoCrudMethods<T extends BaseEntity> {
         }
       }
 
-      const queryOptions: any = {};
-      if (options.hints?.mongo?.readConcern) {
-        queryOptions.readConcern = options.hints.mongo.readConcern;
-      }
-      if (options.hints?.mongo?.readPreference) {
-        queryOptions.readPreference = options.hints.mongo.readPreference;
-      }
+      const queryOptions = this.buildReadOptions(options);
 
       const results = await this.model
-        .find(secureQuery, options.fields?.join(" ") || "", queryOptions)
-        .lean()
+        .find(
+          secureQuery,
+          options.fields?.join(" ") || "",
+          queryOptions as mongoose.QueryOptions<T>,
+        )
+        .lean<T[]>()
         .exec();
       return {
         success: true,
-        data: this.mapDates(results) as T[],
+        data: this.mapDates(results),
         meta: { executionTime: performance.now() - startTime },
       };
     } catch (error) {
@@ -556,7 +632,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
         }
       }
 
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -565,30 +641,23 @@ export class MongoCrudMethods<T extends BaseEntity> {
       );
 
       // Date -> ISO string for date columns stored as strings (see coerceFilterDates).
-      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
+      coerceFilterDates(this.model, secureQuery);
       // Convert sort options if they exist
-      const sort = options.sort as any;
-
-      const queryOptions: any = {};
-      if (options.hints?.mongo?.readConcern) {
-        queryOptions.readConcern = options.hints.mongo.readConcern;
-      }
-      if (options.hints?.mongo?.readPreference) {
-        queryOptions.readPreference = options.hints.mongo.readPreference;
-      }
+      const sort = options.sort;
+      const queryOptions = this.buildReadOptions(options);
 
       // 🚀 Driver Fast-Path: bypass Mongoose Query instantiation when native collection is available
-      if (
-        this.model.collection &&
-        typeof (this.model.collection as any).find === "function" &&
-        this.model.collection?.name !== "auth_tokens" &&
-        this.model.collection?.name !== "sessions"
-      ) {
-        try {
+      const results = await this.withNativeCollection<T[]>(
+        "find",
+        () =>
+          typeof this.model.collection?.find === "function" &&
+          this.model.collection.name !== "auth_tokens" &&
+          this.model.collection.name !== "sessions",
+        async () => {
           const projection = options.fields?.length
             ? Object.fromEntries(options.fields.map((f) => [f, 1]))
             : undefined;
-          let cursor = (this.model.collection as any).find(secureQuery, {
+          let cursor = this.model.collection.find(secureQuery, {
             ...queryOptions,
             ...(projection ? { projection } : {}),
           });
@@ -599,27 +668,24 @@ export class MongoCrudMethods<T extends BaseEntity> {
             cursor = cursor.skip(options.offset);
           }
           cursor = cursor.limit(options.limit || 1000);
-          const rawDocs = await cursor.toArray();
-          return {
-            success: true,
-            data: this.mapDates(rawDocs) as T[],
-            meta: { executionTime: performance.now() - startTime },
-          };
-        } catch {
-          // Fall back to Mongoose query execution below
-        }
-      }
-
-      const results = await this.model
-        .find(secureQuery, options.fields?.join(" ") || "", queryOptions)
-        .sort(sort || {})
-        .skip(options.offset ?? 0)
-        .limit(options.limit || 1000)
-        .lean()
-        .exec();
+          return (await cursor.toArray()) as unknown as T[];
+        },
+        () =>
+          this.model
+            .find(
+              secureQuery,
+              options.fields?.join(" ") || "",
+              queryOptions as mongoose.QueryOptions<T>,
+            )
+            .sort(sort || {})
+            .skip(options.offset ?? 0)
+            .limit(options.limit || 1000)
+            .lean<T[]>()
+            .exec(),
+      );
       return {
         success: true,
-        data: this.mapDates(results) as T[],
+        data: this.mapDates(results),
         meta: { executionTime: performance.now() - startTime },
       };
     } catch (error) {
@@ -640,7 +706,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
     options: FindOptions<T> = {},
   ): Promise<DatabaseResult<AsyncIterable<T>>> {
     try {
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -650,7 +716,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
       let streamQuery = this.model
         .find(secureQuery, options.fields?.join(" ") || "")
-        .sort((options.sort as any) || {})
+        .sort(options.sort || {})
         .skip(options.offset ?? 0)
         .lean();
       // No silent 1000-row cap — exports and scans must stream until exhausted
@@ -660,7 +726,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
       const cursor = streamQuery.cursor();
 
-      const mapDates = (doc: any) => this.mapDates(doc) as T;
+      const mapDates = (doc: unknown) => this.mapDates(doc) as T;
       const generator = async function* () {
         for await (const doc of cursor) {
           yield mapDates(doc);
@@ -698,54 +764,48 @@ export class MongoCrudMethods<T extends BaseEntity> {
         isDeleted: false,
       } as unknown as T;
 
-      const insertOpts: Record<string, unknown> = {};
       const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        insertOpts.writeConcern = { w: writeConcern };
-      }
 
       // 🚀 insertOne avoids Mongoose Document construction + full validation graph
       // (parity with SQL prepareValues + INSERT — validation stays at LocalCMS layer)
-      try {
-        // 🔬 Parity with the SQL engines' `db:ins:stmt` (see the PostgreSQL adapter): one
-        // mark per driver statement, so N = Σ db:*:stmt ÷ ns:persist and per-statement
-        // latency compare across all four adapters.
-        const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-        await this.model.collection.insertOne(doc as any, insertOpts as any);
-        mStmt?.();
-      } catch (insertErr: any) {
-        // Fallback to document.save() when schema validators / casting are required
-        if (
-          insertErr?.code !== 11_000 &&
-          this.model.schema &&
-          Object.keys((this.model.schema as any).paths || {}).length > 2
-        ) {
+      const inserted = await this.withNativeCollection<T>(
+        "insertOne",
+        () => typeof this.model.collection?.insertOne === "function",
+        async () => {
+          // 🔬 Parity with the SQL engines' `db:ins:stmt` (see the PostgreSQL adapter): one
+          // mark per driver statement, so N = Σ db:*:stmt ÷ ns:persist and per-statement
+          // latency compare across all four adapters.
+          const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
+          await this.model.collection.insertOne(
+            doc as unknown as Parameters<typeof this.model.collection.insertOne>[0],
+            this.rawWriteOptions(options),
+          );
+          mStmt?.();
+          return options.skipReturning === true ? doc : this.mapDates(doc);
+        },
+        async () => {
           const mongooseDoc = new this.model(doc);
-          const saveOptions: any = {};
-          if (writeConcern !== undefined) {
+          const saveOptions: mongoose.SaveOptions = {};
+          if (typeof writeConcern === "string" || typeof writeConcern === "number") {
             saveOptions.w = writeConcern;
+          } else if (writeConcern && typeof writeConcern === "object") {
+            const wc = writeConcern as { w?: string | number; wtimeout?: number; j?: boolean };
+            if (wc.w !== undefined) saveOptions.w = wc.w;
+            if (wc.wtimeout !== undefined) saveOptions.wtimeout = wc.wtimeout;
+            if (wc.j !== undefined) saveOptions.j = wc.j;
           }
           const result = await mongooseDoc.save(saveOptions);
-          return {
-            success: true,
-            data: this.mapDates((result as mongoose.HydratedDocument<T>).toObject()) as T,
-            meta: { executionTime: performance.now() - startTime },
-          };
-        }
-        throw insertErr;
-      }
-
-      if (options.skipReturning === true) {
-        return {
-          success: true,
-          data: doc as T,
-          meta: { executionTime: performance.now() - startTime },
-        };
-      }
+          return this.mapDates(result.toObject() as T);
+        },
+        (insertErr) =>
+          (insertErr as { code?: unknown } | null)?.code !== 11_000 &&
+          Boolean(this.model.schema) &&
+          Object.keys(this.model.schema.paths || {}).length > 2,
+      );
 
       return {
         success: true,
-        data: this.mapDates(doc) as T,
+        data: inserted,
         meta: { executionTime: performance.now() - startTime },
       };
     } catch (error) {
@@ -773,7 +833,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
       if (data.length === 0) return { success: true, data: [] };
 
       for (const item of data) {
-        const invalid = this.invalidEntryId((item as any)?._id);
+        const invalid = this.invalidEntryId((item as Record<string, unknown>)?._id);
         if (invalid) return invalid;
       }
 
@@ -800,15 +860,10 @@ export class MongoCrudMethods<T extends BaseEntity> {
         return { insertOne: { document: doc } };
       });
 
-      const bulkOptions: any = {
-        ordered: options.ordered ?? options.hints?.mongo?.ordered ?? false,
-      };
-      const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        bulkOptions.w = writeConcern;
-      }
-
-      const result = await this.model.bulkWrite(ops as any[], bulkOptions);
+      const result = await this.model.bulkWrite(
+        ops as unknown as Parameters<Model<T>["bulkWrite"]>[0],
+        this.buildBulkOptions(options),
+      );
 
       // Extract the inserted documents from the ops for the result
       const insertedDocs = ops.map((op) => op.insertOne.document) as unknown as T[];
@@ -852,137 +907,55 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
     const startTime = performance.now();
     try {
-      // 🚀 Fast-Path: Direct ID update
+      // 🚀 Fast-Path: Direct ID update when no tenant context / bypass is active.
       // `options.filter` (e.g. `{ status: "pending" }`) makes the update conditional —
       // atomic claim semantics: no row matched ⇒ no-op, callers treat it as "not claimed".
-      if (!options.tenantId && !hasTenantBypass(options)) {
-        const now = nowISODateString();
-        const { _id: _, createdAt: __, ...updateData } = { ...data, updatedAt: now } as any;
-        if ((options as { skipReturning?: boolean }).skipReturning === true) {
-          return this.updateWithoutReadBack(
-            { _id: id, ...options.filter },
-            updateData,
-            String(id),
-            startTime,
-          );
-        }
-        let result: any = null;
-        if (
-          this.model.collection &&
-          typeof (this.model.collection as any).findOneAndUpdate === "function"
-        ) {
-          try {
-            result = await (this.model.collection as any).findOneAndUpdate(
-              { _id: id, ...options.filter },
-              { $set: updateData },
-              { returnDocument: "after" },
-            );
-          } catch {
-            result = await this.model
-              .findOneAndUpdate(
-                { _id: id, ...options.filter },
-                { $set: updateData },
-                {
-                  returnDocument: "after",
-                  lean: true,
-                  runValidators: false,
-                  cloneUpdate: false,
-                  strict: false,
-                },
-              )
-              .exec();
-          }
-        } else {
-          result = await this.model
-            .findOneAndUpdate(
-              { _id: id, ...options.filter },
-              { $set: updateData },
+      const isDirect = !options.tenantId && !hasTenantBypass(options);
+      const query: Record<string, unknown> = isDirect
+        ? { _id: id, ...options.filter }
+        : this.mapQuery(
+            safeQuery(
+              { _id: id, ...options.filter } as QueryFilter<T>,
+              options.tenantId as string,
               {
-                returnDocument: "after",
-                lean: true,
-                runValidators: false,
-                cloneUpdate: false,
-                strict: false,
+                systemScope: options.systemScope,
+                bypassSafeQuery: options.bypassSafeQuery,
               },
-            )
-            .exec();
-        }
-        if (!result)
-          return {
-            success: false,
-            message: "Not found",
-            error: { code: "RECORD_NOT_FOUND", message: "Not found" },
-          };
-        return {
-          success: true,
-          data: this.mapDates(result) as T,
-          meta: { executionTime: performance.now() - startTime },
-        };
-      }
-
-      const query = this.adapter.mapQuery(
-        safeQuery({ _id: id, ...options.filter } as QueryFilter<T>, options.tenantId as string, {
-          systemScope: options.systemScope,
-          bypassSafeQuery: options.bypassSafeQuery,
-        }),
-      );
+            ),
+          );
 
       const now = nowISODateString();
-      const {
-        _id: _,
-        createdAt: __,
-        tenantId: _tenantId,
-        ...updateData
-      } = {
-        ...data,
-        updatedAt: now,
-      } as any;
+      const updateData: Record<string, unknown> = { ...data, updatedAt: now };
+      delete updateData._id;
+      delete updateData.createdAt;
+      if (!isDirect) {
+        delete updateData.tenantId;
+      }
 
-      if ((options as { skipReturning?: boolean }).skipReturning === true) {
+      if (options.skipReturning === true) {
         return this.updateWithoutReadBack(query, updateData, String(id), startTime, options);
       }
 
-      let result: any = null;
-      if (
-        this.model.collection &&
-        typeof (this.model.collection as any).findOneAndUpdate === "function"
-      ) {
-        try {
-          result = await (this.model.collection as any).findOneAndUpdate(
+      const result = await this.withNativeCollection<unknown>(
+        "findOneAndUpdate",
+        () => typeof this.model.collection?.findOneAndUpdate === "function",
+        () =>
+          this.model.collection.findOneAndUpdate(
             query,
             { $set: updateData },
-            { returnDocument: "after" },
-          );
-        } catch {
-          result = await this.model
-            .findOneAndUpdate(
-              query,
-              { $set: updateData },
-              {
-                returnDocument: "after",
-                lean: true,
-                runValidators: false,
-                cloneUpdate: false,
-                strict: false,
-              },
-            )
-            .exec();
-        }
-      } else {
-        result = await this.model
-          .findOneAndUpdate(
-            query,
-            { $set: updateData },
-            {
+            { returnDocument: "after", ...this.rawWriteOptions(options) },
+          ),
+        () =>
+          this.model
+            .findOneAndUpdate(query, { $set: updateData } as UpdateQuery<T>, {
               returnDocument: "after",
               lean: true,
               runValidators: false,
               cloneUpdate: false,
               strict: false,
-            },
-          )
-          .exec();
-      }
+            })
+            .exec(),
+      );
 
       if (!result) {
         return {
@@ -1026,31 +999,21 @@ export class MongoCrudMethods<T extends BaseEntity> {
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<T>> {
     const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:upd:stmt") : null;
-    const writeConcern = this.resolveWriteConcern(options);
-    const updateOpts: Record<string, unknown> = {};
-    if (writeConcern !== undefined) {
-      updateOpts.writeConcern = { w: writeConcern };
-    }
-    if (this.model.collection && typeof (this.model.collection as any).updateOne === "function") {
-      try {
-        await (this.model.collection as any).updateOne(query, { $set: updateData }, updateOpts);
-        mStmt?.();
-        return {
-          success: true,
-          data: this.mapDates({ _id: id, ...updateData }) as T,
-          meta: { executionTime: performance.now() - startTime },
-        };
-      } catch {
-        // Fall back to Mongoose updateOne
-      }
-    }
-    await this.model
-      .updateOne(
-        query,
-        { $set: updateData },
-        { runValidators: false, cloneUpdate: false, strict: false, ...updateOpts },
-      )
-      .exec();
+    const rawOpts = this.rawWriteOptions(options);
+    await this.withNativeCollection(
+      "updateOne",
+      () => typeof this.model.collection?.updateOne === "function",
+      () => this.model.collection.updateOne(query, { $set: updateData }, rawOpts),
+      () =>
+        this.model
+          .updateOne(query, { $set: updateData } as UpdateQuery<T>, {
+            runValidators: false,
+            cloneUpdate: false,
+            strict: false,
+            ...rawOpts,
+          })
+          .exec(),
+    );
     mStmt?.();
     return {
       success: true,
@@ -1065,13 +1028,13 @@ export class MongoCrudMethods<T extends BaseEntity> {
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<{ modifiedCount: number }>> {
     try {
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
-      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
+      coerceFilterDates(this.model, secureQuery);
       const updateOptions: Record<string, unknown> = { cloneUpdate: false, strict: false };
       // 🐛 PARITY: without `strict: false`, Mongoose drops every $set path that is not
       // in the model schema — dynamic fields were silently not written. SQL adapters
@@ -1093,19 +1056,14 @@ export class MongoCrudMethods<T extends BaseEntity> {
       // Mongoose `this.model.updateMany` cast `secureQuery.updatedAt` to a BSON `Date`
       // on `timestamps: true` schemas, causing CAS filters (`{ _id, currentState, updatedAt }`)
       // to match 0 documents against newly inserted rows. Mirror `insert`/`update` here.
-      let result: { modifiedCount?: number };
       const updatePayload = { $set: d } as UpdateQuery<T>;
-      if (this.model.collection && typeof this.model.collection.updateMany === "function") {
-        const rawOpts = this.rawWriteOptions(options);
-        try {
-          result = await this.model.collection.updateMany(secureQuery, { $set: d }, rawOpts);
-        } catch (rawErr) {
-          logger.debug("[MongoCrud] raw updateMany fell back to Mongoose model:", rawErr);
-          result = await this.model.updateMany(secureQuery, updatePayload, updateOptions);
-        }
-      } else {
-        result = await this.model.updateMany(secureQuery, updatePayload, updateOptions);
-      }
+      const result: { modifiedCount?: number } = await this.withNativeCollection(
+        "updateMany",
+        () => typeof this.model.collection?.updateMany === "function",
+        () =>
+          this.model.collection.updateMany(secureQuery, { $set: d }, this.rawWriteOptions(options)),
+        () => this.model.updateMany(secureQuery, updatePayload, updateOptions),
+      );
       return { success: true, data: { modifiedCount: result.modifiedCount ?? 0 } };
     } catch (error) {
       return {
@@ -1123,26 +1081,26 @@ export class MongoCrudMethods<T extends BaseEntity> {
   ): Promise<DatabaseResult<T>> {
     try {
       const opts = options || {};
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, opts.tenantId as string, {
           systemScope: opts.systemScope,
           bypassSafeQuery: opts.bypassSafeQuery,
         }),
-      ) as Record<string, unknown>;
+      );
       const now = nowISODateString();
 
       // Strip _id, tenantId, and createdAt from the $set payload (createdAt is insert-only)
-      const {
-        _id: dataId,
-        tenantId: dataTenant,
-        createdAt: _createdAt,
-        ...updateData
-      } = {
-        ...(data as any),
+      const updateData: Record<string, unknown> = {
+        ...(data as Record<string, unknown>),
         updatedAt: now,
       };
+      const dataId = updateData._id;
+      const dataTenant = updateData.tenantId;
+      delete updateData._id;
+      delete updateData.tenantId;
+      delete updateData.createdAt;
 
-      const invalid = this.invalidEntryId((secureQuery as any)._id ?? dataId);
+      const invalid = this.invalidEntryId(secureQuery._id ?? dataId);
       if (invalid) return invalid;
 
       // One round-trip: put _id on the filter (Mongo copies filter keys into
@@ -1170,29 +1128,25 @@ export class MongoCrudMethods<T extends BaseEntity> {
         findOptions.w = writeConcern;
       }
 
-      let updated: any = null;
-      if (
-        this.model.collection &&
-        typeof (this.model.collection as any).findOneAndUpdate === "function"
-      ) {
-        try {
-          updated = await (this.model.collection as any).findOneAndUpdate(
+      const updated = await this.withNativeCollection<unknown>(
+        "upsert",
+        () => typeof this.model.collection?.findOneAndUpdate === "function",
+        () =>
+          this.model.collection.findOneAndUpdate(
             filter,
             { $set: updateData, $setOnInsert: setOnInsert },
-            findOptions,
-          );
-        } catch {
-          updated = await this.model
-            .findOneAndUpdate(filter, { $set: updateData, $setOnInsert: setOnInsert }, findOptions)
+            { upsert: true, returnDocument: "after", ...this.rawWriteOptions(options) },
+          ),
+        () =>
+          this.model
+            .findOneAndUpdate(
+              filter,
+              { $set: updateData, $setOnInsert: setOnInsert } as UpdateQuery<T>,
+              findOptions,
+            )
             .lean()
-            .exec();
-        }
-      } else {
-        updated = await this.model
-          .findOneAndUpdate(filter, { $set: updateData, $setOnInsert: setOnInsert }, findOptions)
-          .lean()
-          .exec();
-      }
+            .exec(),
+      );
 
       if (!updated) {
         return {
@@ -1232,38 +1186,28 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
     try {
       const { tenantId, permanent, userId } = options;
-      const query = this.adapter.mapQuery(
+      const query = this.mapQuery(
         safeQuery({ _id: id } as QueryFilter<T>, tenantId as string, {
           includeDeleted: permanent,
-          bypassSafeQuery: (options as any).bypassSafeQuery,
+          bypassSafeQuery: options.bypassSafeQuery,
           systemScope: options.systemScope,
         }),
       );
 
-      const deleteOptions: any = {};
+      const deleteOptions: Record<string, unknown> = {};
       const writeConcern = this.resolveWriteConcern(options);
       if (writeConcern !== undefined) {
         deleteOptions.w = writeConcern;
       }
 
       if (permanent) {
-        let deletedCount = 0;
-        if (
-          this.model.collection &&
-          typeof (this.model.collection as any).deleteOne === "function"
-        ) {
-          try {
-            const delRes = await (this.model.collection as any).deleteOne(query, deleteOptions);
-            deletedCount = delRes.deletedCount ?? 0;
-          } catch {
-            const result = await this.model.deleteOne(query, deleteOptions);
-            deletedCount = result.deletedCount ?? 0;
-          }
-        } else {
-          const result = await this.model.deleteOne(query, deleteOptions);
-          deletedCount = result.deletedCount ?? 0;
-        }
-        if (deletedCount === 0) {
+        const delRes: { deletedCount?: number } = await this.withNativeCollection(
+          "deleteOne",
+          () => typeof this.model.collection?.deleteOne === "function",
+          () => this.model.collection.deleteOne(query, this.rawWriteOptions(options)),
+          () => this.model.deleteOne(query, deleteOptions),
+        );
+        if ((delRes.deletedCount ?? 0) === 0) {
           return {
             success: false,
             message: "Not found",
@@ -1274,16 +1218,12 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
 
       // Soft Delete with unique field mangling
-      let doc: any = null;
-      if (this.model.collection && typeof (this.model.collection as any).findOne === "function") {
-        try {
-          doc = await (this.model.collection as any).findOne(query);
-        } catch {
-          doc = await this.model.findOne(query).lean().exec();
-        }
-      } else {
-        doc = await this.model.findOne(query).lean().exec();
-      }
+      const doc = await this.withNativeCollection<Record<string, unknown> | null>(
+        "delete.findOne",
+        () => typeof this.model.collection?.findOne === "function",
+        () => this.model.collection.findOne(query) as Promise<Record<string, unknown> | null>,
+        () => this.model.findOne(query).lean<Record<string, unknown>>().exec(),
+      );
       if (!doc) {
         return {
           success: false,
@@ -1293,7 +1233,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
 
       const now = nowISODateString();
-      const updateData: any = {
+      const updateData: Record<string, unknown> = {
         isDeleted: true,
         deletedAt: now,
         deletedBy: userId,
@@ -1305,35 +1245,29 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const uniqueFields = this.getUniqueFields();
 
       for (const path of uniqueFields) {
-        if ((doc as any)[path]) {
-          updateData[path] = `${(doc as any)[path]}_DELETED_${timestamp}`;
+        if (doc[path]) {
+          updateData[path] = `${String(doc[path])}_DELETED_${timestamp}`;
         }
       }
 
-      if (this.model.collection && typeof (this.model.collection as any).updateOne === "function") {
-        try {
-          await (this.model.collection as any).updateOne(
+      await this.withNativeCollection(
+        "soft delete",
+        () => typeof this.model.collection?.updateOne === "function",
+        () =>
+          this.model.collection.updateOne(
             query,
             { $set: updateData },
-            deleteOptions,
-          );
-        } catch {
+            this.rawWriteOptions(options),
+          ),
+        () =>
           // `strict: false` keeps the undeclared soft-delete audit pair — the
           // user-collection schema only declares the system fields, so strict
           // mode silently dropped `deletedAt`/`deletedBy` on this path.
-          await this.model.updateOne(
-            query,
-            { $set: updateData },
-            { ...deleteOptions, strict: false },
-          );
-        }
-      } else {
-        await this.model.updateOne(
-          query,
-          { $set: updateData },
-          { ...deleteOptions, strict: false },
-        );
-      }
+          this.model.updateOne(query, { $set: updateData } as UpdateQuery<T>, {
+            ...deleteOptions,
+            strict: false,
+          }),
+      );
       return { success: true, data: undefined };
     } catch (error) {
       return {
@@ -1353,14 +1287,14 @@ export class MongoCrudMethods<T extends BaseEntity> {
   ): Promise<DatabaseResult<{ deletedCount: number; matchedCount: number }>> {
     try {
       const { tenantId, permanent, userId } = options;
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, tenantId as string, {
           includeDeleted: permanent,
           bypassSafeQuery: options.bypassSafeQuery,
           systemScope: options.systemScope,
         }),
       );
-      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
+      coerceFilterDates(this.model, secureQuery);
 
       if (!queryHasPredicate(secureQuery) && options.confirmWipe !== true) {
         return {
@@ -1381,23 +1315,13 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
 
       if (permanent) {
-        let deletedCount = 0;
-        if (this.model.collection && typeof this.model.collection.deleteMany === "function") {
-          try {
-            const res = await this.model.collection.deleteMany(
-              secureQuery,
-              this.rawWriteOptions(options),
-            );
-            deletedCount = res.deletedCount ?? 0;
-          } catch (rawErr) {
-            logger.debug("[MongoCrud] raw deleteMany fell back to Mongoose model:", rawErr);
-            const res = await this.model.deleteMany(secureQuery, deleteOptions);
-            deletedCount = res.deletedCount ?? 0;
-          }
-        } else {
-          const res = await this.model.deleteMany(secureQuery, deleteOptions);
-          deletedCount = res.deletedCount ?? 0;
-        }
+        const res: { deletedCount?: number } = await this.withNativeCollection(
+          "deleteMany",
+          () => typeof this.model.collection?.deleteMany === "function",
+          () => this.model.collection.deleteMany(secureQuery, this.rawWriteOptions(options)),
+          () => this.model.deleteMany(secureQuery, deleteOptions),
+        );
+        const deletedCount = res.deletedCount ?? 0;
         return {
           success: true,
           data: {
@@ -1418,29 +1342,22 @@ export class MongoCrudMethods<T extends BaseEntity> {
       // raw `collection.updateMany` so ISO-string filters are not cast to BSON Date
       // and undeclared soft-delete audit fields (`deletedAt`/`deletedBy`) are never
       // stripped by strict Mongoose schemas.
-      let result: { modifiedCount?: number; matchedCount?: number };
-      if (this.model.collection && typeof this.model.collection.updateMany === "function") {
-        try {
-          result = await this.model.collection.updateMany(
-            secureQuery,
-            { $set: softDeletePayload },
-            this.rawWriteOptions(options),
-          );
-        } catch (rawErr) {
-          logger.debug("[MongoCrud] raw soft deleteMany fell back to Mongoose model:", rawErr);
-          result = await this.model.updateMany(
-            secureQuery,
-            { $set: softDeletePayload },
-            { ...deleteOptions, strict: false },
-          );
-        }
-      } else {
-        result = await this.model.updateMany(
-          secureQuery,
-          { $set: softDeletePayload },
-          { ...deleteOptions, strict: false },
+      const result: { modifiedCount?: number; matchedCount?: number } =
+        await this.withNativeCollection(
+          "soft deleteMany",
+          () => typeof this.model.collection?.updateMany === "function",
+          () =>
+            this.model.collection.updateMany(
+              secureQuery,
+              { $set: softDeletePayload },
+              this.rawWriteOptions(options),
+            ),
+          () =>
+            this.model.updateMany(secureQuery, { $set: softDeletePayload } as UpdateQuery<T>, {
+              ...deleteOptions,
+              strict: false,
+            }),
         );
-      }
       // Fix: deleteMany soft-delete correctly returns modifiedCount as deletedCount for interface consistency
       return {
         success: true,
@@ -1473,7 +1390,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
     try {
       const { tenantId } = options;
-      const query = this.adapter.mapQuery(
+      const query = this.mapQuery(
         safeQuery({ _id: id, isDeleted: true } as QueryFilter<T>, tenantId as string, {
           includeDeleted: true,
           bypassSafeQuery: options.bypassSafeQuery,
@@ -1482,7 +1399,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
       );
 
       // Fetch document to identify mangled unique fields
-      const doc = await this.model.findOne(query).lean().exec();
+      const doc = await this.model.findOne(query).lean<Record<string, unknown>>().exec();
       if (!doc) {
         return {
           success: false,
@@ -1492,27 +1409,31 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
 
       const now = nowISODateString();
-      const updateData: any = {
+      const updateData: Record<string, unknown> = {
         isDeleted: false,
         updatedAt: now,
       };
 
       // De-mangle unique fields
       const schemaPaths = this.model.schema.paths;
-      const unsetFields: any = { deletedAt: "", deletedBy: "" };
+      const unsetFields: Record<string, string> = { deletedAt: "", deletedBy: "" };
 
       // Fix: restore de-mangling now uses a precise regex to avoid corrupting legitimate values
       const deMangleRegex = /_DELETED_\d+$/;
 
       for (const [path, definition] of Object.entries(schemaPaths)) {
         const isUnique =
-          (definition as any)._userProvidedOptions?.unique ||
+          (definition as unknown as SchemaPathLike)._userProvidedOptions?.unique ||
           this.model.schema
             .indexes()
-            .some(([fields, opts]: [any, any]) => opts.unique && fields[path]);
+            .some(
+              ([fields, opts]) =>
+                Boolean((opts as { unique?: boolean } | undefined)?.unique) &&
+                Boolean((fields as Record<string, unknown>)[path]),
+            );
 
-        if (isUnique && (doc as any)[path]) {
-          const value = (doc as any)[path];
+        if (isUnique && doc[path]) {
+          const value = doc[path];
           if (typeof value === "string" && deMangleRegex.test(value)) {
             updateData[path] = value.replace(deMangleRegex, "");
           }
@@ -1520,18 +1441,14 @@ export class MongoCrudMethods<T extends BaseEntity> {
       }
 
       const result = await this.model
-        .findOneAndUpdate(
-          query,
-          { $set: updateData, $unset: unsetFields },
-          {
-            returnDocument: "after",
-            lean: true,
-            // Intentional: runValidators detects de-mangled unique-collisions
-            // (restore fails safely when the unmangled slug is taken).
-            runValidators: true,
-            cloneUpdate: false,
-          },
-        )
+        .findOneAndUpdate(query, { $set: updateData, $unset: unsetFields } as UpdateQuery<T>, {
+          returnDocument: "after",
+          lean: true,
+          // Intentional: runValidators detects de-mangled unique-collisions
+          // (restore fails safely when the unmangled slug is taken).
+          runValidators: true,
+          cloneUpdate: false,
+        })
         .exec();
 
       if (!result) {
@@ -1544,7 +1461,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
       return { success: true, data: processDates(result) as T };
     } catch (error) {
-      const err = error as any;
+      const err = error as { code?: number; message?: string } | null;
       if (
         err?.code === 11000 ||
         err?.code === 11001 ||
@@ -1575,31 +1492,25 @@ export class MongoCrudMethods<T extends BaseEntity> {
           tenantId: options.tenantId as string | null | undefined,
           includeDeleted: options.includeDeleted,
         }) &&
-        typeof (this.model as any).estimatedDocumentCount === "function"
+        typeof this.model.estimatedDocumentCount === "function"
       ) {
-        const count = await (this.model as any).estimatedDocumentCount();
+        const count = await this.model.estimatedDocumentCount();
         return { success: true, data: count };
       }
 
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
-      if (
-        this.model.collection &&
-        typeof (this.model.collection as any).countDocuments === "function"
-      ) {
-        try {
-          const count = await (this.model.collection as any).countDocuments(secureQuery);
-          return { success: true, data: count };
-        } catch {
-          // Fall back to Mongoose countDocuments
-        }
-      }
-      const count = await this.model.countDocuments(secureQuery);
+      const count = await this.withNativeCollection(
+        "countDocuments",
+        () => typeof this.model.collection?.countDocuments === "function",
+        () => this.model.collection.countDocuments(secureQuery),
+        () => this.model.countDocuments(secureQuery),
+      );
       return { success: true, data: count };
     } catch (error) {
       return {
@@ -1657,10 +1568,10 @@ export class MongoCrudMethods<T extends BaseEntity> {
       !cursor &&
       !options.fields?.length &&
       !options.hints &&
-      typeof (this.model as any).aggregate === "function"
+      typeof this.model.aggregate === "function"
     ) {
       try {
-        const secureQuery = this.adapter.mapQuery(
+        const secureQuery = this.mapQuery(
           safeQuery(pageQuery, options.tenantId as string, {
             systemScope: options.systemScope,
             includeDeleted: options.includeDeleted,
@@ -1684,11 +1595,13 @@ export class MongoCrudMethods<T extends BaseEntity> {
           },
         });
 
-        const facetRes = await (this.model as any).aggregate(pipeline).exec();
+        const facetRes = (await this.model
+          .aggregate(pipeline as unknown as mongoose.PipelineStage[])
+          .exec()) as Array<{ data?: unknown[]; total?: Array<{ count?: number }> }>;
         if (Array.isArray(facetRes) && facetRes.length > 0) {
           const rawDocs = facetRes[0].data || [];
           const totalDocs = facetRes[0].total?.[0]?.count ?? 0;
-          const mappedDocs = rawDocs.map((doc: any) => this.mapDates(doc) as T);
+          const mappedDocs = rawDocs.map((doc) => this.mapDates(doc) as T);
           return {
             success: true,
             data: buildFindPageResult(
@@ -1752,7 +1665,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
     options: BaseQueryOptions & { includeDeleted?: boolean } = {},
   ): Promise<DatabaseResult<boolean>> {
     try {
-      const secureQuery = this.adapter.mapQuery(
+      const secureQuery = this.mapQuery(
         safeQuery(query, options.tenantId as string, {
           systemScope: options.systemScope,
           includeDeleted: options.includeDeleted,
@@ -1770,45 +1683,47 @@ export class MongoCrudMethods<T extends BaseEntity> {
     }
   }
 
-  async aggregate(pipeline: any[], options: BaseQueryOptions = {}): Promise<DatabaseResult<any[]>> {
+  async aggregate<R = Record<string, unknown>>(
+    pipeline: unknown[],
+    options: BaseQueryOptions = {},
+  ): Promise<DatabaseResult<R[]>> {
     try {
-      const filter = this.adapter.mapQuery(
+      const filter = this.mapQuery(
         safeQuery({}, options.tenantId as string, {
           systemScope: options.systemScope,
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
 
-      const securePipeline = [...pipeline];
+      const securePipeline: AggregationStage[] = [...(pipeline as AggregationStage[])];
 
       // Inject mandatory filter (e.g. tenantId) at the start of the pipeline
       securePipeline.unshift({ $match: filter });
 
       // Scan for $lookup or $unionWith stages and inject the same filter to prevent cross-tenant bypass
       for (const stage of securePipeline) {
-        if (stage.$lookup) {
-          if (stage.$lookup.pipeline) {
-            stage.$lookup.pipeline.unshift({ $match: filter });
-          }
+        if (stage.$lookup?.pipeline) {
+          stage.$lookup.pipeline.unshift({ $match: filter });
         }
-        if (stage.$unionWith) {
-          if (typeof stage.$unionWith === "object") {
-            if (stage.$unionWith.pipeline) {
-              stage.$unionWith.pipeline.unshift({ $match: filter });
-            } else {
-              // Convert simple union to pipeline with match
-              const coll = stage.$unionWith.coll;
-              stage.$unionWith = {
-                coll,
-                pipeline: [{ $match: filter }],
-              };
-            }
+        if (stage.$unionWith && typeof stage.$unionWith === "object") {
+          if (stage.$unionWith.pipeline) {
+            stage.$unionWith.pipeline.unshift({ $match: filter });
+          } else {
+            // Convert simple union to pipeline with match
+            const coll = stage.$unionWith.coll;
+            stage.$unionWith = {
+              coll,
+              pipeline: [{ $match: filter }],
+            };
           }
         }
       }
 
       // 🚀 PERFORMANCE: Use allowDiskUse:false to force in-memory pipeline (faster for small datasets)
-      const result = await this.model.aggregate(securePipeline).allowDiskUse(false).exec();
+      const result = (await this.model
+        .aggregate(securePipeline as unknown as mongoose.PipelineStage[])
+        .allowDiskUse(false)
+        .exec()) as R[];
       return { success: true, data: result };
     } catch (error) {
       return {
@@ -1828,51 +1743,50 @@ export class MongoCrudMethods<T extends BaseEntity> {
         return { success: true, data: { upsertedCount: 0, modifiedCount: 0 } };
 
       for (const item of items) {
-        const invalid = this.invalidEntryId((item.query as any)?._id ?? (item.data as any)?._id);
+        const itemQuery = item.query as Record<string, unknown> | undefined;
+        const itemData = item.data as Record<string, unknown> | undefined;
+        const invalid = this.invalidEntryId(itemQuery?._id ?? itemData?._id);
         if (invalid) return invalid;
       }
       const now = nowISODateString();
-      const ops = items.map((item) => ({
-        updateOne: {
-          filter: this.adapter.mapQuery(
-            safeQuery(item.query, options.tenantId as string, {
-              systemScope: options.systemScope,
-              bypassSafeQuery: options.bypassSafeQuery,
-            }),
-          ),
+      const ops = items.map((item) => {
+        const itemData = item.data as Record<string, unknown>;
+        return {
+          updateOne: {
+            filter: this.mapQuery(
+              safeQuery(item.query, options.tenantId as string, {
+                systemScope: options.systemScope,
+                bypassSafeQuery: options.bypassSafeQuery,
+              }),
+            ),
 
-          update: {
-            $set: (() => {
-              // createdAt is insert-only — $setOnInsert below still stamps it.
-              const {
-                _id: _,
-                tenantId: __,
-                createdAt: ___,
-                ...d
-              } = {
-                ...(item.data as any),
-                updatedAt: now,
-              };
-              return d;
-            })(),
-            $setOnInsert: {
-              _id: (item.data as any)._id || generateId(),
-              createdAt: now,
-              tenantId: options.tenantId || (item.data as any).tenantId,
-              isDeleted: false,
+            update: {
+              $set: (() => {
+                // createdAt is insert-only — $setOnInsert below still stamps it.
+                const d: Record<string, unknown> = {
+                  ...itemData,
+                  updatedAt: now,
+                };
+                delete d._id;
+                delete d.tenantId;
+                delete d.createdAt;
+                return d;
+              })(),
+              $setOnInsert: {
+                _id: itemData._id || generateId(),
+                createdAt: now,
+                tenantId: options.tenantId || itemData.tenantId,
+                isDeleted: false,
+              },
             },
+            upsert: true,
           },
-          upsert: true,
-        },
-      }));
-      const bulkOptions: any = {
-        ordered: options.ordered ?? options.hints?.mongo?.ordered ?? false,
-      };
-      const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        bulkOptions.w = writeConcern;
-      }
-      const res = await this.model.bulkWrite(ops as any[], bulkOptions);
+        };
+      });
+      const res = await this.model.bulkWrite(
+        ops as unknown as Parameters<Model<T>["bulkWrite"]>[0],
+        this.buildBulkOptions(options),
+      );
       return {
         success: true,
         data: {
@@ -1903,7 +1817,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const now = nowISODateString();
       const ops = updates.map((update) => ({
         updateOne: {
-          filter: this.adapter.mapQuery(
+          filter: this.mapQuery(
             safeQuery(update.query, options.tenantId as string, {
               systemScope: options.systemScope,
               bypassSafeQuery: options.bypassSafeQuery,
@@ -1912,29 +1826,22 @@ export class MongoCrudMethods<T extends BaseEntity> {
           update: {
             $set: (() => {
               // Never write _id / createdAt back through $set on a bulk update.
-              const {
-                _id: _,
-                createdAt: __,
-                ...d
-              } = {
-                ...(update.data as any),
+              const d: Record<string, unknown> = {
+                ...(update.data as Record<string, unknown>),
                 updatedAt: now,
               };
+              delete d._id;
+              delete d.createdAt;
               return d;
             })(),
           },
         },
       }));
 
-      const bulkOptions: any = {
-        ordered: options.ordered ?? options.hints?.mongo?.ordered ?? false,
-      };
-      const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        bulkOptions.w = writeConcern;
-      }
-
-      const result = await this.model.bulkWrite(ops as any[], bulkOptions);
+      const result = await this.model.bulkWrite(
+        ops as unknown as Parameters<Model<T>["bulkWrite"]>[0],
+        this.buildBulkOptions(options),
+      );
 
       return {
         success: true,
@@ -1963,7 +1870,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
   ): Promise<DatabaseResult<Record<string, unknown>>> {
     const startTime = performance.now();
     try {
-      const filter: any = { _id: id };
+      const filter: Record<string, unknown> = { _id: id };
       // `null` is a real scope (global rows), so only an absent tenantId means
       // "no context" — mirror the SQL `tenantId IS NULL` predicate.
       if (options.tenantId !== undefined) filter.tenantId = options.tenantId;
@@ -1973,9 +1880,9 @@ export class MongoCrudMethods<T extends BaseEntity> {
           .updateOne(
             filter,
             {
-              $inc: { [field]: amount } as any,
+              $inc: { [field]: amount },
               $set: { updatedAt: nowISODateString() },
-            } as any,
+            } as unknown as UpdateQuery<T>,
             { strict: false },
           )
           .exec();
@@ -2000,9 +1907,9 @@ export class MongoCrudMethods<T extends BaseEntity> {
         .findOneAndUpdate(
           filter,
           {
-            $inc: { [field]: amount } as any,
+            $inc: { [field]: amount },
             $set: { updatedAt: nowISODateString() },
-          } as any,
+          } as unknown as UpdateQuery<T>,
           { returnDocument: "after", lean: true, cloneUpdate: false },
         )
         .exec();

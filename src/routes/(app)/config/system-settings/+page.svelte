@@ -26,12 +26,15 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 	import { setRouteContext } from '@src/stores/ui-store.svelte.ts';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import AdminCard from '@components/admin-card.svelte';
+	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import Alert from '@components/ui/alert.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
 	import Tooltip from '@components/ui/tooltip.svelte';
 	import {
+		button_save,
+		settings_discard,
 		syssettings_action_required,
 		syssettings_check_structure,
 		syssettings_collections_moved,
@@ -55,7 +58,8 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		syssettings_selected_group_missing_part1,
 		syssettings_selected_group_missing_part2,
 		syssettings_title,
-		syssettings_warnings
+		syssettings_warnings,
+		unsaved_changes_title
 	} from '@src/paraglide/messages';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -67,8 +71,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		filterSettingGroups,
 		getSettingGroupSummariesByRole
 	} from '@src/services/system/settings-groups.meta';
-	import { beforeNavigate } from '$app/navigation';
-	import { createUnsavedLeaveHandler, showConfirm } from '@utils/modal.svelte';
+	import { showConfirm } from '@utils/modal.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Toggle from '@components/ui/toggle.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -95,17 +98,12 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		fire: () => {}
 	});
 	let saving = $state(false);
+	const LEAVE_SETTINGS_MESSAGE = 'You have unsaved settings changes. Leave this page anyway?';
 
-	beforeNavigate(
-		createUnsavedLeaveHandler({
-			isDirty: () => hasUnsavedChanges,
-			body: 'You have unsaved settings changes. Leave this page anyway?',
-			ignoreSamePathname: false,
-			onDiscard: () => (hasUnsavedChanges = false),
-			// slop:suppress — resuming an interrupted navigation after the user confirmed discard
-			navigate: (href) => goto(href)
-		})
-	);
+	function handleDiscardSettings() {
+		saveTrigger.discard?.();
+		hasUnsavedChanges = false;
+	}
 
 	function selectGroup(groupId: string) {
 		if (groupId === activeGroupId) return;
@@ -333,6 +331,23 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 					</button>
 				</Tooltip>
 			</div>
+
+			<AdminSaveBar
+				dirty={hasUnsavedChanges}
+				{saving}
+				sticky={false}
+				ignoreSamePathname={false}
+				summary={unsaved_changes_title()}
+				saveLabel={button_save()}
+				discardLabel={settings_discard()}
+				leaveTitle={unsaved_changes_title()}
+				leaveMessage={LEAVE_SETTINGS_MESSAGE}
+				onSave={() => saveTrigger.fire()}
+				onDiscard={handleDiscardSettings}
+				testId="system-settings-save-bar"
+				saveTestId="system-settings-save-bar-save"
+				discardTestId="system-settings-save-bar-discard"
+			/>
 		</div>
 
 		<!-- Scrollable content area only (keeps header & group picker pinned) -->

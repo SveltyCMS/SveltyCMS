@@ -21,7 +21,7 @@ import {
 export const MEDIA_SEARCH_MAX_LENGTH = 100;
 
 /** Matches the loader's `jsonPath` cap. */
-export const MEDIA_JSON_PATH_MAX_LENGTH = 500;
+const MEDIA_JSON_PATH_MAX_LENGTH = 500;
 
 /**
  * Build the listing URL for a search query. Any stale pagination offset is

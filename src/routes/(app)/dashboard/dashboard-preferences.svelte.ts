@@ -139,5 +139,4 @@ class PreferencesStore {
   }
 }
 
-export const preferences = new PreferencesStore();
-export const systemPreferences = preferences;
+export const systemPreferences = new PreferencesStore();

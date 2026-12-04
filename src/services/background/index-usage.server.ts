@@ -75,9 +75,9 @@ export function startIndexUsageReporter(adapter: IndexUsageAdapter | null | unde
 
 /**
  * Read `pg_stat_user_indexes`, log one line, and optionally drop bounded lazy
- * indexes. Exported for diagnostics; boot uses `startIndexUsageReporter`.
+ * indexes. Boot uses `startIndexUsageReporter`.
  */
-export async function reportUnusedIndexes(
+async function reportUnusedIndexes(
   adapter: IndexUsageAdapter,
   options: { env?: Record<string, string | undefined> } = {},
 ): Promise<IndexUsageReport | null> {

@@ -196,7 +196,7 @@ const MAX_REDIRECT_LOOP_HOPS = 8;
  * chains are found by following the target through the existing (active,
  * non-regex) rules, excluding the rule currently being saved.
  */
-export function findRedirectLoop(
+function findRedirectLoop(
   draft: Pick<RedirectDraft, "id" | "from" | "to" | "isRegex">,
   existing: readonly RedirectDraft[] = [],
 ): string[] | null {

@@ -224,7 +224,7 @@ export interface CostAnalysisResult {
 }
 
 /** Normalizes a GraphQL query string by stripping comments and collapsing whitespace for fast cache matching */
-export function normalizeQueryString(str: string): string {
+function normalizeQueryString(str: string): string {
   if (!str) return "";
   // Strip single-line comments (# to newline) and collapse multiple whitespace
   return str

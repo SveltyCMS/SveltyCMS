@@ -224,7 +224,7 @@ const SYSTEM_ENDPOINT_BY_PATH = new Map<string, SystemEndpointDef>(
 );
 const HOME_SYSTEM_ENDPOINT: SystemEndpointDef = SYSTEM_ENDPOINTS.find((e) => e.id === "home")!;
 
-export function isAdminUser(user?: FloatingNavUserContext | null): boolean {
+function isAdminUser(user?: FloatingNavUserContext | null): boolean {
   return isAdmin(user);
 }
 

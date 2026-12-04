@@ -104,7 +104,7 @@ export function sanitizeUserTableRow(value: unknown): UserTableRow | null {
 }
 
 /** Valid token expiration labels accepted by `addUserTokenSchema` and `ModalEditToken`. */
-export const VALID_TOKEN_EXPIRES_LABELS = [
+const VALID_TOKEN_EXPIRES_LABELS = [
   "2 hrs",
   "12 hrs",
   "2 days",

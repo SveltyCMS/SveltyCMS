@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29",
+  "generatedAt": "2026-12-04",
   "note": "Two-level ratchet: per-file caps for files with >= 3 occurrences plus the rule total. A new file is allowed 2. Run --update after lowering a count.",
   "rules": {
     "any": {
@@ -7,18 +7,18 @@
       "pattern": ":\\s*any\\b|\\bas\\s+any\\b|<any>|any\\[\\]",
       "fileThreshold": 3,
       "areas": {
-        "components": 120,
+        "components": 119,
         "content": 84,
-        "databases": 1581,
-        "hooks": 113,
+        "databases": 1495,
+        "hooks": 112,
         "paraglide": 3,
-        "plugins": 345,
+        "plugins": 327,
         "root": 39,
-        "routes": 735,
-        "services": 615,
-        "stores": 32,
+        "routes": 725,
+        "services": 616,
+        "stores": 31,
         "utils": 130,
-        "widgets": 274
+        "widgets": 272
       },
       "files": {
         "src/app.d.ts": 4,
@@ -97,7 +97,6 @@
         "src/databases/mongodb/batch-module.ts": 27,
         "src/databases/mongodb/collection-module.ts": 14,
         "src/databases/mongodb/content-module.ts": 25,
-        "src/databases/mongodb/crud-methods.ts": 86,
         "src/databases/mongodb/crud-module.ts": 9,
         "src/databases/mongodb/fts-adapter.ts": 13,
         "src/databases/mongodb/media-module.ts": 32,
@@ -124,7 +123,7 @@
         "src/databases/tenant-adapter.ts": 8,
         "src/hooks.server.ts": 20,
         "src/hooks.ws.ts": 13,
-        "src/hooks/handle-authentication.ts": 42,
+        "src/hooks/handle-authentication.ts": 41,
         "src/hooks/handle-authorization.ts": 6,
         "src/hooks/handle-collection-write-lane.ts": 4,
         "src/hooks/handle-redirects.ts": 29,
@@ -139,12 +138,11 @@
         "src/plugins/registry.ts": 10,
         "src/plugins/settings.ts": 18,
         "src/plugins/smart-importer/advanced-features.ts": 6,
-        "src/plugins/smart-importer/cli.ts": 14,
         "src/plugins/smart-importer/components/transformation-tree.svelte": 5,
         "src/plugins/smart-importer/control-plane.ts": 9,
         "src/plugins/smart-importer/delta-engine.ts": 4,
         "src/plugins/smart-importer/enterprise.ts": 4,
-        "src/plugins/smart-importer/index.server.ts": 35,
+        "src/plugins/smart-importer/index.server.ts": 31,
         "src/plugins/smart-importer/index.ts": 3,
         "src/plugins/smart-importer/migration-page.server.ts": 5,
         "src/plugins/smart-importer/migrations/001_ledger_and_dlq.ts": 4,
@@ -202,10 +200,9 @@
         "src/routes/api/[...path]/handlers/migrations.ts": 5,
         "src/routes/api/[...path]/handlers/scim.ts": 16,
         "src/routes/api/[...path]/handlers/setup.ts": 4,
-        "src/routes/api/[...path]/handlers/streaming.ts": 8,
+        "src/routes/api/[...path]/handlers/streaming.ts": 5,
         "src/routes/api/[...path]/handlers/system/system-settings.ts": 6,
         "src/routes/api/[...path]/handlers/system/system-widgets.ts": 8,
-        "src/routes/api/[...path]/handlers/system/system-workflows.ts": 8,
         "src/routes/api/[...path]/handlers/testing/testing-auth-session.ts": 3,
         "src/routes/api/[...path]/handlers/testing/testing-config-seeds.ts": 5,
         "src/routes/api/[...path]/handlers/testing/testing-plugin-outbox.ts": 8,
@@ -274,7 +271,7 @@
         "src/services/system/api-spec-service.ts": 22,
         "src/services/token/engine.ts": 4,
         "src/stores/global-settings.svelte.ts": 3,
-        "src/stores/setup-store.svelte.ts": 11,
+        "src/stores/setup-store.svelte.ts": 10,
         "src/stores/system/state.svelte.ts": 7,
         "src/stores/toast.svelte.ts": 3,
         "src/stores/widget-store.svelte.ts": 7,
@@ -325,13 +322,13 @@
         "src/widgets/custom/remote-video/tests/remote-video.test.ts": 14,
         "src/widgets/custom/repeater/input.svelte": 10,
         "src/widgets/custom/seo/index.ts": 5,
-        "src/widgets/custom/seo/input.svelte": 10,
+        "src/widgets/custom/seo/input.svelte": 8,
         "src/widgets/custom/tags/index.ts": 5,
         "src/widgets/custom/tags/tests/tags.test.ts": 4,
         "src/widgets/scanner.ts": 7,
         "src/widgets/types.ts": 3
       },
-      "total": 4071
+      "total": 3953
     },
     "appError": {
       "label": "throw new AppError()",
@@ -341,7 +338,7 @@
         "databases": 5,
         "hooks": 24,
         "routes": 469,
-        "services": 143,
+        "services": 124,
         "utils": 54
       },
       "files": {
@@ -360,7 +357,7 @@
         "src/routes/api/[...path]/handlers/dashboard.ts": 7,
         "src/routes/api/[...path]/handlers/forms.ts": 8,
         "src/routes/api/[...path]/handlers/media-transcode.ts": 8,
-        "src/routes/api/[...path]/handlers/media.ts": 94,
+        "src/routes/api/[...path]/handlers/media.ts": 93,
         "src/routes/api/[...path]/handlers/migrations.ts": 6,
         "src/routes/api/[...path]/handlers/scim.ts": 9,
         "src/routes/api/[...path]/handlers/setup.ts": 10,
@@ -388,7 +385,6 @@
         "src/routes/api/graphql/+server.ts": 6,
         "src/routes/api/plugins/[pluginId]/+server.ts": 7,
         "src/services/ai-builder/collection-designer.ts": 4,
-        "src/services/background/workflow-service.ts": 20,
         "src/services/sdk/namespaces/auth-namespace.ts": 41,
         "src/services/sdk/namespaces/collections-namespace.ts": 8,
         "src/services/sdk/namespaces/collections/actions.ts": 6,
@@ -403,7 +399,7 @@
         "src/utils/security/field-encryption.ts": 3,
         "src/utils/server/user-attribute-update.server.ts": 5
       },
-      "total": 695
+      "total": 676
     }
   }
 }

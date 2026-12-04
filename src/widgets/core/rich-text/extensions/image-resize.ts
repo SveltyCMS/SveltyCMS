@@ -400,4 +400,4 @@ function knobDrag(
   knob.onpointercancel = finishKnobDrag;
 }
 
-export { ImageResize as default, ImageResize };
+export default ImageResize;

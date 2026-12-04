@@ -128,7 +128,7 @@ export function buildJsonUpsertMergeSet(ctx: SqlUpsertContext, table: unknown): 
 }
 
 /** findOne then insert/update — used when the conflict target is not `_id`. */
-export async function upsertByFind<T extends BaseEntity>(
+async function upsertByFind<T extends BaseEntity>(
   ctx: SqlUpsertContext,
   collection: string,
   query: QueryFilter<T>,
@@ -157,7 +157,7 @@ export async function upsertByFind<T extends BaseEntity>(
  * One INSERT … ON CONFLICT (_id) / ON DUPLICATE KEY per chunk.
  * SQLite/PostgreSQL use `excluded.*`; MariaDB uses `VALUES()`.
  */
-export async function executeUpsertById<T extends BaseEntity>(
+async function executeUpsertById<T extends BaseEntity>(
   ctx: SqlUpsertContext,
   collection: string,
   rows: Array<{ id: string; data: EntityCreate<T> }>,

@@ -35,7 +35,7 @@ export interface SitemapCollectionSource {
 }
 
 /** SDK page size — the list clamp never truncates a page below this. */
-export const SITEMAP_PAGE_SIZE = 200;
+const SITEMAP_PAGE_SIZE = 200;
 
 /** Upper bound per collection (2 child files at the protocol limit). */
 export const MAX_ENTRIES_PER_COLLECTION = SITEMAP_MAX_URLS_PER_FILE * 2;

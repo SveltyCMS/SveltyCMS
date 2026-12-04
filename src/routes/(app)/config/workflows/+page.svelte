@@ -15,7 +15,7 @@ Professional free-form canvas with:
 	import { onMount, untrack } from 'svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { fade } from 'svelte/transition';
-	import { generateUUID } from '@utils/native-utils';
+	import { generateUUID, deepClone } from '@utils/native-utils';
 	import { showConfirm } from '@utils/modal.svelte';
 	import type {
 		WorkflowDefinition,
@@ -30,6 +30,7 @@ Professional free-form canvas with:
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
 	import StickyActions from '@components/ui/sticky-actions.svelte';
+	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import Tooltip from '@components/ui/tooltip.svelte';
 	import HelpIcon from '@components/ui/help-icon.svelte';
 	import {
@@ -41,6 +42,8 @@ Professional free-form canvas with:
 		type WorkflowRoleOption
 	} from './workflows-api';
 	import {
+		settings_discard,
+		unsaved_changes_title,
 		workflows_add_state,
 		workflows_add_transition,
 		workflows_collection_placeholder,
@@ -147,6 +150,56 @@ Professional free-form canvas with:
 	 * rather than decorate. A stored definition always wins on load, so an install
 	 * that never opted in keeps publishing as before until an admin ticks the box. */
 	let gatePublication = $state<boolean>(true);
+	let savingWorkflow = $state(false);
+	let saveError = $state<string | null>(null);
+	const LEAVE_WORKFLOW_MESSAGE = 'You have unsaved workflow changes. Leave this page anyway?';
+
+	interface WorkflowDraft {
+		name: string;
+		description: string;
+		gatePublication: boolean;
+		states: WorkflowState[];
+		transitions: WorkflowTransition[];
+	}
+
+	function captureWorkflowDraft(): WorkflowDraft {
+		return {
+			name: workflowName,
+			description: workflowDescription,
+			gatePublication,
+			states: deepClone($state.snapshot(states)),
+			transitions: deepClone($state.snapshot(transitions))
+		};
+	}
+
+	let savedWorkflowDraft = $state<WorkflowDraft>(untrack(captureWorkflowDraft));
+	const currentWorkflowSignature = $derived(JSON.stringify(captureWorkflowDraft()));
+	const savedWorkflowSignature = $derived(JSON.stringify(savedWorkflowDraft));
+	const hasWorkflowChanges = $derived(currentWorkflowSignature !== savedWorkflowSignature);
+	const workflowUnsavedSummary = $derived(
+		selectedCollectionId
+			? 'You have unsaved workflow changes'
+			: 'Unsaved workflow changes — select a target collection to save'
+	);
+
+	function markWorkflowClean() {
+		savedWorkflowDraft = captureWorkflowDraft();
+		saveError = null;
+	}
+
+	function discardWorkflowChanges() {
+		const snapshot = deepClone($state.snapshot(savedWorkflowDraft));
+		workflowName = snapshot.name;
+		workflowDescription = snapshot.description;
+		gatePublication = snapshot.gatePublication;
+		states = snapshot.states;
+		transitions = snapshot.transitions;
+		selectedNodeId = null;
+		selectedTransitionId = null;
+		saveError = null;
+		ensurePositions();
+		toast.info('Workflow changes discarded');
+	}
 
 	// --- Zoom & Pan -------------------------------------------------------------
 	let zoom = $state(1);
@@ -391,6 +444,7 @@ Professional free-form canvas with:
 	// --- Data -------------------------------------------------------------------
 	async function loadWorkflow(collectionId: string) {
 		if (!collectionId) return;
+		saveError = null;
 		const data = await loadWorkflowApi(collectionId);
 		if (data.success && data.data) {
 			const wf = data.data as WorkflowDefinition;
@@ -405,6 +459,7 @@ Professional free-form canvas with:
 				requiredRole: transitionRoles(transition)
 			}));
 			ensurePositions();
+			markWorkflowClean();
 			toast.success(`Workflow loaded for ${collectionId}`);
 		} else {
 			// No stored workflow for this collection: clear the selection and fall
@@ -420,45 +475,62 @@ Professional free-form canvas with:
 			selectedNodeId = null;
 			selectedTransitionId = null;
 			ensurePositions();
+			markWorkflowClean();
 		}
 	}
 
 	async function saveWorkflow() {
+		if (savingWorkflow) return;
 		if (!selectedCollectionId) {
+			saveError = 'Please select a target collection before saving.';
 			toast.error('Please select a collection first');
 			return;
 		}
 
-		const definition: WorkflowDefinition = {
-			_id: workflowId || undefined,
-			collectionId: selectedCollectionId,
-			name: workflowName || selectedCollectionId,
-			description: workflowDescription || undefined,
-			// Sent on every save, so the stored definition and the box cannot diverge;
-			// an omitted key would silently keep a legacy `false` in place.
-			gatePublication,
-			states: $state.snapshot(states),
-			transitions: $state.snapshot(transitions)
-		};
+		savingWorkflow = true;
+		saveError = null;
 
-		const data = await saveWorkflowDefinition(definition);
-		if (data.success && data.data) {
-			workflowId = data.data._id || null;
-			const migration = data.data.migration;
-			if (migration && (migration.migrated > 0 || migration.flagged > 0)) {
-				// The save moved the entries already enrolled in this collection:
-				// say how many, and where the ones that could not be mapped went.
-				toast.success(
-					`Workflow saved — ${migration.migrated} enrolled ${migration.migrated === 1 ? 'entry' : 'entries'} migrated` +
-						(migration.flagged > 0
-							? `, ${migration.flagged} marked “needs migration” (re-enrol them from the entry)`
-							: '')
-				);
+		try {
+			const definition: WorkflowDefinition = {
+				_id: workflowId || undefined,
+				collectionId: selectedCollectionId,
+				name: workflowName || selectedCollectionId,
+				description: workflowDescription || undefined,
+				// Sent on every save, so the stored definition and the box cannot diverge;
+				// an omitted key would silently keep a legacy `false` in place.
+				gatePublication,
+				states: $state.snapshot(states),
+				transitions: $state.snapshot(transitions)
+			};
+
+			const data = await saveWorkflowDefinition(definition);
+			if (data.success && data.data) {
+				workflowId = data.data._id || null;
+				markWorkflowClean();
+				const migration = data.data.migration;
+				if (migration && (migration.migrated > 0 || migration.flagged > 0)) {
+					// The save moved the entries already enrolled in this collection:
+					// say how many, and where the ones that could not be mapped went.
+					toast.success(
+						`Workflow saved — ${migration.migrated} enrolled ${migration.migrated === 1 ? 'entry' : 'entries'} migrated` +
+							(migration.flagged > 0
+								? `, ${migration.flagged} marked “needs migration” (re-enrol them from the entry)`
+								: '')
+					);
+				} else {
+					toast.success('Workflow saved successfully');
+				}
 			} else {
-				toast.success('Workflow saved successfully');
+				const message = data.message || 'Failed to save workflow';
+				saveError = message;
+				toast.error(message);
 			}
-		} else {
-			toast.error(data.message || 'Failed to save workflow');
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : 'Failed to save workflow';
+			saveError = message;
+			toast.error(message);
+		} finally {
+			savingWorkflow = false;
 		}
 	}
 
@@ -480,6 +552,7 @@ Professional free-form canvas with:
 			transitions = [];
 			selectedNodeId = null;
 			selectedTransitionId = null;
+			markWorkflowClean();
 			return;
 		}
 		const conflict = result.details as WorkflowDeleteConflict | undefined;
@@ -736,9 +809,11 @@ Professional free-form canvas with:
 	});
 
 	ensurePositions();
+	markWorkflowClean();
 
 	onMount(() => {
 		ensurePositions(true);
+		markWorkflowClean();
 		const observer = new ResizeObserver(() => measure());
 		if (canvasEl) observer.observe(canvasEl);
 		window.addEventListener('resize', measure);
@@ -1493,6 +1568,22 @@ Professional free-form canvas with:
 					</div>
 				</AdminCard>
 			</div>
+			<AdminSaveBar
+				dirty={hasWorkflowChanges}
+				saving={savingWorkflow}
+				sticky={false}
+				errorMessage={saveError}
+				summary={workflowUnsavedSummary}
+				saveLabel={workflows_save()}
+				discardLabel={settings_discard()}
+				leaveTitle={unsaved_changes_title()}
+				leaveMessage={LEAVE_WORKFLOW_MESSAGE}
+				onSave={saveWorkflow}
+				onDiscard={discardWorkflowChanges}
+				testId="workflow-save-bar"
+				saveTestId="workflow-save-bar-save"
+				discardTestId="workflow-discard"
+			/>
 		</div>
 
 		<StickyActions>
@@ -1535,6 +1626,8 @@ Professional free-form canvas with:
 				<Button
 					variant="primary"
 					onclick={saveWorkflow}
+					loading={savingWorkflow}
+					disabled={savingWorkflow}
 					data-testid="workflow-save"
 					class="h-10 px-3 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
 				>

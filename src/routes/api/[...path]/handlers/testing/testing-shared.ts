@@ -20,7 +20,7 @@ export const loadEngineServerModule = /* @__PURE__ */ lazyModule(
   () => import("@src/content/engine.server"),
 );
 
-export const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
+const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/auth/constants"),
 );
 

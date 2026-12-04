@@ -432,7 +432,7 @@ function resolveLocalMasterSecret(): string {
  * Enterprise Cloud KMS Service Singleton.
  * Manages DEK lifecycle, caching, and cryptographic envelope operations.
  */
-export class CloudKmsService {
+class CloudKmsService {
   private static instance: CloudKmsService;
   private dekCache = new Map<string, CachedDek>();
   private activeDekId: string | null = null;

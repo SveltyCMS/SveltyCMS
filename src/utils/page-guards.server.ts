@@ -14,7 +14,11 @@
 import type { User } from "@src/databases/auth/types";
 import type { Role } from "@src/databases/auth/types";
 import { isAdmin } from "@src/databases/auth/constants";
-import { getCallerRoles, hasAnyRolePermission } from "@src/databases/auth/permissions";
+import {
+  getCallerRoles,
+  hasAnyRolePermission,
+  resolveCallerRoles,
+} from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 import { error, redirect } from "@sveltejs/kit";
 
@@ -34,17 +38,17 @@ export function getAuthenticatedUser(locals: App.Locals, returnUrl?: string): Us
 
 /**
  * Checks whether the caller's OWN roles grant `permission` (e.g. `media:read`).
- * Delegates narrowing and multi-role evaluation to `getCallerRoles` + `hasAnyRolePermission`.
+ * Reuses `locals.callerRoles` when memoized by `handleAuthorization` and falls back
+ * to `getCallerRoles` when an explicit override catalog or synthetic `locals` is passed.
  */
-export function hasPagePermission(
-  locals: App.Locals,
-  permission: string,
-  roles: Role[] = locals.roles ?? [],
-): boolean {
+export function hasPagePermission(locals: App.Locals, permission: string, roles?: Role[]): boolean {
   if (locals.isAdmin) return true;
   const user = locals.user;
   if (!user) return false;
-  const callerRoles = getCallerRoles(user, roles ?? []);
+  const callerRoles =
+    roles === undefined || roles === locals.roles
+      ? resolveCallerRoles(locals)
+      : getCallerRoles(user, roles ?? []);
   return callerRoles.length > 0 && hasAnyRolePermission(user, permission, callerRoles);
 }
 

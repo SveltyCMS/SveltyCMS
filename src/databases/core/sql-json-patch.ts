@@ -72,7 +72,7 @@ export function mergeJsonPatchShallow(
  * in the dialect merge operator. The patch is passed as a parameter, never
  * interpolated into the SQL text.
  */
-export function jsonMergeSqlValue(
+function jsonMergeSqlValue(
   wrapper: { prefix: string; suffix: string },
   patch: Record<string, unknown>,
 ): SQL {

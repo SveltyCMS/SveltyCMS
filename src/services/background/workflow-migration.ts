@@ -42,9 +42,6 @@ import type {
  */
 export const WORKFLOW_NEEDS_MIGRATION = "__needs_migration__";
 
-/** Human label the admin surfaces use for the reserved stage. */
-export const WORKFLOW_NEEDS_MIGRATION_LABEL = "Needs migration";
-
 /** Why an entry cannot be mapped onto the current definition. */
 export type MigrationReason =
   /** The stage is gone and no stage carries its label any more. */
@@ -87,12 +84,12 @@ function asArray<T>(value: unknown): T[] {
 }
 
 /** States of a definition, tolerant to a raw (un-normalised) row. */
-export function definitionStates(definition: WorkflowDefinition | null): WorkflowState[] {
+function definitionStates(definition: WorkflowDefinition | null): WorkflowState[] {
   return definition ? asArray<WorkflowState>(definition.states) : [];
 }
 
 /** Transitions of a definition, tolerant to a raw (un-normalised) row. */
-export function definitionTransitions(definition: WorkflowDefinition | null) {
+function definitionTransitions(definition: WorkflowDefinition | null) {
   return definition
     ? asArray<WorkflowDefinition["transitions"][number]>(definition.transitions)
     : [];

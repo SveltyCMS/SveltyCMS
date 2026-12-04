@@ -157,19 +157,19 @@ export const addUserTokenSchema = object({
 });
 
 // Change Password Form Schema
-export const changePasswordSchema = object({
+const changePasswordSchema = object({
   oldPassword: string(),
   password: passwordSchema,
   confirmPassword: string(),
 });
 
 // Widget Email Schema
-export const widgetEmailSchema = object({
+const widgetEmailSchema = object({
   email: emailSchema,
 });
 
 // Add User Schema
-export const addUserSchema = object({
+const addUserSchema = object({
   email: emailSchema,
   role: string(),
 });

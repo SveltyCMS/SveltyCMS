@@ -28,8 +28,8 @@ import {
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import type { JobHandler } from "./job-queue-service";
 
-export const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 30;
-export const DEFAULT_SWEEP_BATCH_SIZE = 100;
+const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 30;
+const DEFAULT_SWEEP_BATCH_SIZE = 100;
 const MAX_BATCHES_PER_TABLE = 50;
 
 export interface RetentionSweepOptions {

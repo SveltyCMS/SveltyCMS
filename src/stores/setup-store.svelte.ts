@@ -316,10 +316,7 @@ function formatWithStatus(message: string, status?: number): string {
  * `HttpError` / `HandledHttpError` (which do NOT extend `Error`), standard
  * `Error`s, JSON error strings, or plain error records.
  */
-export function extractSetupErrorMessage(
-  err: unknown,
-  fallback = "An unknown error occurred.",
-): string {
+function extractSetupErrorMessage(err: unknown, fallback = "An unknown error occurred."): string {
   if (typeof err === "string") {
     return parseErrorBodyText(err) || fallback;
   }
@@ -383,7 +380,7 @@ export function extractSetupErrorMessage(
  * Resolve an error — including raw non-2xx `Response` objects with JSON
  * `{ message, error }` or plain-text bodies — into a user-facing message.
  */
-export async function resolveSetupErrorMessage(
+async function resolveSetupErrorMessage(
   err: unknown,
   fallback = "An unknown error occurred.",
 ): Promise<string> {

@@ -77,7 +77,7 @@ function unquote(raw: string): string {
 }
 
 /** Pre-parse dotted path expression into array segments (e.g. "tags[0]" -> ["tags", 0]) */
-export function parsePathSegments(path: string): PathSegment[] {
+function parsePathSegments(path: string): PathSegment[] {
   if (!path) return [];
   const parts = path.split(".").filter(Boolean);
   const segments: PathSegment[] = [];
@@ -95,7 +95,7 @@ export function parsePathSegments(path: string): PathSegment[] {
 }
 
 /** Resolve pre-parsed segments on an object with zero regex evaluations. */
-export function getBySegments(root: unknown, segments: readonly PathSegment[]): unknown {
+function getBySegments(root: unknown, segments: readonly PathSegment[]): unknown {
   if (root == null) return undefined;
   let current: unknown = root;
   for (let i = 0; i < segments.length; i++) {

@@ -35,6 +35,7 @@ import { testWorkerContext } from "@utils/test-worker-context";
 import { rememberTurboSessionSurface, setTurboAuthContext } from "./handle-turbo-get";
 import { seedRoleTiers } from "@utils/rate-limit/role-tiers";
 import { invalidateRoleBitsetsGlobally } from "@src/databases/auth/permission-bitmask";
+import { getCallerRoles } from "@src/databases/auth/permissions";
 import { FastLRU } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -332,7 +333,9 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
         const { getDefaultRoles: getDefaultRolesMod } = await getDefaultRoles();
         event.locals.roles = getDefaultRolesMod();
       }
-      const userRole = findMatchingRole(event.locals.roles || [], user.role);
+      const activeRoles = event.locals.roles || [];
+      event.locals.callerRoles = getCallerRoles(user, activeRoles);
+      const userRole = findMatchingRole(activeRoles, user.role);
       if (userRole?.isAdmin) {
         locals.isAdmin = true;
         user.isAdmin = true;
@@ -355,6 +358,9 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
       } catch {
         /* keep existing locals.roles */
       }
+    }
+    if (user) {
+      event.locals.callerRoles = getCallerRoles(user, event.locals.roles || []);
     }
     return resolve(event);
   }
@@ -380,7 +386,10 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     // Hydrate roles from the 60 s L1 cache; `/api/testing` stays zero-cost.
     if (isApi && user && !pathname.startsWith("/api/testing")) {
       const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
-      if (roles.length > 0) locals.roles = roles;
+      if (roles.length > 0) {
+        locals.roles = roles;
+        locals.callerRoles = getCallerRoles(user, roles);
+      }
     }
     return await resolve(event);
   }
@@ -429,9 +438,11 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     } else {
       event.locals.roles = (user as User & { roles?: Role[] }).roles || event.locals.roles || [];
     }
-    const adminRole = findMatchingRole(event.locals.roles || [], user.role);
+    const activeRoles = event.locals.roles || [];
+    event.locals.callerRoles = getCallerRoles(user, activeRoles);
+    const adminRole = findMatchingRole(activeRoles, user.role);
     checkMfaRequirement(user, adminRole, pathname, isApi, event.locals.sessionAmr);
-    _populateTurboAuth(event, user, event.locals.roles || []);
+    _populateTurboAuth(event, user, activeRoles);
     return await resolve(event);
   }
 
@@ -456,6 +467,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
   try {
     const activeRoles = event.locals.roles || [];
     if (user) {
+      event.locals.callerRoles = getCallerRoles(user, activeRoles);
       const userRole = findMatchingRole(activeRoles, user.role);
       checkMfaRequirement(user, userRole, pathname, isApi, event.locals.sessionAmr);
       const isAdminUser = !!userRole?.isAdmin || isAdmin(user);

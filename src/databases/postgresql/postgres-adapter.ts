@@ -207,6 +207,7 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
       const tables = rows.map((r: any) => String(r.table_name));
 
       if (tables.length === 0) {
+        this.resetRuntimeCaches();
         const { bootstrapSystemSchema } = await import("../core/system-schema-bootstrap");
         const migrationResult = await bootstrapSystemSchema("postgresql", this.sql);
         if (!migrationResult.success) {
@@ -240,12 +241,7 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
         }
       });
 
-      this.tableRegistry.clear();
-      this.dynamicTables.clear();
-      this.modelRegistry.clear();
-      this._insertTemplateCache.clear();
-      this._provisionedTables.clear();
-      this.materializedColumns?.clear?.();
+      this.resetRuntimeCaches();
       this._version = null;
       this._cleanupIndexed = false;
 
