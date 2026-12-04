@@ -169,16 +169,15 @@ test.describe("Universal Accessibility Audits", () => {
     // before running Axe.
     await waitForSettledOpacity(page, '[data-testid="signin-email"]', 10_000);
 
-    // Same rule for the cookie-consent banner, which fades in 600 ms AFTER mount: an
-    // audit that starts before it settles reports `#cookie-heading` at 1.52:1
-    // (fg #d1d1d1 over white = the text colour composited at ~19 % opacity).
-    // Settled = the visitor already responded (banner never mounts) or the banner is
-    // mounted at effective opacity 1. No fixed sleep.
+    // The consent banner is intentionally excluded from /login (and /setup and the
+    // admin shell) by cookie-consent.svelte, so it never mounts here. If a future
+    // policy change renders it, wait until the fade-in settles (effective opacity 1)
+    // first — Axe composites a mid-fade heading to a phantom 1.52:1 contrast.
     await page.waitForFunction(
       () => {
         if (localStorage.getItem("sveltycms_consent")) return true;
         const el = document.querySelector("#cookie-heading");
-        if (!el) return false; // about to mount — keep waiting
+        if (!el) return true; // not mounted (by design on /login) — nothing to settle
         let effective = 1;
         let node: Element | null = el;
         while (node && node !== document.documentElement) {
@@ -189,7 +188,7 @@ test.describe("Universal Accessibility Audits", () => {
         return effective >= 0.999;
       },
       undefined,
-      { timeout: 15_000 },
+      { timeout: 5_000 },
     );
 
     // Run Axe audit
