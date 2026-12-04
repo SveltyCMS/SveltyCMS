@@ -59,7 +59,7 @@ eight locale bundles, which is tracked separately from this backbone.
 	{#snippet actions()}
 		<div class="flex items-center gap-2">
 			<span
-				class="rounded-full bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-primary-500 dark:bg-primary-900/20 dark:text-primary-400"
+				class="rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100"
 				data-testid="inbox-unread-count"
 			>
 				{unread} unread
@@ -76,7 +76,7 @@ eight locale bundles, which is tracked separately from this backbone.
 		<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-3">
 			<div>
 				<p class="text-sm font-medium">Email notifications</p>
-				<p class="text-xs text-surface-500">
+				<p class="text-xs text-surface-600 dark:text-surface-400">
 					Send me a copy of new notifications by email. Off by default.
 				</p>
 			</div>
@@ -103,7 +103,7 @@ eight locale bundles, which is tracked separately from this backbone.
 		{:else if messages.length === 0}
 			<AdminCard class="p-6 text-center">
 				<p class="text-sm font-medium">Nothing here yet.</p>
-				<p class="mt-1 text-xs text-surface-500">
+				<p class="mt-1 text-xs text-surface-600 dark:text-surface-400">
 					Workflow notifications addressed to you or your roles will appear here.
 				</p>
 			</AdminCard>
@@ -133,7 +133,10 @@ eight locale bundles, which is tracked separately from this backbone.
 											· role {message.recipientRoleId}
 										{/if}
 									</span>
-									<time class="text-xs text-surface-500" datetime={message.createdAt}>
+									<time
+										class="text-xs text-surface-600 dark:text-surface-400"
+										datetime={message.createdAt}
+									>
 										{when(message.createdAt)}
 									</time>
 								</div>

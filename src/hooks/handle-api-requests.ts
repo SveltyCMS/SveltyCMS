@@ -219,7 +219,14 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
         (locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous,
       );
       const roles = Array.isArray(locals.roles) ? locals.roles : [];
-      const hasStaticApiAccess = hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
+      const isAuthenticatedShellRead =
+        !isAnonymous &&
+        request.method === "GET" &&
+        (url.pathname === "/api/widgets/active" ||
+          url.pathname === "/api/theme/get-current-theme" ||
+          url.pathname === "/api/content/events");
+      const hasStaticApiAccess =
+        isAuthenticatedShellRead || hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
       const hasDynamicRoleAccess =
         !isAnonymous &&
         !hasStaticApiAccess &&

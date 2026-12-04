@@ -1007,7 +1007,7 @@ Professional free-form canvas with:
 									>
 										<button
 											type="button"
-											class="max-w-36 truncate rounded-s-full py-1 ps-2.5 pe-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
+											class="min-h-6 max-w-36 truncate rounded-s-full py-1 ps-2.5 pe-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
 											aria-pressed={link.selected}
 											aria-label={link.label}
 											title={link.label}
@@ -1025,7 +1025,7 @@ Professional free-form canvas with:
 										</button>
 										<button
 											type="button"
-											class="me-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 transition-opacity hover:opacity-100 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:hover:bg-white/10"
+											class="me-0.5 inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full opacity-80 transition-opacity hover:opacity-100 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:hover:bg-white/10"
 											title="Delete transition"
 											aria-label="Delete transition {link.label}"
 											onclick={(e) => {

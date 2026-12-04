@@ -169,7 +169,7 @@ Features:
 					data-testid="audit-verify-chain"
 				>
 					<iconify-icon icon="mdi:link-lock" class="me-1.5"></iconify-icon>
-					{verifying ? 'Verifyingâ€¦' : 'Verify Chain'}
+					{verifying ? 'Verifying…' : 'Verify Chain'}
 				</Button>
 			</form>
 			<Button variant="surface" size="sm" onclick={exportCsv} data-testid="audit-export-csv">
@@ -180,7 +180,12 @@ Features:
 				<iconify-icon icon="mdi:code-json" class="me-1.5"></iconify-icon>
 				Export JSON
 			</Button>
-			<Button href={buildQueryUrl(data.page)} variant="ghost" size="sm" data-testid="audit-reload">
+			<Button
+				href={buildQueryUrl(data.page)}
+				variant="surface"
+				size="sm"
+				data-testid="audit-reload"
+			>
 				<iconify-icon icon="mdi:refresh" class="me-1.5"></iconify-icon>
 				Reload
 			</Button>
@@ -233,13 +238,13 @@ Features:
 				</Button>
 				<Button
 					href="/config/audit-logs"
-					variant="ghost"
+					variant="surface"
 					size="sm"
 					data-testid="audit-reset-filters"
 				>
 					Reset
 				</Button>
-				<span class="ms-auto text-xs text-surface-500">
+				<span class="ms-auto text-xs text-surface-600 dark:text-surface-400">
 					Showing {data.logs.length} of {data.total} record(s)
 				</span>
 			</div>
@@ -250,7 +255,7 @@ Features:
 		<div class="overflow-x-auto">
 			<table class="w-full text-start text-sm">
 				<thead
-					class="border-b border-(--admin-border-default) bg-surface-500/10 text-xs uppercase tracking-wider text-surface-500"
+					class="border-b border-(--admin-border-default) bg-surface-500/10 text-xs uppercase tracking-wider text-(--admin-text-body)"
 				>
 					<tr>
 						<th class="px-4 py-3 text-start">Time</th>
@@ -264,7 +269,10 @@ Features:
 				<tbody class="divide-y divide-(--admin-border-default)">
 					{#if data.logs.length === 0}
 						<tr>
-							<td colspan="6" class="px-4 py-10 text-center text-sm text-surface-500">
+							<td
+								colspan="6"
+								class="px-4 py-10 text-center text-sm text-surface-600 dark:text-surface-400"
+							>
 								No audit log entries match the current filters.
 							</td>
 						</tr>
@@ -274,24 +282,24 @@ Features:
 								<td
 									class="whitespace-nowrap px-4 py-3 text-xs text-surface-600 dark:text-surface-400"
 								>
-									{row.timestamp ? formatDateTime(row.timestamp, systemLanguage) : 'â€”'}
+									{row.timestamp ? formatDateTime(row.timestamp, systemLanguage) : '—'}
 								</td>
 								<td class="px-4 py-3">
 									<div class="font-medium">{row.actorEmail || row.actorId || 'system'}</div>
 									{#if row.actorEmail && row.actorId}
-										<div class="text-xs text-surface-500">{row.actorId}</div>
+										<div class="text-xs text-surface-600 dark:text-surface-400">{row.actorId}</div>
 									{/if}
 								</td>
 								<td class="whitespace-nowrap px-4 py-3">
 									<Badge variant="surface">{row.eventType}</Badge>
 								</td>
 								<td class="px-4 py-3 max-w-md truncate" title={row.action}>
-									{row.action || 'â€”'}
+									{row.action || '—'}
 								</td>
 								<td
 									class="whitespace-nowrap px-4 py-3 font-mono text-xs text-surface-600 dark:text-surface-400"
 								>
-									{row.ipAddress || 'â€”'}
+									{row.ipAddress || '—'}
 								</td>
 								<td class="whitespace-nowrap px-4 py-3">
 									<Badge

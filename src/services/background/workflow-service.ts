@@ -45,6 +45,15 @@ import {
 } from "./workflow-migration";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadCacheService = /* @__PURE__ */ lazyModule(() =>
+  import("@src/databases/cache/cache-service").then((m) => m.cacheService),
+);
+const loadResponseCache = /* @__PURE__ */ lazyModule(() =>
+  import("@src/services/cache/response-cache").then((m) => m.responseCache),
+);
+const loadRequestCache = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/sdk/namespaces/collections/request-cache"),
+);
 
 // Register workflow permission
 registerPermission({
@@ -151,6 +160,45 @@ function roleMatches(roles: Role[], roleId: string): boolean {
   return roles.some(
     (role) => String(role._id ?? "") === roleId || String(role.name ?? "") === roleId,
   );
+}
+
+/**
+ * Narrow a role array (which may be the full tenant catalog from `locals.roles`)
+ * to the roles the caller actually holds (`user.role`, `user.roleIds`, `user.roles`).
+ * Prevents a caller holding `editor` from matching `requiredRole: ["reviewer"]`
+ * simply because `"reviewer"` exists in the tenant role table.
+ */
+function callerRolesFor(user: User, roles: Role[]): Role[] {
+  if (!Array.isArray(roles) || roles.length === 0) return [];
+  const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
+  const ids = new Set<string>();
+  for (const roleId of Array.isArray(user.roleIds) ? user.roleIds : []) {
+    ids.add(String(roleId));
+  }
+  for (const held of Array.isArray(withRoles.roles) ? withRoles.roles : []) {
+    if (held?._id !== undefined) ids.add(String(held._id));
+  }
+  const names = new Set<string>();
+  const primary = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
+  if (primary) names.add(primary);
+  if (ids.size === 0 && names.size === 0) return [];
+  return roles.filter((role) => {
+    const roleId = role?._id !== undefined ? String(role._id) : "";
+    if (roleId !== "" && ids.has(roleId)) return true;
+    const name = typeof role?.name === "string" ? role.name.trim().toLowerCase() : "";
+    if (name !== "" && names.has(name)) return true;
+    return roleId !== "" && names.has(roleId.toLowerCase());
+  });
+}
+
+function hasWorkflowTransitionPerm(user: User, actorRoles: Role[]): boolean {
+  if (hasPermissionWithRoles(user, "workflow:transition", actorRoles)) return true;
+  const primary = String(user.role ?? "");
+  return actorRoles.some((role) => {
+    const roleId = String(role._id ?? "");
+    if (roleId === "" || roleId === primary) return false;
+    return hasPermissionWithRoles({ ...user, role: roleId }, "workflow:transition", [role]);
+  });
 }
 
 /** Keys on a staged draft payload that must never overwrite live system metadata. */
@@ -708,7 +756,8 @@ export class WorkflowService {
     collectionId: string,
     tenantId?: string,
   ): Promise<WorkflowDefinition | null> {
-    const cacheKey = `${tenantId || "global"}:${collectionId}`;
+    const normalizedTenant = tenantId ? String(tenantId) : undefined;
+    const cacheKey = `${normalizedTenant || "global"}:${collectionId}`;
     const cached = this._workflowByCollection.get(cacheKey);
     if (cached && cached.exp > Date.now()) {
       return cached.value;
@@ -720,7 +769,7 @@ export class WorkflowService {
       const workflows = await dbAdapter.crud.findMany<any>(
         this.DEFINITIONS_COLLECTION,
         { collectionId },
-        { tenantId: tenantId as DatabaseId },
+        { tenantId: normalizedTenant as DatabaseId, bypassCache: true },
       );
 
       const items = workflows?.success && Array.isArray(workflows.data) ? workflows.data : [];
@@ -733,7 +782,7 @@ export class WorkflowService {
           value: null,
           exp: Date.now() + WorkflowService.WORKFLOW_CACHE_TTL_MS,
         });
-        noteWorkflowPresence(collectionId, tenantId, false);
+        noteWorkflowPresence(collectionId, normalizedTenant, false);
         return null;
       }
 
@@ -742,7 +791,7 @@ export class WorkflowService {
         value: normalized,
         exp: Date.now() + WorkflowService.WORKFLOW_CACHE_TTL_MS,
       });
-      noteWorkflowPresence(collectionId, tenantId, true);
+      noteWorkflowPresence(collectionId, normalizedTenant, true);
       return normalized;
     } catch (err) {
       // If table doesn't exist yet, just assume no workflow
@@ -751,7 +800,7 @@ export class WorkflowService {
           value: null,
           exp: Date.now() + WorkflowService.WORKFLOW_CACHE_TTL_MS,
         });
-        noteWorkflowPresence(collectionId, tenantId, false);
+        noteWorkflowPresence(collectionId, normalizedTenant, false);
         return null;
       }
       throw err;
@@ -846,9 +895,10 @@ export class WorkflowService {
     entryAuthorId?: string | null,
   ): WorkflowTransitionOption[] {
     const actorIsAdmin = isAdminActor(user);
+    const actorRoles = callerRolesFor(user, roles);
     const currentStateId = instance?.currentState ?? "";
     const currentStateDef = workflow.states.find((state) => state.id === currentStateId);
-    const hasBasePerm = actorIsAdmin || hasPermissionWithRoles(user, "workflow:transition", roles);
+    const hasBasePerm = actorIsAdmin || hasWorkflowTransitionPerm(user, actorRoles);
 
     // An enrolled entry whose stage the definition no longer has (left behind by
     // an edit before this migration existed) has no transitions to offer. Give
@@ -897,7 +947,7 @@ export class WorkflowService {
             reason = lockReason;
           } else {
             const needed = requiredRoleIds(transition);
-            if (needed.length > 0 && !needed.some((roleId) => roleMatches(roles, roleId))) {
+            if (needed.length > 0 && !needed.some((roleId) => roleMatches(actorRoles, roleId))) {
               allowed = false;
               reason = `Requires role: ${needed.join(" or ")}`;
             } else {
@@ -1248,13 +1298,26 @@ export class WorkflowService {
       if (!stateDef || stateDef.isFinal) continue;
 
       // Cheap pre-filter before touching collection tables: authorId can only restrict, never allow.
-      const preliminary = this.getTransitionOptions(workflow, instance, user, roles);
+      // When a review stage requires an assignee and is currently unclaimed, evaluate whether
+      // this actor could act after self-claiming — otherwise unclaimed items vanish from every
+      // reviewer's queue until someone already claimed them. Claimed items keep their real lock.
+      const candidateInstance =
+        stateDef.requiresAssignee && !instance.assigneeId
+          ? { ...instance, assigneeId: String(user._id) }
+          : instance;
+      const preliminary = this.getTransitionOptions(workflow, candidateInstance, user, roles);
       if (!preliminary.some((option) => option.allowed)) continue;
 
       const row = await this.loadEntryRow(instance.collectionId, instance.entryId, tenantId);
       const entryAuthorId = row?.createdBy ? String(row.createdBy) : null;
       if (entryAuthorId) {
-        const verified = this.getTransitionOptions(workflow, instance, user, roles, entryAuthorId);
+        const verified = this.getTransitionOptions(
+          workflow,
+          candidateInstance,
+          user,
+          roles,
+          entryAuthorId,
+        );
         if (!verified.some((option) => option.allowed)) continue;
       }
 
@@ -1572,6 +1635,7 @@ export class WorkflowService {
     collectionId?: string,
   ): Promise<WorkflowInstance> {
     const actorIsAdmin = isAdminActor(user);
+    const actorRoles = callerRolesFor(user, roles);
 
     // 1. Get current instance
     let instance = await this.getWorkflowInstance(entryId, tenantId, collectionId);
@@ -1598,45 +1662,55 @@ export class WorkflowService {
       if (!initialState) {
         deny("Workflow has no initial state", 400, "INVALID_TRANSITION");
       }
-      if (targetStateId !== initialState) {
-        deny(
-          `This entry is not enrolled yet. Start the workflow in "${workflow.states.find((s) => s.id === initialState)?.label ?? initialState}" first.`,
-          400,
-          "WORKFLOW_NOT_STARTED",
-        );
-      }
-      if (!actorIsAdmin && !hasPermissionWithRoles(user, "workflow:transition", roles)) {
+      if (!actorIsAdmin && !hasWorkflowTransitionPerm(user, actorRoles)) {
         deny("You do not have permission to start a workflow", 403, "FORBIDDEN");
       }
 
-      // Starting IS the enrolment: create the instance, log it, return it.
-      const started = (await this.initializeWorkflow(entryId, collectionId, tenantId))!;
-      await auditLogService.logEvent({
-        eventType: AuditEventType.WORKFLOW_TRANSITION,
-        action: `Workflow started: ${initialState}`,
-        actorId: user._id as DatabaseId,
-        actorEmail: user.email,
-        severity: "low",
-        result: "success",
-        details: {
-          to: initialState,
-          collectionId,
+      if (targetStateId !== initialState) {
+        const directFromInitial = workflow.transitions.find(
+          (t) => t.from === initialState && t.to === targetStateId,
+        );
+        if (!directFromInitial) {
+          deny(
+            `This entry is not enrolled yet. Start the workflow in "${workflow.states.find((s) => s.id === initialState)?.label ?? initialState}" first.`,
+            400,
+            "WORKFLOW_NOT_STARTED",
+          );
+        }
+        // Lazily enrol at the initial stage (idempotent) so an immediate
+        // create → submit never races detached post-write enrolment, then
+        // fall through into the full transition validator + CAS + inbox flow.
+        instance = (await this.initializeWorkflow(entryId, collectionId, tenantId))!;
+      } else {
+        // Starting IS the enrolment: create the instance, log it, return it.
+        const started = (await this.initializeWorkflow(entryId, collectionId, tenantId))!;
+        await auditLogService.logEvent({
+          eventType: AuditEventType.WORKFLOW_TRANSITION,
+          action: `Workflow started: ${initialState}`,
+          actorId: user._id as DatabaseId,
+          actorEmail: user.email,
+          severity: "low",
+          result: "success",
+          details: {
+            to: initialState,
+            collectionId,
+            entryId,
+            assigneeId: assigneeId || "",
+          },
+          targetType: "workflow_instance",
+          targetId: entryId as DatabaseId,
+          tenantId: tenantId as DatabaseId,
+        });
+        eventBus.emit("workflow:transitioned", {
+          tenantId: String(tenantId || "global"),
+          collection: collectionId,
           entryId,
-          assigneeId: assigneeId || "",
-        },
-        targetType: "workflow_instance",
-        targetId: entryId as DatabaseId,
-        tenantId: tenantId as DatabaseId,
-      });
-      eventBus.emit("workflow:transitioned", {
-        tenantId: String(tenantId || "global"),
-        collection: collectionId,
-        entryId,
-        user: { _id: user._id, email: user.email },
-        data: { fromState: "", toState: initialState },
-      });
-      await this.notifyPendingTransitions(workflow, entryId, initialState, tenantId, 0);
-      return started;
+          user: { _id: user._id, email: user.email },
+          data: { fromState: "", toState: initialState },
+        });
+        await this.notifyPendingTransitions(workflow, entryId, initialState, tenantId, 0);
+        return started;
+      }
     }
 
     if (!workflow) {
@@ -1789,7 +1863,7 @@ export class WorkflowService {
       // override, mirroring the assignee-lock and publication-gate semantics.
       if (!actorIsAdmin) {
         // 1. Check if user has general permission to transition
-        const hasBasePerm = hasPermissionWithRoles(user, "workflow:transition", roles);
+        const hasBasePerm = hasWorkflowTransitionPerm(user, actorRoles);
         if (!hasBasePerm) {
           deny("You do not have permission to execute workflow transitions", 403, "FORBIDDEN");
         }
@@ -1798,7 +1872,7 @@ export class WorkflowService {
         const requiredRoles = requiredRoleIds(transition);
         if (
           requiredRoles.length > 0 &&
-          !requiredRoles.some((roleId) => roleMatches(roles, roleId))
+          !requiredRoles.some((roleId) => roleMatches(actorRoles, roleId))
         ) {
           deny(
             `This transition specifically requires the role: ${requiredRoles.join(" or ")}`,
@@ -1940,6 +2014,31 @@ export class WorkflowService {
         if (stagedDraft && publishResult?.success !== false) {
           await this.deletePromotedDraft(dbAdapter, stagedDraft, entryId, tenantId);
         }
+        if (publishResult?.success !== false) {
+          const collectionId = instance!.collectionId;
+          const tenantKey = String(tenantId || "default");
+          const physicalId = collectionTableName(collectionId);
+          const tags = [
+            `collection:${collectionId}`,
+            `count:${collectionId}`,
+            `doc:${collectionId}:${entryId}`,
+            "res:graphql",
+            `res:graphql:${collectionId}`,
+            `res:${collectionId}`,
+          ];
+          if (physicalId !== collectionId) {
+            tags.push(`collection:${physicalId}`, `count:${physicalId}`);
+          }
+          const [cacheService, responseCache, requestCache] = await Promise.all([
+            loadCacheService(),
+            loadResponseCache(),
+            loadRequestCache(),
+          ]);
+          requestCache.evictRequestCache(collectionId, tenantId);
+          cacheService.bumpCollectionEpoch(collectionId, tenantId ?? null);
+          await cacheService.clearByTags(tags, tenantKey);
+          responseCache.invalidateLocal(collectionId, tenantKey, { entryIds: [entryId] });
+        }
       } catch (error) {
         logger.debug("[Workflow] Could not auto-publish entry on final state:", error);
       }
@@ -2028,10 +2127,11 @@ export class WorkflowService {
         "NOT_FOUND",
       );
     }
+    const actorRoles = callerRolesFor(user, roles);
     const isCurrentAssignee =
       Boolean(instance.assigneeId) && String(instance.assigneeId) === String(user._id);
     const isSelfClaim = !instance.assigneeId && String(assigneeId) === String(user._id);
-    const canClaim = isSelfClaim && hasPermissionWithRoles(user, "workflow:transition", roles);
+    const canClaim = isSelfClaim && hasWorkflowTransitionPerm(user, actorRoles);
     if (!isAdminActor(user) && !isCurrentAssignee && !canClaim) {
       deny(
         "Only admins, the current assignee, or a reviewer claiming an unassigned step can assign a workflow entry",
@@ -2191,7 +2291,8 @@ export class WorkflowService {
     collectionId: string,
     tenantId?: string,
   ): Promise<WorkflowInstance | null> {
-    const workflow = await this.getWorkflowForCollection(collectionId, tenantId);
+    const normalizedTenant = tenantId ? String(tenantId) : undefined;
+    const workflow = await this.getWorkflowForCollection(collectionId, normalizedTenant);
 
     if (!workflow) return null;
 
@@ -2201,24 +2302,30 @@ export class WorkflowService {
       return null;
     }
 
-    const existing = await this.getWorkflowInstance(entryId, tenantId, collectionId);
+    const existing = await this.getWorkflowInstance(entryId, normalizedTenant, collectionId, {
+      bypassCache: true,
+    });
     if (existing) return existing;
 
     const dbAdapter = await getDbAdapter();
     const instance: WorkflowInstance = {
       entryId,
       collectionId,
-      tenantId,
+      tenantId: normalizedTenant,
       currentState: initialState,
       history: [],
     };
 
     const result = await dbAdapter.crud.insert(this.INSTANCES_COLLECTION, instance as any, {
-      tenantId: tenantId as DatabaseId,
+      tenantId: normalizedTenant as DatabaseId,
     });
-    if (result.success) {
-      instance._id = result.data._id as string;
+    if (!result.success) {
+      logger.warn(
+        `[WorkflowService] Failed to enrol workflow instance for ${collectionId}/${entryId}: ${result.message ?? result.error?.message ?? "unknown error"}`,
+      );
+      return null;
     }
+    instance._id = result.data._id as string;
     return instance;
   }
 

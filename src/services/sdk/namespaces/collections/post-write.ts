@@ -342,7 +342,7 @@ export function schedulePostWrite(
   }
 
   const schemaId = schema._id as string;
-  const tid = tenantId as string;
+  const tid = tenantId ? String(tenantId) : undefined;
 
   // L2 invalidation starts IMMEDIATELY (debounced + coalesced) — never behind
   // workflow/pubsub work, so save-then-read can't race a stale cached list.
@@ -360,14 +360,13 @@ export function schedulePostWrite(
 
   const hookName = action === "create" || action === "update" ? "afterSave" : "afterDelete";
   const hasPluginHook = pluginRegistry.hasAnyHook(hookName);
-  // Enrolment must NOT depend on a warm presence note: a cold process (fresh
-  // boot, first create after a deploy, a create in a request that never looked a
-  // definition up) had no note, `workflowApplies` answered false and the entry
-  // was never enrolled — the "content is not consistently in the workflow" gap.
-  // Skip only when a fresh lookup already confirmed no workflow exists for this
-  // collection; otherwise `initializeWorkflow` is idempotent and cached (60 s).
-  const needsWorkflow =
-    action === "create" && !options.skipReturning && !workflowKnownAbsent(schemaId, tid);
+  // Enrolment must NOT depend on a warm presence note (cold process) and must
+  // NOT be gated on `!options.skipReturning`: `Prefer: return=minimal` is the
+  // default REST write mode (sets `skipReturning: true`) and still carries the
+  // created `id`. Callers opting out of side effects pass `skipSideEffects`
+  // (handled above); collections with no workflow cache absence for 60 s via
+  // `workflowKnownAbsent` so benchmark/hot lanes stay zero-DB-overhead.
+  const needsWorkflow = action === "create" && Boolean(id) && !workflowKnownAbsent(schemaId, tid);
 
   if (!options.skipReturning) {
     queuePubSubEntryUpdated({

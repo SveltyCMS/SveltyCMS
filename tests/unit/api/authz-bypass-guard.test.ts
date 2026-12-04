@@ -41,6 +41,7 @@ import {
   _ENDPOINT_PERMISSIONS,
   _checkEndpointPermission,
 } from "@src/routes/api/[...path]/+server";
+import { getStaticPermissionBit } from "@src/databases/auth/permission-bitmask";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 
@@ -272,6 +273,38 @@ const AUTH_USER_ACTION_CONTRACT: Record<string, "public-exempt" | "self-service"
   "update-user-attributes": "self-service",
   "save-avatar": "self-service",
   "delete-avatar": "self-service",
+};
+
+/**
+ * Non-auth/user action literals compared inside `_checkEndpointPermission`.
+ * Kept explicit and reason-backed so adding any new action-level branch trips the guard.
+ */
+const NON_AUTH_ACTION_CONTRACT: Record<
+  string,
+  {
+    namespace: string;
+    allowedMethodsForPermissionless: readonly string[];
+    reason: string;
+  }
+> = {
+  "get-current-theme": {
+    namespace: "theme",
+    allowedMethodsForPermissionless: ["GET"],
+    reason:
+      "Read-only active theme lookup for the authenticated admin shell; mutations stay gated by theme permissions",
+  },
+  active: {
+    namespace: "widgets",
+    allowedMethodsForPermissionless: ["GET"],
+    reason:
+      "Read-only active widget registry bootstrap for the authenticated admin shell; mutations stay gated by widget permissions",
+  },
+  events: {
+    namespace: "content",
+    allowedMethodsForPermissionless: [],
+    reason:
+      "Live SSE content-event stream still requires collections:read or collection:read (never granted to permissionless callers)",
+  },
 };
 
 /** Actions that must never be reachable by name without the mapped permission. */
@@ -824,12 +857,82 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
       const parsed = actionLiterals(readSource(DISPATCHER_FILE));
       expect(parsed.length).toBeGreaterThanOrEqual(10); // self-check: parser found the allowlist
 
-      const declared = Object.keys(AUTH_USER_ACTION_CONTRACT);
+      const declared = [
+        ...Object.keys(AUTH_USER_ACTION_CONTRACT),
+        ...Object.keys(NON_AUTH_ACTION_CONTRACT),
+      ];
       reportDrift(
-        "_checkEndpointPermission compares action names that are not declared in AUTH_USER_ACTION_CONTRACT.",
+        "_checkEndpointPermission compares action names that are not declared in AUTH_USER_ACTION_CONTRACT or NON_AUTH_ACTION_CONTRACT.",
         parsed.filter((action) => !declared.includes(action)),
         declared.filter((action) => !parsed.includes(action)),
       );
+    });
+
+    it("enforces method and permission boundaries for non-auth action branches", () => {
+      const mismatches: string[] = [];
+      for (const [action, contract] of Object.entries(NON_AUTH_ACTION_CONTRACT)) {
+        for (const method of ALL_METHODS) {
+          const allowed = _checkEndpointPermission(
+            noPermissionUser,
+            noPermissionRoles,
+            method,
+            contract.namespace,
+            [contract.namespace, action],
+          );
+          const expected = contract.allowedMethodsForPermissionless.includes(method);
+          if (allowed !== expected) {
+            mismatches.push(
+              `${method} /api/${contract.namespace}/${action} → ${allowed ? "allowed" : "denied"} (expected ${expected ? "allowed" : "denied"})`,
+            );
+          }
+        }
+      }
+      // Control: GET /api/content/events denies anonymous callers, honors warm permMask,
+      // and allows authenticated callers holding collections:read or collection:read.
+      expect(_checkEndpointPermission(null, [], "GET", "content", ["content", "events"])).toBe(
+        false,
+      );
+      const readBit = getStaticPermissionBit("collections:read");
+      expect(
+        _checkEndpointPermission(
+          noPermissionUser,
+          noPermissionRoles,
+          "GET",
+          "content",
+          ["content", "events"],
+          undefined,
+          readBit,
+        ),
+      ).toBe(true);
+      const unrelatedBit = getStaticPermissionBit("media:write");
+      expect(
+        _checkEndpointPermission(
+          noPermissionUser,
+          noPermissionRoles,
+          "GET",
+          "content",
+          ["content", "events"],
+          undefined,
+          unrelatedBit,
+        ),
+      ).toBe(false);
+      const readerRole: Role = {
+        _id: "reader" as DatabaseId,
+        name: "Reader",
+        isAdmin: false,
+        permissions: ["collections:read"],
+      };
+      const readerUser: User = { ...noPermissionUser, role: "reader" };
+      expect(
+        _checkEndpointPermission(readerUser, [readerRole], "GET", "content", ["content", "events"]),
+      ).toBe(true);
+      expect(
+        _checkEndpointPermission(readerUser, [readerRole], "POST", "content", [
+          "content",
+          "events",
+        ]),
+      ).toBe(false);
+      expect(mismatches).toEqual([]);
     });
 
     it("behaves exactly as the action contract declares", () => {

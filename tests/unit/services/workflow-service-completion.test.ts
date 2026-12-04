@@ -559,10 +559,15 @@ describe("workflow author notifications (A6) and intermediate self-approval (C3)
       history: [{ fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 1 }],
     });
 
+    // Dual-role author who also holds the reviewer role — passes role check, must be blocked by four-eyes.
+    const dualRoleAuthor: User = {
+      ...EDITOR,
+      roleIds: ["editor" as DatabaseId, "reviewer" as DatabaseId],
+    };
     const options = workflowService.getTransitionOptions(
       multiStage,
       instance,
-      EDITOR,
+      dualRoleAuthor,
       [REVIEWER_ROLE],
       EDITOR._id,
     );
@@ -571,7 +576,7 @@ describe("workflow author notifications (A6) and intermediate self-approval (C3)
     expect(toLegal?.reason).toContain("cannot approve your own content");
 
     await expectRejected(
-      workflowService.transition("entry-1", "legal", EDITOR, [REVIEWER_ROLE], TENANT),
+      workflowService.transition("entry-1", "legal", dualRoleAuthor, [REVIEWER_ROLE], TENANT),
       "SELF_APPROVAL",
     );
   });
@@ -823,11 +828,12 @@ describe("workflow pending review queue (A9: getPendingQueue)", () => {
       assigneeId: REVIEWER._id,
       history: [{ fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 3000 }],
     });
-    // Blocked for REVIEWER (unclaimed requiresAssignee step)
+    // Blocked for REVIEWER (assigned to another reviewer)
     seedInstance({
       _id: "inst-3",
-      entryId: "entry-unclaimed",
+      entryId: "entry-other-assignee",
       currentState: "review",
+      assigneeId: "u-other-reviewer",
       history: [{ fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 4000 }],
     });
     // Final state → excluded
@@ -895,6 +901,89 @@ describe("workflow pending review queue (A9: getPendingQueue)", () => {
 
     const queue = await workflowService.getPendingQueue(REVIEWER, [REVIEWER_ROLE], TENANT);
     expect(queue).toHaveLength(0);
+  });
+
+  it("includes unclaimed requiresAssignee steps for eligible reviewers, and hides them once claimed by another reviewer", async () => {
+    store.workflow_definitions.push({
+      ...makeDefinition(true),
+      states: [
+        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
+        { id: "review", label: "In Review", color: "#fbbf24", requiresAssignee: true },
+        { id: "approved", label: "Approved", color: "#22c55e", isFinal: true },
+      ],
+      transitions: [
+        { id: "t1", from: "draft", to: "review", label: "Submit" },
+        {
+          id: "t2",
+          from: "review",
+          to: "approved",
+          label: "Approve",
+          requiredRole: "reviewer",
+        },
+      ],
+    });
+    seedInstance({
+      _id: "inst-unclaimed",
+      entryId: "entry-title",
+      currentState: "review",
+      history: [{ fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 1000 }],
+    });
+
+    const reviewerQueue = await workflowService.getPendingQueue(REVIEWER, [REVIEWER_ROLE], TENANT);
+    expect(reviewerQueue.map((item) => item.entryId)).toEqual(["entry-title"]);
+
+    const editorQueue = await workflowService.getPendingQueue(EDITOR, [EDITOR_ROLE], TENANT);
+    expect(editorQueue).toHaveLength(0);
+
+    // Once claimed by another reviewer, REVIEWER no longer sees it in their queue.
+    store.workflow_instances[0]!.assigneeId = "u-other-reviewer";
+    const afterClaim = await workflowService.getPendingQueue(REVIEWER, [REVIEWER_ROLE], TENANT);
+    expect(afterClaim).toHaveLength(0);
+  });
+
+  it("narrows full tenant role catalog to caller's own roles so an editor cannot satisfy requiredRole=reviewer", async () => {
+    const def = {
+      ...makeDefinition(true),
+      states: [
+        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
+        { id: "review", label: "In Review", color: "#fbbf24" },
+        { id: "approved", label: "Approved", color: "#22c55e", isFinal: true },
+      ],
+      transitions: [
+        { id: "t1", from: "draft", to: "review", label: "Submit" },
+        {
+          id: "t2",
+          from: "review",
+          to: "approved",
+          label: "Approve",
+          requiredRole: "reviewer",
+        },
+      ],
+    };
+    store.workflow_definitions.push(def);
+    const inst = seedInstance({
+      _id: "inst-catalog",
+      entryId: "entry-title",
+      currentState: "review",
+      history: [
+        { fromState: "draft", toState: "review", userId: "u-someone-else", timestamp: 1000 },
+      ],
+    });
+    const fullTenantCatalog: Role[] = [
+      { _id: "admin" as DatabaseId, name: "Administrator", isAdmin: true, permissions: ["*"] },
+      EDITOR_ROLE,
+      REVIEWER_ROLE,
+    ];
+
+    const opts = workflowService.getTransitionOptions(def, inst, EDITOR, fullTenantCatalog);
+    expect(opts[0]?.allowed).toBe(false);
+
+    const queue = await workflowService.getPendingQueue(EDITOR, fullTenantCatalog, TENANT);
+    expect(queue).toHaveLength(0);
+
+    await expect(
+      workflowService.transition("entry-title", "approved", EDITOR, fullTenantCatalog, TENANT),
+    ).rejects.toThrow(/requires the role: reviewer/i);
   });
 });
 

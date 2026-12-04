@@ -6,8 +6,10 @@
 import { logger } from "@src/utils/logger";
 import { AppError } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
+import type { Role } from "@src/databases/auth/types";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import { getCallerRoles } from "@utils/page-guards.server";
 import { successResponse } from "../base";
 import {
   requireAdminUser,
@@ -40,11 +42,15 @@ export async function handleWorkflowRoutes(
   const { workflowService } = await import("@src/services/background/workflow-service");
 
   const userRoles = (user as { roles?: unknown }).roles;
-  const actorRoles = Array.isArray(event.locals.roles)
+  // `event.locals.roles` holds the ENTIRE tenant role catalog (for admin UI and
+  // `hasPermissionWithRoles`). Narrow to the caller's own roles before entering
+  // WorkflowService so an editor can never satisfy `requiredRole: ["reviewer"]`.
+  const catalogRoles = Array.isArray(event.locals.roles)
     ? event.locals.roles
     : Array.isArray(userRoles)
-      ? userRoles
+      ? (userRoles as Role[])
       : [];
+  const actorRoles = getCallerRoles(user, catalogRoles);
 
   // PATCH = entry state transition OR assignee assignment (content ops, not definition CRUD)
   if (request.method === "PATCH") {

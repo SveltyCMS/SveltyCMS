@@ -109,6 +109,25 @@ describe("collections post-write invalidation", () => {
     expect(initializeWorkflow).toHaveBeenCalledWith("entry-1", "Posts", "tenant-a");
   });
 
+  it("enrols a newly created entry even under default minimal return (skipReturning: true)", async () => {
+    const initializeWorkflow = vi.fn().mockResolvedValue({ currentState: "draft" });
+    vi.mocked(getWorkflowServiceLazy).mockResolvedValue({ initializeWorkflow } as never);
+    schedulePostWrite(
+      {} as never,
+      "create",
+      { _id: "Posts", name: "Posts" } as Schema,
+      "Posts",
+      null,
+      "entry-minimal",
+      { _id: "entry-minimal" },
+      { _id: "user-1" },
+      { skipReturning: true },
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(getWorkflowServiceLazy).toHaveBeenCalledTimes(1);
+    expect(initializeWorkflow).toHaveBeenCalledWith("entry-minimal", "Posts", undefined);
+  });
+
   it("skips workflow enrolment when a fresh lookup confirmed no workflow exists", async () => {
     noteWorkflowPresence("Posts", "tenant-a", false);
     schedulePostWrite(

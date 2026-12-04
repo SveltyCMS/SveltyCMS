@@ -178,8 +178,12 @@ class WidgetState {
             return activeRes.success ? (activeRes.data ?? []).map((w) => w.name) : [];
           }
           if (typeof window !== "undefined") {
+            const headers: Record<string, string> = {};
+            if (tenantId && tenantId !== "default") {
+              headers["X-Tenant-ID"] = tenantId;
+            }
             const res = await fetch("/api/widgets/active", {
-              headers: { "X-Tenant-ID": tenantId },
+              headers,
               signal: controller.signal,
             });
             if (res.ok) {

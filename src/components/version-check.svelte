@@ -171,18 +171,27 @@ tab and re-checks once when the tab becomes visible.
 	// The install screen shows the installed version in the success colour instead —
 	// a grey "check unavailable" badge described the check, not the version.
 	const isSetupRoute = $derived(browser ? window.location.pathname.startsWith('/setup') : false);
+	const isAdminUser = $derived(
+		Boolean(
+			(page.data?.user as { isAdmin?: boolean; role?: string } | undefined)?.isAdmin ||
+			(page.data?.user as { role?: string } | undefined)?.role === 'admin'
+		)
+	);
+	const skipRemoteCheck = $derived(isSetupRoute || isLoginRoute || !isAdminUser);
 
-	const presentation = $derived(isSetupRoute ? PRESENTATION.current : PRESENTATION[state.outcome]);
+	const presentation = $derived(
+		skipRemoteCheck ? PRESENTATION.current : PRESENTATION[state.outcome]
+	);
 	const severityStyle = $derived(SEVERITY_STYLES[presentation.severity]);
 	const githubVersion = $derived(
 		state.outcome === 'update' && state.latestVersion
 			? state.latestVersion
 			: state.remoteVersion || pkg
 	);
-	const isLoading = $derived(state.outcome === 'loading');
+	const isLoading = $derived(!skipRemoteCheck && state.outcome === 'loading');
 	const versionStatusMessage = $derived(
-		isSetupRoute
-			? // No check runs on /setup, so don't claim "up to date" — state the installed version.
+		skipRemoteCheck
+			? // No remote check runs here, so don't claim "up to date" — state the installed version.
 				`Application version ${pkg}`
 			: state.outcome === 'update' && state.latestVersion
 				? `Update to v${state.latestVersion} recommended`
@@ -216,7 +225,7 @@ tab and re-checks once when the tab becomes visible.
 	});
 
 	const statusAriaLabel = $derived.by(() => {
-		if (isSetupRoute) {
+		if (skipRemoteCheck) {
 			return `${visibleVersionLabel}: application version ${pkg}`;
 		}
 		if (isLoading) {
@@ -275,9 +284,10 @@ tab and re-checks once when the tab becomes visible.
 		// /setup and /login have no session, so the authenticated check can only answer
 		// 401 and the badge is presentational there (the transparent pill never repaints).
 		if (
-			typeof window !== 'undefined' &&
-			(window.location.pathname.startsWith('/setup') ||
-				window.location.pathname.startsWith('/login'))
+			(typeof window !== 'undefined' &&
+				(window.location.pathname.startsWith('/setup') ||
+					window.location.pathname.startsWith('/login'))) ||
+			!isAdminUser
 		) {
 			return;
 		}
