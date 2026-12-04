@@ -1082,9 +1082,9 @@
 				{#each tableData as row, index (getAdminRowId(row) || index)}
 					{@const rowId = getAdminRowId(row)}
 					{@const rowSelected = smartTable.isSelected(rowId)}
-					{const expiresVal: string | Date | null = isToken(row) ? row.expires : null}
-					{const isConsumed = isToken(row) && row.consumed}
-					{const isExpired = showUsertoken && expiresVal && new Date(expiresVal) < new Date()}
+					{@const expiresVal: string | Date | null = isToken(row) ? row.expires : null}
+					{@const isConsumed = isToken(row) && row.consumed}
+					{@const isExpired = showUsertoken && expiresVal && new Date(expiresVal) < new Date()}
 					<tr
 						class="{isExpired || isConsumed
 							? 'bg-surface-500/10 opacity-60 dark:bg-surface-900/20'
@@ -1259,8 +1259,8 @@
 												{adminarea_consumed()}
 											</span>
 										{:else if row.expires}
-											{const isTokenExpired = checkTokenExpired(row)}
-											{const remainingTime = getRemainingTime(row.expires)}
+											{@const isTokenExpired = checkTokenExpired(row)}
+											{@const remainingTime = getRemainingTime(row.expires)}
 											<span class={isTokenExpired ? 'font-semibold text-error-500' : ''}>
 												{remainingTime}
 												{#if isTokenExpired}

@@ -109,6 +109,66 @@ describe("collections post-write invalidation", () => {
     expect(initializeWorkflow).toHaveBeenCalledWith("entry-1", "Posts", "tenant-a");
   });
 
+  it("enrols a newly created entry even under default minimal return (skipReturning: true)", async () => {
+    const initializeWorkflow = vi.fn().mockResolvedValue({ currentState: "draft" });
+    vi.mocked(getWorkflowServiceLazy).mockResolvedValue({ initializeWorkflow } as never);
+    schedulePostWrite(
+      {} as never,
+      "create",
+      { _id: "Posts", name: "Posts" } as Schema,
+      "Posts",
+      null,
+      "entry-minimal",
+      { _id: "entry-minimal" },
+      { _id: "user-1" },
+      { skipReturning: true },
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(getWorkflowServiceLazy).toHaveBeenCalledTimes(1);
+    expect(initializeWorkflow).toHaveBeenCalledWith("entry-minimal", "Posts", undefined);
+  });
+
+  it("skips workflow enrolment when a fresh lookup confirmed no workflow exists", async () => {
+    noteWorkflowPresence("Posts", "tenant-a", false);
+    schedulePostWrite(
+      {} as never,
+      "create",
+      { _id: "Posts", name: "Posts" } as Schema,
+      "Posts",
+      "tenant-a" as DatabaseId,
+      "entry-absent",
+      { title: "No workflow" },
+      { _id: "user-1" },
+      {},
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(getWorkflowServiceLazy).not.toHaveBeenCalled();
+  });
+
+  it("logs a warning when workflow enrolment throws instead of silently swallowing", async () => {
+    const { logger } = await import("@utils/logger");
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const initializeWorkflow = vi.fn().mockRejectedValue(new Error("db offline"));
+    vi.mocked(getWorkflowServiceLazy).mockResolvedValue({ initializeWorkflow } as never);
+    schedulePostWrite(
+      {} as never,
+      "create",
+      { _id: "Posts", name: "Posts" } as Schema,
+      "Posts",
+      "tenant-a" as DatabaseId,
+      "entry-err",
+      { title: "Hello" },
+      { _id: "user-1" },
+      {},
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("Workflow enrolment failed for Posts/entry-err"),
+      expect.any(Error),
+    );
+    warnSpy.mockRestore();
+  });
+
   it("clears collection tag on schedulePostWrite create to prevent stale lists", async () => {
     schedulePostWrite(
       {} as never,

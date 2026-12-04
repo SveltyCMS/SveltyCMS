@@ -548,7 +548,7 @@
 			/>
 		</label>
 		{#if selectedPreset !== setup_email_preset_custom()}
-			{const preset = presets.find((p) => p.name === selectedPreset)}
+			{@const preset = presets.find((p) => p.name === selectedPreset)}
 			{#if preset?.note}
 				<Alert variant="warning" preset="outlined">
 					{preset.note}
@@ -673,7 +673,7 @@
 						{setup_email_button_custom()}
 					</Button>
 				</div>
-				{const selectedPort = commonPorts.find((p) => p.value === effectivePort)}
+				{@const selectedPort = commonPorts.find((p) => p.value === effectivePort)}
 				{#if selectedPort}
 					<div class="mt-1 flex items-center gap-2">
 						{#if effectiveSecure}

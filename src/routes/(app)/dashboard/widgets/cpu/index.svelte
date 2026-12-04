@@ -71,7 +71,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{const cpu = {
+		{@const cpu = {
 			current: Number(data?.cpuInfo?.historicalLoad?.usage?.at(-1) ?? 0),
 			average: data?.cpuInfo?.historicalLoad?.usage?.length
 				? Number(

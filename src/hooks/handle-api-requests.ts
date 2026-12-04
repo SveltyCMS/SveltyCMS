@@ -215,9 +215,20 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
     if (url.pathname !== "/api/user/logout") {
       const userRole = locals.user?.role || "guest";
+      const isAnonymous = Boolean(
+        (locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous,
+      );
       const roles = Array.isArray(locals.roles) ? locals.roles : [];
-      const hasStaticApiAccess = hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
+      const isAuthenticatedShellRead =
+        !isAnonymous &&
+        request.method === "GET" &&
+        (url.pathname === "/api/widgets/active" ||
+          url.pathname === "/api/theme/get-current-theme" ||
+          url.pathname === "/api/content/events");
+      const hasStaticApiAccess =
+        isAuthenticatedShellRead || hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
       const hasDynamicRoleAccess =
+        !isAnonymous &&
         !hasStaticApiAccess &&
         roles.length > 0 &&
         (hasPermissionWithRoles(locals.user, `api:${apiEndpoint}`, roles) ||
@@ -226,7 +237,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
               hasPermissionWithRoles(locals.user, "collections:read", roles))));
       if (!hasStaticApiAccess && !hasDynamicRoleAccess) {
         // Ephemeral anonymous users (no real auth) should get 401, not 403
-        if ((locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous) {
+        if (isAnonymous) {
           throw new AppError("Authentication required", 401, "UNAUTHORIZED");
         }
         throw new AppError(

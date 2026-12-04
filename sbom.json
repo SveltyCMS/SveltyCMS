@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:542fc2f4-c00d-447d-bf70-356a41fd843a",
+  "serialNumber": "urn:uuid:3ce16190-d085-4481-b8d3-3726ee7965a0",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-29T21:45:48.513Z",
+    "timestamp": "2026-12-04T07:53:35.903Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -49,15 +49,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@aws-sdk/client-s3@3.1179.0",
+      "bom-ref": "pkg:npm/@aws-sdk/client-s3@3.1184.0",
       "name": "@aws-sdk/client-s3",
-      "version": "3.1179.0",
-      "purl": "pkg:npm/@aws-sdk/client-s3@3.1179.0",
+      "version": "3.1184.0",
+      "purl": "pkg:npm/@aws-sdk/client-s3@3.1184.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-xuau+xfDwAuMntQh26IZSf+L2hcgYeuSMRKACCENR3GNGSx+/dyy7AA/7N3lxNgu646XroAXt5hxyPGqTrjelw=="
+          "content": "sha512-pRLgde7S+erh1XIol1JrUVzSvIWufALwnEU/eWdOQ/l1Rx+rlYVkHQMsEpFHbSld3r2I7PDuiCF7bXkvVUY9mg=="
         }
       ]
     },
@@ -91,29 +91,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-http@3.972.88",
+      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-http@3.972.89",
       "name": "@aws-sdk/credential-provider-http",
-      "version": "3.972.88",
-      "purl": "pkg:npm/@aws-sdk/credential-provider-http@3.972.88",
+      "version": "3.972.89",
+      "purl": "pkg:npm/@aws-sdk/credential-provider-http@3.972.89",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-92dpM3lwCyDjcDI3R+olUI2IG8R+qfUdnMQgxWZB4XM37P+N+oBaRd5xGc7uOH7FqMQY03XsrVKQeuWbPfIrKg=="
+          "content": "sha512-vxYNKrLdpHz7PF6grBBAC9QIC5bK7sP7/SFdx0PewJwbQbjpjiR/JuNDzXQQr+ix9Pb5ABRm6HcO68Vu401JuQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.32",
+      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.33",
       "name": "@aws-sdk/credential-provider-ini",
-      "version": "3.973.32",
-      "purl": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.32",
+      "version": "3.973.33",
+      "purl": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.33",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-MdIAf70d701Hj04Yo7AKqI1RfjTW5dFf+tEvUirYFMbs3NRHWiwqQj/C9wGFptZtmX+z/c57H3gQfzTt5Bsn8A=="
+          "content": "sha512-5h3d9kIhkUBWgzOMcmDSpnPxOKVWivwrdJe2K4E7D7n5sSJsYuBFkK6D5m2/KBnPpfcqYc/HIYfeRpQDFGVnOg=="
         }
       ]
     },
@@ -133,15 +133,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-node@3.972.99",
+      "bom-ref": "pkg:npm/@aws-sdk/credential-provider-node@3.972.100",
       "name": "@aws-sdk/credential-provider-node",
-      "version": "3.972.99",
-      "purl": "pkg:npm/@aws-sdk/credential-provider-node@3.972.99",
+      "version": "3.972.100",
+      "purl": "pkg:npm/@aws-sdk/credential-provider-node@3.972.100",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-AgS2qV8P9XmT4M44LfGcFtKbbt/yLgBydETKxPvqN9y7gMnKYv8GY+QfH7JsNvu6eQgDl600uAjvzC6K7ilkJQ=="
+          "content": "sha512-7VCE4tJSre4xuC1M77AleZv0MPwQh/KfvozgYEbfqKAbfMhUYATRv011NZgqVn4Mf+4NeVZJ0NC3Ci8OagwHrg=="
         }
       ]
     },
@@ -301,85 +301,85 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/code-frame@7.29.7",
+      "bom-ref": "pkg:npm/@babel/code-frame@7.29.17",
       "name": "@babel/code-frame",
-      "version": "7.29.7",
-      "purl": "pkg:npm/@babel/code-frame@7.29.7",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/code-frame@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="
+          "content": "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/helper-string-parser@7.29.15",
+      "bom-ref": "pkg:npm/@babel/helper-string-parser@7.29.17",
       "name": "@babel/helper-string-parser",
-      "version": "7.29.15",
-      "purl": "pkg:npm/@babel/helper-string-parser@7.29.15",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/helper-string-parser@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-C2FuapQ2Kh1OnVHAoLi5rD3GBJ8COb9Q609T6HEpLqaBAo560PDP5OxBE5dCI/h951MBO/+bCUYU5SZ+8ZlV+w=="
+          "content": "sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/helper-validator-identifier@7.29.7",
+      "bom-ref": "pkg:npm/@babel/helper-validator-identifier@7.29.17",
       "name": "@babel/helper-validator-identifier",
-      "version": "7.29.7",
-      "purl": "pkg:npm/@babel/helper-validator-identifier@7.29.7",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/helper-validator-identifier@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg=="
+          "content": "sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/parser@7.29.15",
+      "bom-ref": "pkg:npm/@babel/parser@7.29.17",
       "name": "@babel/parser",
-      "version": "7.29.15",
-      "purl": "pkg:npm/@babel/parser@7.29.15",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/parser@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-RpKWyisHoP81twtSCgmE02iU0RnPcq1DN5bBEbpUePrjA9Q3wXhufnCJrrayPpoZieqFh3zyZQqwtSK0gGccRA=="
+          "content": "sha512-I+0olVqWMm9bimQJc/5B3jn1nivNDXtnMtDVs07XdHzZLcWa2N/mlCTPmAsQg95QcKoXSuFD2Yz4fwdtoyk7DQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/runtime@7.29.16",
+      "bom-ref": "pkg:npm/@babel/runtime@7.29.17",
       "name": "@babel/runtime",
-      "version": "7.29.16",
-      "purl": "pkg:npm/@babel/runtime@7.29.16",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/runtime@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ=="
+          "content": "sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@babel/types@7.29.15",
+      "bom-ref": "pkg:npm/@babel/types@7.29.17",
       "name": "@babel/types",
-      "version": "7.29.15",
-      "purl": "pkg:npm/@babel/types@7.29.15",
+      "version": "7.29.17",
+      "purl": "pkg:npm/@babel/types@7.29.17",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ=="
+          "content": "sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q=="
         }
       ]
     },
@@ -1183,15 +1183,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@fastify/busboy@3.2.6",
+      "bom-ref": "pkg:npm/@fastify/busboy@3.2.7",
       "name": "@fastify/busboy",
-      "version": "3.2.6",
-      "purl": "pkg:npm/@fastify/busboy@3.2.6",
+      "version": "3.2.7",
+      "purl": "pkg:npm/@fastify/busboy@3.2.7",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-UPXdyAMbz/gNvjS8HONpJR2TDaHM3wQKMtSRPFkoh2LTeRRtnm+ICVYKgBYkTwlPOVzDNynOd34EH8qapwfelQ=="
+          "content": "sha512-IVR+ecpSAJX1VOn0VsDccT8dIqgekrpzxgDrZxdZoz+DCYh3OyYyaBS52zsz+qu6ruPeMrFo2fjZoMvp8SLYnQ=="
         }
       ]
     },
@@ -1239,15 +1239,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@graphql-tools/executor@4.1.9",
+      "bom-ref": "pkg:npm/@graphql-tools/executor@4.1.10",
       "name": "@graphql-tools/executor",
-      "version": "4.1.9",
-      "purl": "pkg:npm/@graphql-tools/executor@4.1.9",
+      "version": "4.1.10",
+      "purl": "pkg:npm/@graphql-tools/executor@4.1.10",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-/K1e1JiSqi3lG7Oc54UuTO+EHZuGzPN4/XutGEjse/CYLFBf2gPbpbrIncSGztFTYAC/YeRgFYbGcb2N1LojUw=="
+          "content": "sha512-NSkZ4Z5tYy1/UNn9nhGcBZ07KSN5FCEANiVX5dsWWMhB9etsRGJxKs5JRvv5w5TOjFyEJ/E9oGSEPir4E5Zf2A=="
         }
       ]
     },
@@ -1337,15 +1337,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@hyzyla/pdfium@3.0.0",
+      "bom-ref": "pkg:npm/@hyzyla/pdfium@3.0.1",
       "name": "@hyzyla/pdfium",
-      "version": "3.0.0",
-      "purl": "pkg:npm/@hyzyla/pdfium@3.0.0",
+      "version": "3.0.1",
+      "purl": "pkg:npm/@hyzyla/pdfium@3.0.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Hw7/Pc/y2f8ZYVNXxAvDiLAV0qJT4+e5HMwbMghra/s2RKXuuWYdR/8ohoD4YwQfTL5UzSNlTtP1LJHip7LiEQ=="
+          "content": "sha512-/SyNGvZh/XVIKRrKtLpAzowo8nLKWXRz3bQ2yJxoHrYsvhkIuW1q2MlmvMqekMtfy7+eAHp5gOHlp2xwGj9niQ=="
         }
       ]
     },
@@ -1747,7 +1747,7 @@
       "name": "@inlang/paraglide-js",
       "version": "3.2.2",
       "purl": "pkg:npm/@inlang/paraglide-js@3.2.2",
-      "scope": "required",
+      "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
@@ -1771,15 +1771,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@inlang/sdk@4.3.0",
+      "bom-ref": "pkg:npm/@inlang/sdk@4.3.1",
       "name": "@inlang/sdk",
-      "version": "4.3.0",
-      "purl": "pkg:npm/@inlang/sdk@4.3.0",
+      "version": "4.3.1",
+      "purl": "pkg:npm/@inlang/sdk@4.3.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ZPX9nqex9DglvMO9URpY6EtpwzUkTeArHZLcHx03hO+v6jsQPOtKgfki2nbgKEysfhJVMy0JDOAiax9zPZuF4w=="
+          "content": "sha512-l44ZFnTrPXUbrjBKwuFdXtjhm15LarlvDtWG7sHaCkgiAT7Mx3IPbwgPtD+ULFg05nRTbRrfMPyg9UuKbPW11Q=="
         }
       ]
     },
@@ -1981,15 +1981,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@maplibre/mlt@1.3.0",
+      "bom-ref": "pkg:npm/@maplibre/mlt@1.4.0",
       "name": "@maplibre/mlt",
-      "version": "1.3.0",
-      "purl": "pkg:npm/@maplibre/mlt@1.3.0",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@maplibre/mlt@1.4.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-7M2O7ABM80Oi8XPkfkrjKB8mOBIxGoVgkA52Mu4RMWoBvvMdagQ522+WxVYujZsMpqIr3BpzrTbXrm4k8lCzCQ=="
+          "content": "sha512-kDjapA8mGAkSAAZr+ZF875w38PdJg7xS79oEADD7S/QdXELmd4hNHgZR/o5WRkWLBgWjKHJdHj/yRyYmU9Inbg=="
         }
       ]
     },
@@ -2009,15 +2009,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@mcp-b/webmcp-polyfill@6.2.0",
+      "bom-ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
       "name": "@mcp-b/webmcp-polyfill",
-      "version": "6.2.0",
-      "purl": "pkg:npm/@mcp-b/webmcp-polyfill@6.2.0",
+      "version": "7.0.0",
+      "purl": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-2RiEKz7ey89lbw+CCia1292RCi56lZIJiCIGvOQKGaOemU2Ljzs8ejYsqGFj+lLXXWo2lH4RN9beA/eBPG4BFA=="
+          "content": "sha512-Qin86+8L22KVrJSOce614PWqSWWfCvdoKjAr98bL91i2pizuhUfbLMrc3r4kljHtPoTwxrBOm1S2bmBgO2X+Uw=="
         }
       ]
     },
@@ -2373,533 +2373,547 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.80.0",
+      "bom-ref": "pkg:npm/@oxc-project/types@0.161.0",
+      "name": "@oxc-project/types",
+      "version": "0.161.0",
+      "purl": "pkg:npm/@oxc-project/types@0.161.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.81.0",
       "name": "@oxfmt/binding-android-arm-eabi",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-IKgbKL684l/0zb1yAIr7YkqmUsZmO6O02ELkb+78SLFsDJAJxCtPtLypHGUGNpeOrsdIHXIZMxYGo/9QYSHuhg=="
+          "content": "sha512-wlb5bszpOCKBg52In0Hrqz8zdzjQ8hQtZjdnfC3rZp2ondwPqUwwXuBZku0h6FEvK08DnZhzztB+DvtmmHrByg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-android-arm64@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-android-arm64@0.81.0",
       "name": "@oxfmt/binding-android-arm64",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-android-arm64@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-android-arm64@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-fGqMAgBeKlE1CsnpKNuIlahJmJgYxLrOiwacsYdqK0fv8hu7flDAQN0MTa5joCoc0gfLV/RJKAKp0b6FsODGYQ=="
+          "content": "sha512-JMHJYkgpIJSeY+pIi2LAm+Qj61xIdqkbI5RAISITWxT8gzuqR0DkA1ZEgIZ+0B/ydTtGQv/+y4CFHDOgwgJwfA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-darwin-arm64@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-darwin-arm64@0.81.0",
       "name": "@oxfmt/binding-darwin-arm64",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-darwin-arm64@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-darwin-arm64@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-6EyFZdBrB+86OK/C4CqqqRwRPnp/sLxzFf1vWg8Ghd369zAyNLkxAu9JMXnzkXoW491j7X7cRNs/ayuFs7hMwg=="
+          "content": "sha512-/ovt9o0S8CHKhhHjy179vzBg95P5O+brn1/1G02k2JFoABFauJMwlDw/iMScs6WXA1VgPJgTrvc9iiZd1VwO6w=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-darwin-x64@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-darwin-x64@0.81.0",
       "name": "@oxfmt/binding-darwin-x64",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-darwin-x64@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-darwin-x64@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ZZEKe4O/3qrRTYcMWVBpfBN3+ANDwwEGt5FijDw4Q31zqXDj8WXfnytWsTGu0sh3nJ7tLbIzypY+oYRCfb9ffg=="
+          "content": "sha512-SbUD/zbob0DVePxtZgoWV0pX5fViC2F12jobjoptW7sl3P0bQhbnD3+9wsd2XcbbwbabK1zSu0MT7FFxiETl+Q=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-freebsd-x64@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-freebsd-x64@0.81.0",
       "name": "@oxfmt/binding-freebsd-x64",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-freebsd-x64@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-freebsd-x64@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-yBTHy84SOBhag+A/KRMp0vctB0t5Vn6PjlVHfYWpqzWhWgvgktzdFplTSSV8Lu9oXY4Xr8EU+01N88J1S2tNCg=="
+          "content": "sha512-u+IgTRPHPYFUUPIVHHecRufdEAH2Q6S57P6KUq1p9/Kqyq3TZcQzg9a2o0ideJKmvI+JBldrB/t5nYYXteEOng=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.81.0",
       "name": "@oxfmt/binding-linux-arm-gnueabihf",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-HwSZYzbNF04nwduBcn0KZZ2kwnCuzEf8hCfsZ4bkRbDIzjIjhTsI6O3l+0sIKpU2F718szvkEfVPMkIksZ/NYQ=="
+          "content": "sha512-xLvphnc/ZrGKNHAvk7XjbOGZodn4vPs+cvguo/hrmF62ZF0XS8Myu/YaSKL+/97E6DZSnelQRlgoOkCSRyofaw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.81.0",
       "name": "@oxfmt/binding-linux-arm-musleabihf",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-rVPpw9dRTiBLgxdfySNhKihMTPy1SPb1+y+EDrVK0aUj/k8pm51zTANKfFr9bMgVxcDuGO227QwzZRhT0WQcHQ=="
+          "content": "sha512-N1212QKzbPFcryiPmvCH1u1yAocySPd/zauCJzojKvCReNSB4P6qRqlGZGJc0WbXJBVr63pEn148pkshEvU0UQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.81.0",
       "name": "@oxfmt/binding-linux-arm64-gnu",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-1yZ3eWD9X2TcwpMt/SaQjlclyZqVVmBNh+62svgGBRZJIzWz4EIBq0ZMj5Unn20gzm3y9OLEnWdmJ4b9/izmLw=="
+          "content": "sha512-KfdloRQ14KE9pucAQw57jKyNLgpPQPXMTCvmUXDzdQa8ovMXHBzijkiazSObzR3jw27Rj7PiaBqZt2gFtDVrrQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.81.0",
       "name": "@oxfmt/binding-linux-arm64-musl",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-FTCv1p32lqfXNmicCXvluPACYrqqMChrI4bVJWh8UrvwlaxO9YkF3toLu6MaESav0e3X/GA7BkK2c7wyok7qyQ=="
+          "content": "sha512-x2ByQdlMcs1uPKGD9PvBNwnAuuemOJxjlYYYGOB4+zz/JCKbaB00WT1BjDjqEciYHiiqcLkZmjG3FNPHSyCzag=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.81.0",
       "name": "@oxfmt/binding-linux-ppc64-gnu",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-jl0ivd2WpjlWbe/sgcvW3E4CbJyxVXNBc9vVTSv1mNN28phPXczG97nXxWhdQu+oAikpXtyf5VAP41P4OT+48A=="
+          "content": "sha512-YQ1NpjKIox5MZqngqW/2kI6m9FDOQPsLoPod90igYGHCFIwcPmcqGGAlKvVcYl5+5iX+YwLL30BmZDnKUL8pBA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.81.0",
       "name": "@oxfmt/binding-linux-riscv64-gnu",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Iu6q6EsvYtGag7pxQl9HV/k+lEv9SbatZb4fyrWYwIFeAivAl9NNh7o4kizpzsfDOIFKWSmEPkbhzKrucSdQZg=="
+          "content": "sha512-ZUgG05Q7jTvFeNeLvWHTBRIV4WHIXevLz39OkkDI+uTisEF1znDpWSNwgGVLcVxT3TcdIeoTaf7MfrROOtnemg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.81.0",
       "name": "@oxfmt/binding-linux-riscv64-musl",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-e6QIq9l1yHQuNp1u8+veTkQGOHBeayekax5ZfWoi2gwBGJoFVaq9Klovdt8wg/I8R+3eHQVB7yzhXekfMXozQw=="
+          "content": "sha512-4QJhg7Tl6mc1WAcOKUomxVT+laKbxJjDaNGWzkRWTATmA1l4w4c0XqraIZBvM29VXlGQj+PvseLcSk9XFr2Hbw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.81.0",
       "name": "@oxfmt/binding-linux-s390x-gnu",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Fqs2/RNU3MaHvGvLinaRIhZbXJV6MwloGnyK0COfHbF4oTmfgfmdXzrMgk/04DD+0RfdZvdF/82DoaWbYWgfqA=="
+          "content": "sha512-rbSQY9K1pS6v8JCJJNR1FE+qPSOLRnIS8HUVapi210M/FbrmWV/3in+S1wtA72YY0izcB7AuY7Wg3kQUQdziww=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.81.0",
       "name": "@oxfmt/binding-linux-x64-gnu",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-5ZZBWDHwGYsqprHma9UwFXNJfkTo4IXu/obbxhz8y/qsQfl/k00HQsXZYBnIlytEWjE1tZZmSimjIObqj8Jyog=="
+          "content": "sha512-BhYZ9V/2G/yce6mY2cvraetgy37sdwwXFoUhwdb2rruz9wnQY1qD42CIbgV5Yu43oNz1OhJ6EVK0Iw0dLyoUMQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.81.0",
       "name": "@oxfmt/binding-linux-x64-musl",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-3hbDeK3hijv3zyoZm0kONLkqJbfd4nr0cfFL/veo1chgcnovp9lyiuFiFltCqFKs0qnuEz7qA99mee0Pcm+fXw=="
+          "content": "sha512-IF01AJK7EMc5TWDVf8KCFVNI8HCjzsoycLD18iSbJR4mZ1FMqkbPOKPWuwKCYaXav20lvcz8+GRdDPlJhGZ2PQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.81.0",
       "name": "@oxfmt/binding-openharmony-arm64",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-5ThMiM6QKqfWaOxtzq+HaYyrWe48MGg49pDc9ll5KFvPEPo2Hqagz0JSk6hhZ3vOF/7tIhGIGu3mVnVuulwMQA=="
+          "content": "sha512-tYZOH03aUtKOOAauAmo45d0ZRUmwIGmcn/mtc19YyqmrAs5iR61T5gjDjq1X70aBDcz+4D+sE8SR3Q0yiqZklQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.81.0",
       "name": "@oxfmt/binding-win32-arm64-msvc",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-YEPyJo02Wc9fzHBqp8OofJVmb9i92PtYTfpUJ5oXmCOGjfiDoqVlIh7vGVts91LnKL8UZ3cyXuM3tuqPKoZ40g=="
+          "content": "sha512-Z7Ia6NuCmgN3Y8/tLuXDoHkm7osNLF8Gux20UrLaO4kYTXNl7X6kbA1umxyyXy/OJqrIzg/CdczDJKRlg5hXhg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.81.0",
       "name": "@oxfmt/binding-win32-ia32-msvc",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-vimQJkghBVQO/+YEe6ybFaqUd2oMl2srd/jJFGgVlpdSOIWmOVIsBv9dn9SyjzSFXJnhDrBCtU0pnTutjNWnSg=="
+          "content": "sha512-E0ybKSoI35U9gC8N4STxzZyVmTYT6I1dMTwnPH2hsu/oFPW+R4gmdx3W4sLN4eOXMKub6Zk3Wl1Xf2cS+WBagg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.80.0",
+      "bom-ref": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.81.0",
       "name": "@oxfmt/binding-win32-x64-msvc",
-      "version": "0.80.0",
-      "purl": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.81.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-kfJaMYppxdcTfZe+4Ify0uAVCgwEMFg/yp9WDnZ2Vh4KFd09dN5dgsomYDWN0UhzSTb9/OqDY3S7IczL+XOmaA=="
+          "content": "sha512-fAGnOILTfcJfgVasE/T3FuxBqSsoXtaQxmpuFvxmIRqW5AyA8nWsAJbrB3SCP8C8WyMLfz9agHhHGFtb50Otsw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-android-arm-eabi@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-android-arm-eabi@1.96.0",
       "name": "@oxlint/binding-android-arm-eabi",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-android-arm-eabi@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-android-arm-eabi@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-hJna6w3COWJjfMPxomjZL82klTdrITm56PEpCsfO/xMkzQw/fNtJWauQ/YEwQqVttj0L5vDIa8rCcuhfAE3L4w=="
+          "content": "sha512-SCINGNIfxMCeONnTjTQdm27XYY3zWv5olN/RIJmoTbMgphJ8JkZMeivswWqPdjwYpTAuskGNpHbevtECumuIxg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-android-arm64@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-android-arm64@1.96.0",
       "name": "@oxlint/binding-android-arm64",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-android-arm64@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-android-arm64@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-uAIGZQ9uJVUeogeWOSboI3F7twOuM4mNuZcHXD9+LdYLcWp7J6kbtRUXJ6GVqcs5E0Cjb4emmSBK9FNrkGuhqQ=="
+          "content": "sha512-jmRRp4pThMoYheXzhDrEMOHMU6X0geGSzJznkF2xhE9l0aViXNBvZrWasR5WLc3FXlc0rQAtV/o9mH1wosXZGQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-darwin-arm64@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-darwin-arm64@1.96.0",
       "name": "@oxlint/binding-darwin-arm64",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-darwin-arm64@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-darwin-arm64@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Ogh1vfHO5vshKRop/He46r+WqC5BTqonYwhB4fp9e2gvOFvg1Xi6XsHTuM/lBSH85ZcaG+DS99EMAy9GcwDong=="
+          "content": "sha512-RxRoSJY2xa9/dKRzPv1rLn36OvaCwu7Qg9o+NhrSIP7FkLWackAkfbf+5bcgIC5H1r78sdWUvVAIDJKDdfkXPg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-darwin-x64@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-darwin-x64@1.96.0",
       "name": "@oxlint/binding-darwin-x64",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-darwin-x64@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-darwin-x64@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-kTrE1xfpQUBMMS50Ws6KY92N8OsJ8LE6JqxKqkHEY3KdsmguQ6kKVGSjzyt1HLwsSi0fQCvNRog8YRBBovD1AA=="
+          "content": "sha512-pokl9aeRHG0ke37GooIG/Jjd5bIFx9TDZ9//JkO0KDROJ3MIGz+KD9/hlq6siE40+auswpyaolZ4xNqzaX1VWw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-freebsd-x64@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-freebsd-x64@1.96.0",
       "name": "@oxlint/binding-freebsd-x64",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-freebsd-x64@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-freebsd-x64@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ho7E1VCInK0VnpneRaI1BEpe1ceJE8VjxP2O9THWdReV6bth1Q4+80kYVGGK47mHRyZ2NGztQZ2dWRo6j1lavA=="
+          "content": "sha512-zV8oqk0kzAFa8hsiBXz431E9DvYZuhIOveTKk7bgKmeYy1KixJ//iwdBMvD6+IGq0HAxxX2eCAbdzecC2Qsrpw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.96.0",
       "name": "@oxlint/binding-linux-arm-gnueabihf",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-94afnouMHcnHr/OtRh07gG5LehC9M0GjiSoik3xxTtrmq6cWxXOTAhYlBtxa67u/GlycbnHlDoGJfYlTshcr/w=="
+          "content": "sha512-hT4CHT09eiWrwIikLjqiQrcjF1lASaRrJR4rGwXhHQcXC8Z5ohkDOy897tV/+UK/RkDvhtX3YOV3LGultcJTxg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.96.0",
       "name": "@oxlint/binding-linux-arm-musleabihf",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-LEeclqV1/fafxPgJWN21Bri6HBBBZpEFluq/ZH7Avvu9HjJh/XOn6WwogJqX9X7pG2aITZ2nRH39+sUKEQt2WA=="
+          "content": "sha512-ro+mX13ijz/Z2IIstN3TnPjoOzMZmvvS6xj/RIkyWZJveU/W5WkuFkISb81M7dxVDywHNUUljs9kGXL+ZpCkAA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.96.0",
       "name": "@oxlint/binding-linux-arm64-gnu",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-EpXpEQKmgtkvc6RyU84LM1e3CrVDWQkgghVzf1hMGgwjBzgKAJ/QntHgnzmu5cNeLBfa7GPCY+gGXxEll8Adcg=="
+          "content": "sha512-kpJqgwJ4xCzg0HiZr0IqPumqoskk7z9m+epDKC8cxuC6sS5GeX0u8XpuotC7BKto0htzq+AmpZ6/LPIqOJ2J2w=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.96.0",
       "name": "@oxlint/binding-linux-arm64-musl",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-+96Md8c2BAgFp8nWHrUrpqba87DoU+HVJYIun6qA+QKFoeNd3xAWq1JYE6da4nVli9GgwRpfncfRePcgmQQaIQ=="
+          "content": "sha512-sPqrWFuk8IsDx5ftGQVCaxRfnR95b3aXFQrknHDsb0W6UGYkhmhU6ZcirV/9Etyf44dAYo3ZMyA30bRow1sz5w=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.96.0",
       "name": "@oxlint/binding-linux-ppc64-gnu",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-6yG99vsXct3Uv536w6Z1s03w2makRKnE0q3eJSmf+W/IwPmO56QLk8XUA6ebu/R5peCbJ67HmcWqACH+kg/6Bg=="
+          "content": "sha512-41bcNpgz0TDw2bPseL18MWtiyxrkadp5XVqRPr3TmGSDO2NpXdrHQ3UbXOiSpi5Dko7H22iNg9kcl/q/TZrcWA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.96.0",
       "name": "@oxlint/binding-linux-riscv64-gnu",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Eir0Z4ldh55AsQUqVDlLF4Pw3lSFXIdAl8ZNgU8tp/gTwT9JVCzWY0o3+ys9pCcpTN0vCqBwwuQfAUxzbIgvcQ=="
+          "content": "sha512-XsuYByplvx4CjLwBTDNiWEB3Igk1NVgg0jqndZA9Op59ssCqO9PYZmg8af+GMOfrOtpdiFiGnogi0PfvCihGrg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.96.0",
       "name": "@oxlint/binding-linux-riscv64-musl",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ceRx+K2WJ7C3tIv+XjZS28oAoZ7DY29ZcWChPdXG5M100phI72FRDYwGRlWZEeDfmkROnarLTMKnnrQAtsC42Q=="
+          "content": "sha512-J+JcvoObB6gsi3TxaY8tu0gc2ZEcxYbKz7t0N85RurdEU1ubXHTJqKOe8D5aH3KPSmlT3+8f81UhVI4qF4WoUQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.96.0",
       "name": "@oxlint/binding-linux-s390x-gnu",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-WbD3sM08ZDk2QE6060wK/omihQKbRm+LVzKIg4W5zNTbEhYJChciqX49UZuqW59RGF+wBUxzAup7egUIESTjUA=="
+          "content": "sha512-wON5n7KlNpVWMhzYt9G3Ew2iuL6hHt0LV69dg51quv78mx7jOWFZp/+2ny2vARWl1542RRSip70hb7DAj2yy+Q=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.96.0",
       "name": "@oxlint/binding-linux-x64-gnu",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-F4ST2ZkFIiLL9OKyRCyC0KQQpwM5WIv0GTcMiZuYVa6xSRJHR05iVRqst+arOVudEPkhP47EnbuoC9UfVCYDyg=="
+          "content": "sha512-AURdLIDjJvUK1XjWtnQI6TJs8F3SAQOFsDeL3QQChNwKAWbCZmT4jjflXMb6hjTY6NS1mnP1Z2sWz/yLI1BvTg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-linux-x64-musl@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-linux-x64-musl@1.96.0",
       "name": "@oxlint/binding-linux-x64-musl",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-linux-x64-musl@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-linux-x64-musl@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-hEpYDZatpuxLrWlTlkwhHZ1e8QkL02aFS55BPQX1XA9iOd+yUEADGFF1iY6z+xkw6RkpzXFrtnDFe4/JNOLSRA=="
+          "content": "sha512-4+qtiKtCov+b8psbs4/O3nOtNh40bZN/QYxjjmOgV7OHmcD8rBwJqV4AeeXGZ/pSUCGNYGm1sQtiy4AAhJ5xqQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-openharmony-arm64@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-openharmony-arm64@1.96.0",
       "name": "@oxlint/binding-openharmony-arm64",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-openharmony-arm64@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-openharmony-arm64@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-+JwIH9/uLgQXfxBvOAKzvp616m5i0fBR5ELEBHm5D+++fStBZ+74T7YW4xBpX13zNU2blr52Swoe3GTF1JyqRg=="
+          "content": "sha512-eYZmZlTFgwz3c0+nLlZc+QdFTJJQ9B98vvLSk8LPJm+edhhiuLOe6jIUiLWwc52s95GKz5US05cAsVd8e5BzOA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.96.0",
       "name": "@oxlint/binding-win32-arm64-msvc",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-pzJgcp3WkOSchukg5y5pn5mVIQ6P83RDI79YJ9gQZKed1pOgjhrmlc5AMizjuq6/P8VifhxzBsMqYI6LLjO2TA=="
+          "content": "sha512-elsIvBZeDYDO3swjXGBh8kGrsVrlcDNv6X2+ASA7q02UPuAWjH5F8urTa2d32c+f7l9MFohMokdWZ82pV+oZ9Q=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.96.0",
       "name": "@oxlint/binding-win32-ia32-msvc",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-54MeQvLRXkJqF1nEFs7wb73SrnurZJQy9fVK4NdEwumNKVwyUUxpGHhvfDMIY2NqJZS7kz0pY9uVty5664Gt1Q=="
+          "content": "sha512-Sl6tX5MdGZ886jSHmeg71ijhtsELauPl4ii4pfAtrQV3W7uj+v5QF1eAZB74KySWt6sdZuNDyjfhaKGaCf6NWA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.95.0",
+      "bom-ref": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.96.0",
       "name": "@oxlint/binding-win32-x64-msvc",
-      "version": "1.95.0",
-      "purl": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.96.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-I/Fn+Fed1qzb1k2uRjMe2VRtRN1+ZObyU+E76B6v/Ul3Z6JdeAW5zBHSe0n5d8a0ZyU4iorzVy0Rw9LYgo3MSQ=="
+          "content": "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="
         }
       ]
     },
@@ -2919,15 +2933,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@playwright/test@1.65.1",
+      "bom-ref": "pkg:npm/@playwright/test@1.65.2",
       "name": "@playwright/test",
-      "version": "1.65.1",
-      "purl": "pkg:npm/@playwright/test@1.65.1",
+      "version": "1.65.2",
+      "purl": "pkg:npm/@playwright/test@1.65.2",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw=="
+          "content": "sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg=="
         }
       ]
     },
@@ -3045,6 +3059,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-android-arm-eabi@1.4.0",
+      "name": "@rolldown/binding-android-arm-eabi",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-android-arm-eabi@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-android-arm64@1.3.4",
       "name": "@rolldown/binding-android-arm64",
       "version": "1.3.4",
@@ -3054,6 +3082,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-5lifIO+b/prcM9sx/bkPN4w6UEToEfQ3gjhx0+0neuL+dkYskI792CfAq03T51jc8JFcaYXs2hi3l8RjiH/VWQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-android-arm64@1.4.0",
+      "name": "@rolldown/binding-android-arm64",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-android-arm64@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-Yp+iVZ3jPyljcLjH+0uJvcWZ4Gn92+hSoWyEJ76YL7LlPT1D5jxIdhi7tFdAJcszVVHn0bE3XnjWtoeMrQnGjA=="
         }
       ]
     },
@@ -3073,6 +3115,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-darwin-arm64@1.4.0",
+      "name": "@rolldown/binding-darwin-arm64",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-darwin-arm64@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-vROGxLbehwpEJznzoVmAt6unArrRCBVTXAaBnldxHCASDhenMULoPjqZzkWwnQ3/20C/pERj/adTTr9PQynl6w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-darwin-x64@1.3.4",
       "name": "@rolldown/binding-darwin-x64",
       "version": "1.3.4",
@@ -3082,6 +3138,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-zNPJVVPUaDEj+L0lImoK3rFv2b+Z5gNijI6DWu/fcD3/1TfmRXKb9ZyxbSN+2AhlctqjbNzUvCsMa+EBhnEM4Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-darwin-x64@1.4.0",
+      "name": "@rolldown/binding-darwin-x64",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-darwin-x64@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-A12NhHpNYUBQn6zyQ3Di58VvGdcJID2Knd0+fjOiEA9AnOYl/A4D61skc/J/2DNU4XUB6v59ALhuJQwPUFxXXw=="
         }
       ]
     },
@@ -3101,6 +3171,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-freebsd-x64@1.4.0",
+      "name": "@rolldown/binding-freebsd-x64",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-freebsd-x64@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-JQEGbCIyh3JiOZwWd4R4AJUSo0g6f4jdsJIkgFizVqw/57rc8j4a3VAw8gJUehSXTH0ZDPSUJWTvuexqZj63lQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.3.4",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
       "version": "1.3.4",
@@ -3110,6 +3194,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-SAX5C5+poMLCxu8dkPF6h5yst40rkzs+9Y3cbPn2OFSydmHjAEprrGi64zGgnYyPIVZfdGUFqJ2fJbfbnHI+mA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.4.0",
+      "name": "@rolldown/binding-linux-arm-gnueabihf",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-uIqIOaVL+fXepn9456vCfc6kd1Vej9juCiQHP55tifjtKOvl6k4zVTeEUNcJUHXCSSmDgcTuvMtQU8o9SaDQrQ=="
         }
       ]
     },
@@ -3129,6 +3227,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm64-gnu@1.4.0",
+      "name": "@rolldown/binding-linux-arm64-gnu",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-arm64-gnu@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-OLLIjbthXdV25tvt0t/Jg1lOQb3BIIBRd3FwBpIR8w5pLJW5RkWwEEU6izcmh8kTBFOz79MKukqNrt5BNuYLCw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.3.4",
       "name": "@rolldown/binding-linux-arm64-musl",
       "version": "1.3.4",
@@ -3138,6 +3250,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-Gr78X2ur/AgLCkmZgHffk/FerIX8S5zb/eII4bCcvJo0ANzeXhTShahdNbpnY6bpiszIAgIfiuKS9ziziWsamw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.4.0",
+      "name": "@rolldown/binding-linux-arm64-musl",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-m82cq/8eVjEwNHiqY50PWlMUH7H41PJVuj4B5i6oHjRLvst5uelqfE4ssd+pOcRW0bFn4cyzZ50gXimZghlwSg=="
         }
       ]
     },
@@ -3157,6 +3283,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-ppc64-gnu@1.4.0",
+      "name": "@rolldown/binding-linux-ppc64-gnu",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-ppc64-gnu@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-PE0c4F0YSFEu8Ce0QnCoI63gtFQqT2WrJM2PGN3lcR0iXL6CNLMx9h2NrGf4nOWurIvjKBUx8SJ0ol11jNvj+Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.3.4",
       "name": "@rolldown/binding-linux-s390x-gnu",
       "version": "1.3.4",
@@ -3166,6 +3306,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-UDWu4jkVcx2kiBKm3Ec//4lVCbeTWj8gmJ9SyLWCdLWtTlyq7fQVeVV/14nXvRtSLErvJ2+yA/Ux5taS31Y17Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.4.0",
+      "name": "@rolldown/binding-linux-s390x-gnu",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-dZdyz6Jopus+HPoGUnFu+y2zJoBdueWw+WV1B3nOaKi//sUnxp6gjLNYlb/srfPnFR/aSX4n3JbdhclzZgDRDA=="
         }
       ]
     },
@@ -3185,6 +3339,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.4.0",
+      "name": "@rolldown/binding-linux-x64-gnu",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-ORhO42q6+vHmpu9jns2WB3WoBYGLJLJYqtFJLRow0J+WqdGls0W6WTfYIPS6U0/j4JRzkcdH/KEAi1Pa83mcjQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-musl@1.3.4",
       "name": "@rolldown/binding-linux-x64-musl",
       "version": "1.3.4",
@@ -3194,6 +3362,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-8B+ofyQZ7/aCmkqnyMonPr5zKLqMVNczhRGFNtdIuItiwNn8iQWJawMq2E58r7bxD1XEbtRRsULY/eCWwZQ01Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-musl@1.4.0",
+      "name": "@rolldown/binding-linux-x64-musl",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-linux-x64-musl@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-7vfFdVAExGFf2Kh9RDJKtID/M/p/BDohXjWXHonANmFu+cPgYqpTFjsm7KgBkKnBo1LYcz4yTn1QISl+W9GGzw=="
         }
       ]
     },
@@ -3213,6 +3395,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-openharmony-arm64@1.4.0",
+      "name": "@rolldown/binding-openharmony-arm64",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-openharmony-arm64@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-xR9cPk5OrPYlvVfbnI9VdomeeGweeuVAlcZ+KepplkhRkmG3+ySWW7tAvdPCfH0qXprZUSYUrK5zeGH8/YsyEw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-wasm32-wasi@1.3.4",
       "name": "@rolldown/binding-wasm32-wasi",
       "version": "1.3.4",
@@ -3222,6 +3418,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-jwO8P3o53ygo7b5061B7BeaJ1BGv3BKZ6jroFdw/01qWry7Z+qNBlDvulzbTle5s/A0Fc1FRgsTxrke9DvsSbA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-wasm32-wasi@1.4.0",
+      "name": "@rolldown/binding-wasm32-wasi",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-wasm32-wasi@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-Bi7qc/VJz4duyeXTJ1nI0HO/D+maonNcInrCFx3llXWWVJvZWRWpWUPNnGcdmf9X+cZtX0vJaFWC7dVUKFGpvw=="
         }
       ]
     },
@@ -3241,6 +3451,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.4.0",
+      "name": "@rolldown/binding-win32-arm64-msvc",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-/MMbq8Mi+juPmbS28EBuGF9ehP3iN2ExyxuZFae8msWHV0bOsxGD4/9GS/awOTy351CakTPUMBWRHFXdKYjFgw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.3.4",
       "name": "@rolldown/binding-win32-x64-msvc",
       "version": "1.3.4",
@@ -3250,6 +3474,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-rIMjtESdXJCIoOiUTroQ1Y1rjVDZkuUVRUxs3APX2vNv175D7TDWvzdELiIhzGq9cUNUFat+co+PTmPHPqSREg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.4.0",
+      "name": "@rolldown/binding-win32-x64-msvc",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A=="
         }
       ]
     },
@@ -3591,15 +3829,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.2",
+      "bom-ref": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.3",
       "name": "@sveltejs/vite-plugin-svelte",
-      "version": "7.3.2",
-      "purl": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.2",
+      "version": "7.3.3",
+      "purl": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.3",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-86J4nBLeTqYYIx/paBIRqYJMFYlpTS2sepUdQ6tUyU1jxqRV72ejOrIV2wsqlOsKlkM+h0G1SgwoHI30N+n9CA=="
+          "content": "sha512-DRlbdAR4JPByiz+9MIUCS101Mx5xLHRAdj85qc0QJurwjsaS+0wt+pyDPqi7iN957mo+LqVqgKeN/F9iv7vqeQ=="
         }
       ]
     },
@@ -3805,7 +4043,7 @@
       "name": "@tailwindcss/typography",
       "version": "0.5.20",
       "purl": "pkg:npm/@tailwindcss/typography@0.5.20",
-      "scope": "required",
+      "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
@@ -4879,15 +5117,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@w3c/webmcp-polyfill@0.1.0",
+      "bom-ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
       "name": "@w3c/webmcp-polyfill",
-      "version": "0.1.0",
-      "purl": "pkg:npm/@w3c/webmcp-polyfill@0.1.0",
+      "version": "0.2.0",
+      "purl": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-FNzmob4B72T9cHDVODskyFjNi0JaZgcD1U0eFmuc2J4o3Lr5k1xabZ5rjw1AuvzgvdxRfvNr9FHUP9yG1s/StA=="
+          "content": "sha512-L1ZbvOuqD4zNpmwJn5YbFwAi+7hI2duqlfdDqftZcFkEPcN/nfnFCYuxPcmvCVdw9OSjQ+EZGiwkn9OgDOo3+A=="
         }
       ]
     },
@@ -5341,15 +5579,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/brace-expansion@5.1.0",
+      "bom-ref": "pkg:npm/brace-expansion@5.1.2",
       "name": "brace-expansion",
-      "version": "5.1.0",
-      "purl": "pkg:npm/brace-expansion@5.1.0",
+      "version": "5.1.2",
+      "purl": "pkg:npm/brace-expansion@5.1.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg=="
+          "content": "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw=="
         }
       ]
     },
@@ -5635,15 +5873,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/cross-spawn@7.1.0",
+      "bom-ref": "pkg:npm/cross-spawn@7.1.2",
       "name": "cross-spawn",
-      "version": "7.1.0",
-      "purl": "pkg:npm/cross-spawn@7.1.0",
+      "version": "7.1.2",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=="
+          "content": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="
         }
       ]
     },
@@ -5742,20 +5980,6 @@
         {
           "alg": "SHA-512",
           "content": "sha512-uqbvqLUMrc6p0MO+WBRtTxY55hmyh94WRwI5a++PZe54X+bfVh59FSN7uWCBCW1CCVjzjnrwzfI8zidE2obMMw=="
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/deepmerge@4.3.1",
-      "name": "deepmerge",
-      "version": "4.3.1",
-      "purl": "pkg:npm/deepmerge@4.3.1",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A=="
         }
       ]
     },
@@ -5873,15 +6097,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/dom-serializer@3.1.1",
+      "bom-ref": "pkg:npm/dom-serializer@3.1.2",
       "name": "dom-serializer",
-      "version": "3.1.1",
-      "purl": "pkg:npm/dom-serializer@3.1.1",
+      "version": "3.1.2",
+      "purl": "pkg:npm/dom-serializer@3.1.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-4MEa38/QexBob6gFNwu+EGdWvhJ1OKuNwdYY3Y3NyeWDQfnGeDYQUDfIRzWu5B5gsv03so2Uxd28YC6zrsx3Lw=="
+          "content": "sha512-T/5a3rNRUBPdJXI1uMA852Hwft5p+qSoy2WktR7DrcE3T8OoRLa+EhPnnhLtQ23g8/82N8fTK0HdcdlTN7omZQ=="
         }
       ]
     },
@@ -5999,15 +6223,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/dompurify@3.5.0",
+      "bom-ref": "pkg:npm/dompurify@3.5.1",
       "name": "dompurify",
-      "version": "3.5.0",
-      "purl": "pkg:npm/dompurify@3.5.0",
+      "version": "3.5.1",
+      "purl": "pkg:npm/dompurify@3.5.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw=="
+          "content": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg=="
         }
       ]
     },
@@ -6083,15 +6307,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/enhanced-resolve@5.27.0",
+      "bom-ref": "pkg:npm/enhanced-resolve@5.27.1",
       "name": "enhanced-resolve",
-      "version": "5.27.0",
-      "purl": "pkg:npm/enhanced-resolve@5.27.0",
+      "version": "5.27.1",
+      "purl": "pkg:npm/enhanced-resolve@5.27.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Do6BB2xzlcc/odFg+XEYyneAx4T/WfywO71yw9ePS2tVfRsf7JVR4mUeELadIeHzixkzbG5DpluiEFPi2WGfYQ=="
+          "content": "sha512-QnT3ioXm47iCbUZ4yz+I04XStINU9hslvd0XuifFqp9VjkEP3tOAhmhfbRCn4W5uFlpP76XqzFh4eQ8wRGRWMQ=="
         }
       ]
     },
@@ -6321,15 +6545,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/fast-json-stringify@7.3.10",
+      "bom-ref": "pkg:npm/fast-json-stringify@7.3.12",
       "name": "fast-json-stringify",
-      "version": "7.3.10",
-      "purl": "pkg:npm/fast-json-stringify@7.3.10",
+      "version": "7.3.12",
+      "purl": "pkg:npm/fast-json-stringify@7.3.12",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-M8P1gBHMWlGzjHgRmZDCjAo+c50yjtG91Ej3CWmG2L8cX8Z5Ast5+vniZWvfyqKjfwrs85AiKisk4ADs6E6SkA=="
+          "content": "sha512-o8lgW909IPeH9nontTtODLFYu18/YwyF8oJwuqtTj4mgOSXdYj5gcOR3Z4qqL9GCrxfL9xkfHj16mI0c90zXlQ=="
         }
       ]
     },
@@ -6405,15 +6629,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/flatted@3.4.4",
+      "bom-ref": "pkg:npm/flatted@3.5.1",
       "name": "flatted",
-      "version": "3.4.4",
-      "purl": "pkg:npm/flatted@3.4.4",
+      "version": "3.5.1",
+      "purl": "pkg:npm/flatted@3.5.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q=="
+          "content": "sha512-qzp88St5qssOkS6hnWEvsFqE6SGoQtamMc6ghNo2s2idGn3rvHl/mdmLKQr5egZeVcqHfVCXtPoY+DP0flzPTg=="
         }
       ]
     },
@@ -7427,15 +7651,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/lru-cache@11.5.3",
+      "bom-ref": "pkg:npm/lru-cache@11.5.4",
       "name": "lru-cache",
-      "version": "11.5.3",
-      "purl": "pkg:npm/lru-cache@11.5.3",
+      "version": "11.5.4",
+      "purl": "pkg:npm/lru-cache@11.5.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg=="
+          "content": "sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw=="
         }
       ]
     },
@@ -7483,15 +7707,57 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@0.30.21",
+      "bom-ref": "pkg:npm/magic-string@1.4.5",
       "name": "magic-string",
-      "version": "0.30.21",
-      "purl": "pkg:npm/magic-string@0.30.21",
+      "version": "1.4.5",
+      "purl": "pkg:npm/magic-string@1.4.5",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="
+          "content": "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/magic-string@1.4.5",
+      "name": "magic-string",
+      "version": "1.4.5",
+      "purl": "pkg:npm/magic-string@1.4.5",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/magic-string@1.4.5",
+      "name": "magic-string",
+      "version": "1.4.5",
+      "purl": "pkg:npm/magic-string@1.4.5",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/magic-string@1.4.5",
+      "name": "magic-string",
+      "version": "1.4.5",
+      "purl": "pkg:npm/magic-string@1.4.5",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w=="
         }
       ]
     },
@@ -7651,15 +7917,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/minimatch@11.0.9",
+      "bom-ref": "pkg:npm/minimatch@11.0.10",
       "name": "minimatch",
-      "version": "11.0.9",
-      "purl": "pkg:npm/minimatch@11.0.9",
+      "version": "11.0.10",
+      "purl": "pkg:npm/minimatch@11.0.10",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q=="
+          "content": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw=="
         }
       ]
     },
@@ -7707,15 +7973,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/mongoose@9.13.1",
+      "bom-ref": "pkg:npm/mongoose@9.13.2",
       "name": "mongoose",
-      "version": "9.13.1",
-      "purl": "pkg:npm/mongoose@9.13.1",
+      "version": "9.13.2",
+      "purl": "pkg:npm/mongoose@9.13.2",
       "scope": "optional",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-P2rNBaSgGIYDrAQtN/4xmsSMFy00UKhWED5pTuhpSzknopozrtdgRu9KFrZZmxpFX7Z4f2Jl5nFoo8iHVBzE/A=="
+          "content": "sha512-feQdih/gpEsJmbsI/DkC8hHj6Fmh+HAh4ll7nezQx4eiKctKl8Yr6aQnDyQpsWDxCwbA3r/V5mr5vHEWfuwtqA=="
         }
       ]
     },
@@ -7805,29 +8071,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/mysql2@3.24.6",
+      "bom-ref": "pkg:npm/mysql2@3.26.1",
       "name": "mysql2",
-      "version": "3.24.6",
-      "purl": "pkg:npm/mysql2@3.24.6",
+      "version": "3.26.1",
+      "purl": "pkg:npm/mysql2@3.26.1",
       "scope": "optional",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ=="
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/named-placeholders@1.1.6",
-      "name": "named-placeholders",
-      "version": "1.1.6",
-      "purl": "pkg:npm/named-placeholders@1.1.6",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w=="
+          "content": "sha512-oaKGziozCVXn3/UQyGIvtSqdWyjbPx04+7/p9QAWOmPkUVSirQpzYaiT6stQys2dOeakrHvM4q46YUXpmUkt8w=="
         }
       ]
     },
@@ -7917,15 +8169,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/nodemailer@10.6.1",
+      "bom-ref": "pkg:npm/nodemailer@10.6.3",
       "name": "nodemailer",
-      "version": "10.6.1",
-      "purl": "pkg:npm/nodemailer@10.6.1",
+      "version": "10.6.3",
+      "purl": "pkg:npm/nodemailer@10.6.3",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g=="
+          "content": "sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g=="
         }
       ]
     },
@@ -8015,29 +8267,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/oxfmt@0.80.0",
+      "bom-ref": "pkg:npm/oxfmt@0.81.0",
       "name": "oxfmt",
-      "version": "0.80.0",
-      "purl": "pkg:npm/oxfmt@0.80.0",
+      "version": "0.81.0",
+      "purl": "pkg:npm/oxfmt@0.81.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-jy8/kYEomtC6g1LqXDl1LEXk5Ih+c7a1jB5wxqEp8qBmDoOD7Ei+XCxU2jGEjGUdBfoPef6rDiSENVLJ5gWq+Q=="
+          "content": "sha512-EIuSGUDB9hoHgppuQzTKI3DI1UJzPFTUrf3GGPqSef1tbdY1UNHsy240cOsPDxHFdvW6PJLr3WHS2RG1qvnd8Q=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/oxlint@1.95.0",
+      "bom-ref": "pkg:npm/oxlint@1.96.0",
       "name": "oxlint",
-      "version": "1.95.0",
-      "purl": "pkg:npm/oxlint@1.95.0",
+      "version": "1.96.0",
+      "purl": "pkg:npm/oxlint@1.96.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-eNzjFjm1TU02/+ohAJjOB7aekRQgTXhOWxMGscEm8VJMokNnnix+PCZn7kqIuGIqxAoBnHxatqlN3Chz3N6PKA=="
+          "content": "sha512-jyiSvUjzM6GPHNbNQSk9ov63KDusn7FJaIX4LqxJYN/VnRrEgwMplyZaoAfmVclfzxCmVhaIXLixnRJ2IAa0Hw=="
         }
       ]
     },
@@ -8197,29 +8449,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/playwright-core@1.65.1",
+      "bom-ref": "pkg:npm/playwright-core@1.65.2",
       "name": "playwright-core",
-      "version": "1.65.1",
-      "purl": "pkg:npm/playwright-core@1.65.1",
+      "version": "1.65.2",
+      "purl": "pkg:npm/playwright-core@1.65.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw=="
+          "content": "sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/playwright@1.65.1",
+      "bom-ref": "pkg:npm/playwright@1.65.2",
       "name": "playwright",
-      "version": "1.65.1",
-      "purl": "pkg:npm/playwright@1.65.1",
+      "version": "1.65.2",
+      "purl": "pkg:npm/playwright@1.65.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw=="
+          "content": "sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w=="
         }
       ]
     },
@@ -8295,15 +8547,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/postgres@4.1.1",
+      "bom-ref": "pkg:npm/postgres@4.2.0",
       "name": "postgres",
-      "version": "4.1.1",
-      "purl": "pkg:npm/postgres@4.1.1",
+      "version": "4.2.0",
+      "purl": "pkg:npm/postgres@4.2.0",
       "scope": "optional",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-1kJDojqNZC+iTHHXh6eif0J98LUtyLAePe/qkW1GK35eh2JixlsAiIKq3FGI+xqI+SUGTNodzf7TScVeIIyUug=="
+          "content": "sha512-9/HKJPaDuY7bhg97y8aYcTaF9hNAXGu85Fo/TNGnPkVoTGZWLsJNcLmhjv291K4mxC4glRdsfsbV42986JbntQ=="
         }
       ]
     },
@@ -8323,15 +8575,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/prettier@3.10.1",
+      "bom-ref": "pkg:npm/prettier@3.10.2",
       "name": "prettier",
-      "version": "3.10.1",
-      "purl": "pkg:npm/prettier@3.10.1",
+      "version": "3.10.2",
+      "purl": "pkg:npm/prettier@3.10.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg=="
+          "content": "sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ=="
         }
       ]
     },
@@ -8757,6 +9009,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/rolldown@1.4.0",
+      "name": "rolldown",
+      "version": "1.4.0",
+      "purl": "pkg:npm/rolldown@1.4.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-Ta8smLdthVphb6Zmlyv4YisqDiIYDEbBq1YredOKKeZ2BiA20iQNdXH2Ox6k8y0g+sqH3JOu46rvnaU2MmO8nQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/rope-sequence@1.3.4",
       "name": "rope-sequence",
       "version": "1.3.4",
@@ -8967,15 +9233,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/source-map-js@1.2.4",
+      "bom-ref": "pkg:npm/source-map-js@1.3.0",
       "name": "source-map-js",
-      "version": "1.2.4",
-      "purl": "pkg:npm/source-map-js@1.2.4",
+      "version": "1.3.0",
+      "purl": "pkg:npm/source-map-js@1.3.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA=="
+          "content": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="
         }
       ]
     },
@@ -9009,15 +9275,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/sql-escaper@1.9.1",
+      "bom-ref": "pkg:npm/sql-escaper@1.10.3",
       "name": "sql-escaper",
-      "version": "1.9.1",
-      "purl": "pkg:npm/sql-escaper@1.9.1",
+      "version": "1.10.3",
+      "purl": "pkg:npm/sql-escaper@1.10.3",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-4p522TVYaJXTbMlYgAwacjyg3EJyYe9KYWYlYJVwZG1YjtzxU5m5iSzsZoGI69Po7j3i/2tKlpZQi7uvhTL+WA=="
+          "content": "sha512-X0fuDP95fXheQgq5AH0QwMQi8gQzcxioWIYft3SJLvJaCdSNAHkHQ6pPEKYQc/F6BnJpz+ybPYMNBSFEM7V7sw=="
         }
       ]
     },
@@ -9107,15 +9373,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svedit@0.15.2",
+      "bom-ref": "pkg:npm/svedit@0.15.4",
       "name": "svedit",
-      "version": "0.15.2",
-      "purl": "pkg:npm/svedit@0.15.2",
+      "version": "0.15.4",
+      "purl": "pkg:npm/svedit@0.15.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-TyLBCG+frvENnfR9dEzm0epv3d6n7rgTdC7iFJ2JChHxdpHjkStuibtMn7f1qSco+Mv879mhaHiIWWsDj0gs2A=="
+          "content": "sha512-IElRZiHnFchUb6/fbnxtS6C3vJfKFudkv8Bvo2a4fZZxmyyVp6MKRnn9ELbPfXwliiHY2PD0QR5ffFCDEGq3Zw=="
         }
       ]
     },
@@ -9177,29 +9443,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svelte-check@4.7.8",
+      "bom-ref": "pkg:npm/svelte-check@4.7.9",
       "name": "svelte-check",
-      "version": "4.7.8",
-      "purl": "pkg:npm/svelte-check@4.7.8",
+      "version": "4.7.9",
+      "purl": "pkg:npm/svelte-check@4.7.9",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-laZ49GFHZ3b0z2PWinJWL0syehc/PTR8aHaUaTiBkWJ+4Y38nhxjmXsSz7CbGa3VdKopViVbrBH3bGNqIAI0bQ=="
+          "content": "sha512-hr1mKIZOdY9JSBt1KC7GoWMJbZr6x95wzdFxMOObACSf+Z8tBEr6dp+xpPuAQm3/YwTXQULUVMKDyyWqR7aPBw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svelte@5.59.2",
+      "bom-ref": "pkg:npm/svelte@5.60.0",
       "name": "svelte",
-      "version": "5.59.2",
-      "purl": "pkg:npm/svelte@5.59.2",
+      "version": "5.60.0",
+      "purl": "pkg:npm/svelte@5.60.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-XsSgJYzoRJ1GfD5IOJorwRy77eIEv8I1p+3wDQGkDIEbVd8BFXCy4PTQ8diPtuazRRHq6IWidBg2m3rDrqNtcA=="
+          "content": "sha512-bDTfmx+ShVS/q+spRLZ5DEHGzdOivIMlWzapnDO/SonFmL5QhRPhs6E/RsnkIyjLYwFCctXlre0uFLFUQGoKmQ=="
         }
       ]
     },
@@ -9317,29 +9583,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts-core@7.6.3",
+      "bom-ref": "pkg:npm/tldts-core@7.6.4",
       "name": "tldts-core",
-      "version": "7.6.3",
-      "purl": "pkg:npm/tldts-core@7.6.3",
+      "version": "7.6.4",
+      "purl": "pkg:npm/tldts-core@7.6.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-HjQiEhyxofqR2GM1cOp8CSwMYoKpmz/guhmZniTUayo7W/8d6uXebMelNanMFwRz0jKcMIprTzQDLuPdDyTBNA=="
+          "content": "sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts@7.6.3",
+      "bom-ref": "pkg:npm/tldts@7.6.4",
       "name": "tldts",
-      "version": "7.6.3",
-      "purl": "pkg:npm/tldts@7.6.3",
+      "version": "7.6.4",
+      "purl": "pkg:npm/tldts@7.6.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-x/ocO0PagQVYQHoAk19SsR9j/ylnRLU82sugMUl9eGdHGHgw46NLzopvcYDUCW/kgVFwJe/syU9dMjbrS2e5cQ=="
+          "content": "sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA=="
         }
       ]
     },
@@ -9695,15 +9961,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/vite@8.4.0",
+      "bom-ref": "pkg:npm/vite@8.4.1",
       "name": "vite",
-      "version": "8.4.0",
-      "purl": "pkg:npm/vite@8.4.0",
+      "version": "8.4.1",
+      "purl": "pkg:npm/vite@8.4.1",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw=="
+          "content": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="
         }
       ]
     },
@@ -9793,29 +10059,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/webmcp-types@0.1.10",
+      "bom-ref": "pkg:npm/webmcp-types@0.2.0",
       "name": "webmcp-types",
-      "version": "0.1.10",
-      "purl": "pkg:npm/webmcp-types@0.1.10",
+      "version": "0.2.0",
+      "purl": "pkg:npm/webmcp-types@0.2.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-U4GQ1RpJ0tqCUt2ALMV9Pnhi+hsy8L31f/Q1v4mLVhW64r5sYhh+2+SjP/Lq4/9jP33vZgNkuRZARJl65A/ZIg=="
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/webmcp-types@0.1.11",
-      "name": "webmcp-types",
-      "version": "0.1.11",
-      "purl": "pkg:npm/webmcp-types@0.1.11",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "sha512-eMbboj2UcDVEJ0bdLsKJNRnvcVrAzesVnK5A4R+b9zbPiM6kuGPXQNTWlMlWq1FWr0L2BWZ3iA6e8fr3TN7gVw=="
+          "content": "sha512-YPuBdkpZbmOKHwH00buRfqNfYWK9o85iL53dn9KLSBAzMPMFVQ3xwtBqKv855lPwlMwAoHFUm7ypreiTPgyrng=="
         }
       ]
     },
@@ -10179,11 +10431,11 @@
       ]
     },
     {
-      "ref": "pkg:npm/@aws-sdk/client-s3@3.1179.0",
+      "ref": "pkg:npm/@aws-sdk/client-s3@3.1184.0",
       "dependsOn": [
         "pkg:npm/@aws-sdk/checksums@3.1002.7",
         "pkg:npm/@aws-sdk/core@3.981.2",
-        "pkg:npm/@aws-sdk/credential-provider-node@3.972.99",
+        "pkg:npm/@aws-sdk/credential-provider-node@3.972.100",
         "pkg:npm/@aws-sdk/middleware-sdk-s3@3.972.92",
         "pkg:npm/@aws-sdk/signature-v4-multi-region@3.996.52",
         "pkg:npm/@aws-sdk/types@3.975.1",
@@ -10218,7 +10470,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@aws-sdk/credential-provider-http@3.972.88",
+      "ref": "pkg:npm/@aws-sdk/credential-provider-http@3.972.89",
       "dependsOn": [
         "pkg:npm/@aws-sdk/core@3.981.2",
         "pkg:npm/@aws-sdk/types@3.975.1",
@@ -10230,11 +10482,11 @@
       ]
     },
     {
-      "ref": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.32",
+      "ref": "pkg:npm/@aws-sdk/credential-provider-ini@3.973.33",
       "dependsOn": [
         "pkg:npm/@aws-sdk/core@3.981.2",
         "pkg:npm/@aws-sdk/credential-provider-env@3.972.86",
-        "pkg:npm/@aws-sdk/credential-provider-http@3.972.88",
+        "pkg:npm/@aws-sdk/credential-provider-http@3.972.89",
         "pkg:npm/@aws-sdk/credential-provider-login@3.972.94",
         "pkg:npm/@aws-sdk/credential-provider-process@3.972.86",
         "pkg:npm/@aws-sdk/credential-provider-sso@3.973.30",
@@ -10259,11 +10511,11 @@
       ]
     },
     {
-      "ref": "pkg:npm/@aws-sdk/credential-provider-node@3.972.99",
+      "ref": "pkg:npm/@aws-sdk/credential-provider-node@3.972.100",
       "dependsOn": [
         "pkg:npm/@aws-sdk/credential-provider-env@3.972.86",
-        "pkg:npm/@aws-sdk/credential-provider-http@3.972.88",
-        "pkg:npm/@aws-sdk/credential-provider-ini@3.973.32",
+        "pkg:npm/@aws-sdk/credential-provider-http@3.972.89",
+        "pkg:npm/@aws-sdk/credential-provider-ini@3.973.33",
         "pkg:npm/@aws-sdk/credential-provider-process@3.972.86",
         "pkg:npm/@aws-sdk/credential-provider-sso@3.973.30",
         "pkg:npm/@aws-sdk/credential-provider-web-identity@3.972.92",
@@ -10376,36 +10628,36 @@
       ]
     },
     {
-      "ref": "pkg:npm/@babel/code-frame@7.29.7",
+      "ref": "pkg:npm/@babel/code-frame@7.29.17",
       "dependsOn": [
-        "pkg:npm/@babel/helper-validator-identifier@7.29.7",
+        "pkg:npm/@babel/helper-validator-identifier@7.29.17",
         "pkg:npm/js-tokens@10.0.2",
         "pkg:npm/picocolors@1.1.1"
       ]
     },
     {
-      "ref": "pkg:npm/@babel/helper-string-parser@7.29.15",
+      "ref": "pkg:npm/@babel/helper-string-parser@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@babel/helper-validator-identifier@7.29.7",
+      "ref": "pkg:npm/@babel/helper-validator-identifier@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@babel/parser@7.29.15",
+      "ref": "pkg:npm/@babel/parser@7.29.17",
       "dependsOn": [
-        "pkg:npm/@babel/types@7.29.15"
+        "pkg:npm/@babel/types@7.29.17"
       ]
     },
     {
-      "ref": "pkg:npm/@babel/runtime@7.29.16",
+      "ref": "pkg:npm/@babel/runtime@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@babel/types@7.29.15",
+      "ref": "pkg:npm/@babel/types@7.29.17",
       "dependsOn": [
-        "pkg:npm/@babel/helper-string-parser@7.29.15",
-        "pkg:npm/@babel/helper-validator-identifier@7.29.7"
+        "pkg:npm/@babel/helper-string-parser@7.29.17",
+        "pkg:npm/@babel/helper-validator-identifier@7.29.17"
       ]
     },
     {
@@ -10420,7 +10672,7 @@
       "ref": "pkg:npm/@better-svelte-email/preview@2.4.0",
       "dependsOn": [
         "pkg:npm/@better-svelte-email/server@2.4.0",
-        "pkg:npm/prettier@3.10.1",
+        "pkg:npm/prettier@3.10.2",
         "pkg:npm/resend@6.41.0"
       ]
     },
@@ -10691,7 +10943,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@fastify/busboy@3.2.6",
+      "ref": "pkg:npm/@fastify/busboy@3.2.7",
       "dependsOn": []
     },
     {
@@ -10711,7 +10963,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@graphql-tools/executor@4.1.9",
+      "ref": "pkg:npm/@graphql-tools/executor@4.1.10",
       "dependsOn": [
         "pkg:npm/@graphql-tools/utils@13.2.3",
         "pkg:npm/@graphql-typed-document-node/core@3.2.0",
@@ -10765,7 +11017,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@hyzyla/pdfium@3.0.0",
+      "ref": "pkg:npm/@hyzyla/pdfium@3.0.1",
       "dependsOn": []
     },
     {
@@ -10890,7 +11142,7 @@
       "ref": "pkg:npm/@inlang/paraglide-js@3.2.2",
       "dependsOn": [
         "pkg:npm/@inlang/recommend-sherlock@0.2.2",
-        "pkg:npm/@inlang/sdk@4.3.0",
+        "pkg:npm/@inlang/sdk@4.3.1",
         "pkg:npm/commander@11.1.0",
         "pkg:npm/consola@3.4.0",
         "pkg:npm/jiti@2.7.0",
@@ -10908,7 +11160,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@inlang/sdk@4.3.0",
+      "ref": "pkg:npm/@inlang/sdk@4.3.1",
       "dependsOn": [
         "pkg:npm/@lix-js/sdk@0.20.1",
         "pkg:npm/@sinclair/typebox@0.31.30",
@@ -10999,7 +11251,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@maplibre/mlt@1.3.0",
+      "ref": "pkg:npm/@maplibre/mlt@1.4.0",
       "dependsOn": [
         "pkg:npm/@mapbox/point-geometry@1.1.0"
       ]
@@ -11013,10 +11265,10 @@
       ]
     },
     {
-      "ref": "pkg:npm/@mcp-b/webmcp-polyfill@6.2.0",
+      "ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
       "dependsOn": [
-        "pkg:npm/@w3c/webmcp-polyfill@0.1.0",
-        "pkg:npm/webmcp-types@0.1.10"
+        "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
+        "pkg:npm/webmcp-types@0.2.0"
       ]
     },
     {
@@ -11141,155 +11393,159 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.80.0",
+      "ref": "pkg:npm/@oxc-project/types@0.161.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-android-arm64@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-android-arm-eabi@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-darwin-arm64@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-android-arm64@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-darwin-x64@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-darwin-arm64@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-freebsd-x64@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-darwin-x64@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-freebsd-x64@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-arm-gnueabihf@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-arm-musleabihf@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-arm64-gnu@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-arm64-musl@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-ppc64-gnu@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-riscv64-gnu@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-riscv64-musl@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-s390x-gnu@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-x64-gnu@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-linux-x64-musl@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-openharmony-arm64@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-win32-arm64-msvc@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.80.0",
+      "ref": "pkg:npm/@oxfmt/binding-win32-ia32-msvc@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-android-arm-eabi@1.95.0",
+      "ref": "pkg:npm/@oxfmt/binding-win32-x64-msvc@0.81.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-android-arm64@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-android-arm-eabi@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-darwin-arm64@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-android-arm64@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-darwin-x64@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-darwin-arm64@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-freebsd-x64@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-darwin-x64@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-freebsd-x64@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-arm-gnueabihf@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-arm-musleabihf@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-arm64-gnu@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-arm64-musl@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-ppc64-gnu@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-riscv64-gnu@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-riscv64-musl@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-s390x-gnu@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-linux-x64-musl@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-x64-gnu@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-openharmony-arm64@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-linux-x64-musl@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-openharmony-arm64@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-win32-arm64-msvc@1.96.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.95.0",
+      "ref": "pkg:npm/@oxlint/binding-win32-ia32-msvc@1.96.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@oxlint/binding-win32-x64-msvc@1.96.0",
       "dependsOn": []
     },
     {
@@ -11297,9 +11553,9 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@playwright/test@1.65.1",
+      "ref": "pkg:npm/@playwright/test@1.65.2",
       "dependsOn": [
-        "pkg:npm/playwright@1.65.1"
+        "pkg:npm/playwright@1.65.2"
       ]
     },
     {
@@ -11335,7 +11591,15 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-android-arm-eabi@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-android-arm64@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-android-arm64@1.4.0",
       "dependsOn": []
     },
     {
@@ -11343,7 +11607,15 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-darwin-arm64@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-darwin-x64@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-darwin-x64@1.4.0",
       "dependsOn": []
     },
     {
@@ -11351,7 +11623,15 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-freebsd-x64@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.4.0",
       "dependsOn": []
     },
     {
@@ -11359,7 +11639,15 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-linux-arm64-gnu@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.4.0",
       "dependsOn": []
     },
     {
@@ -11367,7 +11655,15 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-linux-ppc64-gnu@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.4.0",
       "dependsOn": []
     },
     {
@@ -11375,11 +11671,23 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-linux-x64-musl@1.3.4",
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-linux-x64-musl@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-openharmony-arm64@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-openharmony-arm64@1.4.0",
       "dependsOn": []
     },
     {
@@ -11389,11 +11697,25 @@
       ]
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-wasm32-wasi@1.4.0",
+      "dependsOn": [
+        "pkg:npm/@oxc-project/types@0.160.0"
+      ]
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.3.4",
       "dependsOn": []
     },
     {
+      "ref": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.4.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.3.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.4.0",
       "dependsOn": []
     },
     {
@@ -11553,9 +11875,8 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.2",
+      "ref": "pkg:npm/@sveltejs/vite-plugin-svelte@7.3.3",
       "dependsOn": [
-        "pkg:npm/deepmerge@4.3.1",
         "pkg:npm/obug@3.0.0",
         "pkg:npm/vitefu@1.1.4"
       ]
@@ -11564,11 +11885,11 @@
       "ref": "pkg:npm/@tailwindcss/node@4.3.5",
       "dependsOn": [
         "pkg:npm/@jridgewell/remapping@2.3.5",
-        "pkg:npm/enhanced-resolve@5.27.0",
+        "pkg:npm/enhanced-resolve@5.27.1",
         "pkg:npm/jiti@2.7.0",
         "pkg:npm/lightningcss@1.33.0",
         "pkg:npm/magic-string@0.30.21",
-        "pkg:npm/source-map-js@1.2.4",
+        "pkg:npm/source-map-js@1.3.0",
         "pkg:npm/tailwindcss@4.3.5"
       ]
     },
@@ -11648,8 +11969,8 @@
     {
       "ref": "pkg:npm/@testing-library/dom@10.4.2",
       "dependsOn": [
-        "pkg:npm/@babel/code-frame@7.29.7",
-        "pkg:npm/@babel/runtime@7.29.16",
+        "pkg:npm/@babel/code-frame@7.29.17",
+        "pkg:npm/@babel/runtime@7.29.17",
         "pkg:npm/@types/aria-query@5.0.4",
         "pkg:npm/aria-query@5.3.0",
         "pkg:npm/dom-accessibility-api@0.5.16",
@@ -11865,7 +12186,7 @@
     {
       "ref": "pkg:npm/@ts-morph/common@0.29.1",
       "dependsOn": [
-        "pkg:npm/minimatch@11.0.9",
+        "pkg:npm/minimatch@11.0.10",
         "pkg:npm/path-browserify@1.0.1",
         "pkg:npm/tinyglobby@0.2.17"
       ]
@@ -12064,7 +12385,7 @@
       "dependsOn": [
         "pkg:npm/@vitest/utils@5.1.2",
         "pkg:npm/fflate@0.8.3",
-        "pkg:npm/flatted@3.4.4",
+        "pkg:npm/flatted@3.5.1",
         "pkg:npm/pathe@2.0.3",
         "pkg:npm/sirv@3.0.2",
         "pkg:npm/tinyrainbow@3.2.0"
@@ -12079,9 +12400,9 @@
       ]
     },
     {
-      "ref": "pkg:npm/@w3c/webmcp-polyfill@0.1.0",
+      "ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
       "dependsOn": [
-        "pkg:npm/webmcp-types@0.1.10"
+        "pkg:npm/webmcp-types@0.2.0"
       ]
     },
     {
@@ -12107,7 +12428,7 @@
     {
       "ref": "pkg:npm/@whatwg-node/node-fetch@0.9.4",
       "dependsOn": [
-        "pkg:npm/@fastify/busboy@3.2.6",
+        "pkg:npm/@fastify/busboy@3.2.7",
         "pkg:npm/@whatwg-node/disposablestack@0.1.0",
         "pkg:npm/@whatwg-node/promise-helpers@2.0.2",
         "pkg:npm/tslib@2.9.1"
@@ -12258,7 +12579,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/brace-expansion@5.1.0",
+      "ref": "pkg:npm/brace-expansion@5.1.2",
       "dependsOn": [
         "pkg:npm/balanced-match@4.0.4"
       ]
@@ -12353,11 +12674,11 @@
       "ref": "pkg:npm/cross-env@10.1.0",
       "dependsOn": [
         "pkg:npm/@epic-web/invariant@1.0.0",
-        "pkg:npm/cross-spawn@7.1.0"
+        "pkg:npm/cross-spawn@7.1.2"
       ]
     },
     {
-      "ref": "pkg:npm/cross-spawn@7.1.0",
+      "ref": "pkg:npm/cross-spawn@7.1.2",
       "dependsOn": [
         "pkg:npm/path-key@3.1.1",
         "pkg:npm/shebang-command@2.0.0",
@@ -12395,10 +12716,6 @@
     },
     {
       "ref": "pkg:npm/deepmerge-ts@8.0.2",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:npm/deepmerge@4.3.1",
       "dependsOn": []
     },
     {
@@ -12440,7 +12757,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/dom-serializer@3.1.1",
+      "ref": "pkg:npm/dom-serializer@3.1.2",
       "dependsOn": [
         "pkg:npm/domelementtype@2.3.0",
         "pkg:npm/domhandler@5.0.3",
@@ -12488,7 +12805,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/dompurify@3.5.0",
+      "ref": "pkg:npm/dompurify@3.5.1",
       "dependsOn": []
     },
     {
@@ -12522,7 +12839,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/enhanced-resolve@5.27.0",
+      "ref": "pkg:npm/enhanced-resolve@5.27.1",
       "dependsOn": [
         "pkg:npm/graceful-fs@4.2.12",
         "pkg:npm/tapable@2.3.4"
@@ -12599,7 +12916,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/fast-json-stringify@7.3.10",
+      "ref": "pkg:npm/fast-json-stringify@7.3.12",
       "dependsOn": [
         "pkg:npm/@fastify/merge-json-schemas@0.2.2",
         "pkg:npm/ajv-formats@3.0.1",
@@ -12633,7 +12950,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/flatted@3.4.4",
+      "ref": "pkg:npm/flatted@3.5.1",
       "dependsOn": []
     },
     {
@@ -12695,7 +13012,7 @@
       "ref": "pkg:npm/graphql-jit@0.10.1",
       "dependsOn": [
         "pkg:npm/@graphql-typed-document-node/core@3.2.0",
-        "pkg:npm/fast-json-stringify@7.3.10",
+        "pkg:npm/fast-json-stringify@7.3.12",
         "pkg:npm/generate-function@2.3.1",
         "pkg:npm/lodash.memoize@4.1.2",
         "pkg:npm/lodash.merge@4.6.2",
@@ -12708,7 +13025,7 @@
         "pkg:npm/@envelop/core@6.0.1",
         "pkg:npm/@envelop/instrumentation@2.0.1",
         "pkg:npm/@graphql-hive/logger@1.2.0",
-        "pkg:npm/@graphql-tools/executor@4.1.9",
+        "pkg:npm/@graphql-tools/executor@4.1.10",
         "pkg:npm/@graphql-tools/schema@11.0.10",
         "pkg:npm/@graphql-tools/utils@13.2.3",
         "pkg:npm/@graphql-yoga/subscription@6.0.0",
@@ -13048,7 +13365,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/lru-cache@11.5.3",
+      "ref": "pkg:npm/lru-cache@11.5.4",
       "dependsOn": []
     },
     {
@@ -13066,7 +13383,25 @@
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@0.30.21",
+      "ref": "pkg:npm/magic-string@1.4.5",
+      "dependsOn": [
+        "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/magic-string@1.4.5",
+      "dependsOn": [
+        "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/magic-string@1.4.5",
+      "dependsOn": [
+        "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/magic-string@1.4.5",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
@@ -13080,9 +13415,9 @@
     {
       "ref": "pkg:npm/magicast@0.5.5",
       "dependsOn": [
-        "pkg:npm/@babel/parser@7.29.15",
-        "pkg:npm/@babel/types@7.29.15",
-        "pkg:npm/source-map-js@1.2.4"
+        "pkg:npm/@babel/parser@7.29.17",
+        "pkg:npm/@babel/types@7.29.17",
+        "pkg:npm/source-map-js@1.3.0"
       ]
     },
     {
@@ -13094,7 +13429,7 @@
         "pkg:npm/@mapbox/vector-tile@3.0.0",
         "pkg:npm/@maplibre/geojson-vt@7.0.1",
         "pkg:npm/@maplibre/maplibre-gl-style-spec@26.11.0",
-        "pkg:npm/@maplibre/mlt@1.3.0",
+        "pkg:npm/@maplibre/mlt@1.4.0",
         "pkg:npm/@maplibre/vt-pbf@4.3.3",
         "pkg:npm/@types/geojson@7946.0.16",
         "pkg:npm/bidi-js@1.1.0",
@@ -13159,10 +13494,10 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.9",
+      "ref": "pkg:npm/minimatch@11.0.10",
       "dependsOn": [
         "pkg:npm/@isaacs/nonrecursive-glob-match@1.1.0",
-        "pkg:npm/brace-expansion@5.1.0"
+        "pkg:npm/brace-expansion@5.1.2"
       ]
     },
     {
@@ -13185,7 +13520,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/mongoose@9.13.1",
+      "ref": "pkg:npm/mongoose@9.13.2",
       "dependsOn": [
         "pkg:npm/@standard-schema/spec@1.1.0",
         "pkg:npm/kareem@3.4.1",
@@ -13221,21 +13556,14 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/mysql2@3.24.6",
+      "ref": "pkg:npm/mysql2@3.26.1",
       "dependsOn": [
         "pkg:npm/aws-ssl-profiles@1.1.2",
         "pkg:npm/generate-function@2.3.1",
         "pkg:npm/iconv-lite@0.7.3",
         "pkg:npm/long@5.3.2",
         "pkg:npm/lru.min@1.1.5",
-        "pkg:npm/named-placeholders@1.1.6",
-        "pkg:npm/sql-escaper@1.9.1"
-      ]
-    },
-    {
-      "ref": "pkg:npm/named-placeholders@1.1.6",
-      "dependsOn": [
-        "pkg:npm/lru.min@1.1.5"
+        "pkg:npm/sql-escaper@1.10.3"
       ]
     },
     {
@@ -13267,7 +13595,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/nodemailer@10.6.1",
+      "ref": "pkg:npm/nodemailer@10.6.3",
       "dependsOn": []
     },
     {
@@ -13301,13 +13629,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/oxfmt@0.80.0",
+      "ref": "pkg:npm/oxfmt@0.81.0",
       "dependsOn": [
         "pkg:npm/tinypool@2.2.0"
       ]
     },
     {
-      "ref": "pkg:npm/oxlint@1.95.0",
+      "ref": "pkg:npm/oxlint@1.96.0",
       "dependsOn": []
     },
     {
@@ -13364,13 +13692,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/playwright-core@1.65.1",
+      "ref": "pkg:npm/playwright-core@1.65.2",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/playwright@1.65.1",
+      "ref": "pkg:npm/playwright@1.65.2",
       "dependsOn": [
-        "pkg:npm/playwright-core@1.65.1"
+        "pkg:npm/playwright-core@1.65.2"
       ]
     },
     {
@@ -13396,11 +13724,11 @@
       "dependsOn": [
         "pkg:npm/nanoid@3.3.18",
         "pkg:npm/picocolors@1.1.1",
-        "pkg:npm/source-map-js@1.2.4"
+        "pkg:npm/source-map-js@1.3.0"
       ]
     },
     {
-      "ref": "pkg:npm/postgres@4.1.1",
+      "ref": "pkg:npm/postgres@4.2.0",
       "dependsOn": []
     },
     {
@@ -13408,7 +13736,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/prettier@3.10.1",
+      "ref": "pkg:npm/prettier@3.10.2",
       "dependsOn": []
     },
     {
@@ -13603,6 +13931,13 @@
       ]
     },
     {
+      "ref": "pkg:npm/rolldown@1.4.0",
+      "dependsOn": [
+        "pkg:npm/@oxc-project/types@0.160.0",
+        "pkg:npm/@rolldown/pluginutils@1.1.1"
+      ]
+    },
+    {
       "ref": "pkg:npm/rope-sequence@1.3.4",
       "dependsOn": []
     },
@@ -13695,7 +14030,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/source-map-js@1.2.4",
+      "ref": "pkg:npm/source-map-js@1.3.0",
       "dependsOn": []
     },
     {
@@ -13709,7 +14044,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/sql-escaper@1.9.1",
+      "ref": "pkg:npm/sql-escaper@1.10.3",
       "dependsOn": []
     },
     {
@@ -13745,7 +14080,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/svedit@0.15.2",
+      "ref": "pkg:npm/svedit@0.15.4",
       "dependsOn": []
     },
     {
@@ -13770,11 +14105,11 @@
       "dependsOn": [
         "pkg:npm/canvas-size@1.2.6",
         "pkg:npm/hit-canvas@0.2.3",
-        "pkg:npm/svelte@5.59.2"
+        "pkg:npm/svelte@5.60.0"
       ]
     },
     {
-      "ref": "pkg:npm/svelte-check@4.7.8",
+      "ref": "pkg:npm/svelte-check@4.7.9",
       "dependsOn": [
         "pkg:npm/@jridgewell/trace-mapping@0.3.31",
         "pkg:npm/@sveltejs/load-config@0.2.3",
@@ -13785,7 +14120,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/svelte@5.59.2",
+      "ref": "pkg:npm/svelte@5.60.0",
       "dependsOn": [
         "pkg:npm/@jridgewell/remapping@2.3.5",
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
@@ -13840,13 +14175,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts-core@7.6.3",
+      "ref": "pkg:npm/tldts-core@7.6.4",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts@7.6.3",
+      "ref": "pkg:npm/tldts@7.6.4",
       "dependsOn": [
-        "pkg:npm/tldts-core@7.6.3"
+        "pkg:npm/tldts-core@7.6.4"
       ]
     },
     {
@@ -13856,7 +14191,7 @@
     {
       "ref": "pkg:npm/tough-cookie@6.1.0",
       "dependsOn": [
-        "pkg:npm/tldts@7.6.3"
+        "pkg:npm/tldts@7.6.4"
       ]
     },
     {
@@ -13983,7 +14318,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/vite@8.4.0",
+      "ref": "pkg:npm/vite@8.4.1",
       "dependsOn": [
         "pkg:npm/lightningcss@1.33.0",
         "pkg:npm/picomatch@4.0.7",
@@ -14033,11 +14368,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/webmcp-types@0.1.10",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:npm/webmcp-types@0.1.11",
+      "ref": "pkg:npm/webmcp-types@0.2.0",
       "dependsOn": []
     },
     {

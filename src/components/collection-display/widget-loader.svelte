@@ -194,7 +194,7 @@ rather than bundling all widgets upfront.
 		</Button>
 	</div>
 {:else if component}
-	{const Component = component}
+	{@const Component = component}
 	<Component field={effectiveField} bind:value {WidgetData} {tenantId} {collectionName} />
 {:else}
 	<div

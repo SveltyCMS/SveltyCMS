@@ -14,6 +14,7 @@
     "h": 2
   },
   "category": "content",
-  "sveltycms": ">=0.0.8",
-  "requiresPlugin": "commerce"
+  "sveltycms": "\u003e=0.0.8",
+  "requiresPlugin": "commerce",
+  "requiresPermission": "collections:read"
 }

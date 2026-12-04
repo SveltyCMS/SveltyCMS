@@ -44,7 +44,7 @@ const SCAN_ROOT_FILES = [
   "svelte.config.js",
   "playwright.config.ts",
   "vitest.config.ts",
-  "vitest.dom.config.ts",
+  "tests/config/vitest.dom.config.ts",
   "path-aliases.ts",
   "package.json",
 ] as const;

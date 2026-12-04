@@ -66,7 +66,10 @@ export function isSseEventAllowed(input: SseAccessInput): boolean {
   const collectionId = payload?.collection;
   if (typeof collectionId !== "string" || collectionId.length === 0) return false;
   if (collectionId === WILDCARD_COLLECTION) {
-    return hasPermissionWithRoles(user, "collection:read", roles ?? []);
+    return (
+      hasPermissionWithRoles(user, "collection:read", roles ?? []) ||
+      hasPermissionWithRoles(user, "collections:read", roles ?? [])
+    );
   }
   return hasCollaborationAccess(user, roles, "read", collectionId);
 }

@@ -93,9 +93,9 @@ menu item at a specific level. Uses the standard widget loading system.
 		{#if meta.fields && meta.fields.length > 0}
 			<div class="grid grid-cols-1 gap-6">
 				{#each meta.fields as field (getFieldName(field))}
-					{const fieldName = getFieldName(field)}
-					{const widgetName = field.widget?.Name || ''}
-					{const widgetLoader = getWidgetLoader(widgetName)}
+					{@const fieldName = getFieldName(field)}
+					{@const widgetName = field.widget?.Name || ''}
+					{@const widgetLoader = getWidgetLoader(widgetName)}
 
 					<div class="field-wrapper">
 						{#if widgetLoader}

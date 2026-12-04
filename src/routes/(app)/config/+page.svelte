@@ -134,6 +134,21 @@
 				contextType: 'system'
 			}
 		},
+		{
+			id: 'auditLogs',
+			href: '/config/audit-logs',
+			label: 'Audit Logs',
+			icon: 'mdi:shield-search',
+			iconColor: 'text-tertiary-500',
+			permission: {
+				contextId: 'config:audit',
+				name: 'Audit Logs',
+				description: 'Immutable activity trail, filters, export, and hash-chain verification',
+				requiredRole: 'admin',
+				action: 'view',
+				contextType: 'system'
+			}
+		},
 		// ── Content ──
 		{
 			id: 'collectionbuilder',
@@ -481,7 +496,7 @@
 
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
 			{#each visibleConfigItems as item, idx (item.id || item.label)}
-				{const usePermissionGuard = !!item.permission}
+				{@const usePermissionGuard = !!item.permission}
 
 				{#if usePermissionGuard}
 					<div in:adminStagger={{ index: idx }}>

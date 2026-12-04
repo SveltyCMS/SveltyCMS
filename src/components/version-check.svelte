@@ -33,6 +33,7 @@ tab and re-checks once when the tab becomes visible.
 	import { logger } from '@utils/logger';
 	import { onDestroy, onMount } from 'svelte';
 	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import SystemTooltip from './system/system-tooltip.svelte';
 
 	/** Payload of GET /api/system/version/check — see handlers/system.ts. */
@@ -147,8 +148,6 @@ tab and re-checks once when the tab becomes visible.
 		unknown: 'bg-surface-500 text-white'
 	};
 
-	const pkg = $derived(publicEnv?.PKG_VERSION || '0.0.0');
-
 	let state = $state<CheckState>({
 		error: null,
 		lastChecked: null,
@@ -156,6 +155,13 @@ tab and re-checks once when the tab becomes visible.
 		outcome: 'loading',
 		remoteVersion: null
 	});
+
+	const pkg = $derived(
+		(page.data?.settings?.PKG_VERSION as string | undefined) ||
+			publicEnv?.PKG_VERSION ||
+			state.remoteVersion ||
+			'0.0.0'
+	);
 
 	// Route context — resolved in the browser only, defensively (SSR has no location).
 	const isLoginRoute = $derived(browser ? window.location.pathname.startsWith('/login') : false);
@@ -165,18 +171,27 @@ tab and re-checks once when the tab becomes visible.
 	// The install screen shows the installed version in the success colour instead —
 	// a grey "check unavailable" badge described the check, not the version.
 	const isSetupRoute = $derived(browser ? window.location.pathname.startsWith('/setup') : false);
+	const isAdminUser = $derived(
+		Boolean(
+			(page.data?.user as { isAdmin?: boolean; role?: string } | undefined)?.isAdmin ||
+			(page.data?.user as { role?: string } | undefined)?.role === 'admin'
+		)
+	);
+	const skipRemoteCheck = $derived(isSetupRoute || isLoginRoute || !isAdminUser);
 
-	const presentation = $derived(isSetupRoute ? PRESENTATION.current : PRESENTATION[state.outcome]);
+	const presentation = $derived(
+		skipRemoteCheck ? PRESENTATION.current : PRESENTATION[state.outcome]
+	);
 	const severityStyle = $derived(SEVERITY_STYLES[presentation.severity]);
 	const githubVersion = $derived(
 		state.outcome === 'update' && state.latestVersion
 			? state.latestVersion
 			: state.remoteVersion || pkg
 	);
-	const isLoading = $derived(state.outcome === 'loading');
+	const isLoading = $derived(!skipRemoteCheck && state.outcome === 'loading');
 	const versionStatusMessage = $derived(
-		isSetupRoute
-			? // No check runs on /setup, so don't claim "up to date" — state the installed version.
+		skipRemoteCheck
+			? // No remote check runs here, so don't claim "up to date" — state the installed version.
 				`Application version ${pkg}`
 			: state.outcome === 'update' && state.latestVersion
 				? `Update to v${state.latestVersion} recommended`
@@ -210,7 +225,7 @@ tab and re-checks once when the tab becomes visible.
 	});
 
 	const statusAriaLabel = $derived.by(() => {
-		if (isSetupRoute) {
+		if (skipRemoteCheck) {
 			return `${visibleVersionLabel}: application version ${pkg}`;
 		}
 		if (isLoading) {
@@ -269,9 +284,10 @@ tab and re-checks once when the tab becomes visible.
 		// /setup and /login have no session, so the authenticated check can only answer
 		// 401 and the badge is presentational there (the transparent pill never repaints).
 		if (
-			typeof window !== 'undefined' &&
-			(window.location.pathname.startsWith('/setup') ||
-				window.location.pathname.startsWith('/login'))
+			(typeof window !== 'undefined' &&
+				(window.location.pathname.startsWith('/setup') ||
+					window.location.pathname.startsWith('/login'))) ||
+			!isAdminUser
 		) {
 			return;
 		}

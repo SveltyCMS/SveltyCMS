@@ -1008,12 +1008,12 @@
 								</div>
 
 								{#if field.widget}
-									{const widgetName = field.widget.Name || 'Input'}
+									{@const widgetName = field.widget.Name || 'Input'}
 
-									{const loadedWidget = getCachedWidgetInputLoader(widgetName, widgetFunctions)}
+									{@const loadedWidget = getCachedWidgetInputLoader(widgetName, widgetFunctions)}
 
 									{#if loadedWidget}
-										{const fieldName = getFieldName(field, false)}
+										{@const fieldName = getFieldName(field, false)}
 										{#if field.translated}
 											<!-- Per-field localization: determine locale (pure read —
                            mutating the $state map during render is a reactivity loop) -->
@@ -1133,11 +1133,11 @@
 						<h3 class="mb-3 text-lg font-bold">Quick Preview</h3>
 
 						{#if selectedRevision}
-							{const diffObject = selectedRevision?.diff || null}
+							{@const diffObject = selectedRevision?.diff || null}
 							{#if diffObject && Object.keys(diffObject).length > 0}
 								<div class="space-y-3 font-mono text-sm">
 									{#each Object.entries(diffObject) as [key, change] (key)}
-										{const ch = change as any}
+										{@const ch = change as any}
 										<div>
 											<strong class="font-bold text-(--admin-text-muted)">{key}:</strong>
 											{#if ch.status === 'modified'}

@@ -26,6 +26,16 @@
 	// `'Content made simple'` string matched neither the EN nor any translated value.
 	const slogan = $derived(publicEnv.SITE_SLOGAN || logo_slogan());
 	const siteName = $derived(propSiteName || publicEnv.SITE_NAME || 'SveltyCMS');
+
+	// Scale typography by site name length so custom brand names like "Audit Journal"
+	// fit cleanly inside the 170px badge without premature ellipsis.
+	const siteNameClass = $derived.by(() => {
+		const len = siteName.trim().length;
+		if (len <= 10) return '-mt-2 text-3xl leading-none';
+		if (len <= 14) return '-mt-1 text-xl leading-tight';
+		if (len <= 20) return '-mt-0.5 text-base leading-tight';
+		return 'mt-0 text-sm leading-tight line-clamp-2 wrap-break-word';
+	});
 </script>
 
 <!-- CSS Logo - Removed <a> tag to prevent navigation interference -->
@@ -88,12 +98,13 @@
 		<!-- Logo -->
 		<Logo fill="red" className="w-14 h-14" />
 
-		<!-- PUBLIC SITENAME — capped to the 170px badge width so names longer than
-		     SveltyCMS truncate instead of spilling past the circle. -->
-		<div class="-mt-2 max-w-full overflow-hidden text-3xl font-bold">
-			<SiteName {siteName} highlight="CMS" textClass="block truncate text-center text-black" />
+		<!-- PUBLIC SITENAME — scales to fit inside the 170px badge without premature ellipsis. -->
+		<div class="w-full max-w-full overflow-hidden px-2 font-bold {siteNameClass}" title={siteName}>
+			<SiteName {siteName} highlight="CMS" textClass="block text-center text-surface-900" />
 		</div>
 		<!-- Slogan -->
-		<div class="-mt-px max-w-35 truncate text-[13px] font-bold text-surface-500">{slogan}</div>
+		<div class="mt-0.5 max-w-35 truncate text-[13px] font-bold text-surface-600" title={slogan}>
+			{slogan}
+		</div>
 	</div>
 </div>

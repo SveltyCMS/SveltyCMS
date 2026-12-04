@@ -1,7 +1,7 @@
 {
   "id": "tenant-analytics",
   "name": "Tenant Analytics",
-  "description": "Per-tenant usage statistics — storage, users, collections, and activity",
+  "description": "Per-tenant usage statistics â€” storage, users, collections, and activity",
   "icon": "mdi:chart-bar",
   "version": "1.0.0",
   "type": "dashboard-widget",
@@ -14,6 +14,7 @@
     "h": 2
   },
   "category": "static",
-  "sveltycms": ">=0.0.8",
+  "sveltycms": "\u003e=0.0.8",
+  "requiresPermission": "config:systemHealth",
   "requiresAdmin": true
 }

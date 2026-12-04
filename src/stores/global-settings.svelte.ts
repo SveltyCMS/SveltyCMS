@@ -78,11 +78,17 @@ let eventSource: EventSource | null = null;
 let tearingDown = false;
 /** Consecutive errors since the last successful `onopen`. */
 let consecutiveFailures = 0;
+/** Whether the current EventSource ever opened successfully. */
+let hasOpened = false;
+/** Latched when the server rejects the stream (e.g. 401/403) so we stop reconnecting. */
+let streamForbidden = false;
 /** Pending reconnect, so a burst of errors cannot stack several connections. */
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Base delay between reconnect attempts after a real failure (grows with the attempt). */
 const SSE_RECONNECT_BASE_MS = 5_000;
+/** Maximum reconnect attempts before giving up. */
+const SSE_MAX_RECONNECT_ATTEMPTS = 3;
 
 /**
  * Check if settings have been loaded on the client.
@@ -133,7 +139,7 @@ export function updatePublicEnv<K extends keyof PublicEnv>(key: K, value: Public
  * Starts listening for real-time settings changes via Server-Sent Events.
  */
 function startListening() {
-  if (!isBrowser || eventSource) {
+  if (!isBrowser || eventSource || streamForbidden) {
     return;
   }
 
@@ -148,9 +154,11 @@ function startListening() {
 
   try {
     tearingDown = false;
+    hasOpened = false;
     eventSource = new EventSource("/api/content/events");
 
     eventSource.onopen = () => {
+      hasOpened = true;
       consecutiveFailures = 0;
     };
 
@@ -172,19 +180,36 @@ function startListening() {
 
     eventSource.onerror = (err) => {
       consecutiveFailures++;
+      const readyState = eventSource?.readyState ?? null;
       const verdict = classifySseError({
-        readyState: eventSource?.readyState ?? null,
+        readyState,
         teardown: tearingDown,
         consecutiveFailures,
       });
       if (verdict.level === "silent") return;
+
+      // Browsers immediately transition EventSource to CLOSED (2) without retrying
+      // on non-200 HTTP responses such as 401/403. Stop permanently instead of looping.
+      if (!hasOpened && readyState === EventSource.CLOSED) {
+        streamForbidden = true;
+        eventSource?.close();
+        eventSource = null;
+        logger.debug(
+          "[GlobalSettings] SSE stream closed before open (likely 401/403); stopping reconnects",
+        );
+        return;
+      }
 
       const message = "[GlobalSettings] SSE Connection error";
       // Recoverable stream interruption — warn, never error (the reconnect path
       // below is the real handling; the E2E console guard treats error as fatal).
       logger.warn(message, { attempt: consecutiveFailures, error: err });
 
-      if (!verdict.reconnect) return;
+      if (!verdict.reconnect || consecutiveFailures >= SSE_MAX_RECONNECT_ATTEMPTS) {
+        eventSource?.close();
+        eventSource = null;
+        return;
+      }
 
       // The browser gave up (readyState CLOSED) or the reconnect kept failing.
       eventSource?.close();

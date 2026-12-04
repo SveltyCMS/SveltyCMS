@@ -159,8 +159,6 @@
 	// Background state - mutable for user interactions
 	let background = $state('#242728');
 	const darkBackground = $derived(loginBranding?.accentColor || '#242728');
-	/** Admin/reset entries repaint the canvas white; every other entry stays dark. */
-	const onLightCanvas = $derived(background === 'white');
 
 	// Initialize background based on conditions
 	$effect(() => {
@@ -526,13 +524,11 @@
 				<SveltyCMSLogoFull siteName={loginBranding?.siteName} />
 			{/if}
 			{#if loginBranding?.brandedLogin && loginBranding.siteName && loginBranding.siteName !== 'SveltyCMS'}
-				<!-- The login canvas is repainted white for admin/reset entries and dark for demo/invite
-				     entries, so the label colour follows the canvas instead of a fixed `text-white`
-				     (invisible on the white canvas). A long tenant name truncates inside the column. -->
+				<!-- Caption sits across the white/dark split chooser seam, so pair semantic
+				     foreground tokens with an opaque pill backdrop for guaranteed contrast in
+				     both light and dark modes (never white-on-white or dark-on-dark). -->
 				<div
-					class="mt-2 w-full max-w-[min(90vw,18rem)] truncate px-2 text-center text-xl font-bold {onLightCanvas
-						? 'text-surface-900'
-						: 'text-white drop-shadow-lg'}"
+					class="mt-2 max-w-[min(90vw,22rem)] rounded-full border border-surface-500/30 bg-white/95 px-4 py-1 text-center text-lg leading-snug font-bold wrap-break-word text-surface-900 shadow-sm dark:border-surface-500/40 dark:bg-surface-900/95 dark:text-surface-50"
 					title={loginBranding.siteName}
 				>
 					{loginBranding.siteName}

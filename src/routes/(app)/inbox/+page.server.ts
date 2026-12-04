@@ -25,6 +25,7 @@ import {
   listInbox,
   markAllRead,
   markRead,
+  parseMessageMetadata,
   setEmailNotificationPreference,
   unreadCount,
   type InboxScope,
@@ -45,6 +46,8 @@ interface InboxMessageDto {
   senderUserId: string | null;
   createdAt: string;
   readAt: string | null;
+  /** Validated internal navigation path from `metadata.url`, else `null`. */
+  url: string | null;
 }
 
 function isoOrNull(value: unknown): string | null {
@@ -54,6 +57,21 @@ function isoOrNull(value: unknown): string | null {
   if (typeof value === "number") return new Date(value).toISOString();
   const parsed = Date.parse(String(value));
   return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+/** Allow only same-origin root-relative paths (reject external, protocol-relative, and control chars). */
+function safeInternalUrl(metadata: unknown): string | null {
+  const meta = parseMessageMetadata(metadata);
+  if (typeof meta.url !== "string") return null;
+  const trimmed = meta.url.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return null;
+  }
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
+  return trimmed;
 }
 
 function toDto(row: Message): InboxMessageDto {
@@ -67,6 +85,7 @@ function toDto(row: Message): InboxMessageDto {
     senderUserId: row.senderUserId ? String(row.senderUserId) : null,
     createdAt: isoOrNull(row.createdAt) ?? new Date(0).toISOString(),
     readAt: isoOrNull(row.readAt),
+    url: safeInternalUrl(row.metadata),
   };
 }
 

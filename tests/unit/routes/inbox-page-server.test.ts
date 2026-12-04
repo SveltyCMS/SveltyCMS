@@ -11,8 +11,9 @@
  *
  * Features:
  * - an author neither sees nor marks read a reviewer-addressed row
- * - a reviewer sees and marks read that same row
+ * - a reviewer sees and marks read that same row without marking it read for another reviewer
  * - a directly addressed user still gets their own row (the inbox still works)
+ * - safe internal `metadata.url` paths are projected to DTOs; external/protocol-relative URLs are stripped
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +107,14 @@ const reviewer = {
   permissions: ["collections:read", "workflow:transition"],
 } as unknown as User;
 
+const secondReviewer = {
+  _id: "u-reviewer-2",
+  email: "reviewer2@example.test",
+  role: "reviewer",
+  roleIds: ["reviewer"],
+  permissions: ["collections:read", "workflow:transition"],
+} as unknown as User;
+
 /** A full-tenant `locals`: the role table is NOT the caller's role list. */
 const localsFor = (user: User) =>
   ({ user, roles: TENANT_ROLES, tenantId: null, isAdmin: false }) as unknown as App.Locals;
@@ -176,13 +185,79 @@ describe("inbox scope is the caller's own roles", () => {
     expect(row?.readAt).toBeNull();
   });
 
-  it("a reviewer lists and marks read the row addressed to reviewer", async () => {
+  it("a reviewer lists and marks read the row addressed to reviewer without affecting another reviewer", async () => {
     const data = await callLoad(reviewer);
     expect((data.messages ?? []).map((row: any) => row.id)).toEqual(["msg-reviewer-1"]);
+    expect(data.unread).toBe(1);
 
     const result = await callMarkRead(reviewer, "msg-reviewer-1");
     expect(result.updated).toBe(1);
+
+    // Role-addressed row keeps shared readAt NULL and records per-user readBy.
     const row = store.rows.find((entry) => entry._id === "msg-reviewer-1");
-    expect(row?.readAt).not.toBeNull();
+    expect(row?.readAt).toBeNull();
+    expect(row?.metadata?.readBy?.["u-reviewer"]).toEqual(expect.any(String));
+
+    // Reloading shows read for reviewer 1, still unread for reviewer 2.
+    const afterReviewer1 = await callLoad(reviewer);
+    expect(afterReviewer1.unread).toBe(0);
+    expect(afterReviewer1.messages[0]?.readAt).toEqual(expect.any(String));
+
+    const forReviewer2 = await callLoad(secondReviewer);
+    expect(forReviewer2.unread).toBe(1);
+    expect(forReviewer2.messages[0]?.readAt).toBeNull();
+  });
+
+  it("projects validated internal metadata.url paths and strips unsafe external URLs", async () => {
+    store.rows = [
+      {
+        ...DIRECT_ROW,
+        _id: "msg-safe-url",
+        metadata: { url: "/en/collection/posts?edit=e-1" },
+        createdAt: new Date("2026-01-01T10:05:00Z"),
+      },
+      {
+        ...DIRECT_ROW,
+        _id: "msg-stringified-safe-url",
+        metadata: JSON.stringify({ url: "/en/collection/articles?edit=e-2" }),
+        createdAt: new Date("2026-01-01T10:04:00Z"),
+      },
+      {
+        ...DIRECT_ROW,
+        _id: "msg-external-url",
+        metadata: { url: "https://evil.com/phish" },
+        createdAt: new Date("2026-01-01T10:03:00Z"),
+      },
+      {
+        ...DIRECT_ROW,
+        _id: "msg-proto-relative-url",
+        metadata: { url: "//evil.com/phish" },
+        createdAt: new Date("2026-01-01T10:02:00Z"),
+      },
+      {
+        ...DIRECT_ROW,
+        _id: "msg-js-url",
+        metadata: { url: "javascript:alert(1)" },
+        createdAt: new Date("2026-01-01T10:01:00Z"),
+      },
+      {
+        ...DIRECT_ROW,
+        _id: "msg-no-url",
+        metadata: {},
+        createdAt: new Date("2026-01-01T10:00:00Z"),
+      },
+    ];
+
+    const data = await callLoad(author);
+    const byId = Object.fromEntries((data.messages ?? []).map((m: any) => [m.id, m.url]));
+
+    expect(byId).toEqual({
+      "msg-safe-url": "/en/collection/posts?edit=e-1",
+      "msg-stringified-safe-url": "/en/collection/articles?edit=e-2",
+      "msg-external-url": null,
+      "msg-proto-relative-url": null,
+      "msg-js-url": null,
+      "msg-no-url": null,
+    });
   });
 });

@@ -93,7 +93,7 @@ Respects `prefers-reduced-motion` by disabling animation when requested.
 >
 	{#if variant === 'text'}
 		{#each Array(lines) as _, i (i)}
-			{const isLast = i === lines - 1}
+			{@const isLast = i === lines - 1}
 			<div
 				class={cn(
 					baseClass,

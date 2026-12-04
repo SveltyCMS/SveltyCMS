@@ -176,8 +176,8 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{const allLogs = (Array.isArray(data) ? data : []) as LogEntry[]}
-		{const filtered = filterLogs(allLogs)}
+		{@const allLogs = (Array.isArray(data) ? data : []) as LogEntry[]}
+		{@const filtered = filterLogs(allLogs)}
 
 		{#if !isCompact}
 			<!-- Controls (rich layout only) -->
@@ -270,8 +270,8 @@
 			<!-- Rich (h:2+): expandable cards -->
 			<div class="flex-1 overflow-y-auto space-y-1 pe-0.5 custom-scroll">
 				{#each filtered as log (log.timestamp + log.message)}
-					{const logId = log.timestamp + log.message}
-					{const isOpen = expandedKey === logId}
+					{@const logId = log.timestamp + log.message}
+					{@const isOpen = expandedKey === logId}
 					<Button
 						type="button"
 						variant="transparent"

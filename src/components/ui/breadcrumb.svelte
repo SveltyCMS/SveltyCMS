@@ -80,7 +80,7 @@ and an `aria-current` page indicator.
 <nav aria-label={ariaLabel} class={cn(navClass ?? 'flex py-3', className)}>
 	<ol class={listClass ?? 'flex items-center gap-2 text-sm'}>
 		{#each items as item, i (crumbKey(item, i, items.length))}
-			{const isLast = i === items.length - 1}
+			{@const isLast = i === items.length - 1}
 			<li class="flex items-center gap-2">
 				{#if i > 0}
 					<iconify-icon icon={separator} class="opacity-30 mx-1" width="16"></iconify-icon>

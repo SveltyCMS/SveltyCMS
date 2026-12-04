@@ -259,6 +259,149 @@ export function stripAdminCredentials(admin: AdminUser): Partial<AdminUser> {
   return persisted;
 }
 
+const MAX_ERROR_BODY_LEN = 300;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readHttpStatus(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 400 && value <= 599) {
+    return value;
+  }
+  return undefined;
+}
+
+/** Extract a human-readable message from JSON `{ message, error }` or plain text. */
+function parseErrorBodyText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) {
+        const direct =
+          (typeof parsed.message === "string" && parsed.message.trim()) ||
+          (typeof parsed.error === "string" && parsed.error.trim()) ||
+          (isRecord(parsed.error) &&
+            typeof parsed.error.message === "string" &&
+            parsed.error.message.trim());
+        if (direct) return direct;
+      }
+    } catch {
+      // catch-allow: non-JSON text beginning with { or [ falls through to plain-text handling
+    }
+  }
+
+  // Avoid dumping raw HTML error documents into a toast.
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(trimmed)) {
+    return "";
+  }
+
+  return trimmed.length > MAX_ERROR_BODY_LEN
+    ? `${trimmed.slice(0, MAX_ERROR_BODY_LEN - 1)}…`
+    : trimmed;
+}
+
+function formatWithStatus(message: string, status?: number): string {
+  const clean = message.trim();
+  if (!status) return clean;
+  if (!clean) return `Server returned HTTP ${status}`;
+  return clean.includes(String(status)) ? clean : `${clean} (HTTP ${status})`;
+}
+
+/**
+ * Extract an actionable server error message + HTTP status from SvelteKit
+ * `HttpError` / `HandledHttpError` (which do NOT extend `Error`), standard
+ * `Error`s, JSON error strings, or plain error records.
+ */
+export function extractSetupErrorMessage(
+  err: unknown,
+  fallback = "An unknown error occurred.",
+): string {
+  if (typeof err === "string") {
+    return parseErrorBodyText(err) || fallback;
+  }
+
+  if (err instanceof Error) {
+    const status = readHttpStatus((err as { status?: unknown }).status);
+    const body = (err as { body?: unknown }).body;
+    const fromBody =
+      typeof body === "string"
+        ? parseErrorBodyText(body)
+        : isRecord(body)
+          ? (typeof body.message === "string" && body.message.trim()) ||
+            (typeof body.error === "string" && body.error.trim()) ||
+            (isRecord(body.error) &&
+              typeof body.error.message === "string" &&
+              body.error.message.trim()) ||
+            ""
+          : "";
+    const msg = fromBody || parseErrorBodyText(err.message);
+    return formatWithStatus(msg, status) || fallback;
+  }
+
+  if (isRecord(err)) {
+    const body = err.body;
+    const status =
+      readHttpStatus(err.status) ?? (isRecord(body) ? readHttpStatus(body.status) : undefined);
+
+    let msg = "";
+    if (typeof body === "string") {
+      msg = parseErrorBodyText(body);
+    } else if (isRecord(body)) {
+      msg =
+        (typeof body.message === "string" && parseErrorBodyText(body.message)) ||
+        (typeof body.error === "string" && parseErrorBodyText(body.error)) ||
+        (isRecord(body.error) &&
+          typeof body.error.message === "string" &&
+          parseErrorBodyText(body.error.message)) ||
+        "";
+    }
+
+    if (!msg && typeof err.message === "string") {
+      msg = parseErrorBodyText(err.message);
+    }
+    if (!msg && typeof err.error === "string") {
+      msg = parseErrorBodyText(err.error);
+    }
+    if (!msg && isRecord(err.error) && typeof err.error.message === "string") {
+      msg = parseErrorBodyText(err.error.message);
+    }
+    if (!msg && typeof err.statusText === "string") {
+      msg = err.statusText.trim();
+    }
+
+    return formatWithStatus(msg, status) || fallback;
+  }
+
+  return fallback;
+}
+
+/**
+ * Resolve an error — including raw non-2xx `Response` objects with JSON
+ * `{ message, error }` or plain-text bodies — into a user-facing message.
+ */
+export async function resolveSetupErrorMessage(
+  err: unknown,
+  fallback = "An unknown error occurred.",
+): Promise<string> {
+  if (typeof Response !== "undefined" && err instanceof Response) {
+    const status = readHttpStatus(err.status);
+    let bodyMessage = "";
+    try {
+      const text = await err.text();
+      bodyMessage = parseErrorBodyText(text);
+    } catch {
+      // catch-allow: unreadable response body falls back to statusText/status code
+    }
+    const msg = bodyMessage || err.statusText?.trim() || "";
+    return formatWithStatus(msg, status) || fallback;
+  }
+  return extractSetupErrorMessage(err, fallback);
+}
+
 // --- Storage Utility ---
 function getStorage(): Storage | null {
   if (typeof window === "undefined") {
@@ -579,7 +722,7 @@ function createSetupStore() {
       }
       return false;
     } catch (e) {
-      const errorMsg = e instanceof Error ? e.message : "A server error occurred.";
+      const errorMsg = await resolveSetupErrorMessage(e, "A server error occurred.");
       wizard.errorMessage = `Error: ${errorMsg}`;
       wizard.dbTestPassed = false;
       wizard.successMessage = "";
@@ -627,6 +770,9 @@ function createSetupStore() {
       });
       return false;
     } catch (error) {
+      const errorMsg = await resolveSetupErrorMessage(error, "Database seeding failed.");
+      wizard.errorMessage = errorMsg;
+      toast.error(errorMsg, { duration: 5000 });
       logger.warn("⚠️  Error during database initialization server function:", error);
       return false;
     } finally {
@@ -752,9 +898,10 @@ function createSetupStore() {
 
       return true;
     } catch (e) {
-      const errorMsg = e instanceof Error ? e.message : "An unknown error occurred.";
+      const errorMsg = await resolveSetupErrorMessage(e, "An unknown error occurred.");
       wizard.errorMessage = errorMsg;
       toast.error(errorMsg, { duration: 5000 });
+      logger.error("[SetupStore] completeSetup failed:", e);
       return false;
     } finally {
       wizard.isLoading = false;
@@ -810,13 +957,7 @@ function createSetupStore() {
       wizard.redisTestPassed = false;
       return false;
     } catch (e) {
-      // Surface real error — query() wrapper may throw without proper Error type
-      const errorMsg =
-        e instanceof Error
-          ? e.message
-          : typeof e === "string"
-            ? e
-            : (e as any)?.message || String(e) || "A server error occurred.";
+      const errorMsg = await resolveSetupErrorMessage(e, "A server error occurred.");
       wizard.errorMessage = `Redis Error: ${errorMsg}`;
       wizard.redisTestPassed = false;
       return false;

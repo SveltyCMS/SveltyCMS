@@ -453,8 +453,8 @@
 		<!-- File Grid -->
 		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
 			{#each files as entry (entry.key)}
-				{const file = entry.file}
-				{const iconName = getFileIcon(file)}
+				{@const file = entry.file}
+				{@const iconName = getFileIcon(file)}
 
 				<div
 					class="group relative flex flex-col overflow-hidden rounded-lg border border-surface-500/30 shadow-sm transition-all hover:shadow-md dark:border-surface-500/40"

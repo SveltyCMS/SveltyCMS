@@ -477,8 +477,8 @@ FIXES:
 		</div>
 
 		{#each dropdownLanguages as lang (lang)}
-			{const percentage = languageProgress[lang] || 0}
-			{const isActive = currentLanguage === lang}
+			{@const percentage = languageProgress[lang] || 0}
+			{@const isActive = currentLanguage === lang}
 
 			<Button
 				variant="ghost"

@@ -1507,8 +1507,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     }
     const resolved = resolveRequestTenant(event.request, baseTenant);
     locals.tenantId = resolved;
-    if (resolved && !turboCtx.tenantId) {
-      turboCtx.tenantId = resolved;
+    // Cache only the session's own resolved baseTenant — NEVER a per-request
+    // header override (such as `X-Tenant-ID: default` or `x-test-tenant-id`),
+    // which would poison every subsequent request on this session.
+    if (baseTenant && !turboCtx.tenantId) {
+      turboCtx.tenantId = baseTenant;
     }
   };
 

@@ -39,6 +39,7 @@ import {
   getWorkflowServiceLazy,
 } from "./lazy-services";
 import { recordWriteAccess } from "@src/services/intelligence/behavioral-learner";
+import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
 
 /** True when the caller explicitly opted out of write side effects — no outbox, workflow, plugin afterSave, or L2 fan-out. */
 export function shouldSkipWriteSideEffects(options: LocalApiOptions): boolean {
@@ -341,7 +342,7 @@ export function schedulePostWrite(
   }
 
   const schemaId = schema._id as string;
-  const tid = tenantId as string;
+  const tid = tenantId ? String(tenantId) : undefined;
 
   // L2 invalidation starts IMMEDIATELY (debounced + coalesced) — never behind
   // workflow/pubsub work, so save-then-read can't race a stale cached list.
@@ -359,13 +360,13 @@ export function schedulePostWrite(
 
   const hookName = action === "create" || action === "update" ? "afterSave" : "afterDelete";
   const hasPluginHook = pluginRegistry.hasAnyHook(hookName);
-  // Enrolment must NOT depend on a warm presence note: a cold process (fresh
-  // boot, first create after a deploy, a create in a request that never looked a
-  // definition up) had no note, `workflowApplies` answered false and the entry
-  // was never enrolled — the "content is not consistently in the workflow" gap.
-  // `initializeWorkflow` is idempotent and its definition lookup is cached
-  // (including confirmed misses), so the cost is one lookup per collection/60 s.
-  const needsWorkflow = action === "create" && !options.skipReturning;
+  // Enrolment must NOT depend on a warm presence note (cold process) and must
+  // NOT be gated on `!options.skipReturning`: `Prefer: return=minimal` is the
+  // default REST write mode (sets `skipReturning: true`) and still carries the
+  // created `id`. Callers opting out of side effects pass `skipSideEffects`
+  // (handled above); collections with no workflow cache absence for 60 s via
+  // `workflowKnownAbsent` so benchmark/hot lanes stay zero-DB-overhead.
+  const needsWorkflow = action === "create" && Boolean(id) && !workflowKnownAbsent(schemaId, tid);
 
   if (!options.skipReturning) {
     queuePubSubEntryUpdated({
@@ -388,8 +389,8 @@ export function schedulePostWrite(
               const workflowService = await getWorkflowServiceLazy();
               // Idempotent + cached lookup: no definition → no row written.
               await workflowService.initializeWorkflow(id, schemaId, tid);
-            } catch {
-              /* no workflow for collection / service unavailable */
+            } catch (error) {
+              logger.warn(`[Collections] Workflow enrolment failed for ${schemaId}/${id}:`, error);
             }
           }
 
@@ -404,8 +405,8 @@ export function schedulePostWrite(
             );
             if (after && typeof after.then === "function") await after;
           }
-        } catch {
-          /* post-write side effects must never surface to the caller */
+        } catch (error) {
+          logger.warn(`[Collections] Post-write side effect failed for ${schemaId}/${id}:`, error);
         }
       })();
     });

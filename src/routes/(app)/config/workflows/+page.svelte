@@ -635,6 +635,12 @@ Professional free-form canvas with:
 			});
 		}
 
+		const pairCounts = new Map<string, number>();
+		for (const t of transitions) {
+			const pairKey = [t.from, t.to].sort().join('>');
+			pairCounts.set(pairKey, (pairCounts.get(pairKey) ?? 0) + 1);
+		}
+
 		const seen = new Map<string, number>();
 		const next: Connector[] = [];
 		for (const t of transitions) {
@@ -646,6 +652,7 @@ Professional free-form canvas with:
 			const index = seen.get(pairKey) ?? 0;
 			seen.set(pairKey, index + 1);
 			const reversed = transitions.some((o) => o.id !== t.id && o.from === t.to && o.to === t.from);
+			const hasSibling = (pairCounts.get(pairKey) ?? 1) > 1;
 
 			const dx = b.cx - a.cx;
 			const dy = b.cy - a.cy;
@@ -656,36 +663,63 @@ Professional free-form canvas with:
 			const my = (start.y + end.y) / 2;
 			let ctrlX = mx;
 			let ctrlY = my;
-			if (reversed) {
+			let nx = 0;
+			let ny = 0;
+			if (reversed || hasSibling) {
 				const len = Math.hypot(end.x - start.x, end.y - start.y) || 1;
-				const nx = -(end.y - start.y) / len;
-				const ny = (end.x - start.x) / len;
+				const sign = reversed ? 1 : index % 2 === 0 ? 1 : -1;
+				nx = (-(end.y - start.y) / len) * sign;
+				ny = ((end.x - start.x) / len) * sign;
 				const bow = 68 + index * 20;
 				ctrlX = mx + nx * bow;
 				ctrlY = my + ny * bow;
 			}
-			const d = reversed
-				? `M ${start.x} ${start.y} Q ${ctrlX} ${ctrlY} ${end.x} ${end.y}`
-				: `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
-			const labelPoint = quadPoint(
+			const d =
+				reversed || hasSibling
+					? `M ${start.x} ${start.y} Q ${ctrlX} ${ctrlY} ${end.x} ${end.y}`
+					: `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+			const baseLabel = quadPoint(
 				start.x,
 				start.y,
 				ctrlX,
 				ctrlY,
 				end.x,
 				end.y,
-				edgeLabelParam(index, reversed)
+				edgeLabelParam(index, reversed || hasSibling)
 			);
+			const normalOffset = reversed || hasSibling ? 14 : 0;
 
 			next.push({
 				id: t.id,
 				d,
 				label: t.label,
-				lx: labelPoint.x,
-				ly: labelPoint.y,
+				lx: baseLabel.x + nx * normalOffset,
+				ly: baseLabel.y + ny * normalOffset,
 				selected: selectedTransitionId === t.id
 			});
 		}
+
+		// Separate any transition label pills whose bounding boxes would overlap.
+		const PILL_MIN_DX = 136;
+		const PILL_MIN_DY = 32;
+		for (let i = 0; i < next.length; i++) {
+			for (let j = i + 1; j < next.length; j++) {
+				const p = next[i];
+				const q = next[j];
+				if (!p.label || !q.label) continue;
+				if (Math.abs(p.lx - q.lx) < PILL_MIN_DX && Math.abs(p.ly - q.ly) < PILL_MIN_DY) {
+					const push = (PILL_MIN_DY - Math.abs(p.ly - q.ly)) / 2 + 2;
+					if (p.ly <= q.ly) {
+						p.ly -= push;
+						q.ly += push;
+					} else {
+						p.ly += push;
+						q.ly -= push;
+					}
+				}
+			}
+		}
+
 		connectors = next;
 	}
 
@@ -732,7 +766,7 @@ Professional free-form canvas with:
 		<div class="-mt-1 flex min-h-0 flex-1 flex-col gap-2 sm:mt-0 sm:gap-4 pb-1">
 			<!-- Toolbar (collapsible on mobile) -->
 			<AdminCard
-				class="shrink-0 border border-surface-500/20 bg-white p-2.5 sm:p-4 shadow-sm dark:border-surface-500/30 dark:bg-surface-900"
+				class="shrink-0 border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-4 shadow-sm"
 				data-testid="workflow-toolbar"
 			>
 				<button
@@ -953,21 +987,45 @@ Professional free-form canvas with:
 							{/each}
 						</svg>
 
-						<!-- Always-visible transition labels -->
+						<!-- Always-visible clickable transition labels -->
 						<div class="pointer-events-none absolute inset-0 z-20">
 							{#each connectors as link (link.id)}
 								{#if link.label}
 									<div
-										class="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm transition-all duration-150
+										role="group"
+										aria-label={link.label}
+										data-testid={`workflow-transition-pill-${link.id}`}
+										class="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center rounded-full border text-[11px] font-medium shadow-sm transition-all duration-150
 										{link.selected || hoveredConnectorId === link.id
 											? 'border-primary-500 bg-primary-500 text-white scale-105 ring-2 ring-primary-500/20'
-											: 'border-surface-500/30 bg-white text-surface-900 shadow-xs dark:border-surface-600 dark:bg-surface-800 dark:text-surface-100'}"
+											: 'border-(--admin-border-default) bg-(--admin-surface-card) text-surface-900 shadow-xs hover:border-primary-500/50 dark:text-surface-100'}"
 										style="left: {link.lx}px; top: {link.ly}px;"
+										onmouseenter={() => (hoveredConnectorId = link.id)}
+										onmouseleave={() => {
+											if (hoveredConnectorId === link.id) hoveredConnectorId = null;
+										}}
 									>
-										<span class="max-w-35 truncate">{link.label}</span>
 										<button
 											type="button"
-											class="inline-flex h-4 w-4 items-center justify-center rounded-full opacity-60 transition-opacity hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10"
+											class="min-h-6 max-w-36 truncate rounded-s-full py-1 ps-2.5 pe-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
+											aria-pressed={link.selected}
+											aria-label={link.label}
+											title={link.label}
+											data-testid={`workflow-transition-select-${link.id}`}
+											onclick={(e) => {
+												e.stopPropagation();
+												selectTransition(link.id);
+											}}
+											onfocus={() => (hoveredConnectorId = link.id)}
+											onblur={() => {
+												if (hoveredConnectorId === link.id) hoveredConnectorId = null;
+											}}
+										>
+											{link.label}
+										</button>
+										<button
+											type="button"
+											class="me-0.5 inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full opacity-80 transition-opacity hover:opacity-100 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:hover:bg-white/10"
 											title="Delete transition"
 											aria-label="Delete transition {link.label}"
 											onclick={(e) => {
@@ -991,7 +1049,7 @@ Professional free-form canvas with:
 								data-testid={`workflow-state-${state.id}`}
 								data-wf-state-id={state.id}
 								aria-label={`State: ${state.label}`}
-								class="group absolute z-10 w-55 cursor-grab touch-none rounded-xl border bg-white shadow-sm transition-all duration-150 active:cursor-grabbing dark:bg-surface-900
+								class="group absolute z-10 w-55 cursor-grab touch-none rounded-xl border bg-(--admin-surface-card) shadow-sm transition-all duration-150 active:cursor-grabbing
 								{isSelected
 									? 'border-primary-500 shadow-lg ring-4 ring-primary-500/15 scale-[1.015]'
 									: 'border-surface-500/30 hover:border-surface-500/30 hover:shadow-md dark:border-surface-500/40 dark:hover:border-surface-600'}"
@@ -1108,7 +1166,7 @@ Professional free-form canvas with:
 
 					<!-- Bottom-Right Canvas Controls (desktop only; moved into Properties header on <lg) -->
 					<div
-						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-surface-500/30 bg-white/90 p-1 shadow-md backdrop-blur-sm dark:border-surface-500/40 dark:bg-surface-900/90"
+						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-surface-card)/90 p-1 shadow-md backdrop-blur-sm"
 					>
 						<Tooltip title="Zoom out">
 							<button
@@ -1149,11 +1207,11 @@ Professional free-form canvas with:
 
 				<!-- Properties Inspector (sticky footer on <lg, right sidebar on lg+) -->
 				<AdminCard
-					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-surface-500/20 bg-white p-2.5 sm:p-5 shadow-md lg:shadow-sm dark:border-surface-500/30 dark:bg-surface-900"
+					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-5 shadow-md lg:shadow-sm"
 				>
 					<div
 						class="{propertiesOpen
-							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-white dark:bg-surface-900 lg:static lg:m-0 lg:border-b-0 lg:p-0'
+							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-(--admin-surface-card) lg:static lg:m-0 lg:border-b-0 lg:p-0'
 							: ''} flex items-center justify-between gap-2"
 					>
 						<button
@@ -1327,8 +1385,11 @@ Professional free-form canvas with:
 									</div>
 
 									<Checkbox
-										bind:checked={trans.requireComment}
+										checked={trans.requireComment ?? false}
 										label="Require a written reason for this step"
+										onchange={(checked) => {
+											trans.requireComment = checked;
+										}}
 									/>
 
 									<Button
@@ -1435,14 +1496,16 @@ Professional free-form canvas with:
 		</div>
 
 		<StickyActions>
-			<div class="flex w-full items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
+			<div
+				class="flex w-full flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2"
+			>
 				<Button
 					variant="tertiary"
 					onclick={addState}
 					data-testid="workflow-add-state"
 					title={workflows_add_state()}
 					aria-label={workflows_add_state()}
-					class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
 				>
 					<iconify-icon icon="mdi:shape-polygon-plus" width="18" aria-hidden="true"></iconify-icon>
 					<span class="hidden sm:inline">{workflows_add_state()}</span>
@@ -1453,7 +1516,7 @@ Professional free-form canvas with:
 					data-testid="workflow-add-transition"
 					title={workflows_add_transition()}
 					aria-label={workflows_add_transition()}
-					class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
 				>
 					<iconify-icon icon="mdi:arrow-decision-outline" width="18" aria-hidden="true"
 					></iconify-icon>
@@ -1464,7 +1527,7 @@ Professional free-form canvas with:
 					onclick={autoLayout}
 					title="Auto Layout"
 					aria-label="Auto Layout"
-					class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
 				>
 					<iconify-icon icon="mdi:view-grid-outline" width="18" aria-hidden="true"></iconify-icon>
 					<span class="hidden sm:inline">Auto Layout</span>
@@ -1473,7 +1536,7 @@ Professional free-form canvas with:
 					variant="primary"
 					onclick={saveWorkflow}
 					data-testid="workflow-save"
-					class="h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
+					class="h-10 px-3 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
 				>
 					<iconify-icon icon="mdi:content-save" width="18" aria-hidden="true"></iconify-icon>
 					<span>{workflows_save()}</span>
@@ -1485,7 +1548,7 @@ Professional free-form canvas with:
 					data-testid="workflow-delete-definition"
 					aria-label={workflows_delete_definition_aria()}
 					title={workflows_delete_definition_aria()}
-					class="size-9 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+					class="h-10 px-2.5 sm:px-3 text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap"
 				>
 					<iconify-icon icon="mdi:trash-can-outline" width="18" aria-hidden="true"></iconify-icon>
 					<span>{workflows_delete_definition()}</span>

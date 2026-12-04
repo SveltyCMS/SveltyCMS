@@ -1,0 +1,61 @@
+---
+path: "src/routes/(app)/dashboard/widgets/review-queue/readme.mdx"
+title: "Review Queue Dashboard Widget"
+description: "Content entries waiting for your workflow review with state pills and direct edit links. Included with SveltyCMS — free."
+order: 100
+icon: "mdi:clipboard-check-outline"
+author: "SveltyCMS Team"
+created: "2026-12-03"
+updated: "2026-12-03"
+tags:
+  - "dashboard"
+  - "workflow"
+  - "content"
+  - "review"
+  - "free"
+---
+
+# Review Queue Widget
+
+Displays content entries currently waiting for your workflow review so editors and reviewers can open pending items directly from the dashboard.
+
+---
+
+## Licensing
+
+**Included with SveltyCMS** — free for all installations.
+
+---
+
+## Features
+
+| Feature          | Description                                                     |
+| :--------------- | :-------------------------------------------------------------- |
+| Pending count    | Shows total entries waiting for your review                     |
+| Workflow states  | Displays each entry's current workflow state label              |
+| Collection badge | Shows the collection each pending entry belongs to              |
+| Direct review    | Links directly to each entry's edit view (`editUrl`)            |
+| Adaptive layouts | Compact strip at `h:1` and scrollable card list at `h:2+`       |
+| Permission gated | Visible only to actors holding `workflow:transition` (or admin) |
+| Auto-polling     | Refreshes every 30 seconds                                      |
+
+---
+
+## Data Source
+
+| Endpoint                        | Description                                                      |
+| :------------------------------ | :--------------------------------------------------------------- |
+| `GET /api/workflows?queue=mine` | Workflow instances assigned to or actionable by the current user |
+
+---
+
+## Widget Metadata
+
+```typescript
+export const widgetMeta = {
+  name: "Review Queue",
+  icon: "mdi:clipboard-check-outline",
+  description: "Content entries waiting for your workflow review",
+  defaultSize: { w: 1, h: 2 },
+};
+```

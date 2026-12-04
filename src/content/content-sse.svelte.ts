@@ -89,6 +89,9 @@ export const contentLiveSync = {
         teardown: tearingDown,
         consecutiveFailures,
       });
+      if (eventSource?.readyState === EventSource.CLOSED) {
+        contentLiveSync.stop();
+      }
       if (verdict.level === "silent") return;
 
       // EventSource reconnects on its own while `readyState` is CONNECTING; only a

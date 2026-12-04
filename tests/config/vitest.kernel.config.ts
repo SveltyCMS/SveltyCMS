@@ -15,9 +15,9 @@ import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pathAliases } from "./path-aliases.ts";
+import { pathAliases } from "../../path-aliases.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const isCI = process.env.CI === "true" || process.env.CI === "1";
 
 const resolvedAliases = Object.fromEntries(

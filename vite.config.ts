@@ -1040,8 +1040,10 @@ export default defineConfig(() => {
         project: "./project.inlang",
         outdir: "./src/paraglide",
         outputStructure: "message-modules",
+        messageModuleSize: 200,
         emitTsDeclarations: true,
         isServer: "import.meta.env.SSR",
+        lazyUrlPatternPolyfill: true,
       }),
     ],
     resolve: {
@@ -1067,6 +1069,7 @@ export default defineConfig(() => {
           "**/logs/**",
           "**/mediaFolder/**",
           "**/src/content/types.ts",
+          "**/src/paraglide/**",
           "**/project.inlang/cache/**",
         ],
       },

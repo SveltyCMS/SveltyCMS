@@ -312,6 +312,35 @@ export function _checkEndpointPermission(
     return !!user;
   }
 
+  // Read-only admin-shell bootstrap endpoints needed by every authenticated role
+  // (mutations on theme/widgets stay gated behind `system:settings` below).
+  if (
+    method === "GET" &&
+    ((namespace === "theme" && action === "get-current-theme") ||
+      (namespace === "widgets" && action === "active"))
+  ) {
+    return Boolean(user);
+  }
+
+  // Real-time content SSE stream: seeded editor/reviewer roles carry
+  // `collections:read` (plural) while legacy/custom roles may carry
+  // `collection:read` (singular). Per-event filtering in `sse-authorization.ts`
+  // still enforces per-collection read access on every emitted event.
+  if (method === "GET" && namespace === "content" && action === "events") {
+    if (!user) return false;
+    if (permMask !== undefined && permMask !== 0n) {
+      const sseBit =
+        getStaticPermissionBit("collections:read") | getStaticPermissionBit("collection:read");
+      if (sseBit !== 0n) {
+        return hasPermissionBitmask(permMask, sseBit);
+      }
+    }
+    return (
+      hasPermissionWithRoles(user, "collections:read", roles) ||
+      hasPermissionWithRoles(user, "collection:read", roles)
+    );
+  }
+
   // Aborting one's own resumable upload is an upload capability, not a
   // delete capability: the TUS handler enforces session ownership.
   if (namespace === "media" && segments[1] === "tus" && method === "DELETE") {

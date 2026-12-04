@@ -1062,8 +1062,29 @@ export class MongoCrudMethods<T extends BaseEntity> {
         ...data,
         updatedAt: nowISODateString(),
       } as any;
-      const result = await this.model.updateMany(secureQuery, { $set: d }, updateOptions);
-      return { success: true, data: { modifiedCount: result.modifiedCount } };
+      // 🐛 PARITY: `insert()` writes via raw `collection.insertOne` (storing ISO string
+      // `updatedAt`) and `update()` writes via `collection.findOneAndUpdate`. Calling
+      // Mongoose `this.model.updateMany` cast `secureQuery.updatedAt` to a BSON `Date`
+      // on `timestamps: true` schemas, causing CAS filters (`{ _id, currentState, updatedAt }`)
+      // to match 0 documents against newly inserted rows. Mirror `insert`/`update` here.
+      let result: { modifiedCount?: number };
+      if (this.model.collection && typeof this.model.collection.updateMany === "function") {
+        const rawOpts: NonNullable<Parameters<typeof this.model.collection.updateMany>[2]> = {};
+        if (writeConcern !== undefined) {
+          rawOpts.writeConcern = {
+            w: writeConcern as NonNullable<typeof rawOpts.writeConcern>["w"],
+          };
+        }
+        try {
+          result = await this.model.collection.updateMany(secureQuery, { $set: d }, rawOpts);
+        } catch (rawErr) {
+          logger.debug("[MongoCrud] raw updateMany fell back to Mongoose model:", rawErr);
+          result = await this.model.updateMany(secureQuery, { $set: d }, updateOptions);
+        }
+      } else {
+        result = await this.model.updateMany(secureQuery, { $set: d }, updateOptions);
+      }
+      return { success: true, data: { modifiedCount: result.modifiedCount ?? 0 } };
     } catch (error) {
       return {
         success: false,

@@ -66,6 +66,20 @@ export interface WorkflowInstance {
   history: WorkflowHistoryEntry[];
   /** Per-actor options for the current state (attached by the REST handler). */
   allowedTransitions?: WorkflowTransitionOption[];
+  /** Display names (`username || email || id`) for user IDs in `history` and `assigneeId`. */
+  actorNames?: Record<string, string>;
+}
+
+/** One actionable review item returned by `GET /api/workflows?queue=mine`. */
+export interface WorkflowQueueItem {
+  entryId: string;
+  collectionId: string;
+  entryTitle: string;
+  currentState: string;
+  stateLabel: string;
+  assigneeId?: string;
+  updatedAt: number;
+  editUrl: string;
 }
 
 /** One outbound step of the current state, with the actor's verdict. */

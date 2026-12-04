@@ -61,8 +61,8 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:media": ["admin", "editor", "reviewer"], // Media management
   "api:system-virtual-folder": ["admin", "editor"], // System virtual folders
 
-  // Dashboard & Analytics - Admin and Editor
-  "api:dashboard": ["admin", "editor"], // Dashboard data
+  // Dashboard & Analytics - Admin, Developer, Editor, and Reviewer
+  "api:dashboard": ["admin", "developer", "editor", "reviewer"], // Dashboard data
   "api:security": ["admin"], // Security monitoring and incident management
   "api:search": ["admin", "editor"], // Search functionality
   "api:index": ["admin", "editor"], // Index/search operations

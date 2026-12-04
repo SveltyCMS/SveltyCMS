@@ -1,18 +1,23 @@
 #!/usr/bin/env sh
 # =============================================================================
-# SveltyCMS Pre-Push — Build → CI-parity Unit → SQLite Integration → Browser
+# SveltyCMS Pre-Push — Fast-Tier CI Mirror (or Full Matrix with PREPUSH_FULL=1)
 #
-# Pre-commit already ran: format, lint, unit, component interactions.
-# This hook re-runs the complete CI Unit job (coverage + components + mutation,
-# because unhandled errors only surface under the CI reporter), builds the
-# project, runs SQLite integration, DB parity when adapter code changed, and the
-# browser contract gate (including any changed E2E spec).
+# Pre-commit already ran: format, lint, changed unit tests, component interactions.
+# By default, this hook mirrors the fast-tier CI gate (~60-90s): lockfile,
+# codegen/sync, docs lint, risk audit, DB safety, build, bundle size, probes,
+# quality check, full unit tests, tenant tests, P0 coverage, components, and
+# changed-seam mutation.
+#
+# Heavy multi-minute local steps (SQLite integration suite, DB parity, E2E
+# browser contract gate, Deploy Backdoor Probe) are gated behind PREPUSH_FULL=1
+# since GitHub Actions ci.yml runs the full matrix automatically.
 #
 # POLICY: enforced — there is no opt-out environment variable.
 # Flags:
+#   PREPUSH_FULL=1       Also run SQLite integration, DB parity, E2E gate, and Deploy Backdoor Probe
 #   --only-failures      Skip build, re-run only previously failed suites via test:smart
-#   SKIP_DB_PARITY=true  Skip the adapter parity step
-#   SKIP_E2E_SMOKE=true  Skip the Chromium smoke gate
+#   SKIP_DB_PARITY=true  Skip the adapter parity step (when PREPUSH_FULL=1)
+#   SKIP_E2E_SMOKE=true  Skip the Chromium smoke gate (when PREPUSH_FULL=1)
 #
 # Release: a push to `main` that passes the gate IS a release. The hook derives
 # the next SemVer from Conventional Commits (`scripts/version.ts auto`, falling
@@ -161,11 +166,15 @@ if [ "$HAS_CODE_CHANGES" = false ]; then
   exit "$([ "$DOC_OK" -eq "$DOC_TOTAL" ] && echo 0 || echo 1)"
 fi
 
-info "Pre-commit already verified: format, lint, unit tests, component interactions."
-info "Pre-push: build + quality + security + backdoor probe + release readiness + SQLite integration + DB parity + E2E contract gate"
+info "Pre-commit already verified: format, lint, changed unit tests, component interactions."
+if [ "${PREPUSH_FULL:-0}" = "1" ]; then
+  info "Pre-push (PREPUSH_FULL=1): fast-tier + SQLite integration + DB parity + E2E contract gate + deploy probe"
+else
+  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + quality + full unit + tenant"
+fi
 echo ""
 
-TOTAL=19; OK=0
+TOTAL=16; OK=0
 
 # Step 1a — Frozen lockfile parity (catches workspace/package.json <-> bun.lock drift in ~60ms)
 if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
@@ -253,6 +262,24 @@ elif run "✅  Quality Gate (check)" pm_run check; then
   record_gate check
 fi
 
+# Step 4a — Full unit test suite (pre-commit runs --changed; pre-push verifies the full suite)
+if gate_cached unit; then
+  info "Full unit tests already passed for this tree — skipping"
+  OK=$((OK + 1))
+elif run "🧪  Unit tests (full suite)" pm_run test:unit; then
+  OK=$((OK + 1))
+  record_gate unit
+fi
+
+# Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
+if gate_cached tenant; then
+  info "Tenant isolation tests already passed for this tree — skipping"
+  OK=$((OK + 1))
+elif run "🏢  Tenant isolation tests" pm_run test:tenant; then
+  OK=$((OK + 1))
+  record_gate tenant
+fi
+
 # Step 4 — CI-parity unit job (coverage + budget + components)
 #
 # CI runs these under a different reporter, and a suite can be 100 % green and
@@ -317,6 +344,12 @@ OK=$((OK + 1))
 # Secret misuse, hardware tiers, tenant isolation and the deploy-backdoor probe
 # run in the parallel probe group above (Step 2b). No separate `run` here — a
 # serial repeat would only add their boot latencies back.
+
+# ── Heavy integration / DB parity / E2E / deploy-probe matrix ───────────────
+# Gated behind PREPUSH_FULL=1 so default local pushes stay fast (~60-90s);
+# GitHub Actions ci.yml runs the full matrix automatically.
+if [ "${PREPUSH_FULL:-0}" = "1" ]; then
+  TOTAL=$((TOTAL + 5))
 
 # Step 7 — SQLite integration tests (diff-scoped; `--diff` runs only suites mapped
 # from changed files and falls back to the full suite when none are affected)
@@ -482,6 +515,9 @@ if gate_cached deploy; then
 elif run "🚪  Deploy Backdoor Probe (A01)" pm_run scripts/probe/probe-deploy-testing-api.ts; then
   OK=$((OK + 1))
   record_gate deploy
+fi
+else
+  info "Skipping heavy integration/E2E matrix (covered by GitHub Actions ci.yml; set PREPUSH_FULL=1 to run locally)"
 fi
 
 # Step 10 — Mutation (last: see the note above the unit-parity block)

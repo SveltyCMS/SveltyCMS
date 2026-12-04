@@ -121,7 +121,7 @@
 	onDataLoaded={handleDataLoaded}
 >
 	{#snippet children({ data: rawData })}
-		{const analytics = (rawData as TenantAnalytics) ?? data}
+		{@const analytics = (rawData as TenantAnalytics) ?? data}
 
 		{#if !analytics}
 			<div class="flex h-full flex-col items-center justify-center text-center">

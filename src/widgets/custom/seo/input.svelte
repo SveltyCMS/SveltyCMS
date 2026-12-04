@@ -32,6 +32,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 		seo_input_twitter_description_placeholder,
 		seo_input_twitter_title_placeholder
 	} from '@src/paraglide/messages';
+	import type { Locale } from '@src/paraglide/runtime';
 	// Stores & Props
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { onMount } from 'svelte';
@@ -55,7 +56,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 	interface Props {
 		field: any;
 		validationError?: string | null;
-		value?: Record<string, SeoWidgetData>;
+		value?: SeoWidgetData;
 	}
 
 	let { field, value = $bindable(), validationError: _validationError }: Props = $props();
@@ -79,18 +80,42 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 	});
 	let isCheckingLicense = $state(true);
 
-	// Multi-language handling
+	const createDefaultSeoData = (): SeoWidgetData => ({
+		title: '',
+		description: '',
+		focusKeyword: '',
+		robotsMeta: 'index, follow',
+		canonicalUrl: '',
+		ogTitle: '',
+		ogDescription: '',
+		ogImage: '',
+		twitterCard: 'summary_large_image',
+		twitterTitle: '',
+		twitterDescription: '',
+		twitterImage: '',
+		schemaMarkup: ''
+	});
+
+	// Multi-language handling: fields.svelte already slices translated fields by active language
 	let availableLanguages = $state<string[]>([]);
-	const lang = $derived((locale.contentLanguage || 'en') as any);
-	const langData = $derived(value?.[lang]);
+	const lang = $derived((locale.contentLanguage || 'en') as Locale);
+	const langData = $derived<SeoWidgetData>(
+		value && typeof value === 'object' ? value : createDefaultSeoData()
+	);
 
 	// Optimized features lookup
 	const enabledFeatures = $derived(new Set((field as any).defaults?.features || []));
 	const hasFeature = (f: string) => enabledFeatures.has(f);
 
-	// Pre-compute translation percentages
+	// Pre-compute translation percentages from the full multi-language field map when available
 	const translationStats = $derived.by(() => {
-		if (!value || availableLanguages.length === 0) return {};
+		if (availableLanguages.length === 0) return {};
+		const activeEntry = collections.activeValue as Record<string, unknown> | null;
+		const rawFieldVal = field?.db_fieldName ? activeEntry?.[field.db_fieldName] : undefined;
+		const allLangs =
+			rawFieldVal && typeof rawFieldVal === 'object'
+				? (rawFieldVal as Record<string, SeoWidgetData | undefined>)
+				: undefined;
 		const stats: Record<string, number> = {};
 		const fields: Array<keyof SeoWidgetData> = [
 			'title',
@@ -104,7 +129,10 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 		];
 
 		for (const f of fields) {
-			const populated = availableLanguages.filter((l) => value && value[l]?.[f]?.trim()).length;
+			const populated = availableLanguages.filter((l) => {
+				const slice = l === lang ? langData : allLangs?.[l];
+				return Boolean(slice?.[f]?.trim());
+			}).length;
 			stats[f] = Math.round((populated / availableLanguages.length) * 100);
 		}
 		return stats;
@@ -112,26 +140,9 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 
 	// --- Lifecycle ---
 	onMount(() => {
-		// Initialize value structure if missing
-		if (!value) {
-			value = {};
-		}
-		if (!value[lang]) {
-			value[lang] = {
-				title: '',
-				description: '',
-				focusKeyword: '',
-				robotsMeta: 'index, follow',
-				canonicalUrl: '',
-				ogTitle: '',
-				ogDescription: '',
-				ogImage: '',
-				twitterCard: 'summary_large_image',
-				twitterTitle: '',
-				twitterDescription: '',
-				twitterImage: '',
-				schemaMarkup: ''
-			} as SeoWidgetData;
+		// Initialize single-language value structure if missing (never nest under value[lang])
+		if (!value || typeof value !== 'object') {
+			value = createDefaultSeoData();
 		}
 
 		// Get available languages from config/store if possible
@@ -203,8 +214,8 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 
 	// --- Actions ---
 	const updateField = (fieldName: keyof SeoWidgetData, newVal: string) => {
-		if (!langData) return;
-		(langData as any)[fieldName] = newVal;
+		const current = value && typeof value === 'object' ? value : createDefaultSeoData();
+		value = { ...current, [fieldName]: newVal };
 	};
 
 	const isTranslated = $derived(!!field.translated);

@@ -474,7 +474,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 						<SystemTooltip
 							title="Back to Collections"
-							positioning={{ placement: 'right' }}
+							positioning={{ placement: isRTL ? 'left' : 'right' }}
 							triggerClass="w-full"
 						>
 							<Button
@@ -523,7 +523,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 						<SystemTooltip
 							title="Media Gallery"
-							positioning={{ placement: 'right' }}
+							positioning={{ placement: isRTL ? 'left' : 'right' }}
 							triggerClass="w-full"
 						>
 							<Button
@@ -566,7 +566,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 				{#each pluginNavItems as item (item.id)}
 					<SystemTooltip
 						title={item.label}
-						positioning={{ placement: 'right' }}
+						positioning={{ placement: isRTL ? 'left' : 'right' }}
 						triggerClass="w-full"
 					>
 						<a
@@ -600,6 +600,47 @@ Route-driven sidebar content (no dual collapsible section headers):
 		<Slot name="sidebar" />
 		<AdminZone zone="sidebar" />
 	</div>
+
+	<!-- Workflow Inbox (authenticated users) -->
+	{#if user}
+		<div class="mt-2 w-full px-1">
+			<SystemTooltip
+				title="Inbox"
+				positioning={{ placement: isRTL ? 'left' : 'right' }}
+				triggerClass="w-full"
+			>
+				<a
+					href="/inbox"
+					data-sveltekit-preload-data="hover"
+					data-testid="nav-inbox"
+					aria-label="Inbox"
+					aria-current={currentPath.startsWith('/inbox') ? 'page' : undefined}
+					onclick={handleConfigClick}
+					class="flex w-full items-center gap-2 rounded-lg min-h-10 py-1.5 text-xs font-bold uppercase tracking-wider no-underline! transition-colors {currentPath.startsWith(
+						'/inbox'
+					)
+						? 'border border-tertiary-500/40 bg-tertiary-500/10 text-surface-900 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-white'
+						: 'bg-surface-200/80 dark:bg-surface-800 hover:bg-surface-300 dark:hover:bg-surface-700 text-surface-900 dark:text-white'} {isSidebarFull
+						? 'justify-start ps-4 pe-3'
+						: 'flex-col justify-center px-1'}"
+				>
+					<iconify-icon
+						icon="mdi:inbox-outline"
+						width={isSidebarFull ? 20 : 18}
+						class="shrink-0 text-tertiary-500 dark:text-primary-500"
+						aria-hidden="true"
+					></iconify-icon>
+					<span
+						class="truncate text-center {isSidebarFull
+							? 'text-xs'
+							: 'text-[9px] leading-tight font-bold'}"
+					>
+						Inbox
+					</span>
+				</a>
+			</SystemTooltip>
+		</div>
+	{/if}
 	<!-- Footer -->
 	<div class="mb-2 mt-auto w-full">
 		<div class="mb-2 border-0 border-t" style="border-color: var(--admin-border-subtle)"></div>
@@ -614,7 +655,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 			<div
 				class="{isSidebarFull ? 'order-1 row-span-2' : 'order-1'} flex items-center justify-center"
 			>
-				<SystemTooltip title={applayout_userprofile()} positioning={{ placement: 'right' }}>
+				<SystemTooltip
+					title={applayout_userprofile()}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
+				>
 					<a
 						href="/user"
 						data-sveltekit-preload-data="hover"
@@ -648,7 +692,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 			<!-- Theme Toggle -->
 			<div class="{isSidebarFull ? 'order-2' : 'order-2'} flex items-center justify-center">
-				<SystemTooltip title={themeTooltipText} positioning={{ placement: 'right' }}>
+				<SystemTooltip
+					title={themeTooltipText}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
+				>
 					<!-- Wrapper div needed because ThemeToggle might not forward all events/props or to serve as reliable trigger anchor -->
 					<div class="flex items-center justify-center">
 						<ThemeToggle
@@ -669,12 +716,12 @@ Route-driven sidebar content (no dual collapsible section headers):
 			>
 				<SystemTooltip
 					title={applayout_systemlanguage()}
-					positioning={{ placement: 'right' }}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
 					role={null}
 					tabindex={null}
 				>
 					<div class="language-selector relative" data-testid="language-selector">
-						<Dropdown position="right-start" class="w-56">
+						<Dropdown position={isRTL ? 'left-start' : 'right-start'} class="w-56">
 							{#snippet trigger()}
 								<Button
 									variant="ghost"
@@ -746,7 +793,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 			<!-- Sign Out -->
 			<div class="{isSidebarFull ? 'order-4' : 'order-3'} flex items-center justify-center">
-				<SystemTooltip title={applayout_signout()} positioning={{ placement: 'right' }}>
+				<SystemTooltip
+					title={applayout_signout()}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
+				>
 					<Button
 						variant="transparent"
 						onclick={signOut}
@@ -767,7 +817,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 			<!-- Config -->
 			<div class="{isSidebarFull ? 'order-5' : 'order-6'} flex items-center justify-center">
-				<SystemTooltip title={applayout_systemconfiguration()} positioning={{ placement: 'right' }}>
+				<SystemTooltip
+					title={applayout_systemconfiguration()}
+					positioning={{ placement: isRTL ? 'left' : 'right' }}
+				>
 					<a
 						href="/config"
 						data-sveltekit-preload-data="hover"
@@ -788,7 +841,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 			<!-- Community Links (only when expanded) -->
 			{#if isSidebarFull}
 				<div class="order-8 flex items-center justify-center gap-1">
-					<SystemTooltip title={applayout_discord()} positioning={{ placement: 'right' }}>
+					<SystemTooltip
+						title={applayout_discord()}
+						positioning={{ placement: isRTL ? 'left' : 'right' }}
+					>
 						<a
 							href="https://discord.gg/VrvZF6e2sC"
 							target="_blank"

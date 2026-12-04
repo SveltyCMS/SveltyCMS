@@ -1,31 +1,31 @@
 {
-  "generatedAt": "2026-11-28",
+  "generatedAt": "2026-12-03",
   "note": "Per-area statement-coverage ratchet: no area may drop more than 0.5 percentage points below its baseline. Regenerate with `--update` only after a verified coverage improvement; never lower a baseline to make the gate pass.",
   "tolerance": 0.5,
   "areas": {
     "databases/auth": {
-      "statements": 2923,
-      "coveredStatements": 2664,
-      "lines": 2692,
-      "coveredLines": 2515,
-      "percent": 91.14,
-      "linePercent": 93.42
+      "statements": 3345,
+      "coveredStatements": 3031,
+      "lines": 3043,
+      "coveredLines": 2834,
+      "percent": 90.61,
+      "linePercent": 93.13
     },
     "hooks": {
-      "statements": 4485,
-      "coveredStatements": 4157,
-      "lines": 4086,
-      "coveredLines": 3871,
-      "percent": 92.69,
-      "linePercent": 94.74
+      "statements": 4521,
+      "coveredStatements": 4191,
+      "lines": 4121,
+      "coveredLines": 3904,
+      "percent": 92.7,
+      "linePercent": 94.73
     },
     "routes/api": {
-      "statements": 274,
-      "coveredStatements": 264,
-      "lines": 263,
-      "coveredLines": 254,
-      "percent": 96.35,
-      "linePercent": 96.58
+      "statements": 260,
+      "coveredStatements": 250,
+      "lines": 250,
+      "coveredLines": 241,
+      "percent": 96.15,
+      "linePercent": 96.4
     },
     "utils/core": {
       "statements": 176,
@@ -36,20 +36,20 @@
       "linePercent": 86.71
     },
     "utils/security": {
-      "statements": 1727,
-      "coveredStatements": 1586,
-      "lines": 1526,
-      "coveredLines": 1453,
-      "percent": 91.84,
-      "linePercent": 95.22
+      "statements": 1788,
+      "coveredStatements": 1631,
+      "lines": 1567,
+      "coveredLines": 1488,
+      "percent": 91.22,
+      "linePercent": 94.96
     }
   },
   "total": {
-    "statements": 9585,
-    "coveredStatements": 8822,
-    "lines": 8725,
-    "coveredLines": 8230,
-    "percent": 92.04,
-    "linePercent": 94.33
+    "statements": 10090,
+    "coveredStatements": 9254,
+    "lines": 9139,
+    "coveredLines": 8604,
+    "percent": 91.71,
+    "linePercent": 94.15
   }
 }

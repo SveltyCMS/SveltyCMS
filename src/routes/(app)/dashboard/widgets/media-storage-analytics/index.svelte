@@ -100,7 +100,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{const analytics = ((data as { success?: boolean; data?: MediaAnalytics })?.data ??
+		{@const analytics = ((data as { success?: boolean; data?: MediaAnalytics })?.data ??
 			data) as MediaAnalytics | null}
 
 		{#if !analytics?.total}

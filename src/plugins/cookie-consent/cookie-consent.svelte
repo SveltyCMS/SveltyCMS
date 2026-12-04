@@ -36,9 +36,9 @@
 		marketing: consentStore.marketing
 	});
 
-	// The setup wizard keeps its step list (start) and Next button (footer, end) visible:
-	// lift the banner above the wizard footer and dock it to the content column.
+	// The setup wizard and login/invite routes must never be covered by the cookie banner.
 	const onSetup = $derived(page.url.pathname.startsWith('/setup'));
+	const onLogin = $derived(page.url.pathname.startsWith('/login'));
 
 	// The admin backend owns its own diagnostics/cookie settings; advertising a marketing
 	// consent prompt there is wrong copy AND its fixed bottom-start dock overlapped the
@@ -52,7 +52,7 @@
 	// site exists. After setup the banner appears on every other route, so GDPR
 	// audit logging is unaffected.
 	$effect(() => {
-		if (onSetup || inAdminBackend || consentStore.responded) {
+		if (onSetup || onLogin || inAdminBackend || consentStore.responded) {
 			showBanner = false;
 			return;
 		}
@@ -94,7 +94,7 @@
 	}
 </script>
 
-{#if showBanner && !inAdminBackend && !consentStore.responded}
+{#if showBanner && !onSetup && !onLogin && !inAdminBackend && !consentStore.responded}
 	<div
 		transition:fade={{ duration: 300 }}
 		class="fixed inset-x-0 z-9999 p-2 sm:p-4 md:w-full md:max-w-md {onSetup

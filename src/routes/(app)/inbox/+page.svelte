@@ -25,6 +25,7 @@ eight locale bundles, which is tracked separately from this backbone.
 	import type { PageData } from './$types';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import AdminCard from '@components/admin-card.svelte';
+	import Button from '@components/ui/button.svelte';
 	import { formatDateTime } from '@utils/format-date';
 
 	interface Props {
@@ -58,19 +59,14 @@ eight locale bundles, which is tracked separately from this backbone.
 	{#snippet actions()}
 		<div class="flex items-center gap-2">
 			<span
-				class="rounded-full bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-primary-600 dark:text-primary-400"
+				class="rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100"
 				data-testid="inbox-unread-count"
 			>
 				{unread} unread
 			</span>
 			{#if unread > 0}
 				<form method="POST" action="?/markAllRead">
-					<button
-						type="submit"
-						class="rounded-md border border-surface-500/30 px-3 py-1.5 text-sm font-medium hover:bg-surface-500/10 dark:border-surface-500/40 dark:hover:bg-surface-800"
-					>
-						Mark all read
-					</button>
+					<Button type="submit" variant="tertiary" size="sm">Mark all read</Button>
 				</form>
 			{/if}
 		</div>
@@ -80,21 +76,21 @@ eight locale bundles, which is tracked separately from this backbone.
 		<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-3">
 			<div>
 				<p class="text-sm font-medium">Email notifications</p>
-				<p class="text-xs text-surface-500">
+				<p class="text-xs text-surface-600 dark:text-surface-400">
 					Send me a copy of new notifications by email. Off by default.
 				</p>
 			</div>
 			<form method="POST" action="?/setEmailPreference">
 				<input type="hidden" name="enabled" value={emailOn ? 'false' : 'true'} />
-				<button
+				<Button
 					type="submit"
-					class="rounded-md border px-3 py-1.5 text-sm font-medium {emailOn
-						? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-400'
-						: 'border-surface-500/30 dark:border-surface-500/40'}"
+					variant={emailOn ? 'primary' : 'tertiary'}
+					size="sm"
+					aria-pressed={emailOn}
 					data-testid="inbox-email-toggle"
 				>
 					{emailOn ? 'On' : 'Off'}
-				</button>
+				</Button>
 			</form>
 		</AdminCard>
 
@@ -107,7 +103,7 @@ eight locale bundles, which is tracked separately from this backbone.
 		{:else if messages.length === 0}
 			<AdminCard class="p-6 text-center">
 				<p class="text-sm font-medium">Nothing here yet.</p>
-				<p class="mt-1 text-xs text-surface-500">
+				<p class="mt-1 text-xs text-surface-600 dark:text-surface-400">
 					Workflow notifications addressed to you or your roles will appear here.
 				</p>
 			</AdminCard>
@@ -118,7 +114,7 @@ eight locale bundles, which is tracked separately from this backbone.
 						<AdminCard
 							class="flex flex-col gap-2 p-3 {message.readAt
 								? ''
-								: 'border-s-primary-500/60 bg-primary-500/10'}"
+								: 'border-s-primary-500/40 bg-primary-500/10 dark:bg-primary-900/20'}"
 						>
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div class="flex min-w-0 items-center gap-2">
@@ -130,14 +126,17 @@ eight locale bundles, which is tracked separately from this backbone.
 								</div>
 								<div class="flex items-center gap-2">
 									<span
-										class="rounded bg-surface-200 px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+										class="rounded bg-surface-500/10 px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-surface-600 dark:bg-surface-900/20 dark:text-surface-400"
 									>
 										{message.kind}
 										{#if message.recipientRoleId}
 											· role {message.recipientRoleId}
 										{/if}
 									</span>
-									<time class="text-xs text-surface-500" datetime={message.createdAt}>
+									<time
+										class="text-xs text-surface-600 dark:text-surface-400"
+										datetime={message.createdAt}
+									>
 										{when(message.createdAt)}
 									</time>
 								</div>
@@ -145,16 +144,26 @@ eight locale bundles, which is tracked separately from this backbone.
 							<p class="whitespace-pre-line text-sm text-surface-600 dark:text-surface-400">
 								{message.body}
 							</p>
-							{#if !message.readAt}
-								<form method="POST" action="?/markRead" class="self-start">
-									<input type="hidden" name="id" value={message.id} />
-									<button
-										type="submit"
-										class="rounded-md border border-surface-500/30 px-2.5 py-1 text-xs font-medium hover:bg-surface-500/10 dark:border-surface-500/40 dark:hover:bg-surface-800"
-									>
-										Mark read
-									</button>
-								</form>
+							{#if message.url || !message.readAt}
+								<div class="flex flex-wrap items-center gap-2">
+									{#if message.url}
+										<Button
+											href={message.url}
+											variant="primary"
+											size="sm"
+											data-preload="hover"
+											data-testid="inbox-open-entry"
+										>
+											Open entry
+										</Button>
+									{/if}
+									{#if !message.readAt}
+										<form method="POST" action="?/markRead">
+											<input type="hidden" name="id" value={message.id} />
+											<Button type="submit" variant="tertiary" size="sm">Mark read</Button>
+										</form>
+									{/if}
+								</div>
 							{/if}
 						</AdminCard>
 					</li>
