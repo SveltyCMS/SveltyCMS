@@ -24,21 +24,34 @@ import { getHardwareProfile } from "@utils/hardware-profile";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
 import {
   SqlAdapterCore,
+  MAX_LAZY_INDEXES,
+  RESERVED_DYNAMIC_COLUMNS,
+  SAFE_SQL_FIELD_RE,
+  collectRowColumnUnion,
+  stripUndefinedEntries,
   type ListIndexRequest,
   type RawFindResult,
   type RawPointWireStreamResult,
   type RawListWireStreamResult,
+  type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { POSTGRES_DIALECT, type SqlDialect } from "../core/sql-query-builder";
 import { isDefaultListSort } from "../core/page-utils";
 import { PostgresWireStreamEngine } from "./postgresql-wire-stream";
-import { getJsonDataPatch, parseJsonDataBlob } from "../core/query-primitives";
+import { parseJsonDataBlob } from "../core/query-primitives";
 import type {
+  BaseEntity,
   BaseQueryOptions,
+  ConnectionPoolOptions,
+  ConnectionPoolStats,
   DatabaseCapabilities,
   DatabaseResult,
   DatabaseId,
+  DatabaseTransaction,
+  EntityCreate,
+  IDBAdapter,
 } from "../db-interface";
+import type { SchemaData } from "../core/schema-data";
 import { provisionPostgresTable } from "./schema-sync";
 import {
   bindPgParam,
@@ -50,16 +63,23 @@ import {
   type PostgresUpdateContext,
 } from "./update-templates";
 import { getPostgresTenantPool, setPostgresTenantPool } from "./tenant-pool";
-import { eq, getTableName } from "drizzle-orm";
+import { eq, getTableName, type Column, type Table } from "drizzle-orm";
 // Namespace import on purpose: the whole module is exposed as `adapter.schema` (public surface).
 // Not dead — removing it breaks adapter construction (verified 2026-09-27).
 import * as schema from "./schema";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { sql as drizzleSql, type SQL } from "drizzle-orm";
-import { pgTable, varchar, jsonb, timestamp, boolean, integer } from "drizzle-orm/pg-core";
 import {
-  applyTenantFilter,
+  pgTable,
+  varchar,
+  jsonb,
+  timestamp,
+  boolean,
+  integer,
+  type PgColumnBuilderBase,
+} from "drizzle-orm/pg-core";
+import {
   assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
@@ -68,7 +88,6 @@ import {
   registerTableSchema,
 } from "../core/relational-utils";
 import { generateUUID } from "@src/utils/native-utils";
-import { NetworkDbQueueGate } from "../core/network-db-queue-gate";
 import { TenantPoolManager } from "../core/tenant-pool-manager";
 import { PG_STATEMENT_WARMUP_ENV } from "./statement-warmup";
 
@@ -91,6 +110,39 @@ export { PG_TEXT_DATE_TYPES, pgConnectionParameters, pgIdleTimeout, pgSafeIndexN
 
 export const PG_CACHE_INVALIDATION_CHANNEL = "svelty_cache_invalidation";
 const MAX_PG_NOTIFY_PAYLOAD_BYTES = 7500;
+
+type PostgresClient = ReturnType<typeof postgres>;
+type PostgresUnsafeParams = postgres.ParameterOrJSON<never>[];
+type PostgresUnsafeClient = {
+  unsafe(
+    query: string,
+    parameters?: PostgresUnsafeParams,
+    options?: { prepare?: boolean },
+  ): Promise<postgres.RowList<postgres.Row[]>>;
+};
+type PostgresClientOptions = postgres.Options<Record<string, postgres.PostgresType>>;
+
+interface PostgresConnectionConfigObject extends ConnectionPoolOptions {
+  host?: string;
+  DB_HOST?: string;
+  port?: number | string;
+  DB_PORT?: number | string;
+  user?: string;
+  DB_USER?: string;
+  password?: string;
+  DB_PASSWORD?: string;
+  database?: string;
+  DB_NAME?: string;
+  max?: number | string;
+  connect_timeout?: number | string;
+  ssl?: boolean | "require" | "allow" | "prefer" | "verify-full" | Record<string, unknown>;
+  prepare?: boolean | string;
+  idle_timeout?: number | string;
+  max_lifetime?: number | string;
+  connection?: Record<string, unknown>;
+  synchronous_commit?: string;
+  work_mem?: string;
+}
 
 export abstract class PostgresAdapterCore extends SqlAdapterCore {
   public type = "postgresql";
@@ -124,9 +176,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   }
 
   public static resolveUpdateProjection(
-    table: any,
+    table: unknown,
     fields: string[],
-    getColumn: (t: any, name: string) => { name: string } | undefined,
+    getColumn: (t: unknown, name: string) => { name: string } | undefined,
   ): string[] {
     return resolveUpdateProjection(table, fields, getColumn);
   }
@@ -136,7 +188,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   private replicaSqls = new Map<string, ReturnType<typeof postgres>>();
   private allReplicaSqls: ReturnType<typeof postgres>[] = [];
   private _pgListenHandle: { unlisten?: () => Promise<void> } | null = null;
-  protected _rawConnectionConfig?: { finalConnection: any; options: any };
+  protected _rawConnectionConfig?: { finalConnection: string; options: PostgresClientOptions };
   /** Numeric PostgreSQL `server_version_num` captured at connect (e.g. `190000` for PG 19.0). */
   protected _serverVersionNum = 0;
 
@@ -198,9 +250,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * Returns null when the transaction carries no raw handle (callers then
    * defer to the Drizzle path, preserving rollback semantics).
    */
-  protected getTxnSql(options: BaseQueryOptions): any {
-    const tx = options?.transaction as any;
-    return tx?.sql ?? tx?.db?.session?.client ?? null;
+  protected getTxnSql(options: BaseQueryOptions): PostgresClient | null {
+    return this.extractTransactionRawHandle<PostgresClient>(options, "sql");
   }
 
   protected _insertTemplateCache = new Map<
@@ -216,11 +267,12 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   /** Per-table column type plans (physical name, safe identifier, JSON flag, cast). */
   private _columnTypePlanCache = new Map<object, Map<string, PgColumnTypePlan>>();
 
-  protected getColumnTypePlan(table: any, col: string): PgColumnTypePlan {
-    let perCol = this._columnTypePlanCache.get(table);
+  protected getColumnTypePlan(table: unknown, col: string): PgColumnTypePlan {
+    const tableObj = table as object;
+    let perCol = this._columnTypePlanCache.get(tableObj);
     if (!perCol) {
       perCol = new Map();
-      this._columnTypePlanCache.set(table, perCol);
+      this._columnTypePlanCache.set(tableObj, perCol);
     }
     let plan = perCol.get(col);
     if (!plan) {
@@ -242,7 +294,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   >();
 
   private _getInsertManyTemplate(
-    table: any,
+    table: unknown,
     tableName: string,
     cols: string[],
     skipReturning: boolean,
@@ -274,7 +326,11 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return tpl;
   }
 
-  private _getInsertTemplate(table: any, tableName: string, synthesized: Record<string, any>) {
+  private _getInsertTemplate(
+    table: unknown,
+    tableName: string,
+    synthesized: Record<string, unknown>,
+  ) {
     const synthCols = Object.keys(synthesized);
     const key = `${tableName}:${synthCols.join(",")}`;
     let tpl = this._insertTemplateCache.get(key);
@@ -312,21 +368,21 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     this._updateTemplateCache.clear();
   }
 
-  protected async rawInsertReturning<T extends import("../db-interface").BaseEntity>(
-    table: any,
+  protected override async rawInsertReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     options: BaseQueryOptions,
   ): Promise<T | null> {
     const txnSql = this.getTxnSql(options);
     if (options?.transaction && !txnSql) return null;
     const exec = txnSql ?? this.sql!;
     try {
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const valuesCols = Object.keys(values);
       if (valuesCols.length === 0) return null;
 
-      let synthesized: Record<string, any>;
+      let synthesized: Record<string, unknown>;
       try {
         synthesized = this.synthesizeInsertRow(table, values);
       } catch {
@@ -346,9 +402,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       // acquisition + the TCP round trip, which SQLite's in-process call has no
       // equivalent of — that difference is exactly what the engine comparison measures.
       const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-      await exec.unsafe(tpl.sqlText, boundValues, { prepare: true });
+      await exec.unsafe(tpl.sqlText, boundValues as PostgresUnsafeParams, { prepare: true });
       mStmt?.();
-      if ((options as any)?.skipReturning === true) {
+      if (options?.skipReturning === true) {
         return synthesized as unknown as T;
       }
       return convertDatesToISO(synthesized, {
@@ -356,9 +412,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         table: collection,
         inPlace: true,
       }) as unknown as T;
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Unique violations must not fall through to a second Drizzle INSERT.
-      if (err?.code === "23505") throw err;
+      if ((err as { code?: string } | null)?.code === "23505") throw err;
       return null;
     }
   }
@@ -379,10 +435,10 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * Batches multiple synthesized rows into a single parameterized UNNEST query
    * with stable SQL text, hitting the postgres.js prepared statement cache.
    */
-  protected override async rawInsertManyReturning<T extends import("../db-interface").BaseEntity>(
-    table: any,
+  protected override async rawInsertManyReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    batchValues: Record<string, any>[],
+    batchValues: Record<string, unknown>[],
     options: BaseQueryOptions,
   ): Promise<T[] | null> {
     const txnSql = this.getTxnSql(options);
@@ -391,9 +447,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     try {
       const len = batchValues.length;
       if (len === 0) return [];
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
 
-      const synthesizedRows: Record<string, any>[] = [];
+      const synthesizedRows: Record<string, unknown>[] = [];
       for (let i = 0; i < len; i++) {
         try {
           synthesizedRows.push(this.synthesizeInsertRow(table, batchValues[i]));
@@ -417,7 +473,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
       // 🔬 Parity with the single-row `db:ins:stmt` — one mark per statement.
       const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-      await exec.unsafe(tpl.unnestSqlText, colArrays, { prepare: true });
+      await exec.unsafe(tpl.unnestSqlText, colArrays as PostgresUnsafeParams, { prepare: true });
       mStmt?.();
 
       return convertArrayDatesToISO(synthesizedRows, {
@@ -487,19 +543,19 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return this._pgUpdateContext;
   }
 
-  protected override async rawUpdateManyReturning<T extends import("../db-interface").BaseEntity>(
-    table: any,
+  protected override async rawUpdateManyReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    batch: Array<{ id: DatabaseId; values: Record<string, any>; options: BaseQueryOptions }>,
+    batch: Array<{ id: DatabaseId; values: Record<string, unknown>; options: BaseQueryOptions }>,
   ): Promise<T[] | null> {
     return executePostgresBatchUpdateValues(this._getUpdateContext(), table, collection, batch);
   }
 
-  protected override async rawUpdateReturning<T extends import("../db-interface").BaseEntity>(
-    table: any,
+  protected override async rawUpdateReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    values: Record<string, any>,
-    idCol: any,
+    values: Record<string, unknown>,
+    idCol: Column | { name: string } | undefined,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<RawFindResult<T>> {
@@ -526,7 +582,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * means no path can silently replace the blob.
    */
   public override async readJsonDataColumn(
-    table: any,
+    table: unknown,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<Record<string, unknown> | null> {
@@ -535,9 +591,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     const exec = txnSql ?? this.sql;
     if (!exec) return null;
     try {
-      const tableName = getTableName(table);
-      const idColName =
-        (this.getColumn(table, "_id") || this.getColumn(table, "id"))?.name ?? "_id";
+      const tableName = getTableName(table as Table);
+      const idColName = this.getIdColumn(table)?.name ?? "_id";
       const tenantClause = buildRawTenantClause(options, "postgres", { paramIndex: 2 });
       // 🛡️ Append the clause verbatim: it is "" for no tenant, `AND "tenantId" = $2`
       // for a real tenant, and `AND "tenantId" IS NULL` (empty params) for the
@@ -547,7 +602,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         `SELECT "data" FROM "${assertSafeSqlIdentifier(tableName, "table")}"` +
         ` WHERE "${assertSafeSqlIdentifier(idColName, "column")}" = $1${tenantClause.sql} LIMIT 1`;
       const params = [String(id), ...tenantClause.params];
-      const rows = await exec.unsafe(sqlText, params, { prepare: true });
+      const rows = await exec.unsafe(sqlText, params as PostgresUnsafeParams, { prepare: true });
       return parseJsonDataBlob(Array.isArray(rows) && rows.length > 0 ? rows[0]?.data : null);
     } catch {
       return null;
@@ -563,8 +618,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     if (options?.transaction && !txnSql) return null;
     const exec = txnSql ?? this.sql;
     if (!exec) return null;
-    const rows = await exec.unsafe(sqlText, [...params], { prepare: true });
-    return Array.isArray(rows) ? (rows as R[]) : [];
+    const rows = await exec.unsafe(sqlText, [...params] as PostgresUnsafeParams, { prepare: true });
+    return Array.isArray(rows) ? (rows as unknown as R[]) : [];
   }
 
   /** Cache for Direct-to-Wire SQL JSON statements (2027 architecture). */
@@ -577,7 +632,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * via jsonb_build_object, completely bypassing V8 JS object hydration and JSON.stringify.
    */
   public override async rawFindPointWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     id: DatabaseId,
     options: BaseQueryOptions,
@@ -587,9 +642,15 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     const exec = txnSql ?? this.sql!;
     return this._wireStreamEngine.findPointWireStream(
       this,
-      exec,
-      table,
-      getTableName(table),
+      exec as unknown as {
+        unsafe(
+          sqlText: string,
+          params: unknown[],
+          opts?: { prepare?: boolean },
+        ): Promise<unknown[]>;
+      },
+      table as object,
+      getTableName(table as Table),
       id,
       options,
     );
@@ -601,7 +662,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * completely bypassing V8 object allocation and JSON.stringify.
    */
   protected override async rawFindListWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     options: BaseQueryOptions & {
       limit?: number;
@@ -614,7 +675,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   ): Promise<RawListWireStreamResult> {
     const txnSql = this.getTxnSql(options);
     if (options?.transaction && !txnSql) return { kind: "declined" };
-    const tableName = getTableName(table);
+    const tableName = getTableName(table as Table);
     // A publication-clamped list sorted by a physical column cannot use the
     // `(tenantId, status, <col>, _id)` composite: `status IN ('publish',
     // 'published')` breaks the index order, so the planner falls back to
@@ -638,7 +699,19 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       );
     }
     const exec = txnSql ?? this.sql!;
-    return this._wireStreamEngine.findListWireStream(this, exec, table, tableName, options);
+    return this._wireStreamEngine.findListWireStream(
+      this,
+      exec as unknown as {
+        unsafe(
+          sqlText: string,
+          params: unknown[],
+          opts?: { prepare?: boolean },
+        ): Promise<unknown[]>;
+      },
+      table as object,
+      tableName,
+      options,
+    );
   }
 
   /**
@@ -658,10 +731,10 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * is all-or-nothing; returns null on any failure (nothing committed).
    */
   public override async rawBulkUpdate(
-    table: any,
+    table: unknown,
     _collection: string,
     updates: Array<{
-      id: import("../db-interface").DatabaseId;
+      id: DatabaseId;
       data: Partial<Record<string, unknown>>;
     }>,
     now: Date,
@@ -672,43 +745,10 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     const exec = txnSql ?? this.sql!;
     let tableName = "unknown";
     try {
-      if (updates.length < 2) return null;
-      tableName = getTableName(table);
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
-      if (!idCol) return null;
-      const idColName = idCol?.name || "_id";
-
-      // 🛡️ TENANT ISOLATION: fail-closed guard (BatchModule asserts too; keep
-      // defense-in-depth for direct calls) + tenant WHERE like rawUpdateReturning.
-      if (this.getColumn(table, "tenantId"))
-        applyTenantFilter([], this.getColumn(table, "tenantId"), options);
-
-      const prepared = updates.map((u) =>
-        this.prepareUpdateValues(table, u.data, u.id as string, now, options),
-      );
-
-      // 🔀 PARTIAL-UPDATE MERGE: compute the patch once per row (the previous
-      // filter + bind both re-called getJsonDataPatch). A patch the operator
-      // cannot express (nested object / explicit null) needs each row's stored
-      // blob, so refuse the fast path — the caller's per-row loop merges exactly.
-      const jsonPatches = prepared.map((v) => getJsonDataPatch(v));
-      if (jsonPatches.some((p) => p !== undefined && !this.canMergeJsonInOneStatement(p!))) {
-        return null;
-      }
-
-      const setCols: string[] = [];
-      const seen = new Set<string>();
-      for (const values of prepared) {
-        for (const k in values) {
-          if (!Object.hasOwn(values, k)) continue;
-          if (k === idColName || k === "id") continue;
-          if (!seen.has(k)) {
-            seen.add(k);
-            setCols.push(k);
-          }
-        }
-      }
-      if (setCols.length === 0) return null;
+      const batch = this.prepareBulkUpdateBatch(table, updates, now, options);
+      if (!batch) return null;
+      tableName = batch.tableName;
+      const { idColName, prepared, jsonPatches, setCols } = batch;
 
       const hasTenant =
         options?.tenantId !== undefined &&
@@ -720,7 +760,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       const maxRowsPerChunk = 500;
       let modifiedCount = 0;
 
-      const runChunks = async (db: any) => {
+      const runChunks = async (db: PostgresUnsafeClient) => {
         for (let start = 0; start < prepared.length; start += maxRowsPerChunk) {
           const chunk = prepared.slice(start, start + maxRowsPerChunk);
           const chunkIds = updates.slice(start, start + maxRowsPerChunk).map((u) => String(u.id));
@@ -766,16 +806,18 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
             boundParams.push(String(options.tenantId));
           }
 
-          const res = await db.unsafe(tpl.rawSql, boundParams, { prepare: true });
-          modifiedCount += Number((res as any)?.count ?? 0);
+          const res = await db.unsafe(tpl.rawSql, boundParams as PostgresUnsafeParams, {
+            prepare: true,
+          });
+          modifiedCount += Number((res as { count?: number } | undefined)?.count ?? 0);
         }
       };
 
       if (options?.transaction || txnSql) {
         await runChunks(exec);
       } else {
-        await exec.begin(async (tx: any) => {
-          await runChunks(tx);
+        await exec.begin(async (tx) => {
+          await runChunks(tx as unknown as PostgresUnsafeClient);
         });
       }
 
@@ -792,7 +834,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * cache; only the per-chunk binding arrays change between calls.
    */
   private _getRawBulkUpdateTemplate(
-    table: any,
+    table: unknown,
     tableName: string,
     idColName: string,
     setCols: string[],
@@ -863,13 +905,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * when inside an outer transaction. skipReturning (seed/outbox callers)
    * skips the RETURNING read-back and returns the prepared values as-is.
    */
-  override async insertMany<T extends import("../db-interface").BaseEntity>(
+  override async insertMany<T extends BaseEntity>(
     collection: string,
-    data: import("../db-interface").EntityCreate<T>[],
+    data: EntityCreate<T>[],
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T[]>> {
     if (!data || data.length === 0) return { success: true, data: [] };
-    const skipReturning = (options as any)?.skipReturning === true;
+    const skipReturning = options?.skipReturning === true;
     const inOuterTxn = Boolean(options?.transaction);
     const txnSql = this.getTxnSql(options);
     if (!inOuterTxn || txnSql) {
@@ -883,29 +925,26 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         if (!table) throw new Error(`Table not found: ${collection}`);
         const now = this.writeNow();
         const len = data.length;
-        const batchValues: Record<string, any>[] = Array.from({ length: len });
+        const batchValues: Record<string, unknown>[] = Array.from({ length: len });
         for (let i = 0; i < len; i++) {
           const item = data[i];
-          const id = (item as any)._id || generateUUID();
+          const id = ((item as { _id?: DatabaseId })?._id || generateUUID()) as DatabaseId;
           batchValues[i] = this.prepareValues(table, item, id, now, options);
         }
         // Union of column keys across rows — rows may omit optional physical
         // columns (status/slug/…) and the DB default fills them.
-        const cols = new Set<string>();
-        for (let i = 0; i < len; i++) {
-          for (const k in batchValues[i]) cols.add(k);
-        }
-        if (cols.size > 0) {
+        const cols = collectRowColumnUnion(batchValues);
+        if (cols.length > 0) {
           const tpl = this._getInsertManyTemplate(
             table,
-            getTableName(table),
-            Array.from(cols),
+            getTableName(table as Table),
+            cols,
             skipReturning,
           );
 
           // UNNEST parameters are 1 array per column, bypassing scalar 65535 parameter limit
           const chunkSize = 2000;
-          const rowsOut: any[] = [];
+          const rowsOut: Record<string, unknown>[] = [];
 
           for (let start = 0; start < len; start += chunkSize) {
             const chunk = batchValues.slice(start, start + chunkSize);
@@ -928,12 +967,18 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
               const unnestParams = tpl.keys.map((key, idx) =>
                 chunk.map((r) => bindPgParam(r[key], tpl.isJsonMap[idx])),
               );
-              const rows = await exec.unsafe(tpl.unnestSqlText, unnestParams, { prepare: true });
+              const rows = await exec.unsafe(
+                tpl.unnestSqlText,
+                unnestParams as PostgresUnsafeParams,
+                { prepare: true },
+              );
               wroteAny = true;
-              if (Array.isArray(rows) && rows.length > 0) rowsOut.push(...rows);
+              if (Array.isArray(rows) && rows.length > 0) {
+                rowsOut.push(...(rows as unknown as Record<string, unknown>[]));
+              }
             } else {
               // Fallback for rows with undefined columns needing DB DEFAULT
-              const params: any[] = [];
+              const params: unknown[] = [];
               const valuesSql: string[] = [];
               for (let r = 0; r < chunk.length; r++) {
                 const row = chunk[r];
@@ -947,7 +992,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
                     continue;
                   }
                   if (v instanceof Date) {
-                    params.push((v as Date).toISOString());
+                    params.push(v.toISOString());
                     rowPlaceholders.push(`$${params.length}`);
                   } else if (v !== null && typeof v === "object" && !Array.isArray(v)) {
                     params.push(JSON.stringify(v));
@@ -961,9 +1006,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
               }
               const sqlText = `INSERT INTO "${tpl.safeTable}" (${tpl.colList}) VALUES ${valuesSql.join(", ")}${skipReturning ? "" : " RETURNING *"}`;
               // prepare: false so unique chunk shapes do not crowd out the statement cache
-              const rows = await exec.unsafe(sqlText, params, { prepare: false });
+              const rows = await exec.unsafe(sqlText, params as PostgresUnsafeParams, {
+                prepare: false,
+              });
               wroteAny = true;
-              if (Array.isArray(rows) && rows.length > 0) rowsOut.push(...rows);
+              if (Array.isArray(rows) && rows.length > 0) {
+                rowsOut.push(...(rows as unknown as Record<string, unknown>[]));
+              }
             }
           }
           if (skipReturning) {
@@ -976,7 +1025,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
                 ...this.convertDatesOptions,
                 table: collection,
                 inPlace: true,
-              }) as T[],
+              }) as unknown as T[],
             };
           }
           if (wroteAny) {
@@ -1021,7 +1070,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     const exec = txnSql ?? this.sql;
     if (!exec) throw new Error("Database not connected");
     const run = async () => {
-      const rows = await exec.unsafe(sqlText, params as any[], { prepare: true });
+      const rows = await exec.unsafe(sqlText, [...params] as PostgresUnsafeParams, {
+        prepare: true,
+      });
       return Array.isArray(rows) ? rows : [];
     };
     if (txnSql || !this.queueGate || this.queueGate.isInsideActiveContext()) {
@@ -1036,20 +1087,18 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * list that discovered the sort does not wait on the scan.
    */
   protected override scheduleListSortIndex(tableName: string, plan: ListIndexRequest): void {
-    if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (!PostgresAdapterCore.SORT_EXPR_FIELD_RE.test(plan.column)) return;
-    const safeTable = assertSafeSqlIdentifier(tableName, "table");
-    const safeCol = assertSafeSqlIdentifier(plan.column, "column");
-    const dir = plan.direction === "desc" ? "DESC" : "ASC";
-    const indexName = assertSafeSqlIdentifier(
-      pgSafeIndexName(`${tableName}_${plan.column}_${plan.withTenant ? "t" : "o"}_list_id`),
-      "index",
+    const spec = this.buildListSortIndexSpec(tableName, plan, {
+      includeDirection: true,
+      safeName: pgSafeIndexName,
+    });
+    if (!spec) return;
+    const ddl = `CREATE INDEX CONCURRENTLY IF NOT EXISTS "${spec.indexName}" ON "${spec.safeTable}" ${spec.cols}`;
+    this.runIndexDdl(
+      ddl,
+      spec.safeTable,
+      `list index for ${tableName}.${plan.column}`,
+      spec.indexName,
     );
-    const cols = plan.withTenant
-      ? `("tenantId", "${safeCol}" ${dir}, "_id" ${dir})`
-      : `("${safeCol}" ${dir}, "_id" ${dir})`;
-    const ddl = `CREATE INDEX CONCURRENTLY IF NOT EXISTS "${indexName}" ON "${safeTable}" ${cols}`;
-    this.runIndexDdl(ddl, safeTable, `list index for ${tableName}.${plan.column}`, indexName);
   }
 
   /**
@@ -1072,11 +1121,11 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     hasDeleted: boolean,
   ): void {
     if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (!PostgresAdapterCore.SORT_EXPR_FIELD_RE.test(column)) return;
+    if (!SAFE_SQL_FIELD_RE.test(column)) return;
     if (column === "_id" || column === "status") return;
     const key = `${tableName}\0${column}\0${direction}\0${withTenant ? 1 : 0}\0${hasDeleted ? 1 : 0}`;
     if (this._publishedListIndexKeys.has(key)) return;
-    if (this._publishedListIndexKeys.size >= PostgresAdapterCore.MAX_PUBLISHED_LIST_INDEXES) return;
+    if (this._publishedListIndexKeys.size >= MAX_LAZY_INDEXES) return;
     this._publishedListIndexKeys.add(key);
 
     const safeTable = assertSafeSqlIdentifier(tableName, "table");
@@ -1149,22 +1198,21 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * a raw handle (pool execution would bypass the txn connection).
    */
   protected override async executeDynamicSql(
-    _db: any,
+    _db: unknown,
     sqlQuery: SQL,
     options?: BaseQueryOptions,
-  ): Promise<any[]> {
+  ): Promise<unknown[]> {
     const txnSql = this.getTxnSql(options ?? {});
     if (options?.transaction && !txnSql) {
       return super.executeDynamicSql(_db, sqlQuery, options);
     }
     const exec = txnSql ?? this.sql!;
     try {
-      const rendered = (sqlQuery as any).toQuery?.({
-        escapeName: (n: string) => `"${n.replace(/"/g, '""')}"`,
-        escapeParam: (_p: unknown, i: number) => `$${i + 1}`,
-      });
-      if (rendered?.sql && Array.isArray(rendered.params)) {
-        const rows = await exec.unsafe(rendered.sql, rendered.params, { prepare: true });
+      const rendered = this.renderDrizzleSql(sqlQuery);
+      if (rendered) {
+        const rows = await exec.unsafe(rendered.sql, rendered.params as PostgresUnsafeParams, {
+          prepare: true,
+        });
         return Array.isArray(rows) ? rows : [];
       }
     } catch {
@@ -1173,8 +1221,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return super.executeDynamicSql(_db, sqlQuery, options);
   }
 
-  protected isMissingTableError(err: any): boolean {
-    return err?.code === "42P01";
+  protected isMissingTableError(err: unknown): boolean {
+    return (err as { code?: string } | null)?.code === "42P01";
   }
 
   public readonly schema = schema;
@@ -1231,9 +1279,6 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    *   documented explicit option; this index is its lazy, zero-schema-change
    *   complement and is unused (harmless) once a field is materialized
    */
-  private static readonly SORT_EXPR_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-  private static readonly MAX_DYNAMIC_SORT_INDEXES = 64;
-  private static readonly MAX_PUBLISHED_LIST_INDEXES = 64;
   private _dynamicSortIndexes = new Map<string, "requested" | "done">();
   /** Published-list partial indexes already requested (DDL is never retried per request). */
   private _publishedListIndexKeys = new Set<string>();
@@ -1242,7 +1287,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
   protected override onDynamicSort(collection: string, tableName: string, field: string): void {
     if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (field.includes(".") || !PostgresAdapterCore.SORT_EXPR_FIELD_RE.test(field)) return;
+    if (field.includes(".") || !SAFE_SQL_FIELD_RE.test(field)) return;
     const table = this.getTable(collection);
     // If field is already a physical column on the table, an expression index on (data->>'field') is pure write amplification
     if (table && this.getColumn(table, field)) return;
@@ -1257,7 +1302,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
     const key = `${collection}\0${field}`;
     if (this._dynamicSortIndexes.has(key)) return;
-    if (this._dynamicSortIndexes.size >= PostgresAdapterCore.MAX_DYNAMIC_SORT_INDEXES) return;
+    if (this._dynamicSortIndexes.size >= MAX_LAZY_INDEXES) return;
     this._dynamicSortIndexes.set(key, "requested");
 
     const safeTable = assertSafeSqlIdentifier(tableName, "table");
@@ -1333,9 +1378,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     if (!isDefaultListSort((options as { sort?: unknown } | undefined)?.sort)) return;
     const table = this.getTable(collection);
     if (!table) return;
-    const tableName = getTableName(table);
+    const tableName = getTableName(table as Table);
     if (this._defaultOrderIndexKeys.has(tableName)) return;
-    if (this._defaultOrderIndexKeys.size >= PostgresAdapterCore.MAX_PUBLISHED_LIST_INDEXES) return;
+    if (this._defaultOrderIndexKeys.size >= MAX_LAZY_INDEXES) return;
     this._defaultOrderIndexKeys.add(tableName);
 
     const safeTable = assertSafeSqlIdentifier(tableName, "table");
@@ -1522,7 +1567,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       return this.sql;
     }
 
-    const region = (globalThis as any).SVELTY_REGION || "unknown";
+    const region =
+      (globalThis as typeof globalThis & { SVELTY_REGION?: string }).SVELTY_REGION || "unknown";
     if (this.replicaSqls.has(region)) {
       return this.replicaSqls.get(region)!;
     }
@@ -1596,34 +1642,24 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   }
 
   async connect(connectionString: string, options?: unknown): Promise<DatabaseResult<void>>;
-  async connect(
-    poolOptions: import("../db-interface").ConnectionPoolOptions,
-  ): Promise<DatabaseResult<void>>;
-  public async connect(connection: any, _options?: any): Promise<DatabaseResult<void>> {
+  async connect(poolOptions: ConnectionPoolOptions): Promise<DatabaseResult<void>>;
+  public async connect(
+    connection?: string | PostgresConnectionConfigObject,
+    _options?: unknown,
+  ): Promise<DatabaseResult<void>> {
     try {
-      let finalConnection = connection;
+      const finalConnection = await this.resolveConnectionInput(
+        connection,
+        "Missing PostgreSQL connection configuration.",
+      );
       // A setup probe passes `preferTcp` so the wizard tests the host and
       // credentials the operator entered instead of a trusted Unix socket.
       const preferTcp = (_options as { preferTcp?: boolean } | undefined)?.preferTcp === true;
 
-      if (
-        !finalConnection ||
-        (typeof finalConnection === "string" && finalConnection.trim() === "")
-      ) {
-        const { getDatabaseConnectionString } = await import("../config-state");
-        finalConnection = getDatabaseConnectionString();
-      }
-
-      if (!finalConnection) {
-        throw new Error("Missing PostgreSQL connection configuration.");
-      }
-
-      let options: any;
+      let options: PostgresClientOptions;
 
       const { createPostgresOnCloseHandler } = await import("../resilience-integration");
-      const onclose = createPostgresOnCloseHandler(
-        this as unknown as import("../db-interface").IDBAdapter,
-      );
+      const onclose = createPostgresOnCloseHandler(this as unknown as IDBAdapter);
 
       if (typeof finalConnection === "string") {
         let poolerUrl = process.env.DATABASE_POOLER_URL;
@@ -1665,7 +1701,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
           onnotice: () => {},
           onclose,
           transform: { undefined: null },
-          types: PG_TEXT_DATE_TYPES,
+          types: PG_TEXT_DATE_TYPES as Record<string, postgres.PostgresType>,
           fetch_types: false,
           // 🚀 Postgres.js: client-side type inference (`infer: true`) passes parameter OIDs
           // directly so queries bypass the extra roundtrip describe/flush stall on diverse workloads.
@@ -1685,9 +1721,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
               ? { work_mem: url.searchParams.get("work_mem") }
               : {}),
           }),
-        };
+        } as PostgresClientOptions;
       } else {
-        const c = (finalConnection || {}) as any;
+        const c = (finalConnection || {}) as PostgresConnectionConfigObject;
         const usePrepared = (c.prepare ?? process.env.DATABASE_PREPARE ?? "true") !== "false";
         const hw2 = getHardwareProfile();
 
@@ -1706,7 +1742,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
           onnotice: () => {},
           onclose,
           transform: { undefined: null },
-          types: PG_TEXT_DATE_TYPES,
+          types: PG_TEXT_DATE_TYPES as Record<string, postgres.PostgresType>,
           fetch_types: false,
           infer: true,
           prepare: usePrepared,
@@ -1719,14 +1755,17 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
             ...(c.synchronous_commit ? { synchronous_commit: c.synchronous_commit } : {}),
             ...(c.work_mem ? { work_mem: c.work_mem } : {}),
           }),
-        };
+        } as PostgresClientOptions;
       }
+
+      const connectionUrl = typeof finalConnection === "string" ? finalConnection : "";
 
       // Auto-create database if missing
       try {
-        return await this.finishConnect(finalConnection, options);
-      } catch (err: any) {
-        const isMissingDb = err.code === "3D000" || err.message?.includes("does not exist");
+        return await this.finishConnect(connectionUrl, options);
+      } catch (err: unknown) {
+        const pgErr = err as { code?: string; message?: string } | null;
+        const isMissingDb = pgErr?.code === "3D000" || pgErr?.message?.includes("does not exist");
 
         if (isMissingDb && typeof finalConnection === "string") {
           const dbName = new URL(finalConnection).pathname.slice(1);
@@ -1740,7 +1779,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
             try {
               await adminSql.unsafe(`CREATE DATABASE "${dbName}"`);
               await adminSql.end();
-              return await this.finishConnect(finalConnection, options);
+              return await this.finishConnect(connectionUrl, options);
             } catch (createErr) {
               await adminSql.end();
               throw createErr;
@@ -1756,7 +1795,10 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   }
 
   /** Shared post-connection success path: open pool → drizzle → probe → queue gate. */
-  private async finishConnect(finalConnection: any, options: any): Promise<DatabaseResult<void>> {
+  private async finishConnect(
+    finalConnection: string,
+    options: PostgresClientOptions,
+  ): Promise<DatabaseResult<void>> {
     this.sql = postgres(finalConnection, options);
     this._rawConnectionConfig = { finalConnection, options };
     this._db = drizzle(this.sql, { schema });
@@ -1785,17 +1827,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     }
     this.connected = true;
     const poolMax = options.max || 20;
-    const gateDisabled =
-      process.env.DATABASE_QUEUE_GATE === "0" || process.env.SVELTY_DB_QUEUE_GATE === "0";
-    if (!gateDisabled) {
-      this.queueGate = new NetworkDbQueueGate({
-        maxConcurrency: Number(process.env.DATABASE_MAX_CONCURRENCY) || poolMax,
-        maxQueue: Number(process.env.DATABASE_MAX_QUEUE) || 500,
-        timeoutMs: Number(process.env.DATABASE_QUEUE_TIMEOUT_MS) || 15_000,
-        name: "PostgreSQL",
-        enableWriteCoalescing: true,
-      });
-    }
+    this.initNetworkQueueGate("PostgreSQL", poolMax);
     logger.info(
       this.pgMajorVersion > 0
         ? `Connected to PostgreSQL ${this.pgMajorVersion}${this.supportsPg19Features ? " (PG19+ native features enabled)" : ""}`
@@ -1924,7 +1956,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
   async disconnect(): Promise<DatabaseResult<void>> {
     // Mark as intentional so resilience hooks don't trigger reconnection
-    (this as any).__intentionalDisconnect__ = true;
+    this.markIntentionalDisconnect();
     // Clean up any per-tenant dedicated pools
     await this.closeAllTenantPools();
     await this.stopCacheInvalidationBus();
@@ -2009,9 +2041,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     }
   }
 
-  public async getConnectionPoolStats(): Promise<
-    DatabaseResult<import("../db-interface").ConnectionPoolStats>
-  > {
+  public async getConnectionPoolStats(): Promise<DatabaseResult<ConnectionPoolStats>> {
     if (!this.sql) return this.notConnectedError();
     try {
       const rows = await this.sql`
@@ -2038,7 +2068,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     } catch {
       // Fallback to local pool options if pg_stat_activity cannot be queried
     }
-    const max = (this.sql as any)?.options?.max || 10;
+    const max = (this.sql as { options?: { max?: number } }).options?.max || 10;
     const gateStats = this.queueGate?.getMetrics();
     return {
       success: true,
@@ -2058,7 +2088,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
   public createDynamicTableDefinition(tableName: string, columnsToAdd?: Map<string, string>) {
     const booleanCols: string[] = ["isDeleted"];
-    const columns: Record<string, any> = {
+    const columns: Record<string, PgColumnBuilderBase> = {
       _id: varchar("_id", { length: 36 }).primaryKey(),
       tenantId: varchar("tenantId", { length: 36 }),
       collection: varchar("collection", { length: 255 }),
@@ -2082,19 +2112,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
     if (columnsToAdd) {
       for (const [colName, colType] of columnsToAdd.entries()) {
-        if (
-          colName === "_id" ||
-          colName === "id" ||
-          colName === "tenantId" ||
-          colName === "status" ||
-          colName === "isDeleted" ||
-          colName === "deletedAt" ||
-          colName === "deletedBy" ||
-          colName === "createdAt" ||
-          colName === "updatedAt" ||
-          colName === "data"
-        )
-          continue;
+        if (RESERVED_DYNAMIC_COLUMNS.has(colName)) continue;
         if (colType === "integer") {
           columns[colName] = integer(colName);
         } else if (colType === "boolean") {
@@ -2116,16 +2134,18 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   public get raw(): {
-    execute: (sql: string, params?: any[]) => Promise<any>;
-    client: any;
+    execute: (sql: string, params?: unknown[]) => Promise<unknown[]>;
+    client: PostgresClient | null;
   } {
     return {
-      execute: async (sqlText: string, params: any[] = []) => {
+      execute: async (sqlText: string, params: unknown[] = []) => {
         if (!this.sql) throw new Error("Database not connected");
         if (this.queueGate) {
-          return this.queueGate.acquire(() => this.sql!.unsafe(sqlText, params));
+          return this.queueGate.acquire(() =>
+            this.sql!.unsafe(sqlText, params as PostgresUnsafeParams),
+          );
         }
-        return this.sql.unsafe(sqlText, params);
+        return this.sql.unsafe(sqlText, params as PostgresUnsafeParams);
       },
       client: this.sql,
     };
@@ -2136,10 +2156,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   public transaction = async <T>(
-    fn: (transaction: import("../db-interface").DatabaseTransaction) => Promise<DatabaseResult<T>>,
+    fn: (transaction: DatabaseTransaction) => Promise<DatabaseResult<T>>,
     options?: {
       timeout?: number;
       isolationLevel?: "read uncommitted" | "read committed" | "repeatable read" | "serializable";
+      isWrite?: boolean;
+      tenantId?: string;
+      maxAttempts?: number;
     },
   ): Promise<DatabaseResult<T>> => {
     if (!this._transactionModule) {
@@ -2147,9 +2170,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       this._transactionModule = new TransactionModule(this);
     }
     if (this.queueGate) {
-      return this.queueGate.acquire(() => this._transactionModule!.execute(fn, options as any));
+      return this.queueGate.acquire(() => this._transactionModule!.execute(fn, options));
     }
-    return this._transactionModule.execute(fn, options as any);
+    return this._transactionModule.execute(fn, options);
   };
 
   // --------------------------------------------------------------------------
@@ -2157,14 +2180,12 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   async upsertNative(
-    table: any,
-    values: any,
-    conflictTarget: any[],
+    table: unknown,
+    values: Record<string, unknown>,
+    conflictTarget: unknown[],
     options: BaseQueryOptions = {},
   ): Promise<void> {
-    // Resolve string collection name to Drizzle table object
-    const resolvedTable = typeof table === "string" ? this.getTable(table) : table;
-    if (!resolvedTable) throw new Error(`Table not found: ${table}`);
+    const resolvedTable = this.resolveTableOrThrow(table);
     const tableName = getTableName(resolvedTable);
 
     if (process.env.BENCHMARK_DEBUG === "true") {
@@ -2176,16 +2197,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     await this.wrap(
       async () => {
         const db = this.getDrizzleInstance(options);
-        // Strip undefined values — Drizzle crashes on undefined column values
-        const cleanValues = Object.fromEntries(
-          Object.entries(values).filter(([, v]) => v !== undefined),
-        );
+        const cleanValues = stripUndefinedEntries(values);
         const tenantCol = this.getColumn(resolvedTable, "tenantId");
         const setWhere =
           tenantCol && cleanValues.tenantId !== undefined && cleanValues.tenantId !== null
             ? eq(tenantCol, cleanValues.tenantId as string)
             : undefined;
-        await (db.insert(resolvedTable).values(cleanValues) as any).onConflictDoUpdate({
+        await db.insert(resolvedTable).values(cleanValues).onConflictDoUpdate!({
           target: conflictTarget,
           set: cleanValues,
           ...(setWhere ? { setWhere } : {}),
@@ -2212,8 +2230,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       async () => {
         const table = this.getTable(collection);
         if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = assertSafeSqlIdentifier(getTableName(table), "table");
-        const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+        const tableName = assertSafeSqlIdentifier(getTableName(table as Table), "table");
+        const idCol = this.getIdColumn(table);
         if (!idCol) throw new Error("ID column not found");
 
         // Identifiers may be embedded; values (_id, amount, tenantId) are always bound.
@@ -2287,26 +2305,20 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   // Create Model (Table Provisioning)
   // --------------------------------------------------------------------------
 
-  public async createModel(schemaData: any, force = false): Promise<void> {
-    const tableName = schemaData._id || schemaData.id || schemaData.name || schemaData.slug;
-    if (!tableName) throw new Error("Schema must have an _id or name");
-
-    // Register before getTable AND before the DDL fast path. A restarted
-    // process can already be "provisioned" (or skip DDL entirely) while its
-    // in-memory table def was built without these columns.
-    this.rememberMaterializedColumns(schemaData);
+  public async createModel(schemaData: SqlModelSchemaInput, force = false): Promise<void> {
+    const tableName = this.resolveAndRegisterModelSchema(schemaData);
 
     await provisionPostgresTable(
       {
-        getTable: (col) => this.getTable(col),
+        getTable: (col) => this.getTable(col) as Table,
         raw: this.raw,
         sql: this.sql,
         provisionedTables: this._provisionedTables,
         materializedColumns: this.materializedColumns,
-        tableRegistry: this.tableRegistry,
+        tableRegistry: this.tableRegistry as Map<string, Table>,
         wrap: (op, errCode, metric, opts) => this.wrap(op, errCode, metric, opts),
       },
-      schemaData,
+      schemaData as unknown as SchemaData,
       force,
     );
 
@@ -2401,7 +2413,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         if (!table) {
           throw new Error(`Table for collection "${collection}" could not be resolved`);
         }
-        const physicalName = getTableName(table as any);
+        const physicalName = getTableName(table as Table);
 
         // `TENANT_RLS_ENABLED` decides whether the policy is FORCEd. Forced means
         // the table owner is filtered too, which is the only way RLS is a real
@@ -2472,7 +2484,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
    * @returns DatabaseResult containing the current tenant ID as a string,
    *          or `null` if the setting was never configured
    */
-  public async getTenantContext(): Promise<DatabaseResult<any>> {
+  public async getTenantContext(): Promise<DatabaseResult<string | null>> {
     return this.wrap(
       async () => {
         if (!this.sql) {
@@ -2481,7 +2493,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         const result = await this.sql.unsafe(
           `SELECT current_setting('app.tenant_id', true) AS tenant_id`,
         );
-        return result?.[0]?.tenant_id ?? null;
+        const tenantId = (result?.[0] as { tenant_id?: unknown } | undefined)?.tenant_id;
+        return typeof tenantId === "string" ? tenantId : null;
       },
       "GET_TENANT_CONTEXT_FAILED",
       "Failed to retrieve tenant context from PostgreSQL session",

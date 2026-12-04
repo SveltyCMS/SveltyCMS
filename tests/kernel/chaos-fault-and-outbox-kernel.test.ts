@@ -153,17 +153,14 @@ describe("Production Chaos, Fault-Injection, Outbox/Job Resilience & BackupServi
       });
 
       // Seed system_preferences: one exportable setting + one secret setting that MUST be excluded
-      await harness.adapter.system.preferences.set(
-        "SITE_DISPLAY_TITLE",
-        "SveltyCMS Chaos Kernel",
-        "system",
-        "global",
-      );
+      await harness.adapter.system.preferences.set("SITE_DISPLAY_TITLE", "SveltyCMS Chaos Kernel", {
+        scope: "system",
+        tenantId: "global" as DatabaseId,
+      });
       await harness.adapter.system.preferences.set(
         "JWT_SECRET_TOKEN",
         "super-secret-must-never-export",
-        "system",
-        "global",
+        { scope: "system", tenantId: "global" as DatabaseId },
       );
     });
 
@@ -214,12 +211,10 @@ describe("Production Chaos, Fault-Injection, Outbox/Job Resilience & BackupServi
 
       // Wipe live entries and corrupt live setting
       await harness.adapter.crud.deleteMany(CHAOS_COLLECTION_ID, {}, { confirmWipe: true });
-      await harness.adapter.system.preferences.set(
-        "SITE_DISPLAY_TITLE",
-        "CORRUPTED_BY_DISASTER",
-        "system",
-        "global",
-      );
+      await harness.adapter.system.preferences.set("SITE_DISPLAY_TITLE", "CORRUPTED_BY_DISASTER", {
+        scope: "system",
+        tenantId: "global" as DatabaseId,
+      });
 
       expect(await harness.countEntries(CHAOS_COLLECTION_ID)).toBe(0);
 
@@ -254,11 +249,10 @@ describe("Production Chaos, Fault-Injection, Outbox/Job Resilience & BackupServi
         nested: { tags: ["recovery"], levels: [1, 2, 3] },
       });
 
-      const prefRes = await harness.adapter.system.preferences.get(
-        "SITE_DISPLAY_TITLE",
-        "system",
-        "global",
-      );
+      const prefRes = await harness.adapter.system.preferences.get("SITE_DISPLAY_TITLE", {
+        scope: "system",
+        tenantId: "global" as DatabaseId,
+      });
       expect(unwrapResult(prefRes, "read restored setting")).toBe("SveltyCMS Chaos Kernel");
 
       // Tamper 1 byte in the backed-up .ndjson file and assert fail-closed validation

@@ -57,10 +57,12 @@ export interface WorkspaceManifestDeps {
   peerDependencies?: Record<string, string>;
 }
 
+export type OverrideSpec = string | Record<string, unknown>;
+
 export interface ParsedBunLock {
   packages: Record<string, LockEntry>;
   workspaces: Record<string, WorkspaceManifestDeps>;
-  overrides: Record<string, string>;
+  overrides: Record<string, OverrideSpec>;
 }
 
 /**
@@ -71,7 +73,7 @@ export function parseBunLockData(raw: string): ParsedBunLock {
   const data = JSON.parse(normalized) as {
     packages?: Record<string, unknown>;
     workspaces?: Record<string, WorkspaceManifestDeps>;
-    overrides?: Record<string, string>;
+    overrides?: Record<string, OverrideSpec>;
   };
   const packages: Record<string, LockEntry> = {};
   for (const [name, info] of Object.entries(data.packages ?? {})) {
@@ -363,25 +365,39 @@ export function findWorkspaceLockfileOffenders(
   return offenders;
 }
 
+function serializeOverrideSpec(spec: OverrideSpec | undefined): string {
+  if (spec === undefined) return "<missing>";
+  if (typeof spec === "string") return spec;
+  const sorted = Object.keys(spec)
+    .sort()
+    .reduce<Record<string, unknown>>((acc, key) => {
+      acc[key] = spec[key];
+      return acc;
+    }, {});
+  return JSON.stringify(sorted);
+}
+
 /** Verifies `package.json` `overrides` match `bun.lock` `overrides`. */
 export function findOverridesOffenders(
-  declaredOverrides: Record<string, string> | undefined,
-  lockOverrides: Record<string, string> | undefined,
+  declaredOverrides: Record<string, OverrideSpec> | undefined,
+  lockOverrides: Record<string, OverrideSpec> | undefined,
 ): string[] {
   const offenders: string[] = [];
   const declared = declaredOverrides ?? {};
   const locked = lockOverrides ?? {};
 
   for (const [pkg, spec] of Object.entries(declared)) {
-    if (locked[pkg] !== spec) {
-      offenders.push(
-        `override ${pkg}@${spec} does not match bun.lock overrides ("${locked[pkg] ?? "<missing>"}")`,
-      );
+    const expected = serializeOverrideSpec(spec);
+    const actual = serializeOverrideSpec(locked[pkg]);
+    if (actual !== expected) {
+      offenders.push(`override ${pkg}@${expected} does not match bun.lock overrides ("${actual}")`);
     }
   }
   for (const [pkg, spec] of Object.entries(locked)) {
     if (!(pkg in declared)) {
-      offenders.push(`stale override ${pkg}@${spec} in bun.lock is missing from package.json`);
+      offenders.push(
+        `stale override ${pkg}@${serializeOverrideSpec(spec)} in bun.lock is missing from package.json`,
+      );
     }
   }
   return offenders;
@@ -519,7 +535,7 @@ function main(): number {
   const lockRaw = readFileSync("bun.lock", "utf-8");
   const pkgJson = JSON.parse(pkgRaw) as {
     workspaces?: unknown;
-    overrides?: Record<string, string>;
+    overrides?: Record<string, OverrideSpec>;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
     optionalDependencies?: Record<string, string>;

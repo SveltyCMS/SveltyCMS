@@ -24,6 +24,7 @@ floating/anchor bugs when multiple icons stack in a column.
 		class?: string;
 		content?: Snippet;
 		contentClass?: string;
+		disabled?: boolean;
 		gutter?: number;
 		onclick?: (e: MouseEvent) => void;
 		theme?: 'dark' | 'light';
@@ -37,6 +38,7 @@ floating/anchor bugs when multiple icons stack in a column.
 		class: className = '',
 		content,
 		contentClass = '',
+		disabled = false,
 		gutter = 10,
 		onclick,
 		theme = 'dark',
@@ -133,10 +135,15 @@ floating/anchor bugs when multiple icons stack in a column.
 <button
 	bind:this={triggerEl}
 	type="button"
+	{disabled}
+	aria-busy={disabled || undefined}
 	aria-label={ariaLabel}
-	class={className}
+	class={cn(className, disabled && 'opacity-50 cursor-not-allowed')}
 	data-testid={dataTestId}
-	onclick={(e) => onclick?.(e)}
+	onclick={(e) => {
+		if (disabled) return;
+		onclick?.(e);
+	}}
 	onmouseenter={show}
 	onmouseleave={hide}
 	onfocus={show}

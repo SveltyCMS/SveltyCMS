@@ -14,7 +14,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { error as kitError, redirect as kitRedirect, type RequestEvent } from "@sveltejs/kit";
-import { handleTurboPipeline } from "@src/hooks/handle-turbo-pipeline.server";
+import {
+  handleTurboPipeline,
+  resetSetupCompleteMemo,
+} from "@src/hooks/handle-turbo-pipeline.server";
 import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
 import { invalidateSetupCache, SetupState } from "@utils/server/setup-check";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
@@ -95,6 +98,7 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
     savedGlobalBun = g.Bun;
 
     clearTurboAuthCache();
+    resetSetupCompleteMemo();
     g.mockSetupCheck.setSetupComplete(true);
     invalidateSetupCache();
     setSystemState("READY");
@@ -121,6 +125,7 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
     delete g.__SVELTY_SETUP_COMPLETE__;
 
     clearTurboAuthCache();
+    resetSetupCompleteMemo();
     g.mockSetupCheck.setSetupComplete(true);
     invalidateSetupCache();
     setSystemState("READY");
@@ -647,6 +652,48 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       });
       expect(boundaryRes.status).toBe(500);
       expect(boundaryRes.headers.get("X-Request-ID")).toBeTruthy();
+    });
+
+    it("redirects fresh installs (READY + isSetupComplete() === false) to /setup and observes completion on /setup immediately", async () => {
+      delete process.env.TEST_MODE;
+      setSystemState("READY");
+      g.mockSetupCheck.setSetupComplete(false);
+      g.mockSetupCheck.setSetupState(SetupState.MISSING_CONFIG);
+      resetSetupCompleteMemo();
+
+      const resolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+
+      const rootRes = await handleTurboPipeline({
+        event: createPipelineEvent("/"),
+        resolve,
+      });
+      expect(rootRes.status).toBe(302);
+      expect(rootRes.headers.get("Location")).toBe("/setup");
+
+      const dashRes = await handleTurboPipeline({
+        event: createPipelineEvent("/dashboard"),
+        resolve,
+      });
+      expect(dashRes.status).toBe(302);
+      expect(dashRes.headers.get("Location")).toBe("/setup?from=%2Fdashboard");
+
+      const loginRes = await handleTurboPipeline({
+        event: createPipelineEvent("/login"),
+        resolve,
+      });
+      expect(loginRes.status).toBe(302);
+      expect(loginRes.headers.get("Location")).toBe("/setup?from=%2Flogin");
+      expect(resolve).not.toHaveBeenCalled();
+
+      // Completing setup is observed immediately on /setup without waiting for the 2s memo TTL
+      g.mockSetupCheck.setSetupComplete(true);
+      g.mockSetupCheck.setSetupState(SetupState.COMPLETE);
+      const setupAfterComplete = await handleTurboPipeline({
+        event: createPipelineEvent("/setup"),
+        resolve,
+      });
+      expect(setupAfterComplete.status).toBe(302);
+      expect(setupAfterComplete.headers.get("Location")).toBe("/");
     });
   });
 });

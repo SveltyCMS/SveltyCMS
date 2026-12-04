@@ -163,7 +163,7 @@
 								{data.dashboardWidgets.length}
 							</Badge>
 						{:else if tab.id === 'marketplace'}
-							<Badge variant="tertiary" size="sm" class="ms-1.5 font-normal">52</Badge>
+							<Badge preset="tonal" color="tertiary" size="sm" class="ms-1.5 font-normal">52</Badge>
 						{/if}
 					</Button>
 				{/each}
@@ -262,6 +262,7 @@
 			<Button
 				variant="ghost"
 				type="button"
+				class="text-(--admin-text-muted)"
 				onclick={() => {
 					isLicenseModalOpen = false;
 					masterLicenseKey = '';

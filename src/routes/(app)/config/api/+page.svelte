@@ -334,7 +334,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	{#snippet actions()}
 		<div class="hidden md:flex items-center gap-2">
 			{#if data.tenantId}
-				<Badge variant="tertiary" size="sm">
+				<Badge preset="tonal" color="tertiary" size="sm">
 					{api_tenant_label()}
 					{data.tenantId}
 				</Badge>
@@ -436,6 +436,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 									type="button"
 									variant="ghost"
 									size="sm"
+									class="text-(--admin-text-muted)"
 									onclick={() => {
 										restMethod = 'GET';
 										restEndpoint = '/api/openapi.json';
@@ -447,6 +448,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 									type="button"
 									variant="ghost"
 									size="sm"
+									class="text-(--admin-text-muted)"
 									onclick={() => {
 										restMethod = 'GET';
 										restEndpoint = '/api/system/version';
@@ -459,6 +461,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 										type="button"
 										variant="ghost"
 										size="sm"
+										class="text-(--admin-text-muted)"
 										onclick={() => {
 											restMethod = 'GET';
 											restEndpoint = `/api/collections/${col.id}`;
@@ -522,6 +525,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 										type="button"
 										variant="ghost"
 										size="sm"
+										class="text-(--admin-text-muted)"
 										leadingIcon="mdi:content-copy"
 										onclick={() => copyToClipboard(restResponse || '', 'Response')}
 										aria-label={api_copy_response_aria()}
@@ -534,16 +538,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 							class="relative min-h-65 rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if restLoading}
-								<div
-									class="flex h-full min-h-55 items-center justify-center text-surface-600 dark:text-surface-400"
-								>
+								<div class="flex h-full min-h-55 items-center justify-center text-surface-300">
 									<iconify-icon icon="mdi:loading" width="28" class="animate-spin"></iconify-icon>
 								</div>
 							{:else if restResponse}
 								<pre>{restResponse}</pre>
 							{:else}
 								<div
-									class="flex h-full min-h-55 items-center justify-center text-surface-600 dark:text-surface-400 italic"
+									class="flex h-full min-h-55 items-center justify-center text-surface-300 italic"
 								>
 									{api_response_hint()}
 								</div>
@@ -661,6 +663,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 										type="button"
 										variant="ghost"
 										size="sm"
+										class="text-(--admin-text-muted)"
 										leadingIcon="mdi:content-copy"
 										onclick={() => copyToClipboard(gqlResponse || '', 'GraphQL Result')}
 										aria-label={api_copy_gql_aria()}
@@ -673,17 +676,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 							class="relative min-h- rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if gqlLoading}
-								<div
-									class="flex h-full min-h- items-center justify-center text-surface-600 dark:text-surface-400"
-								>
+								<div class="flex h-full min-h- items-center justify-center text-surface-300">
 									<iconify-icon icon="mdi:loading" width="28" class="animate-spin"></iconify-icon>
 								</div>
 							{:else if gqlResponse}
 								<pre>{gqlResponse}</pre>
 							{:else}
-								<div
-									class="flex h-full min-h- items-center justify-center text-surface-600 dark:text-surface-400 italic"
-								>
+								<div class="flex h-full min-h- items-center justify-center text-surface-300 italic">
 									{api_gql_hint()}
 								</div>
 							{/if}

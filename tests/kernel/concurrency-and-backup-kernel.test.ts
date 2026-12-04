@@ -596,13 +596,17 @@ describe("Kernel: Real Multi-Tenant Full-Stack Isolation (tenant-a vs tenant-b)"
 
     // Session validation MUST accept own tenant and reject foreign tenant
     const validOwnSession = unwrapResult<User | null>(
-      await kernel.adapter.auth.validateSession(sessionA._id, { tenantId: TENANT_A }),
+      await kernel.adapter.auth.validateSession(sessionA._id as DatabaseId, {
+        tenantId: TENANT_A,
+      }),
       "validateSession own tenant",
     );
     expect(validOwnSession?._id).toBe(userA._id);
 
     const crossSessionValidation = unwrapResult<User | null>(
-      await kernel.adapter.auth.validateSession(sessionA._id, { tenantId: TENANT_B }),
+      await kernel.adapter.auth.validateSession(sessionA._id as DatabaseId, {
+        tenantId: TENANT_B,
+      }),
       "validateSession cross tenant",
     );
     expect(crossSessionValidation).toBeNull();
@@ -627,11 +631,13 @@ describe("Kernel: Real Multi-Tenant Full-Stack Isolation (tenant-a vs tenant-b)"
     expect(aliceAfterAttempt?.firstName).toBe("Alice");
 
     // Cross-tenant deleteSession & deleteUser MUST NOT touch tenant-a's session or user
-    await kernel.adapter.auth.deleteSession(sessionA._id, { tenantId: TENANT_B });
+    await kernel.adapter.auth.deleteSession(sessionA._id as DatabaseId, { tenantId: TENANT_B });
     await kernel.adapter.auth.deleteUser(userA._id, { tenantId: TENANT_B });
 
     const sessionStillValid = unwrapResult<User | null>(
-      await kernel.adapter.auth.validateSession(sessionA._id, { tenantId: TENANT_A }),
+      await kernel.adapter.auth.validateSession(sessionA._id as DatabaseId, {
+        tenantId: TENANT_A,
+      }),
       "validateSession after cross-tenant delete attempt",
     );
     expect(sessionStillValid?._id).toBe(userA._id);

@@ -18,10 +18,18 @@ import { logger } from "@src/utils/logger";
 import { getHardwareProfile } from "@utils/hardware-profile";
 import {
   SqlAdapterCore,
+  MAX_LAZY_INDEXES,
+  RESERVED_DYNAMIC_COLUMNS,
+  SAFE_SQL_FIELD_RE,
   boundedSqlIndexName,
+  collectRowColumnUnion,
+  getSqlErrorMessage,
+  stripUndefinedEntries,
+  type DrizzleDbHandle,
   type ListIndexRequest,
   type RawPointWireStreamResult,
   type RawListWireStreamResult,
+  type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { MariadbWireStreamEngine } from "./mariadb-wire-stream";
 import { MARIADB_DIALECT, type SqlDialect } from "../core/sql-query-builder";
@@ -34,23 +42,34 @@ import {
 import type {
   BaseEntity,
   BaseQueryOptions,
+  ConnectionPoolOptions,
+  ConnectionPoolStats,
   DatabaseCapabilities,
   DatabaseResult,
   DatabaseId,
+  DatabaseTransaction,
   EntityCreate,
   EntityUpdate,
   QueryFilter,
 } from "../db-interface";
+import type { SchemaData } from "../core/schema-data";
 import { provisionMariadbTable } from "./schema-sync";
-import { getTableName } from "drizzle-orm";
+import { getTableName, type Table } from "drizzle-orm";
 // Namespace import on purpose: exposed as `adapter.schema` (public surface, see the class field).
 import * as schema from "./schema";
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { sql, type SQL } from "drizzle-orm";
-import { mysqlTable, varchar, json, datetime, boolean, int } from "drizzle-orm/mysql-core";
 import {
-  applyTenantFilter,
+  mysqlTable,
+  varchar,
+  json,
+  datetime,
+  boolean,
+  int,
+  type MySqlColumnBuilderBase,
+} from "drizzle-orm/mysql-core";
+import {
   assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
@@ -60,11 +79,42 @@ import {
 } from "../core/relational-utils";
 import { generateUUID } from "@src/utils/native-utils";
 import { extractPkConflictId } from "../core/query-primitives";
-import { NetworkDbQueueGate } from "../core/network-db-queue-gate";
 import { TenantPoolManager } from "../core/tenant-pool-manager";
 
 /** Options bag accepted by the inherited `BaseAdapter.wrap` error wrapper. */
 type AdapterWrapOptions = NonNullable<Parameters<SqlAdapterCore["wrap"]>[3]>;
+
+type MysqlPoolConfig = mysql.PoolOptions & { uri?: string };
+type MysqlExecuteValues = Parameters<mysql.Pool["execute"]>[1];
+
+interface MysqlConnectionConfigObject extends ConnectionPoolOptions {
+  host?: string;
+  DB_HOST?: string;
+  port?: number | string;
+  DB_PORT?: number | string;
+  user?: string;
+  DB_USER?: string;
+  password?: string;
+  DB_PASSWORD?: string;
+  database?: string;
+  DB_NAME?: string;
+  max?: number | string;
+  uri?: string;
+}
+
+interface MysqlInternalPool {
+  pool?: MysqlInternalPool;
+  config?: { connectionLimit?: number };
+  _allConnections?: unknown[];
+  _freeConnections?: unknown[];
+  _connectionQueue?: unknown[];
+}
+
+interface MysqlConnectionLike {
+  execute(sql: string, params?: unknown[]): Promise<[unknown, unknown]>;
+}
+
+type MysqlChunkExecutor = (sql: string, params?: unknown[]) => Promise<unknown>;
 
 /**
  * A MariaDB collation folds case when its name ends in `_ci`. `_bin` and `_cs`
@@ -110,7 +160,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     closePool: (pool) => pool.end(),
     closedAllMessage: "Closed all per-tenant connection pools in MariaDB",
   });
-  private _rawPoolConfig: any = null;
+  private _rawPoolConfig: MysqlPoolConfig | null = null;
 
   /** Active tenant for pool routing (null = unset). */
   public get currentTenantId(): string | null {
@@ -220,12 +270,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * the whole document. Stays on the txn connection when the update is in one.
    */
   public override async readJsonDataColumn(
-    table: any,
+    table: unknown,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<Record<string, unknown> | null> {
-    const tableName = getTableName(table);
-    const idColName = (this.getColumn(table, "_id") || this.getColumn(table, "id"))?.name ?? "_id";
+    const tableName = getTableName(table as Table);
+    const idColName = this.getIdColumn(table)?.name ?? "_id";
     const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
     const rows = (await this.getRawExec(options)(
       `SELECT \`data\` FROM \`${assertSafeSqlIdentifier(tableName, "table")}\` WHERE \`${assertSafeSqlIdentifier(idColName, "column")}\` = ?${tenantSql} LIMIT 1`,
@@ -235,30 +285,25 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   /** mysql2's execute/query return [rows, fields] — rows are the first element. */
-  protected async executeDynamicSql(db: any, sqlQuery: SQL): Promise<any[]> {
+  protected override async executeDynamicSql(db: unknown, sqlQuery: SQL): Promise<unknown[]> {
     try {
-      const rendered = (
-        sqlQuery as { toQuery?: (opts: unknown) => { sql: string; params: unknown[] } }
-      ).toQuery?.({
-        escapeName: (n: string) => `\`${n.replace(/`/g, "``")}\``,
-        escapeParam: () => "?",
-      });
-      if (rendered?.sql && Array.isArray(rendered.params)) {
+      const rendered = this.renderDrizzleSql(sqlQuery);
+      if (rendered) {
         const rawExec = this.getRawExec({});
         const rows = await rawExec(rendered.sql, rendered.params);
         if (Array.isArray(rows) && rows.length >= 1 && Array.isArray(rows[0])) {
-          return rows[0];
+          return rows[0] as unknown[];
         }
         return Array.isArray(rows) ? rows : [];
       }
     } catch {
       /* fall through */
     }
-    const execResult = await db.execute(sqlQuery);
+    const execResult = await (db as DrizzleDbHandle).execute(sqlQuery);
     if (Array.isArray(execResult) && execResult.length >= 1 && Array.isArray(execResult[0])) {
-      return execResult[0];
+      return execResult[0] as unknown[];
     }
-    return execResult;
+    return Array.isArray(execResult) ? execResult : [];
   }
 
   protected override async rawExec<R = Record<string, unknown>>(
@@ -279,15 +324,15 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * via JSON_OBJECT and JSON_SET, completely bypassing V8 JS object hydration.
    */
   public override async rawFindPointWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<RawPointWireStreamResult> {
     return this._wireStreamEngine.findPointWireStream(
       this,
-      table,
-      getTableName(table),
+      table as object,
+      getTableName(table as Table),
       id,
       options,
     );
@@ -299,7 +344,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * completely bypassing V8 object allocation and JSON.stringify.
    */
   protected override async rawFindListWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     options: BaseQueryOptions & {
       limit?: number;
@@ -310,7 +355,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
       fields?: string[];
     },
   ): Promise<RawListWireStreamResult> {
-    return this._wireStreamEngine.findListWireStream(this, table, getTableName(table), options);
+    return this._wireStreamEngine.findListWireStream(
+      this,
+      table as object,
+      getTableName(table as Table),
+      options,
+    );
   }
 
   /** MariaDB default sql_mode has no ANSI_QUOTES — identifiers need backticks. */
@@ -318,15 +368,16 @@ export abstract class AdapterCore extends SqlAdapterCore {
     return `\`${name.replace(/`/g, "``")}\``;
   }
 
-  public get convertDatesOptions(): Record<string, any> {
+  public override get convertDatesOptions(): Record<string, unknown> {
     return { mariaDoubleParseJson: true, inPlace: true };
   }
 
-  protected isMissingTableError(err: any): boolean {
+  protected isMissingTableError(err: unknown): boolean {
     // drizzle-orm/mysql2 wraps the mysql2 error — the real errno/code live on
     // `.cause`. Checking only the top level made auto-provision (insert) and
     // empty-result (findMany/count) fallbacks silently not fire on MariaDB.
-    const e = err?.cause ?? err;
+    const raw = err as { cause?: unknown; errno?: number; code?: string } | null;
+    const e = (raw?.cause ?? raw) as { errno?: number; code?: string } | null;
     return e?.errno === 1146 || e?.code === "ER_NO_SUCH_TABLE";
   }
 
@@ -364,26 +415,18 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   async connect(connectionString: string, options?: unknown): Promise<DatabaseResult<void>>;
-  async connect(
-    poolOptions: import("../db-interface").ConnectionPoolOptions,
-  ): Promise<DatabaseResult<void>>;
-  public async connect(connection: any, options?: any): Promise<DatabaseResult<void>> {
+  async connect(poolOptions: ConnectionPoolOptions): Promise<DatabaseResult<void>>;
+  public async connect(
+    connection?: string | MysqlPoolConfig | MysqlConnectionConfigObject,
+    options?: unknown,
+  ): Promise<DatabaseResult<void>> {
     try {
-      let finalConnection = connection;
+      const finalConnection = await this.resolveConnectionInput(
+        connection,
+        "Missing MariaDB connection configuration.",
+      );
 
-      if (
-        !finalConnection ||
-        (typeof finalConnection === "string" && finalConnection.trim() === "")
-      ) {
-        const { getDatabaseConnectionString } = await import("../config-state");
-        finalConnection = getDatabaseConnectionString();
-      }
-
-      if (!finalConnection) {
-        throw new Error("Missing MariaDB connection configuration.");
-      }
-
-      let poolConfig: any;
+      let poolConfig: MysqlPoolConfig;
 
       const { detectMysqlSocketPath, preferIpv4Loopback } = await import("../db-local-socket");
 
@@ -423,7 +466,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
               maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
             };
       } else {
-        const c = (finalConnection || {}) as any;
+        const c = (finalConnection || {}) as MysqlConnectionConfigObject;
         const rawHost = c.host || c.DB_HOST || "127.0.0.1";
         const socketPath = detectMysqlSocketPath(rawHost);
         poolConfig = socketPath
@@ -481,11 +524,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
       // Verification with Auto-Creation Support
       try {
         await this.pool.query("SELECT 1");
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const dbErr = err as { code?: string; errno?: number; message?: string } | null;
         const isMissingDb =
-          err.code === "ER_BAD_DB_ERROR" ||
-          err.errno === 1049 ||
-          err.message.includes("Unknown database");
+          dbErr?.code === "ER_BAD_DB_ERROR" ||
+          dbErr?.errno === 1049 ||
+          Boolean(dbErr?.message?.includes("Unknown database"));
 
         if (
           isMissingDb &&
@@ -567,17 +611,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         this._ciCollation = false;
       }
       const poolMax = poolConfig.connectionLimit || 20;
-      const gateDisabled =
-        process.env.DATABASE_QUEUE_GATE === "0" || process.env.SVELTY_DB_QUEUE_GATE === "0";
-      if (!gateDisabled) {
-        this.queueGate = new NetworkDbQueueGate({
-          maxConcurrency: Number(process.env.DATABASE_MAX_CONCURRENCY) || poolMax,
-          maxQueue: Number(process.env.DATABASE_MAX_QUEUE) || 500,
-          timeoutMs: Number(process.env.DATABASE_QUEUE_TIMEOUT_MS) || 15_000,
-          name: "MariaDB",
-          enableWriteCoalescing: true,
-        });
-      }
+      this.initNetworkQueueGate("MariaDB", poolMax);
       logger.info("Connected to MariaDB");
       return { success: true, data: undefined };
     } catch (error) {
@@ -603,7 +637,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       this.queueGate = undefined;
     }
     if (this.pool) {
-      (this as any).__intentionalDisconnect__ = true;
+      this.markIntentionalDisconnect();
       await this.pool.end();
       this.pool = null;
       this._db = null;
@@ -611,6 +645,11 @@ export abstract class AdapterCore extends SqlAdapterCore {
       logger.info("Disconnected from MariaDB");
     }
     return { success: true, data: undefined };
+  }
+
+  private getInternalPool(): MysqlInternalPool {
+    const rawPool = this.pool as unknown as MysqlInternalPool;
+    return rawPool.pool ?? rawPool;
   }
 
   async getConnectionHealth(): Promise<
@@ -627,7 +666,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     try {
       await this.pool.query("SELECT 1");
       const latency = Date.now() - start;
-      const internalPool = (this.pool as any).pool || this.pool;
+      const internalPool = this.getInternalPool();
       const all = internalPool._allConnections?.length || 0;
       const free = internalPool._freeConnections?.length || 0;
 
@@ -651,19 +690,17 @@ export abstract class AdapterCore extends SqlAdapterCore {
         "SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ?",
         [this.activeDatabaseName],
       );
-      const count = (rows as any)[0].count;
+      const count = Number((rows as Array<{ count?: number }>)[0]?.count ?? 0);
       return { success: true, data: count === 0 };
     } catch (error) {
       return this.handleError(error, "CHECK_EMPTY_FAILED");
     }
   }
 
-  async getConnectionPoolStats(): Promise<
-    DatabaseResult<import("../db-interface").ConnectionPoolStats>
-  > {
+  async getConnectionPoolStats(): Promise<DatabaseResult<ConnectionPoolStats>> {
     if (!this.pool) return this.notConnectedError();
     return this.wrap(async () => {
-      const internalPool = (this.pool as any).pool || this.pool;
+      const internalPool = this.getInternalPool();
 
       const total = internalPool.config?.connectionLimit || 100;
       const all = internalPool._allConnections?.length || 0;
@@ -687,7 +724,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
   public createDynamicTableDefinition(tableName: string, columnsToAdd?: Map<string, string>) {
     const booleanCols: string[] = ["isDeleted"];
-    const columns: Record<string, any> = {
+    const columns: Record<string, MySqlColumnBuilderBase> = {
       _id: varchar("_id", { length: 36 }).primaryKey(),
       tenantId: varchar("tenantId", { length: 36 }),
       collection: varchar("collection", { length: 255 }),
@@ -711,19 +748,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
     if (columnsToAdd) {
       for (const [colName, colType] of columnsToAdd.entries()) {
-        if (
-          colName === "_id" ||
-          colName === "id" ||
-          colName === "tenantId" ||
-          colName === "status" ||
-          colName === "isDeleted" ||
-          colName === "deletedAt" ||
-          colName === "deletedBy" ||
-          colName === "createdAt" ||
-          colName === "updatedAt" ||
-          colName === "data"
-        )
-          continue;
+        if (RESERVED_DYNAMIC_COLUMNS.has(colName)) continue;
         if (colType === "integer") {
           columns[colName] = int(colName);
         } else if (colType === "boolean") {
@@ -749,17 +774,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * than `updatedAt`. Fire-and-forget so the discovering read does not wait.
    */
   protected override scheduleListSortIndex(tableName: string, plan: ListIndexRequest): void {
-    if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    const safeTable = assertSafeSqlIdentifier(tableName, "table");
-    const safeCol = assertSafeSqlIdentifier(plan.column, "column");
-    const indexName = assertSafeSqlIdentifier(
-      boundedSqlIndexName(`${tableName}_${plan.column}_${plan.withTenant ? "t" : "o"}_list_id`),
-      "index",
-    );
-    const cols = plan.withTenant
-      ? `(\`tenantId\`, \`${safeCol}\`, \`_id\`)`
-      : `(\`${safeCol}\`, \`_id\`)`;
-    const ddl = `CREATE INDEX IF NOT EXISTS \`${indexName}\` ON \`${safeTable}\` ${cols}`;
+    const spec = this.buildListSortIndexSpec(tableName, plan);
+    if (!spec) return;
+    const ddl = `CREATE INDEX IF NOT EXISTS \`${spec.indexName}\` ON \`${spec.safeTable}\` ${spec.cols}`;
     void this.raw.execute(ddl).catch((err: unknown) => {
       logger.debug(
         `[MariaDB] list index failed for ${tableName}.${plan.column}: ${err instanceof Error ? err.message : String(err)}`,
@@ -783,32 +800,32 @@ export abstract class AdapterCore extends SqlAdapterCore {
     const tenantId = this._tenantPools.currentTenantId;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
     if (!pool) throw new Error("Database not connected");
+    const run = async () => {
+      const [rows] = await pool.execute(sqlText, [...params] as MysqlExecuteValues);
+      return Array.isArray(rows) ? (rows as unknown[]) : [];
+    };
     if (options?.transaction || !this.queueGate || this.queueGate.isInsideActiveContext()) {
-      const [rows] = await pool.execute(sqlText, params as any);
-      return Array.isArray(rows) ? (rows as unknown[]) : [];
+      return run();
     }
-    return this.queueGate.acquire(async () => {
-      const [rows] = await pool.execute(sqlText, params as any);
-      return Array.isArray(rows) ? (rows as unknown[]) : [];
-    });
+    return this.queueGate.acquire(run);
   }
 
   public get raw(): {
-    execute: (sql: string, params?: any[]) => Promise<any>;
-    client: any;
+    execute: (sql: string, params?: unknown[]) => Promise<unknown>;
+    client: mysql.Pool | null;
   } {
     const tenantId = this._tenantPools.currentTenantId;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
     return {
-      execute: async (sqlText: string, params: any[] = []) => {
+      execute: async (sqlText: string, params: unknown[] = []) => {
         if (!pool) throw new Error("Database not connected");
         if (this.queueGate) {
           return this.queueGate.acquire(async () => {
-            const [rows] = await pool.execute(sqlText, params);
+            const [rows] = await pool.execute(sqlText, params as MysqlExecuteValues);
             return rows;
           });
         }
-        const [rows] = await pool.execute(sqlText, params);
+        const [rows] = await pool.execute(sqlText, params as MysqlExecuteValues);
         return rows;
       },
       client: pool,
@@ -820,7 +837,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   public transaction = async <T>(
-    fn: (transaction: import("../db-interface").DatabaseTransaction) => Promise<DatabaseResult<T>>,
+    fn: (transaction: DatabaseTransaction) => Promise<DatabaseResult<T>>,
     options?: {
       timeout?: number;
       isolationLevel?: "read uncommitted" | "read committed" | "repeatable read" | "serializable";
@@ -831,9 +848,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
       this._transactionModule = new TransactionModule(this);
     }
     if (this.queueGate) {
-      return this.queueGate.acquire(() => this._transactionModule!.execute(fn, options as any));
+      return this.queueGate.acquire(() => this._transactionModule!.execute(fn, options));
     }
-    return this._transactionModule.execute(fn, options as any);
+    return this._transactionModule.execute(fn, options);
   };
 
   // --------------------------------------------------------------------------
@@ -841,22 +858,17 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   async upsertNative(
-    table: any,
-    values: any,
-    _conflictTarget: any[],
+    table: unknown,
+    values: Record<string, unknown>,
+    _conflictTarget: unknown[],
     options: BaseQueryOptions = {},
   ): Promise<void> {
-    // Resolve string collection name to Drizzle table object
-    const resolvedTable = typeof table === "string" ? this.getTable(table) : table;
-    if (!resolvedTable) throw new Error(`Table not found: ${table}`);
+    const resolvedTable = this.resolveTableOrThrow(table);
     await this.wrap(
       async () => {
         const db = this.getDrizzleInstance(options);
-        // Strip undefined values — Drizzle crashes on undefined column values
-        const cleanValues = Object.fromEntries(
-          Object.entries(values).filter(([, v]) => v !== undefined),
-        );
-        await (db.insert(resolvedTable).values(cleanValues) as any).onDuplicateKeyUpdate({
+        const cleanValues = stripUndefinedEntries(values);
+        await db.insert(resolvedTable).values(cleanValues).onDuplicateKeyUpdate!({
           set: cleanValues,
         });
       },
@@ -928,6 +940,11 @@ export abstract class AdapterCore extends SqlAdapterCore {
     return d.toISOString().replace("T", " ").slice(0, 23);
   }
 
+  /** Serialize non-Date objects to JSON text for mysql2 parameter binding. */
+  private static bindMariaValue(v: unknown): unknown {
+    return v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
+  }
+
   /**
    * Execute a data-column JSON increment with parameterized paths, retrying
    * once with the interpolated path literal when the server rejects `?` in a
@@ -977,7 +994,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     try {
       const table = this.getTable(collection);
       if (!table) throw new Error(`Collection table not found: ${collection}`);
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+      const idCol = this.getIdColumn(table);
       if (!idCol) throw new Error("ID column not found");
       const idColName = idCol.name || "_id";
 
@@ -985,7 +1002,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       const lookupId = extractPkConflictId(query);
       if (!lookupId) return super.upsert(collection, query, data, options);
 
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const now = new Date();
       const values = this.prepareValues(
         table,
@@ -1053,10 +1070,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         this.evictIfFull(this._mariaUpsertTplCache);
         this._mariaUpsertTplCache.set(tplKey, sqlText);
       }
-      const params = cols.map((c) => {
-        const v = values[c];
-        return v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
-      });
+      const params = cols.map((c) => AdapterCore.bindMariaValue(values[c]));
 
       const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
       // Note: buildRawTenantClause may add a tenantId equality to WHERE; for upsert
@@ -1068,7 +1082,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       // 🔬 Parity with SQLite/PG's `db:ins:stmt` — the upsert is a *write* statement and
       // was the last unmarked MariaDB write path (measured N = 0.57 before this mark).
       const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-      const rows = (await this.raw.execute(sqlText, params)) as any[];
+      const rows = (await this.raw.execute(sqlText, params)) as unknown[];
       mStmt?.();
       if (Array.isArray(rows) && rows.length > 0) {
         this._insertReturningSupported = true;
@@ -1081,10 +1095,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
         };
       }
       return super.upsert(collection, query, data, options);
-    } catch (err: any) {
+    } catch (err: unknown) {
       this._insertReturningSupported = false;
       logger.debug(
-        `MariaDB upsert RETURNING not supported, using base upsert path: ${err.message}`,
+        `MariaDB upsert RETURNING not supported, using base upsert path: ${getSqlErrorMessage(err)}`,
       );
       return super.upsert(collection, query, data, options);
     }
@@ -1096,19 +1110,19 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * UPDATE + separate findById (2 round trips). This raw path keeps one.
    * Falls back to the base implementation when RETURNING is unsupported.
    */
-  protected async rawInsertReturning<T extends BaseEntity>(
-    table: any,
+  protected override async rawInsertReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     _options: BaseQueryOptions,
   ): Promise<T | null> {
     if (this._insertReturningSupported === false) return null;
     try {
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const cols = Object.keys(values);
       if (cols.length === 0) return null;
       // 🚀 NO-READ-BACK: skipReturning avoids RETURNING * round trip
-      const skipReturning = (_options as any)?.skipReturning === true;
+      const skipReturning = _options?.skipReturning === true;
       const tplKey = `${tableName}:${cols.join(",")}:${skipReturning ? 1 : 0}`;
       let sqlText = this._mariaInsertReturningTplCache.get(tplKey);
       if (!sqlText) {
@@ -1128,14 +1142,11 @@ export abstract class AdapterCore extends SqlAdapterCore {
         this.evictIfFull(this._mariaInsertReturningTplCache);
         this._mariaInsertReturningTplCache.set(tplKey, sqlText);
       }
-      const params = cols.map((c) => {
-        const v = values[c];
-        return v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
-      });
+      const params = cols.map((c) => AdapterCore.bindMariaValue(values[c]));
       // 🔬 Parity with SQLite's `db:ins:stmt` — see the PostgreSQL adapter for why the
       // count matters (N = Σ db:*:stmt ÷ ns:persist) and what this span contains.
       const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-      const rows = (await this.raw.execute(sqlText, params)) as any[];
+      const rows = (await this.raw.execute(sqlText, params)) as unknown[];
       mStmt?.();
       if (skipReturning) {
         return convertDatesToISO(values, {
@@ -1169,23 +1180,14 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   /**
-   * Raw single INSERT (no RETURNING) — MariaDB's Drizzle dialect has no
-   * .returning() and the base path pays the Drizzle AST build per insert. The
-   * row is reconstructed from the prepared values (identical shape to the
-   * base no-read-back path: same prepareValues + convertDatesToISO). Falls
-   * back to the base implementation on any error or missing table (auto-
-   * provisioning lives there).
-   */
-  /**
    * Tx-scoped mysql2 connection when inside a transaction started by the
    * Maria TransactionModule (which stashes the dedicated pool connection on
    * `transaction.conn`). Falls back to reading it off the drizzle tx session.
    * Returns null when the transaction carries no raw handle (callers then
    * defer to the Drizzle path, preserving rollback semantics).
    */
-  protected getTxnConn(options: BaseQueryOptions): any {
-    const tx = options?.transaction as any;
-    return tx?.conn ?? tx?.db?.session?.client ?? null;
+  protected getTxnConn(options: BaseQueryOptions): MysqlConnectionLike | null {
+    return this.extractTransactionRawHandle<MysqlConnectionLike>(options, "conn");
   }
 
   /**
@@ -1193,22 +1195,22 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * [rows, fields] (same unwrap as this.raw.execute) — bound here once so raw
    * paths stay single-line swaps between pool and txn.
    */
-  getRawExec(options: BaseQueryOptions): (sql: string, params?: any[]) => Promise<any[]> {
+  getRawExec(options: BaseQueryOptions): (sql: string, params?: unknown[]) => Promise<unknown[]> {
     const txnConn = this.getTxnConn(options);
     if (txnConn) {
-      return async (sqlText: string, params: any[] = []) => {
+      return async (sqlText: string, params: unknown[] = []) => {
         const [rows] = await txnConn.execute(sqlText, params);
-        return rows;
+        return rows as unknown[];
       };
     }
     const tenantId = (options?.tenantId as string) || this._tenantPools.currentTenantId;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
-    return async (sqlText: string, params: any[] = []) => {
+    return async (sqlText: string, params: unknown[] = []) => {
       if (!pool) throw new Error("Database not connected");
-      const [rows] = await pool.execute(sqlText, params);
+      const [rows] = await pool.execute(sqlText, params as MysqlExecuteValues);
       // mysql2 returns OkPacket / ResultSetHeader for non-SELECT statements;
       // the raw callers only ever read rows, so the union is narrowed here.
-      return rows as unknown as any[];
+      return rows as unknown as unknown[];
     };
   }
 
@@ -1218,16 +1220,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T>> {
     if (typeof collection !== "string") {
-      return {
-        success: false,
-        message: `Invalid collection: expected string, got ${typeof collection}`,
-        error: {
-          code: "INVALID_COLLECTION",
-          message: "Collection name must be a string",
-        },
-      };
+      return this.invalidCollectionResult(collection);
     }
-    const invalid = this.validateEntryId(collection, (data as any)?._id);
+    const invalid = this.validateEntryId(collection, (data as { _id?: unknown })?._id);
     if (invalid) return invalid;
     // Phase 2 statement coalescing (PG parity): route through the base
     // executeInsert so concurrent same-collection inserts coalesce via the
@@ -1261,7 +1256,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
           this.ensureTableSchemaRegistered(table, collection);
           this._registeredSchemas.add(collection);
         }
-        const id = (d as any)._id || generateUUID();
+        const id = ((d as { _id?: DatabaseId })?._id || generateUUID()) as DatabaseId;
         const now = new Date();
         const values = this.prepareValues(table, d, id, now, options);
         // Old tables predate the DDL timestamp defaults — always write both
@@ -1269,13 +1264,13 @@ export abstract class AdapterCore extends SqlAdapterCore {
         if (values.createdAt === undefined) values.createdAt = now;
 
         const runInsert = async () => {
-          const tableName = getTableName(table);
+          const tableName = getTableName(table as Table);
           const cols = Object.keys(values);
           if (cols.length === 0) {
             return convertDatesToISO(values, {
               ...this.convertDatesOptions,
               table: collection,
-            }) as T;
+            }) as unknown as T;
           }
           const tplKey = `${tableName}:${cols.join(",")}`;
           let tpl = this._mariaInsertTplCache.get(tplKey);
@@ -1294,7 +1289,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
             this._mariaInsertTplCache.set(tplKey, tpl);
           }
           const placeholders: string[] = [];
-          const params: any[] = [];
+          const params: unknown[] = [];
           for (let i = 0; i < cols.length; i++) {
             const v = values[cols[i]];
             // Missing/undefined values bind as literal DEFAULT — mysql2
@@ -1303,9 +1298,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
               placeholders.push("DEFAULT");
               continue;
             }
-            params.push(
-              v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v,
-            );
+            params.push(AdapterCore.bindMariaValue(v));
             placeholders.push("?");
           }
           const sqlText = `${tpl.sqlPrefix}${placeholders.join(", ")})`;
@@ -1313,16 +1306,16 @@ export abstract class AdapterCore extends SqlAdapterCore {
           return convertDatesToISO(this.synthesizeInsertRow(table, values, { intBooleans: true }), {
             ...this.convertDatesOptions,
             table: collection,
-          }) as T;
+          }) as unknown as T;
         };
 
         let finalData: T;
         try {
           finalData = await runInsert();
-        } catch (err: any) {
+        } catch (err: unknown) {
           // Auto-provision dynamic collection tables on first write.
-          if (this.isMissingTableError(err) && typeof (this as any).createModel === "function") {
-            await (this as any).createModel({
+          if (this.isMissingTableError(err)) {
+            await this.createModel({
               _id: collection,
               name: collection,
               fields: [],
@@ -1364,10 +1357,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * full JSON document parse per batch. (The UPDATE twin DID win because it
    * replaced N per-row statements, not direct binding.)
    */
-  protected override async rawInsertManyReturning<T extends import("../db-interface").BaseEntity>(
-    table: any,
+  protected override async rawInsertManyReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    batchValues: Record<string, any>[],
+    batchValues: Record<string, unknown>[],
     options: BaseQueryOptions,
   ): Promise<T[] | null> {
     const inOuterTxn = Boolean(options?.transaction);
@@ -1379,23 +1372,20 @@ export abstract class AdapterCore extends SqlAdapterCore {
       const len = batchValues.length;
       if (len === 0) return [];
       const rawExec = this.getRawExec(options);
-      tableName = getTableName(table);
+      tableName = getTableName(table as Table);
       const safeTableName = assertSafeSqlIdentifier(tableName, "table");
 
-      const synthesizedRows: Record<string, any>[] = Array.from({ length: len });
+      const synthesizedRows: Record<string, unknown>[] = Array.from({ length: len });
       for (let i = 0; i < len; i++) {
         synthesizedRows[i] = this.synthesizeInsertRow(table, batchValues[i], { intBooleans: true });
       }
 
-      const cols = new Set<string>();
-      for (let i = 0; i < len; i++) {
-        for (const k in synthesizedRows[i]) cols.add(k);
-      }
-      if (cols.size === 0) return [];
+      const cols = collectRowColumnUnion(synthesizedRows);
+      if (cols.length === 0) return [];
 
       const maxParams = 65000;
-      const chunkSize = Math.max(1, Math.floor(maxParams / cols.size));
-      const colList = Array.from(cols)
+      const chunkSize = Math.max(1, Math.floor(maxParams / cols.length));
+      const colList = cols
         .map((c) => {
           const phys = this.getColumn(table, c);
           return `\`${assertSafeSqlIdentifier(phys?.name ?? c, "column")}\``;
@@ -1404,7 +1394,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
       for (let start = 0; start < len; start += chunkSize) {
         const chunk = synthesizedRows.slice(start, start + chunkSize);
-        const params: any[] = [];
+        const params: unknown[] = [];
         const valuesSql: string[] = [];
         for (let r = 0; r < chunk.length; r++) {
           const row = chunk[r];
@@ -1415,9 +1405,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
               rowPlaceholders.push("DEFAULT");
               continue;
             }
-            params.push(
-              v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v,
-            );
+            params.push(AdapterCore.bindMariaValue(v));
             rowPlaceholders.push("?");
           }
           valuesSql.push(`(${rowPlaceholders.join(", ")})`);
@@ -1430,7 +1418,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         mStmt?.();
       }
 
-      const skipReturning = (options as any)?.skipReturning === true;
+      const skipReturning = options?.skipReturning === true;
       if (skipReturning) {
         return synthesizedRows as unknown as T[];
       }
@@ -1439,7 +1427,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         mariaDoubleParseJson: true,
         table: collection,
         inPlace: true,
-      }) as T[];
+      }) as unknown as T[];
     } catch (err) {
       // Never swallow silently: an insertMany failure must be visible in logs,
       // not vanish into the caller's fallback unannounced.
@@ -1460,7 +1448,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     data: EntityUpdate<T>,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T>> {
-    const skipReturning = (options as any)?.skipReturning === true;
+    const skipReturning = options?.skipReturning === true;
     // Inside an outer transaction WITHOUT a raw handle (a Drizzle tx from
     // another caller) the raw pool path would bypass the txn connection —
     // defer to the base Drizzle path. With the TransactionModule's raw
@@ -1483,10 +1471,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
           : data;
       const table = this.getTable(collection);
       if (!table) throw new Error(`Collection table not found: ${collection}`);
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+      const idCol = this.getIdColumn(table);
       if (!idCol) throw new Error("ID column not found");
       const idColName = idCol.name || "_id";
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
 
       const now = new Date();
       const values = this.prepareUpdateValues(table, d, id, now, options);
@@ -1503,7 +1491,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       }
 
       const setPairs: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       const columns = Object.keys(values);
       if (columns.length === 0) {
         return super.update(collection, id, data, options);
@@ -1527,9 +1515,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
           // (e.g. plugin_storage: collectionName → `collection`).
           const phys = this.getColumn(table, col);
           const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
-          const isJson = phys?.name === "data" || (phys as any)?.dataType === "json";
           setPairs.push(
-            isJson && mergeJsonData
+            this.isJsonColumn(phys) && mergeJsonData
               ? `\`${safeCol}\` = JSON_MERGE_PATCH(COALESCE(\`${safeCol}\`, '{}'), ?)`
               : `\`${safeCol}\` = ?`,
           );
@@ -1547,13 +1534,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       }
       for (const col of columns) {
         const val = values[col];
-        params.push(
-          val === null || val === undefined
-            ? null
-            : typeof val === "object" && !(val instanceof Date)
-              ? JSON.stringify(val)
-              : val,
-        );
+        params.push(val === undefined ? null : AdapterCore.bindMariaValue(val));
       }
 
       const useReturning = !skipReturning && this._updateReturningSupported === true;
@@ -1563,7 +1544,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       // round-trip count uncountable. One mark per statement, so
       // N = Σ db:*:stmt ÷ ns:persist and per-statement latency compare across engines.
       const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:upd:stmt") : null;
-      const rows = (await rawExec(sqlText, [...params, String(id), ...tenantParams])) as any;
+      const rows: unknown = await rawExec(sqlText, [...params, String(id), ...tenantParams]);
       mStmt?.();
 
       if (skipReturning) {
@@ -1629,9 +1610,11 @@ export abstract class AdapterCore extends SqlAdapterCore {
         this.metrics.queryCount++;
         return this.okEnvelope(finalData as T, true);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       this._updateReturningSupported = false;
-      logger.debug(`MariaDB raw update path fell back to base update path: ${err.message}`);
+      logger.debug(
+        `MariaDB raw update path fell back to base update path: ${getSqlErrorMessage(err)}`,
+      );
     }
     return super.update(collection, id, data, options);
   }
@@ -1653,7 +1636,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * batch is all-or-nothing; returns null on any failure (nothing committed).
    */
   public override async rawBulkUpdate(
-    table: any,
+    table: unknown,
     _collection: string,
     updates: Array<{ id: DatabaseId; data: Partial<Record<string, unknown>> }>,
     now: Date,
@@ -1664,23 +1647,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
       if (!this.pool) return null;
       const txnConn = this.getTxnConn(options);
       if (options?.transaction && !txnConn) return null;
-      if (updates.length < 2) return null;
-      tableName = getTableName(table);
-      const safeTableName = assertSafeSqlIdentifier(tableName, "table");
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
-      if (!idCol) return null;
-      const idColName = idCol?.name || "_id";
-
-      // 🛡️ TENANT ISOLATION: fail-closed guard (BatchModule asserts too; keep
-      // defense-in-depth for direct calls) + tenant WHERE like rawFindById.
-      if (this.getColumn(table, "tenantId")) {
-        applyTenantFilter([], this.getColumn(table, "tenantId"), options);
-      }
+      const batch = this.prepareBulkUpdateBatch(table, updates, now, options);
+      if (!batch) return null;
+      tableName = batch.tableName;
+      const { safeTableName, idColName, prepared, setCols } = batch;
       const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
 
-      const prepared = updates.map((u) =>
-        this.prepareUpdateValues(table, u.data, u.id as string, now, options),
-      );
       // 🐛 PK CARRIER: prepareUpdateValues (isUpdate=true) deliberately omits the
       // primary key — crud.update must never write it back into SET. Both bulk
       // strategies below need the id to match rows (JSON_TABLE JOIN / CASE
@@ -1691,29 +1663,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
       prepared.forEach((values, i) => {
         values[idColName] = ids[i];
       });
-
-      // 🔀 PARTIAL-UPDATE MERGE: `JSON_MERGE_PATCH` can wrap the `data` column in
-      // this one statement, but only for patches it expresses like a shallow merge.
-      // A nested object / explicit-null patch needs every row's stored blob — refuse
-      // the fast path so the caller's per-row loop merges each row exactly.
-      const jsonPatchRows = prepared.filter((v) => getJsonDataPatch(v) !== undefined);
-      if (jsonPatchRows.some((v) => !this.canMergeJsonInOneStatement(getJsonDataPatch(v)!))) {
-        return null;
-      }
-
-      const setCols: string[] = [];
-      const seen = new Set<string>();
-      for (const values of prepared) {
-        for (const k in values) {
-          if (!Object.hasOwn(values, k)) continue;
-          if (k === idColName || k === "id") continue;
-          if (!seen.has(k)) {
-            seen.add(k);
-            setCols.push(k);
-          }
-        }
-      }
-      if (setCols.length === 0) return null;
 
       // 🚀 JSON_TABLE FAST PATH (MariaDB 10.6+): one bound JSON array parameter
       // per chunk with CONSTANT SQL text per column set → mysql2's server-side
@@ -1768,9 +1717,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * Dispatches updates to the bulk update engine and returns the updated items.
    */
   protected override async rawUpdateManyReturning<T extends BaseEntity>(
-    table: any,
+    table: unknown,
     collection: string,
-    batch: Array<{ id: DatabaseId; values: Record<string, any>; options: BaseQueryOptions }>,
+    batch: Array<{ id: DatabaseId; values: Record<string, unknown>; options: BaseQueryOptions }>,
   ): Promise<T[] | null> {
     const len = batch.length;
     if (len === 0) return [];
@@ -1808,21 +1757,24 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * are pre-formatted to mysql2's 'YYYY-MM-DD HH:MM:SS.mmm'.
    */
   private async rawBulkUpdateJsonTable(
-    table: any,
+    table: unknown,
     safeTableName: string,
     idColName: string,
     tenantSql: string,
     tenantParams: unknown[],
-    prepared: any[],
+    prepared: Record<string, unknown>[],
     setCols: string[],
-    txnConn: any,
+    txnConn: MysqlConnectionLike | null,
   ): Promise<{ modifiedCount: number }> {
     const safeIdCol = assertSafeSqlIdentifier(idColName, "column");
     const colMeta = setCols.map((col) => {
       const phys = this.getColumn(table, col);
       const physName = phys?.name ?? col;
-      const isJson = physName === "data" || (phys as any)?.dataType === "json";
-      return { col, safeCol: assertSafeSqlIdentifier(physName, "column"), isJson };
+      return {
+        col,
+        safeCol: assertSafeSqlIdentifier(physName, "column"),
+        isJson: this.isJsonColumn(phys),
+      };
     });
     const physCols = colMeta.filter((m) => !m.isJson);
     const dataCol = colMeta.find((m) => m.isJson);
@@ -1909,10 +1861,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
     }
 
     let modifiedCount = 0;
-    const runChunks = async (rawExec: (sql: string, params?: any[]) => Promise<any>) => {
+    const runChunks = async (rawExec: MysqlChunkExecutor) => {
       for (const doc of chunkDocs) {
         const res = await rawExec(rawSql, [doc, ...tenantParams]);
-        modifiedCount += Number((res as any)?.affectedRows ?? 0);
+        modifiedCount += Number((res as { affectedRows?: number } | undefined)?.affectedRows ?? 0);
       }
     };
 
@@ -1928,98 +1880,38 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * interchangeable with identical null-presence and patch semantics.
    */
   private async rawBulkUpdateCaseLadder(
-    table: any,
+    table: unknown,
     safeTableName: string,
     idColName: string,
     tenantSql: string,
     tenantParams: unknown[],
-    prepared: any[],
+    prepared: Record<string, unknown>[],
     setCols: string[],
-    txnConn: any,
+    txnConn: MysqlConnectionLike | null,
   ): Promise<{ modifiedCount: number }> {
     // MariaDB max placeholders (65535) — same conservative chunking as the
     // other adapters; CASE columns cost 2 params/row + 1 id in WHERE IN.
     const maxParams = 65_000;
     const maxRowsPerChunk = Math.max(1, Math.floor(maxParams / (setCols.length * 2 + 1)));
 
-    const bind = (v: unknown) =>
-      v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
-    const sameValue = (a: unknown, b: unknown): boolean => {
-      if (a === b) return true;
-      if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
-      if (a && b && typeof a === "object" && typeof b === "object") {
-        return JSON.stringify(a) === JSON.stringify(b);
-      }
-      return false;
-    };
-
     let modifiedCount = 0;
-    const runChunks = async (rawExec: (sql: string, params?: any[]) => Promise<any>) => {
+    const runChunks = async (rawExec: MysqlChunkExecutor) => {
       for (let start = 0; start < prepared.length; start += maxRowsPerChunk) {
         const chunk = prepared.slice(start, start + maxRowsPerChunk);
-        const chunkIds = prepared
-          .slice(start, start + maxRowsPerChunk)
-          .map((v: any) => String(v[idColName]));
-
-        const setPairs: string[] = [];
-        const params: unknown[] = [];
-        for (const col of setCols) {
-          const phys = this.getColumn(table, col);
-          const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
-          const isJson = phys?.name === "data" || (phys as any)?.dataType === "json";
-          const jsonWrap =
-            isJson && chunk.some((v) => getJsonDataPatch(v) !== undefined)
-              ? this.jsonMergeWrapper(`\`${safeCol}\``)
-              : null;
-
-          let constant = true;
-          let firstVal: unknown;
-          let firstSet = false;
-          for (const values of chunk) {
-            if (!Object.hasOwn(values, col)) {
-              constant = false;
-              break;
-            }
-            const v = values[col];
-            if (!firstSet) {
-              firstVal = v;
-              firstSet = true;
-            } else if (!sameValue(v, firstVal)) {
-              constant = false;
-              break;
-            }
-          }
-
-          if (constant) {
-            setPairs.push(
-              jsonWrap
-                ? `\`${safeCol}\` = ${jsonWrap.prefix}?${jsonWrap.suffix}`
-                : `\`${safeCol}\` = ?`,
-            );
-            params.push(bind(firstVal));
-            continue;
-          }
-
-          const whens: string[] = [];
-          for (let i = 0; i < chunk.length; i++) {
-            const values = chunk[i];
-            if (!Object.hasOwn(values, col)) continue;
-            whens.push("WHEN ? THEN ?");
-            params.push(chunkIds[i], bind(values[col]));
-          }
-          const safeIdCol = assertSafeSqlIdentifier(idColName, "column");
-          const caseSql = `CASE \`${safeIdCol}\` ${whens.join(" ")} ELSE \`${safeCol}\` END`;
-          setPairs.push(
-            jsonWrap
-              ? `\`${safeCol}\` = ${jsonWrap.prefix}${caseSql}${jsonWrap.suffix}`
-              : `\`${safeCol}\` = ${caseSql}`,
-          );
-        }
-
-        const idPlaceholders = chunkIds.map(() => "?").join(", ");
-        const rawSql = `UPDATE \`${safeTableName}\` SET ${setPairs.join(", ")} WHERE \`${assertSafeSqlIdentifier(idColName, "column")}\` IN (${idPlaceholders})${tenantSql}`;
-        const res = await rawExec(rawSql, [...params, ...chunkIds, ...tenantParams]);
-        modifiedCount += Number((res as any)?.affectedRows ?? 0);
+        const chunkIds = chunk.map((v) => String(v[idColName]));
+        const { sql: rawSql, params } = this.buildBulkUpdateCaseChunk(
+          table,
+          safeTableName,
+          idColName,
+          setCols,
+          chunk,
+          chunkIds,
+          tenantSql,
+          tenantParams,
+          AdapterCore.bindMariaValue,
+        );
+        const res = await rawExec(rawSql, params);
+        modifiedCount += Number((res as { affectedRows?: number } | undefined)?.affectedRows ?? 0);
       }
     };
 
@@ -2034,12 +1926,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * whole batch is all-or-nothing.
    */
   private async runBulkUpdateChunks(
-    txnConn: any,
-    runChunks: (rawExec: (sql: string, params?: any[]) => Promise<any>) => Promise<void>,
+    txnConn: MysqlConnectionLike | null,
+    runChunks: (rawExec: MysqlChunkExecutor) => Promise<void>,
   ): Promise<void> {
     if (txnConn) {
-      await runChunks(async (sql: string, params: any[] = []) => {
-        const [rows] = await txnConn.execute(sql, params);
+      await runChunks(async (sqlText: string, params: unknown[] = []) => {
+        const [rows] = await txnConn.execute(sqlText, params);
         return rows;
       });
       return;
@@ -2051,8 +1943,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
-      await runChunks(async (sql: string, params: any[] = []) => {
-        const [rows] = await conn.execute(sql, params);
+      await runChunks(async (sqlText: string, params: unknown[] = []) => {
+        const [rows] = await conn.execute(sqlText, params as MysqlExecuteValues);
         return rows;
       });
       await conn.commit();
@@ -2079,8 +1971,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
       async () => {
         const table = this.getTable(collection);
         if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = getTableName(table);
-        const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+        const tableName = getTableName(table as Table);
+        const idCol = this.getIdColumn(table);
         if (!idCol) throw new Error("ID column not found");
 
         // Identifiers may be embedded; values (_id, amount, tenantId) are always bound via raw.execute.
@@ -2131,8 +2023,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
                       `INSERT INTO \`${tableName}\` (\`_id\`, \`data\`, \`updatedAt\`) VALUES (?, '{}', NOW()) ON DUPLICATE KEY UPDATE \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = NOW() RETURNING *`,
                     (pathParams) => [idStr, ...pathParams, amountNum],
                     safeField,
-                  )) as any[])
-                : ((await this.raw.execute(upsertSql, upsertParams)) as any[]);
+                  )) as unknown[])
+                : ((await this.raw.execute(upsertSql, upsertParams)) as unknown[]);
             if (Array.isArray(rows) && rows.length > 0) {
               this._insertReturningSupported = true;
               return convertDatesToISO(rows[0], {
@@ -2140,10 +2032,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
                 table: collection,
               }) as Record<string, unknown>;
             }
-          } catch (err: any) {
+          } catch (err: unknown) {
             this._insertReturningSupported = false;
             logger.debug(
-              `MariaDB INSERT...RETURNING not supported, using inline SELECT fallback: ${err.message}`,
+              `MariaDB INSERT...RETURNING not supported, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
             );
           }
         }
@@ -2171,7 +2063,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         const fallbackRows = (await this.raw.execute(
           `SELECT * FROM \`${tableName}\` WHERE \`${idColName}\` = ?${tenantSql} LIMIT 1`,
           [idStr, ...tenantParams],
-        )) as any[];
+        )) as unknown[];
 
         if (!Array.isArray(fallbackRows) || fallbackRows.length === 0) {
           throw new Error(`Entry not found after increment: ${idStr}`);
@@ -2192,25 +2084,23 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // Create Model (Table Provisioning)
   // --------------------------------------------------------------------------
 
-  public async createModel(schemaData: any, force = false): Promise<void> {
-    const tableName = schemaData._id || schemaData.id || schemaData.name || schemaData.slug;
-    if (!tableName) throw new Error("Schema must have an _id or name");
-
-    // Same registry contract as PostgreSQL: the Drizzle def must list
-    // materialized columns even when this process skips DDL.
-    this.rememberMaterializedColumns(schemaData);
+  public async createModel(schemaData: SqlModelSchemaInput, force = false): Promise<void> {
+    this.resolveAndRegisterModelSchema(schemaData);
 
     await provisionMariadbTable(
       {
-        getTable: (col) => this.getTable(col),
-        raw: this.raw,
+        getTable: (col) => this.getTable(col) as Table,
+        raw: {
+          execute: async (sqlText: string, params?: unknown[]) =>
+            (await this.raw.execute(sqlText, params)) as unknown[],
+        },
         provisionedTables: this._provisionedTables,
         materializedColumns: this.materializedColumns,
-        tableRegistry: this.tableRegistry,
+        tableRegistry: this.tableRegistry as Map<string, Table>,
         wrap: (op, errCode, metric, opts) =>
           this.wrap(op, errCode, metric, opts as AdapterWrapOptions),
       },
-      schemaData,
+      schemaData as unknown as SchemaData,
       force,
     );
   }
@@ -2258,7 +2148,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
    */
   public setTenantPool(
     tenantId: string,
-    connectionUrlOrConfig: string | Record<string, any>,
+    connectionUrlOrConfig: string | Record<string, unknown>,
   ): void {
     const existing = this._tenantPools.get(tenantId);
     if (existing) {
@@ -2284,7 +2174,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
       });
     } else {
       pool = mysql.createPool({
-        ...connectionUrlOrConfig,
+        ...(connectionUrlOrConfig as MysqlPoolConfig),
         ...poolTuning,
       });
     }
@@ -2313,8 +2203,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // Dynamic JSON Field Sort Indexing (MariaDB W1 Resolution)
   // --------------------------------------------------------------------------
 
-  private static readonly SORT_EXPR_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-  private static readonly MAX_DYNAMIC_SORT_INDEXES = 64;
   private _dynamicSortIndexes = new Map<string, "requested" | "done" | "unsupported">();
 
   /**
@@ -2326,14 +2214,14 @@ export abstract class AdapterCore extends SqlAdapterCore {
    */
   protected override onDynamicSort(collection: string, tableName: string, field: string): void {
     if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (field.includes(".") || !AdapterCore.SORT_EXPR_FIELD_RE.test(field)) return;
+    if (field.includes(".") || !SAFE_SQL_FIELD_RE.test(field)) return;
     const table = this.getTable(collection);
     // If field is already a physical column on the table, a generated column index on data is unnecessary
     if (table && this.getColumn(table, field)) return;
 
     const key = `${collection}\0${field}`;
     if (this._dynamicSortIndexes.has(key)) return;
-    if (this._dynamicSortIndexes.size >= AdapterCore.MAX_DYNAMIC_SORT_INDEXES) return;
+    if (this._dynamicSortIndexes.size >= MAX_LAZY_INDEXES) return;
     this._dynamicSortIndexes.set(key, "requested");
 
     const safeTable = assertSafeSqlIdentifier(tableName, "table");

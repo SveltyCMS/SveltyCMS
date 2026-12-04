@@ -134,6 +134,8 @@
 	});
 
 	// --- Helpers ---
+	let resolvedUserNames = $state<Record<string, string>>({});
+
 	function isUUID(str: string): boolean {
 		// Support both standard UUIDs (with dashes) and dashless UUIDs (32 hex chars)
 		return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(str);
@@ -169,6 +171,9 @@
 					return user.email.split('@')[0];
 				}
 			}
+			if (resolvedUserNames[value]) {
+				return resolvedUserNames[value];
+			}
 			// UUID fallback: show truncated ID instead of raw UUID for non-current users
 			if (isUUID(value) && user && user._id !== value) {
 				return `User ${value.substring(0, 8)}...`;
@@ -177,6 +182,82 @@
 
 		return value;
 	}
+
+	$effect(() => {
+		const ids = [currentEntry?.createdBy, currentEntry?.updatedBy].filter(
+			(id): id is string =>
+				typeof id === 'string' &&
+				isUUID(id) &&
+				(!user || user._id !== id) &&
+				!(id in resolvedUserNames)
+		);
+		if (ids.length === 0) return;
+
+		const uniqueIds = Array.from(new Set(ids));
+		const entryId = currentEntry?._id ? String(currentEntry._id) : '';
+		const collectionId = currentCollection?._id ? String(currentCollection._id) : '';
+		const controller = new AbortController();
+
+		void (async () => {
+			const updates: Record<string, string> = {};
+			for (const uid of uniqueIds) {
+				try {
+					const res = await fetch(`/api/user/${encodeURIComponent(uid)}`, {
+						signal: controller.signal
+					});
+					if (!res.ok) continue;
+					const json = (await res.json()) as {
+						data?: { username?: string; firstName?: string; lastName?: string; email?: string };
+						username?: string;
+						firstName?: string;
+						lastName?: string;
+						email?: string;
+					};
+					const u = json?.data ?? json;
+					const label =
+						(u?.username && !isUUID(u.username) ? u.username : '') ||
+						[u?.firstName, u?.lastName].filter(Boolean).join(' ') ||
+						(u?.email ? u.email.split('@')[0] : '');
+					if (label) updates[uid] = label;
+				} catch (err) {
+					if ((err as Error)?.name === 'AbortError') return;
+					logger.debug('[RightSidebar] user lookup skipped:', err);
+				}
+			}
+
+			const missing = uniqueIds.filter((uid) => !updates[uid]);
+			if (missing.length > 0 && entryId && collectionId) {
+				try {
+					const wfRes = await fetch(
+						`/api/workflows?entryId=${encodeURIComponent(entryId)}&collectionId=${encodeURIComponent(collectionId)}`,
+						{ signal: controller.signal }
+					);
+					if (wfRes.ok) {
+						const wfJson = (await wfRes.json()) as {
+							success?: boolean;
+							data?: { actorNames?: Record<string, string> };
+						};
+						const actorNames = wfJson?.data?.actorNames;
+						if (actorNames) {
+							for (const uid of missing) {
+								const name = actorNames[uid]?.trim();
+								if (name) updates[uid] = name;
+							}
+						}
+					}
+				} catch (err) {
+					if ((err as Error)?.name === 'AbortError') return;
+					logger.debug('[RightSidebar] workflow actor lookup skipped:', err);
+				}
+			}
+
+			if (Object.keys(updates).length > 0 && !controller.signal.aborted) {
+				resolvedUserNames = { ...resolvedUserNames, ...updates };
+			}
+		})();
+
+		return () => controller.abort();
+	});
 
 	function formatDate(dateStr: string | Date | number | undefined | null): string {
 		if (!dateStr) {

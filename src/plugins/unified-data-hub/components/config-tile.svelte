@@ -33,16 +33,16 @@
 >
 	<iconify-icon
 		icon="mdi:database-sync"
-		class="text-3xl lg:text-4xl text-tertiary-500 transition-transform duration-300 group-hover:scale-110"
+		class="text-3xl lg:text-4xl text-tertiary-600 dark:text-tertiary-400 transition-transform duration-300 group-hover:scale-110"
 	></iconify-icon>
 	<div class="flex flex-col items-center gap-0.5">
 		<p
-			class="w-full truncate text-xs font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-500 dark:group-hover:text-primary-500 lg:text-sm"
+			class="w-full truncate text-xs font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-400 dark:group-hover:text-primary-400 lg:text-sm"
 		>
 			Unified Hub
 		</p>
 		{#if subtitle}
-			<p class="text-[9px] text-surface-400 dark:text-surface-500 line-clamp-1">{subtitle}</p>
+			<p class="text-[9px] text-(--admin-text-muted) line-clamp-1">{subtitle}</p>
 		{/if}
 	</div>
 </button>

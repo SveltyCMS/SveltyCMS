@@ -37,18 +37,23 @@ async function openGallery(page: Page) {
   await dismissCookieConsent(page);
 }
 
+let uploadSeq = 0;
+
 async function uploadImage(page: Page): Promise<string> {
   // Unique name AND pixels: the upload API dedupes by content hash across the
-  // whole tenant. Reusing a fixture reused a row that another spec had moved
-  // into a folder, so the "upload at root" landed nowhere visible.
-  const filename = `e2e-bulk-${Date.now().toString(36)}.png`;
-  const seed = Math.floor(Math.random() * 200) + 20;
+  // whole tenant. A monotonic counter guarantees distinct RGB tuples so serial
+  // uploads inside one spec never collide on SHA-256 (unlike a 1-in-200 random seed).
+  const seq = ++uploadSeq;
+  const filename = `e2e-bulk-${Date.now().toString(36)}-${seq}.png`;
+  const r = (seq * 53 + (Date.now() & 0x7f)) % 256;
+  const g = (seq * 97 + ((Date.now() >> 4) & 0x7f)) % 256;
+  const b = (seq * 131 + ((Date.now() >> 8) & 0x7f)) % 256;
   const buffer = await sharp({
     create: {
       width: 64,
       height: 48,
       channels: 3,
-      background: { r: seed, g: (seed * 7) % 255, b: (seed * 13) % 255 },
+      background: { r, g, b },
     },
   })
     .png()

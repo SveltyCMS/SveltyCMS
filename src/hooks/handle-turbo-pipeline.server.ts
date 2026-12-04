@@ -20,6 +20,7 @@ import {
   getSetupState,
   SetupState,
   isSetupComplete,
+  getFastSetupCacheGeneration,
   getTestSecret,
 } from "@utils/server/setup-check";
 import { getOverallState, getSystemState, isSystemReady } from "@src/stores/system/state.svelte.ts";
@@ -289,6 +290,60 @@ const IS_STRICT_SETUP_CHECK =
   typeof globalThis !== "undefined" &&
   (globalThis as any).process?.env?.STRICT_SETUP_CHECK === "true";
 
+const SETUP_COMPLETE_MEMO_TTL_MS = 2000;
+let memoizedSetupComplete: boolean | null = null;
+let memoizedSetupCompleteAt = 0;
+let memoizedSetupGeneration = -1;
+
+/** Read-only view of the process-wide setup flags (avoids repeated `any` casts). */
+const setupGlobals = globalThis as typeof globalThis & {
+  __SVELTY_SETUP_COMPLETE__?: boolean;
+  __SVELTY_SETUP_FORCED_COMPLETE__?: boolean | null;
+};
+
+/**
+ * Memoized wrapper around `isSetupComplete()` (2s TTL) so READY instances don't
+ * hit the filesystem on every request, while still observing a missing
+ * `config/private.ts` on fresh installs and immediately observing completion on
+ * `/setup`, `/api/setup`, and `/api/testing`.
+ *
+ * The memo is keyed to the fast-check cache generation so that
+ * `invalidateSetupCache()` (setup completion, reset, seeding) cannot be masked
+ * by an unexpired TTL — a stale `false` would bounce the first post-setup
+ * request back to `/setup`.
+ */
+function isSetupCompleteMemoized(pathname: string): boolean {
+  if (setupGlobals.__SVELTY_SETUP_COMPLETE__ === true) return true;
+  if (setupGlobals.__SVELTY_SETUP_FORCED_COMPLETE__ === true) return true;
+  const bypassMemo =
+    pathname.startsWith("/setup") ||
+    /^\/[a-z]{2,5}(-[a-zA-Z]+)?\/setup/.test(pathname) ||
+    pathname.startsWith("/api/setup") ||
+    pathname.startsWith("/api/testing");
+  const now = Date.now();
+  const generation = getFastSetupCacheGeneration();
+  if (
+    !bypassMemo &&
+    memoizedSetupComplete !== null &&
+    memoizedSetupGeneration === generation &&
+    now - memoizedSetupCompleteAt < SETUP_COMPLETE_MEMO_TTL_MS
+  ) {
+    return memoizedSetupComplete;
+  }
+  const result = isSetupComplete();
+  memoizedSetupComplete = result;
+  memoizedSetupCompleteAt = now;
+  memoizedSetupGeneration = generation;
+  return result;
+}
+
+/** Resets the 2s `isSetupComplete()` memo (used by unit tests). */
+export function resetSetupCompleteMemo(): void {
+  memoizedSetupComplete = null;
+  memoizedSetupCompleteAt = 0;
+  memoizedSetupGeneration = -1;
+}
+
 // Main Turbo Pipeline Hook
 export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
   const requestId = generateRequestId();
@@ -511,19 +566,16 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       overallState === "DEGRADED";
 
     const isTestMode = resolveTestMode(process.env);
+    const isConfigPresent = isSetupCompleteMemoized(pathname);
 
     let setupState: SetupState;
 
-    if (isSystemOperationallyReady && !isTestMode) {
+    if (isSystemOperationallyReady && !isTestMode && isConfigPresent) {
       setupState = SetupState.COMPLETE;
     } else {
       // ── 3. ROBUST SETUP REDIRECT (FAST-PATH) ─────────────────────────────────
       // Shallow check first: If no private.ts, we DEFINITELY need setup.
-      // ⚡️ PERFORMANCE: Bypass expensive filesystem check if build-time constant says it's complete
-      const isComplete =
-        (typeof (globalThis as any).__SVELTY_SETUP_COMPLETE__ !== "undefined" &&
-          (globalThis as any).__SVELTY_SETUP_COMPLETE__ === true) ||
-        isSetupComplete();
+      const isComplete = isConfigPresent;
 
       if (!isComplete) {
         const isSetupRoute =

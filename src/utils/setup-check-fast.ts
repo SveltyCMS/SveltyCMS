@@ -4,6 +4,7 @@ import { isAutomatedTestHarness, resolvePrivateConfigFileName } from "./private-
 
 let cachedResult: { value: boolean; at: number } | null = null;
 const CACHE_TTL_MS = 2000;
+let cacheGeneration = 0;
 
 /** Runtime env — never use bare `process.env.X` (Vite may mangle those at build time). */
 function runtimeEnv(key: string): string | undefined {
@@ -12,6 +13,16 @@ function runtimeEnv(key: string): string | undefined {
 
 export function invalidateFastSetupCache(): void {
   cachedResult = null;
+  cacheGeneration += 1;
+}
+
+/**
+ * Monotonic counter bumped on every invalidation. Derivative caches (e.g. the
+ * turbo-pipeline setup memo) compare it so an invalidation cannot be masked by
+ * their own TTL.
+ */
+export function getFastSetupCacheGeneration(): number {
+  return cacheGeneration;
 }
 
 /**

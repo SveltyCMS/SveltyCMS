@@ -296,7 +296,9 @@ Features:
 						{formatMimeType(activeFile.mimeType)}
 						{#if pendingCount > 0 || savedCount > 0}
 							<span class="text-(--admin-text-muted)"> · </span>
-							<span class="text-primary-500">{pendingCount + savedCount} tags</span>
+							<span class="text-tertiary-600 dark:text-primary-400"
+								>{pendingCount + savedCount} tags</span
+							>
 						{/if}
 					</p>
 				</div>
@@ -317,7 +319,10 @@ Features:
 							<h3
 								class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-surface-600 dark:text-surface-100"
 							>
-								<iconify-icon icon="mdi:robot-outline" width="16" class="shrink-0 text-primary-500"
+								<iconify-icon
+									icon="mdi:robot-outline"
+									width="16"
+									class="shrink-0 text-tertiary-600 dark:text-primary-400"
 								></iconify-icon>
 								<span>AI / Pending</span>
 								{#if pendingCount > 0}

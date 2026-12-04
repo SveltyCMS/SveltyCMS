@@ -636,7 +636,7 @@ search filtering, and RTL support.
 						? cn(
 								'flex-col items-center justify-center gap-1 overflow-hidden rounded-lg px-1 py-2 text-center',
 								isSelected
-									? 'border-primary-500/40 bg-primary-500/10 text-primary-600 dark:text-primary-400 shadow-xs'
+									? 'border-tertiary-500/40 dark:border-primary-500/40 bg-tertiary-500/10 dark:bg-primary-500/10 text-tertiary-600 dark:text-primary-400 shadow-xs'
 									: isCategory
 										? 'bg-tertiary-500/10 text-surface-900 hover:bg-tertiary-500/20 dark:bg-tertiary-900/20 dark:text-surface-100'
 										: 'bg-surface-500/10 text-surface-900 hover:bg-surface-500/20 dark:bg-surface-800/60 dark:text-surface-100 dark:hover:bg-surface-700',
@@ -647,7 +647,7 @@ search filtering, and RTL support.
 								densityTokens.padding,
 								densityTokens.touch,
 								isSelected
-									? 'bg-primary-500/10 border-primary-500/30 text-primary-600 dark:text-primary-400 shadow-xs'
+									? 'bg-tertiary-500/10 dark:bg-primary-500/10 border-tertiary-500/30 dark:border-primary-500/30 text-tertiary-600 dark:text-primary-400 shadow-xs'
 									: isCategory
 										? 'bg-tertiary-500/10 text-surface-900 hover:bg-tertiary-500/20 dark:bg-tertiary-900/20 dark:text-surface-100'
 										: 'bg-surface-500/10 text-surface-900 hover:bg-surface-500/20 dark:bg-surface-800/60 dark:text-surface-100 dark:hover:bg-surface-700',
@@ -699,7 +699,7 @@ search filtering, and RTL support.
 							width={isCompactRail ? '22' : densityTokens.icon}
 							class={cn(
 								isSelected
-									? 'text-primary-600 dark:text-primary-500'
+									? 'text-tertiary-600 dark:text-primary-400'
 									: isCategory
 										? categoryIconColorClass
 										: iconColorClass
@@ -717,7 +717,7 @@ search filtering, and RTL support.
 						densityTokens.font,
 						isCompactRail && 'max-w-full text-center leading-tight',
 						isSelected
-							? 'font-bold text-primary-600 dark:text-primary-500'
+							? 'font-bold text-tertiary-600 dark:text-primary-400'
 							: 'font-medium text-(--admin-text-body)'
 					)}
 				>

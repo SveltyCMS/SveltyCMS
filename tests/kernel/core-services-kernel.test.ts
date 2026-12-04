@@ -1088,7 +1088,9 @@ describe("Kernel: SQL JSON Patching, Shallow Merge Semantics & Lost-Update-Free 
       .where({ sku: "DOES-NOT-EXIST", tenantId: TENANT_JSON } as Partial<CatalogEntry>)
       .findOneOrFail();
     expect(missingOrFail.success).toBe(false);
-    expect(missingOrFail.error?.code).toBe("NOT_FOUND");
+    if (!missingOrFail.success) {
+      expect(missingOrFail.error?.code).toBe("NOT_FOUND");
+    }
   });
 
   it("performs lost-update-free concurrent key-level JSON patching via media.files.updateMetadata (json_set)", async () => {

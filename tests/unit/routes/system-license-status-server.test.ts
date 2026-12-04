@@ -41,8 +41,8 @@ const ACTIVE_LICENSE = {
   hasLicense: true,
 };
 
-// The route requires `system:read` (or admin). The default fixture is an admin so the
-// success/failure-path cases below exercise the license logic rather than the guard.
+// Any real authenticated CMS user (admin, editor, reviewer, etc.) may poll extension
+// license booleans; unauthenticated and ephemeral anonymous callers receive 401.
 const DEFAULT_LOCALS = {
   user: { _id: "user-1", email: "admin@test.com", isAdmin: true },
   isAdmin: true,
@@ -72,7 +72,7 @@ describe("/api/system/license-status", () => {
     mockGetOrSetSWR.mockReset();
   });
 
-  it("returns 401 with an inactive envelope when unauthenticated", async () => {
+  it("returns 401 with an inactive envelope when unauthenticated or anonymous", async () => {
     const response = await GET(makeEvent("?type=plugin&id=demo", { user: undefined }));
     const body = (await response.json()) as { active: boolean; reason: string };
 
@@ -80,22 +80,35 @@ describe("/api/system/license-status", () => {
     expect(body.active).toBe(false);
     expect(body.reason).toBe("Unauthorized");
     expect(mockGetOrSetSWR).not.toHaveBeenCalled();
-  });
 
-  it("returns 403 when an authenticated user lacks system:read", async () => {
-    const response = await GET(
+    const anonResponse = await GET(
       makeEvent("?type=plugin&id=demo", {
-        user: { _id: "user-2", email: "editor@test.com" },
+        user: { _id: "anon-1", role: "guest", isAnonymous: true },
         roles: [],
         tenantId: TENANT,
       }),
     );
-    const body = (await response.json()) as { active: boolean; reason: string };
-
-    expect(response.status).toBe(403);
-    expect(body.active).toBe(false);
-    expect(body.reason).toBe("Forbidden");
+    expect(anonResponse.status).toBe(401);
     expect(mockGetOrSetSWR).not.toHaveBeenCalled();
+  });
+
+  it("allows authenticated non-admin users (editor/reviewer) without system:read", async () => {
+    mockCheckLicense.mockResolvedValue(ACTIVE_LICENSE);
+    mockGetOrSetSWR.mockImplementation(passThroughToLicense);
+
+    for (const role of ["editor", "reviewer"]) {
+      const response = await GET(
+        makeEvent("?type=dashboard&id=security", {
+          user: { _id: `user-${role}`, email: `${role}@test.com`, role },
+          roles: [],
+          tenantId: TENANT,
+        }),
+      );
+      const body = (await response.json()) as typeof ACTIVE_LICENSE;
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual(ACTIVE_LICENSE);
+    }
   });
 
   it("returns 400 for a missing id, a missing type and an unknown type", async () => {

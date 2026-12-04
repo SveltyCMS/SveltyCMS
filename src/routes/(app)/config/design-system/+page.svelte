@@ -1312,7 +1312,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 											href="https://marketplace.sveltycms.com"
 											target="_blank"
 											rel="noopener"
-											class="text-tertiary-500 dark:text-primary-500 underline"
+											class="text-tertiary-600 dark:text-primary-400 underline"
 											>{theme_marketplace_url()}</a
 										>.
 										{#if marketplaceSource === 'local'}

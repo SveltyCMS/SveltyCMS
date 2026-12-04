@@ -69,6 +69,7 @@ interface GalleryPage {
   total: number;
   hasNextPage: boolean;
   hasPreviousPage: boolean;
+  error?: string | null;
 }
 
 function parseGalleryPage(raw: string | null): number {
@@ -184,13 +185,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
           total: 0,
           hasNextPage: false,
           hasPreviousPage: false,
+          error: null,
         };
-        // Use db-agnostic adapter method to fetch media (soft-fail: empty list > 500)
+        const failedPage = (message: string): GalleryPage => ({
+          ...emptyPage,
+          error: message,
+        });
+        // Use db-agnostic adapter method to fetch media (soft-fail: inline Retry card > 500)
         try {
           const getByFolder = dbAdapter.media?.files?.getByFolder;
           if (typeof getByFolder !== "function") {
             logger.warn("media.files.getByFolder is unavailable — returning empty media list");
-            return emptyPage;
+            return failedPage("Media storage is temporarily unavailable. Please try again.");
           }
           const mediaResult = await getByFolder(folderId as DatabaseId | undefined, {
             pageSize: GALLERY_PAGE_SIZE,
@@ -207,7 +213,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
             // Push metadata.* clauses into SQLite JSON1 / PG jsonb / Mongo when possible
             ...(jsonPath ? { jsonPath } : {}),
           });
-          if (!mediaResult?.success || !mediaResult.data) return emptyPage;
+          if (!mediaResult?.success || !mediaResult.data) {
+            return failedPage("Could not load media assets for this folder. Please try again.");
+          }
           const { items, total, hasNextPage, hasPreviousPage } = mediaResult.data;
           const pageItems = (items as unknown as Record<string, unknown>[]) || [];
           return {
@@ -217,12 +225,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
             total: typeof total === "number" ? total : pageItems.length,
             hasNextPage: hasNextPage === true,
             hasPreviousPage: hasPreviousPage === true,
+            error: null,
           };
         } catch (mediaErr) {
           logger.warn(
             `Media getByFolder failed (non-fatal): ${mediaErr instanceof Error ? mediaErr.message : String(mediaErr)}`,
           );
-          return emptyPage;
+          return failedPage("Could not load media assets for this folder. Please try again.");
         }
       })(),
     ]);
@@ -328,6 +337,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         hasNextPage: mediaResultPage.hasNextPage,
         hasPreviousPage: mediaResultPage.hasPreviousPage,
       },
+      /** Non-fatal media fetch error — surfaced inline with a Retry control */
+      mediaLoadError: mediaResultPage.error ?? null,
     };
   } catch (err) {
     if (isRedirect(err) || isHttpError(err)) {

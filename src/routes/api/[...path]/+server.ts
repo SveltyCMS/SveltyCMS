@@ -208,7 +208,12 @@ const EXEMPT_AUTH_ACTIONS = new Set([
   "2fa",
 ]);
 const EXEMPT_USER_MFA_ACTIONS = new Set(["me", "login", "logout", "2fa"]);
-const SELF_PROFILE_ACTIONS = new Set(["update-user-attributes", "save-avatar", "delete-avatar"]);
+const SELF_PROFILE_ACTIONS = new Set([
+  "update-user-attributes",
+  "save-avatar",
+  "delete-avatar",
+  "verify-password",
+]);
 
 /**
  * Checks authorization for endpoints in a fail-closed manner.
@@ -287,9 +292,12 @@ export function _checkEndpointPermission(
     if (action === "update-roles") {
       return false;
     }
-    // If updating user attributes or saving avatar on self:
+    // If updating user attributes, verifying own password, or managing own avatar/sessions:
     if (action !== undefined && SELF_PROFILE_ACTIONS.has(action) && segments.length === 2) {
       return true;
+    }
+    if (action === "sessions") {
+      return Boolean(user);
     }
     // Specific user routes: /api/user/[userId]
     // If modifying or reading own profile:
@@ -419,6 +427,7 @@ function warmDispatcherTurboCache(
   isPublic: boolean,
   contentType: string,
 ): void {
+  if (segments[0] === "workflows") return;
   const userIdStr = getUserCacheId(user);
   const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
   const colName =
@@ -784,7 +793,7 @@ export const _handler = async (event: RequestEvent) => {
       const hasCollectionEtag = existingEtag.startsWith('W/"cv1|');
       const contentEtag = hasCollectionEtag ? existingEtag : generateContentEtag(stashedBody);
 
-      if (user) {
+      if (user && namespace !== "workflows") {
         warmDispatcherTurboCache(
           locals,
           url,

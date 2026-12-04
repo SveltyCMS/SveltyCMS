@@ -213,14 +213,16 @@
 	</div>
 
 	{#if transcodeState?.status === 'failed' && transcodeState.error}
-		<p class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-500">
+		<p
+			class="preset-tonal-error rounded-lg border border-error-500/30 p-3 text-xs dark:border-error-500/40"
+		>
 			{transcodeState.error}
 		</p>
 	{/if}
 
 	{#if errorMessage}
 		<p
-			class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-500"
+			class="preset-tonal-error rounded-lg border border-error-500/30 p-3 text-xs dark:border-error-500/40"
 			role="alert"
 			data-testid="transcode-error"
 		>

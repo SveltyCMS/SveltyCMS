@@ -49,6 +49,28 @@ describe("hasApiPermission RBAC evaluation", () => {
     expect(hasApiPermission("guest", "system/health")).toBe(true);
     expect(hasApiPermission("viewer", "settings/public")).toBe(true);
     expect(hasApiPermission("editor", "system")).toBe(true);
+    expect(hasApiPermission("editor", "system/license-status")).toBe(true);
+    expect(hasApiPermission("reviewer", "system/license-status")).toBe(true);
+  });
+
+  it("allows any authenticated role on self-service user sub-routes while denying directory writes to reviewers", () => {
+    for (const subPath of [
+      "user/me",
+      "user/update-user-attributes",
+      "user/save-avatar",
+      "user/delete-avatar",
+      "user/verify-password",
+      "user/sessions",
+      "user/sessions/sess-123",
+      "user/2fa",
+    ]) {
+      expect(hasApiPermission("reviewer", subPath), subPath).toBe(true);
+      expect(hasApiPermission("editor", subPath), subPath).toBe(true);
+    }
+    expect(hasApiPermission("reviewer", "user")).toBe(false);
+    expect(hasApiPermission("reviewer", "user/create-user")).toBe(false);
+    expect(hasApiPermission("reviewer", "user/batch")).toBe(false);
+    expect(hasApiPermission("reviewer", "user/update-roles")).toBe(false);
   });
 
   it("fails closed (denies access) for undefined/unknown endpoints", () => {

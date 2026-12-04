@@ -285,6 +285,7 @@
 									variant="ghost"
 									size="sm"
 									leadingIcon="mdi:pencil"
+									class="text-(--admin-text-muted)"
 									onclick={() => openEditModal(tenant)}
 								>
 									Edit
@@ -303,7 +304,7 @@
 									leadingIcon="mdi:delete-outline"
 									aria-label={`Delete tenant ${tenant.name}`}
 									data-testid={`delete-tenant-mobile-${id}`}
-									class="text-error-500 hover:bg-error-500/10"
+									class="text-error-600 dark:text-error-100 hover:bg-error-500/10"
 									disabled={Boolean(page.data.tenantId && String(page.data.tenantId) === id) ||
 										actionLoading[id]}
 									onclick={() => openDeleteModal(tenant)}
@@ -390,6 +391,7 @@
 												size="sm"
 												leadingIcon="mdi:pencil"
 												title="Edit Tenant & Quotas"
+												class="text-(--admin-text-muted)"
 												onclick={() => openEditModal(tenant)}
 											>
 												Edit
@@ -411,7 +413,7 @@
 													: `Delete tenant ${tenant.name}`}
 												aria-label={`Delete tenant ${tenant.name}`}
 												data-testid={`delete-tenant-${id}`}
-												class="text-error-500 hover:bg-error-500/10"
+												class="text-error-600 dark:text-error-100 hover:bg-error-500/10"
 												disabled={Boolean(
 													page.data.tenantId && String(page.data.tenantId) === id
 												) || actionLoading[id]}
@@ -566,6 +568,7 @@
 			<Button
 				variant="ghost"
 				type="button"
+				class="text-(--admin-text-muted)"
 				disabled={submitting}
 				onclick={() => (modalOpen = false)}
 			>
@@ -582,7 +585,7 @@
 <Modal bind:open={deleteModalOpen} title={tenants_delete_title()} size="sm">
 	<div class="space-y-4 p-2">
 		<div
-			class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm text-error-500 dark:text-error-400"
+			class="rounded-lg border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
 		>
 			{tenants_delete_confirm_prefix()} <strong>{tenantToDelete?.name ?? ''}</strong>
 			{tenants_delete_confirm_suffix()}
@@ -591,6 +594,7 @@
 			<Button
 				variant="ghost"
 				type="button"
+				class="text-(--admin-text-muted)"
 				disabled={deleting}
 				onclick={() => {
 					deleteModalOpen = false;

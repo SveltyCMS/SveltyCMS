@@ -200,7 +200,7 @@
 <div class="flex flex-col gap-4" data-testid="marketplace-catalog">
 	<div class="flex flex-wrap items-end gap-3">
 		<div class="min-w-50 flex-1">
-			<label class="mb-1 block text-xs font-medium text-surface-500" for="mp-search"
+			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-search"
 				>{mp_search()}</label
 			>
 			<Input
@@ -215,7 +215,7 @@
 			/>
 		</div>
 		<div class="w-40">
-			<label class="mb-1 block text-xs font-medium text-surface-500" for="mp-type"
+			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-type"
 				>{mp_type()}</label
 			>
 			<Select
@@ -240,7 +240,10 @@
 		</a>
 	</div>
 
-	<div class="flex items-center gap-2 text-xs text-surface-500" data-testid="marketplace-source">
+	<div
+		class="flex items-center gap-2 text-xs text-(--admin-text-muted)"
+		data-testid="marketplace-source"
+	>
 		<span>{mp_source()}</span>
 		<Badge variant="outline">{source}</Badge>
 		{#if remoteAvailable}
@@ -251,11 +254,14 @@
 	</div>
 
 	{#if loading && items.length === 0}
-		<p class="py-12 text-center text-sm text-surface-500" data-testid="marketplace-loading">
+		<p
+			class="py-12 text-center text-sm text-(--admin-text-muted)"
+			data-testid="marketplace-loading"
+		>
 			{mp_loading_catalog()}
 		</p>
 	{:else if items.length === 0}
-		<p class="py-12 text-center text-sm text-surface-500" data-testid="marketplace-empty">
+		<p class="py-12 text-center text-sm text-(--admin-text-muted)" data-testid="marketplace-empty">
 			{mp_no_packages()}
 		</p>
 	{:else}
@@ -265,7 +271,7 @@
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex items-start gap-3 min-w-0">
 							<div
-								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 dark:bg-surface-800 text-tertiary-500 dark:text-primary-500"
+								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 dark:bg-surface-800 text-tertiary-600 dark:text-primary-400"
 							>
 								<iconify-icon
 									icon={item.icon ||
@@ -284,11 +290,11 @@
 								<h3 class="font-semibold text-surface-900 dark:text-surface-100 truncate">
 									{item.name}
 								</h3>
-								<p class="text-xs text-surface-500 truncate">
+								<p class="text-xs text-(--admin-text-muted) truncate">
 									{item.author}
 									{mp_version_sep()}{item.version}
 									{#if item.category}
-										<span class="opacity-60">· {item.category}</span>
+										<span>· {item.category}</span>
 									{/if}
 								</p>
 							</div>
@@ -302,6 +308,10 @@
 										: item.license === 'paid'
 											? 'warning'
 											: 'tertiary'}
+									preset={item.license !== 'free' && item.license !== 'paid' ? 'tonal' : undefined}
+									color={item.license !== 'free' && item.license !== 'paid'
+										? 'tertiary'
+										: undefined}
 									size="sm"
 									data-testid={`marketplace-license-${item.id}`}
 								>
@@ -333,11 +343,14 @@
 							</a>
 						{/if}
 						{#if item.downloads != null}
-							<span class="text-xs text-surface-500">{item.downloads} {mp_downloads()}</span>
+							<span class="text-xs text-(--admin-text-muted)"
+								>{item.downloads} {mp_downloads()}</span
+							>
 						{/if}
 						<Button
 							variant="ghost"
 							size="sm"
+							class="text-(--admin-text-muted)"
 							onclick={() => {
 								detailItem = item;
 								detailOpen = true;
@@ -383,7 +396,7 @@
 			{licenseTarget?.name ?? 'this package'}
 			{mp_enter_license_part2()}
 		</p>
-		<label class="text-xs font-medium text-surface-500" for="mp-license-key"
+		<label class="text-xs font-medium text-(--admin-text-muted)" for="mp-license-key"
 			>{mp_license_key()}</label
 		>
 		<Input
@@ -429,7 +442,7 @@
 		<div class="flex flex-col gap-4" data-testid="marketplace-package-detail">
 			<div class="flex items-center gap-4 border-b border-(--admin-border-default) pb-4">
 				<div
-					class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-surface-500/10 dark:bg-surface-800 text-tertiary-500 dark:text-primary-500"
+					class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-surface-500/10 dark:bg-surface-800 text-tertiary-600 dark:text-primary-400"
 				>
 					<iconify-icon
 						icon={detailItem.icon ||
@@ -457,6 +470,12 @@
 									: detailItem.license === 'paid'
 										? 'warning'
 										: 'tertiary'}
+								preset={detailItem.license !== 'free' && detailItem.license !== 'paid'
+									? 'tonal'
+									: undefined}
+								color={detailItem.license !== 'free' && detailItem.license !== 'paid'
+									? 'tertiary'
+									: undefined}
 								size="sm"
 							>
 								{detailItem.license === 'free'
@@ -467,7 +486,7 @@
 							</Badge>
 						{/if}
 					</div>
-					<p class="text-xs text-surface-500 mt-1">
+					<p class="text-xs text-(--admin-text-muted) mt-1">
 						{detailItem.author}
 						{mp_version_sep()}v{detailItem.version}
 						{#if detailItem.category}
@@ -493,23 +512,19 @@
 				class="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border border-(--admin-border-default) bg-surface-500/10 p-3 text-xs"
 			>
 				<div>
-					<span class="block text-surface-500">Package ID</span>
-					<span class="font-mono font-medium text-surface-600 dark:text-surface-400"
-						>{detailItem.id}</span
-					>
+					<span class="block text-(--admin-text-muted)">Package ID</span>
+					<span class="font-mono font-medium text-(--admin-text-body)">{detailItem.id}</span>
 				</div>
 				<div>
-					<span class="block text-surface-500">Type</span>
-					<span class="font-medium capitalize text-surface-600 dark:text-surface-400"
-						>{detailItem.type}</span
-					>
+					<span class="block text-(--admin-text-muted)">Type</span>
+					<span class="font-medium capitalize text-(--admin-text-body)">{detailItem.type}</span>
 				</div>
 				<div>
-					<span class="block text-surface-500">Installation Status</span>
+					<span class="block text-(--admin-text-muted)">Installation Status</span>
 					{#if detailItem.installed}
-						<span class="font-semibold text-success-600 dark:text-success-400">Installed</span>
+						<span class="font-semibold text-success-900 dark:text-success-400">Installed</span>
 					{:else}
-						<span class="text-surface-500">Not Installed</span>
+						<span class="text-(--admin-text-muted)">Not Installed</span>
 					{/if}
 				</div>
 			</div>

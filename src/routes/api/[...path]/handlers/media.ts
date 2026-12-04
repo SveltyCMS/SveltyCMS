@@ -1,6 +1,13 @@
 /**
  * @file src/routes/api/[...path]/handlers/media.ts
  * @description High-performance, stream-isolated Enterprise Media Management API endpoint routing.
+ *
+ * Features:
+ * - Media list, point-read, batch-get, existence check, and advanced search
+ * - Multipart, streaming, TUS resumable, and direct-to-storage uploads
+ * - Asset manipulation, batch processing, transcoding, and version history
+ * - Expiring/password-protected share links and bulk TAR.GZ downloads
+ * - Publish-state mutation gate and storage analytics aggregations
  */
 
 import { logger } from "@utils/logger";
@@ -16,8 +23,10 @@ import { Readable } from "node:stream";
 import { AppError, raise, rethrow } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
+import type { User } from "@src/databases/auth/types";
 import type {
   DatabaseId,
+  DatabaseResult,
   MediaItem as DbMediaItem,
   QueryFilter,
 } from "@src/databases/db-interface";
@@ -64,6 +73,7 @@ import {
   compareMediaVersions,
   createVersion,
   getVersionStats,
+  type FileVersion,
 } from "@src/utils/media/media-storage.server";
 import { parseMultipartStream } from "@utils/media/streaming-upload";
 import { API_MAX_BODY_SIZE_BYTES } from "@utils/api-body-limits";
@@ -75,7 +85,7 @@ import {
   sanitizeMediaUpdatePayload,
   type FilterOptions,
 } from "@utils/media/media-service.server";
-import type { MediaItem } from "@utils/media/media-models";
+import type { MediaItem, StoredMedia } from "@utils/media/media-models";
 import {
   createUploadInstruction,
   filenameFromStagingKey,
@@ -100,14 +110,81 @@ import {
 import { readFile } from "node:fs/promises";
 import { cacheService } from "@src/databases/cache/cache-service";
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
+// ─── Types & Helpers ──────────────────────────────────────────────────────
+
+type MediaActor =
+  | User
+  | {
+      _id?: string | DatabaseId;
+      email?: string;
+      role?: string;
+      isAdmin?: boolean;
+      permissions?: string[];
+      roleIds?: Array<string | DatabaseId>;
+    }
+  | null
+  | undefined;
+
+interface MediaPublishedReference {
+  collectionId?: string;
+  collectionName: string;
+  entryId?: string;
+  entryName: string;
+  fieldName: string;
+  status?: string;
+}
+
+interface MediaUploadItemResult {
+  fileName: string;
+  success: boolean;
+  data?: MediaItem;
+  message?: string;
+  code?: string;
+}
+
+interface MediaManipulateBody {
+  mediaId?: string;
+  id?: string;
+  manipulations?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface ShareableMediaItem {
+  _id?: DatabaseId;
+  path: string;
+  filename: string;
+  mimeType?: string;
+  metadata?: {
+    sharedLinks?: StoredShareLink[];
+    [key: string]: unknown;
+  };
+}
+
+type StoredMediaVersion = FileVersion & { version?: number };
+
+interface VersionedMediaRecord {
+  versions?: StoredMediaVersion[];
+}
+
+function actorIdOf(user: MediaActor): string {
+  return user?._id ? String(user._id) : "system";
+}
+
+function extractErrorMessage(err: unknown): string | undefined {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err !== null && "message" in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === "string") return msg;
+  }
+  return undefined;
+}
 
 function isFileLike(value: unknown): value is File {
   return (
     value != null &&
     typeof value === "object" &&
     "arrayBuffer" in value &&
-    typeof (value as any).arrayBuffer === "function" &&
+    typeof (value as { arrayBuffer?: unknown }).arrayBuffer === "function" &&
     "name" in value
   );
 }
@@ -164,7 +241,7 @@ async function checkMediaNotReferencedByPublishedContent(
   // Fast path: if no mediaId, skip check (let downstream handler error with 400)
   if (!mediaId) return;
 
-  let publishedRefs: any[] = [];
+  let publishedRefs: MediaPublishedReference[] = [];
 
   // Use getPublishedReferences if available on the SDK namespace
   if (typeof cms.media.getPublishedReferences === "function") {
@@ -175,14 +252,16 @@ async function checkMediaNotReferencedByPublishedContent(
     // Fallback: use standard references and filter for published status
     const result = await cms.media.references(mediaId, { tenantId });
     if (result.success && Array.isArray(result.data)) {
-      publishedRefs = result.data.filter((r: any) => r.status === "publish");
+      publishedRefs = (result.data as MediaPublishedReference[]).filter(
+        (r) => r.status === "publish",
+      );
     }
   }
 
   if (publishedRefs.length > 0) {
     const detailSummary = publishedRefs
       .slice(0, 3)
-      .map((r: any) => `"${r.entryName}" in "${r.collectionName}" (${r.fieldName})`)
+      .map((r) => `"${r.entryName}" in "${r.collectionName}" (${r.fieldName})`)
       .join(", ");
     const remainder = publishedRefs.length > 3 ? ` and ${publishedRefs.length - 3} more` : "";
     throw new AppError(
@@ -255,12 +334,12 @@ export async function handleMediaRoutes(
       default:
         throw new AppError(`HTTP method ${request.method} not allowed`, 405, "METHOD_NOT_ALLOWED");
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     rethrow(err);
     // Expected client/auth errors should not spam stderr as "MediaRoute Error"
     if (err instanceof AppError) throw err;
     logger.error(`[MediaRoute Error] ${segments.join("/")}:`, err);
-    throw new AppError(err.message || "Media route handler transaction failed", 500);
+    throw new AppError(extractErrorMessage(err) || "Media route handler transaction failed", 500);
   }
 }
 
@@ -270,7 +349,7 @@ async function handleGetRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  _user: any,
+  _user: MediaActor,
   method: string | undefined,
   url: URL,
   segments: string[],
@@ -314,7 +393,7 @@ async function handlePostRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   method: string | undefined,
   segments: string[],
 ) {
@@ -350,7 +429,7 @@ async function handleDeleteRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   method: string | undefined,
   segments: string[],
 ) {
@@ -446,7 +525,7 @@ export async function handleMediaList(
   url: URL,
 ) {
   const cacheKey = `media:list:${tenantId || "global"}:${url.search}`;
-  const cached = cacheService.getSync<any>(cacheKey, tenantId as string);
+  const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantId as string);
   if (cached) return rawResponse(event, cached);
 
   const fetchList = () =>
@@ -478,7 +557,7 @@ export async function handleMediaMove(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media move", 403, "FORBIDDEN");
@@ -546,7 +625,7 @@ export async function handleMediaUpload(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for asset upload", 403, "FORBIDDEN");
@@ -566,7 +645,7 @@ export async function handleMediaUpload(
     throw new AppError("No valid file arrays found inside submission bundle", 400);
 
   const concurrency = getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE || 2;
-  const results: any[] = Array.from({ length: files.length });
+  const results: Array<MediaUploadItemResult | undefined> = Array.from({ length: files.length });
   let nextIndex = 0;
 
   async function uploadWorker() {
@@ -577,20 +656,22 @@ export async function handleMediaUpload(
 
       try {
         const res = await cms.media.upload(file, {
-          userId: user?._id || "system",
+          userId: actorIdOf(user),
           tenantId,
         });
         results[currentIndex] = res.success
           ? { fileName: file.name, success: true, data: res.data }
           : { fileName: file.name, success: false, message: res.message };
-      } catch (err: any) {
+      } catch (err: unknown) {
         // Preserve error code from AppError / Node.js filesystem errors
         const code =
-          err instanceof AppError ? err.code : (err as NodeJS.ErrnoException)?.code || undefined;
+          err instanceof AppError
+            ? err.code
+            : (err as NodeJS.ErrnoException | null)?.code || undefined;
         results[currentIndex] = {
           fileName: file.name,
           success: false,
-          message: err.message,
+          message: extractErrorMessage(err),
           ...(code ? { code } : {}),
         };
       }
@@ -604,7 +685,7 @@ export async function handleMediaUpload(
   const auditWrites: Promise<void>[] = [];
   for (const entry of results) {
     if (!entry || entry.success !== true) continue;
-    const uploadedId = entry.data?._id ?? entry.data?.id ?? null;
+    const uploadedId = entry.data?._id ?? (entry.data as { id?: unknown } | undefined)?.id ?? null;
     auditWrites.push(
       recordMediaAudit(
         event,
@@ -627,7 +708,7 @@ export async function handleMediaProcess(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   const formData = await event.request.formData();
   const processType = formData.get("processType") as string;
@@ -698,8 +779,8 @@ export async function handleMediaProcess(
       return successResponse(
         event,
         await cms.media.batchProcess(parsedIds.map(String), {
-          ...(optionsRaw ? JSON.parse(optionsRaw) : {}),
-          userId: user?._id || "system",
+          ...(optionsRaw ? (JSON.parse(optionsRaw) as Record<string, unknown>) : {}),
+          userId: actorIdOf(user),
           tenantId,
         }),
       );
@@ -713,17 +794,21 @@ export async function handleMediaRemote(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for remote media ingestion", 403, "FORBIDDEN");
   }
-  const body = await event.request.json().catch(() => ({}));
-  const { url: remoteUrl, access } = body;
+  const body = (await event.request.json().catch(() => ({}))) as {
+    url?: unknown;
+    access?: unknown;
+  };
+  const remoteUrl = typeof body.url === "string" ? body.url : "";
+  const access = body.access === "private" ? "private" : "public";
   if (!remoteUrl) throw new AppError("Remote tracking ingestion URL target required", 400);
   const result = await cms.media.remote(remoteUrl, {
-    userId: user?._id || "system",
-    access: access || "public",
+    userId: actorIdOf(user),
+    access,
     tenantId,
   });
   if (!result.success)
@@ -736,7 +821,10 @@ export async function handleMediaPostDelete(
   cms: LocalCMS,
   tenantId: DatabaseId,
 ) {
-  const body = await event.request.json().catch(() => ({}));
+  const body = (await event.request.json().catch(() => ({}))) as {
+    id?: unknown;
+    url?: unknown;
+  };
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const legacyUrl = typeof body.url === "string" ? body.url.trim() : "";
   if (!id && !legacyUrl) throw new AppError("Target asset identification criteria expected", 400);
@@ -748,8 +836,10 @@ export async function handleMediaPostDelete(
 
   let targetId = id;
   if (!targetId && legacyUrl) {
-    const filter = cms.db.type === "mongodb" ? { url: legacyUrl } : { path: legacyUrl };
-    const res = await cms.db.crud.findOne<any>("media", filter, { tenantId });
+    const filter = (
+      cms.db.type === "mongodb" ? { url: legacyUrl } : { path: legacyUrl }
+    ) as QueryFilter<DbMediaItem>;
+    const res = await cms.db.crud.findOne<DbMediaItem>("media", filter, { tenantId });
     if (!res.success || !res.data) throw new AppError("Target reference missing or scrubbed", 404);
     targetId = String(res.data._id);
   }
@@ -767,7 +857,7 @@ export async function handleMediaManipulate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
@@ -775,11 +865,11 @@ export async function handleMediaManipulate(
   }
 
   const contentType = event.request.headers.get("content-type") || "";
-  let id = segments[2];
-  let body: any = {};
+  let id: string | undefined = segments[2];
+  let body: MediaManipulateBody = {};
 
   if (contentType.includes("application/json")) {
-    body = await event.request.json().catch(() => ({}));
+    body = (await event.request.json().catch(() => ({}))) as MediaManipulateBody;
   } else if (contentType.includes("multipart/form-data")) {
     const formData = await event.request.formData();
     for (const [key, value] of formData.entries()) {
@@ -791,10 +881,17 @@ export async function handleMediaManipulate(
     }
   }
 
-  id = id || body.mediaId || body.id;
+  id =
+    id ||
+    (typeof body.mediaId === "string" ? body.mediaId : undefined) ||
+    (typeof body.id === "string" ? body.id : undefined);
   if (!id) throw new AppError("Asset entity matrix identification value missing", 400);
 
-  if (!body.manipulations || Object.keys(body.manipulations).length === 0) {
+  if (
+    !body.manipulations ||
+    typeof body.manipulations !== "object" ||
+    Object.keys(body.manipulations).length === 0
+  ) {
     throw new AppError("Manipulation instruction set is required", 400);
   }
 
@@ -802,7 +899,7 @@ export async function handleMediaManipulate(
   await checkMediaNotReferencedByPublishedContent(cms, id, tenantId);
 
   const result = await cms.media.manipulate(id, body.manipulations, {
-    userId: user?._id || "system",
+    userId: actorIdOf(user),
     tenantId,
   });
   if (!result.success) {
@@ -933,7 +1030,7 @@ export async function handleMediaVersionCreate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
@@ -957,12 +1054,16 @@ export async function handleMediaVersionCreate(
   const hash = crypto.createHash("sha256").update(buffer).digest("hex");
 
   // Count existing versions to determine next version number
-  const versions =
-    existing.success && existing.data ? (existing.data as any).metadata?.versions || [] : [];
+  const existingMeta =
+    existing.success && existing.data
+      ? (existing.data.metadata as { versions?: unknown[] } | undefined)
+      : undefined;
+  const versions = Array.isArray(existingMeta?.versions) ? existingMeta.versions : [];
 
   // Upload the new version via CMS adapter
+  const actorId = actorIdOf(user);
   const result = await cms.media.uploadVersion(mediaId, file, {
-    userId: user?._id || "system",
+    userId: actorId,
     tenantId,
   });
   if (!result.success)
@@ -971,14 +1072,13 @@ export async function handleMediaVersionCreate(
   // Build structured version metadata using createVersion utility
   const version = createVersion(
     mediaId as DatabaseId,
-    user?._id || "system",
+    actorId as DatabaseId,
     "update",
     hash,
     file.size,
     [{ field: "content", type: "modify" }],
-    { path: file.name, reason },
+    { path: file.name, reason, nextVersionNumber: versions.length + 1 },
   );
-  (version as any).versionNumber = versions.length + 1;
 
   return successResponse(event, { version, media: result.data });
 }
@@ -987,7 +1087,7 @@ export async function handleMediaVersionUpload(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
@@ -999,7 +1099,7 @@ export async function handleMediaVersionUpload(
   // 🛡️ PUBLISH-STATE GATE: Block version upload for assets referenced by published content
   await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const result = await cms.media.uploadVersion(mediaId, file, {
-    userId: user?._id || "system",
+    userId: actorIdOf(user),
     tenantId,
   });
   if (!result.success)
@@ -1013,17 +1113,19 @@ export async function handleMediaVersionRestore(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
   if (!mediaId) throw new AppError("Media reference target identifier required", 400);
-  const { versionNumber } = await event.request.json().catch(() => ({}));
+  const { versionNumber } = (await event.request.json().catch(() => ({}))) as {
+    versionNumber?: unknown;
+  };
   if (!versionNumber) throw new AppError("Target variation index integer required", 400);
   // 🛡️ PUBLISH-STATE GATE: Block version restore for assets referenced by published content
   await checkMediaNotReferencedByPublishedContent(cms, mediaId, tenantId);
   const result = await cms.media.restoreVersion(mediaId, Number(versionNumber), {
-    userId: user?._id || "system",
+    userId: actorIdOf(user),
     tenantId,
   });
   if (!result.success)
@@ -1111,7 +1213,7 @@ export async function handleMediaShareCreate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
@@ -1124,7 +1226,10 @@ export async function handleMediaShareCreate(
     throw new AppError("Insufficient permissions for share-link creation", 403, "FORBIDDEN");
   }
 
-  const { expiryHours, password } = await event.request.json().catch(() => ({}));
+  const { expiryHours, password } = (await event.request.json().catch(() => ({}))) as {
+    expiryHours?: unknown;
+    password?: unknown;
+  };
   const link = createLink(mediaId as DatabaseId, String(user?._id ?? "system") as DatabaseId, {
     hours: expiryHours ? Number(expiryHours) : 24,
     passwordHash: password ? await hashSharePassword(String(password)) : undefined,
@@ -1154,7 +1259,7 @@ export async function handleMediaShareRevoke(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  _user: any,
+  _user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
@@ -1179,14 +1284,16 @@ export async function handleMediaShareExtend(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  _user: any,
+  _user: MediaActor,
   segments: string[],
 ) {
   const mediaId = segments[2];
   const token = segments[3];
   if (!mediaId || !token) throw new AppError("Media identifier and share token required", 400);
 
-  const { expiryHours } = await event.request.json().catch(() => ({}));
+  const { expiryHours } = (await event.request.json().catch(() => ({}))) as {
+    expiryHours?: unknown;
+  };
   const hours = expiryHours ? Number(expiryHours) : 24;
   if (hours <= 0 || !Number.isFinite(hours))
     throw new AppError("Expiry hours must be a positive number", 400);
@@ -1235,8 +1342,8 @@ export async function handleMediaShareDownload(
   if (!mediaRes.success || !mediaRes.data)
     throw new AppError("Media document record unavailable", 404);
 
-  const item = mediaRes.data as any;
-  const link = (item.metadata?.sharedLinks || []).find((l: any) => l.token === token);
+  const item = mediaRes.data as unknown as ShareableMediaItem;
+  const link = (item.metadata?.sharedLinks || []).find((l: StoredShareLink) => l.token === token);
   if (!link)
     throw new AppError("Target delivery link registration mismatch or signature expired", 404);
 
@@ -1244,11 +1351,11 @@ export async function handleMediaShareDownload(
     _id: id as DatabaseId,
     token: link.tokenHash || link.token,
     active: link.active !== false,
-    expiresAt: link.expiresAt || link.expiry,
+    expiresAt: (link.expiresAt || link.expiry) as ShareLink["expiresAt"],
     downloadCount: link.downloadCount || 0,
     fileId: id as DatabaseId,
     createdBy: "system" as DatabaseId,
-    createdAt: (link.createdAt || nowISODateString()) as any,
+    createdAt: (link.createdAt || nowISODateString()) as ShareLink["createdAt"],
     passwordHash: link.passwordHash,
     logs: [],
   };
@@ -1347,7 +1454,7 @@ export async function handleMediaShareDownload(
 
     const safeDownloadName = safeContentDispositionFilename(item.filename);
 
-    return new Response(webStream as any, {
+    return new Response(webStream as unknown as BodyInit, {
       status: 200,
       headers: {
         "Content-Type": mimeType,
@@ -1381,17 +1488,19 @@ export async function handleMediaBulkDownload(
     );
   }
 
-  const files: any[] = [];
+  const files: StoredMedia[] = [];
   if (cms.db.crud.findMany) {
-    const bulkRes = await cms.db.crud.findMany("media", { _id: { $in: ids as any } }, {
-      tenantId,
-    } as any);
-    if (bulkRes.success && Array.isArray((bulkRes as any).data))
-      files.push(...(bulkRes as any).data);
+    const bulkRes = await cms.db.crud.findMany<DbMediaItem>(
+      "media",
+      { _id: { $in: ids as DatabaseId[] } } as QueryFilter<DbMediaItem>,
+      { tenantId },
+    );
+    if (bulkRes.success && Array.isArray(bulkRes.data))
+      files.push(...(bulkRes.data as unknown as StoredMedia[]));
   } else {
     const lookedUp = await Promise.all(ids.map((id) => cms.media.findById(id, { tenantId })));
     for (const res of lookedUp) {
-      if (res.success && (res as any).data) files.push((res as any).data);
+      if (res.success && res.data) files.push(res.data as unknown as StoredMedia);
     }
   }
 
@@ -1442,7 +1551,7 @@ export async function handleMediaCleanup(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:delete")) {
     throw new AppError("Insufficient permissions for media cleanup", 403, "FORBIDDEN");
@@ -1481,7 +1590,7 @@ export async function handleMediaSyncStatus(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media status sync", 403, "FORBIDDEN");
@@ -1667,10 +1776,11 @@ export async function handleMediaVersionList(
   if (!mediaId) throw new AppError("Target asset identification context criteria expected", 400);
   const res = await cms.media.findById(mediaId, { tenantId });
   if (!res.success || !res.data) throw new AppError("Media item asset records unindexed", 404);
-  const item = res.data as any;
+  const item = res.data as unknown as VersionedMediaRecord;
+  const versions = item.versions || [];
   return successResponse(event, {
-    versions: item.versions || [],
-    stats: getVersionStats(item.versions || []),
+    versions,
+    stats: getVersionStats(versions),
   });
 }
 
@@ -1689,9 +1799,9 @@ export async function handleMediaVersionCompare(
   const res = await cms.media.findById(mediaId, { tenantId });
   if (!res.success || !res.data) throw new AppError("Media context target unindexed", 404);
 
-  const versions: any[] = (res.data as any).versions || [];
-  const from = versions.find((v: any) => v.version === Number(fromV));
-  const to = versions.find((v: any) => v.version === Number(toV));
+  const versions = (res.data as unknown as VersionedMediaRecord).versions || [];
+  const from = versions.find((v) => v.version === Number(fromV));
+  const to = versions.find((v) => v.version === Number(toV));
   if (!from || !to)
     throw new AppError("Target operational reference validation index point split missing", 404);
 
@@ -1851,7 +1961,7 @@ export async function handleMediaStreamUpload(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media upload", 403, "FORBIDDEN");
@@ -1859,12 +1969,7 @@ export async function handleMediaStreamUpload(
 
   const operationId = generateUUID();
   let uploadFolder = "global";
-  const uploaded: {
-    fileName: string;
-    success: boolean;
-    data?: any;
-    message?: string;
-  }[] = [];
+  const uploaded: MediaUploadItemResult[] = [];
 
   try {
     await parseMultipartStream(
@@ -1908,7 +2013,7 @@ export async function handleMediaStreamUpload(
             const res = await cms.media.upload(
               new File([buffer], info.filename, { type: info.contentType }),
               {
-                userId: user?._id || "system",
+                userId: actorIdOf(user),
                 tenantId,
                 folder: uploadFolder,
               },
@@ -1916,18 +2021,18 @@ export async function handleMediaStreamUpload(
             uploaded.push({
               fileName: info.filename,
               success: !!res.success,
-              data: (res as any).data,
+              data: "data" in res ? res.data : undefined,
               message: res.success ? undefined : res.message,
             });
-          } catch (err: any) {
+          } catch (err: unknown) {
             const code =
               err instanceof AppError
                 ? err.code
-                : (err as NodeJS.ErrnoException)?.code || undefined;
+                : (err as NodeJS.ErrnoException | null)?.code || undefined;
             uploaded.push({
               fileName: info.filename,
               success: false,
-              message: err.message,
+              message: extractErrorMessage(err),
               ...(code ? { code } : {}),
             });
           }
@@ -1945,11 +2050,11 @@ export async function handleMediaStreamUpload(
         maxTotalSize: API_MAX_BODY_SIZE_BYTES,
       },
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     rethrow(err);
     if (err instanceof AppError) throw err;
     throw new AppError(
-      err.message || "Streaming upload transaction failed",
+      extractErrorMessage(err) || "Streaming upload transaction failed",
       500,
       "STREAM_UPLOAD_ERROR",
     );
@@ -2012,7 +2117,7 @@ function tusErrorResponse(error: unknown): Response {
 export async function handleMediaTusCreate(
   event: RequestEvent,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ): Promise<Response> {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media upload", 403, "FORBIDDEN");
@@ -2060,7 +2165,7 @@ export async function handleMediaTus(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
   segments: string[],
 ): Promise<Response> {
   const id = segments[2] || "";
@@ -2192,7 +2297,7 @@ export async function handleMediaTus(
 export async function handleMediaUploadInstructions(
   event: RequestEvent,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media upload", 403, "FORBIDDEN");
@@ -2229,7 +2334,7 @@ export async function handleMediaDirectUploadComplete(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: MediaActor,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for media upload", 403, "FORBIDDEN");

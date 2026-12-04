@@ -61,7 +61,7 @@ tags:
 - **Derivative pipeline unification**: collapse the SIZES ladder and deferred preset passes into one deduplicated pipeline; background-precompile operator-defined presets.
 - **Storage GC**: directory-aware deletion where prefix removal exists, automated derivative GC for deleted parents, focal-point/watermark coordinates in REST/GraphQL payloads, and ThumbHash LQIP support.
 - **Upload lanes**: Cloudinary signed direct-upload preset and a multi-instance TUS spool (shared volume or Redis session store).
-- **Gallery parity**: per-row download and identical destructive safeguards in grid and table.
+- **Gallery parity**: per-row download and identical destructive safeguards shipped in grid and table (`media-table.svelte`, `media-grid.svelte`); remaining: batch progress/failed-file list.
 - **Batch depth**: format/quality, fit modes, no-upscale, per-asset progress, and a failed-file list.
 - **Folder operations**: counts in sidebar/breadcrumbs, inline rename/delete/move, folder drag-reparent.
 - **Details & metadata**: side-panel details alongside the modal, multi-select metadata editing, and edited-image version history.
@@ -98,7 +98,7 @@ tags:
   - Wire `test:chaos-soak` into the nightly full tier.
   - Attach `release:trust-manifest` output to every GitHub Release in `auto-release.yaml`.
   - Run the Firefox/WebKit projects on a nightly gate (`CROSS_BROWSER=true`; CI never sets it).
-  - Burn down the 75 known serious `color-contrast` nodes (26 route/mode rows) recorded by the UX-audit ratchet.
+  - Burn down the remaining 16 serious `color-contrast` nodes (8/46 route/mode rows; burned down from 75 across 26 rows) recorded by the UX-audit ratchet.
   - Unify the 4-DB differential runner (fast tier uses `test:kernel`/SQLite; the full matrix uses `run-integration.ts`/`bun test`).
 - **Editorial journey matrix**:
   - Extend the composite journey to `MediaUpload`, `Date`, `Tags`, and `Repeater`.
@@ -134,7 +134,7 @@ tags:
 ## 10. UX & Design-System Consistency (Active Backlog)
 
 - **Permissions matrix**: move the bespoke access-management table onto `SmartTableShell`/native table primitives.
-- **Save models**: extend the shared `AdminSaveBar` dirty-state/save contract (adopted on admin theme + preset import, system settings, and workflows) to user permission overrides.
+- **Save models**: extend the shared `AdminSaveBar` dirty-state/save contract (adopted on admin theme + preset import, system settings, workflows, and access management) to per-user overrides.
 - **SmartTableShell adoption**: migrate the media table onto `SmartTableShell` (trash, queue, and webhook logs now share unified `SmartTableShell` toolbars, empty states, and retry recovery).
 
 ---

@@ -12,7 +12,7 @@
  */
 
 import { hasApiPermission } from "@src/databases/auth/api-permissions";
-import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { hasPermissionWithRoles, resolveCallerRoles } from "@src/databases/auth/permissions";
 import { API_CACHE_TTL_S, cacheService } from "@src/databases/cache/cache-service";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { metricsService } from "@src/services/observability/metrics-service";
@@ -54,16 +54,42 @@ import {
   assertWriteAllowed,
 } from "@src/services/security/field-permission-service";
 
-function getApiEndpoint(pathname: string | null): string | null {
+function getApiPermissionPath(pathname: string | null): string | null {
   if (!pathname || pathname.length < 6 || !pathname.startsWith("/api/")) return null;
-  const path = pathname.substring(5);
+  let path = pathname.substring(5);
   if (path.startsWith("local/")) {
-    const sub = path.substring(6);
-    const nextSlash = sub.indexOf("/");
-    return nextSlash === -1 ? sub : sub.substring(0, nextSlash);
+    path = path.substring(6);
   }
+  while (path.endsWith("/")) {
+    path = path.slice(0, -1);
+  }
+  return path.length > 0 ? path : null;
+}
+
+function getApiEndpoint(pathname: string | null): string | null {
+  const path = getApiPermissionPath(pathname);
+  if (!path) return null;
   const nextSlash = path.indexOf("/");
   return nextSlash === -1 ? path : path.substring(0, nextSlash);
+}
+
+function resolveApiRoleKeys(locals: App.Locals): string | string[] {
+  const primary = locals.user?.role || "guest";
+  const callerRoles = resolveCallerRoles(locals);
+  if (callerRoles.length === 0) return primary;
+  const keys: string[] = [primary];
+  for (let i = 0; i < callerRoles.length; i++) {
+    const role = callerRoles[i];
+    if (role._id != null) {
+      const idStr = String(role._id);
+      if (idStr && !keys.includes(idStr)) keys.push(idStr);
+    }
+    if (typeof role.name === "string" && role.name.trim()) {
+      const lower = role.name.trim().toLowerCase();
+      if (!keys.includes(lower)) keys.push(lower);
+    }
+  }
+  return keys;
 }
 
 // ─── Request Coalescing (Stampede Prevention) ────────────────────────────────
@@ -210,36 +236,41 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     if (!locals.user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
     metricsService.incrementApiRequests();
 
+    const apiPermissionPath = getApiPermissionPath(url.pathname);
     const apiEndpoint = getApiEndpoint(url.pathname);
-    if (!apiEndpoint) throw new AppError("Invalid API path", 400, "INVALID_PATH");
+    if (!apiEndpoint || !apiPermissionPath) {
+      throw new AppError("Invalid API path", 400, "INVALID_PATH");
+    }
 
     if (url.pathname !== "/api/user/logout") {
-      const userRole = locals.user?.role || "guest";
       const isAnonymous = Boolean(
         (locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous,
       );
+      if (isAnonymous) {
+        // Ephemeral anonymous users (no real auth) must never pass authenticated
+        // wildcard (`["*"]`) or role-gated API routes — always answer 401.
+        throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+      }
+      const userRole = locals.user?.role || "guest";
+      const callerRoleKeys = resolveApiRoleKeys(locals);
       const roles = Array.isArray(locals.roles) ? locals.roles : [];
       const isAuthenticatedShellRead =
-        !isAnonymous &&
         request.method === "GET" &&
         (url.pathname === "/api/widgets/active" ||
           url.pathname === "/api/theme/get-current-theme" ||
           url.pathname === "/api/content/events");
       const hasStaticApiAccess =
-        isAuthenticatedShellRead || hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
+        isAuthenticatedShellRead ||
+        hasApiPermission(callerRoleKeys, apiPermissionPath, isAdmin(locals.user));
       const hasDynamicRoleAccess =
-        !isAnonymous &&
         !hasStaticApiAccess &&
         roles.length > 0 &&
-        (hasPermissionWithRoles(locals.user, `api:${apiEndpoint}`, roles) ||
+        (hasPermissionWithRoles(locals.user, `api:${apiPermissionPath}`, roles) ||
+          hasPermissionWithRoles(locals.user, `api:${apiEndpoint}`, roles) ||
           (apiEndpoint === "workflows" &&
             (hasPermissionWithRoles(locals.user, "workflow:transition", roles) ||
               hasPermissionWithRoles(locals.user, "collections:read", roles))));
       if (!hasStaticApiAccess && !hasDynamicRoleAccess) {
-        // Ephemeral anonymous users (no real auth) should get 401, not 403
-        if (isAnonymous) {
-          throw new AppError("Authentication required", 401, "UNAUTHORIZED");
-        }
         throw new AppError(
           `Forbidden: Role ${userRole} denied for ${apiEndpoint}`,
           403,
@@ -362,8 +393,9 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             let responseData: unknown = apiData || null;
 
             // Nocache: still warm sync L1 turbo map from stashed body, then return
+            // (skip workflow state endpoints — workflow state is dynamic per-transition)
             if (nocache && !ifNoneMatch) {
-              if (responseBody && locals.user?._id) {
+              if (!isWorkflowStateEndpoint && responseBody && locals.user?._id) {
                 const userIdStr = getUserCacheId(locals.user);
                 const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
                 const etagFast = response.headers.get("etag") || generateContentEtag(responseBody);

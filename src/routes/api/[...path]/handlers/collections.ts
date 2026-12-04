@@ -19,7 +19,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId, Schema } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
-import type { ContentDraft } from "@src/databases/db-interface";
+import type { ContentDraft, DatabaseResult } from "@src/databases/db-interface";
 import { StatusTypes } from "@src/content/types";
 import { prepareCollectionFields } from "@src/content/content-write-prep.server";
 import { collectionTableName, buildCollectionCacheTags } from "@src/databases/core/collection-name";
@@ -49,6 +49,8 @@ import { setCollectionOrder } from "@utils/collection-order.server";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
 import { buildFindCacheKey } from "@src/services/sdk/namespaces/collections/read-pipeline";
+import { getWorkflowServiceLazy } from "@src/services/sdk/namespaces/collections/lazy-services";
+import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
 import { PROFILE_WRITE_ENABLED, profileSpan, profileMark } from "@utils/write-profiler";
 import { MAX_PAGE_SIZE, parseCollectionQueryParams } from "@utils/api-params";
 import { getUserCacheId } from "@utils/hook-utils";
@@ -58,6 +60,23 @@ import {
   currentCollectionWeakEtag,
   tryCollectionNotModified,
 } from "@src/services/cache/collection-etag";
+
+/** Request-scoped actor accepted by collection handlers (full User or partial test/anonymous actor). */
+type HandlerUser =
+  | User
+  | {
+      _id?: string | DatabaseId;
+      email?: string;
+      role?: string;
+      isAdmin?: boolean;
+      isAnonymous?: boolean;
+      permissions?: string[];
+      roleIds?: Array<string | DatabaseId>;
+    }
+  | null
+  | undefined;
+
+type BulkUpdateEntry = { id: string; data: Record<string, unknown> };
 
 // ─── Publish / delete capability gates ──────────────────────────────────────
 //
@@ -75,10 +94,14 @@ function isPublishPayload(value: unknown): boolean {
   return typeof status === "string" && PUBLISH_STATUSES.has(status.toLowerCase());
 }
 
-function assertContentPublishAllowed(event: RequestEvent, user: unknown): void {
-  if (event.locals.isAdmin) return;
+function hasContentPublishPermission(event: RequestEvent, user: unknown): boolean {
+  if (event.locals.isAdmin) return true;
   const roles = event.locals.roles || [];
-  if (user && hasPermissionWithRoles(user as User, "content:publish", roles)) return;
+  return Boolean(user && hasPermissionWithRoles(user as User, "content:publish", roles));
+}
+
+function assertContentPublishAllowed(event: RequestEvent, user: unknown): void {
+  if (hasContentPublishPermission(event, user)) return;
   raise(
     403,
     "You do not have permission to publish content (content:publish is required; review roles publish through the workflow)",
@@ -99,13 +122,14 @@ function assertContentDeleteAllowed(event: RequestEvent, user: unknown): void {
 
 function resolveCollectionGetHeaders(
   conditionalEtag: string | null | undefined,
-  user: { isAnonymous?: boolean } | null | undefined,
+  user: HandlerUser,
   result: { success?: boolean } | null | undefined,
   tenantId: DatabaseId,
   collectionId: string,
   entryId?: string,
 ): Record<string, string> | undefined {
-  const isPublicSuccess = result?.success !== false && (!user || Boolean(user.isAnonymous));
+  const isAnonymous = Boolean(user && "isAnonymous" in user && user.isAnonymous);
+  const isPublicSuccess = result?.success !== false && (!user || isAnonymous);
   if (!isPublicSuccess) {
     return typeof conditionalEtag === "string"
       ? collectionEtagResponseHeaders(conditionalEtag)
@@ -288,7 +312,7 @@ export async function handleCollectionsRoutes(
       `Collections endpoint /api/collections/${segments.join("/")} not implemented`,
       404,
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (process.env.BENCHMARK !== "true") {
       logger.error(`[CollectionsRoute Error] ${segments.join("/")}:`, err);
     }
@@ -306,7 +330,7 @@ async function handleGetRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string | undefined,
   entryId: string | undefined,
   url: URL,
@@ -334,7 +358,7 @@ async function handlePostRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string | undefined,
   subAction: string | undefined,
@@ -359,11 +383,11 @@ async function handleCollectionAction(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   action: string,
 ) {
-  const raw = (event.locals as any)?.__parsedJsonBody || (await event.request.json());
+  const raw = event.locals?.__parsedJsonBody || (await event.request.json());
   const body = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const actionEntryId = body.entryId;
   if (typeof actionEntryId !== "string" || actionEntryId.length === 0) {
@@ -383,7 +407,7 @@ async function handlePatchRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string | undefined,
   subAction?: string,
@@ -401,7 +425,7 @@ async function handleDeleteRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string | undefined,
   url: URL,
@@ -417,7 +441,7 @@ async function handleCollectionDrafts(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string | undefined,
   subAction: string | undefined,
@@ -549,7 +573,7 @@ export async function handleCollectionFind(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   url: URL,
 ) {
@@ -628,7 +652,7 @@ export async function handleCollectionExport(
   _event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   url: URL,
 ) {
@@ -687,7 +711,7 @@ export async function handleCollectionEntry(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
@@ -759,7 +783,7 @@ async function assertCollectionPermission(args: {
   event: RequestEvent;
   cms: LocalCMS;
   tenantId: DatabaseId;
-  user: User | null | undefined;
+  user: HandlerUser;
   permissionId: string;
   collectionId: string;
   /** Entry being mutated. Omitted for a create. */
@@ -819,12 +843,12 @@ async function loadEntryOwnerId(
   collectionId: string,
   entryId: string,
   tenantId: DatabaseId,
-  user: User | null | undefined,
+  user: HandlerUser,
 ): Promise<string | null> {
   try {
     const row = await cms.collections.findById(collectionId, entryId, {
       tenantId,
-      user: user as User,
+      user,
     });
     const owner = (row as { data?: { createdBy?: unknown } } | null | undefined)?.data?.createdBy;
     return owner === undefined || owner === null || owner === "" ? null : String(owner);
@@ -844,18 +868,19 @@ async function validateBulkUpdatePayload(
   cms: LocalCMS,
   collectionId: string,
   tenantId: DatabaseId,
-  updates: Array<{ id: string; data: Record<string, unknown> }>,
+  updates: BulkUpdateEntry[],
   preloadedSchema?: Schema | null,
-): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+): Promise<BulkUpdateEntry[]> {
   const schema =
     preloadedSchema !== undefined
       ? preloadedSchema
       : ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
   if (!schema?.fields) return updates;
 
+  const prepSchema = schema as unknown as Parameters<typeof prepareCollectionFields>[1];
   return updates.map((entry) => ({
     ...entry,
-    data: prepareCollectionFields(entry.data, schema as any, { constraints: true }),
+    data: prepareCollectionFields(entry.data, prepSchema, { constraints: true }),
   }));
 }
 
@@ -863,7 +888,7 @@ export async function handleCollectionCreate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: User | null | undefined,
+  user: HandlerUser,
   collectionId: string,
 ) {
   if (readIdempotencyKey(event.request)) {
@@ -886,7 +911,7 @@ async function executeCollectionCreate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: User | null | undefined,
+  user: HandlerUser,
   collectionId: string,
 ) {
   await assertCollectionPermission({
@@ -902,7 +927,7 @@ async function executeCollectionCreate(
   });
 
   const rawData = unwrapWritePayload(
-    (event.locals as any)?.__parsedJsonBody ||
+    event.locals?.__parsedJsonBody ||
       (PROFILE_WRITE_ENABLED
         ? await profileSpan("handler:json", () => event.request.json())
         : await event.request.json()),
@@ -947,6 +972,29 @@ async function executeCollectionCreate(
         ...(isMinimal ? { skipReturning: true } : {}),
       });
 
+  // Ensure workflow enrolment completes before returning 201 for API-created
+  // entries on workflow-governed collections (idempotent with schedulePostWrite;
+  // zero DB overhead when workflowKnownAbsent is cached).
+  const createdId =
+    (result?.data as { _id?: string } | undefined)?._id ??
+    (result as { id?: string } | undefined)?.id;
+  if (result?.success && createdId) {
+    const tid = tenantId ? String(tenantId) : undefined;
+    const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+    const wfCollectionId = String(schema?._id ?? collectionId);
+    if (!workflowKnownAbsent(wfCollectionId, tid)) {
+      try {
+        const wfService = await getWorkflowServiceLazy();
+        await wfService.initializeWorkflow(String(createdId), wfCollectionId, tid);
+      } catch (err) {
+        logger.warn(
+          `[Collections] Workflow enrolment failed for ${wfCollectionId}/${createdId}:`,
+          err,
+        );
+      }
+    }
+  }
+
   // RFC 7240: `Prefer: return=minimal` asks for a status-only ack with created ID.
   if (result?.success && isMinimal) {
     return minimalWriteAck(event, result, 201);
@@ -964,7 +1012,7 @@ export async function handleCollectionUpdate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
@@ -983,14 +1031,56 @@ export async function handleCollectionUpdate(
   // already does sanitization, numeric range validation, and hook processing —
   // the handler's pre-validation was pure duplication costing ~0.5ms per update.
   const rawData = unwrapWritePayload(
-    (event.locals as any)?.__parsedJsonBody ||
+    event.locals?.__parsedJsonBody ||
       (PROFILE_WRITE_ENABLED
         ? await profileSpan("handler:json", () => event.request.json())
         : await event.request.json()),
   );
-  if (isPublishWrite(rawData)) assertContentPublishAllowed(event, user);
+  let writeData = rawData;
+  if (isPublishWrite(rawData)) {
+    if (!hasContentPublishPermission(event, user)) {
+      // Allow non-admin editors to save content edits on an ALREADY-PUBLISHED
+      // entry under a `gatePublication` workflow: strip the echoed `status` so
+      // `cms.collections.update()` routes the edit into its review-draft staging
+      // path instead of rejecting with 403. Direct publishing of unpublished
+      // entries remains strictly blocked.
+      let stagePublishedEdit = false;
+      const tid = tenantId ? String(tenantId) : undefined;
+      const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+      const wfCollectionId = String(schema?._id ?? collectionId);
+      if (!workflowKnownAbsent(wfCollectionId, tid)) {
+        try {
+          const wfService = await getWorkflowServiceLazy();
+          const wf = await wfService.getWorkflowForCollection(wfCollectionId, tid);
+          if (wf?.gatePublication === true) {
+            const existing = await cms.collections.findById(collectionId, entryId, {
+              tenantId,
+              user: user!,
+              system: true,
+            });
+            const existingStatus = (existing?.data as { status?: string } | undefined)?.status;
+            if (
+              existing?.success &&
+              (existingStatus === "publish" || existingStatus === "published")
+            ) {
+              stagePublishedEdit = true;
+            }
+          }
+        } catch (err) {
+          logger.debug("[Collections] gatePublication staging check failed:", err);
+        }
+      }
+      if (stagePublishedEdit && rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
+        const rest = { ...(rawData as Record<string, unknown>) };
+        delete rest.status;
+        writeData = rest;
+      } else {
+        assertContentPublishAllowed(event, user);
+      }
+    }
+  }
   const isMinimal = prefersMinimalReturn(event.request.headers.get("prefer"), event.url);
-  const expectedVersion = extractExpectedVersion(event, rawData);
+  const expectedVersion = extractExpectedVersion(event, writeData);
   // 🔭 FIELD PROJECTION: `?fields=_id,count,updatedAt` prunes the UPDATE's
   // RETURNING read-back to the requested columns — a caller that only needs
   // the changed fields skips re-reading (and de-TOASTing) the JSON `data`
@@ -1013,7 +1103,7 @@ export async function handleCollectionUpdate(
   // 📝 PUBLISH PROMOTION: prefer the author's staged draft over the submitted
   // form. `expectedVersion` still applies (optimistic locking is part of
   // "exactly as today"); the SDK raises 409 before writing if the row moved.
-  if (isPublishWrite(rawData)) {
+  if (isPublishWrite(writeData)) {
     const promoted = await promoteStagedDraft(cms, collectionId, entryId, tenantId, user, {
       expectedVersion,
     });
@@ -1025,9 +1115,9 @@ export async function handleCollectionUpdate(
 
   const result = PROFILE_WRITE_ENABLED
     ? await profileSpan("handler:namespace.update", () =>
-        cms.collections.update(collectionId, entryId, rawData, writeOptions),
+        cms.collections.update(collectionId, entryId, writeData, writeOptions),
       )
-    : await cms.collections.update(collectionId, entryId, rawData, writeOptions);
+    : await cms.collections.update(collectionId, entryId, writeData, writeOptions);
 
   // RFC 7240: `Prefer: return=minimal` asks for a status-only ack. The default body is the
   // whole merged document (~3.5 KB for a partial PATCH on the competitive update lane),
@@ -1049,7 +1139,7 @@ export async function handleCollectionDelete(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   url: URL,
   collectionId: string,
   entryId: string,
@@ -1150,16 +1240,16 @@ export async function handleCollectionBulkCreate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
 ) {
-  const rawData = await event.request.json();
+  const rawData: unknown = await event.request.json();
   if (Array.isArray(rawData) && rawData.some(isPublishPayload)) {
     assertContentPublishAllowed(event, user);
   }
   return successResponse(
     event,
-    await cms.collections.bulkCreate(collectionId, rawData as any[], {
+    await cms.collections.bulkCreate(collectionId, rawData as Record<string, unknown>[], {
       user: user!,
       tenantId,
     }),
@@ -1171,10 +1261,10 @@ export async function handleCollectionBulkUpdate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
 ) {
-  const payload = await event.request.json();
+  const payload: unknown = await event.request.json();
   const publishing = Array.isArray(payload)
     ? payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data))
     : false;
@@ -1229,8 +1319,14 @@ export async function handleCollectionBulkUpdate(
 
   // Validate field constraints and strip null rows from each entry's data (reusing fetched schema)
   const validPayload = Array.isArray(payload)
-    ? await validateBulkUpdatePayload(cms, collectionId, tenantId, payload, schema)
-    : payload;
+    ? await validateBulkUpdatePayload(
+        cms,
+        collectionId,
+        tenantId,
+        payload as BulkUpdateEntry[],
+        schema,
+      )
+    : (payload as BulkUpdateEntry[]);
 
   return successResponse(
     event,
@@ -1245,12 +1341,18 @@ export async function handleCollectionBulkDelete(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
 ) {
-  const payload = await event.request.json();
+  const payload: unknown = await event.request.json();
   const ids = extractEntryIds(payload);
-  return runBulkDelete(event, cms, tenantId, user, collectionId, ids, payload?.permanent === true);
+  const permanent = Boolean(
+    payload &&
+    !Array.isArray(payload) &&
+    typeof payload === "object" &&
+    (payload as { permanent?: unknown }).permanent === true,
+  );
+  return runBulkDelete(event, cms, tenantId, user, collectionId, ids, permanent);
 }
 
 /**
@@ -1264,7 +1366,7 @@ export async function handleCollectionBatchAction(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
@@ -1353,7 +1455,7 @@ export async function handleCollectionStatusUpdate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
@@ -1418,7 +1520,7 @@ async function runBulkDelete(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   ids: string[],
   permanent = false,
@@ -1462,7 +1564,7 @@ async function runBulkStatusUpdate(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   ids: string[],
   status: string,
@@ -1513,7 +1615,7 @@ async function runBulkClone(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   collectionId: string,
   body: Record<string, unknown>,
 ) {
@@ -1596,41 +1698,50 @@ export async function handleCollectionIncrement(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  _user: any,
+  _user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
-  const body = await event.request.json();
+  const body = (await event.request.json()) as { field?: unknown; amount?: unknown };
   const { field, amount } = body;
 
-  if (!field || typeof amount !== "number") {
+  if (typeof field !== "string" || !field || typeof amount !== "number") {
     throw new AppError("Invalid payload. Expected { field: string, amount: number }", 400);
   }
   const minimal = prefersMinimalReturn(event.request.headers.get("prefer"), event.url);
 
   // Resolve physical collection name from schema
-  const schema = await (cms.collections as any).getSchema(collectionId, tenantId);
+  const schema = await cms.collections.getSchema(collectionId, tenantId);
   const collectionName = collectionTableName(schema._id as string);
 
-  let result: any;
+  let result: DatabaseResult<unknown>;
 
-  if (typeof (cms.db.crud as any).atomicIncrement === "function") {
+  if (typeof cms.db.crud.atomicIncrement === "function") {
     // Fast path: native atomic increment via adapter
-    result = await (cms.db.crud as any).atomicIncrement(collectionName, entryId, field, amount, {
-      tenantId,
-      ...(minimal ? { skipReturning: true } : {}),
-    });
+    result = await cms.db.crud.atomicIncrement(
+      collectionName,
+      entryId as DatabaseId,
+      field,
+      amount,
+      {
+        tenantId,
+        ...(minimal ? { skipReturning: true } : {}),
+      },
+    );
   } else {
     // Fallback: serialized findById + update with cache bypass
     const currentRes = await cms.collections.findById(collectionId, entryId, {
       tenantId,
       bypassCache: true,
     });
-    if (!currentRes.success || !(currentRes as any).data) {
+    const currentRow =
+      currentRes.success && currentRes.data && typeof currentRes.data === "object"
+        ? (currentRes.data as Record<string, unknown>)
+        : null;
+    if (!currentRow) {
       throw new AppError(`Entry not found: ${entryId}`, 404);
     }
-    const currentVal =
-      typeof (currentRes as any).data[field] === "number" ? (currentRes as any).data[field] : 0;
+    const currentVal = typeof currentRow[field] === "number" ? currentRow[field] : 0;
     result = await cms.collections.update(
       collectionId,
       entryId,
@@ -1680,9 +1791,9 @@ export async function handleCollectionSearch(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  user: any,
+  user: HandlerUser,
   url: URL,
-  locals: any,
+  locals: Pick<App.Locals, "isAdmin">,
 ) {
   const query = url.searchParams.get("q") || "";
   const collectionsParam = url.searchParams.get("collections");

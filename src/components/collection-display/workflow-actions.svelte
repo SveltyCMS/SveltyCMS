@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { logger } from '@utils/logger';
 	import { toast } from '@src/stores/toast.svelte.ts';
+	import { collections } from '@src/stores/collection-store.svelte';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { createAsyncResource } from '@utils/async-resource.svelte';
 	import { slide } from 'svelte/transition';
@@ -146,6 +147,21 @@
 						...next.actorNames
 					}
 				};
+				// Sync the active entry's status immediately when a workflow transition
+				// lands on a final state so the right-side Status panel reflects PUBLISHED
+				// without requiring a manual page reload.
+				const landedState = workflow?.states.find((s) => s.id === next.currentState);
+				if (
+					landedState?.isFinal &&
+					workflow?.gatePublication !== false &&
+					collections.activeValue &&
+					String(collections.activeValue._id) === String(entryId)
+				) {
+					collections.activeValue = {
+						...collections.activeValue,
+						status: 'publish'
+					};
+				}
 				toast.success('State transitioned successfully');
 				selectedTargetStateId = '';
 				comment = '';
@@ -201,12 +217,6 @@
 		} finally {
 			claiming = false;
 		}
-	}
-
-	function requiredRoleLabel(option: WorkflowTransitionOption): string {
-		const raw = option.requiredRole;
-		const roles = Array.isArray(raw) ? raw : raw ? [raw] : [];
-		return roles.join(' or ');
 	}
 
 	function formatActor(id: string | undefined): string {
@@ -329,9 +339,6 @@
 							<li>
 								<span class="font-semibold">{locked.label}:</span>
 								{locked.reason}
-								{#if requiredRoleLabel(locked)}
-									(needs role: {requiredRoleLabel(locked)})
-								{/if}
 							</li>
 						{/each}
 					</ul>

@@ -49,13 +49,13 @@
 >
 	{#if isPro}
 		<span
-			class="absolute top-1.5 inset-e-1.5 z-10 rounded-full border border-warning-500/30 bg-warning-500/10 px-2 py-0.5 text-xs font-bold tracking-wider text-warning-500 shadow-sm"
+			class="preset-tonal-warning absolute top-1.5 inset-e-1.5 z-10 rounded-full border border-warning-500/30 px-2 py-0.5 text-xs font-bold tracking-wider shadow-sm"
 		>
 			{plugin_badge_pro()}
 		</span>
 	{:else}
 		<span
-			class="absolute top-1.5 inset-e-1.5 z-10 rounded-full bg-surface-500/10 px-2 py-0.5 text-xs font-medium text-surface-500 shadow-sm dark:bg-surface-700 dark:text-white"
+			class="preset-tonal-surface absolute top-1.5 inset-e-1.5 z-10 rounded-full px-2 py-0.5 text-xs font-medium shadow-sm"
 		>
 			{plugin_badge_free()}
 		</span>
@@ -63,18 +63,18 @@
 
 	<iconify-icon
 		icon="mdi:database-import-outline"
-		class="text-3xl lg:text-4xl text-tertiary-500 transition-transform duration-300 group-hover:scale-110"
+		class="text-3xl lg:text-4xl text-tertiary-600 dark:text-tertiary-400 transition-transform duration-300 group-hover:scale-110"
 	></iconify-icon>
 
 	<div class="flex flex-col items-center gap-1">
 		<p
-			class="w-full truncate text-sm font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-500 dark:group-hover:text-tertiary-500 lg:text-base"
+			class="w-full truncate text-sm font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-400 dark:group-hover:text-primary-400 lg:text-base"
 		>
 			{plugin_migration_title()}
 		</p>
 
 		{#if subtitleText}
-			<p class="text-xs text-surface-400 line-clamp-1 lg:line-clamp-2">
+			<p class="text-xs text-(--admin-text-muted) line-clamp-1 lg:line-clamp-2">
 				{subtitleText}
 			</p>
 		{/if}

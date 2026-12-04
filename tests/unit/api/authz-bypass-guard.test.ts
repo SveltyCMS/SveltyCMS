@@ -269,10 +269,14 @@ const AUTH_USER_ACTION_CONTRACT: Record<string, "public-exempt" | "self-service"
   "backchannel-logout": "public-exempt",
   saml: "public-exempt",
   "2fa": "public-exempt",
+  // Self-service active-session list, reauth, and revocation (/api/user/sessions[/:id]);
+  // handler fail-closes with 401 on missing user and enforces session ownership / isAdmin.
+  sessions: "public-exempt",
   "update-roles": "deny",
   "update-user-attributes": "self-service",
   "save-avatar": "self-service",
   "delete-avatar": "self-service",
+  "verify-password": "self-service",
 };
 
 /**

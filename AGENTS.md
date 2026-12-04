@@ -213,7 +213,7 @@ Pipeline: pre-commit = test-db-safety → format/lint/**typecheck** → risk aud
 - **`bun:test` imports fail under the gate** → Vitest is canonical: import from `"vitest"` always (see §3.5).
 - **TS errors** → `bun x svelte-kit sync` to regenerate types.
 - **`Vite module runner has been closed` + repeated `Broken compiled schema` in dev** → transient HMR teardown, not a broken file: the loader defers (no delete, no source touch, debug only). Restart a dev server that started before the fix; details in `docs/troubleshooting.mdx`.
-- **Stale "no exported member" in `@src/paraglide/messages`, or `Failed to load url ./de.js`** → dev, prod build, and the CLI are all pinned to `locale-modules` (`paraglideVitePlugin({ outputStructure })` + `--output-structure locale-modules`), so the shapes can no longer diverge. If an editor still reports missing exports, run `bun run paraglide`; if the error comes from a running dev server, restart it — a server that started before a regenerate keeps the old module ids in its graph.
+- **Stale "no exported member" in `@src/paraglide/messages`, or `Failed to load url ./de.js`** → dev, prod build, and the CLI are all pinned to `message-modules` (`paraglideVitePlugin({ outputStructure })` + `--output-structure message-modules`), so the shapes can no longer diverge. If an editor still reports missing exports, run `bun run paraglide`; if the error comes from a running dev server, restart it — a server that started before a regenerate keeps the old module ids in its graph.
 - **Upgrade** → clean worktree, `bun run scripts/upgrade.ts`, then `bun run check && bun run test:unit`.
 
 ## 8. Version Control & Releases

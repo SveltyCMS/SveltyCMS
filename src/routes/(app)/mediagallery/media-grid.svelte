@@ -15,8 +15,11 @@
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
 	import {
+		button_delete,
 		button_edit,
+		button_retry,
 		builder_tag_input_label,
+		common_error,
 		mediagallery_copy_url,
 		mediagallery_copy_url_aria,
 		mediagallery_copy_url_failed,
@@ -46,12 +49,18 @@
 	import type {
 		MediaBase,
 		MediaImage,
+		MediaItem,
 		StoredMediaBase,
 		Thumbnail,
 		ThumbnailSet
 	} from '@utils/media/media-models';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
-	import { mediaDisplayUrl, mediaPreviewCandidates } from '@utils/media/media-utils';
+	import {
+		mediaDisplayUrl,
+		mediaPreviewCandidates,
+		mediaUrl,
+		resolveMediaPublicPath
+	} from '@utils/media/media-utils';
 	import { adminFade, motionDuration } from '@utils/admin-transitions';
 	import {
 		MEDIA_DRAG_CONTAINER,
@@ -78,6 +87,12 @@
 		isSelectionMode?: boolean;
 		selectedFiles: SvelteSet<string>;
 		publishedMediaIds?: SvelteSet<string>;
+		/** Ids currently undergoing deletion (parent-owned mutation lock). */
+		deletingIds?: SvelteSet<string>;
+		/** Gallery fetch error — renders an inline `role="alert"` Retry card when empty. */
+		loadError?: string | null;
+		/** Retries loading the gallery after `loadError`. */
+		onRetryLoad?: () => void;
 		/** The folder holds server pages the client has not fetched yet. */
 		serverHasMore?: boolean;
 		/** A server page request is in flight (parent-owned). */
@@ -86,7 +101,8 @@
 		isRefreshing?: boolean;
 		/** Asks the parent for the next server page. */
 		onLoadMore?: () => void;
-		ondeleteImage?: (file: MediaBase | MediaImage) => void;
+		ondeleteImage?: (file: MediaBase | MediaImage) => void | Promise<void>;
+		onDownloadFile?: (file: MediaBase | MediaImage) => void;
 		onEditImage?: (file: MediaImage) => void;
 		/** Opens the quick focal-point modal (images only). */
 		onSetFocalPoint?: (file: MediaImage) => void;
@@ -104,11 +120,15 @@
 		isSelectionMode = false,
 		selectedFiles = $bindable(),
 		publishedMediaIds = $bindable(new SvelteSet<string>()),
+		deletingIds = new SvelteSet<string>(),
+		loadError = null,
+		onRetryLoad = undefined,
 		serverHasMore = false,
 		isLoadingMore = false,
 		isRefreshing = false,
 		onLoadMore = () => {},
 		ondeleteImage = () => {},
+		onDownloadFile = undefined,
 		onEditImage = () => {},
 		onSetFocalPoint = () => {},
 		onUpdateImage = () => {},
@@ -135,6 +155,52 @@
 	const previewAttempts = new SvelteMap<string, number>();
 	/** Tiles whose entire preview ladder failed — icon fallback + "File missing" badge. */
 	const missingImages = new SvelteSet<string>();
+	/** Local double-click mutation lock for async delete callbacks. */
+	const pendingDeletes = new SvelteSet<string>();
+
+	const DOWNLOAD_LABEL = 'Download';
+
+	function downloadAria(file: MediaBase | MediaImage): string {
+		return `Download ${file.filename}`;
+	}
+
+	function downloadHrefOf(file: MediaBase | MediaImage): string {
+		return mediaUrl(file as MediaItem) || resolveMediaPublicPath(file);
+	}
+
+	function isDeletingFile(fileId: string): boolean {
+		return deletingIds.has(fileId) || pendingDeletes.has(fileId);
+	}
+
+	async function triggerDelete(file: MediaBase | MediaImage): Promise<void> {
+		const id = fileIdOf(file);
+		if (isDeletingFile(id)) return;
+		pendingDeletes.add(id);
+		try {
+			await ondeleteImage(file);
+		} finally {
+			pendingDeletes.delete(id);
+		}
+	}
+
+	function triggerDownload(file: MediaBase | MediaImage): void {
+		if (onDownloadFile) {
+			onDownloadFile(file);
+			return;
+		}
+		const href = downloadHrefOf(file);
+		if (!href) {
+			toast.error('Download link unavailable for this asset');
+			return;
+		}
+		const anchor = document.createElement('a');
+		anchor.href = href;
+		anchor.download = file.filename || 'download';
+		anchor.rel = 'noopener noreferrer';
+		document.body.appendChild(anchor);
+		anchor.click();
+		anchor.remove();
+	}
 	let touchActiveId = $state<string | null>(null);
 	/** Shift-click range anchor (grid order of the last selected tile). */
 	let lastSelectedId = $state<string | null>(null);
@@ -571,7 +637,7 @@
 	}
 
 	const actionBtnClass =
-		'group/action flex h-8 w-8 min-w-0 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/55 p-0! text-white/80 shadow-sm backdrop-blur-sm transition-colors hover:bg-black/75 hover:text-white';
+		'group/action flex h-8 w-8 min-w-0 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/65 p-0! text-white/90 shadow-sm backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring)';
 </script>
 
 <div
@@ -603,66 +669,101 @@
 		<!-- The grid requires row children (axe `aria-required-children`); the row is
 		     `display: contents` so the gridcell still owns the full-width grid area. -->
 		<div role="row" class="contents">
-			<div
-				role="gridcell"
-				class="col-span-full flex min-h-full flex-col items-center justify-center gap-3 py-16 text-center"
-				in:adminFade={{ duration: 200 }}
-				data-testid="media-grid-empty"
-			>
-				{#if hasActiveFilters}
-					<iconify-icon icon="mdi:filter-off-outline" width="48" class="text-(--admin-text-muted)"
-					></iconify-icon>
-					<div class="space-y-1">
-						<h3 class="text-base font-semibold">{mediagallery_picker_empty_filtered()}</h3>
-						<p class="max-w-xs text-sm text-(--admin-text-muted)">
-							Try a different search or filter.
-						</p>
-					</div>
-					<Button variant="primary" onclick={onClearFilters}>
-						<iconify-icon icon="mdi:filter-remove-outline" width="18"></iconify-icon>
-						<span>{mediagallery_picker_reset_filters()}</span>
-					</Button>
-				{:else}
-					<iconify-icon icon="mdi:cloud-upload-outline" width="48" class="text-(--admin-text-muted)"
-					></iconify-icon>
-					<div class="space-y-1">
-						<h3 class="text-base font-semibold">{mediagallery_no_media()}</h3>
-						<p class="max-w-xs text-sm text-(--admin-text-muted)">
-							{mediagallery_drop_files()}
-						</p>
-					</div>
-
-					<div class="flex flex-wrap items-center justify-center gap-2">
-						<Button variant="primary" onclick={() => fileUploadInput?.click()}>
-							<iconify-icon icon="mdi:plus" width="18"></iconify-icon>
-							<span>{mediagallery_upload_first()}</span>
-						</Button>
-						{#if onCreateFolder}
-							<Button variant="secondary" onclick={onCreateFolder}>
-								<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
-								<span>Create folder</span>
+			{#if loadError}
+				<div
+					role="gridcell"
+					class="col-span-full flex min-h-full flex-col items-center justify-center p-6"
+					in:adminFade={{ duration: 200 }}
+				>
+					<div
+						class="preset-tonal-error flex w-full max-w-md flex-col items-center justify-center gap-3 rounded-(--admin-radius-card) border border-error-500/30 p-6 text-center dark:border-error-500/40"
+						role="alert"
+						data-testid="media-grid-error"
+					>
+						<iconify-icon icon="mdi:alert-circle-outline" width="32" aria-hidden="true"
+						></iconify-icon>
+						<div class="space-y-1">
+							<h3 class="text-base font-semibold">{common_error()}</h3>
+							<p class="text-sm">{loadError}</p>
+						</div>
+						{#if onRetryLoad}
+							<Button
+								variant="tertiary"
+								size="sm"
+								leadingIcon="mdi:refresh"
+								onclick={onRetryLoad}
+								data-testid="media-grid-error-retry"
+							>
+								{button_retry()}
 							</Button>
 						{/if}
 					</div>
-					<input
-						aria-label={mediagallery_filter_media_aria()}
-						type="file"
-						multiple
-						class="hidden"
-						bind:this={fileUploadInput}
-						onchange={(e) => {
-							const input = e.currentTarget;
-							if (input.files?.length) {
-								const event = new CustomEvent('externalUpload', {
-									detail: { files: input.files }
-								});
-								document.dispatchEvent(event);
-							}
-						}}
-						accept="image/*,video/*,audio/*,application/pdf"
-					/>
-				{/if}
-			</div>
+				</div>
+			{:else}
+				<div
+					role="gridcell"
+					class="col-span-full flex min-h-full flex-col items-center justify-center gap-3 py-16 text-center"
+					in:adminFade={{ duration: 200 }}
+					data-testid="media-grid-empty"
+				>
+					{#if hasActiveFilters}
+						<iconify-icon icon="mdi:filter-off-outline" width="48" class="text-(--admin-text-muted)"
+						></iconify-icon>
+						<div class="space-y-1">
+							<h3 class="text-base font-semibold">{mediagallery_picker_empty_filtered()}</h3>
+							<p class="max-w-xs text-sm text-(--admin-text-muted)">
+								Try a different search or filter.
+							</p>
+						</div>
+						<Button variant="primary" onclick={onClearFilters}>
+							<iconify-icon icon="mdi:filter-remove-outline" width="18"></iconify-icon>
+							<span>{mediagallery_picker_reset_filters()}</span>
+						</Button>
+					{:else}
+						<iconify-icon
+							icon="mdi:cloud-upload-outline"
+							width="48"
+							class="text-(--admin-text-muted)"
+						></iconify-icon>
+						<div class="space-y-1">
+							<h3 class="text-base font-semibold">{mediagallery_no_media()}</h3>
+							<p class="max-w-xs text-sm text-(--admin-text-muted)">
+								{mediagallery_drop_files()}
+							</p>
+						</div>
+
+						<div class="flex flex-wrap items-center justify-center gap-2">
+							<Button variant="primary" onclick={() => fileUploadInput?.click()}>
+								<iconify-icon icon="mdi:plus" width="18"></iconify-icon>
+								<span>{mediagallery_upload_first()}</span>
+							</Button>
+							{#if onCreateFolder}
+								<Button variant="secondary" onclick={onCreateFolder}>
+									<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
+									<span>Create folder</span>
+								</Button>
+							{/if}
+						</div>
+						<input
+							aria-label={mediagallery_filter_media_aria()}
+							type="file"
+							multiple
+							class="hidden"
+							bind:this={fileUploadInput}
+							onchange={(e) => {
+								const input = e.currentTarget;
+								if (input.files?.length) {
+									const event = new CustomEvent('externalUpload', {
+										detail: { files: input.files }
+									});
+									document.dispatchEvent(event);
+								}
+							}}
+							accept="image/*,video/*,audio/*,application/pdf"
+						/>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{:else}
 		<!--
@@ -821,7 +922,7 @@
 										></iconify-icon>
 										{#if previewFailed}
 											<span
-												class="relative z-20 inline-flex items-center gap-1 rounded-full border border-error-500/30 bg-error-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-error-500 dark:border-error-500/40 dark:bg-error-900/20 dark:text-error-400"
+												class="preset-tonal-error relative z-20 inline-flex items-center gap-1 rounded-full border border-error-500/30 px-1.5 py-0.5 text-[10px] font-semibold dark:border-error-500/40"
 												title="File missing — open the file details to replace it"
 											>
 												<iconify-icon icon="mdi:file-alert-outline" width="11" aria-hidden="true"
@@ -863,7 +964,7 @@
 										{/if}
 										{#if inUse}
 											<span
-												class="inline-flex items-center gap-1 rounded-full bg-tertiary-500 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm dark:bg-primary-500"
+												class="inline-flex items-center gap-1 rounded-full bg-tertiary-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm dark:bg-primary-500 dark:text-surface-950"
 											>
 												<iconify-icon icon="mdi:link-variant" width="11" aria-hidden="true"
 												></iconify-icon>
@@ -884,16 +985,40 @@
 							data-testid="media-grid-actions"
 						>
 							{#if gridSize === 'tiny' || gridSize === 'small'}
+								{@const downloadHref = downloadHrefOf(file)}
 								<!-- A 6-button vertical rail overflows tiny/small square tiles and clips
-								     the Delete button; one portalled menu keeps every action reachable. -->
+								     the Delete button; one portalled menu keeps every action reachable,
+								     paired with a direct download link for parity without expanding the menu. -->
 								<MediaTableRowMenu
 									{file}
 									onDetails={() => onOpenFileDetails(file)}
 									onEdit={() => onEditImage(imageOf(file))}
 									onFocal={() => onSetFocalPoint(imageOf(file))}
 									onTags={() => openTagEditor(imageOf(file))}
-									onDelete={() => ondeleteImage(file)}
+									onDelete={() => void triggerDelete(file)}
+									isDeleting={isDeletingFile(fileId)}
 								/>
+								{#if downloadHref}
+									<a
+										href={downloadHref}
+										download={file.filename}
+										rel="noopener noreferrer"
+										aria-label={downloadAria(file)}
+										title={DOWNLOAD_LABEL}
+										data-testid="media-download-link"
+										class={actionBtnClass}
+										onclick={(e) => {
+											e.stopPropagation();
+											if (onDownloadFile) {
+												e.preventDefault();
+												onDownloadFile(file);
+											}
+										}}
+									>
+										<iconify-icon icon="mdi:download-outline" width={15} aria-hidden="true"
+										></iconify-icon>
+									</a>
+								{/if}
 							{:else}
 								<MediaGridActionTooltip
 									theme="light"
@@ -906,14 +1031,14 @@
 								>
 									{#snippet children()}
 										<span
-											class="font-serif text-sm font-semibold italic leading-none text-primary-500 transition-colors group-hover/action:text-white"
+											class="font-serif text-sm font-semibold italic leading-none text-primary-400 transition-colors group-hover/action:text-white"
 											>i</span
 										>
 									{/snippet}
 									{#snippet content()}
 										<div class="flex flex-col text-[11px] text-(--admin-text-muted) min-w-60">
 											<div
-												class="mb-0 border-b border-(--admin-border-default) pb-2 text-center text-tertiary-500 dark:text-primary-500 text-[13px] font-semibold wrap-break-word"
+												class="mb-0 border-b border-(--admin-border-default) pb-2 text-center text-tertiary-600 dark:text-primary-400 text-[13px] font-semibold wrap-break-word"
 												dir="auto"
 											>
 												{file.filename}
@@ -921,7 +1046,7 @@
 											<table class="w-full text-start border-collapse mt-2">
 												<thead>
 													<tr
-														class="border-b border-(--admin-border-default) text-tertiary-500 dark:text-primary-500"
+														class="border-b border-(--admin-border-default) text-tertiary-600 dark:text-primary-400"
 													>
 														<th
 															class="font-bold py-1 px-2 border-e border-(--admin-border-default) text-start"
@@ -939,7 +1064,7 @@
 												<tbody class="text-(--admin-text-muted)">
 													<tr class="border-b border-(--admin-border-default)">
 														<td
-															class="py-1 px-2 font-bold text-tertiary-500 dark:text-primary-500 border-e border-(--admin-border-default) text-start"
+															class="py-1 px-2 font-bold text-tertiary-600 dark:text-primary-400 border-e border-(--admin-border-default) text-start"
 															>{mediagallery_original()}</td
 														>
 														<td
@@ -958,7 +1083,7 @@
 														)}
 														<tr class="border-b border-(--admin-border-default)">
 															<td
-																class="py-1 px-2 text-center font-bold text-tertiary-500 dark:text-primary-500"
+																class="py-1 px-2 text-center font-bold text-tertiary-600 dark:text-primary-400"
 																colspan="4"
 															>
 																{mediagallery_resized_variants()}{#if primaryLabel}{primaryLabel}{#if hasWebp}
@@ -971,7 +1096,7 @@
 															{@const thumbSize = thumbnailSize(thumb)}
 															<tr class="border-b border-(--admin-border-default) last:border-0">
 																<td
-																	class="py-1 px-2 font-bold text-tertiary-500 dark:text-primary-500 border-e border-(--admin-border-default) text-start"
+																	class="py-1 px-2 font-bold text-tertiary-600 dark:text-primary-400 border-e border-(--admin-border-default) text-start"
 																	>{sizeKey}</td
 																>
 																<td
@@ -1090,19 +1215,41 @@
 								</MediaGridActionTooltip>
 
 								<MediaGridActionTooltip
-									title="Delete"
-									ariaLabel="Delete {file.filename}"
+									title={DOWNLOAD_LABEL}
+									ariaLabel={downloadAria(file)}
 									class={actionBtnClass}
+									data-testid="media-download-button"
 									onclick={(e) => {
 										e.stopPropagation();
-										ondeleteImage(file);
+										triggerDownload(file);
+									}}
+								>
+									{#snippet children()}
+										<iconify-icon icon="mdi:download-outline" width={15} aria-hidden="true"
+										></iconify-icon>
+									{/snippet}
+								</MediaGridActionTooltip>
+
+								<MediaGridActionTooltip
+									title={button_delete()}
+									ariaLabel="Delete {file.filename}"
+									class={actionBtnClass}
+									disabled={isDeletingFile(fileId)}
+									onclick={(e) => {
+										e.stopPropagation();
+										void triggerDelete(file);
 									}}
 								>
 									{#snippet children()}
 										<iconify-icon
-											icon="mdi:trash-can-outline"
+											icon={isDeletingFile(fileId) ? 'mdi:loading' : 'mdi:trash-can-outline'}
 											width={15}
-											class="text-error-400 transition-colors group-hover/action:text-white"
+											class="text-error-400 transition-colors group-hover/action:text-white {isDeletingFile(
+												fileId
+											)
+												? 'animate-spin motion-reduce:animate-none'
+												: ''}"
+											aria-hidden="true"
 										></iconify-icon>
 									{/snippet}
 								</MediaGridActionTooltip>
@@ -1165,7 +1312,7 @@
 					icon="mdi:tray-arrow-down"
 					width="26"
 					aria-hidden="true"
-					class="text-primary-500"
+					class="text-tertiary-600 dark:text-primary-400"
 				></iconify-icon>
 				Drop files to upload
 			</div>

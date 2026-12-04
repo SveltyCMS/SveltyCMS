@@ -14,7 +14,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SQLiteAdapter } from "@src/databases/sqlite/sqlite-adapter";
-import type { ContentDraft, DatabaseId } from "@src/databases/db-interface";
+import type { ContentDraft, DatabaseId, DatabaseResult } from "@src/databases/db-interface";
 import { DRAFT_RETENTION_LIMIT } from "@src/databases/core/relational-content";
 
 const TENANT = "tenant-drafts" as DatabaseId;
@@ -24,6 +24,11 @@ const AUTHOR = "author-1" as DatabaseId;
 const OTHER_AUTHOR = "author-2" as DatabaseId;
 
 const draftData = (draft: ContentDraft | null) => draft?.data as Record<string, unknown>;
+const unwrap = <T>(res: DatabaseResult<T>): T => {
+  expect(res.success, JSON.stringify(res)).toBe(true);
+  if (!res.success) throw new Error(res.message);
+  return res.data;
+};
 
 describe("content_drafts adapter contract (SQLite)", () => {
   let adapter: SQLiteAdapter;
@@ -60,7 +65,7 @@ describe("content_drafts adapter contract (SQLite)", () => {
   });
 
   it("bumps version in place for the same author + content", async () => {
-    const contentId = (
+    const contentId = unwrap(
       await adapter.content.drafts.upsertDraft(
         {
           authorId: OTHER_AUTHOR,
@@ -69,23 +74,25 @@ describe("content_drafts adapter contract (SQLite)", () => {
           tenantId: TENANT,
         },
         { tenantId: TENANT },
-      )
-    ).data?.contentId as DatabaseId;
+      ),
+    ).contentId as DatabaseId;
 
-    const second = await adapter.content.drafts.upsertDraft(
-      { authorId: OTHER_AUTHOR, contentId, data: { title: "two" }, tenantId: TENANT },
-      { tenantId: TENANT },
+    const second = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        { authorId: OTHER_AUTHOR, contentId, data: { title: "two" }, tenantId: TENANT },
+        { tenantId: TENANT },
+      ),
     );
-    expect(second.success).toBe(true);
-    expect(second.data?.version).toBe(2);
+    expect(second.version).toBe(2);
 
-    const latest = await adapter.content.drafts.getLatestForContent(contentId, {
-      tenantId: TENANT,
-      authorId: OTHER_AUTHOR,
-    });
-    expect(latest.success).toBe(true);
-    expect(latest.data?.version).toBe(2);
-    expect(draftData(latest.data).title).toBe("two");
+    const latest = unwrap(
+      await adapter.content.drafts.getLatestForContent(contentId, {
+        tenantId: TENANT,
+        authorId: OTHER_AUTHOR,
+      }),
+    );
+    expect(latest?.version).toBe(2);
+    expect(draftData(latest).title).toBe("two");
 
     const history = await adapter.content.drafts.getForContent(contentId, {
       tenantId: TENANT,
@@ -96,16 +103,18 @@ describe("content_drafts adapter contract (SQLite)", () => {
   });
 
   it("prunes older draft rows beyond the retention window", async () => {
-    const seeded = await adapter.content.drafts.upsertDraft(
-      {
-        authorId: AUTHOR,
-        collectionId: COLLECTION,
-        data: { title: "v1" },
-        tenantId: TENANT,
-      },
-      { tenantId: TENANT },
+    const seeded = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        {
+          authorId: AUTHOR,
+          collectionId: COLLECTION,
+          data: { title: "v1" },
+          tenantId: TENANT,
+        },
+        { tenantId: TENANT },
+      ),
     );
-    const contentId = seeded.data?.contentId as DatabaseId;
+    const contentId = seeded.contentId as DatabaseId;
 
     // Seed an accumulated version history for the same author + entry, then let
     // one autosave prune everything outside the retention window.
@@ -121,16 +130,18 @@ describe("content_drafts adapter contract (SQLite)", () => {
       })) as never,
     );
 
-    const saved = await adapter.content.drafts.upsertDraft(
-      {
-        authorId: AUTHOR,
-        contentId,
-        data: { title: "latest" },
-        tenantId: TENANT,
-      },
-      { tenantId: TENANT },
+    const saved = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        {
+          authorId: AUTHOR,
+          contentId,
+          data: { title: "latest" },
+          tenantId: TENANT,
+        },
+        { tenantId: TENANT },
+      ),
     );
-    expect(saved.data?.version).toBe(DRAFT_RETENTION_LIMIT + 1);
+    expect(saved.version).toBe(DRAFT_RETENTION_LIMIT + 1);
 
     const history = await adapter.content.drafts.getForContent(contentId, {
       tenantId: TENANT,
@@ -148,32 +159,38 @@ describe("content_drafts adapter contract (SQLite)", () => {
   });
 
   it("scopes reads and deletes by author", async () => {
-    const shared = await adapter.content.drafts.upsertDraft(
-      {
-        authorId: AUTHOR,
-        collectionId: COLLECTION,
-        data: { title: "author one" },
-        tenantId: TENANT,
-      },
-      { tenantId: TENANT },
+    const shared = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        {
+          authorId: AUTHOR,
+          collectionId: COLLECTION,
+          data: { title: "author one" },
+          tenantId: TENANT,
+        },
+        { tenantId: TENANT },
+      ),
     );
-    const contentId = shared.data?.contentId as DatabaseId;
+    const contentId = shared.contentId as DatabaseId;
 
     await adapter.content.drafts.upsertDraft(
       { authorId: OTHER_AUTHOR, contentId, data: { title: "author two" }, tenantId: TENANT },
       { tenantId: TENANT },
     );
 
-    const mine = await adapter.content.drafts.getLatestForContent(contentId, {
-      tenantId: TENANT,
-      authorId: AUTHOR,
-    });
-    const theirs = await adapter.content.drafts.getLatestForContent(contentId, {
-      tenantId: TENANT,
-      authorId: OTHER_AUTHOR,
-    });
-    expect(draftData(mine.data).title).toBe("author one");
-    expect(draftData(theirs.data).title).toBe("author two");
+    const mine = unwrap(
+      await adapter.content.drafts.getLatestForContent(contentId, {
+        tenantId: TENANT,
+        authorId: AUTHOR,
+      }),
+    );
+    const theirs = unwrap(
+      await adapter.content.drafts.getLatestForContent(contentId, {
+        tenantId: TENANT,
+        authorId: OTHER_AUTHOR,
+      }),
+    );
+    expect(draftData(mine).title).toBe("author one");
+    expect(draftData(theirs).title).toBe("author two");
 
     const removed = await adapter.content.drafts.deleteForContent(contentId, {
       tenantId: TENANT,
@@ -190,45 +207,53 @@ describe("content_drafts adapter contract (SQLite)", () => {
   });
 
   it("scopes reads by tenant", async () => {
-    const saved = await adapter.content.drafts.upsertDraft(
-      {
-        authorId: AUTHOR,
-        collectionId: COLLECTION,
-        data: { title: "tenant one" },
-        tenantId: TENANT,
-      },
-      { tenantId: TENANT },
+    const saved = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        {
+          authorId: AUTHOR,
+          collectionId: COLLECTION,
+          data: { title: "tenant one" },
+          tenantId: TENANT,
+        },
+        { tenantId: TENANT },
+      ),
     );
-    const contentId = saved.data?.contentId as DatabaseId;
+    const contentId = saved.contentId as DatabaseId;
 
     // Same content + author in another tenant is a different draft row.
-    const other = await adapter.content.drafts.upsertDraft(
-      {
-        authorId: AUTHOR,
-        contentId,
-        collectionId: COLLECTION,
-        data: { title: "tenant two" },
-        tenantId: OTHER_TENANT,
-      },
-      { tenantId: OTHER_TENANT },
+    const other = unwrap(
+      await adapter.content.drafts.upsertDraft(
+        {
+          authorId: AUTHOR,
+          contentId,
+          collectionId: COLLECTION,
+          data: { title: "tenant two" },
+          tenantId: OTHER_TENANT,
+        },
+        { tenantId: OTHER_TENANT },
+      ),
     );
-    expect(draftData(other.data).title).toBe("tenant two");
+    expect(draftData(other).title).toBe("tenant two");
 
-    const inTenant = await adapter.content.drafts.getLatestForContent(contentId, {
-      tenantId: TENANT,
-      authorId: AUTHOR,
-    });
-    expect(draftData(inTenant.data).title).toBe("tenant one");
+    const inTenant = unwrap(
+      await adapter.content.drafts.getLatestForContent(contentId, {
+        tenantId: TENANT,
+        authorId: AUTHOR,
+      }),
+    );
+    expect(draftData(inTenant).title).toBe("tenant one");
 
     const removed = await adapter.content.drafts.deleteForContent(contentId, {
       tenantId: OTHER_TENANT,
     });
     expect(removed.success && removed.data.deletedCount).toBe(1);
-    const stillThere = await adapter.content.drafts.getLatestForContent(contentId, {
-      tenantId: TENANT,
-      authorId: AUTHOR,
-    });
-    expect(stillThere.data?.contentId).toBe(contentId);
+    const stillThere = unwrap(
+      await adapter.content.drafts.getLatestForContent(contentId, {
+        tenantId: TENANT,
+        authorId: AUTHOR,
+      }),
+    );
+    expect(stillThere?.contentId).toBe(contentId);
   });
 
   it("finds only new-entry drafts with kind: new", async () => {
@@ -243,22 +268,21 @@ describe("content_drafts adapter contract (SQLite)", () => {
       { tenantId: TENANT },
     );
 
-    const newestNew = await adapter.content.drafts.getLatestForCollection(
-      COLLECTION,
-      OTHER_AUTHOR,
-      { tenantId: TENANT, kind: "new" },
+    const newestNew = unwrap(
+      await adapter.content.drafts.getLatestForCollection(COLLECTION, OTHER_AUTHOR, {
+        tenantId: TENANT,
+        kind: "new",
+      }),
     );
-    expect(newestNew.success).toBe(true);
-    expect(newestNew.data?.contentId).toBe(newestNew.data?._id);
-    expect(newestNew.data?.contentId).not.toBe("live-entry-1");
+    expect(newestNew?.contentId).toBe(newestNew?._id);
+    expect(newestNew?.contentId).not.toBe("live-entry-1");
 
-    const anyLatest = await adapter.content.drafts.getLatestForCollection(
-      COLLECTION,
-      OTHER_AUTHOR,
-      { tenantId: TENANT },
+    const anyLatest = unwrap(
+      await adapter.content.drafts.getLatestForCollection(COLLECTION, OTHER_AUTHOR, {
+        tenantId: TENANT,
+      }),
     );
-    expect(anyLatest.success).toBe(true);
-    expect(anyLatest.data?.contentId).toBe("live-entry-1");
+    expect(anyLatest?.contentId).toBe("live-entry-1");
   });
 
   it("keeps legacy rows (collectionId null) reachable by entry id", async () => {
@@ -276,17 +300,20 @@ describe("content_drafts adapter contract (SQLite)", () => {
     );
     expect(inserted.success).toBe(true);
 
-    const byEntry = await adapter.content.drafts.getLatestForContent(legacyEntryId, {
-      tenantId: TENANT,
-      authorId: AUTHOR,
-    });
-    expect(byEntry.data?.contentId).toBe(legacyEntryId);
-    expect(byEntry.data?.collectionId ?? null).toBeNull();
+    const byEntry = unwrap(
+      await adapter.content.drafts.getLatestForContent(legacyEntryId, {
+        tenantId: TENANT,
+        authorId: AUTHOR,
+      }),
+    );
+    expect(byEntry?.contentId).toBe(legacyEntryId);
+    expect(byEntry?.collectionId ?? null).toBeNull();
 
-    const byCollection = await adapter.content.drafts.getLatestForCollection(COLLECTION, AUTHOR, {
-      tenantId: TENANT,
-    });
-    expect(byCollection.success).toBe(true);
-    expect(byCollection.data?.contentId).not.toBe(legacyEntryId);
+    const byCollection = unwrap(
+      await adapter.content.drafts.getLatestForCollection(COLLECTION, AUTHOR, {
+        tenantId: TENANT,
+      }),
+    );
+    expect(byCollection?.contentId).not.toBe(legacyEntryId);
   });
 });

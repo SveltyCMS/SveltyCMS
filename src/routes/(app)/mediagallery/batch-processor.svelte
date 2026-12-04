@@ -134,7 +134,7 @@
 			<div class="mb-4 flex items-center justify-between gap-3 sm:mb-6">
 				<div class="flex min-w-0 items-center gap-3">
 					<div
-						class="flex size-10 shrink-0 items-center justify-center rounded-full bg-tertiary-500 font-bold text-white"
+						class="flex size-10 shrink-0 items-center justify-center rounded-full bg-tertiary-600 font-bold text-white dark:bg-primary-500 dark:text-surface-950"
 						aria-hidden="true"
 					>
 						{imageCount}
@@ -241,7 +241,11 @@
 						</p>
 					{/if}
 					{#if errorMessage}
-						<p class="text-xs text-error-500" role="alert" data-testid="batch-error">
+						<p
+							class="text-xs text-error-600 dark:text-error-400"
+							role="alert"
+							data-testid="batch-error"
+						>
 							{errorMessage}
 						</p>
 					{/if}

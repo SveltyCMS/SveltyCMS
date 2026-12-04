@@ -93,7 +93,7 @@
 			href: '/config/tenants',
 			label: 'Tenants',
 			icon: 'mdi:office-building',
-			iconColor: 'text-tertiary-500',
+			iconColor: 'text-tertiary-600 dark:text-tertiary-400',
 			visible: () => showTenantsTile,
 			permission: {
 				contextId: 'config:settings',
@@ -109,7 +109,7 @@
 			href: '/config/design-system',
 			label: 'Design System',
 			icon: 'mdi:compass-outline',
-			iconColor: 'text-tertiary-500',
+			iconColor: 'text-tertiary-600 dark:text-tertiary-400',
 			permission: {
 				contextId: 'config:appearance',
 				name: 'Design System',
@@ -139,7 +139,7 @@
 			href: '/config/audit-logs',
 			label: 'Audit Logs',
 			icon: 'mdi:shield-search',
-			iconColor: 'text-tertiary-500',
+			iconColor: 'text-tertiary-600 dark:text-tertiary-400',
 			permission: {
 				contextId: 'config:audit',
 				name: 'Audit Logs',
@@ -171,7 +171,7 @@
 			href: '/config/access-management',
 			label: 'Access Management',
 			icon: 'mdi:account-group',
-			iconColor: 'text-error-500',
+			iconColor: 'text-error-600 dark:text-error-100',
 			permission: {
 				contextId: 'config:accessManagement',
 				name: 'Access Management',
@@ -187,7 +187,7 @@
 			href: '/config/extensions',
 			label: 'Extensions',
 			icon: 'mdi:puzzle-outline',
-			iconColor: 'text-tertiary-500',
+			iconColor: 'text-tertiary-600 dark:text-tertiary-400',
 			permission: {
 				contextId: 'config:extensions',
 				name: 'Extensions',
@@ -203,7 +203,7 @@
 			href: '/config/automations',
 			label: 'Automations',
 			icon: 'mdi:robot-outline',
-			iconColor: 'text-warning-500',
+			iconColor: 'text-warning-900 dark:text-warning-400',
 			permission: {
 				contextId: 'config:automations',
 				name: 'Automations',
@@ -218,7 +218,7 @@
 			href: '/config/workflows',
 			label: 'Workflows',
 			icon: 'mdi:state-machine',
-			iconColor: 'text-primary-500',
+			iconColor: 'text-primary-900 dark:text-primary-400',
 			permission: {
 				contextId: 'config:automations',
 				name: 'Workflows',
@@ -264,7 +264,7 @@
 			href: '/config/api',
 			label: 'API Playground',
 			icon: 'mdi:api',
-			iconColor: 'text-warning-500',
+			iconColor: 'text-warning-900 dark:text-warning-400',
 			permission: {
 				contextId: 'api:graphql',
 				name: 'API Playground',
@@ -282,7 +282,7 @@
 			href: '/api/graphql',
 			label: 'GraphQL',
 			icon: 'teenyicons:graphql-solid',
-			iconColor: 'text-warning-600',
+			iconColor: 'text-warning-900 dark:text-warning-400',
 			target: '_blank',
 			permission: {
 				contextId: 'api:graphql',
@@ -298,7 +298,7 @@
 			href: '/dashboard',
 			label: 'Dashboard',
 			icon: 'bi:bar-chart-line',
-			iconColor: 'text-error-600',
+			iconColor: 'text-error-600 dark:text-error-100',
 			permission: {
 				contextId: 'system:dashboard',
 				name: 'Dashboard',
@@ -330,7 +330,7 @@
 			href: '/config/webhooks',
 			label: 'Webhooks',
 			icon: 'mdi:webhook',
-			iconColor: 'text-warning-600',
+			iconColor: 'text-warning-900 dark:text-warning-400',
 			permission: {
 				contextId: 'config:webhooks',
 				name: 'Webhooks',
@@ -345,7 +345,7 @@
 			href: '/config/redirects',
 			label: 'Redirects',
 			icon: 'mdi:arrow-decision',
-			iconColor: 'text-tertiary-500',
+			iconColor: 'text-tertiary-600 dark:text-tertiary-400',
 			permission: {
 				contextId: 'config:redirects',
 				name: 'Redirects',
@@ -360,7 +360,7 @@
 			href: '/config/trash',
 			label: 'Trash',
 			icon: 'mdi:delete-restore',
-			iconColor: 'text-error-500 dark:text-error-400',
+			iconColor: 'text-error-600 dark:text-error-100',
 			permission: {
 				contextId: 'config:trash',
 				name: 'Trash',
@@ -440,7 +440,7 @@
 	icon="material-symbols:build-circle"
 >
 	<AdminCard class="p-4 shadow-sm">
-		<h2 class="h2 mb-4 text-center font-bold text-tertiary-600 dark:text-primary-500" in:adminFade>
+		<h2 class="h2 mb-4 text-center font-bold text-tertiary-600 dark:text-primary-400" in:adminFade>
 			{config_page_subtitle()}
 		</h2>
 
@@ -515,7 +515,7 @@
 									class={`text-3xl lg:text-4xl ${item.iconColor || ''} transition-transform duration-300 group-hover:scale-110`}
 								></iconify-icon>
 								<p
-									class="w-full truncate text-xs font-medium uppercase tracking-wide group-hover:text-tertiary-600 dark:group-hover:text-tertiary-500 dark:text-primary-500 lg:text-sm"
+									class="w-full truncate text-xs font-medium uppercase tracking-wide group-hover:text-tertiary-600 dark:group-hover:text-primary-400 dark:text-primary-400 lg:text-sm"
 								>
 									{tileLabel(item.id, item.label)}
 								</p>
@@ -538,7 +538,7 @@
 								class={`text-3xl lg:text-4xl ${item.iconColor || ''} transition-transform duration-300 group-hover:scale-110`}
 							></iconify-icon>
 							<p
-								class="w-full truncate text-xs font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-600 dark:group-hover:text-primary-500 lg:text-sm"
+								class="w-full truncate text-xs font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-400 dark:group-hover:text-primary-400 lg:text-sm"
 							>
 								{tileLabel(item.id, item.label)}
 							</p>

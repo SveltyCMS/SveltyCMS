@@ -1,7 +1,13 @@
 <!--
 @file src/routes/(app)/mediagallery/media-table-row-menu.svelte
 @component
-Per-row action menu for media gallery table view — mirrors grid actions (details, edit, focal point, tags, delete).
+Per-row action menu for media gallery table and compact grid views — details, edit, focal point, tags, copy URL, optional download, delete.
+
+### Features:
+- Portalled viewport-safe menu that flips above the row without overlapping cells
+- Optional per-row Download action (`onDownload`) for table parity without altering compact grid item counts
+- Delete mutation lock (`isDeleting`) to prevent duplicate destructive clicks
+- WCAG 2.2 AA contrast and `:focus-visible` rings in both light and dark modes
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
@@ -10,6 +16,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import {
 		builder_tag_input_label,
+		button_delete,
 		button_edit,
 		mediagallery_actions_for,
 		mediagallery_copy_url,
@@ -29,20 +36,26 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 		onEdit,
 		onFocal,
 		onTags,
-		onDelete
+		onDownload = undefined,
+		onDelete,
+		isDeleting = false
 	}: {
 		file: MediaBase | MediaImage;
 		onDetails: () => void;
 		onEdit: () => void;
 		onFocal: () => void;
 		onTags: () => void;
+		onDownload?: () => void;
 		onDelete: () => void;
+		isDeleting?: boolean;
 	} = $props();
 
 	let open = $state(false);
 	let triggerEl = $state<HTMLSpanElement | null>(null);
 	let menuEl = $state<HTMLDivElement | null>(null);
 	let menuStyle = $state('');
+
+	const DOWNLOAD_LABEL = 'Download';
 
 	const isImage = $derived(file.type === 'image');
 	const hasTags = $derived(
@@ -53,7 +66,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 	);
 
 	const menuItemClass =
-		'h-auto! w-full justify-start gap-2.5 rounded-md px-3! py-2! text-start text-sm! font-medium! text-(--admin-text-muted) hover:bg-surface-500/10 dark:text-(--admin-text-muted)';
+		'h-auto! w-full justify-start gap-2.5 rounded-md px-3! py-2! text-start text-sm! font-medium! text-(--admin-text-body) hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--admin-focus-ring)';
 
 	function updateMenuPosition() {
 		if (!triggerEl) return;
@@ -71,16 +84,17 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 
 		// The first pass runs before the portal mounts; the next-frame measure below
 		// replaces the estimate with the real height.
-		const measured = menuEl?.offsetHeight ?? 220;
+		const measured = menuEl?.offsetHeight ?? (onDownload ? 264 : 220);
 		const gutter = 4;
 		const margin = 8;
 		const spaceBelow = window.innerHeight - anchor.bottom - gutter - margin;
 		const spaceAbove = anchor.top - gutter - margin;
 		const openBelow = spaceBelow >= measured || spaceBelow >= spaceAbove;
 		const available = Math.max(96, openBelow ? spaceBelow : spaceAbove);
+		const effectiveHeight = Math.min(measured, available);
 		const top = openBelow
 			? anchor.bottom + gutter
-			: Math.max(margin, anchor.top - gutter - measured);
+			: Math.max(margin, anchor.top - gutter - effectiveHeight);
 
 		// Cap the height to the chosen side so the menu scrolls instead of painting
 		// over its own row (the reported SIZE-cell overlap).
@@ -123,6 +137,11 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 	function closeAndRun(action: () => void) {
 		open = false;
 		action();
+	}
+
+	function handleDeleteClick() {
+		if (isDeleting) return;
+		closeAndRun(onDelete);
 	}
 
 	onMount(() => {
@@ -175,7 +194,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 			aria-label={mediagallery_actions_for({ name: file.filename })}
 			aria-haspopup="menu"
 			aria-expanded={open}
-			class="h-8 w-8 min-w-0 p-0! text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-surface-800 dark:text-(--admin-text-muted) dark:hover:bg-surface-800 dark:hover:text-surface-100"
+			class="h-8 w-8 min-w-0 p-0! text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-(--admin-text-body) dark:hover:bg-surface-800"
 			onclick={toggleMenu}
 		>
 			<iconify-icon icon="mdi:dots-vertical" width="18" aria-hidden="true"></iconify-icon>
@@ -189,7 +208,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 				role="menu"
 				tabindex="-1"
 				aria-label={mediagallery_actions_for({ name: file.filename })}
-				class="fixed z-200 max-h-[calc(100dvh-1rem)] w-44 min-w-44 overflow-y-auto rounded-(--admin-radius-card) border border-surface-500/30 bg-surface-500/10 p-1 shadow-xl dark:border-surface-500/40 dark:bg-surface-900"
+				class="fixed z-200 max-h-[calc(100dvh-1rem)] w-44 min-w-44 overflow-y-auto rounded-(--admin-radius-card) border border-surface-500/30 bg-(--admin-bg-card) p-1 shadow-xl dark:border-surface-500/40 dark:bg-surface-900"
 				style={menuStyle}
 				onclick={(e) => e.stopPropagation()}
 				onkeydown={(e) => e.stopPropagation()}
@@ -201,7 +220,11 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 					class={menuItemClass}
 					onclick={() => closeAndRun(onDetails)}
 				>
-					<iconify-icon icon="mdi:information-outline" width="16" class="shrink-0 text-primary-500"
+					<iconify-icon
+						icon="mdi:information-outline"
+						width="16"
+						class="shrink-0 text-tertiary-600 dark:text-primary-400"
+						aria-hidden="true"
 					></iconify-icon>
 					<span>{mp_details()}</span>
 				</Button>
@@ -213,7 +236,11 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 					class={menuItemClass}
 					onclick={() => closeAndRun(onEdit)}
 				>
-					<iconify-icon icon="mdi:pencil" width="16" class="shrink-0 text-(--admin-text-muted)"
+					<iconify-icon
+						icon="mdi:pencil"
+						width="16"
+						class="shrink-0 text-(--admin-text-muted)"
+						aria-hidden="true"
 					></iconify-icon>
 					<span>{button_edit()}</span>
 				</Button>
@@ -230,6 +257,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 							icon="mdi:crosshairs-gps"
 							width="16"
 							class="shrink-0 text-(--admin-text-muted)"
+							aria-hidden="true"
 						></iconify-icon>
 						<span>{mediagallery_focal_title()}</span>
 					</Button>
@@ -245,6 +273,7 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 							icon={hasTags ? 'mdi:tag' : 'mdi:tag-outline'}
 							width="16"
 							class="shrink-0 text-(--admin-text-muted)"
+							aria-hidden="true"
 						></iconify-icon>
 						<span>{builder_tag_input_label()}</span>
 					</Button>
@@ -261,19 +290,46 @@ Per-row action menu for media gallery table view — mirrors grid actions (detai
 						icon="mdi:link-variant"
 						width="16"
 						class="shrink-0 text-(--admin-text-muted)"
+						aria-hidden="true"
 					></iconify-icon>
 					<span>{mediagallery_copy_url()}</span>
 				</Button>
+
+				{#if onDownload}
+					<Button
+						type="button"
+						variant="transparent"
+						role="menuitem"
+						class={menuItemClass}
+						data-testid="media-row-download"
+						onclick={() => closeAndRun(onDownload)}
+					>
+						<iconify-icon
+							icon="mdi:download-outline"
+							width="16"
+							class="shrink-0 text-(--admin-text-muted)"
+							aria-hidden="true"
+						></iconify-icon>
+						<span>{DOWNLOAD_LABEL}</span>
+					</Button>
+				{/if}
 
 				<Button
 					type="button"
 					variant="transparent"
 					role="menuitem"
-					class="{menuItemClass} text-error-500 hover:bg-error-500/10 dark:text-error-400"
-					onclick={() => closeAndRun(onDelete)}
+					disabled={isDeleting}
+					aria-busy={isDeleting}
+					class="{menuItemClass} text-error-600! hover:bg-error-500/10 dark:text-error-400!"
+					onclick={handleDeleteClick}
 				>
-					<iconify-icon icon="mdi:trash-can-outline" width="16" class="shrink-0"></iconify-icon>
-					<span>Delete</span>
+					<iconify-icon
+						icon={isDeleting ? 'mdi:loading' : 'mdi:trash-can-outline'}
+						width="16"
+						class="shrink-0 {isDeleting ? 'animate-spin motion-reduce:animate-none' : ''}"
+						aria-hidden="true"
+					></iconify-icon>
+					<span>{button_delete()}</span>
 				</Button>
 			</div>
 		</Portal>

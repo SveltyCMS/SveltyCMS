@@ -77,13 +77,16 @@
 	}
 </script>
 
-<div class="mb-6 text-center text-surface-500 dark:text-surface-50" data-testid="plugins-view">
+<div class="mb-6 text-center text-(--admin-text-muted)" data-testid="plugins-view">
 	{plugins_intro()}
 </div>
 
 <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="plugins-grid">
 	{#if plugins.length === 0}
-		<div class="col-span-full py-12 text-center text-surface-400" data-testid="plugins-empty">
+		<div
+			class="col-span-full py-12 text-center text-(--admin-text-muted)"
+			data-testid="plugins-empty"
+		>
 			<iconify-icon icon="mdi:help-circle" width="24"></iconify-icon>
 			<p>{plugins_no_plugins()}</p>
 		</div>
@@ -102,7 +105,7 @@
 							<iconify-icon
 								icon={plugin.icon || 'mdi:puzzle'}
 								width="32"
-								class="text-tertiary-500 dark:text-primary-500"
+								class="text-tertiary-600 dark:text-primary-400"
 							></iconify-icon>
 						</div>
 						<div>
@@ -124,7 +127,7 @@
 								{/if}
 							</div>
 
-							<div class="flex items-center gap-2 text-[10px] opacity-60">
+							<div class="flex items-center gap-2 text-[10px] text-(--admin-text-muted)">
 								<span>v{plugin.version}</span>
 								<span>•</span>
 								<span>{plugin.author}</span>
@@ -138,14 +141,14 @@
 							data-testid={`plugin-toggle-${plugin.name}`}
 							aria-label="{plugin.enabled ? 'Disable' : 'Enable'} {plugin.displayName}"
 							class="inline-flex cursor-pointer items-center rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors {plugin.enabled
-								? 'bg-tertiary-500 dark:bg-primary-500 text-white dark:text-surface-950 hover:bg-tertiary-600'
-								: 'bg-surface-200 text-surface-600 hover:bg-surface-300 dark:bg-surface-700 dark:text-surface-300'}"
+								? 'bg-tertiary-600 dark:bg-primary-500 text-white dark:text-surface-950 hover:bg-tertiary-700'
+								: 'bg-surface-200 text-surface-900 hover:bg-surface-300 dark:bg-surface-700 dark:text-surface-100'}"
 						>
 							{plugin.enabled ? 'Active' : 'Disabled'}
 						</button>
 					</div>
 				</div>
-				<p class="mb-4 line-clamp-2 grow text-sm text-surface-500 dark:text-surface-50">
+				<p class="mb-4 line-clamp-2 grow text-sm text-(--admin-text-muted)">
 					{plugin.description}
 				</p>
 

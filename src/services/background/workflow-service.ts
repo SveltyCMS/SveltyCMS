@@ -1,7 +1,14 @@
 /**
- * @file src/services/workflow-service.ts
+ * @file src/services/background/workflow-service.ts
  * @description Service for managing Review Stage workflows (FSM).
- * Handles persistence and RBAC-gated state transitions.
+ * Handles persistence, CAS-protected state transitions, publication gates,
+ * and RBAC-gated review workflows.
+ *
+ * Features:
+ * - Workflow definition CRUD with topology validation and instance migration
+ * - Compare-and-swap (CAS) state transitions, self-approval guards, and assignee locks
+ * - Publication gating (`gatePublication`) and post-approval edit reopening
+ * - Delegates cold read-only review queue, actor enrichment, and query helpers to `workflow-queue.ts`
  */
 
 import type {
@@ -21,6 +28,8 @@ import type {
   BaseEntity,
   BaseQueryOptions,
   ContentDraft,
+  EntityCreate,
+  EntityUpdate,
 } from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
@@ -37,7 +46,6 @@ import { eventBus } from "./automation/event-bus";
 import { forgetWorkflowPresence, noteWorkflowPresence } from "./workflow-presence";
 import { deliver } from "@src/services/messaging/deliver";
 import { lazyModule } from "@utils/lazy-module";
-import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { versionKey } from "@utils/optimistic-lock";
 import {
@@ -47,6 +55,17 @@ import {
   planDefinitionMigration,
   planInstanceStateMigration,
 } from "./workflow-migration";
+import {
+  WORKFLOW_DEFINITIONS_COLLECTION,
+  WORKFLOW_INSTANCES_COLLECTION,
+  findLatestWorkflowInstance,
+  listWorkflowDefinitions,
+  listWorkflowInstances,
+  normalizeWorkflowDefinition,
+  queryPendingReviewQueue,
+  resolveWorkflowActorNames,
+  resolveWorkflowEntryAuthorId,
+} from "./workflow-queue";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 const loadCacheService = /* @__PURE__ */ lazyModule(() =>
@@ -180,41 +199,6 @@ const PROTECTED_DRAFT_PROMOTE_KEYS = new Set([
   "__draft",
 ]);
 
-function readLocalizedString(value: unknown): string | null {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  }
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const rec = value as Record<string, unknown>;
-    if (typeof rec.en === "string" && rec.en.trim().length > 0) return rec.en.trim();
-    for (const candidate of Object.values(rec)) {
-      if (typeof candidate === "string" && candidate.trim().length > 0) {
-        return candidate.trim();
-      }
-    }
-  }
-  return null;
-}
-
-/** Resolve a human-readable entry title from a collection row (`title` | `name` | `slug` | fallback). */
-function extractEntryTitle(row: Record<string, unknown> | null, fallback: string): string {
-  if (!row) return fallback;
-  const nested =
-    row.data && typeof row.data === "object" && !Array.isArray(row.data)
-      ? (row.data as Record<string, unknown>)
-      : null;
-  for (const key of ["title", "name", "slug"] as const) {
-    const direct = readLocalizedString(row[key]);
-    if (direct) return direct;
-    if (nested) {
-      const fromData = readLocalizedString(nested[key]);
-      if (fromData) return fromData;
-    }
-  }
-  return fallback;
-}
-
 /** Extract safe content fields from a staged `content_drafts` row for promotion on final approval. */
 function extractStagedDraftFields(draft: ContentDraft | null): Record<string, unknown> | null {
   if (!draft || draft.status === "archived") return null;
@@ -244,8 +228,8 @@ function extractStagedDraftFields(draft: ContentDraft | null): Record<string, un
  * Workflow Service (Singleton)
  */
 export class WorkflowService {
-  private readonly DEFINITIONS_COLLECTION = "workflow_definitions";
-  private readonly INSTANCES_COLLECTION = "workflow_instances";
+  private readonly DEFINITIONS_COLLECTION = WORKFLOW_DEFINITIONS_COLLECTION;
+  private readonly INSTANCES_COLLECTION = WORKFLOW_INSTANCES_COLLECTION;
   private readonly DRAFTS_COLLECTION = "content_drafts";
 
   /**
@@ -296,7 +280,8 @@ export class WorkflowService {
       (typeof definition.name === "string" && definition.name.trim()) ||
       definition.collectionId ||
       "Untitled Workflow";
-    const generatedId = (definition._id || (definition as any).id || generateUUID()) as string;
+    const definitionId = (definition as WorkflowDefinition & { id?: string }).id;
+    const generatedId = definition._id || definitionId || generateUUID();
     // The review gate is a property of the definition, not a schema default: the
     // column keeps its `false` default so an existing install publishes exactly as
     // it did, and a client that omits the field leaves the stored value untouched
@@ -319,36 +304,39 @@ export class WorkflowService {
 
     const existing = await dbAdapter.crud.findOne(
       this.DEFINITIONS_COLLECTION,
-      { _id: generatedId } as any,
+      { _id: generatedId as DatabaseId } as QueryFilter<BaseEntity>,
       { tenantId: tenantId as DatabaseId },
     );
     const previousDefinition =
       existing && existing.success && existing.data
-        ? this.normalizeDefinition(existing.data as unknown as Record<string, unknown>)
+        ? normalizeWorkflowDefinition(existing.data as unknown as Record<string, unknown>)
         : null;
 
     if (previousDefinition) {
       await dbAdapter.crud.update(
         this.DEFINITIONS_COLLECTION,
         generatedId as DatabaseId,
-        toSave as any,
+        toSave as unknown as EntityUpdate<BaseEntity>,
         { tenantId: tenantId as DatabaseId },
       );
     } else {
       toSave.createdAt = now;
-      const result = await dbAdapter.crud.insert(this.DEFINITIONS_COLLECTION, toSave as any, {
-        tenantId: tenantId as DatabaseId,
-      });
+      const result = await dbAdapter.crud.insert(
+        this.DEFINITIONS_COLLECTION,
+        toSave as unknown as EntityCreate<BaseEntity>,
+        { tenantId: tenantId as DatabaseId },
+      );
       if (result.success && result.data) {
-        const resId = String((result.data as any)._id || (result.data as any).id || generatedId);
+        const insertedRow = result.data as unknown as { _id?: unknown; id?: unknown };
+        const resId = String(insertedRow._id || insertedRow.id || generatedId);
         toSave._id = resId;
-        (toSave as any).id = resId;
+        toSave.id = resId;
       }
     }
 
     this.invalidateWorkflowCache(toSave.collectionId, tenantId);
 
-    const saved = this.normalizeDefinition(toSave);
+    const saved = normalizeWorkflowDefinition(toSave);
     // A definition edit must never strand the entries it already governs: map
     // them onto the stored definition now, or mark them explicitly. Runs on
     // create too — a definition re-created after a delete has no `previous`, yet
@@ -494,7 +482,7 @@ export class WorkflowService {
     );
     const definition =
       existing && existing.success && existing.data
-        ? this.normalizeDefinition(existing.data as unknown as Record<string, unknown>)
+        ? normalizeWorkflowDefinition(existing.data as unknown as Record<string, unknown>)
         : null;
 
     let enrolled = 0;
@@ -579,19 +567,7 @@ export class WorkflowService {
     filter: Record<string, unknown>,
     tenantId?: string,
   ): Promise<WorkflowInstance[]> {
-    const dbAdapter = await getDbAdapter();
-    try {
-      const listed = await dbAdapter.crud.findMany<any>(this.INSTANCES_COLLECTION, filter as any, {
-        tenantId: tenantId as DatabaseId,
-        bypassCache: true,
-      });
-      if (!listed?.success || !Array.isArray(listed.data)) return [];
-      return listed.data.map((row) => this.normalizeInstance(row));
-    } catch (err) {
-      // Workflow tables missing on a fresh install: nothing enrolled yet.
-      if ((err as Error).message?.includes("no such table")) return [];
-      throw err;
-    }
+    return listWorkflowInstances(await getDbAdapter(), filter, tenantId);
   }
 
   /**
@@ -624,20 +600,8 @@ export class WorkflowService {
       details: [],
     };
 
-    const definitions = new Map<string, WorkflowDefinition>();
-    const listedDefinitions = await dbAdapter.crud.findMany<any>(
-      this.DEFINITIONS_COLLECTION,
-      {},
-      { tenantId: tenantId as DatabaseId, bypassCache: true, limit: 5000 },
-    );
-    if (listedDefinitions?.success && Array.isArray(listedDefinitions.data)) {
-      for (const row of listedDefinitions.data) {
-        const definition = this.normalizeDefinition(row);
-        if (definition.collectionId) definitions.set(definition.collectionId, definition);
-      }
-    }
-
-    const instances = await this.listInstances({}, tenantId);
+    const definitions = await listWorkflowDefinitions(dbAdapter, tenantId);
+    const instances = await listWorkflowInstances(dbAdapter, {}, tenantId);
     for (const instance of instances) {
       report.scanned += 1;
       const definition = definitions.get(instance.collectionId);
@@ -731,9 +695,9 @@ export class WorkflowService {
     const dbAdapter = await getDbAdapter();
     try {
       // Tenant-scoped lookup (parity with save/delete). Single-tenant: undefined is fine.
-      const workflows = await dbAdapter.crud.findMany<any>(
+      const workflows = await dbAdapter.crud.findMany<BaseEntity>(
         this.DEFINITIONS_COLLECTION,
-        { collectionId },
+        { collectionId } as QueryFilter<BaseEntity>,
         { tenantId: normalizedTenant as DatabaseId, bypassCache: true },
       );
 
@@ -751,7 +715,9 @@ export class WorkflowService {
         return null;
       }
 
-      const normalized = this.normalizeDefinition(items[0]);
+      const normalized = normalizeWorkflowDefinition(
+        items[0] as unknown as Record<string, unknown>,
+      );
       this._workflowByCollection.set(cacheKey, {
         value: normalized,
         exp: Date.now() + WorkflowService.WORKFLOW_CACHE_TTL_MS,
@@ -772,40 +738,6 @@ export class WorkflowService {
     }
   }
 
-  /** Ensure states/transitions are arrays after SQL TEXT/JSON round-trip. */
-  private normalizeDefinition(raw: Record<string, unknown>): WorkflowDefinition {
-    const id = String(raw?._id || raw?.id || "");
-    return {
-      ...raw,
-      _id: id,
-      id,
-      name: String(raw?.name || raw?.collectionId || "Untitled Workflow"),
-      // SQL engines store the flag as 0/1 (sqlite) or BOOLEAN — coerce both.
-      gatePublication: raw?.gatePublication === true || raw?.gatePublication === 1,
-      states: parseJsonArrayField(raw?.states),
-      transitions: parseJsonArrayField(raw?.transitions),
-    } as unknown as WorkflowDefinition;
-  }
-
-  /**
-   * Ensure a stored instance is usable in code: `history` arrives as a JSON
-   * string on SQL engines (the column is TEXT/JSONB/JSON, never a parsed array),
-   * and a raw string made every `history.push()` throw a 500.
-   */
-  private normalizeInstance(raw: Record<string, unknown>): WorkflowInstance {
-    const id = String(raw?._id || raw?.id || "");
-    return {
-      ...raw,
-      _id: id,
-      id,
-      entryId: String(raw?.entryId ?? ""),
-      collectionId: String(raw?.collectionId ?? ""),
-      currentState: String(raw?.currentState ?? ""),
-      assigneeId: raw?.assigneeId ? String(raw.assigneeId) : undefined,
-      history: parseJsonArrayField(raw?.history),
-    } as unknown as WorkflowInstance;
-  }
-
   /**
    * Gets the current workflow instance for a specific entry.
    *
@@ -819,30 +751,13 @@ export class WorkflowService {
     collectionId?: string,
     options?: { bypassCache?: boolean },
   ): Promise<WorkflowInstance | null> {
-    const dbAdapter = await getDbAdapter();
-    try {
-      const filter: Record<string, unknown> = { entryId };
-      if (collectionId) filter.collectionId = collectionId;
-      const instances = await dbAdapter.crud.findMany<any>(this.INSTANCES_COLLECTION, filter, {
-        tenantId: tenantId as DatabaseId,
-        // A CAS retry must never decide on a cached row.
-        ...(options?.bypassCache ? { bypassCache: true } : {}),
-      });
-      if (!instances.success || !Array.isArray(instances.data) || instances.data.length === 0) {
-        return null;
-      }
-      const rows = instances.data.map((row) => this.normalizeInstance(row));
-      if (rows.length === 1) return rows[0];
-      const lastActivity = (row: WorkflowInstance) => {
-        const last = row.history[row.history.length - 1];
-        return Number(last?.timestamp ?? 0);
-      };
-      rows.sort((a: WorkflowInstance, b: WorkflowInstance) => lastActivity(b) - lastActivity(a));
-      return rows[0];
-    } catch (err) {
-      if ((err as Error).message.includes("no such table")) return null;
-      throw err;
-    }
+    return findLatestWorkflowInstance(
+      await getDbAdapter(),
+      entryId,
+      tenantId,
+      collectionId,
+      options,
+    );
   }
 
   /**
@@ -1122,33 +1037,6 @@ export class WorkflowService {
   }
 
   /**
-   * Load a collection row best-effort (fails open to `null` when the collection
-   * table is absent, e.g. unit-test stubs).
-   */
-  private async loadEntryRow(
-    collectionId: string,
-    entryId: string,
-    tenantId?: string,
-  ): Promise<Record<string, unknown> | null> {
-    if (!collectionId || !entryId) return null;
-    try {
-      const dbAdapter = await getDbAdapter();
-      const collectionName = collectionTableName(collectionId);
-      const result = await dbAdapter.crud.findOne(
-        collectionName,
-        { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
-        { tenantId: tenantId as DatabaseId },
-      );
-      if (result?.success && result.data && typeof result.data === "object") {
-        return result.data as unknown as Record<string, unknown>;
-      }
-    } catch (error) {
-      logger.debug("[Workflow] Could not load entry row:", error);
-    }
-    return null;
-  }
-
-  /**
    * Look up the content entry's `createdBy` so an author cannot approve their
    * own content even if a colleague moved it into review. Fails open (returns
    * null) when the collection table is unavailable (e.g. unit-test stubs).
@@ -1158,9 +1046,7 @@ export class WorkflowService {
     entryId: string,
     tenantId?: string,
   ): Promise<string | null> {
-    const row = await this.loadEntryRow(collectionId, entryId, tenantId);
-    const createdBy = row?.createdBy;
-    return createdBy ? String(createdBy) : null;
+    return resolveWorkflowEntryAuthorId(await getDbAdapter(), collectionId, entryId, tenantId);
   }
 
   /**
@@ -1171,40 +1057,7 @@ export class WorkflowService {
     instance: WorkflowInstance,
     tenantId?: string,
   ): Promise<Record<string, string>> {
-    const ids = new Set<string>();
-    for (const entry of instance.history ?? []) {
-      if (entry.userId) ids.add(String(entry.userId));
-    }
-    if (instance.assigneeId) ids.add(String(instance.assigneeId));
-    if (ids.size === 0) return {};
-
-    const names: Record<string, string> = {};
-    const dbAdapter = await getDbAdapter();
-    if (typeof dbAdapter?.auth?.getUserById !== "function") {
-      for (const id of ids) names[id] = id;
-      return names;
-    }
-
-    const queryOptions: BaseQueryOptions | undefined = tenantId
-      ? { tenantId: tenantId as DatabaseId }
-      : undefined;
-
-    await Promise.all(
-      [...ids].map(async (id) => {
-        try {
-          const res = await dbAdapter.auth.getUserById(id as DatabaseId, queryOptions);
-          const user = res && res.success ? res.data : null;
-          const username = typeof user?.username === "string" ? user.username.trim() : "";
-          const email = typeof user?.email === "string" ? user.email.trim() : "";
-          names[id] = username || email || id;
-        } catch (err) {
-          logger.debug(`[Workflow] Could not resolve actor name for ${id}:`, err);
-          names[id] = id;
-        }
-      }),
-    );
-
-    return names;
+    return resolveWorkflowActorNames(await getDbAdapter(), instance, tenantId);
   }
 
   /**
@@ -1216,95 +1069,14 @@ export class WorkflowService {
     roles: Role[] = [],
     tenantId?: string,
   ): Promise<WorkflowQueueItem[]> {
-    const dbAdapter = await getDbAdapter();
-    const definitions = new Map<string, WorkflowDefinition>();
-    try {
-      const listedDefinitions = await dbAdapter.crud.findMany<BaseEntity>(
-        this.DEFINITIONS_COLLECTION,
-        {} as QueryFilter<BaseEntity>,
-        { tenantId: tenantId as DatabaseId, bypassCache: true, limit: 5000 },
-      );
-      if (listedDefinitions?.success && Array.isArray(listedDefinitions.data)) {
-        for (const row of listedDefinitions.data) {
-          const def = this.normalizeDefinition(row as unknown as Record<string, unknown>);
-          if (tenantId && def.tenantId && String(def.tenantId) !== String(tenantId)) continue;
-          if (def.collectionId) definitions.set(def.collectionId, def);
-        }
-      }
-    } catch (err) {
-      if ((err as Error).message?.includes("no such table")) return [];
-      throw err;
-    }
-    if (definitions.size === 0) return [];
-
-    const allInstances = await this.listInstances({}, tenantId);
-    // Deduplicate historic double-enrolments per (collectionId, entryId), keeping newest activity.
-    const latestByEntry = new Map<string, WorkflowInstance>();
-    const instanceActivity = (row: WorkflowInstance): number => {
-      const updated = versionKey((row as unknown as { updatedAt?: unknown }).updatedAt);
-      if (updated !== null) return updated;
-      const last = row.history[row.history.length - 1];
-      return Number(last?.timestamp ?? 0);
-    };
-    for (const instance of allInstances) {
-      if (tenantId && instance.tenantId && String(instance.tenantId) !== String(tenantId)) continue;
-      if (!instance.collectionId || !instance.entryId) continue;
-      const key = `${instance.collectionId}:${instance.entryId}`;
-      const existing = latestByEntry.get(key);
-      if (!existing || instanceActivity(instance) >= instanceActivity(existing)) {
-        latestByEntry.set(key, instance);
-      }
-    }
-
-    const items: WorkflowQueueItem[] = [];
-    for (const instance of latestByEntry.values()) {
-      const workflow = definitions.get(instance.collectionId);
-      if (!workflow) continue;
-      const stateDef = workflow.states.find((state) => state.id === instance.currentState);
-      if (!stateDef || stateDef.isFinal) continue;
-
-      // Cheap pre-filter before touching collection tables: authorId can only restrict, never allow.
-      // When a review stage requires an assignee and is currently unclaimed, evaluate whether
-      // this actor could act after self-claiming — otherwise unclaimed items vanish from every
-      // reviewer's queue until someone already claimed them. Claimed items keep their real lock.
-      const candidateInstance =
-        stateDef.requiresAssignee && !instance.assigneeId
-          ? { ...instance, assigneeId: String(user._id) }
-          : instance;
-      const preliminary = this.getTransitionOptions(workflow, candidateInstance, user, roles);
-      if (!preliminary.some((option) => option.allowed)) continue;
-
-      const row = await this.loadEntryRow(instance.collectionId, instance.entryId, tenantId);
-      const entryAuthorId = row?.createdBy ? String(row.createdBy) : null;
-      if (entryAuthorId) {
-        const verified = this.getTransitionOptions(
-          workflow,
-          candidateInstance,
-          user,
-          roles,
-          entryAuthorId,
-        );
-        if (!verified.some((option) => option.allowed)) continue;
-      }
-
-      const entryTitle = extractEntryTitle(row, instance.entryId);
-      const updatedAt = instanceActivity(instance);
-      const editUrl = `/en/collection/${instance.collectionId}?edit=${encodeURIComponent(instance.entryId)}`;
-
-      items.push({
-        entryId: instance.entryId,
-        collectionId: instance.collectionId,
-        entryTitle,
-        currentState: instance.currentState,
-        stateLabel: stateDef.label || instance.currentState,
-        ...(instance.assigneeId ? { assigneeId: instance.assigneeId } : {}),
-        updatedAt,
-        editUrl,
-      });
-    }
-
-    items.sort((a, b) => b.updatedAt - a.updatedAt);
-    return items;
+    return queryPendingReviewQueue({
+      dbAdapter: await getDbAdapter(),
+      user,
+      roles,
+      tenantId,
+      evaluateTransitionOptions: (workflow, instance, actor, actorRoles, entryAuthorId) =>
+        this.getTransitionOptions(workflow, instance, actor, actorRoles, entryAuthorId),
+    });
   }
 
   /**
@@ -1564,8 +1336,8 @@ export class WorkflowService {
       if (candidate !== CAS_NO_VERSION) filter.updatedAt = candidate;
       const result = await dbAdapter.crud.updateMany(
         this.INSTANCES_COLLECTION,
-        filter as any,
-        patch as any,
+        filter as QueryFilter<BaseEntity>,
+        patch as EntityUpdate<BaseEntity>,
         { tenantId: tenantId as DatabaseId },
       );
       if (result && "success" in result && result.success === false) {
@@ -2131,8 +1903,8 @@ export class WorkflowService {
     const filter = isSelfClaim ? { _id: instance._id, assigneeId: null } : { _id: instance._id };
     const assigned = await dbAdapter.crud.updateMany(
       this.INSTANCES_COLLECTION,
-      filter as any,
-      { assigneeId } as any,
+      filter as QueryFilter<BaseEntity>,
+      { assigneeId } as EntityUpdate<BaseEntity>,
       { tenantId: tenantId as DatabaseId },
     );
     if (assigned && "success" in assigned && assigned.success === false) {
@@ -2252,12 +2024,37 @@ export class WorkflowService {
    * Initializes a workflow for a new entry (idempotent — an existing instance
    * for the entry/collection is returned instead of inserting a duplicate).
    */
-  public async initializeWorkflow(
+  private readonly _initInFlight = new Map<string, Promise<WorkflowInstance | null>>();
+
+  /**
+   * Initializes a workflow instance for a new content entry.
+   * Idempotent and concurrency-safe: concurrent calls for the same entry coalesce
+   * onto one in-flight promise so a duplicate `workflow_instances` row is never inserted.
+   */
+  public initializeWorkflow(
     entryId: string,
     collectionId: string,
     tenantId?: string,
   ): Promise<WorkflowInstance | null> {
     const normalizedTenant = tenantId ? String(tenantId) : undefined;
+    const inflightKey = `${normalizedTenant ?? "global"}:${collectionId}:${entryId}`;
+    const existingFlight = this._initInFlight.get(inflightKey);
+    if (existingFlight) return existingFlight;
+
+    const flight = this.initializeWorkflowOnce(entryId, collectionId, normalizedTenant).finally(
+      () => {
+        this._initInFlight.delete(inflightKey);
+      },
+    );
+    this._initInFlight.set(inflightKey, flight);
+    return flight;
+  }
+
+  private async initializeWorkflowOnce(
+    entryId: string,
+    collectionId: string,
+    normalizedTenant?: string,
+  ): Promise<WorkflowInstance | null> {
     const workflow = await this.getWorkflowForCollection(collectionId, normalizedTenant);
 
     if (!workflow) return null;
@@ -2282,9 +2079,11 @@ export class WorkflowService {
       history: [],
     };
 
-    const result = await dbAdapter.crud.insert(this.INSTANCES_COLLECTION, instance as any, {
-      tenantId: normalizedTenant as DatabaseId,
-    });
+    const result = await dbAdapter.crud.insert(
+      this.INSTANCES_COLLECTION,
+      instance as unknown as EntityCreate<BaseEntity>,
+      { tenantId: normalizedTenant as DatabaseId },
+    );
     if (!result.success) {
       logger.warn(
         `[WorkflowService] Failed to enrol workflow instance for ${collectionId}/${entryId}: ${result.message ?? result.error?.message ?? "unknown error"}`,
@@ -2330,15 +2129,19 @@ export class WorkflowService {
 
     // 3. Batch insert instances
     if (dbAdapter.batch?.bulkInsert) {
-      await dbAdapter.batch.bulkInsert(this.INSTANCES_COLLECTION, instances as any[], {
-        tenantId: tenantId as DatabaseId,
-      });
+      await dbAdapter.batch.bulkInsert(
+        this.INSTANCES_COLLECTION,
+        instances as unknown as EntityCreate<BaseEntity>[],
+        { tenantId: tenantId as DatabaseId },
+      );
     } else {
       // Fallback to sequential if batch not supported by adapter
       for (const instance of instances) {
-        await dbAdapter.crud.insert(this.INSTANCES_COLLECTION, instance as any, {
-          tenantId: tenantId as DatabaseId,
-        });
+        await dbAdapter.crud.insert(
+          this.INSTANCES_COLLECTION,
+          instance as unknown as EntityCreate<BaseEntity>,
+          { tenantId: tenantId as DatabaseId },
+        );
       }
     }
   }

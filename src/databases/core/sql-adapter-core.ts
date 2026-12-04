@@ -31,6 +31,7 @@ import type {
   CountOptions,
   DatabaseResult,
   DatabaseId,
+  DatabaseTransaction,
   FindOptions,
   FindPageOptions,
   FindPageResult,
@@ -60,8 +61,19 @@ import {
 import { normalizeCollectionTableName } from "./collection-name";
 import { generateUUID } from "@utils/native-utils";
 import { nowISODateString } from "@src/utils/date";
-import { getTableColumns, getTableName, asc, desc, type Column, eq, and } from "drizzle-orm";
+import {
+  getTableColumns,
+  getTableName,
+  asc,
+  desc,
+  type Column,
+  type Table,
+  eq,
+  and,
+} from "drizzle-orm";
+import { CasingCache } from "drizzle-orm/casing";
 import { type SQL } from "drizzle-orm";
+import { NetworkDbQueueGate } from "./network-db-queue-gate";
 import {
   applyTenantFilter,
   assertSafeSqlIdentifier,
@@ -218,8 +230,157 @@ export type { RawPointWireStreamResult, RawListWireStreamResult };
  */
 export { RAW_DECLINED, type RawFindResult };
 
-const LIST_INDEX_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const DEFAULT_CONVERT_DATES_OPTIONS = Object.freeze({ inPlace: true });
+/** Low-level raw SQL executor exposed on every SQL adapter. */
+export interface SqlRawClient {
+  execute: (sql: string, params?: unknown[]) => Promise<unknown>;
+  client: unknown;
+}
+
+/** Minimal collection schema input consumed by `createModel` / `rememberMaterializedColumns`. */
+export interface SqlModelSchemaInput {
+  _id?: string;
+  id?: string | number;
+  name?: string;
+  slug?: string;
+  fields?: unknown;
+}
+
+/** Structural transaction handle carrying an optional Drizzle tx + dialect raw handle. */
+export interface SqlTransactionHandle {
+  db?: unknown;
+  sql?: unknown;
+  conn?: unknown;
+}
+
+/** Structural Drizzle builder returned by `.insert().values()` / `.update().set().where()`. */
+export interface DrizzleQueryResultLike extends PromiseLike<unknown> {
+  returning?: () => Promise<unknown[]>;
+  run?: () => Promise<unknown>;
+  onConflictDoUpdate?: (config: Record<string, unknown>) => Promise<unknown>;
+  onDuplicateKeyUpdate?: (config: Record<string, unknown>) => Promise<unknown>;
+}
+
+/** Structural Drizzle database handle shared by SQLite, PostgreSQL, and MariaDB adapters. */
+export interface DrizzleDbHandle {
+  select(selection?: unknown): {
+    from(table: unknown): {
+      where(condition: unknown): PromiseLike<unknown[]>;
+    };
+  };
+  insert(table: unknown): {
+    values(vals: unknown): DrizzleQueryResultLike;
+  };
+  update(table: unknown): {
+    set(vals: unknown): {
+      where(condition: unknown): DrizzleQueryResultLike;
+    };
+  };
+  execute(query: SQL): Promise<unknown>;
+  values?(query: SQL): Promise<unknown[]>;
+  transaction?<T>(fn: (tx: DrizzleDbHandle) => Promise<T>): Promise<T>;
+}
+
+/** Validated, prepared bulk-update batch shared by dialect `rawBulkUpdate` implementations. */
+export interface SqlBulkUpdateBatch {
+  tableName: string;
+  safeTableName: string;
+  idColName: string;
+  prepared: Record<string, unknown>[];
+  jsonPatches: Array<Record<string, unknown> | undefined>;
+  setCols: string[];
+}
+
+/** Rendered SQL + bound params for one CASE-ladder bulk-update chunk. */
+export interface SqlBulkUpdateCaseChunk {
+  sql: string;
+  params: unknown[];
+}
+
+/** Safe identifier bundle for a lazy covering list-sort index. */
+export interface ListSortIndexSpec {
+  safeTable: string;
+  safeCol: string;
+  indexName: string;
+  cols: string;
+}
+
+const DEFAULT_DRIZZLE_CASING = new CasingCache();
+
+/** Plain identifier guard shared by lazy sort/list index schedulers across all SQL engines. */
+export const SAFE_SQL_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Bounded cap for lazy sort/list index tracking sets across all SQL engines. */
+export const MAX_LAZY_INDEXES = 64;
+/** Core physical columns owned by every dynamic collection table (excluded from extra column loops). */
+export const RESERVED_DYNAMIC_COLUMNS: ReadonlySet<string> = new Set([
+  "_id",
+  "id",
+  "tenantId",
+  "status",
+  "isDeleted",
+  "deletedAt",
+  "deletedBy",
+  "createdAt",
+  "updatedAt",
+  "data",
+]);
+/** Core + standard metadata physical columns on dynamic collection tables (used by SQLite). */
+export const RESERVED_DYNAMIC_COLUMNS_EXTENDED: ReadonlySet<string> = new Set([
+  ...RESERVED_DYNAMIC_COLUMNS,
+  "collection",
+  "slug",
+  "locale",
+  "publishedAt",
+]);
+
+const DEFAULT_CONVERT_DATES_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
+  inPlace: true,
+});
+
+/** Value-based equality for detecting constant columns in heterogeneous bulk updates. */
+export function areSqlValuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  return false;
+}
+
+/** Deterministic insertion-ordered union of own keys across prepared row records. */
+export function collectRowColumnUnion(
+  rows: readonly Record<string, unknown>[],
+  exclude?: ReadonlySet<string>,
+): string[] {
+  const cols: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    for (const k in row) {
+      if (!Object.hasOwn(row, k)) continue;
+      if (exclude?.has(k)) continue;
+      if (!seen.has(k)) {
+        seen.add(k);
+        cols.push(k);
+      }
+    }
+  }
+  return cols;
+}
+
+/** Strip `undefined` entries before Drizzle insert/upsert (drivers reject undefined values). */
+export function stripUndefinedEntries(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
+}
+
+/** Extract a safe message string from an unknown thrown value. */
+export function getSqlErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === "string") return msg;
+  }
+  return String(err);
+}
 
 /**
  * Index plan for a paginated list order. Only a same-direction `(column, _id)`
@@ -233,7 +394,7 @@ export function listIndexRequest(
   if (order[0].direction !== order[1].direction) return null;
   const column = order[0].name;
   if (column === "_id" || column === "updatedAt" || column === "status") return null;
-  if (!LIST_INDEX_FIELD.test(column)) return null;
+  if (!SAFE_SQL_FIELD_RE.test(column)) return null;
   return {
     column,
     direction: order[0].direction,
@@ -255,18 +416,13 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   // Adapter identity (set by each concrete adapter)
   // --------------------------------------------------------------------------
   public abstract type: string;
-  public abstract readonly schema: any;
-  public abstract db: any;
-  public abstract raw: {
-    execute: (sql: string, params?: any[]) => Promise<any>;
-    client: any;
-  };
+  public abstract readonly schema: Record<string, unknown>;
+  public abstract db: unknown;
+  public abstract raw: SqlRawClient;
   public abstract transaction<T>(
-    fn: (
-      transaction: import("../db-interface").DatabaseTransaction,
-    ) => Promise<import("../db-interface").DatabaseResult<T>>,
+    fn: (transaction: DatabaseTransaction) => Promise<DatabaseResult<T>>,
     options?: { timeout?: number; isolationLevel?: string; isWrite?: boolean },
-  ): Promise<import("../db-interface").DatabaseResult<T>>;
+  ): Promise<DatabaseResult<T>>;
 
   // --------------------------------------------------------------------------
   // Abstract template hooks — each adapter MUST implement these
@@ -277,7 +433,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * Cached in `tableRegistry`. Handles system tables, collection_ prefix normalization,
    * safe identifier validation, and dynamic materialized column injection.
    */
-  public getTable(collection: string): any {
+  public getTable(collection: string): unknown {
     if (typeof collection !== "string") return null;
 
     const cached = this.tableRegistry.get(collection);
@@ -388,14 +544,15 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     try {
       const table = this.getTable(collection);
       if (!table || !this.getColumn(table, plan.column)) return;
-      const resolved = getTableName(table);
+      const resolved = getTableName(table as Table);
       if (typeof resolved !== "string" || resolved.length === 0) return;
       tableName = resolved;
     } catch {
       return;
     }
     const key = `${tableName}\0${plan.column}\0${plan.direction}\0${plan.withTenant ? "1" : "0"}`;
-    if (this._listSortIndexKeys.has(key) || this._listSortIndexKeys.size >= 64) return;
+    if (this._listSortIndexKeys.has(key) || this._listSortIndexKeys.size >= MAX_LAZY_INDEXES)
+      return;
     this._listSortIndexKeys.add(key);
     try {
       this.scheduleListSortIndex(tableName, plan);
@@ -453,17 +610,12 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * column and fold the patch into `data`. Registering here is what makes
    * `materialize: true` (and numeric fields) take effect on that path.
    */
-  public rememberMaterializedColumns(schema: {
-    _id?: string;
-    id?: string;
-    name?: string;
-    slug?: string;
-    fields?: unknown;
-  }): void {
+  public rememberMaterializedColumns(schema: SqlModelSchemaInput): void {
     const columns = materializedColumnTypes(schema?.fields);
     if (columns.size === 0) return;
 
-    const ids = [schema._id, schema.id, schema.name, schema.slug].filter(
+    const normalizedId = typeof schema.id === "number" ? String(schema.id) : schema.id;
+    const ids = [schema._id, normalizedId, schema.name, schema.slug].filter(
       (value): value is string => typeof value === "string" && value.length > 0,
     );
     const keys = new Set<string>();
@@ -544,7 +696,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   public abstract createDynamicTableDefinition(
     name: string,
     columnsToAdd?: Map<string, string>,
-  ): any;
+  ): unknown;
 
   private _rawColsCache = new WeakMap<object, { withData: string[]; withoutData: string[] }>();
   private _dynamicColListCache = new WeakMap<
@@ -564,8 +716,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    *
    * 🚀 ZERO-ALLOCATION PATH: Memoized per table instance via WeakMap.
    */
-  protected getRawFindByIdCols(table: any, wantsData: boolean): string[] {
-    let cached = this._rawColsCache.get(table);
+  protected getRawFindByIdCols(table: unknown, wantsData: boolean): string[] {
+    const tableObj = table as object;
+    let cached = this._rawColsCache.get(tableObj);
     if (!cached) {
       const baseNoData = ["_id", "status", "tenantId", "createdAt", "updatedAt", "isDeleted"];
       const baseWithData = [
@@ -580,8 +733,8 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
       let cols: Record<string, unknown> | undefined = this._tableColumnsCache.get(table);
       if (!cols) {
         try {
-          const resolved = getTableColumns(table);
-          if (resolved) cols = resolved as any;
+          const resolved = getTableColumns(table as Table);
+          if (resolved) cols = resolved as Record<string, unknown>;
         } catch {
           /* safe */
         }
@@ -601,13 +754,13 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
           withoutData: baseNoData,
         };
       }
-      this._rawColsCache.set(table, cached);
+      this._rawColsCache.set(tableObj, cached);
     }
     return wantsData ? cached.withData : cached.withoutData;
   }
 
   /** Check whether an error indicates "table does not exist" for this dialect. */
-  protected abstract isMissingTableError(err: any): boolean;
+  protected abstract isMissingTableError(err: unknown): boolean;
 
   // --------------------------------------------------------------------------
   // Overridable template hooks — defaults suitable for MariaDB/PostgreSQL;
@@ -615,7 +768,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   // --------------------------------------------------------------------------
 
   /** Options bag passed to convertDatesToISO / convertArrayDatesToISO. */
-  public get convertDatesOptions(): Record<string, any> {
+  public get convertDatesOptions(): Record<string, unknown> {
     return DEFAULT_CONVERT_DATES_OPTIONS;
   }
 
@@ -653,7 +806,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    *
    * Idempotent: returns immediately if the table was already registered.
    */
-  public ensureTableSchemaRegistered(table: any, name: string): void {
+  public ensureTableSchemaRegistered(table: unknown, name: string): void {
     if (!table || typeof table !== "object") return;
     try {
       const columns = Object.keys(table);
@@ -690,7 +843,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return this._insertDefaultsPlanCache;
   }
 
-  public getTableColumnsCache(): Map<any, Record<string, Column>> {
+  public getTableColumnsCache(): Map<unknown, Record<string, Column>> {
     return this._tableColumnsCache;
   }
 
@@ -698,7 +851,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return this._dateKeyCache;
   }
 
-  protected getInsertDefaultsPlan(tableCols: Record<string, any>) {
+  protected getInsertDefaultsPlan(tableCols: Record<string, unknown>) {
     return getSqlInsertDefaultsPlan(this as unknown as SqlValuesContext, tableCols);
   }
 
@@ -708,10 +861,10 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * the INSERT lists only bound params.
    */
   protected synthesizeInsertRow(
-    table: any,
-    values: Record<string, any>,
+    table: unknown,
+    values: Record<string, unknown>,
     opts?: { intBooleans?: boolean },
-  ): Record<string, any> {
+  ): Record<string, unknown> {
     return synthesizeSqlInsertRow(this as unknown as SqlValuesContext, table, values, opts);
   }
 
@@ -740,7 +893,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   protected async hydrateJsonDataPatch(
     values: Record<string, unknown>,
-    table: any,
+    table: unknown,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<void> {
@@ -761,13 +914,13 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return canMergeJsonPatchInOneStatement(this.jsonPatchMergeMode, patch);
   }
 
-  public jsonMergeSetValue(table: any, patch: Record<string, unknown>): SQL {
+  public jsonMergeSetValue(table: unknown, patch: Record<string, unknown>): SQL {
     return buildJsonMergeSetValue(this as unknown as SqlJsonPatchContext, table, patch);
   }
 
   public applyJsonMergeToSet(
     values: Record<string, unknown>,
-    table: any,
+    table: unknown,
     patch: Record<string, unknown>,
   ): void {
     applySqlJsonMergeToSet(this as unknown as SqlJsonPatchContext, values, table, patch);
@@ -775,7 +928,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   public async mergeJsonPatchIntoSet(
     values: Record<string, unknown>,
-    table: any,
+    table: unknown,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<void> {
@@ -796,7 +949,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return serializeJsonPatchValue(key, value);
   }
 
-  public jsonKeyPatchSetValue(table: any, column: string, patch: Record<string, unknown>): SQL {
+  public jsonKeyPatchSetValue(table: unknown, column: string, patch: Record<string, unknown>): SQL {
     return buildJsonKeyPatchSetValue(this as unknown as SqlJsonPatchContext, table, column, patch);
   }
 
@@ -813,7 +966,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * into). Adapters whose dialect merges in SQL never call it.
    */
   public async readJsonDataColumn(
-    _table: any,
+    _table: unknown,
     _id: DatabaseId,
     _options: BaseQueryOptions,
   ): Promise<Record<string, unknown> | null> {
@@ -867,16 +1020,32 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return true;
   }
 
+  /** Render a Drizzle `SQL` object to parameterized text using this dialect's quoting and placeholders. */
+  protected renderDrizzleSql(sqlQuery: SQL): { sql: string; params: unknown[] } | null {
+    if (typeof sqlQuery?.toQuery !== "function") return null;
+    const rendered = sqlQuery.toQuery({
+      casing: DEFAULT_DRIZZLE_CASING,
+      escapeName: (name: string) => this.quoteIdentifier(name),
+      escapeParam: (index: number) => this.sqlDialect.bindAt(index),
+      escapeString: (str: string) => `'${str.replace(/'/g, "''")}'`,
+    });
+    if (rendered?.sql && Array.isArray(rendered.params)) {
+      return rendered;
+    }
+    return null;
+  }
+
   /** Execute a raw SQL query for the dynamic findMany path. */
   protected async executeDynamicSql(
-    _db: any,
+    _db: unknown,
     sqlQuery: SQL,
     _options?: BaseQueryOptions,
-  ): Promise<any[]> {
+  ): Promise<unknown[]> {
     // Default: PostgreSQL-style (execute returns rows array or {rows: [...]})
-    const execResult = await _db.execute(sqlQuery);
+    const execResult = await (_db as DrizzleDbHandle).execute(sqlQuery);
     if (Array.isArray(execResult)) return execResult;
-    return (execResult as any).rows || [];
+    const rows = (execResult as { rows?: unknown[] } | null | undefined)?.rows;
+    return Array.isArray(rows) ? rows : [];
   }
 
   /**
@@ -931,9 +1100,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     const tableObj = table as object;
     let cachedSql = this._rawFindByIdSqlCache.get(tableObj);
     if (!cachedSql) {
-      const tableName = getTableName(table as any);
+      const tableName = getTableName(table as Table);
       if (!tableName) throw new Error("Table name could not be resolved");
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+      const idCol = this.getIdColumn(table);
       const idColName = idCol?.name || "_id";
 
       const safeTable = this.quoteIdentifier(assertSafeSqlIdentifier(tableName, "table"));
@@ -1081,7 +1250,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * SELECT for the same 404 the Domain Plane then queried a third time.
    */
   public async rawFindPointWireStream(
-    _table: any,
+    _table: unknown,
     _collection: string,
     _id: DatabaseId,
     _options: BaseQueryOptions,
@@ -1094,7 +1263,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * Engines override this when in-engine aggregation yields net performance gains (e.g. SQLite).
    */
   protected async rawFindListWireStream(
-    _table: any,
+    _table: unknown,
     _collection: string,
     _options: BaseQueryOptions & {
       limit?: number;
@@ -1114,9 +1283,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * on the write path while keeping a single round trip (values + row back).
    */
   protected async rawInsertReturning<T extends BaseEntity>(
-    _table: any,
+    _table: unknown,
     _collection: string,
-    _values: Record<string, any>,
+    _values: Record<string, unknown>,
     _options: BaseQueryOptions,
   ): Promise<T | null> {
     return null;
@@ -1127,9 +1296,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * Skips Drizzle AST build and executes multi-tuple raw parameterized SQL.
    */
   protected async rawInsertManyReturning<T extends BaseEntity>(
-    _table: any,
+    _table: unknown,
     _collection: string,
-    _batchValues: Record<string, any>[],
+    _batchValues: Record<string, unknown>[],
     _options: BaseQueryOptions,
   ): Promise<T[] | null> {
     return null;
@@ -1147,10 +1316,10 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * `idCol` is the physical primary-key column.
    */
   protected async rawUpdateReturning<T extends BaseEntity>(
-    _table: any,
+    _table: unknown,
     _collection: string,
-    _values: Record<string, any>,
-    _idCol: any,
+    _values: Record<string, unknown>,
+    _idCol: Column | { name: string } | undefined,
     _id: DatabaseId,
     _options: BaseQueryOptions,
   ): Promise<RawFindResult<T>> {
@@ -1163,9 +1332,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * All rows in a batch share one column signature and the tenant shape.
    */
   protected async rawUpdateManyReturning<T extends BaseEntity>(
-    _table: any,
+    _table: unknown,
     _collection: string,
-    _batch: Array<{ id: DatabaseId; values: Record<string, any>; options: BaseQueryOptions }>,
+    _batch: Array<{ id: DatabaseId; values: Record<string, unknown>; options: BaseQueryOptions }>,
   ): Promise<T[] | null> {
     return null;
   }
@@ -1189,7 +1358,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * committed and null is returned so the caller retries on the generic path.
    */
   public async rawBulkUpdate(
-    _table: any,
+    _table: unknown,
     _collection: string,
     _updates: Array<{ id: DatabaseId; data: Partial<Record<string, unknown>> }>,
     _now: Date,
@@ -1210,7 +1379,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   }
 
   /** Resolve a collection name to a Drizzle schema object (system tables). */
-  protected getAliasedTable(collection: string): any {
+  protected getAliasedTable(collection: string): unknown {
     const schemaRecord = this.schema as Record<string, unknown> | null | undefined;
     if (!schemaRecord) return null;
     const physicalName = resolveSystemTableName(collection);
@@ -1234,21 +1403,247 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * When called inside a transaction, uses the transactional Drizzle instance
    * instead of the pool-level instance — ensures rollback isolation.
    */
-  protected getDrizzleInstance(options?: BaseQueryOptions): any {
-    // If we're inside a transaction, use the transactional Drizzle instance
-    if (options?.transaction && (options.transaction as any).db) {
-      return (options.transaction as any).db;
+  protected getDrizzleInstance(options?: BaseQueryOptions): DrizzleDbHandle {
+    const tx = options?.transaction as SqlTransactionHandle | undefined;
+    if (tx?.db) {
+      return tx.db as DrizzleDbHandle;
     }
-    return (this as any).db;
+    return this.db as DrizzleDbHandle;
+  }
+
+  /**
+   * Extract a transaction-scoped raw driver handle (`sql` on PostgreSQL, `conn` on MariaDB)
+   * with fallback to Drizzle's `tx.db.session.client`. Returns `null` when absent.
+   */
+  protected extractTransactionRawHandle<T>(
+    options: BaseQueryOptions | undefined,
+    key: "sql" | "conn",
+  ): T | null {
+    const tx = options?.transaction as
+      | (SqlTransactionHandle & { db?: { session?: { client?: unknown } } })
+      | undefined;
+    const handle = tx?.[key] ?? tx?.db?.session?.client ?? null;
+    return (handle as T | null) ?? null;
+  }
+
+  /** Mark adapter disconnect as intentional so resilience hooks do not auto-reconnect. */
+  protected markIntentionalDisconnect(): void {
+    (this as { __intentionalDisconnect__?: boolean }).__intentionalDisconnect__ = true;
+  }
+
+  /** Standard validation error envelope when a collection name is not a string. */
+  protected invalidCollectionResult(collection: unknown): {
+    success: false;
+    message: string;
+    error: { code: string; message: string };
+  } {
+    return {
+      success: false,
+      message: `Invalid collection: expected string, got ${typeof collection}`,
+      error: {
+        code: "INVALID_COLLECTION",
+        message: "Collection name must be a string",
+      },
+    };
+  }
+
+  /** Resolve a string collection name or Drizzle table ref, failing fast when absent. */
+  protected resolveTableOrThrow(table: unknown): Table {
+    const resolvedTable = typeof table === "string" ? this.getTable(table) : table;
+    if (!resolvedTable) throw new Error(`Table not found: ${String(table)}`);
+    return resolvedTable as Table;
+  }
+
+  /** Resolve a missing/blank connection input from `config-state`, throwing if still absent. */
+  protected async resolveConnectionInput<T>(
+    connection: T,
+    missingMessage: string,
+  ): Promise<T | string> {
+    let finalConnection: T | string = connection;
+    if (
+      !finalConnection ||
+      (typeof finalConnection === "string" && finalConnection.trim() === "")
+    ) {
+      const { getDatabaseConnectionString } = await import("../config-state");
+      finalConnection = getDatabaseConnectionString();
+    }
+    if (!finalConnection) {
+      throw new Error(missingMessage);
+    }
+    return finalConnection;
+  }
+
+  /** Initialize the bounded in-app queue gate shared by network SQL engines (PostgreSQL/MariaDB). */
+  protected initNetworkQueueGate(name: string, poolMax: number): void {
+    const gateDisabled =
+      process.env.DATABASE_QUEUE_GATE === "0" || process.env.SVELTY_DB_QUEUE_GATE === "0";
+    if (!gateDisabled) {
+      this.queueGate = new NetworkDbQueueGate({
+        maxConcurrency: Number(process.env.DATABASE_MAX_CONCURRENCY) || poolMax,
+        maxQueue: Number(process.env.DATABASE_MAX_QUEUE) || 500,
+        timeoutMs: Number(process.env.DATABASE_QUEUE_TIMEOUT_MS) || 15_000,
+        name,
+        enableWriteCoalescing: true,
+      });
+    }
+  }
+
+  /** Validate model schema identity and register materialized columns before DDL provisioning. */
+  protected resolveAndRegisterModelSchema(schemaData: SqlModelSchemaInput): string {
+    const rawTableName = schemaData._id || schemaData.id || schemaData.name || schemaData.slug;
+    const tableName =
+      rawTableName !== undefined && rawTableName !== null ? String(rawTableName) : "";
+    if (!tableName) throw new Error("Schema must have an _id or name");
+    this.rememberMaterializedColumns(schemaData);
+    return tableName;
+  }
+
+  /**
+   * Build safe identifier parts for a lazy covering list-sort index, honoring
+   * `SVELTY_LAZY_SORT_INDEXES=0` and `SAFE_SQL_FIELD_RE`.
+   */
+  protected buildListSortIndexSpec(
+    tableName: string,
+    plan: ListIndexRequest,
+    opts?: { includeDirection?: boolean; safeName?: (name: string) => string },
+  ): ListSortIndexSpec | null {
+    if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return null;
+    if (!SAFE_SQL_FIELD_RE.test(plan.column)) return null;
+    const safeTable = assertSafeSqlIdentifier(tableName, "table");
+    const safeCol = assertSafeSqlIdentifier(plan.column, "column");
+    const nameFn = opts?.safeName ?? boundedSqlIndexName;
+    const indexName = assertSafeSqlIdentifier(
+      nameFn(`${tableName}_${plan.column}_${plan.withTenant ? "t" : "o"}_list_id`),
+      "index",
+    );
+    const qTenant = this.quoteIdentifier("tenantId");
+    const qCol = this.quoteIdentifier(safeCol);
+    const qId = this.quoteIdentifier("_id");
+    const dir = opts?.includeDirection ? (plan.direction === "desc" ? " DESC" : " ASC") : "";
+    const cols = plan.withTenant
+      ? `(${qTenant}, ${qCol}${dir}, ${qId}${dir})`
+      : `(${qCol}${dir}, ${qId}${dir})`;
+    return { safeTable, safeCol, indexName, cols };
+  }
+
+  /**
+   * Shared preamble for `rawBulkUpdate` across PostgreSQL, SQLite, and MariaDB:
+   * validates batch length, resolves table + PK column, enforces tenant isolation,
+   * prepares per-row values, checks single-statement JSON merge eligibility, and
+   * extracts the unique SET column union (excluding PK keys).
+   */
+  protected prepareBulkUpdateBatch(
+    table: unknown,
+    updates: Array<{ id: DatabaseId; data: Partial<Record<string, unknown>> }>,
+    now: Date,
+    options: BaseQueryOptions,
+  ): SqlBulkUpdateBatch | null {
+    if (updates.length < 2) return null;
+    const tableName = getTableName(table as Table);
+    const safeTableName = assertSafeSqlIdentifier(tableName, "table");
+    const idCol = this.getIdColumn(table);
+    if (!idCol) return null;
+    const idColName = idCol.name || "_id";
+
+    const tenantCol = this.getColumn(table, "tenantId");
+    if (tenantCol) applyTenantFilter([], tenantCol, options);
+
+    const prepared = updates.map((u) =>
+      this.prepareUpdateValues(table, u.data, String(u.id), now, options),
+    );
+    const jsonPatches = prepared.map((v) => getJsonDataPatch(v));
+    if (jsonPatches.some((p) => p !== undefined && !this.canMergeJsonInOneStatement(p))) {
+      return null;
+    }
+
+    const setCols = collectRowColumnUnion(prepared, new Set([idColName, "id"]));
+    if (setCols.length === 0) return null;
+
+    return { tableName, safeTableName, idColName, prepared, jsonPatches, setCols };
+  }
+
+  /**
+   * Build one CASE-ladder `UPDATE ... SET ... WHERE id IN (...)` chunk for `?`-placeholder
+   * dialects (SQLite and MariaDB fallback), optimizing constant columns to plain `col = ?`
+   * and preserving dialect quoting, JSON merge wrapping, and per-value binding.
+   */
+  protected buildBulkUpdateCaseChunk(
+    table: unknown,
+    safeTableName: string,
+    idColName: string,
+    setCols: readonly string[],
+    chunk: readonly Record<string, unknown>[],
+    chunkIds: readonly string[],
+    tenantSql: string,
+    tenantParams: readonly unknown[],
+    bindValue?: (value: unknown) => unknown,
+  ): SqlBulkUpdateCaseChunk {
+    const safeIdCol = assertSafeSqlIdentifier(idColName, "column");
+    const qIdCol = this.quoteIdentifier(safeIdCol);
+    const qTable = this.quoteIdentifier(safeTableName);
+    const setPairs: string[] = [];
+    const params: unknown[] = [];
+
+    for (const col of setCols) {
+      const phys = this.getColumn(table, col);
+      const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
+      const qCol = this.quoteIdentifier(safeCol);
+      const jsonWrap =
+        this.isJsonColumn(phys) && chunk.some((v) => getJsonDataPatch(v) !== undefined)
+          ? this.jsonMergeWrapper(qCol)
+          : null;
+
+      let constant = true;
+      let firstVal: unknown;
+      let firstSet = false;
+      for (const values of chunk) {
+        if (!Object.hasOwn(values, col)) {
+          constant = false;
+          break;
+        }
+        const v = values[col];
+        if (!firstSet) {
+          firstVal = v;
+          firstSet = true;
+        } else if (!areSqlValuesEqual(v, firstVal)) {
+          constant = false;
+          break;
+        }
+      }
+
+      if (constant) {
+        setPairs.push(jsonWrap ? `${qCol} = ${jsonWrap.prefix}?${jsonWrap.suffix}` : `${qCol} = ?`);
+        params.push(bindValue ? bindValue(firstVal) : firstVal);
+        continue;
+      }
+
+      const whens: string[] = [];
+      for (let i = 0; i < chunk.length; i++) {
+        const values = chunk[i];
+        if (!Object.hasOwn(values, col)) continue;
+        whens.push("WHEN ? THEN ?");
+        params.push(chunkIds[i], bindValue ? bindValue(values[col]) : values[col]);
+      }
+      const caseSql = `CASE ${qIdCol} ${whens.join(" ")} ELSE ${qCol} END`;
+      setPairs.push(
+        jsonWrap
+          ? `${qCol} = ${jsonWrap.prefix}${caseSql}${jsonWrap.suffix}`
+          : `${qCol} = ${caseSql}`,
+      );
+    }
+
+    const idPlaceholders = chunkIds.map(() => "?").join(", ");
+    const sqlText = `UPDATE ${qTable} SET ${setPairs.join(", ")} WHERE ${qIdCol} IN (${idPlaceholders})${tenantSql}`;
+    return { sql: sqlText, params: [...params, ...chunkIds, ...tenantParams] };
   }
 
   // --------------------------------------------------------------------------
   // Cache & Registry State (shared across all SQL adapters)
   // --------------------------------------------------------------------------
 
-  protected preparedStatements = new Map<string, any>();
+  protected preparedStatements = new Map<string, unknown>();
   protected readonly MAX_PREPARED_STATEMENTS = 500;
-  protected _tableColumnsCache = new Map<any, Record<string, Column>>();
+  protected _tableColumnsCache = new Map<unknown, Record<string, Column>>();
   /**
    * Per-table date-column key set (WeakMap keyed by the schemaCols object →
    * auto-invalidated when a table def is rebuilt, no manual clear needed).
@@ -1257,8 +1652,8 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * O(columns) derivation per table def — identical predicate, cached result.
    */
   protected _dateKeyCache = new WeakMap<object, Set<string>>();
-  protected tableRegistry = new Map<string, any>();
-  protected dynamicTables = new Map<string, any>();
+  protected tableRegistry = new Map<string, unknown>();
+  protected dynamicTables = new Map<string, unknown>();
   /**
    * Row-store hybrid: materialized scalar columns per collection.
    * Filled by `rememberMaterializedColumns` (createModel and schema prewarm).
@@ -1267,9 +1662,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * the JSON blob and PostgreSQL builds a `(data->>'field')` expression index.
    */
   protected materializedColumns = new Map<string, Map<string, string>>();
-  protected modelRegistry = new Map<string, any>();
+  protected modelRegistry = new Map<string, unknown>();
   protected _resolving = new Set<string>();
-  protected _selectionCache = new Map<string, any>();
+  protected _selectionCache = new Map<string, Record<string, Column>>();
   /**
    * 🚀 FAST-PATH: normalized collection names that have already been
    * provisioned (CREATE TABLE + ALTER + INDEX) in this process. Populated by
@@ -1282,49 +1677,49 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   // Lazy Domain Modules
   // --------------------------------------------------------------------------
 
-  protected _auth: any = null;
-  protected _content: any = null;
-  protected _media: any = null;
-  protected _system: any = null;
-  protected _batch: any = null;
-  protected _collection: any = null;
+  protected _auth: RelationalAuthModule | null = null;
+  protected _content: RelationalContentModule | null = null;
+  protected _media: RelationalMediaModule | null = null;
+  protected _system: RelationalSystemModule | null = null;
+  protected _batch: BatchModule | null = null;
+  protected _collection: CollectionModule | null = null;
 
-  public get auth(): any {
+  public get auth(): RelationalAuthModule {
     if (!this._auth) {
       this._auth = new RelationalAuthModule(this, this.schema);
     }
     return this._auth;
   }
 
-  public get content(): any {
+  public get content(): RelationalContentModule {
     if (!this._content) {
       this._content = new RelationalContentModule(this, this.schema);
     }
     return this._content;
   }
 
-  public get media(): any {
+  public get media(): RelationalMediaModule {
     if (!this._media) {
       this._media = new RelationalMediaModule(this, this.schema);
     }
     return this._media;
   }
 
-  public get system(): any {
+  public get system(): RelationalSystemModule {
     if (!this._system) {
       this._system = new RelationalSystemModule(this, this.schema);
     }
     return this._system;
   }
 
-  public get batch(): any {
+  public get batch(): BatchModule {
     if (!this._batch) {
       this._batch = new BatchModule(this);
     }
     return this._batch;
   }
 
-  public get collection(): any {
+  public get collection(): CollectionModule {
     if (!this._collection) {
       this._collection = new CollectionModule(this);
     }
@@ -1332,13 +1727,13 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   }
 
   private _crudWrapper: ICrudAdapter | null = null;
-  protected _lastTableRef: { table: any; cols: Record<string, Column> | null } = {
+  protected _lastTableRef: { table: unknown; cols: Record<string, Column> | null } = {
     table: null,
     cols: null,
   };
 
   public get crud(): ICrudAdapter {
-    return this._crudWrapper ?? (this as any);
+    return this._crudWrapper ?? (this as unknown as ICrudAdapter);
   }
 
   public set crud(wrapper: ICrudAdapter) {
@@ -1353,8 +1748,18 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return isSystemTable(collection);
   }
 
-  public getColumn(table: any, name: string, forcePhysical = false): any {
+  public getColumn(table: unknown, name: string, forcePhysical = false): Column | undefined {
     return getColumnHelper(table, name, this._tableColumnsCache, this._lastTableRef, forcePhysical);
+  }
+
+  /** Resolve a table's primary-key column (`_id`, falling back to `id`). */
+  protected getIdColumn(table: unknown): Column | undefined {
+    return this.getColumn(table, "_id") || this.getColumn(table, "id");
+  }
+
+  /** True when a Drizzle column stores the JSON `data` blob or carries `dataType === "json"`. */
+  protected isJsonColumn(column: Column | undefined): boolean {
+    return column?.name === "data" || column?.dataType === "json";
   }
 
   /**
@@ -1363,7 +1768,10 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * non-physical (blob-stored) keys — the row then only carries metadata
    * columns and avoids JSON.parse + flattenDataColumn entirely.
    */
-  protected shouldExcludeData(table: any, options: any): boolean {
+  protected shouldExcludeData(
+    table: unknown,
+    options?: { fields?: readonly unknown[] } | null,
+  ): boolean {
     const fields = options?.fields;
     if (!Array.isArray(fields) || fields.length === 0) return false;
     // If ANY requested field is not a physical column it lives in the data blob.
@@ -1382,22 +1790,25 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
         f === "isDeleted"
       )
         continue;
-      if (!this.getColumn(table, f)) return false;
+      if (!this.getColumn(table, String(f))) return false;
     }
     return true;
   }
 
-  public getPhysicalSelection(table: any): any {
+  public getPhysicalSelection(table: unknown): Record<string, Column> {
     return getPhysicalSelection(table, this._selectionCache, (t, n, f) =>
       getColumnHelper(t, n, this._tableColumnsCache, this._lastTableRef, f),
-    );
+    ) as Record<string, Column>;
   }
 
-  public getProjectedSelection(table: any, options: any): any {
+  public getProjectedSelection(
+    table: unknown,
+    options?: { fields?: readonly unknown[] } | null,
+  ): Record<string, Column> {
     const fields = options?.fields;
     if (Array.isArray(fields) && fields.length > 0 && this.shouldExcludeData(table, options)) {
-      const projected: any = {};
-      const requestedSet = new Set(fields.map((f: string) => (f === "id" ? "_id" : f)));
+      const projected: Record<string, Column> = {};
+      const requestedSet = new Set(fields.map((f) => (f === "id" ? "_id" : String(f))));
       requestedSet.add("_id");
       if (this.getColumn(table, "tenantId")) requestedSet.add("tenantId");
 
@@ -1417,7 +1828,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
       this._selectionCache,
       (t, n, f) => getColumnHelper(t, n, this._tableColumnsCache, this._lastTableRef, f),
       this.shouldExcludeData(table, options),
-    );
+    ) as Record<string, Column>;
   }
 
   /**
@@ -1431,7 +1842,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return this.sqlDialect.id as CaseInsensitiveFilterDialect;
   }
 
-  public mapQuery(table: any, query: any, options: any = {}): any {
+  public mapQuery(table: unknown, query: unknown, options: BaseQueryOptions = {}): SQL | undefined {
     return mapQuery(
       table,
       query,
@@ -1490,14 +1901,18 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return val;
   }
 
-  public applyOrderBy(builder: any, table: any, options: any): any {
+  public applyOrderBy<TBuilder>(
+    builder: TBuilder,
+    table: unknown,
+    options: FindOptions<BaseEntity> | Record<string, unknown>,
+  ): TBuilder {
     return applyOrderByHelper(
       builder,
       table,
-      options,
+      options as FindOptions<BaseEntity>,
       (t, n) => getColumnHelper(t, n, this._tableColumnsCache, this._lastTableRef, false),
       (f) => this.getJsonField(f),
-    );
+    ) as TBuilder;
   }
 
   /**
@@ -1510,9 +1925,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    */
   protected buildDynamicOrderBy(
     collection: string,
-    table: any,
+    table: unknown,
     tableName: string,
-    options: any,
+    options?: { sort?: unknown } | null,
   ): SQL[] {
     if (!options?.sort) return [];
 
@@ -1521,7 +1936,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
       for (const item of options.sort) {
         if (Array.isArray(item) && item.length >= 2) {
           normalizedSorts.push({
-            field: item[0],
+            field: String(item[0]),
             direction: normalizeSortDirection(item[1]),
           });
         } else if (typeof item === "object" && item !== null) {
@@ -1545,7 +1960,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
     const sortConditions: SQL[] = [];
     for (const s of normalizedSorts) {
-      let sortCol = this.getColumn(table, s.field, false);
+      let sortCol: Column | SQL | undefined = this.getColumn(table, s.field, false);
       if (!sortCol) {
         const dataCol = this.getColumn(table, "data", false);
         if (dataCol) {
@@ -1570,27 +1985,27 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   /** Stamp update flags without mutating or cloning the caller's options object. */
   protected prepareUpdateValues(
-    table: any,
-    data: any,
-    id: any,
+    table: unknown,
+    data: unknown,
+    id: DatabaseId | string | null | undefined,
     now: Date | string,
-    options: any,
-  ): any {
+    options: BaseQueryOptions | Record<string, unknown>,
+  ): Record<string, unknown> {
     return this.prepareValues(table, data, id, now, options, true);
   }
 
-  protected getDateColumnKeys(schemaCols: Record<string, any>): Set<string> {
+  protected getDateColumnKeys(schemaCols: Record<string, unknown>): Set<string> {
     return getSqlDateColumnKeys(this as unknown as SqlValuesContext, schemaCols);
   }
 
   public prepareValues(
-    table: any,
-    data: any,
-    id: any,
+    table: unknown,
+    data: unknown,
+    id: DatabaseId | string | null | undefined,
     now: Date | string,
-    options: any,
+    options: BaseQueryOptions | Record<string, unknown>,
     isUpdateOverride = false,
-  ): any {
+  ): Record<string, unknown> {
     return prepareSqlValues(
       this as unknown as SqlValuesContext,
       table,
@@ -1620,7 +2035,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * `bypassSafeQuery` callers, and when the query already pins `isDeleted`.
    */
   protected clampSoftDeleted<T extends BaseEntity>(
-    table: any,
+    table: unknown,
     query: QueryFilter<T>,
     options: BaseQueryOptions,
   ): QueryFilter<T> {
@@ -1735,7 +2150,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     ids: DatabaseId[],
     options: FindOptions<T> = {},
   ): Promise<DatabaseResult<T[]>> {
-    return this.findMany(collection, { _id: { $in: ids } } as any, options);
+    return this.findMany(collection, { _id: { $in: ids } } as QueryFilter<T>, options);
   }
 
   // --------------------------------------------------------------------------
@@ -1790,7 +2205,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * Dialect-aware approximate row count from engine statistics.
    * Returns null when stats are unavailable (caller falls back to exact COUNT).
    */
-  protected async estimateTableRows(table: any, collection: string): Promise<number | null> {
+  protected async estimateTableRows(table: unknown, collection: string): Promise<number | null> {
     return estimateSqlTableRows(this, table, collection);
   }
 
@@ -1836,16 +2251,9 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T>> {
     if (typeof collection !== "string") {
-      return {
-        success: false,
-        message: `Invalid collection: expected string, got ${typeof collection}`,
-        error: {
-          code: "INVALID_COLLECTION",
-          message: "Collection name must be a string",
-        },
-      };
+      return this.invalidCollectionResult(collection);
     }
-    const invalid = this.validateEntryId(collection, (data as any)?._id);
+    const invalid = this.validateEntryId(collection, (data as { _id?: unknown })?._id);
     if (invalid) return invalid;
     return this.wrap(
       () => this.executeInsert(collection, data, options),
@@ -1872,7 +2280,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
       this.ensureTableSchemaRegistered(table, collection);
       this._registeredSchemas.add(collection);
     }
-    const id = (d as any)._id || generateUUID();
+    const id = ((d as { _id?: DatabaseId })?._id || generateUUID()) as DatabaseId;
     const now = this.writeNow();
     const mPrepValues = PROFILE_WRITE_ENABLED ? profileMark("db:ins:prepare-values") : null;
     const values = this.prepareValues(table, d, id, now, options);
@@ -1882,7 +2290,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     // ambient BENCHMARK env check was removed — it made the benchmark
     // measure a non-production path (Drizzle no-returning) instead of the
     // raw INSERT…RETURNING fast path used in production.
-    const skipReturning = (options as any)?.skipReturning === true;
+    const skipReturning = options?.skipReturning === true;
 
     const runInsert = async () => {
       // Raw single-statement INSERT (SQLite/PG) — skips Drizzle AST. The
@@ -1898,31 +2306,32 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
         ? values
         : convertISOToDates(values, { ...this.convertDatesOptions, table: collection });
       const query = this.getDrizzleInstance(options).insert(table).values(drizzleValues);
-      if (this.insertReturnsRows && !skipReturning) {
-        const result = await (query as any).returning();
+      if (this.insertReturnsRows && !skipReturning && query.returning) {
+        const result = await query.returning();
         return convertDatesToISO(result[0], {
           ...this.convertDatesOptions,
           table: collection,
           inPlace: true,
-        }) as T;
+        }) as unknown as T;
       }
-      await (query as any);
+      await query;
       return convertDatesToISO(values, {
         ...this.convertDatesOptions,
         table: collection,
         inPlace: true,
-      }) as T;
+      }) as unknown as T;
     };
 
     /** Single-path execution with the missing-table auto-provision fallback. */
     const runWithProvision = async (): Promise<T> => {
       try {
         return await runInsert();
-      } catch (err: any) {
+      } catch (err: unknown) {
         // Auto-provision dynamic collection tables on first write (MariaDB/Postgres).
         // Without this, plugin_settings → collection_plugin_settings fails with missing table.
-        if (this.isMissingTableError(err) && typeof (this as any).createModel === "function") {
-          await (this as any).createModel({
+        const creator = this as { createModel?: (schema: SqlModelSchemaInput) => Promise<void> };
+        if (this.isMissingTableError(err) && typeof creator.createModel === "function") {
+          await creator.createModel({
             _id: collection,
             name: collection,
             fields: [],
@@ -1935,7 +2344,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
     let finalData: T;
     const mExec = PROFILE_WRITE_ENABLED ? profileMark("db:ins:exec") : null;
-    if (this.insertCoalescingEnabled && !(options as any)?.transaction) {
+    if (this.insertCoalescingEnabled && !options?.transaction) {
       // Phase 2 statement coalescing: concurrent inserts for the same
       // collection that land within one tick become one multi-row statement.
       // The runSingle closure below includes the missing-table provision
@@ -1978,8 +2387,8 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
   protected submitCoalescedInsert<T extends BaseEntity>(
     collection: string,
-    _table: any,
-    values: Record<string, any>,
+    _table: unknown,
+    values: Record<string, unknown>,
     runSingle: () => Promise<T>,
   ): Promise<T> {
     return this._coalescerManager.submitCoalescedInsert(collection, values, runSingle);
@@ -2007,7 +2416,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     collection: string,
     key: string,
     id: DatabaseId,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     options: BaseQueryOptions,
     runSingle: () => Promise<RawFindResult<T>>,
   ): Promise<RawFindResult<T>> {
@@ -2032,7 +2441,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
   ): Promise<DatabaseResult<T[]>> {
     if (!data || data.length === 0) return { success: true, data: [] };
     for (let i = 0; i < data.length; i++) {
-      const invalid = this.validateEntryId(collection, (data[i] as any)?._id);
+      const invalid = this.validateEntryId(collection, (data[i] as { _id?: unknown })?._id);
       if (invalid) return invalid;
     }
     return this.wrap(
@@ -2041,39 +2450,39 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
         if (!table) throw new Error(`Collection table not found: ${collection}`);
         const now = this.writeNow();
         const len = data.length;
-        const batchValues = Array.from({ length: len });
+        const batchValues: Record<string, unknown>[] = Array.from({ length: len });
         for (let i = 0; i < len; i++) {
           const item = data[i];
-          const id = (item as any)._id || generateUUID();
+          const id = ((item as { _id?: DatabaseId })?._id || generateUUID()) as DatabaseId;
           batchValues[i] = this.prepareValues(table, item, id, now, options);
         }
 
         const rawBatch = await this.rawInsertManyReturning<T>(
           table,
           collection,
-          batchValues as Record<string, any>[],
+          batchValues,
           options,
         );
         if (rawBatch !== null) return rawBatch;
 
         const drizzleBatch = this.persistTimestampsAsDate
           ? batchValues
-          : (batchValues as Record<string, any>[]).map((row) =>
+          : batchValues.map((row) =>
               convertISOToDates({ ...row }, { ...this.convertDatesOptions, table: collection }),
             );
         const query = this.getDrizzleInstance(options).insert(table).values(drizzleBatch);
-        if (this.insertReturnsRows) {
-          const results = await (query as any).returning();
-          return convertArrayDatesToISO(results as any, {
+        if (this.insertReturnsRows && query.returning) {
+          const results = await query.returning();
+          return convertArrayDatesToISO(results as Record<string, unknown>[], {
             ...this.convertDatesOptions,
             table: collection,
-          }) as T[];
+          }) as unknown as T[];
         } else {
-          await (query as any);
-          return convertArrayDatesToISO(batchValues as Record<string, any>[], {
+          await query;
+          return convertArrayDatesToISO(batchValues, {
             ...this.convertDatesOptions,
             table: collection,
-          }) as T[];
+          }) as unknown as T[];
         }
       },
       "INSERT_MANY_FAILED",
@@ -2093,14 +2502,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T>> {
     if (typeof collection !== "string") {
-      return {
-        success: false,
-        message: `Invalid collection: expected string, got ${typeof collection}`,
-        error: {
-          code: "INVALID_COLLECTION",
-          message: "Collection name must be a string",
-        },
-      };
+      return this.invalidCollectionResult(collection);
     }
     if (id === undefined || id === null) {
       return {
@@ -2144,7 +2546,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     const values = this.prepareUpdateValues(table, d, id, now, options);
     mPrepValuesU?.();
 
-    const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+    const idCol = this.getIdColumn(table);
     if (!idCol) throw new Error("ID column not found");
 
     // Never write the PK back in the SET clause — it's the WHERE key
@@ -2171,7 +2573,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     // or server-generated columns). Partial PATCHes keep RETURNING so
     // untouched physical columns (status/createdAt/isDeleted) stay intact
     // in the response.
-    const skipReturning = (options as any)?.skipReturning === true;
+    const skipReturning = options?.skipReturning === true;
 
     // 🚀 raw UPDATE fast path (SQLite / PostgreSQL): one prepared statement, one
     // round trip — covers both RETURNING and skipReturning (no-read-back
@@ -2183,8 +2585,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     // signature (and tenant scope, and skipReturning mode) coalesce into one
     // multi-row UPDATE statement. Partitioning by effective tenant prevents
     // cross-tenant batch mixing on SQLite/MariaDB/PostgreSQL.
-    const batchEligible =
-      this.updateCoalescingEnabled && !(options as any)?.transaction && !jsonPatch;
+    const batchEligible = this.updateCoalescingEnabled && !options?.transaction && !jsonPatch;
     let rawRow: RawFindResult<T>;
     if (batchEligible) {
       const tenant = getEffectiveTenantId(options);
@@ -2200,7 +2601,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     mRawU?.();
     if (rawRow !== RAW_DECLINED) {
       if (rawRow === null) {
-        throw new Error(`Record ${id} not found in ${getTableName(table)}`);
+        throw new Error(`Record ${id} not found in ${getTableName(table as Table)}`);
       }
       return this.hooks.length > 0
         ? await this.runHooks("after", "update", collection, rawRow, options)
@@ -2216,7 +2617,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     // Built here, not before the raw path: `rawUpdateReturning` and the update
     // coalescer build their own WHERE clause, so the Drizzle AST nodes were
     // allocated and thrown away on every fast-path update.
-    const conditions: SQL[] = [eq(idCol, id as any)];
+    const conditions: SQL[] = [eq(idCol, id as string)];
     applyTenantFilter(conditions, this.getColumn(table, "tenantId"), options);
 
     const drizzleUpdate = this.persistTimestampsAsDate
@@ -2250,16 +2651,16 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
         : finalData;
     }
 
-    if (this.updateReturnsRows) {
+    if (this.updateReturnsRows && query.returning) {
       const mOrm = PROFILE_WRITE_ENABLED ? profileMark("db:upd:orm") : null;
       const results = await query.returning();
       mOrm?.();
-      let res = results[0];
+      const res = results[0];
       if (!res) {
         // Prefer optimized findById over full select *
         const byId = await this.findById<T>(collection, id, options as FindOptions<T>);
         if (!byId.success || !byId.data) {
-          throw new Error(`Record ${id} not found in ${getTableName(table)}`);
+          throw new Error(`Record ${id} not found in ${getTableName(table as Table)}`);
         }
         return this.hooks.length > 0
           ? await this.runHooks("after", "update", collection, byId.data, options)
@@ -2278,7 +2679,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     // findById is faster than findOne (raw SQL on SQLite; no mapQuery)
     const updated = await this.findById<T>(collection, id, options as FindOptions<T>);
     if (!updated.success || !updated.data) {
-      throw new Error(`Record ${id} not found in ${getTableName(table)}`);
+      throw new Error(`Record ${id} not found in ${getTableName(table as Table)}`);
     }
     return this.hooks.length > 0
       ? await this.runHooks("after", "update", collection, updated.data, options)
@@ -2319,7 +2720,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
             const modifiedCount = await this.updateMatchingRowsIndividually(
               collection,
               table,
-              whereCondition,
+              whereCondition!,
               data,
               options,
             );
@@ -2368,12 +2769,12 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    */
   private async updateMatchingRowsIndividually<T extends BaseEntity>(
     collection: string,
-    table: any,
-    whereCondition: SQL,
+    table: unknown,
+    whereCondition: SQL | undefined,
     data: EntityUpdate<T>,
     options: BaseQueryOptions,
   ): Promise<number> {
-    const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+    const idCol = this.getIdColumn(table);
     if (!idCol) throw new Error("ID column not found");
     const rows = (await this.getDrizzleInstance(options)
       .select({ id: idCol })
@@ -2401,7 +2802,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * `isDeleted` and stamped `updatedAt`, so the trash rendered "Deleted by:
    * System" for every relational row.
    */
-  public buildSoftDeleteSet(table: any, userId?: DatabaseId | null): Record<string, unknown> {
+  public buildSoftDeleteSet(table: unknown, userId?: DatabaseId | null): Record<string, unknown> {
     return buildDefaultSoftDeleteSet(this, table, userId);
   }
 
@@ -2463,7 +2864,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     return executeSqlUpsertMany(this as unknown as SqlUpsertContext, collection, items, options);
   }
 
-  public jsonUpsertMergeSet(table: any): SQL {
+  public jsonUpsertMergeSet(table: unknown): SQL {
     return buildJsonUpsertMergeSet(this as unknown as SqlUpsertContext, table);
   }
 

@@ -9,9 +9,17 @@ import type {
   BaseQueryOptions,
   DatabaseId,
   DatabaseResult,
+  EntityCreate,
   ISystemAdapter,
   Job,
+  MediaItem,
+  PaginationOption,
   QueryFilter,
+  SystemVirtualFolder,
+  Tenant,
+  Theme,
+  WebsiteToken,
+  Widget,
 } from "../db-interface";
 import { withSystemScope } from "../system-tenant-scope";
 import type { SystemPreferencesDocument } from "@src/content/types";
@@ -35,6 +43,48 @@ import { MongoWebsiteTokenMethods } from "./website-token";
 import { nowISODateString } from "@utils/date";
 
 export { systemSettingSchema, SystemSettingModel, type SystemSetting };
+
+/** Dual-shape tenant parameter accepted by legacy and options-bag callers. */
+type TenantScopeInput = BaseQueryOptions | DatabaseId | string | null;
+
+/** Bulk-write error surface returned by Mongoose / MongoDB driver. */
+interface MongoBulkWriteErrorShape {
+  message?: string;
+  code?: unknown;
+  writeErrors?: Array<{ errmsg?: string }>;
+}
+
+/** Lazily initialized domain helper bundle owned by `MongoSystemModule`. */
+interface MongoSystemMethodsBundle {
+  preferences: MongoSystemMethods;
+  themes: MongoThemeMethods;
+  virtualFolder: MongoSystemVirtualFolderMethods;
+  widgets: MongoWidgetMethods;
+  websiteTokens: MongoWebsiteTokenMethods;
+  tenants: {
+    create(tenant: EntityCreate<Tenant> & { _id?: DatabaseId }): Promise<DatabaseResult<Tenant>>;
+    getById(id: DatabaseId): Promise<DatabaseResult<Tenant | null>>;
+    update(id: DatabaseId, data: Partial<EntityCreate<Tenant>>): Promise<DatabaseResult<Tenant>>;
+    delete(id: DatabaseId): Promise<DatabaseResult<void>>;
+    list(options?: PaginationOption & BaseQueryOptions): Promise<DatabaseResult<Tenant[]>>;
+  };
+  jobs: {
+    create(job: EntityCreate<Job>): Promise<DatabaseResult<Job>>;
+    getById(id: DatabaseId, options?: BaseQueryOptions): Promise<DatabaseResult<Job | null>>;
+    getNextReady(limit?: number, options?: BaseQueryOptions): Promise<DatabaseResult<Job[]>>;
+    list(
+      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+    ): Promise<DatabaseResult<Job[]>>;
+    count(filter?: Record<string, unknown>): Promise<DatabaseResult<number>>;
+    update(
+      id: DatabaseId,
+      data: Partial<EntityCreate<Job>>,
+      options?: BaseQueryOptions & { filter?: Record<string, unknown> },
+    ): Promise<DatabaseResult<Job>>;
+    delete(id: DatabaseId, options?: BaseQueryOptions): Promise<DatabaseResult<void>>;
+    cleanup(olderThan: Date, options?: BaseQueryOptions): Promise<DatabaseResult<number>>;
+  };
+}
 
 /**
  * Accept both shapes the adapters are called with for a tenant:
@@ -108,9 +158,14 @@ class MongoSystemMethods {
 
       const value = key
         .split(".")
-        .reduce(
-          (obj, k) => (obj && (obj as any)[k] !== undefined ? (obj as any)[k] : undefined),
-          userPrefs.preferences as any,
+        .reduce<unknown>(
+          (obj, k) =>
+            obj !== null &&
+            typeof obj === "object" &&
+            (obj as Record<string, unknown>)[k] !== undefined
+              ? (obj as Record<string, unknown>)[k]
+              : undefined,
+          userPrefs.preferences,
         );
 
       return { success: true, data: (value as T) ?? null };
@@ -404,7 +459,11 @@ class MongoSystemMethods {
       scope?: "user" | "system";
       userId?: DatabaseId;
       category?: string;
+      tenantId?: DatabaseId | null;
     }>,
+    options?: {
+      tenantId?: DatabaseId | null;
+    },
   ): Promise<DatabaseResult<void>> {
     try {
       if (preferences.length === 0) {
@@ -415,8 +474,8 @@ class MongoSystemMethods {
       const userPrefs = preferences.filter((p) => p.scope === "user");
 
       if (systemPrefs.length > 0) {
-        const operations = systemPrefs.map((pref: any) => {
-          const queryTenantId = pref.tenantId || null;
+        const operations = systemPrefs.map((pref) => {
+          const queryTenantId = pref.tenantId || options?.tenantId || null;
           const updateData: Record<string, unknown> = {
             value: pref.value,
             updatedAt: nowISODateString(),
@@ -476,12 +535,13 @@ class MongoSystemMethods {
         await this.SystemPreferencesModel.bulkWrite(operations, { ordered: false });
       }
       return { success: true, data: undefined };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const mongoErr = error as MongoBulkWriteErrorShape;
       logger.error("❌ MongoDB setMany failed:", {
-        error: error.message,
-        code: error.code,
-        writeErrors: error.writeErrors?.length,
-        firstError: error.writeErrors?.[0]?.errmsg,
+        error: mongoErr?.message,
+        code: mongoErr?.code,
+        writeErrors: mongoErr?.writeErrors?.length,
+        firstError: mongoErr?.writeErrors?.[0]?.errmsg,
       });
       return {
         success: false,
@@ -489,7 +549,7 @@ class MongoSystemMethods {
         error: createDatabaseError(
           error,
           "PREFERENCE_SET_MANY_ERROR",
-          error.message || "Failed to set multiple preferences",
+          mongoErr?.message || "Failed to set multiple preferences",
         ),
       };
     }
@@ -618,65 +678,68 @@ class MongoSystemMethods {
 }
 
 export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implements ISystemAdapter {
-  private _methods: any = null;
+  private _methods: MongoSystemMethodsBundle | null = null;
 
-  private async _getMethods() {
+  private async _getMethods(): Promise<MongoSystemMethodsBundle> {
     if (this._methods) return this._methods;
 
-    const SystemSettingModelLocal = (this.adapter as any)._getOrCreateModel(
+    const SystemSettingModelLocal: Model<SystemSetting> = this.adapter._getOrCreateModel(
       "SystemSetting",
       systemSettingSchema,
     );
-    const SystemPreferencesModelLocal = (this.adapter as any)._getOrCreateModel(
-      "SystemPreferences",
-    );
-    const ThemeModel = (this.adapter as any)._getOrCreateModel("Theme");
-    const WidgetModel = (this.adapter as any)._getOrCreateModel("Widget");
-    const TenantModel = (this.adapter as any)._getOrCreateModel("Tenant");
-    const JobModel = (this.adapter as any)._getOrCreateModel("Job");
-    const WebsiteTokenModel = (this.adapter as any)._getOrCreateModel(
+    const SystemPreferencesModelLocal: Model<SystemPreferencesDocument> =
+      this.adapter._getOrCreateModel("SystemPreferences");
+    const ThemeModel: Model<Theme> = this.adapter._getOrCreateModel("Theme");
+    const WidgetModel: Model<Widget> = this.adapter._getOrCreateModel("Widget");
+    const TenantModel: Model<Tenant> = this.adapter._getOrCreateModel("Tenant");
+    const JobModel: Model<Job> = this.adapter._getOrCreateModel("Job");
+    const WebsiteTokenModel: Model<WebsiteToken> = this.adapter._getOrCreateModel(
       "WebsiteToken",
       websiteTokenSchema,
     );
+    const VirtualFolderModel: Model<SystemVirtualFolder> = this.adapter._getOrCreateModel(
+      "SystemVirtualFolder",
+      systemVirtualFolderSchema,
+    );
+    const MediaModelLocal: Model<MediaItem> = this.adapter._getOrCreateModel("media", mediaSchema);
 
-    const tenantRepo = new MongoCrudMethods(TenantModel, this.adapter);
-    const jobRepo = new MongoCrudMethods(JobModel, this.adapter);
+    const tenantRepo = new MongoCrudMethods<Tenant>(TenantModel, this.adapter);
+    const jobRepo = new MongoCrudMethods<Job>(JobModel, this.adapter);
 
     this._methods = {
       preferences: new MongoSystemMethods(SystemPreferencesModelLocal, SystemSettingModelLocal),
       themes: new MongoThemeMethods(ThemeModel),
-      virtualFolder: new MongoSystemVirtualFolderMethods(
-        (this.adapter as any)._getOrCreateModel("SystemVirtualFolder", systemVirtualFolderSchema),
-        (this.adapter as any)._getOrCreateModel("media", mediaSchema),
-      ),
+      virtualFolder: new MongoSystemVirtualFolderMethods(VirtualFolderModel, MediaModelLocal),
       widgets: new MongoWidgetMethods(WidgetModel),
       websiteTokens: new MongoWebsiteTokenMethods(WebsiteTokenModel, this.adapter),
       tenants: {
-        create: (t: any) => tenantRepo.insert(t, withSystemScope("bootstrap")),
-        getById: (id: DatabaseId) =>
-          tenantRepo.findOne({ _id: id } as any, withSystemScope("bootstrap")),
-        update: (id: DatabaseId, d: any) => tenantRepo.update(id, d, withSystemScope("bootstrap")),
-        delete: (id: DatabaseId) =>
-          tenantRepo.delete(id, { ...withSystemScope("bootstrap"), permanent: true }),
-        list: (o: any) =>
-          tenantRepo.findMany(o?.filter || {}, { ...o, systemScope: o?.systemScope }),
+        create: (t) => tenantRepo.insert(t, withSystemScope("bootstrap")),
+        getById: (id) =>
+          tenantRepo.findOne({ _id: id } as QueryFilter<Tenant>, withSystemScope("bootstrap")),
+        update: (id, d) => tenantRepo.update(id, d, withSystemScope("bootstrap")),
+        delete: (id) => tenantRepo.delete(id, { ...withSystemScope("bootstrap"), permanent: true }),
+        list: (o) =>
+          tenantRepo.findMany((o?.filter || {}) as QueryFilter<Tenant>, {
+            ...o,
+            systemScope: o?.systemScope,
+          }),
       },
       jobs: {
-        create: (j: any) => jobRepo.insert(j),
-        getById: (id: DatabaseId, o?: BaseQueryOptions) => jobRepo.findOne({ _id: id } as any, o),
-        getNextReady: (limit: number, options?: any) =>
+        create: (j) => jobRepo.insert(j),
+        getById: (id, o) => jobRepo.findOne({ _id: id } as QueryFilter<Job>, o),
+        getNextReady: (limit, options) =>
           jobRepo.findMany(
             {
               status: "pending",
               nextRunAt: { $lte: nowISODateString() },
-            } as any,
+            } as QueryFilter<Job>,
             {
               limit,
               tenantId: options?.tenantId,
               systemScope: options?.systemScope,
-            } as any,
+            },
           ),
-        list: (o: any) => {
+        list: (o) => {
           // Filter parity with the SQL adapters: the interface puts `status` /
           // `taskType` at the option root, while the repository reads a query.
           // Passing the options through untouched silently dropped both filters
@@ -684,9 +747,9 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
           const filter: Record<string, unknown> = o?.filter ? { ...o.filter } : {};
           if (o?.status) filter.status = o.status;
           if (o?.taskType) filter.taskType = o.taskType;
-          return jobRepo.findMany(filter as any, o);
+          return jobRepo.findMany(filter as QueryFilter<Job>, o);
         },
-        count: (f?: Record<string, unknown>) => {
+        count: (f) => {
           const { tenantId, ...filter } = f || {};
           return jobRepo.count(
             filter as QueryFilter<Job>,
@@ -695,9 +758,9 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
               : undefined,
           );
         },
-        update: (id: DatabaseId, d: any, o?: any) => jobRepo.update(id, d, o),
-        delete: (id: DatabaseId, o?: BaseQueryOptions) => jobRepo.delete(id, o),
-        cleanup: async (olderThan: Date, options?: BaseQueryOptions) => {
+        update: (id, d, o) => jobRepo.update(id, d, o),
+        delete: (id, o) => jobRepo.delete(id, o),
+        cleanup: async (olderThan, options) => {
           // Completed history only — see the SQL adapter parity note.
           const filter: Record<string, unknown> = {
             createdAt: { $lt: olderThan.toISOString() },
@@ -707,7 +770,7 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
             ...options,
             permanent: true,
           });
-          return res.success ? { success: true, data: res.data.deletedCount } : (res as any);
+          return res.success ? { success: true, data: res.data.deletedCount } : res;
         },
       },
     };
@@ -800,68 +863,131 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
   };
 
   tenants = {
-    create: async (tenant: any) => (await this._getMethods()).tenants.create(tenant),
+    create: async (tenant: EntityCreate<Tenant> & { _id?: DatabaseId }) =>
+      (await this._getMethods()).tenants.create(tenant),
     getById: async (id: DatabaseId) => (await this._getMethods()).tenants.getById(id),
-    update: async (id: DatabaseId, data: any) =>
+    update: async (id: DatabaseId, data: Partial<EntityCreate<Tenant>>) =>
       (await this._getMethods()).tenants.update(id, data),
     delete: async (id: DatabaseId) => (await this._getMethods()).tenants.delete(id),
-    list: async (options?: any) => (await this._getMethods()).tenants.list(options),
+    list: async (options?: PaginationOption & BaseQueryOptions) =>
+      (await this._getMethods()).tenants.list(options),
   };
 
   themes = {
-    setupThemeModels: async (options?: any) =>
-      (await this._getMethods()).themes.setupThemeModels(options),
-    getActive: async (options?: any) => (await this._getMethods()).themes.getActive(options),
-    setDefault: async (themeId: DatabaseId, options?: any) =>
-      (await this._getMethods()).themes.setDefault(themeId, options),
-    install: async (theme: any, options?: any) =>
-      (await this._getMethods()).themes.install(theme, options),
-    uninstall: async (themeId: DatabaseId, options?: any) =>
-      (await this._getMethods()).themes.uninstall(themeId, options),
-    update: async (themeId: DatabaseId, theme: any, options?: any) =>
-      (await this._getMethods()).themes.update(themeId, theme, options),
-    getAllThemes: async (options?: any) => {
+    setupThemeModels: async (options?: TenantScopeInput): Promise<void> => {
+      await (await this._getMethods()).themes.setupThemeModels(tenantIdOf(options));
+    },
+    getActive: async (options?: BaseQueryOptions): Promise<DatabaseResult<Theme | null>> =>
+      (await this._getMethods()).themes.getActive(options),
+    setDefault: async (
+      themeId: DatabaseId,
+      options?: TenantScopeInput,
+    ): Promise<DatabaseResult<void>> => {
+      const res = await (await this._getMethods()).themes.setDefault(themeId, tenantIdOf(options));
+      return res.success ? { success: true, data: undefined } : res;
+    },
+    install: async (
+      theme: EntityCreate<Theme>,
+      _options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<Theme>> => (await this._getMethods()).themes.install(theme),
+    uninstall: async (
+      themeId: DatabaseId,
+      _options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<void>> => {
+      const res = await (await this._getMethods()).themes.uninstall(themeId);
+      return res.success ? { success: true, data: undefined } : res;
+    },
+    update: async (
+      themeId: DatabaseId,
+      theme: Partial<EntityCreate<Theme>>,
+      options?: TenantScopeInput,
+    ): Promise<DatabaseResult<Theme>> => {
+      const res = await (
+        await this._getMethods()
+      ).themes.update(themeId, theme, tenantIdOf(options));
+      if (!res.success) return res;
+      if (!res.data) {
+        return {
+          success: false,
+          message: "Theme not found",
+          error: { code: "THEME_NOT_FOUND", message: "Theme not found" },
+        };
+      }
+      return { success: true, data: res.data };
+    },
+    getAllThemes: async (options?: BaseQueryOptions): Promise<Theme[]> => {
       const r = await (await this._getMethods()).themes.getAllThemes(options);
-      return Array.isArray(r) ? r : ((r as any)?.data ?? r);
+      return r.success ? r.data : [];
     },
-    storeThemes: async (themes: any[], options?: any) =>
-      (await this._getMethods()).themes.storeThemes(themes, options),
-    ensure: async (theme: any, options?: any) => {
-      const r = await (await this._getMethods()).themes.ensure(theme, options);
-      return (r as any)?.data !== undefined ? (r as any).data : r;
+    storeThemes: async (themes: Theme[], _options?: BaseQueryOptions): Promise<void> => {
+      await (await this._getMethods()).themes.storeThemes(themes);
     },
-    getDefaultTheme: async (options?: any) =>
+    ensure: async (theme: EntityCreate<Theme>, _options?: BaseQueryOptions): Promise<Theme> => {
+      const r = await (await this._getMethods()).themes.ensure(theme);
+      if (!r.success) throw r.error;
+      return r.data;
+    },
+    getDefaultTheme: async (options?: TenantScopeInput): Promise<DatabaseResult<Theme | null>> =>
       (await this._getMethods()).themes.getDefaultTheme(
-        options && typeof options === "object" && !Array.isArray(options)
-          ? options
-          : { tenantId: options },
+        options && typeof options === "object" ? options : { tenantId: options ?? undefined },
       ),
   };
 
   widgets = {
-    setupWidgetModels: async () => (await this._getMethods()).widgets.setupWidgetModels(),
-    register: async (widget: any) => (await this._getMethods()).widgets.register(widget),
-    findAll: async () => (await this._getMethods()).widgets.findAll(),
-    getActiveWidgets: async () => (await this._getMethods()).widgets.getActiveWidgets(),
-    activate: async (widgetId: DatabaseId) => (await this._getMethods()).widgets.activate(widgetId),
-    deactivate: async (widgetId: DatabaseId) =>
-      (await this._getMethods()).widgets.deactivate(widgetId),
-    update: async (widgetId: DatabaseId, widget: any) =>
-      (await this._getMethods()).widgets.update(widgetId, widget),
-    delete: async (widgetId: DatabaseId) => (await this._getMethods()).widgets.delete(widgetId),
+    setupWidgetModels: async (): Promise<void> => {
+      logger.debug("Widget models setup (no-op for MongoDB)");
+    },
+    register: async (widget: EntityCreate<Widget>): Promise<DatabaseResult<Widget>> =>
+      (await this._getMethods()).widgets.register(widget),
+    findAll: async (): Promise<DatabaseResult<Widget[]>> =>
+      (await this._getMethods()).widgets.findAll(),
+    getActiveWidgets: async (): Promise<DatabaseResult<Widget[]>> =>
+      (await this._getMethods()).widgets.getActiveWidgets(),
+    activate: async (widgetId: DatabaseId): Promise<DatabaseResult<void>> => {
+      const res = await (await this._getMethods()).widgets.activate(widgetId);
+      return res.success ? { success: true, data: undefined } : res;
+    },
+    deactivate: async (widgetId: DatabaseId): Promise<DatabaseResult<void>> => {
+      const res = await (await this._getMethods()).widgets.deactivate(widgetId);
+      return res.success ? { success: true, data: undefined } : res;
+    },
+    update: async (
+      widgetId: DatabaseId,
+      widget: Partial<EntityCreate<Widget>>,
+    ): Promise<DatabaseResult<Widget>> => {
+      const res = await (await this._getMethods()).widgets.update(widgetId, widget);
+      if (!res.success) return res;
+      if (!res.data) {
+        return {
+          success: false,
+          message: "Widget not found",
+          error: { code: "NOT_FOUND", message: "Widget not found" },
+        };
+      }
+      return { success: true, data: res.data };
+    },
+    delete: async (widgetId: DatabaseId): Promise<DatabaseResult<void>> => {
+      const res = await (await this._getMethods()).widgets.delete(widgetId);
+      return res.success ? { success: true, data: undefined } : res;
+    },
   };
 
   jobs = {
-    create: async (job: any) => (await this._getMethods()).jobs.create(job),
+    create: async (job: EntityCreate<Job>) => (await this._getMethods()).jobs.create(job),
     getById: async (id: DatabaseId, options?: BaseQueryOptions) =>
       (await this._getMethods()).jobs.getById(id, options),
-    getNextReady: async (limit?: number, options?: any) =>
+    getNextReady: async (limit?: number, options?: BaseQueryOptions) =>
       (await this._getMethods()).jobs.getNextReady(limit, options),
-    list: async (options?: any) => (await this._getMethods()).jobs.list(options),
+    list: async (
+      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+    ) => (await this._getMethods()).jobs.list(options),
     count: async (filter?: Record<string, unknown>) =>
       (await this._getMethods()).jobs.count(filter),
-    update: async (id: DatabaseId, data: any, options?: any) =>
-      (await this._getMethods()).jobs.update(id, data, options),
+    update: async (
+      id: DatabaseId,
+      data: Partial<EntityCreate<Job>>,
+      options?: BaseQueryOptions & { filter?: Record<string, unknown> },
+    ) => (await this._getMethods()).jobs.update(id, data, options),
     delete: async (id: DatabaseId, options?: BaseQueryOptions) =>
       (await this._getMethods()).jobs.delete(id, options),
     cleanup: async (olderThan: Date, options?: BaseQueryOptions) =>
@@ -869,43 +995,61 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
   };
 
   virtualFolder = {
-    create: async (folder: any, tenantId?: any) =>
+    create: async (folder: EntityCreate<SystemVirtualFolder>, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.create(folder, tenantIdOf(tenantId)),
-    getById: async (id: DatabaseId, tenantId?: any) =>
+    getById: async (id: DatabaseId, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.getById(id, tenantIdOf(tenantId)),
-    getByParentId: async (parentId: DatabaseId | null, tenantId?: any) =>
+    getByParentId: async (parentId: DatabaseId | null, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.getByParentId(parentId, tenantIdOf(tenantId)),
-    getAll: async (tenantId?: any) =>
+    getAll: async (tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.getAll(tenantIdOf(tenantId)),
-    update: async (id: DatabaseId, data: any, tenantId?: any) =>
-      (await this._getMethods()).virtualFolder.update(id, data, tenantIdOf(tenantId)),
-    addToFolder: async (contentId: DatabaseId, path: string, tenantId?: any) =>
+    update: async (
+      id: DatabaseId,
+      data: Partial<SystemVirtualFolder>,
+      tenantId?: TenantScopeInput,
+    ) => (await this._getMethods()).virtualFolder.update(id, data, tenantIdOf(tenantId)),
+    addToFolder: async (contentId: DatabaseId, path: string, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.addToFolder(contentId, path, tenantIdOf(tenantId)),
-    getContents: async (path: string, tenantId?: any) =>
+    getContents: async (path: string, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.getContents(path, tenantIdOf(tenantId)),
-    ensure: async (folder: any, tenantId?: any) =>
+    ensure: async (folder: EntityCreate<SystemVirtualFolder>, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.ensure(folder, tenantIdOf(tenantId)),
-    delete: async (id: DatabaseId, tenantId?: any) =>
+    delete: async (id: DatabaseId, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.delete(id, tenantIdOf(tenantId)),
-    exists: async (path: string, tenantId?: any) =>
+    exists: async (path: string, tenantId?: TenantScopeInput) =>
       (await this._getMethods()).virtualFolder.exists(path, tenantIdOf(tenantId)),
   };
 
   websiteTokens = {
-    create: async (token: any, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.create(token, tenantId),
-    getAll: async (options: any, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.getAll(options, tenantId),
-    getByName: async (name: string, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.getByName(name, tenantId),
-    getByToken: async (token: string, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.getByToken(token, tenantId),
-    getByTokenHash: async (tokenHash: string, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.getByTokenHash(tokenHash, tenantId),
-    getById: async (id: DatabaseId, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.getById(id, tenantId),
-    delete: async (id: DatabaseId, tenantId?: any) =>
-      (await this._getMethods()).websiteTokens.delete(id, tenantId),
+    create: async (token: Omit<WebsiteToken, "_id" | "createdAt">, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.create(token, tenantIdOf(options) ?? undefined),
+    getAll: async (
+      options: BaseQueryOptions & {
+        limit?: number;
+        skip?: number;
+        sort?: string;
+        order?: string;
+        filter?: Record<string, unknown>;
+      } = {},
+      tenantId?: TenantScopeInput,
+    ) =>
+      (await this._getMethods()).websiteTokens.getAll(
+        options,
+        tenantIdOf(tenantId ?? options) ?? undefined,
+      ),
+    getByName: async (name: string, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.getByName(name, tenantIdOf(options) ?? undefined),
+    getByToken: async (token: string, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.getByToken(token, tenantIdOf(options) ?? undefined),
+    getByTokenHash: async (tokenHash: string, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.getByTokenHash(
+        tokenHash,
+        tenantIdOf(options) ?? undefined,
+      ),
+    getById: async (id: DatabaseId, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.getById(id, tenantIdOf(options) ?? undefined),
+    delete: async (id: DatabaseId, options?: TenantScopeInput) =>
+      (await this._getMethods()).websiteTokens.delete(id, tenantIdOf(options) ?? undefined),
   };
 
   public readonly health = {

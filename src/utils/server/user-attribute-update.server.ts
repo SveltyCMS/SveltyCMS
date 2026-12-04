@@ -226,7 +226,7 @@ export async function applyUserAttributeUpdate(
   const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
   const canManageUsers = isAdmin || hasPermissionWithRoles(caller as User, "user:write", roles);
   if (!isSelf && !canManageUsers) {
-    throw new AppError("Forbidden: cannot update another user", 403);
+    throw new AppError("Forbidden: cannot update another user", 403, "FORBIDDEN");
   }
 
   const merged: Record<string, unknown> =

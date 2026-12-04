@@ -838,7 +838,7 @@ None (TreeView has its own keyboard navigation)
 						onfocus={() => void loadModalCategory()}
 						variant="transparent"
 						size="md"
-						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm bg-tertiary-500! text-white! hover:bg-tertiary-600! shadow-tertiary-500/20"
+						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm bg-tertiary-600! text-white! hover:bg-tertiary-600! shadow-tertiary-500/20"
 						disabled={isLoading}
 						data-testid="add-category-button"
 					>

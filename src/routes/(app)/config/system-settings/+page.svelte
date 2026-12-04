@@ -282,7 +282,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<p class="hidden sm:block text-sm text-(--admin-text-muted)">
 					{syssettings_intro_part1()}{' '}<span
-						class="font-semibold text-tertiary-500 dark:text-primary-500"
+						class="font-semibold text-tertiary-600 dark:text-primary-400"
 						data-testid="system-settings-group-count">{availableGroups.length}</span
 					>{' '}{syssettings_logical_groups()}
 				</p>
@@ -567,7 +567,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 							<iconify-icon
 								icon="mdi:server-network"
 								width="22"
-								class="mt-0.5 shrink-0 text-tertiary-500 dark:text-primary-500"
+								class="mt-0.5 shrink-0 text-tertiary-600 dark:text-primary-400"
 								aria-hidden="true"
 							></iconify-icon>
 							<div class="min-w-0">

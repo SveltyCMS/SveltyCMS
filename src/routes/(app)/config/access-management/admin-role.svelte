@@ -139,7 +139,7 @@ It provides functionality to:
 			class="flex items-center justify-between rounded-lg border border-(--admin-border-default) bg-surface-500/10 px-3 py-2.5 text-sm"
 		>
 			<span class="text-(--admin-text-muted)">{access_admin_role_current()}</span>
-			<span class="font-semibold text-tertiary-500 dark:text-primary-500">{currentAdminName}</span>
+			<span class="font-semibold text-tertiary-900 dark:text-primary-400">{currentAdminName}</span>
 		</div>
 
 		<!-- Dropdown to select admin role -->
@@ -164,7 +164,7 @@ It provides functionality to:
 		{#if hasChanges}
 			<p class="text-center text-sm sm:text-start">
 				{access_admin_role_selected()}
-				<span class="ms-2 font-semibold text-tertiary-500 dark:text-primary-500"
+				<span class="ms-2 font-semibold text-tertiary-600 dark:text-primary-400"
 					>{selectedRoleName}</span
 				>
 			</p>
@@ -189,7 +189,7 @@ It provides functionality to:
 
 		<!-- Notification Message -->
 		{#if notification}
-			<p class="text-sm text-success-600">{notification}</p>
+			<p class="text-sm text-success-900 dark:text-success-400">{notification}</p>
 		{/if}
 	</div>
 {/if}

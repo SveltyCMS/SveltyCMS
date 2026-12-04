@@ -15,7 +15,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "1106b92520e78154e195f36986420767f0b104a01127b080f33910500b6e5ef9"
+      "fingerprint": "c8401d766612ac88352b426f764df8e8d8adf86bfa9169cb3a032bae219184a7"
     },
     {
       "id": "auth-session",
@@ -38,7 +38,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "0726a0bf6b1268018ca5d9622ae5c4d888760242afa8a1d06ccb8be8b5093142"
+      "fingerprint": "ce756ad35a9d3f28f4d2a764f9cc0d8ab530fd5d59ca474c21ed862f7063c16d"
     },
     {
       "id": "content-write",
@@ -58,7 +58,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "8cc7005b932c96a1886ce9e0adab11c51e6dd65ec3a1217300c669227b9501d4"
+      "fingerprint": "16024c901b1b8751f7276e2216ad935e7f3cbeee7003860823c4fe47329d2b5e"
     },
     {
       "id": "media-files",
@@ -75,7 +75,7 @@
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "d2753c776f44ccab3c2e042e21b508f6969c4d100cda5b3a2f7cebfe341d100c"
+      "fingerprint": "aa5eeb48695e2556a6a418a5e4154eff55ec744a8ab21b4c941847a8689ad13c"
     },
     {
       "id": "admin-pages",
@@ -91,7 +91,7 @@
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "5cd2bab8c5cbe9168ecf6a24b023493e8f804bb3f428d2140520f406cf5cd76a"
+      "fingerprint": "a5037d1e8be5bf7677e8009a6e332c501945801626c9985ce6824ae6457ebbba"
     },
     {
       "id": "system-ops",
@@ -133,7 +133,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-04",
-      "fingerprint": "d22f625ed4b1b9550481ba935eb02d5084e0642f8187b82f74dc18d699094bee"
+      "fingerprint": "aa7ddf713f438f69cd1122fa09c521019d8c6545691976ad9fdd8e0037330004"
     }
   ]
 }

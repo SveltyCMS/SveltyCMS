@@ -278,8 +278,165 @@ let handleSecurity: Handle = passThrough,
   handleSystemState: Handle = passThrough,
   handleTestIsolation: Handle = passThrough;
 
+// Helper to dynamically wrap SvelteKit middleware inside a high-resolution tracing span
+// 🚀 Pre-resolves the handle reference once (saves one function call per hook per request)
+// 🚀 HOOK TIMING: Accumulates per-hook latency for diagnostics via getHookTimings().
+const hookTimings = new Map<string, { count: number; total: number; min: number; max: number }>();
+
+export function getHookTimings(): Record<
+  string,
+  { avg: number; min: number; max: number; count: number }
+> {
+  const result: Record<string, { avg: number; min: number; max: number; count: number }> = {};
+  for (const [name, t] of hookTimings) {
+    result[name] = {
+      avg: t.total / t.count,
+      min: t.min,
+      max: t.max,
+      count: t.count,
+    };
+  }
+  return result;
+}
+
+// 🚀 Hook timing and tracing add measurable overhead (Map ops, performance.now, traceSpan)
+// on every request for every hook. This contributes to the "Middleware/Hooks over budget"
+// (target <2ms full pipeline in exec matrix). Gate to diagnostics/benchmark only.
+// Turbo path remains fast (1.6-2.1ms) because it short-circuits many later hooks.
+const HOOK_TIMING_ENABLED = process.env.ENABLE_HOOK_TIMING === "1";
+
+function wrapHandle(name: string, handleFnRef: () => Handle): Handle {
+  // Resolve once at wrap time (pipeline build). Saves per-request function call overhead.
+  const resolvedHandle = handleFnRef();
+  if (!HOOK_TIMING_ENABLED) {
+    // Zero-overhead path: pass the resolved handle straight into sequence().
+    // An `async (input) => await resolvedHandle(input)` wrapper here adds one
+    // extra promise hop per hook per request (15 hooks = 15 microtask layers).
+    return resolvedHandle;
+  }
+  return async (input) => {
+    const start = performance.now();
+    try {
+      return await traceSpan(`hook:${name}`, async () => await resolvedHandle(input));
+    } finally {
+      const elapsed = performance.now() - start;
+      let t = hookTimings.get(name);
+      if (!t) {
+        t = { count: 0, total: 0, min: Infinity, max: 0 };
+        hookTimings.set(name, t);
+      }
+      t.count++;
+      t.total += elapsed;
+      if (elapsed < t.min) t.min = elapsed;
+      if (elapsed > t.max) t.max = elapsed;
+    }
+  };
+}
+
+// 🚀 DYNAMIC PIPELINE DISPATCHER
+// Declared BEFORE `ensureFullMiddleware()` and `overallState.subscribe()` so a
+// synchronous READY notification at boot never hits a TDZ ReferenceError when
+// pre-building pipelines.
+let cachedPipelineReady: Handle | null = null;
+let cachedPipelineApi: Handle | null = null;
+let cachedPipelineApiWrite: Handle | null = null;
+let cachedPipelineSetup: Handle | null = null;
+
 // ✨ ENTERPRISE: Lazy-loaded handle variables for dynamic mode switching
 let fullMiddlewareInitialized = false;
+
+// 🛡️ AWAIT full middleware before building the READY pipeline: at boot,
+// ensureFullMiddleware() loads the real hook modules asynchronously. Without
+// the await, the first request can snapshot passThrough handlers into the
+// cached pipeline — and wrapHandle() binds the resolved fn at wrap time, so
+// security/rate-limit/auth would stay bypassed until a setup-state change or
+// process restart.
+async function getPipeline(lane?: RequestLane): Promise<Handle> {
+  if (setupComplete) {
+    if (!fullMiddlewareInitialized) {
+      await ensureFullMiddleware();
+    }
+    const isTestMode = IS_TEST_MODE;
+
+    // API lanes skip page-only hooks (redirects / AEO / user-preferences).
+    // Auth, WAF, rate-limit, and RBAC stay in place.
+    // Writes skip turbo-get (GET-only) and token-resolution (writes do not rewrite response templates).
+    if (lane === RequestLane.API_WRITE) {
+      if (!cachedPipelineApiWrite) {
+        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
+        if (isTestMode) {
+          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
+        }
+        handlers.push(
+          wrapHandle("security", () => handleSecurity),
+          wrapHandle("rate-limit", () => handleRateLimit),
+          wrapHandle("system-state", () => handleSystemState),
+          wrapHandle("compression", () => handleCompression),
+          wrapHandle("authentication", () => handleAuthentication),
+          wrapHandle("authorization", () => handleAuthorization),
+          wrapHandle("local-context", () => handleLocalContext),
+          wrapHandle("audit-logging", () => handleAuditLogging),
+          wrapHandle("api-requests", () => handleApiRequests),
+        );
+        cachedPipelineApiWrite = sequence(...handlers);
+      }
+      return cachedPipelineApiWrite;
+    }
+    // Reads skip rate-limit (mutations only) and audit-logging (mutations only)
+    if (lane === RequestLane.API_READ || lane === RequestLane.HYPER_TURBO) {
+      if (!cachedPipelineApi) {
+        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
+        if (isTestMode) {
+          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
+        }
+        handlers.push(
+          wrapHandle("security", () => handleSecurity),
+          wrapHandle("system-state", () => handleSystemState),
+          wrapHandle("turbo-get", () => handleTurboGet),
+          wrapHandle("compression", () => handleCompression),
+          wrapHandle("authentication", () => handleAuthentication),
+          wrapHandle("authorization", () => handleAuthorization),
+          wrapHandle("local-context", () => handleLocalContext),
+          wrapHandle("api-requests", () => handleApiRequests),
+          wrapHandle("token-resolution", () => handleTokenResolution),
+        );
+        cachedPipelineApi = sequence(...handlers);
+      }
+      return cachedPipelineApi;
+    }
+    if (!cachedPipelineReady) {
+      const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
+      if (isTestMode) {
+        handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
+      }
+      handlers.push(
+        wrapHandle("security", () => handleSecurity),
+        wrapHandle("rate-limit", () => handleRateLimit),
+        wrapHandle("system-state", () => handleSystemState),
+        wrapHandle("turbo-get", () => handleTurboGet),
+        wrapHandle("redirects", () => handleRedirects),
+        wrapHandle("compression", () => handleCompression),
+        wrapHandle("user-preferences", () => handleUserPreferences),
+        wrapHandle("authentication", () => handleAuthentication),
+        wrapHandle("authorization", () => handleAuthorization),
+        wrapHandle("local-context", () => handleLocalContext),
+        wrapHandle("audit-logging", () => handleAuditLogging),
+        wrapHandle("api-requests", () => handleApiRequests),
+        wrapHandle("token-resolution", () => handleTokenResolution),
+      );
+      cachedPipelineReady = sequence(...handlers);
+    }
+    return cachedPipelineReady;
+  } else {
+    if (!cachedPipelineSetup) {
+      cachedPipelineSetup = sequence(
+        wrapHandle("turbo-pipeline", () => handleTurboPipeline),
+        wrapHandle("compression", () => handleCompression),
+      );
+    }
+    return cachedPipelineSetup;
+  }
+}
 
 async function ensureFullMiddleware() {
   if (fullMiddlewareInitialized) return;
@@ -704,162 +861,6 @@ if (!building) {
     });
   }
 }
-
-// Helper to dynamically wrap SvelteKit middleware inside a high-resolution tracing span
-// 🚀 Pre-resolves the handle reference once (saves one function call per hook per request)
-// 🚀 HOOK TIMING: Accumulates per-hook latency for diagnostics via getHookTimings().
-const hookTimings = new Map<string, { count: number; total: number; min: number; max: number }>();
-
-export function getHookTimings(): Record<
-  string,
-  { avg: number; min: number; max: number; count: number }
-> {
-  const result: Record<string, any> = {};
-  for (const [name, t] of hookTimings) {
-    result[name] = {
-      avg: t.total / t.count,
-      min: t.min,
-      max: t.max,
-      count: t.count,
-    };
-  }
-  return result;
-}
-
-// 🚀 Hook timing and tracing add measurable overhead (Map ops, performance.now, traceSpan)
-// on every request for every hook. This contributes to the "Middleware/Hooks over budget"
-// (target <2ms full pipeline in exec matrix). Gate to diagnostics/benchmark only.
-// Turbo path remains fast (1.6-2.1ms) because it short-circuits many later hooks.
-const HOOK_TIMING_ENABLED = process.env.ENABLE_HOOK_TIMING === "1";
-
-function wrapHandle(name: string, handleFnRef: () => Handle): Handle {
-  // Resolve once at wrap time (pipeline build). Saves per-request function call overhead.
-  const resolvedHandle = handleFnRef();
-  if (!HOOK_TIMING_ENABLED) {
-    // Zero-overhead path: pass the resolved handle straight into sequence().
-    // An `async (input) => await resolvedHandle(input)` wrapper here adds one
-    // extra promise hop per hook per request (15 hooks = 15 microtask layers).
-    return resolvedHandle;
-  }
-  return async (input) => {
-    const start = performance.now();
-    try {
-      return await traceSpan(`hook:${name}`, async () => await resolvedHandle(input));
-    } finally {
-      const elapsed = performance.now() - start;
-      let t = hookTimings.get(name);
-      if (!t) {
-        t = { count: 0, total: 0, min: Infinity, max: 0 };
-        hookTimings.set(name, t);
-      }
-      t.count++;
-      t.total += elapsed;
-      if (elapsed < t.min) t.min = elapsed;
-      if (elapsed > t.max) t.max = elapsed;
-    }
-  };
-}
-
-// 🚀 DYNAMIC PIPELINE DISPATCHER
-// We don't pre-compile the sequence into a single const, instead we build it
-// based on the current system state.
-let cachedPipelineReady: Handle | null = null;
-let cachedPipelineApi: Handle | null = null;
-let cachedPipelineApiWrite: Handle | null = null;
-let cachedPipelineSetup: Handle | null = null;
-
-// 🛡️ AWAIT full middleware before building the READY pipeline: at boot,
-// ensureFullMiddleware() loads the real hook modules asynchronously. Without
-// the await, the first request can snapshot passThrough handlers into the
-// cached pipeline — and wrapHandle() binds the resolved fn at wrap time, so
-// security/rate-limit/auth would stay bypassed until a setup-state change or
-// process restart.
-const getPipeline = async (lane?: RequestLane): Promise<Handle> => {
-  if (setupComplete) {
-    if (!fullMiddlewareInitialized) {
-      await ensureFullMiddleware();
-    }
-    const isTestMode = IS_TEST_MODE;
-
-    // API lanes skip page-only hooks (redirects / AEO / user-preferences).
-    // Auth, WAF, rate-limit, and RBAC stay in place.
-    // Writes skip turbo-get (GET-only) and token-resolution (writes do not rewrite response templates).
-    if (lane === RequestLane.API_WRITE) {
-      if (!cachedPipelineApiWrite) {
-        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-        if (isTestMode) {
-          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-        }
-        handlers.push(
-          wrapHandle("security", () => handleSecurity),
-          wrapHandle("rate-limit", () => handleRateLimit),
-          wrapHandle("system-state", () => handleSystemState),
-          wrapHandle("compression", () => handleCompression),
-          wrapHandle("authentication", () => handleAuthentication),
-          wrapHandle("authorization", () => handleAuthorization),
-          wrapHandle("local-context", () => handleLocalContext),
-          wrapHandle("audit-logging", () => handleAuditLogging),
-          wrapHandle("api-requests", () => handleApiRequests),
-        );
-        cachedPipelineApiWrite = sequence(...handlers);
-      }
-      return cachedPipelineApiWrite;
-    }
-    // Reads skip rate-limit (mutations only) and audit-logging (mutations only)
-    if (lane === RequestLane.API_READ || lane === RequestLane.HYPER_TURBO) {
-      if (!cachedPipelineApi) {
-        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-        if (isTestMode) {
-          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-        }
-        handlers.push(
-          wrapHandle("security", () => handleSecurity),
-          wrapHandle("system-state", () => handleSystemState),
-          wrapHandle("turbo-get", () => handleTurboGet),
-          wrapHandle("compression", () => handleCompression),
-          wrapHandle("authentication", () => handleAuthentication),
-          wrapHandle("authorization", () => handleAuthorization),
-          wrapHandle("local-context", () => handleLocalContext),
-          wrapHandle("api-requests", () => handleApiRequests),
-          wrapHandle("token-resolution", () => handleTokenResolution),
-        );
-        cachedPipelineApi = sequence(...handlers);
-      }
-      return cachedPipelineApi;
-    }
-    if (!cachedPipelineReady) {
-      const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-      if (isTestMode) {
-        handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-      }
-      handlers.push(
-        wrapHandle("security", () => handleSecurity),
-        wrapHandle("rate-limit", () => handleRateLimit),
-        wrapHandle("system-state", () => handleSystemState),
-        wrapHandle("turbo-get", () => handleTurboGet),
-        wrapHandle("redirects", () => handleRedirects),
-        wrapHandle("compression", () => handleCompression),
-        wrapHandle("user-preferences", () => handleUserPreferences),
-        wrapHandle("authentication", () => handleAuthentication),
-        wrapHandle("authorization", () => handleAuthorization),
-        wrapHandle("local-context", () => handleLocalContext),
-        wrapHandle("audit-logging", () => handleAuditLogging),
-        wrapHandle("api-requests", () => handleApiRequests),
-        wrapHandle("token-resolution", () => handleTokenResolution),
-      );
-      cachedPipelineReady = sequence(...handlers);
-    }
-    return cachedPipelineReady;
-  } else {
-    if (!cachedPipelineSetup) {
-      cachedPipelineSetup = sequence(
-        wrapHandle("turbo-pipeline", () => handleTurboPipeline),
-        wrapHandle("compression", () => handleCompression),
-      );
-    }
-    return cachedPipelineSetup;
-  }
-};
 
 /**
  * 🛡️ GLOBAL SECURITY GUARD

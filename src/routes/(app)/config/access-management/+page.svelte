@@ -20,6 +20,7 @@
 <script lang="ts">
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import AdminCard from '@components/admin-card.svelte';
+	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import StickyActions from '@components/ui/sticky-actions.svelte';
 	import Tabs from '@components/ui/tabs';
 	import {
@@ -36,7 +37,8 @@
 		button_retry,
 		dashboard_widget_failed_load,
 		system_permission,
-		system_roles
+		system_roles,
+		unsaved_changes_title
 	} from '@src/paraglide/messages';
 	// Default tab (`Permissions`) stays statically imported so SSR renders the
 	// table immediately with zero loading flash; heavy inactive tabs (`WebsiteTokens`,
@@ -54,9 +56,9 @@
 	import { logger } from '@utils/logger';
 	import { deepClone } from '@utils/native-utils';
 	import { page } from '$app/state';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { beforeNavigate } from '$app/navigation';
 	import { untrack } from 'svelte';
-	import { createUnsavedLeaveHandler, modalState } from '@utils/modal.svelte';
+	import { modalState } from '@utils/modal.svelte';
 	import Button from '@components/ui/button.svelte';
 
 	// Use $state for local component state
@@ -85,11 +87,17 @@
 	// Track the number of modified permissions/roles for the "Save" button
 	let modifiedCount = $state(0);
 	let hasModifiedChanges = $state(false);
+	let isSaving = $state(false);
+	let saveError = $state<string | null>(null);
+
+	const LEAVE_ACCESS_MESSAGE =
+		'You have unsaved changes in the Access Management configuration. Are you sure you want to leave this page?';
 
 	// Function to update the roles data from child components
 	const setRoleData = (data: any) => {
 		rolesData = data;
 		hasModifiedChanges = true; // Any change from children marks the page as modified
+		saveError = null;
 	};
 
 	// Function to update the count of modified items (e.g., permissions, roles)
@@ -99,70 +107,68 @@
 	};
 
 	const saveAllChanges = async () => {
-		await globalLoadingStore.withLoading(
-			loadingOperations.configSave,
-			async () => {
-				try {
-					// Shared mutation client — CSRF attached automatically (Testing 2026)
-					// Uses /api/user/update-roles which calls cms.auth.updateRoles() for
-					// full role/permission persistence with validation.
-					const result = await fetchApi('/api/user/update-roles', {
-						method: 'POST',
-						body: JSON.stringify(rolesData)
-					});
+		if (isSaving || !hasModifiedChanges) return;
+		isSaving = true;
+		saveError = null;
 
-					if (result.success) {
-						// Promote the accepted draft to the new baseline so a later Reset
-						// restores what is actually persisted.
-						savedRoles = $state.snapshot(rolesData);
-						draftEpoch += 1;
-						toast.success('Configuration updated successfully!');
-						hasModifiedChanges = false;
-						modifiedCount = 0;
-					} else if (result.code === 'HTTP_304') {
-						toast.info('No changes detected, configuration not updated.');
-					} else {
-						toast.error(
-							`Error updating configuration: ${result.message || result.error || 'unknown'}`
-						);
+		try {
+			await globalLoadingStore.withLoading(
+				loadingOperations.configSave,
+				async () => {
+					try {
+						// Shared mutation client — CSRF attached automatically (Testing 2026)
+						// Uses /api/user/update-roles which calls cms.auth.updateRoles() for
+						// full role/permission persistence with validation.
+						const result = await fetchApi('/api/user/update-roles', {
+							method: 'POST',
+							body: JSON.stringify(rolesData)
+						});
+
+						if (result.success) {
+							// Promote the accepted draft to the new baseline so a later Reset
+							// restores what is actually persisted.
+							savedRoles = $state.snapshot(rolesData);
+							draftEpoch += 1;
+							toast.success('Configuration updated successfully!');
+							hasModifiedChanges = false;
+							modifiedCount = 0;
+							saveError = null;
+						} else if (result.code === 'HTTP_304') {
+							toast.info('No changes detected, configuration not updated.');
+							saveError = null;
+						} else {
+							const errorMessage = `Error updating configuration: ${result.message || result.error || 'unknown'}`;
+							saveError = errorMessage;
+							toast.error(errorMessage);
+						}
+					} catch (error) {
+						logger.error('Network error during save:', error);
+						const errorMessage = 'Network error occurred while updating configuration.';
+						saveError = errorMessage;
+						toast.error(errorMessage);
 					}
-				} catch (error) {
-					logger.error('Network error during save:', error);
-					toast.error('Network error occurred while updating configuration.');
-				}
-			},
-			'Saving access control configuration'
-		);
+				},
+				'Saving access control configuration'
+			);
+		} finally {
+			isSaving = false;
+		}
 	};
 
-	const resetChanges = async () => {
+	const resetChanges = () => {
 		rolesData = deepClone(savedRoles);
 		hasModifiedChanges = false;
 		modifiedCount = 0;
+		saveError = null;
 		draftEpoch += 1;
 		toast.info('Changes have been reset.');
 	};
 
-	const unsavedGuard = createUnsavedLeaveHandler({
-		isDirty: () => hasModifiedChanges,
-		body: 'You have unsaved changes in the Access Management configuration. Are you sure you want to leave this page?',
-		onDiscard: () => {
-			hasModifiedChanges = false;
-			modifiedCount = 0;
-			toast.info('Changes discarded.');
-		},
-		// slop:suppress — resuming an interrupted navigation after the user confirmed discard
-		navigate: (href) => goto(href)
-	});
-
+	// Keep modal-open navigation guard while AdminSaveBar owns dirty leave + beforeunload guards.
 	beforeNavigate((nav) => {
-		if (!hasModifiedChanges && !modalState.isOpen) return;
-		if (modalState.isOpen) {
-			nav.cancel();
-			toast.warning('Please close the edit modal before navigating away.');
-			return;
-		}
-		unsavedGuard(nav);
+		if (!modalState.isOpen) return;
+		nav.cancel();
+		toast.warning('Please close the edit modal before navigating away.');
 	});
 </script>
 
@@ -243,8 +249,10 @@
 						class="ms-auto hidden shrink-0 self-center whitespace-nowrap px-2 text-xs text-(--admin-text-muted) lg:inline"
 						data-testid="access-permissions-admin-hint"
 					>
-						<span class="font-extrabold text-error-500" aria-hidden="true">*</span>
-						<span class="font-semibold text-tertiary-600 dark:text-primary-600"
+						<span class="font-extrabold text-error-600 dark:text-error-100" aria-hidden="true"
+							>*</span
+						>
+						<span class="font-semibold text-tertiary-600 dark:text-primary-400"
 							>{adminRole.name}</span
 						>
 						{access_permissions_role_all()}
@@ -262,7 +270,7 @@
 				<Tabs.Content value="0">
 					<div class="p-0 sm:p-2">
 						{#if currentTab === '0'}
-							<Permissions roleData={rolesData} {setRoleData} {updateModifiedCount} />
+							<Permissions roleData={rolesData} {setRoleData} {updateModifiedCount} {draftEpoch} />
 						{/if}
 					</div>
 				</Tabs.Content>
@@ -334,6 +342,25 @@
 		</div>
 	</Tabs>
 
+	<AdminSaveBar
+		dirty={hasModifiedChanges}
+		saving={isSaving}
+		sticky={false}
+		errorMessage={saveError}
+		summary={unsaved_changes_title()}
+		saveLabel={isSaving ? access_saving() : access_save_count({ count: modifiedCount })}
+		discardLabel={access_reset()}
+		leaveTitle={unsaved_changes_title()}
+		leaveMessage={LEAVE_ACCESS_MESSAGE}
+		guardNavigation={!modalState.isOpen}
+		onSave={saveAllChanges}
+		onDiscard={resetChanges}
+		testId="access-mgmt-save-bar"
+		saveTestId="access-mgmt-save-bar-save"
+		discardTestId="access-mgmt-save-bar-discard"
+		class="mt-1.5"
+	/>
+
 	<StickyActions>
 		<div
 			data-testid="access-mgmt-actions"
@@ -344,8 +371,8 @@
 				onclick={resetChanges}
 				aria-label={access_reset_changes_aria()}
 				data-testid="access-mgmt-reset"
-				disabled={!hasModifiedChanges || globalLoadingStore.isLoading}
-				class="h-9 sm:h-10 font-semibold shadow-xs"
+				disabled={!hasModifiedChanges || isSaving || globalLoadingStore.isLoading}
+				class="h-9 sm:h-10 font-semibold text-(--admin-text-muted) shadow-xs"
 			>
 				{access_reset()}
 			</Button>
@@ -355,10 +382,10 @@
 				onclick={saveAllChanges}
 				aria-label={access_save_all_aria()}
 				data-testid="access-mgmt-save"
-				disabled={!hasModifiedChanges || globalLoadingStore.isLoading}
+				disabled={!hasModifiedChanges || isSaving || globalLoadingStore.isLoading}
 				class="h-9 sm:h-10 font-semibold shadow-xs"
 			>
-				{#if globalLoadingStore.isLoadingReason(loadingOperations.configSave)}
+				{#if isSaving || globalLoadingStore.isLoadingReason(loadingOperations.configSave)}
 					{access_saving()}
 				{:else}
 					{access_save_count({ count: modifiedCount })}

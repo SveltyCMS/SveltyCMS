@@ -326,7 +326,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 						<iconify-icon
 							icon="mdi:information-outline"
 							width="18"
-							class="shrink-0 text-tertiary-500 dark:text-primary-500"
+							class="shrink-0 text-tertiary-600 dark:text-primary-400"
 							aria-hidden="true"
 						></iconify-icon>
 						<span>{sync_explainer_title()}</span>
@@ -354,7 +354,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									<iconify-icon
 										icon="mdi:export"
 										width="16"
-										class="text-tertiary-500 dark:text-primary-500"
+										class="text-tertiary-600 dark:text-primary-400"
 										aria-hidden="true"
 									></iconify-icon>
 									{sync_step_export_title()}
@@ -366,7 +366,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									<iconify-icon
 										icon="mdi:source-branch"
 										width="16"
-										class="text-tertiary-500 dark:text-primary-500"
+										class="text-tertiary-600 dark:text-primary-400"
 										aria-hidden="true"
 									></iconify-icon>
 									{sync_step_diff_title()}
@@ -378,7 +378,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									<iconify-icon
 										icon="mdi:sync"
 										width="16"
-										class="text-tertiary-500 dark:text-primary-500"
+										class="text-tertiary-600 dark:text-primary-400"
 										aria-hidden="true"
 									></iconify-icon>
 									{sync_step_apply_title()}
@@ -410,7 +410,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 					{#if activeTab === 'sync'}
 						{#if status?.unmetRequirements && status.unmetRequirements.length > 0}
 							<div
-								class="alert my-3 rounded-md border border-error-500/30 bg-error-500/10 p-4 text-error-500 dark:border-error-500/40 dark:bg-error-500/20 dark:text-error-400"
+								class="alert my-3 rounded-md border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-4"
 								transition:slide
 							>
 								<h4 class="flex items-center gap-2 font-bold">
@@ -467,6 +467,8 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 													: selectedMode === 'mirror'
 														? 'warning'
 														: 'error'}
+											preset={selectedMode === 'merge' ? 'tonal' : undefined}
+											color={selectedMode === 'merge' ? 'tertiary' : undefined}
 											class="text-xs"
 										>
 											{modeDescriptions[selectedMode].badge}
@@ -554,11 +556,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 														>
 														<td class="{SMART_TABLE_TD} text-end!">
 															{#if changeType === 'new'}
-																<Badge
-																	variant="tertiary"
-																	class="dark:bg-primary-500 dark:text-white"
-																	>{sync_new_create()}</Badge
-																>
+																<Badge preset="tonal" color="tertiary">{sync_new_create()}</Badge>
 															{/if}
 															{#if changeType === 'updated'}
 																<Badge variant="warning">{sync_updated_merge()}</Badge>
@@ -654,7 +652,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									</p>
 									<a
 										href="/config?plugin=smart-importer"
-										class="mt-2 inline-flex text-xs font-medium text-tertiary-500 underline dark:text-primary-500"
+										class="mt-2 inline-flex text-xs font-medium text-tertiary-600 underline dark:text-primary-400"
 									>
 										Open Smart Importer
 									</a>
@@ -727,7 +725,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 						data-testid="sync-refresh"
 						leadingIcon="mdi:refresh"
 						aria-label={isLoading ? sync_checking_btn() : sync_refresh_btn()}
-						class="size-9 shrink-0 px-0 sm:h-10 sm:w-auto sm:px-4 whitespace-nowrap"
+						class="size-9 shrink-0 px-0 text-(--admin-text-muted) sm:h-10 sm:w-auto sm:px-4 whitespace-nowrap"
 					>
 						<span class="hidden sm:inline"
 							>{isLoading ? sync_checking_btn() : sync_refresh_btn()}</span
@@ -755,12 +753,17 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 <Modal bind:open={confirmModalOpen} title={sync_confirm_title()} size="sm">
 	<div class="space-y-4 p-2">
 		<div
-			class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm text-error-500 dark:text-error-400"
+			class="rounded-lg border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
 		>
 			{sync_confirm_body()}
 		</div>
 		<div class="flex justify-end gap-3 pt-2">
-			<Button variant="ghost" type="button" onclick={() => (confirmModalOpen = false)}>
+			<Button
+				variant="ghost"
+				type="button"
+				class="text-(--admin-text-muted)"
+				onclick={() => (confirmModalOpen = false)}
+			>
 				{button_cancel()}
 			</Button>
 			<Button

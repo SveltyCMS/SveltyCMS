@@ -297,7 +297,7 @@ It provides the following functionality:
 			<div class="relative w-full max-w-sm">
 				<iconify-icon
 					icon="mdi:magnify"
-					class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 opacity-50"
+					class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 text-(--admin-text-muted)"
 				></iconify-icon>
 				<Input
 					bind:value={roleSearchTerm}
@@ -356,7 +356,7 @@ It provides the following functionality:
 										{/if}
 
 										<span
-											class="flex min-w-0 items-center truncate text-base sm:text-lg font-bold text-tertiary-500 dark:text-primary-500"
+											class="flex min-w-0 items-center truncate text-base sm:text-lg font-bold text-tertiary-600 dark:text-primary-400"
 										>
 											<span class="truncate">{role.name}</span>
 											{#if role.isAdmin}
@@ -383,7 +383,7 @@ It provides the following functionality:
 									{role.description || 'No description'}
 								</p>
 
-								<p class="hidden text-sm opacity-70 md:ms-4 md:block flex-1">
+								<p class="hidden text-sm text-(--admin-text-muted) md:ms-4 md:block flex-1">
 									{role.description}
 								</p>
 

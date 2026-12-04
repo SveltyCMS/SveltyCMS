@@ -7,37 +7,54 @@ import { logger } from "@utils/logger";
 import {
   SqlAdapterCore,
   RAW_DECLINED,
+  MAX_LAZY_INDEXES,
+  RESERVED_DYNAMIC_COLUMNS_EXTENDED,
+  SAFE_SQL_FIELD_RE,
   boundedSqlIndexName,
+  collectRowColumnUnion,
+  getSqlErrorMessage,
+  stripUndefinedEntries,
+  type DrizzleDbHandle,
   type ListIndexRequest,
   type RawFindResult,
   type RawPointWireStreamResult,
   type RawListWireStreamResult,
+  type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { getJsonDataPatch, parseJsonDataBlob } from "../core/query-primitives";
 import type {
   BaseEntity,
   BaseQueryOptions,
+  ConnectionPoolOptions,
   DatabaseCapabilities,
   DatabaseResult,
   DatabaseId,
+  DatabaseTransaction,
   EntityCreate,
+  IDBAdapter,
   ISqlAdapter,
 } from "../db-interface";
+import type { SchemaData } from "../core/schema-data";
 import { shouldMaterializeField } from "../core/drizzle-sql-helpers";
 import { buildSqliteJsonPath } from "./json-path";
 import { resolveSqliteAdapterPath } from "./path-resolver";
 import { provisionSqliteTable } from "./schema-sync";
 import { FastLRU, generateUUID } from "@utils/native-utils";
-import { getTableName } from "drizzle-orm";
+import { getTableName, type Column, type Table } from "drizzle-orm";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { statSync } from "node:fs";
 import nodePath from "node:path";
 // Namespace import on purpose: exposed as `adapter.schema` (public surface, see the class field).
 import * as schema from "./schema";
 import { sql, type SQL } from "drizzle-orm";
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 import {
-  applyTenantFilter,
+  sqliteTable,
+  text,
+  integer,
+  index,
+  type SQLiteColumnBuilderBase,
+} from "drizzle-orm/sqlite-core";
+import {
   assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
@@ -47,7 +64,7 @@ import {
   registerTableSchema,
 } from "../core/relational-utils";
 import { normalizeCollectionTableName } from "../core/collection-name";
-import { SqlQueryBuilder, SQLITE_DIALECT, type SqlDialect } from "../core/sql-query-builder";
+import { SQLITE_DIALECT, type SqlDialect } from "../core/sql-query-builder";
 import { TransactionModule } from "./transaction-module";
 import { WriteBatcher, type PendingWrite } from "./write-batcher";
 import { sqliteWriteMutex } from "./write-mutex";
@@ -85,8 +102,32 @@ const BATCHABLE_WRITE_RE = /^\s*(?:insert|update|delete|replace|create|drop|alte
 // --- Types ---
 import type { SQLiteConfig } from "./path-resolver";
 export type { SQLiteConfig } from "./path-resolver";
-export type SQLiteClient = any;
-export type SQLiteDB = any;
+
+/** Minimal prepared statement surface shared by `bun:sqlite` and `node:sqlite`. */
+export interface SQLiteStatement {
+  all(...params: unknown[]): unknown[];
+  get(...params: unknown[]): unknown;
+  run(...params: unknown[]): { changes?: number; lastInsertRowid?: number | bigint };
+  values?(...params: unknown[]): unknown[][];
+}
+
+/** Minimal synchronous SQLite client surface shared by `bun:sqlite` and `node:sqlite`. */
+export interface SQLiteClient {
+  prepare(sqlText: string): SQLiteStatement;
+  query?(sqlText: string): SQLiteStatement;
+  exec(sqlText: string): void;
+  close(): void;
+  clearStatementCache?: () => void;
+}
+
+export type SQLiteDB = DrizzleDbHandle;
+
+/** Optional SQLite profiling counters attached to `metrics` under `PROFILE_DB=1`. */
+interface SqliteProfileMetrics {
+  queryCount: number;
+  queryTimeMs?: number;
+  busyRetries?: number;
+}
 
 /** Input for SQLite's lazy published-list covering partial index. */
 export interface SqlitePublishedListIndexSpec {
@@ -163,7 +204,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   private _wireStreamEngine = new SqliteWireStreamEngine();
 
   /** Clients whose prepare() is wrapped with a per-SQL statement cache. */
-  protected _preparedStatementClients = new Set<any>();
+  protected _preparedStatementClients = new Set<SQLiteClient>();
 
   /**
    * Group-commit batcher (default ON, opt-out `SVELTY_SQLITE_GROUP_COMMIT=0`).
@@ -172,8 +213,6 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    */
   private _writeBatcher: WriteBatcher | null = null;
 
-  private static readonly SORT_EXPR_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-  private static readonly MAX_PUBLISHED_LIST_INDEXES = 64;
   /** Published-list partial indexes already requested (DDL is never retried per request). */
   private _publishedListIndexKeys = new Set<string>();
 
@@ -257,12 +296,12 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * write the patch as the whole document.
    */
   public override async readJsonDataColumn(
-    table: any,
+    table: unknown,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<Record<string, unknown> | null> {
-    const tableName = getTableName(table);
-    const idColName = (this.getColumn(table, "_id") || this.getColumn(table, "id"))?.name ?? "_id";
+    const tableName = getTableName(table as Table);
+    const idColName = this.getIdColumn(table)?.name ?? "_id";
     const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "sqlite");
     const row = this.prepareAndExecute(
       `SELECT "data" FROM "${assertSafeSqlIdentifier(tableName, "table")}" WHERE "${assertSafeSqlIdentifier(idColName, "column")}" = ?${tenantSql} LIMIT 1`,
@@ -273,36 +312,37 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     return parseJsonDataBlob(row?.data);
   }
 
-  protected isMissingTableError(err: any): boolean {
-    const direct = err?.code === "SQLITE_ERROR" || err?.code === "ERR_SQLITE_ERROR";
-    const viaCause = err?.cause?.code === "SQLITE_ERROR" || err?.cause?.code === "ERR_SQLITE_ERROR";
+  protected isMissingTableError(err: unknown): boolean {
+    const e = err as {
+      code?: string;
+      message?: string;
+      cause?: { code?: string; message?: string };
+    } | null;
+    const direct = e?.code === "SQLITE_ERROR" || e?.code === "ERR_SQLITE_ERROR";
+    const viaCause = e?.cause?.code === "SQLITE_ERROR" || e?.cause?.code === "ERR_SQLITE_ERROR";
     const hasMsg =
-      err?.message?.includes("no such table") || err?.cause?.message?.includes("no such table");
+      Boolean(e?.message?.includes("no such table")) ||
+      Boolean(e?.cause?.message?.includes("no such table"));
     // Fallback: message-only match catches Drizzle/SQLite wrapper errors
     // that lose the SQLITE_ERROR code in the chain
     return hasMsg || direct || viaCause;
   }
 
-  protected async executeDynamicSql(
-    db: any,
+  protected override async executeDynamicSql(
+    db: unknown,
     sqlQuery: SQL,
     _options?: BaseQueryOptions,
-  ): Promise<any[]> {
+  ): Promise<unknown[]> {
     try {
-      const rendered = (
-        sqlQuery as { toQuery?: (opts: unknown) => { sql: string; params: unknown[] } }
-      ).toQuery?.({
-        escapeName: (n: string) => `"${n.replace(/"/g, '""')}"`,
-        escapeParam: () => "?",
-      });
-      if (rendered?.sql && Array.isArray(rendered.params)) {
+      const rendered = this.renderDrizzleSql(sqlQuery);
+      if (rendered) {
         const rows = this.prepareAndExecute(rendered.sql, "all", ...rendered.params);
         return Array.isArray(rows) ? rows : [];
       }
     } catch {
       /* fall through to Drizzle values() */
     }
-    return (db as { values: (q: SQL) => Promise<any[]> }).values(sqlQuery);
+    return (db as { values: (q: SQL) => Promise<unknown[]> }).values(sqlQuery);
   }
 
   protected override rawExecOneSync<R = Record<string, unknown>>(
@@ -329,15 +369,15 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * via json_object and json_patch, completely bypassing V8 JS object hydration and JSON.stringify.
    */
   public override async rawFindPointWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<RawPointWireStreamResult> {
     return this._wireStreamEngine.findPointWireStream(
       this,
-      table,
-      getTableName(table),
+      table as object,
+      getTableName(table as Table),
       id,
       options,
     );
@@ -350,7 +390,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * completely bypassing V8 object allocation and JSON.stringify.
    */
   protected override async rawFindListWireStream(
-    table: any,
+    table: unknown,
     _collection: string,
     options: BaseQueryOptions & {
       limit?: number;
@@ -361,7 +401,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       fields?: string[];
     },
   ): Promise<RawListWireStreamResult> {
-    const tableName = getTableName(table);
+    const tableName = getTableName(table as Table);
     if (
       !options?.transaction &&
       options?.requirePublished === true &&
@@ -377,12 +417,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         Boolean(this.getColumn(table, "isDeleted")),
       );
     }
-    return this._wireStreamEngine.findListWireStream(this, table, tableName, options);
+    return this._wireStreamEngine.findListWireStream(this, table as object, tableName, options);
   }
 
   /**
    * Raw single-statement INSERT…RETURNING for SQLite — same prepared-cache
-
    * reuse as rawFindById. Dates bind as epoch-ms integers (the adapter stores
    * INTEGER timestamps); objects are JSON-stringified (data column). Skips the
    * Drizzle AST build on the hot write path.
@@ -391,14 +430,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * Uint8Array→binary) is handled centrally by prepareAndExecute — do NOT
    * pre-map here (double coercion cost + Uint8Array blobs would corrupt).
    */
-  protected async rawInsertReturning<T extends BaseEntity>(
-    table: any,
+  protected override async rawInsertReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     _options: BaseQueryOptions,
   ): Promise<T | null> {
     try {
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       if (Object.keys(values).length === 0) return null;
       const mSynth = PROFILE_WRITE_ENABLED ? profileMark("db:ins:synth") : null;
       const synthesized = this.synthesizeInsertRow(table, values);
@@ -423,7 +462,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         ...this.convertDatesOptions,
         table: collection,
         inPlace: true,
-      }) as T;
+      }) as unknown as T;
       mConv?.();
       return converted;
     } catch {
@@ -436,22 +475,22 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * Parameter coercion (boolean→1/0, Date→epoch ms, object→JSON text) is handled centrally by prepareAndExecute.
    */
   protected override async rawInsertManyReturning<T extends BaseEntity>(
-    table: any,
+    table: unknown,
     collection: string,
-    batchValues: Record<string, any>[],
+    batchValues: Record<string, unknown>[],
     _options: BaseQueryOptions,
   ): Promise<T[] | null> {
     try {
       const len = batchValues.length;
       if (len === 0) return [];
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const cols = Object.keys(batchValues[0]);
       if (cols.length === 0) return null;
 
       const colList = cols.map((c) => `"${assertSafeSqlIdentifier(c, "column")}"`).join(", ");
       const rowPlaceholder = `(${cols.map(() => "?").join(", ")})`;
       const rowTuples: string[] = [];
-      const allParams: any[] = [];
+      const allParams: unknown[] = [];
 
       for (let r = 0; r < len; r++) {
         const row = batchValues[r];
@@ -468,11 +507,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       const rows = await this.executePreparedStatementWrite(rawSql, "all", allParams);
       mStmt?.();
       if (Array.isArray(rows) && rows.length > 0) {
-        return convertArrayDatesToISO(rows, {
+        return convertArrayDatesToISO(rows as Record<string, unknown>[], {
           ...this.convertDatesOptions,
           table: collection,
           inPlace: true,
-        }) as T[];
+        }) as unknown as T[];
       }
       return null;
     } catch {
@@ -496,11 +535,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    *
    * Returns null to defer to the Drizzle `.returning()` path.
    */
-  protected async rawUpdateReturning<T extends BaseEntity>(
-    table: any,
+  protected override async rawUpdateReturning<T extends BaseEntity>(
+    table: unknown,
     collection: string,
-    values: Record<string, any>,
-    idCol: any,
+    values: Record<string, unknown>,
+    idCol: Column | { name: string } | undefined,
     id: DatabaseId,
     options: BaseQueryOptions,
   ): Promise<RawFindResult<T>> {
@@ -508,13 +547,13 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       const columns = Object.keys(values);
       if (columns.length === 0) return RAW_DECLINED;
 
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const idColName = idCol?.name || "_id";
       const params: unknown[] = [];
       for (let i = 0; i < columns.length; i++) params.push(values[columns[i]]);
 
       const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "sqlite");
-      const skipReturning = (options as { skipReturning?: boolean })?.skipReturning === true;
+      const skipReturning = options?.skipReturning === true;
       // A live partial-update patch marker means the `data` blob must MERGE, not
       // replace. Only patches that `json_patch` expresses exactly reach this point
       // (nested objects and explicit nulls were already merged in JS by
@@ -528,9 +567,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           const col = columns[i];
           const phys = this.getColumn(table, col);
           const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
-          const isJson = phys?.name === "data" || (phys as any)?.dataType === "json";
           setPairs.push(
-            isJson && mergeJsonData
+            this.isJsonColumn(phys) && mergeJsonData
               ? `"${safeCol}" = json_patch(COALESCE("${safeCol}", '{}'), ?)`
               : `"${safeCol}" = ?`,
           );
@@ -540,10 +578,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         rawSql = skipReturning
           ? `UPDATE "${assertSafeSqlIdentifier(tableName, "table")}" SET ${setSql} WHERE ${whereSql}`
           : `UPDATE "${assertSafeSqlIdentifier(tableName, "table")}" SET ${setSql} WHERE ${whereSql} RETURNING *`;
-        if (this._updateSqlCache.size >= 256) {
-          const oldest = this._updateSqlCache.keys().next().value;
-          if (oldest) this._updateSqlCache.delete(oldest);
-        }
+        this.evictIfFull(this._updateSqlCache);
         this._updateSqlCache.set(cacheKey, rawSql);
       }
 
@@ -577,7 +612,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           ...this.convertDatesOptions,
           table: collection,
           inPlace: true,
-        }) as T;
+        }) as unknown as T;
         mConv?.();
         return converted;
       }
@@ -592,14 +627,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * Provides single-statement update coalescing for SQLite, avoiding per-row statement overhead.
    */
   protected override async rawUpdateManyReturning<T extends BaseEntity>(
-    table: any,
+    table: unknown,
     collection: string,
-    batch: Array<{ id: DatabaseId; values: Record<string, any>; options: BaseQueryOptions }>,
+    batch: Array<{ id: DatabaseId; values: Record<string, unknown>; options: BaseQueryOptions }>,
   ): Promise<T[] | null> {
     const len = batch.length;
     if (len === 0) return [];
     try {
-      const tableName = getTableName(table);
+      const tableName = getTableName(table as Table);
       const idColName = this.getColumn(table, "_id")?.name || "_id";
       const columns = Object.keys(batch[0].values).filter(
         (c) => c !== idColName && c !== "id" && c !== "tenantId",
@@ -607,7 +642,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       if (columns.length === 0) return null;
 
       const options = batch[0].options;
-      const skipReturning = (options as { skipReturning?: boolean })?.skipReturning === true;
+      const skipReturning = options?.skipReturning === true;
       const chunkIds = batch.map((b) => String(b.id));
 
       const setPairs: string[] = [];
@@ -616,9 +651,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       for (const col of columns) {
         const phys = this.getColumn(table, col);
         const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
-        const isJson = phys?.name === "data" || (phys as any)?.dataType === "json";
         const jsonWrap =
-          isJson && batch.some((b) => getJsonDataPatch(b.values) !== undefined)
+          this.isJsonColumn(phys) && batch.some((b) => getJsonDataPatch(b.values) !== undefined)
             ? this.jsonMergeWrapper(`"${safeCol}"`)
             : null;
 
@@ -671,10 +705,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         ...tenantParams,
       );
       if (Array.isArray(rows) && rows.length > 0) {
-        return convertArrayDatesToISO(rows, {
+        return convertArrayDatesToISO(rows as Record<string, unknown>[], {
           ...this.convertDatesOptions,
           table: collection,
-        }) as T[];
+        }) as unknown as T[];
       }
       return null;
     } catch {
@@ -702,54 +736,17 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * to the transactional per-row loop (nothing was committed).
    */
   public override async rawBulkUpdate(
-    table: any,
+    table: unknown,
     _collection: string,
     updates: Array<{ id: DatabaseId; data: Partial<Record<string, unknown>> }>,
     now: Date,
     options: BaseQueryOptions,
   ): Promise<{ modifiedCount: number } | null> {
     try {
-      if (updates.length < 2) return null;
-      const tableName = getTableName(table);
-      const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
-      if (!idCol) return null;
-      const idColName = idCol?.name || "_id";
-
-      // 🛡️ TENANT ISOLATION: fail-closed guard (BatchModule asserts too; keep
-      // defense-in-depth for direct calls) + parameterized tenant WHERE.
-      const tenantCol = this.getColumn(table, "tenantId");
-      if (tenantCol) applyTenantFilter([], tenantCol, options);
+      const batch = this.prepareBulkUpdateBatch(table, updates, now, options);
+      if (!batch) return null;
+      const { safeTableName, idColName, prepared, setCols } = batch;
       const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "sqlite");
-
-      // Prepare per-row values once — same shape as crud.update's SET clause
-      // (id column included by prepareValues, stripped from SET below).
-      const prepared = updates.map((u) =>
-        this.prepareUpdateValues(table, u.data, u.id as string, now, options),
-      );
-
-      // 🔀 PARTIAL-UPDATE MERGE: `json_patch` can wrap the `data` column in this one
-      // statement, but only for patches it expresses like a shallow merge. A nested
-      // object / explicit-null patch would need every row's stored blob — refuse the
-      // fast path so the caller's per-row loop merges each row exactly.
-      const jsonPatchRows = prepared.filter((v) => getJsonDataPatch(v) !== undefined);
-      if (jsonPatchRows.some((v) => !this.canMergeJsonInOneStatement(getJsonDataPatch(v)!))) {
-        return null;
-      }
-
-      // Union of SET columns (PK excluded — it is the CASE matcher / WHERE key).
-      const setCols: string[] = [];
-      const seen = new Set<string>();
-      for (const values of prepared) {
-        for (const k in values) {
-          if (!Object.hasOwn(values, k)) continue;
-          if (k === idColName || k === "id") continue;
-          if (!seen.has(k)) {
-            seen.add(k);
-            setCols.push(k);
-          }
-        }
-      }
-      if (setCols.length === 0) return null;
 
       // Params per row: one CASE match id per varying column (WHEN/THEN = 2
       // params) + one id in WHERE IN. Constant columns add a single param.
@@ -761,84 +758,17 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         for (let start = 0; start < prepared.length; start += maxRowsPerChunk) {
           const chunk = prepared.slice(start, start + maxRowsPerChunk);
           const chunkIds = updates.slice(start, start + maxRowsPerChunk).map((u) => String(u.id));
-
-          const setPairs: string[] = [];
-          const params: unknown[] = [];
-          for (const col of setCols) {
-            const phys = this.getColumn(table, col);
-            const safeCol = assertSafeSqlIdentifier(phys?.name ?? col, "column");
-            const isJson = phys?.name === "data" || (phys as any)?.dataType === "json";
-            // Merge wrapper for a live partial-update patch (subset patches that
-            // `json_patch` cannot express were filtered out above).
-            const jsonWrap =
-              isJson && chunk.some((v) => getJsonDataPatch(v) !== undefined)
-                ? this.jsonMergeWrapper(`"${safeCol}"`)
-                : null;
-
-            // Constant column (every row sets the identical value) → plain SET.
-            // Value-based comparison: `{}` data blobs and same-timestamp Dates
-            // are distinct object refs but semantically constant.
-            const sameValue = (a: unknown, b: unknown): boolean => {
-              if (a === b) return true;
-              if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
-              if (a && b && typeof a === "object" && typeof b === "object") {
-                return JSON.stringify(a) === JSON.stringify(b);
-              }
-              return false;
-            };
-            let constant = true;
-            let firstVal: unknown;
-            let firstSet = false;
-            for (const values of chunk) {
-              if (!Object.hasOwn(values, col)) {
-                constant = false;
-                break;
-              }
-              const v = values[col];
-              if (!firstSet) {
-                firstVal = v;
-                firstSet = true;
-              } else if (!sameValue(v, firstVal)) {
-                constant = false;
-                break;
-              }
-            }
-            if (constant) {
-              setPairs.push(
-                jsonWrap
-                  ? `"${safeCol}" = ${jsonWrap.prefix}?${jsonWrap.suffix}`
-                  : `"${safeCol}" = ?`,
-              );
-              params.push(firstVal);
-              continue;
-            }
-
-            // Varying column → per-row CASE; rows without the column fall to ELSE.
-            const whens: string[] = [];
-            for (let i = 0; i < chunk.length; i++) {
-              const values = chunk[i];
-              if (!Object.hasOwn(values, col)) continue;
-              whens.push("WHEN ? THEN ?");
-              params.push(chunkIds[i], values[col]);
-            }
-            const safeIdCol = assertSafeSqlIdentifier(idColName, "column");
-            const caseSql = `CASE "${safeIdCol}" ${whens.join(" ")} ELSE "${safeCol}" END`;
-            setPairs.push(
-              jsonWrap
-                ? `"${safeCol}" = ${jsonWrap.prefix}${caseSql}${jsonWrap.suffix}`
-                : `"${safeCol}" = ${caseSql}`,
-            );
-          }
-
-          const idPlaceholders = chunkIds.map(() => "?").join(", ");
-          const rawSql = `UPDATE "${assertSafeSqlIdentifier(tableName, "table")}" SET ${setPairs.join(", ")} WHERE "${assertSafeSqlIdentifier(idColName, "column")}" IN (${idPlaceholders})${tenantSql}`;
-          const res = this.prepareAndExecute(
-            rawSql,
-            "run",
-            ...params,
-            ...chunkIds,
-            ...tenantParams,
+          const { sql: rawSql, params } = this.buildBulkUpdateCaseChunk(
+            table,
+            safeTableName,
+            idColName,
+            setCols,
+            chunk,
+            chunkIds,
+            tenantSql,
+            tenantParams,
           );
+          const res = this.executePreparedStatement(rawSql, "run", params);
           modifiedCount += (res as { changes?: number })?.changes ?? 0;
         }
       };
@@ -905,21 +835,31 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     try {
       const client = this._sqlite ? this.sqlite : null;
       if (client) {
-        let row: any = null;
+        let row: { data?: unknown } | undefined;
         if (client.query) {
-          row = client.query(`SELECT data FROM content_nodes WHERE _id = ? LIMIT 1`).get(cleanName);
+          row = client
+            .query(`SELECT data FROM content_nodes WHERE _id = ? LIMIT 1`)
+            .get(cleanName) as { data?: unknown } | undefined;
         } else if (client.prepare) {
           row = client
             .prepare(`SELECT data FROM content_nodes WHERE _id = ? LIMIT 1`)
-            .get(cleanName);
+            .get(cleanName) as { data?: unknown } | undefined;
         }
         if (row?.data) {
-          const nodeData = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
+          const nodeData = (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as {
+            collectionDef?: unknown;
+          };
           let def = nodeData.collectionDef;
           if (def) {
             if (typeof def === "string") def = JSON.parse(def);
-            if (def && Array.isArray(def.fields)) {
-              for (const field of def.fields) {
+            const defObj = def as { fields?: unknown } | null;
+            if (defObj && Array.isArray(defObj.fields)) {
+              for (const rawField of defObj.fields) {
+                const field = rawField as {
+                  db_fieldName?: string;
+                  label?: string;
+                  type?: string;
+                };
                 // Row-store hybrid: every scalar field becomes a column
                 // (indexed/unique fields too, when scalar-shaped).
                 if (shouldMaterializeField(field)) {
@@ -971,7 +911,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
 
   public createDynamicTableDefinition(name: string, columnsToAdd?: Map<string, string>) {
     const booleanCols: string[] = ["isDeleted"];
-    const columns: Record<string, any> = {
+    const columns: Record<string, SQLiteColumnBuilderBase> = {
       _id: text("_id").primaryKey().notNull(),
       tenantId: text("tenantId"),
       data: text("data").notNull().default("{}"),
@@ -1000,23 +940,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
 
     if (columnsToAdd) {
       for (const [colName, colType] of columnsToAdd.entries()) {
-        if (
-          colName === "_id" ||
-          colName === "id" ||
-          colName === "tenantId" ||
-          colName === "status" ||
-          colName === "isDeleted" ||
-          colName === "deletedAt" ||
-          colName === "deletedBy" ||
-          colName === "createdAt" ||
-          colName === "updatedAt" ||
-          colName === "data" ||
-          colName === "collection" ||
-          colName === "slug" ||
-          colName === "locale" ||
-          colName === "publishedAt"
-        )
-          continue;
+        if (RESERVED_DYNAMIC_COLUMNS_EXTENDED.has(colName)) continue;
         if (colType === "boolean") {
           columns[colName] = integer(colName, { mode: "boolean" });
           booleanCols.push(colName);
@@ -1034,7 +958,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     registerTableSchema(name, Object.keys(columns), booleanCols);
 
     return sqliteTable(name, columns, (t) => {
-      const idxs: Record<string, any> = {
+      const idxs: Record<string, ReturnType<ReturnType<typeof index>["on"]>> = {
         tenantIdx: index(`${name}_tenant_idx`).on(t.tenantId),
         statusIdx: index(`${name}_status_idx`).on(t.status),
         updatedIdx: index(`${name}_updated_idx`).on(t.updatedAt),
@@ -1055,7 +979,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // Override insertMany — SQLite RETURNING fallback
   // --------------------------------------------------------------------------
 
-  async insertMany<T extends BaseEntity>(
+  override async insertMany<T extends BaseEntity>(
     collection: string,
     data: EntityCreate<T>[],
     options: BaseQueryOptions = {},
@@ -1067,10 +991,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         if (!table) throw new Error(`Collection table not found: ${collection}`);
         const now = new Date();
         const len = data.length;
-        const batchValues: Record<string, any>[] = Array.from({ length: len });
+        const batchValues: Record<string, unknown>[] = Array.from({ length: len });
         for (let i = 0; i < len; i++) {
           const item = data[i];
-          const id = (item as any)._id || generateUUID();
+          const id = ((item as { _id?: DatabaseId })?._id || generateUUID()) as DatabaseId;
           batchValues[i] = this.prepareValues(table, item, id, now, options);
         }
 
@@ -1079,7 +1003,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         // doubles fsync cost. RETURNING is skipped only when the caller opted in
         // explicitly (testing.ts seeds pass skipReturning: true) — the ambient
         // BENCHMARK env check was removed so benchmarks measure the production path.
-        const skipReturning = (options as any)?.skipReturning === true;
+        const skipReturning = options?.skipReturning === true;
         const inOuterTxn = Boolean(options?.transaction);
 
         // 🚀 RAW FAST PATH: single multi-VALUES INSERT is atomic on SQLite, so
@@ -1095,10 +1019,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           try {
             // Union of column keys across rows — rows may omit optional
             // physical columns (status/slug/…) and the column default applies.
-            const cols = new Set<string>();
-            for (let i = 0; i < len; i++) {
-              for (const k in batchValues[i]) cols.add(k);
-            }
+            const cols = new Set<string>(collectRowColumnUnion(batchValues));
             // prepareValues omits createdAt when the caller supplies _id, and
             // the physical SQLite DDL has no createdAt default — always write
             // both timestamps (undefined rows are filled in the bind loop).
@@ -1112,7 +1033,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
               // (1 WAL commit instead of 2+ under the old 900-param ceiling).
               const maxParams = 10_000;
               const chunkSize = Math.max(1, Math.floor(maxParams / colCount));
-              const tableName = getTableName(table);
+              const tableName = getTableName(table as Table);
               const colList = colListArr
                 .map((c) => `"${assertSafeSqlIdentifier(c, "column")}"`)
                 .join(", ");
@@ -1126,7 +1047,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
                 if (c === "data") return "{}";
                 return null;
               });
-              const rowsOut: any[] = [];
+              const rowsOut: Record<string, unknown>[] = [];
               for (let start = 0; start < len; start += chunkSize) {
                 const end = Math.min(len, start + chunkSize);
                 const chunkLen = end - start;
@@ -1158,7 +1079,9 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
                   params,
                 );
                 executedChunks++;
-                if (Array.isArray(rawRows) && rawRows.length > 0) rowsOut.push(...rawRows);
+                if (Array.isArray(rawRows) && rawRows.length > 0) {
+                  rowsOut.push(...(rawRows as Record<string, unknown>[]));
+                }
               }
               if (skipReturning) {
                 // Seed / system-bulk callers don't consume the rows — returning
@@ -1168,7 +1091,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
                 return batchValues as unknown as T[];
               }
               if (rowsOut.length === len) {
-                return convertArrayDatesToISO(rowsOut, { table: collection, inPlace: true }) as T[];
+                return convertArrayDatesToISO(rowsOut, {
+                  table: collection,
+                  inPlace: true,
+                }) as unknown as T[];
               }
               // RETURNING mismatch after committed chunks — re-inserting via
               // the Drizzle path would duplicate the committed rows.
@@ -1188,37 +1114,37 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           }
         }
 
-        const runInsert = async (dbOrTx: any) => {
+        const runInsert = async (dbOrTx: DrizzleDbHandle): Promise<T[]> => {
           const query = dbOrTx.insert(table).values(batchValues);
-          if (!skipReturning && this._insertManyReturningSupported !== false) {
+          if (!skipReturning && this._insertManyReturningSupported !== false && query.returning) {
             try {
-              const results = await (query as any).returning();
+              const results = await query.returning();
               this._insertManyReturningSupported = true;
-              return convertArrayDatesToISO(results as any, {
+              return convertArrayDatesToISO(results as Record<string, unknown>[], {
                 table: collection,
-              }) as T[];
-            } catch (err: any) {
+              }) as unknown as T[];
+            } catch (err: unknown) {
               this._insertManyReturningSupported = false;
-              logger.debug("[SQLite] insertMany returning fallback:", err.message);
-              await (query as any);
-              return convertArrayDatesToISO(batchValues as Record<string, any>[], {
+              logger.debug("[SQLite] insertMany returning fallback:", getSqlErrorMessage(err));
+              await query;
+              return convertArrayDatesToISO(batchValues, {
                 table: collection,
-              }) as T[];
+              }) as unknown as T[];
             }
           }
-          await (query as any);
-          return convertArrayDatesToISO(batchValues as Record<string, any>[], {
+          await query;
+          return convertArrayDatesToISO(batchValues, {
             table: collection,
-          }) as T[];
+          }) as unknown as T[];
         };
 
         const db = this.getDrizzleInstance(options);
-        if (inOuterTxn) {
+        if (inOuterTxn || !db.transaction) {
           return await runInsert(db);
         }
         // 🔒 TRANSACTION SPAN: the Drizzle BEGIN…COMMIT fallback runs under the
         // write mutex so no other writer interleaves mid-transaction.
-        return await this.withWriteLock(() => db.transaction(async (tx: any) => runInsert(tx)));
+        return await this.withWriteLock(() => db.transaction!((tx) => runInsert(tx)));
       },
       "INSERT_MANY_FAILED",
       undefined,
@@ -1236,14 +1162,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   protected _resolvedDbPath: string | null = null;
   protected connections = new Map<
     string,
-    { sqlite: SQLiteClient; db: SQLiteDB; statementCache: FastLRU<string, any> }
+    { sqlite: SQLiteClient; db: SQLiteDB; statementCache: FastLRU<string, SQLiteStatement> }
   >();
   /**
    * SQL text → prepared statement. A bounded LRU (not a plain Map): at the cap
    * the coldest statement is evicted, so admission never freezes and hot
    * statements are not re-prepared while stale ones stay resident.
    */
-  protected _statementCache = new FastLRU<string, any>(1000);
+  protected _statementCache = new FastLRU<string, SQLiteStatement>(1000);
 
   protected state: "idle" | "connecting" | "connected" | "closing" | "closed" = "idle";
   protected config: string | SQLiteConfig = "";
@@ -1285,22 +1211,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   }
 
   // --------------------------------------------------------------------------
-  // Wrap override — single-writer safety for SQLite
+  // Write Serialization — single-writer safety for SQLite
   // --------------------------------------------------------------------------
   // The write mutex is NO LONGER held for the whole `wrap` body: CPU-only work
   // (prepareValues, row synthesis, hooks) must not serialize other writers.
   // Instead, single-statement writes lock at the statement level
   // (prepareAndExecuteWrite) and multi-statement transaction spans lock
-  // explicitly via withWriteLock. This override is now a plain pass-through.
-
-  public override async wrap<T>(
-    fn: () => Promise<T>,
-    code: string,
-    message?: string,
-    _options?: any,
-  ): Promise<DatabaseResult<T>> {
-    return super.wrap(fn, code, message, _options);
-  }
+  // explicitly via withWriteLock. Inheriting `BaseAdapter.wrap` directly keeps
+  // skipMeta writes free of an extra async hop.
 
   /**
    * Write critical-section hook — runs `fn` under the SQLite single-writer
@@ -1308,7 +1226,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * Reentrant via AsyncLocalStorage: nested calls inside an active span
    * (e.g. writes inside the TransactionModule) execute directly.
    */
-  public withWriteLock<T>(fn: () => T | Promise<T>): Promise<T> {
+  public override withWriteLock<T>(fn: () => T | Promise<T>): Promise<T> {
     return SQLiteAdapterCore.writeMutex.runExclusive(async () => fn());
   }
 
@@ -1317,23 +1235,21 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // --------------------------------------------------------------------------
 
   async connect(connectionString: string, options?: unknown): Promise<DatabaseResult<void>>;
-  async connect(
-    poolOptions: import("../db-interface").ConnectionPoolOptions,
-  ): Promise<DatabaseResult<void>>;
+  async connect(poolOptions: ConnectionPoolOptions): Promise<DatabaseResult<void>>;
   public async connect(
-    config?: string | SQLiteConfig | import("../db-interface").ConnectionPoolOptions,
-    _options?: any,
+    config?: string | SQLiteConfig | ConnectionPoolOptions,
+    _options?: unknown,
   ): Promise<DatabaseResult<void>> {
-    let finalConfig = config;
+    let finalConfig: string | SQLiteConfig = (config ?? "") as string | SQLiteConfig;
 
     if (!finalConfig) {
       const { getDatabaseConnectionString } = await import("../config-state");
-      finalConfig = getDatabaseConnectionString() as string;
+      finalConfig = getDatabaseConnectionString();
     }
 
     if (this.state === "connected") {
-      const currentPath = await this.resolvePath(this.config as any);
-      const newPath = await this.resolvePath(finalConfig as any);
+      const currentPath = await this.resolvePath(this.config);
+      const newPath = await this.resolvePath(finalConfig);
       if (currentPath === newPath) {
         return { success: true, data: undefined };
       }
@@ -1343,8 +1259,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     this.state = "connecting";
 
     try {
-      this.config = finalConfig as any;
-      const dbPath = await this.resolvePath(finalConfig as any);
+      this.config = finalConfig;
+      const dbPath = await this.resolvePath(finalConfig);
       const { sqlite, db } = await this.createDriver(dbPath);
 
       this._sqlite = sqlite;
@@ -1442,16 +1358,9 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   }
 
   protected override scheduleListSortIndex(tableName: string, plan: ListIndexRequest): void {
-    if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (!SQLiteAdapterCore.SORT_EXPR_FIELD_RE.test(plan.column)) return;
-    const safeTable = assertSafeSqlIdentifier(tableName, "table");
-    const safeCol = assertSafeSqlIdentifier(plan.column, "column");
-    const indexName = assertSafeSqlIdentifier(
-      boundedSqlIndexName(`${tableName}_${plan.column}_${plan.withTenant ? "t" : "o"}_list_id`),
-      "index",
-    );
-    const cols = plan.withTenant ? `("tenantId", "${safeCol}", "_id")` : `("${safeCol}", "_id")`;
-    const ddl = `CREATE INDEX IF NOT EXISTS "${indexName}" ON "${safeTable}" ${cols}`;
+    const spec = this.buildListSortIndexSpec(tableName, plan);
+    if (!spec) return;
+    const ddl = `CREATE INDEX IF NOT EXISTS "${spec.indexName}" ON "${spec.safeTable}" ${spec.cols}`;
     this.deferIndexDdl(ddl, `list index for ${tableName}.${plan.column}`);
   }
 
@@ -1467,11 +1376,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     hasDeleted: boolean,
   ): void {
     if (process.env.SVELTY_LAZY_SORT_INDEXES === "0") return;
-    if (!SQLiteAdapterCore.SORT_EXPR_FIELD_RE.test(column)) return;
+    if (!SAFE_SQL_FIELD_RE.test(column)) return;
     if (column === "_id" || column === "status") return;
     const key = `${tableName}|${column}|${withTenant ? 1 : 0}|${hasDeleted ? 1 : 0}`;
     if (this._publishedListIndexKeys.has(key)) return;
-    if (this._publishedListIndexKeys.size >= SQLiteAdapterCore.MAX_PUBLISHED_LIST_INDEXES) return;
+    if (this._publishedListIndexKeys.size >= MAX_LAZY_INDEXES) return;
     this._publishedListIndexKeys.add(key);
 
     const { ddl } = buildSqlitePublishedListIndexDdl({
@@ -1501,16 +1410,23 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     return Array.isArray(rows) ? rows : [];
   }
 
-  public queryBuilder<_T extends BaseEntity>(collection: string): any {
-    return new SqlQueryBuilder(this, collection, SQLITE_DIALECT);
-  }
-
   public transaction = async <T>(
-    fn: (transaction: import("../db-interface").DatabaseTransaction) => Promise<DatabaseResult<T>>,
+    fn: (transaction: DatabaseTransaction) => Promise<DatabaseResult<T>>,
     options?: { timeout?: number; isolationLevel?: string },
   ): Promise<DatabaseResult<T>> => {
-    const module = new TransactionModule(this as any);
-    return module.execute(fn, options as any);
+    const module = new TransactionModule(this);
+    return module.execute(
+      fn,
+      options as
+        | {
+            isolationLevel?:
+              | "READ UNCOMMITTED"
+              | "READ COMMITTED"
+              | "REPEATABLE READ"
+              | "SERIALIZABLE";
+          }
+        | undefined,
+    );
   };
 
   // --------------------------------------------------------------------------
@@ -1540,12 +1456,12 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           await bootstrap();
         } else {
           // 🛡️ HARDENING: File-based lock so only one instance runs boot provisioning
-          await withMigrationLock(this as any, "sqlite", bootstrap);
+          await withMigrationLock(this as unknown as IDBAdapter, "sqlite", bootstrap);
         }
         await this._warmTableRegistry();
         this._provisioned = true;
-      } catch (err: any) {
-        logger.error(`[SQLite] Provisioning failed: ${err.message}`);
+      } catch (err: unknown) {
+        logger.error(`[SQLite] Provisioning failed: ${getSqlErrorMessage(err)}`);
         this._provisionPromise = null;
         throw err;
       }
@@ -1576,15 +1492,15 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     const client = this._sqlite;
     if (!client) return;
     try {
-      let rows: any[] = [];
+      let rows: Array<{ _id?: unknown; data?: unknown }> = [];
       if (client.query) {
         rows = client
           .query("SELECT _id, data FROM content_nodes WHERE _id NOT LIKE 'system_%'")
-          .all();
+          .all() as Array<{ _id?: unknown; data?: unknown }>;
       } else if (client.prepare) {
         rows = client
           .prepare("SELECT _id, data FROM content_nodes WHERE _id NOT LIKE 'system_%'")
-          .all();
+          .all() as Array<{ _id?: unknown; data?: unknown }>;
       }
       let warmed = 0;
       for (const row of rows) {
@@ -1595,7 +1511,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           // The warm path intentionally skips createModel's DDL (cold-start fast
           // path), so a table provisioned before the soft-delete audit columns
           // existed must be widened here — the write path now sets them.
-          await this.ensureSoftDeleteColumns(getTableName(table as any));
+          await this.ensureSoftDeleteColumns(getTableName(table as Table));
           this._provisionedTables.add(collectionName);
           warmed++;
         } catch {
@@ -1623,9 +1539,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     ];
     let existing: Set<string>;
     try {
-      const info = this.prepareAndExecute(`PRAGMA table_info("${physicalName}")`, "all") as any[];
+      const info = this.prepareAndExecute(`PRAGMA table_info("${physicalName}")`, "all");
       if (!Array.isArray(info)) return;
-      existing = new Set(info.map((column: any) => String(column?.name ?? "")));
+      existing = new Set(
+        info.map((column) => String((column as { name?: unknown } | null)?.name ?? "")),
+      );
     } catch {
       // Table may not exist yet; createModel provisions it with both columns.
       return;
@@ -1662,7 +1580,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     this.connections.set(index, {
       sqlite,
       db,
-      statementCache: new FastLRU<string, any>(1000),
+      statementCache: new FastLRU<string, SQLiteStatement>(1000),
     });
   }
 
@@ -1679,7 +1597,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       const tables = this.prepareAndExecute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
         "all",
-      );
+      ) as unknown[];
       return tables.length === 0;
     }, "CHECK_EMPTY_FAILED");
   }
@@ -1691,8 +1609,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       return { success: true, data: this._versionCache };
     }
     return this.wrap(async () => {
-      const row = this.prepareAndExecute("SELECT sqlite_version() as version", "get");
-      const ver = row.version as string;
+      const row = this.prepareAndExecute("SELECT sqlite_version() as version", "get") as {
+        version: string;
+      };
+      const ver = row.version;
       this._versionCache = ver;
       return ver;
     }, "GET_VERSION_FAILED");
@@ -1705,8 +1625,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   public prepareAndExecute(
     sqlText: string,
     method: "all" | "get" | "run" | "values" = "all",
-    ...params: any[]
-  ): any {
+    ...params: unknown[]
+  ): unknown {
     return this.executePreparedStatement(sqlText, method, params);
   }
 
@@ -1714,7 +1634,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     sqlText: string,
     method: "all" | "get" | "run" | "values" = "all",
     params: readonly unknown[] = [],
-  ): any {
+  ): unknown {
     const client = this.sqlite;
     let stmt = this._statementCache.get(sqlText);
     if (!stmt) {
@@ -1765,7 +1685,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           bound = coerced;
         }
       }
-      let out: any;
+      let out: unknown;
       if (method === "get") {
         if (len === 1) out = stmt.get(bound[0]);
         else if (len === 2) out = stmt.get(bound[0], bound[1]);
@@ -1781,22 +1701,22 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         else if (len === 2) out = stmt.run(bound[0], bound[1]);
         else if (len === 0) out = stmt.run();
         else out = stmt.run(...bound);
-      } else if (method === "values") {
+      } else if (method === "values" && stmt.values) {
         out = stmt.values(...bound);
       } else {
         out = stmt.all(...bound);
       }
       return out;
-    } catch (err: any) {
-      if (profileDb && /busy|locked/i.test(String(err?.message || ""))) {
-        const m = this.metrics as any;
+    } catch (err: unknown) {
+      if (profileDb && /busy|locked/i.test(getSqlErrorMessage(err))) {
+        const m = this.metrics as SqliteProfileMetrics;
         m.busyRetries = (m.busyRetries || 0) + 1;
       }
       logger.error(`[SQLite] Execution error: ${sqlText}`, err);
       throw err;
     } finally {
       if (profileDb) {
-        const m = this.metrics as any;
+        const m = this.metrics as SqliteProfileMetrics;
         m.queryTimeMs = (m.queryTimeMs || 0) + (performance.now() - t0);
       }
     }
@@ -1818,8 +1738,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   public prepareAndExecuteWrite(
     sqlText: string,
     method: "all" | "get" | "run" | "values" = "all",
-    ...params: any[]
-  ): any {
+    ...params: unknown[]
+  ): Promise<unknown> {
     return this.executePreparedStatementWrite(sqlText, method, params);
   }
 
@@ -1831,7 +1751,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     sqlText: string,
     method: "all" | "get" | "run" | "values" = "all",
     params: readonly unknown[] = [],
-  ): any {
+  ): Promise<unknown> {
     const batcher = this.getWriteBatcher();
     if (
       batcher &&
@@ -1982,11 +1902,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // --------------------------------------------------------------------------
 
   public get raw(): {
-    execute: (sql: string, params?: any[]) => Promise<any>;
-    client: any;
+    execute: (sql: string, params?: unknown[]) => Promise<unknown>;
+    client: SQLiteClient;
   } {
     return {
-      execute: async (sqlText: string, params: any[] = []) => {
+      execute: async (sqlText: string, params: unknown[] = []) => {
         const isNonSelect =
           /^\s*(create|drop|alter|insert|update|delete|replace|pragma|begin|commit|rollback|savepoint)/i.test(
             sqlText,
@@ -2063,18 +1983,19 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         activeConnections: 1,
       };
       // 🎯 PROFILE_DB=1 wait/queue breakdown (see prepareAndExecute).
-      const m = this.metrics as any;
+      const m = this.metrics as SqliteProfileMetrics;
       if (m.queryTimeMs !== undefined && m.queryTimeMs > 0) {
         data.queryCount = m.queryCount || 0;
         data.avgQueryMs = m.queryTimeMs / (m.queryCount || 1);
         data.busyRetries = m.busyRetries || 0;
       }
       return { success: true, data };
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const msg = getSqlErrorMessage(e);
       return {
         success: false,
-        message: e.message,
-        error: createDatabaseError("HEALTH_CHECK_FAILED", e.message, e),
+        message: msg,
+        error: createDatabaseError("HEALTH_CHECK_FAILED", msg, e),
       };
     }
   }
@@ -2084,14 +2005,12 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // --------------------------------------------------------------------------
 
   async upsertNative(
-    table: any,
-    values: any,
-    conflictTarget: any[],
+    table: unknown,
+    values: Record<string, unknown>,
+    conflictTarget: unknown[],
     options: BaseQueryOptions = {},
   ): Promise<void> {
-    // Resolve string collection name to Drizzle table object
-    const resolvedTable = typeof table === "string" ? this.getTable(table) : table;
-    if (!resolvedTable) throw new Error(`Table not found: ${table}`);
+    const resolvedTable = this.resolveTableOrThrow(table);
     const tableName = getTableName(resolvedTable);
     if (process.env.BENCHMARK_DEBUG === "true") {
       logger.info(
@@ -2103,16 +2022,16 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         const db = this.getDrizzleInstance(options);
         // 🛡️ Conflict-target column names become raw SQL identifiers — assert
         // the allow-list (fail closed) instead of trusting quote-doubling alone.
-        const rawNames = conflictTarget.map((col: any) => {
-          const name = col && typeof col === "object" && "name" in col ? col.name : String(col);
+        const rawNames = conflictTarget.map((col) => {
+          const name =
+            col && typeof col === "object" && "name" in col
+              ? String((col as { name: unknown }).name)
+              : String(col);
           return `"${assertSafeSqlIdentifier(name, "conflict-target")}"`;
         });
         const rawTarget = sql.raw(rawNames.join(", "));
-        // Strip undefined values — Drizzle SQLite insert crashes on undefined column values
-        const cleanValues = Object.fromEntries(
-          Object.entries(values).filter(([, v]) => v !== undefined),
-        );
-        await (db.insert(resolvedTable).values(cleanValues) as any).onConflictDoUpdate({
+        const cleanValues = stripUndefinedEntries(values);
+        await db.insert(resolvedTable).values(cleanValues).onConflictDoUpdate!({
           target: rawTarget,
           set: cleanValues,
         });
@@ -2138,8 +2057,8 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       async () => {
         const table = this.getTable(collection);
         if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = getTableName(table);
-        const idCol = this.getColumn(table, "_id") || this.getColumn(table, "id");
+        const tableName = getTableName(table as Table);
+        const idCol = this.getIdColumn(table);
         if (!idCol) throw new Error("ID column not found");
 
         const now = new Date();
@@ -2205,8 +2124,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
                 table: collection,
               }) as Record<string, unknown>;
             }
-          } catch (err: any) {
-            logger.debug(`SQLite RETURNING failed, using inline SELECT fallback: ${err.message}`);
+          } catch (err: unknown) {
+            logger.debug(
+              `SQLite RETURNING failed, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
+            );
           }
 
           const updateSql = fieldIsColumn
@@ -2249,27 +2170,26 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // Create Model (Table Provisioning)
   // --------------------------------------------------------------------------
 
-  public async createModel(schemaData: any, force = false): Promise<void> {
-    const tableName = schemaData._id || schemaData.id || schemaData.name || schemaData.slug;
-    if (!tableName) throw new Error("Schema must have an _id or name");
-
-    // Same registry contract as PostgreSQL: the Drizzle def must list
-    // materialized columns even when this process skips DDL.
-    this.rememberMaterializedColumns(schemaData);
+  public async createModel(schemaData: SqlModelSchemaInput, force = false): Promise<void> {
+    this.resolveAndRegisterModelSchema(schemaData);
 
     await provisionSqliteTable(
       {
-        getTable: (col) => this.getTable(col),
-        prepareAndExecute: (sql, method, ...params) =>
-          this.prepareAndExecute(sql, method, ...params),
-        raw: this.raw,
+        getTable: (col) => this.getTable(col) as Table,
+        prepareAndExecute: (sqlText, method, params) =>
+          this.executePreparedStatement(sqlText, method, params),
+        raw: {
+          execute: async (sqlText: string, params?: unknown[]) =>
+            (await this.raw.execute(sqlText, params)) as unknown[],
+        },
         provisionedTables: this._provisionedTables,
         materializedColumns: this.materializedColumns,
-        tableRegistry: this.tableRegistry,
+        tableRegistry: this.tableRegistry as Map<string, Table>,
         clearStatementCaches: () => this.clearStatementCaches(),
-        wrap: (op, errCode, metric, opts) => this.wrap(op, errCode, metric, opts),
+        wrap: (op, errCode, metric, opts) =>
+          this.wrap(op, errCode, metric, opts as Parameters<SqlAdapterCore["wrap"]>[3]),
       },
-      schemaData,
+      schemaData as unknown as SchemaData,
       force,
     );
   }
@@ -2278,10 +2198,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // Driver Initialization
   // --------------------------------------------------------------------------
 
-  private async createDriver(dbPath: string) {
-    const versions = (process as any)?.versions || {};
+  private async createDriver(dbPath: string): Promise<{ sqlite: SQLiteClient; db: SQLiteDB }> {
+    const versions = (process?.versions ?? {}) as NodeJS.ProcessVersions & { bun?: string };
     // Use process.versions.bun instead of typeof Bun — avoids TS "Cannot find name 'Bun'"
-    const isBun = !!(versions as any).bun;
+    const isBun = Boolean(versions.bun);
     const nodeVersion = versions.node;
 
     let normalizedPath = dbPath.replace(/\\/g, "/");
@@ -2309,23 +2229,23 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         // (Previously used `new Function('return import(...)')` — an RCE-class
         // eval sink that external scanners ban categorically.)
         const { Database } = await import("bun:sqlite");
-        let sqlite: any;
-        let lastErr: any;
+        let sqlite: SQLiteClient | undefined;
+        let lastErr: unknown;
         for (let i = 0; i < 10; i++) {
           try {
             const target = i >= 3 ? dbPath.replace(/\\/g, "/") : normalizedPath;
-            sqlite =
-              Object.keys(options).length > 0
-                ? new Database(target, options)
-                : new Database(target);
+            sqlite = (Object.keys(options).length > 0
+              ? new Database(target, options)
+              : new Database(target)) as unknown as SQLiteClient;
             break;
-          } catch (e: any) {
+          } catch (e: unknown) {
             lastErr = e;
+            const errObj = e as { message?: string; code?: string; errno?: number } | null;
             const isRetryable =
-              e.message?.includes("misuse") ||
-              e.message?.includes("busy") ||
-              e.code === "SQLITE_MISUSE" ||
-              e.errno === 21;
+              errObj?.message?.includes("misuse") ||
+              errObj?.message?.includes("busy") ||
+              errObj?.code === "SQLITE_MISUSE" ||
+              errObj?.errno === 21;
             if (process.platform === "win32" && isRetryable) {
               await new Promise((r) => setTimeout(r, 250 * (i + 1)));
               continue;
@@ -2342,7 +2262,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         // (session.js only calls stmt.run/all/values) and each call binds params
         // afresh. Schema-changing operations (createModel/clearDatabase) clear
         // the cache via clearStatementCaches().
-        const stmtCache = new FastLRU<string, any>(2000);
+        const stmtCache = new FastLRU<string, SQLiteStatement>(2000);
         const origPrepare = sqlite.prepare.bind(sqlite);
         sqlite.prepare = (sqlText: string) => {
           let stmt = stmtCache.get(sqlText);
@@ -2356,14 +2276,19 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         this._preparedStatementClients.add(sqlite);
 
         const { drizzle } = await import("drizzle-orm/bun-sqlite");
-        const db = drizzle(sqlite as any, { schema }) as SQLiteDB;
-        if (!(globalThis as any).__SQLITE_DRIVER_LOGGED__) {
+        const db = drizzle(sqlite as unknown as import("bun:sqlite").Database, {
+          schema,
+        }) as unknown as SQLiteDB;
+        const g = globalThis as typeof globalThis & { __SQLITE_DRIVER_LOGGED__?: boolean };
+        if (!g.__SQLITE_DRIVER_LOGGED__) {
           logger.info(`[SQLite] 🚀 SUCCESS: Using high-performance 'bun:sqlite' driver.`);
-          (globalThis as any).__SQLITE_DRIVER_LOGGED__ = true;
+          g.__SQLITE_DRIVER_LOGGED__ = true;
         }
         return { sqlite, db };
-      } catch (e: any) {
-        logger.warn(`[SQLite] Bun driver failed: ${e.message}. Falling back to node:sqlite...`);
+      } catch (e: unknown) {
+        logger.warn(
+          `[SQLite] Bun driver failed: ${getSqlErrorMessage(e)}. Falling back to node:sqlite...`,
+        );
         if (process.platform === "win32") {
           if (process.env.FORCE_SQLITE_FALLBACK !== "true") throw e;
         }
@@ -2377,7 +2302,9 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         try {
           const req = await getRequire();
           if (!req) throw new Error("requireFunc not available");
-          const { DatabaseSync } = req("node:sqlite");
+          const { DatabaseSync } = req("node:sqlite") as {
+            DatabaseSync: new (path: string) => SQLiteClient;
+          };
           const sqlite = new DatabaseSync(normalizedPath);
           this.applyPragmas({ exec: (cmd: string) => sqlite.exec(cmd) });
 
@@ -2407,15 +2334,21 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
                 }
                 if (method === "all") {
                   const result = stmt.all(...serializedParams);
-                  const rows = (result || []).map((row: any) => Object.values(row));
+                  const rows = (result || []).map((row) =>
+                    Object.values(row as Record<string, unknown>),
+                  );
                   return { rows };
                 } else if (method === "get") {
                   const result = stmt.get(...serializedParams);
-                  const rows = result ? Object.values(result) : undefined;
-                  return { rows };
+                  const rows = result
+                    ? Object.values(result as Record<string, unknown>)
+                    : undefined;
+                  return { rows: rows as unknown[] };
                 } else if (method === "values") {
                   const result = stmt.all(...serializedParams);
-                  const rows = (result || []).map((row: any) => Object.values(row));
+                  const rows = (result || []).map((row) =>
+                    Object.values(row as Record<string, unknown>),
+                  );
                   return { rows };
                 } else {
                   const result = stmt.run(...serializedParams);
@@ -2430,11 +2363,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
               return execute();
             },
             { schema },
-          );
+          ) as unknown as SQLiteDB;
           logger.info(`[SQLite] Using native 'node:sqlite' driver (shimmed via sqlite-proxy).`);
-          return { sqlite: sqlite as any, db };
-        } catch (nodeErr: any) {
-          logger.error(`[SQLite] node:sqlite failed: ${nodeErr.message}`);
+          return { sqlite, db };
+        } catch (nodeErr: unknown) {
+          logger.error(`[SQLite] node:sqlite failed: ${getSqlErrorMessage(nodeErr)}`);
         }
       }
     }
@@ -2442,7 +2375,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     throw new Error(`No compatible SQLite driver found (bun:sqlite or node:sqlite).`);
   }
 
-  private applyPragmas(client: SQLiteClient) {
+  private applyPragmas(client: Pick<SQLiteClient, "exec">) {
     const safeExec = (cmd: string) => {
       try {
         client.exec(cmd);

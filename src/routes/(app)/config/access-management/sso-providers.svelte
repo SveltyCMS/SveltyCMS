@@ -347,7 +347,7 @@
 				<iconify-icon
 					icon="mdi:shield-key-outline"
 					width={24}
-					class="text-tertiary-500 dark:text-primary-500"
+					class="text-tertiary-600 dark:text-primary-400"
 					aria-hidden="true"
 				></iconify-icon>
 				<h3 class="text-base font-semibold text-(--admin-text-body)">
@@ -390,7 +390,7 @@
 						isEditing = false;
 					}}
 					aria-label={sso_close_form_aria()}
-					class="p-1"
+					class="p-1 text-(--admin-text-muted)"
 				>
 					<iconify-icon icon="mdi:close" width={20} aria-hidden="true"></iconify-icon>
 				</Button>
@@ -411,7 +411,7 @@
 							onclick={() => applyPreset(preset)}
 							aria-pressed={formId === preset.id}
 							class="border! font-medium! {formId === preset.id
-								? 'border-tertiary-500 bg-tertiary-500/10! text-tertiary-500 dark:text-primary-500'
+								? 'border-tertiary-500 bg-tertiary-500/10! text-tertiary-900 dark:bg-primary-900/20! dark:text-primary-400'
 								: 'border-surface-500/30 text-(--admin-text-muted) hover:bg-surface-500/10!'}"
 							aria-label={`Apply ${preset.name} preset`}
 						>
@@ -511,7 +511,7 @@
 						</Button>
 					</div>
 					{#if discoveryNotice}
-						<p class="text-xs text-tertiary-500 dark:text-primary-500 mt-1">{discoveryNotice}</p>
+						<p class="text-xs text-tertiary-600 dark:text-primary-400 mt-1">{discoveryNotice}</p>
 					{/if}
 				</div>
 
@@ -596,13 +596,13 @@
 
 			<!-- PKCE Banner -->
 			<div
-				class="p-3 rounded border border-success-500/30 bg-success-500/10 flex items-center justify-between text-xs text-(--admin-text-muted)"
+				class="p-3 rounded border border-success-500/30 dark:border-success-500/40 preset-tonal-success flex items-center justify-between text-xs"
 			>
 				<div class="flex items-center gap-2">
 					<iconify-icon
 						icon="mdi:shield-check"
 						width={18}
-						class="text-success-500"
+						class="text-current shrink-0"
 						aria-hidden="true"
 					></iconify-icon>
 					<span
@@ -695,7 +695,7 @@
 								variant="ghost"
 								onclick={addMappingRule}
 								aria-label={sso_add_rule_aria()}
-								class="text-xs py-1 px-2"
+								class="text-xs py-1 px-2 text-(--admin-text-muted)"
 							>
 								<iconify-icon icon="mdi:plus" width={16} aria-hidden="true"></iconify-icon>
 								<span>{sso_add_rule()}</span>
@@ -744,7 +744,7 @@
 											variant="ghost"
 											onclick={() => removeMappingRule(i)}
 											aria-label={`Remove rule ${i + 1}`}
-											class="p-1 text-error-500 hover:bg-error-500/10"
+											class="p-1 text-error-600 dark:text-error-100 hover:bg-error-500/10"
 										>
 											<iconify-icon icon="mdi:delete-outline" width={18} aria-hidden="true"
 											></iconify-icon>
@@ -765,6 +765,7 @@
 						isEditing = false;
 					}}
 					aria-label={sso_cancel_aria()}
+					class="text-(--admin-text-muted)"
 				>
 					{button_cancel()}
 				</Button>
@@ -831,7 +832,7 @@
 								>
 								<Badge variant="success" class="text-xs">{sso_pkce_s256()}</Badge>
 								{#if provider.jitProvisioning !== false}
-									<Badge variant="tertiary" class="text-xs"
+									<Badge preset="tonal" color="tertiary" class="text-xs"
 										>JIT: {provider.defaultRole || 'user'}</Badge
 									>
 								{:else}
@@ -843,7 +844,7 @@
 							</div>
 							<p class="text-xs text-(--admin-text-muted) truncate max-w-md">{provider.issuer}</p>
 							{#if provider.roleMapping?.rules && provider.roleMapping.rules.length > 0}
-								<p class="text-xs text-tertiary-500 dark:text-primary-500">
+								<p class="text-xs text-tertiary-900 dark:text-primary-400">
 									{provider.roleMapping.rules.length}
 									{sso_rule_singular()}{provider.roleMapping.rules.length > 1 ? 's' : ''}
 									{sso_on_claim({ field: provider.roleMapping.claimField || 'groups' })}
@@ -857,7 +858,7 @@
 							variant="ghost"
 							onclick={() => openEditModal(provider)}
 							aria-label={`Edit ${provider.name || provider.id}`}
-							class="text-xs"
+							class="text-xs text-(--admin-text-muted)"
 						>
 							<iconify-icon icon="mdi:pencil" width={16} aria-hidden="true"></iconify-icon>
 							<span>{button_edit()}</span>
@@ -866,7 +867,7 @@
 							variant="ghost"
 							onclick={() => deleteProvider(provider.id)}
 							aria-label={`Delete ${provider.name || provider.id}`}
-							class="text-xs text-error-500 hover:bg-error-500/10"
+							class="text-xs text-error-600 dark:text-error-100 hover:bg-error-500/10"
 						>
 							<iconify-icon icon="mdi:trash-can-outline" width={16} aria-hidden="true"
 							></iconify-icon>

@@ -304,7 +304,7 @@ Structure optimized for LLM integration and AI-powered search.
 <!-- Modal Content Wrapper -->
 <div class="flex h-full w-full flex-col items-center justify-center p-4">
 	<AdminCard
-		class="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden border border-surface-500/30 bg-surface-500/10 shadow-xl dark:border-surface-500/40 dark:bg-surface-800"
+		class="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden border border-surface-500/30 bg-(--admin-bg-card) shadow-xl dark:border-surface-500/40 dark:bg-surface-800"
 		onclick={(e) => e.stopPropagation()}
 		onkeydown={(e) => {
 			if (e.key === 'Enter') e.stopPropagation();
@@ -321,7 +321,7 @@ Structure optimized for LLM integration and AI-powered search.
 		>
 			<h2
 				id="advanced-search-title"
-				class="text-center text-2xl font-bold text-tertiary-500 underline dark:text-primary-500"
+				class="text-center text-2xl font-bold text-tertiary-600 underline dark:text-primary-400"
 			>
 				{mediagallery_advanced_search()}
 			</h2>
@@ -341,10 +341,10 @@ Structure optimized for LLM integration and AI-powered search.
 				     page 7 is found from page 1); the rest narrows the loaded slice.
 				     Stated up front so a tag search is never mistaken for a library-wide one. -->
 				<p
-					class="rounded border border-tertiary-500/30 bg-tertiary-500/10 px-3 py-2 text-xs text-(--admin-text-muted) dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-surface-50"
+					class="rounded border border-tertiary-500/30 bg-tertiary-500/10 px-3 py-2 text-xs text-(--admin-text-body) dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-surface-50"
 					data-testid="media-advanced-search-scope"
 				>
-					<strong class="font-semibold text-tertiary-500 dark:text-primary-400"
+					<strong class="font-semibold text-tertiary-600 dark:text-primary-400"
 						>Size, dimensions and file types</strong
 					>
 					are applied by the database across the whole library and reset paging. The other criteria narrow
@@ -356,7 +356,7 @@ Structure optimized for LLM integration and AI-powered search.
 						variant="outline"
 						size="sm"
 						type="button"
-						class="border-tertiary-500/40 text-tertiary-500 hover:bg-tertiary-500 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-white transition-colors"
+						class="border-tertiary-500/40 text-tertiary-600 hover:bg-tertiary-600 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-surface-950 transition-colors"
 						onclick={() => {
 							const date = new SvelteDate();
 							date.setDate(date.getDate() - 7);
@@ -371,7 +371,7 @@ Structure optimized for LLM integration and AI-powered search.
 						variant="outline"
 						size="sm"
 						type="button"
-						class="border-tertiary-500/40 text-tertiary-500 hover:bg-tertiary-500 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-white transition-colors"
+						class="border-tertiary-500/40 text-tertiary-600 hover:bg-tertiary-600 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-surface-950 transition-colors"
 						onclick={() => {
 							const date = new SvelteDate();
 							date.setDate(date.getDate() - 30);
@@ -386,7 +386,7 @@ Structure optimized for LLM integration and AI-powered search.
 						variant="outline"
 						size="sm"
 						type="button"
-						class="border-tertiary-500/40 text-tertiary-500 hover:bg-tertiary-500 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-white transition-colors"
+						class="border-tertiary-500/40 text-tertiary-600 hover:bg-tertiary-600 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-surface-950 transition-colors"
 						onclick={() => {
 							formValues.minSize = '5';
 							formValues.maxSize = '';
@@ -399,7 +399,7 @@ Structure optimized for LLM integration and AI-powered search.
 						variant="outline"
 						size="sm"
 						type="button"
-						class="border-tertiary-500/40 text-tertiary-500 hover:bg-tertiary-500 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-white transition-colors"
+						class="border-tertiary-500/40 text-tertiary-600 hover:bg-tertiary-600 hover:text-white dark:border-primary-500/40 dark:text-primary-400 dark:hover:bg-primary-500 dark:hover:text-surface-950 transition-colors"
 						onclick={() => {
 							formValues.minWidth = '3840';
 							formValues.minHeight = '2160';
@@ -414,7 +414,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- Basic Search -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{mediagallery_basic_criteria()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-2">
@@ -447,7 +447,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- Dimensions -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{mediagallery_dimensions()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
@@ -491,7 +491,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- File Properties -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{mediagallery_file_properties()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-3">
@@ -518,7 +518,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- Dates -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{mediagallery_upload_dates()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-2">
@@ -537,7 +537,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- EXIF & Metadata -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{mediagallery_metadata_exif()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-3">
@@ -572,7 +572,7 @@ Structure optimized for LLM integration and AI-powered search.
 
 				<!-- Advanced -->
 				<section>
-					<h3 class="mb-3 text-lg font-semibold text-tertiary-500 dark:text-primary-500">
+					<h3 class="mb-3 text-lg font-semibold text-tertiary-600 dark:text-primary-400">
 						{common_advanced()}
 					</h3>
 					<div class="grid gap-3 md:grid-cols-2">
@@ -623,10 +623,10 @@ Structure optimized for LLM integration and AI-powered search.
 		>
 			<div class="flex items-center justify-between">
 				<div class="hidden text-sm sm:block">
-					<strong class="text-tertiary-500 dark:text-primary-500">{mediagallery_tip()}</strong>
+					<strong class="text-tertiary-600 dark:text-primary-400">{mediagallery_tip()}</strong>
 					{mediagallery_press()}
 					<kbd
-						class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-semibold bg-tertiary-500 text-white dark:bg-primary-500"
+						class="inline-flex items-center rounded bg-tertiary-600 px-1.5 py-0.5 text-xs font-semibold text-white dark:bg-primary-500 dark:text-surface-950"
 						>{mediagallery_ctrl_enter()}</kbd
 					>
 					{mediagallery_to_search()}

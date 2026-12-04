@@ -29,7 +29,6 @@
 		mediagallery_grid_size,
 		mediagallery_grid_view,
 		mediagallery_loading_more,
-		mediagallery_loading_table,
 		mediagallery_list_pagination_sr,
 		mediagallery_new_folder,
 		mediagallery_search_assets,
@@ -48,7 +47,11 @@
 		mediagallery_upload_progress,
 		mediagallery_view_mode,
 		media_root_title,
-		button_cancel
+		button_cancel,
+		button_delete,
+		button_dismiss,
+		button_retry,
+		common_error
 	} from '@src/paraglide/messages';
 	import { slide } from 'svelte/transition';
 	// Programmatic `fetch('?/deleteMedia')` receives a SvelteKit ActionResult
@@ -67,7 +70,12 @@
 		hasMediaStructuredFilters,
 		readMediaStructuredFilters
 	} from '@utils/media/media-query-filters';
-	import { mediaUrl, updateMediaMetadata, MEDIA_UPLOAD_ACCEPT } from '@utils/media/media-utils';
+	import {
+		mediaUrl,
+		resolveMediaPublicPath,
+		updateMediaMetadata,
+		MEDIA_UPLOAD_ACCEPT
+	} from '@utils/media/media-utils';
 	import {
 		IMAGE_EDITOR_MODAL_CLASSES,
 		IMAGE_EDITOR_MODAL_SIZE
@@ -77,7 +85,7 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { logger } from '@utils/logger';
 	import { motionDuration } from '@utils/admin-transitions';
-	import type { MediaBase, MediaImage } from '@utils/media/media-models';
+	import type { MediaBase, MediaImage, MediaItem } from '@utils/media/media-models';
 	import {
 		MediaTypeEnum,
 		normalizeProcessingStatus,
@@ -92,8 +100,7 @@
 		type MediaDragData
 	} from '@utils/media/media-dnd';
 	import { useMediaDragSidebar } from '@utils/media/media-drag-sidebar.svelte.ts';
-	import { modalState } from '@utils/modal.svelte';
-	import { showConfirm } from '@utils/modal.svelte';
+	import { DEFAULT_THEMES, modalState, showConfirm } from '@utils/modal.svelte';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { uploadMediaFilesHandle } from '@utils/media/upload-client';
@@ -103,6 +110,7 @@
 	import Breadcrumb from '@components/ui/breadcrumb.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
+	import SmartTableLoading from '@components/ui/smart-table/smart-table-loading.svelte';
 	import SmartTableSavedViewsMenu from '@components/ui/smart-table/smart-table-saved-views-menu.svelte';
 	import type { SmartTableSavedView } from '@utils/smart-table-saved-views';
 	import {
@@ -209,6 +217,16 @@
 		gridSize = GRID_SIZES[next] ?? 'small';
 	}
 	let selectedFiles = $state(new SvelteSet<string>());
+	let deletingIds = $state(new SvelteSet<string>());
+	let isBulkDeleting = $state(false);
+	let pendingDeleteConfirmKey: string | null = null;
+	let pendingBulkDeleteConfirm = false;
+	let clientFetchError = $state<string | null>(null);
+	let isRetryingLoad = $state(false);
+	const serverLoadError = $derived(
+		(data as { mediaLoadError?: string | null }).mediaLoadError ?? null
+	);
+	const galleryFetchError = $derived(clientFetchError || serverLoadError);
 	let isSelectionMode = $state(false);
 	let fileUploadInput = $state<HTMLInputElement>();
 	let isUploading = $state(false);
@@ -299,8 +317,10 @@
 				await navigateToSearch(next);
 				next = queuedSearchQuery;
 			}
+			clientFetchError = null;
 		} catch (err) {
 			logger.error('Media search navigation failed', err);
+			clientFetchError = 'Could not load search results. Please try again.';
 			toast.error('Could not load search results');
 		} finally {
 			searchInFlight = false;
@@ -335,8 +355,10 @@
 		isSearching = true;
 		try {
 			await goto(target, { replace: true, reset: false });
+			clientFetchError = null;
 		} catch (err) {
 			logger.error('Advanced media search navigation failed', err);
+			clientFetchError = 'Could not apply the advanced search. Please try again.';
 			toast.error('Could not apply the advanced search');
 		} finally {
 			isSearching = false;
@@ -414,8 +436,10 @@
 				buildMediaAdvancedSearchUrl(buildMediaSearchUrl(page.url.href, ''), {}, { jsonPath: '' }),
 				{ replace: true, reset: false }
 			);
+			clientFetchError = null;
 		} catch (err) {
 			logger.error('Clearing media filters failed', err);
+			clientFetchError = 'Could not reset the filters. Please try again.';
 			toast.error('Could not clear the filters');
 		} finally {
 			isSearching = false;
@@ -542,12 +566,45 @@
 		isLoadingMore = true;
 		try {
 			await navigateMediaPage(mediaPagination.page + 1);
+			clientFetchError = null;
 		} catch (err) {
 			logger.error('Failed to load more media', err);
+			clientFetchError = 'Could not load more media assets. Please try again.';
 			toast.error('Could not load more assets');
 		} finally {
 			isLoadingMore = false;
 		}
+	}
+
+	async function retryGalleryLoad() {
+		if (isRetryingLoad) return;
+		isRetryingLoad = true;
+		clientFetchError = null;
+		try {
+			await refreshAll();
+		} catch (err) {
+			logger.error('Media gallery retry failed', err);
+			clientFetchError = 'Could not reload the media gallery. Please try again.';
+			toast.error('Could not reload the media gallery');
+		} finally {
+			isRetryingLoad = false;
+		}
+	}
+
+	/** Byte-exact single-asset download shared across grid and table views. */
+	function handleDownloadFile(file: MediaBase | MediaImage) {
+		const href = mediaUrl(file as MediaItem) || resolveMediaPublicPath(file);
+		if (!href) {
+			toast.error('Download link unavailable for this asset');
+			return;
+		}
+		const anchor = document.createElement('a');
+		anchor.href = href;
+		anchor.download = file.filename || 'download';
+		anchor.rel = 'noopener noreferrer';
+		document.body.appendChild(anchor);
+		anchor.click();
+		anchor.remove();
 	}
 
 	/** Uploads land on page 1 (newest first) — collapse the paged window to show them. */
@@ -964,65 +1021,82 @@
 	}
 
 	async function handleBulkDelete(filesToDelete: (MediaBase | MediaImage)[]) {
+		if (filesToDelete.length === 0 || isBulkDeleting || pendingBulkDeleteConfirm) return;
 		const referenced = filesToDelete.filter((file) =>
 			publishedMediaIds.has(mediaFileKey(file))
 		).length;
+		pendingBulkDeleteConfirm = true;
 		showConfirm({
 			title: `Delete ${filesToDelete.length} files?`,
 			body:
 				referenced > 0
 					? `${referenced} of these assets ${referenced === 1 ? 'is' : 'are'} referenced by published content — deleting will break those references. This action cannot be undone.`
 					: 'This action cannot be undone.',
+			theme: DEFAULT_THEMES.delete,
+			onCancel: () => {
+				pendingBulkDeleteConfirm = false;
+			},
 			onConfirm: async () => {
-				// Per-file outcomes: an HTTP or action error must never be announced as
-				// "complete" nor hide the asset — the row still exists on the server.
-				const deletedKeys = new Set<string>();
-				const failedNames: string[] = [];
+				pendingBulkDeleteConfirm = false;
+				if (isBulkDeleting) return;
+				isBulkDeleting = true;
+				const batchKeys = filesToDelete.map(mediaFileKey);
+				for (const key of batchKeys) deletingIds.add(key);
 
-				for (const file of filesToDelete) {
-					const formData = new FormData();
-					formData.append('imageData', JSON.stringify(file));
-					try {
-						const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
-						const outcome = await evaluateDeleteResponse(response);
-						if (outcome.ok) {
-							deletedKeys.add(mediaFileKey(file));
-						} else {
+				try {
+					// Per-file outcomes: an HTTP or action error must never be announced as
+					// "complete" nor hide the asset — the row still exists on the server.
+					const deletedKeys = new Set<string>();
+					const failedNames: string[] = [];
+
+					for (const file of filesToDelete) {
+						const formData = new FormData();
+						formData.append('imageData', JSON.stringify(file));
+						try {
+							const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
+							const outcome = await evaluateDeleteResponse(response);
+							if (outcome.ok) {
+								deletedKeys.add(mediaFileKey(file));
+							} else {
+								failedNames.push(file.filename);
+								logger.warn(`Bulk delete failed for ${file._id}: ${outcome.message}`);
+							}
+						} catch (err) {
 							failedNames.push(file.filename);
-							logger.warn(`Bulk delete failed for ${file._id}: ${outcome.message}`);
+							logger.error(`Bulk delete request failed for ${file._id}`, err);
 						}
-					} catch (err) {
-						failedNames.push(file.filename);
-						logger.error(`Bulk delete request failed for ${file._id}`, err);
 					}
-				}
 
-				// Only confirmed deletions leave the list and the selection, so failed
-				// rows stay visible for a retry.
-				files = files.filter((f) => !deletedKeys.has(mediaFileKey(f)));
-				for (const key of deletedKeys) selectedFiles.delete(key);
-				await refreshAll();
-				// A confirmed delete is authoritative: if the refreshed listing still carries
-				// one of those rows it was served from a stale cache window, not restored on
-				// the server. Keep them out so a partial failure cannot resurrect a deleted
-				// asset in the grid.
-				if (deletedKeys.size > 0) {
+					// Only confirmed deletions leave the list and the selection, so failed
+					// rows stay visible for a retry.
 					files = files.filter((f) => !deletedKeys.has(mediaFileKey(f)));
-				}
+					for (const key of deletedKeys) selectedFiles.delete(key);
+					await refreshAll();
+					// A confirmed delete is authoritative: if the refreshed listing still carries
+					// one of those rows it was served from a stale cache window, not restored on
+					// the server. Keep them out so a partial failure cannot resurrect a deleted
+					// asset in the grid.
+					if (deletedKeys.size > 0) {
+						files = files.filter((f) => !deletedKeys.has(mediaFileKey(f)));
+					}
 
-				if (failedNames.length === 0) {
-					toast.success('Batch delete complete');
-					return;
-				}
+					if (failedNames.length === 0) {
+						toast.success('Batch delete complete');
+						return;
+					}
 
-				const listed = failedNames.slice(0, 3).join(', ');
-				const summary = failedNames.length > 3 ? `${listed}…` : listed;
-				if (deletedKeys.size === 0) {
-					toast.error(`Batch delete failed: ${summary}`);
-				} else {
-					toast.warning(
-						`${deletedKeys.size} of ${filesToDelete.length} files deleted — ${failedNames.length} failed: ${summary}`
-					);
+					const listed = failedNames.slice(0, 3).join(', ');
+					const summary = failedNames.length > 3 ? `${listed}…` : listed;
+					if (deletedKeys.size === 0) {
+						toast.error(`Batch delete failed: ${summary}`);
+					} else {
+						toast.warning(
+							`${deletedKeys.size} of ${filesToDelete.length} files deleted — ${failedNames.length} failed: ${summary}`
+						);
+					}
+				} finally {
+					for (const key of batchKeys) deletingIds.delete(key);
+					isBulkDeleting = false;
 				}
 			}
 		});
@@ -1263,23 +1337,42 @@
 	}
 
 	async function handleDeleteImage(file: MediaBase | MediaImage) {
-		const referenced = publishedMediaIds.has(mediaFileKey(file));
+		const key = mediaFileKey(file);
+		if (deletingIds.has(key) || isBulkDeleting || pendingDeleteConfirmKey === key) return;
+		const referenced = publishedMediaIds.has(key);
+		pendingDeleteConfirmKey = key;
 		showConfirm({
 			title: `Delete "${file.filename}"?`,
 			body: referenced
 				? 'This asset is referenced by published content — deleting it will break those references. This action cannot be undone.'
 				: 'This action cannot be undone.',
+			theme: DEFAULT_THEMES.delete,
+			onCancel: () => {
+				if (pendingDeleteConfirmKey === key) pendingDeleteConfirmKey = null;
+			},
 			onConfirm: async () => {
-				const formData = new FormData();
-				formData.append('imageData', JSON.stringify(file));
-				const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
-				const outcome = await evaluateDeleteResponse(response);
-				if (outcome.ok) {
-					files = files.filter((f) => f._id !== file._id);
-					await refreshAll();
-					toast.success('File deleted');
-				} else {
-					toast.error(outcome.message || 'Delete failed');
+				if (pendingDeleteConfirmKey === key) pendingDeleteConfirmKey = null;
+				if (deletingIds.has(key)) return;
+				deletingIds.add(key);
+				try {
+					const formData = new FormData();
+					formData.append('imageData', JSON.stringify(file));
+					const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
+					const outcome = await evaluateDeleteResponse(response);
+					if (outcome.ok) {
+						files = files.filter((f) => mediaFileKey(f) !== key);
+						selectedFiles.delete(key);
+						await refreshAll();
+						files = files.filter((f) => mediaFileKey(f) !== key);
+						toast.success('File deleted');
+					} else {
+						toast.error(outcome.message || 'Delete failed');
+					}
+				} catch (err) {
+					logger.error(`Delete failed for ${file._id}`, err);
+					toast.error('Delete failed — check your connection and try again.');
+				} finally {
+					deletingIds.delete(key);
 				}
 			}
 		});
@@ -1306,7 +1399,6 @@
 <AdminPageShell
 	title={Collections_MediaGallery()}
 	icon="bi:images"
-	highlight="Gallery"
 	showBackButton={true}
 	backUrl="/"
 	fullHeight={true}
@@ -1381,10 +1473,15 @@
 				aria-valuemin={0}
 				aria-valuemax={100}
 			>
-				<iconify-icon icon="mdi:upload" width="16" class="shrink-0 text-primary-500"></iconify-icon>
+				<iconify-icon
+					icon="mdi:upload"
+					width="16"
+					class="shrink-0 text-tertiary-600 dark:text-primary-400"
+					aria-hidden="true"
+				></iconify-icon>
 				<div class="h-2 flex-1 overflow-hidden rounded-full bg-surface-300 dark:bg-surface-600">
 					<div
-						class="h-full rounded-full bg-primary-500 transition-all duration-300"
+						class="h-full rounded-full bg-tertiary-600 transition-all duration-300 dark:bg-primary-500"
 						style="width: {uploadProgress}%"
 					></div>
 				</div>
@@ -1423,9 +1520,7 @@
 					data-testid="media-bulk-bar"
 				>
 					<p class="text-xs text-(--admin-text-muted)">
-						<span
-							class="font-medium text-(--admin-text-muted) dark:text-surface-100"
-							data-testid="media-bulk-count"
+						<span class="font-medium text-(--admin-text-body)" data-testid="media-bulk-count"
 							>{assetStats.selected}{' '}{mediagallery_selected()}</span
 						>
 						<span class="hidden text-(--admin-text-muted) sm:inline dark:text-(--admin-text-muted)">
@@ -1485,8 +1580,29 @@
 								icon={isBulkDownloading ? 'mdi:loading' : 'mdi:archive-arrow-down-outline'}
 								width="16"
 								class={isBulkDownloading ? 'animate-spin' : ''}
+								aria-hidden="true"
 							></iconify-icon>
 							<span>{isBulkDownloading ? 'Preparing…' : 'Download Archive'}</span>
+						</Button>
+						<Button
+							variant="danger"
+							size="sm"
+							onclick={() => {
+								const filesToDelete = files.filter((f) => selectedFiles.has(mediaFileKey(f)));
+								void handleBulkDelete(filesToDelete);
+							}}
+							disabled={isBulkDeleting}
+							aria-busy={isBulkDeleting}
+							data-testid="media-bulk-delete"
+							class="h-8 gap-1.5 px-3"
+						>
+							<iconify-icon
+								icon={isBulkDeleting ? 'mdi:loading' : 'mdi:trash-can-outline'}
+								width="16"
+								class={isBulkDeleting ? 'animate-spin' : ''}
+								aria-hidden="true"
+							></iconify-icon>
+							<span>{button_delete()}</span>
 						</Button>
 					</div>
 				</div>
@@ -1538,14 +1654,14 @@
 								<iconify-icon
 									icon="mdi:folder-remove-outline"
 									width="16"
-									class="shrink-0 text-error-500"
+									class="shrink-0 text-error-600 dark:text-error-400"
 									aria-hidden="true"
 								></iconify-icon>
 							{:else if item.icon}
 								<iconify-icon
 									icon={item.icon}
 									width="16"
-									class="shrink-0 text-tertiary-500 dark:text-primary-400"
+									class="shrink-0 text-tertiary-600 dark:text-primary-400"
 									aria-hidden="true"
 								></iconify-icon>
 							{/if}
@@ -1556,8 +1672,8 @@
 							href={item.href ?? '/mediagallery'}
 							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded-md px-2 py-2 text-sm font-medium transition-colors sm:max-w-[16rem] sm:px-1.5 sm:py-1 sm:text-base
 								{selectedFiles.size > 0
-								? 'bg-surface-500/10 text-surface-800 hover:bg-primary-500/10 hover:text-primary-600 dark:bg-surface-800 dark:text-surface-100 dark:hover:text-primary-400'
-								: 'hover:text-primary-500'}"
+								? 'bg-surface-500/10 text-(--admin-text-body) hover:bg-tertiary-500/10 hover:text-tertiary-600 dark:bg-surface-800 dark:hover:bg-primary-500/10 dark:hover:text-primary-400'
+								: 'hover:text-tertiary-600 dark:hover:text-primary-400'}"
 							data-preload="hover"
 							data-media-drop-target={dropKey}
 							data-testid={`media-breadcrumb-${dropKey}`}
@@ -1576,7 +1692,9 @@
 										? 'mdi:folder-move-outline'
 										: item.icon || 'mdi:folder-outline'}
 									width="16"
-									class="shrink-0 {isDropTarget ? 'text-primary-500' : 'opacity-70'}"
+									class="shrink-0 {isDropTarget
+										? 'text-tertiary-600 dark:text-primary-400'
+										: 'text-(--admin-text-muted)'}"
 									aria-hidden="true"
 								></iconify-icon>
 							{/if}
@@ -1607,8 +1725,9 @@
 					<div class="relative min-w-0 flex-1">
 						<iconify-icon
 							icon="mdi:magnify"
-							class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 opacity-50"
+							class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 text-(--admin-text-muted)"
 							width="18"
+							aria-hidden="true"
 						></iconify-icon>
 						<Input
 							id="media-gallery-search"
@@ -1631,7 +1750,7 @@
 								class="h-10! w-10! min-w-0! px-0! text-(--admin-text-muted) hover:bg-surface-500/10 dark:hover:bg-surface-500/20 {searchCriteria ||
 								hasAppliedFilters ||
 								jsonPathFilter.trim()
-									? 'text-primary-500'
+									? 'text-tertiary-600 dark:text-primary-500'
 									: ''}"
 								data-testid="media-advanced-search-mobile"
 							>
@@ -1756,8 +1875,9 @@
 				<div class="relative min-w-40 flex-1">
 					<iconify-icon
 						icon="mdi:magnify"
-						class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 opacity-50"
+						class="pointer-events-none absolute inset-s-3 top-1/2 z-10 -translate-y-1/2 text-(--admin-text-muted)"
 						width="18"
+						aria-hidden="true"
 					></iconify-icon>
 					<Input
 						id="media-gallery-search-desktop"
@@ -1781,7 +1901,7 @@
 							class="h-10! w-10! min-w-0! px-0! text-(--admin-text-muted) hover:bg-surface-500/10 dark:hover:bg-surface-500/20 {searchCriteria ||
 							hasAppliedFilters ||
 							jsonPathFilter.trim()
-								? 'text-primary-500'
+								? 'text-tertiary-600 dark:text-primary-500'
 								: ''}"
 						>
 							<iconify-icon icon="mdi:filter-variant" width="16"></iconify-icon>
@@ -1905,6 +2025,42 @@
 				debounced ?q= load is in flight, so the search box (toolbar, outside this
 				region) never unmounts or loses focus mid-query.
 			-->
+			{#if galleryFetchError && filteredFiles.length > 0}
+				<div
+					class="preset-tonal-error mb-2 flex flex-wrap items-center justify-between gap-2 rounded-(--admin-radius-card) border border-error-500/30 px-3 py-2 text-xs dark:border-error-500/40"
+					role="alert"
+					data-testid="media-gallery-error"
+				>
+					<div class="flex min-w-0 items-center gap-2">
+						<iconify-icon icon="mdi:alert-circle-outline" width="18" aria-hidden="true"
+						></iconify-icon>
+						<span class="font-semibold">{common_error()}:</span>
+						<span class="truncate">{galleryFetchError}</span>
+					</div>
+					<div class="flex shrink-0 items-center gap-1.5">
+						<Button
+							variant="tertiary"
+							size="sm"
+							leadingIcon="mdi:refresh"
+							onclick={retryGalleryLoad}
+							disabled={isRetryingLoad}
+							aria-busy={isRetryingLoad}
+							data-testid="media-gallery-retry"
+						>
+							{button_retry()}
+						</Button>
+						<Button
+							variant="ghost"
+							size="sm"
+							onclick={() => (clientFetchError = null)}
+							data-testid="media-gallery-error-dismiss"
+						>
+							{button_dismiss()}
+						</Button>
+					</div>
+				</div>
+			{/if}
+
 			{#if isSearching}
 				<div
 					class="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center"
@@ -1913,12 +2069,12 @@
 					data-testid="media-gallery-searching"
 				>
 					<span
-						class="mt-2 inline-flex items-center gap-2 rounded-full border border-primary-500/30 bg-(--admin-bg-card)/95 px-3 py-1 text-xs font-medium text-(--admin-text-body) shadow-sm"
+						class="mt-2 inline-flex items-center gap-2 rounded-full border border-tertiary-500/30 bg-(--admin-bg-card)/95 px-3 py-1 text-xs font-medium text-(--admin-text-body) shadow-sm dark:border-primary-500/30"
 					>
 						<iconify-icon
 							icon="mdi:loading"
 							width="14"
-							class="animate-spin text-primary-500 motion-reduce:animate-none"
+							class="animate-spin text-tertiary-600 motion-reduce:animate-none dark:text-primary-400"
 							aria-hidden="true"
 						></iconify-icon>
 						{mediagallery_loading_more()}
@@ -1934,6 +2090,9 @@
 						{isSelectionMode}
 						bind:selectedFiles
 						{publishedMediaIds}
+						{deletingIds}
+						loadError={galleryFetchError}
+						onRetryLoad={retryGalleryLoad}
 						{hasActiveFilters}
 						onClearFilters={clearMediaFilters}
 						onCreateFolder={() => handleCreateFolder()}
@@ -1941,6 +2100,7 @@
 						{isLoadingMore}
 						isRefreshing={isSearching}
 						onLoadMore={loadMoreMedia}
+						onDownloadFile={handleDownloadFile}
 						onEditImage={handleEditImage}
 						onSetFocalPoint={handleSetFocalPoint}
 						onOpenFileDetails={handleOpenFileDetails}
@@ -1950,24 +2110,28 @@
 				</AdminCard>
 			{:else}
 				{#await loadMediaTable()}
-					<div
-						class="flex flex-1 items-center justify-center py-16 text-sm text-(--admin-text-muted)"
-					>
-						{mediagallery_loading_table()}
-					</div>
+					<AdminCard class="flex min-h-0 w-full flex-1 flex-col">
+						<SmartTableLoading rows={6} columns={5} />
+					</AdminCard>
 				{:then mod}
 					<mod.default
 						{filteredFiles}
 						{isSelectionMode}
 						bind:selectedFiles
 						{publishedMediaIds}
+						{deletingIds}
+						loadError={galleryFetchError}
+						onRetryLoad={retryGalleryLoad}
 						{hasActiveFilters}
 						onClearFilters={clearMediaFilters}
+						onUpload={() => fileUploadInput?.click()}
+						onCreateFolder={() => handleCreateFolder()}
 						serverHasMore={mediaPagination.hasNextPage}
 						serverTotal={mediaPagination.total}
 						serverLoaded={files.length}
 						{isLoadingMore}
 						onLoadMore={loadMoreMedia}
+						onDownloadFile={handleDownloadFile}
 						onEditImage={handleEditImage}
 						onSetFocalPoint={handleSetFocalPoint}
 						onOpenFileDetails={handleOpenFileDetails}

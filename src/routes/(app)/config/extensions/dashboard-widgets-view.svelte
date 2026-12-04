@@ -112,7 +112,7 @@
 		<h2 class="text-base sm:text-lg font-bold text-surface-900 dark:text-surface-100">
 			{dwv_heading()}
 		</h2>
-		<p class="hidden sm:block text-sm text-surface-500 dark:text-surface-400">
+		<p class="hidden sm:block text-sm text-(--admin-text-muted)">
 			{dwv_intro()}
 		</p>
 	</div>
@@ -123,7 +123,7 @@
 			class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4 bg-(--admin-bg-card) border border-surface-500/20"
 		>
 			<div
-				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-primary"
 			>
 				<iconify-icon icon="mdi:view-dashboard" width="20" aria-hidden="true"></iconify-icon>
 			</div>
@@ -143,7 +143,7 @@
 			class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4 bg-(--admin-bg-card) border border-surface-500/20"
 		>
 			<div
-				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg bg-success-500/10 text-success-600 dark:text-success-400"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-success"
 			>
 				<iconify-icon icon="mdi:gift-outline" width="20" aria-hidden="true"></iconify-icon>
 			</div>
@@ -163,7 +163,7 @@
 			class="flex items-center gap-3.5 p-4 bg-(--admin-bg-card) border border-surface-500/20"
 		>
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-600 dark:text-tertiary-400"
+				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-tertiary"
 			>
 				<iconify-icon icon="mdi:star-outline" width="22" aria-hidden="true"></iconify-icon>
 			</div>
@@ -179,7 +179,7 @@
 			class="flex items-center gap-3.5 p-4 bg-(--admin-bg-card) border border-surface-500/20"
 		>
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-secondary-500/10 text-secondary-600 dark:text-secondary-400"
+				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-secondary"
 			>
 				<iconify-icon icon="mdi:chart-line" width="22" aria-hidden="true"></iconify-icon>
 			</div>
@@ -212,8 +212,8 @@
 						onclick={() => (categoryFilter = cat.id as any)}
 						class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {categoryFilter ===
 						cat.id
-							? 'bg-(--admin-bg-card) text-primary-600 dark:text-primary-400 shadow-xs'
-							: 'text-surface-600 dark:text-surface-400 hover:text-surface-900'}"
+							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
+							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
 					>
 						{cat.label}
 					</button>
@@ -230,8 +230,8 @@
 						onclick={() => (licenseFilter = lic.id as any)}
 						class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {licenseFilter ===
 						lic.id
-							? 'bg-(--admin-bg-card) text-primary-600 dark:text-primary-400 shadow-xs'
-							: 'text-surface-600 dark:text-surface-400 hover:text-surface-900'}"
+							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
+							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
 					>
 						{lic.label}
 					</button>
@@ -243,13 +243,13 @@
 	<!-- Widgets Grid -->
 	{#if filteredWidgets.length === 0}
 		<div
-			class="flex flex-col items-center justify-center py-16 text-center text-surface-400"
+			class="flex flex-col items-center justify-center py-16 text-center text-(--admin-text-muted)"
 			data-testid="dashboard-widgets-empty"
 		>
-			<iconify-icon icon="mdi:view-dashboard-outline" width="48" class="mb-2 opacity-50"
+			<iconify-icon icon="mdi:view-dashboard-outline" width="48" class="mb-2" aria-hidden="true"
 			></iconify-icon>
-			<p class="text-base font-medium">{dwv_empty()}</p>
-			<p class="text-xs text-surface-600 dark:text-surface-400">
+			<p class="text-base font-medium text-(--admin-text-body)">{dwv_empty()}</p>
+			<p class="text-xs text-(--admin-text-muted)">
 				{dwv_empty_hint()}
 			</p>
 		</div>
@@ -267,7 +267,7 @@
 						<div class="flex items-start justify-between gap-3">
 							<div class="flex items-center gap-3">
 								<div
-									class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 text-primary-600 dark:bg-surface-700/60 dark:text-primary-400"
+									class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 text-tertiary-600 dark:bg-surface-700/60 dark:text-primary-400"
 								>
 									<iconify-icon
 										icon={widget.icon || 'mdi:view-dashboard'}
@@ -279,7 +279,7 @@
 									<h3 class="font-bold text-surface-900 dark:text-surface-100 leading-tight">
 										{widget.name}
 									</h3>
-									<p class="text-xs text-surface-500 font-mono">
+									<p class="text-xs text-(--admin-text-muted) font-mono">
 										v{widget.version} · {widget.id}
 									</p>
 								</div>
@@ -291,6 +291,8 @@
 									: widget.license === 'freemium'
 										? 'tertiary'
 										: 'warning'}
+								preset={widget.license === 'freemium' ? 'tonal' : undefined}
+								color={widget.license === 'freemium' ? 'tertiary' : undefined}
 								size="sm"
 							>
 								{widget.license === 'free'
@@ -327,12 +329,13 @@
 					</div>
 
 					<div class="mt-4 flex items-center justify-between border-t border-surface-500/15 pt-3">
-						<span class="text-[11px] text-surface-400">
+						<span class="text-[11px] text-(--admin-text-muted)">
 							CMS {widget.sveltycms}
 						</span>
 						<Button
 							variant="ghost"
 							size="sm"
+							class="text-(--admin-text-muted)"
 							onclick={() => openDetail(widget)}
 							data-testid={`dashboard-widget-inspect-${widget.id}`}
 						>
@@ -358,7 +361,7 @@
 		<div class="flex flex-col gap-4" data-testid="dashboard-widget-detail-modal">
 			<div class="flex items-center gap-3">
 				<div
-					class="flex h-12 w-12 items-center justify-center rounded-lg bg-surface-500/10 text-primary-500 dark:bg-surface-700"
+					class="flex h-12 w-12 items-center justify-center rounded-lg bg-surface-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400"
 				>
 					<iconify-icon icon={detailWidget.icon || 'mdi:view-dashboard'} width="28"></iconify-icon>
 				</div>
@@ -382,27 +385,25 @@
 				class="grid grid-cols-2 gap-3 rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 text-xs"
 			>
 				<div>
-					<span class="text-surface-500 block">{dwv_author()}</span>
-					<span class="font-medium text-surface-600 dark:text-surface-400"
+					<span class="text-(--admin-text-muted) block">{dwv_author()}</span>
+					<span class="font-medium text-(--admin-text-body)"
 						>{detailWidget.author || 'SveltyCMS'}</span
 					>
 				</div>
 				<div>
-					<span class="text-surface-500 block">{dwv_license_model()}</span>
-					<span class="font-medium capitalize text-surface-600 dark:text-surface-400">
+					<span class="text-(--admin-text-muted) block">{dwv_license_model()}</span>
+					<span class="font-medium capitalize text-(--admin-text-body)">
 						{detailWidget.license}
 						{detailWidget.price ? `(€${detailWidget.price.toFixed(2)})` : ''}
 					</span>
 				</div>
 				<div>
-					<span class="text-surface-500 block">{dwv_cms_compat()}</span>
-					<span class="font-mono text-surface-600 dark:text-surface-400"
-						>{detailWidget.sveltycms}</span
-					>
+					<span class="text-(--admin-text-muted) block">{dwv_cms_compat()}</span>
+					<span class="font-mono text-(--admin-text-body)">{detailWidget.sveltycms}</span>
 				</div>
 				<div>
-					<span class="text-surface-500 block">{dwv_default_grid()}</span>
-					<span class="font-medium text-surface-600 dark:text-surface-400"
+					<span class="text-(--admin-text-muted) block">{dwv_default_grid()}</span>
+					<span class="font-medium text-(--admin-text-body)"
 						>{detailWidget.defaultSize.w}
 						{dwv_grid_cols()}
 						{detailWidget.defaultSize.h}
@@ -412,9 +413,7 @@
 			</div>
 
 			{#if detailWidget.requiresPlugin}
-				<div
-					class="flex items-center gap-2 rounded-lg bg-warning-500/10 p-2.5 text-xs text-warning-600 dark:text-warning-400"
-				>
+				<div class="flex items-center gap-2 rounded-lg preset-tonal-warning p-2.5 text-xs">
 					<iconify-icon icon="mdi:alert-circle-outline" width="16"></iconify-icon>
 					<span
 						>{dwv_plugin_req_part1()} <strong>{detailWidget.requiresPlugin}</strong>{' '}

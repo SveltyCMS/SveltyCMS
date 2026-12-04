@@ -216,10 +216,10 @@
 			</div>
 
 			<AdminCard
-				class="h-48 overflow-y-auto border border-(--admin-border-default) bg-surface-500/30! p-2 dark:bg-surface-900/20!"
+				class="h-48 overflow-y-auto border border-(--admin-border-default) bg-surface-500/10! p-2 dark:bg-surface-900/20!"
 			>
 				{#each filteredPermissions as perm (perm._id)}
-					<div class="p-1 hover:bg-surface-500/40 dark:hover:bg-surface-900/20 rounded">
+					<div class="p-1 hover:bg-surface-500/20 dark:hover:bg-surface-900/20 rounded">
 						<Checkbox
 							checked={localSelectedPermissions.includes(perm._id)}
 							onchange={() => togglePermission(perm._id)}
@@ -227,14 +227,21 @@
 						/>
 					</div>
 				{:else}
-					<div class="text-center p-4 opacity-50 text-sm">{access_role_no_permissions()}</div>
+					<div class="text-center p-4 text-(--admin-text-muted) text-sm">
+						{access_role_no_permissions()}
+					</div>
 				{/each}
 			</AdminCard>
 		</div>
 	</form>
 
 	<footer class="modal-footer flex justify-end gap-4">
-		<Button variant="ghost" onclick={() => dismiss(false)} data-testid="role-modal-cancel">
+		<Button
+			variant="ghost"
+			onclick={() => dismiss(false)}
+			data-testid="role-modal-cancel"
+			class="text-(--admin-text-muted)"
+		>
 			{button_cancel()}
 		</Button>
 		<Button variant="primary" type="submit" form="roleForm" data-testid="role-modal-submit">

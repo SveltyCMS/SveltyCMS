@@ -46,6 +46,16 @@ vi.mock("@src/content/index.server", () => ({
   },
 }));
 
+const workflowEnrolment = vi.hoisted(() => ({
+  initializeWorkflow: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@src/services/sdk/namespaces/collections/lazy-services", () => ({
+  getWorkflowServiceLazy: vi.fn().mockResolvedValue({
+    initializeWorkflow: workflowEnrolment.initializeWorkflow,
+  }),
+}));
+
 vi.mock("@src/services/core/settings-service", () => ({
   getPrivateSettingSync: vi.fn().mockReturnValue(true),
   getPublicSettingSync: vi.fn().mockReturnValue(false),
@@ -289,7 +299,11 @@ describe("publish promotion", () => {
   type PublishCms = {
     cms: LocalCMS;
     drafts: { getDraft: ReturnType<typeof vi.fn>; promoteDraft: ReturnType<typeof vi.fn> };
-    collections: { update: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+    collections: {
+      update: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+      getSchema: ReturnType<typeof vi.fn>;
+    };
   };
 
   function makePublishCms(
@@ -313,6 +327,7 @@ describe("publish promotion", () => {
     const collections = {
       update: vi.fn().mockResolvedValue({ success: true, data: { _id: "entry-1", title: "form" } }),
       create: vi.fn().mockResolvedValue({ success: true, data: { _id: "new-1", title: "form" } }),
+      getSchema: vi.fn().mockResolvedValue({ _id: "posts", name: "posts" }),
     };
     return { cms: { drafts, collections } as unknown as LocalCMS, drafts, collections };
   }
@@ -451,6 +466,8 @@ describe("publish promotion", () => {
       { title: "form", status: StatusTypes.publish },
       expect.objectContaining({ tenantId: TENANT, user: event.locals.user }),
     );
+    // A8: API-created entries enrol in the collection workflow before the 201.
+    expect(workflowEnrolment.initializeWorkflow).toHaveBeenCalledWith("new-1", "posts", TENANT);
   });
 
   it("fails closed when the draft lookup fails instead of writing over it", async () => {

@@ -83,7 +83,7 @@ describe("guarded JSON array parser", () => {
 describe("SQLite round-trip for unregistered JSON array columns", () => {
   let adapter: SQLiteAdapter;
   const instanceId = "wf-instance-json-1";
-  const userId = "user-json-1";
+  const userId = "user-json-1" as DatabaseId;
 
   const history = [
     { fromState: "draft", toState: "review", userId: "user-1", timestamp: 1_780_000_000_000 },

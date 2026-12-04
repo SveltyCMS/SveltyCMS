@@ -1646,6 +1646,7 @@ const SetupState = {
 };
 
 let setupStateValue = SetupState.COMPLETE;
+let mockSetupGeneration = 0;
 const mockSetupCheck = {
   isSetupComplete: mock(() => setupStateValue === SetupState.COMPLETE),
   isSetupFullyComplete: mock(() => setupStateValue === SetupState.COMPLETE),
@@ -1653,7 +1654,10 @@ const mockSetupCheck = {
   getSetupState: mock(async () => setupStateValue),
   peekSetupState: mock(() => null),
   SetupState,
-  invalidateSetupCache: mock(() => {}),
+  getFastSetupCacheGeneration: mock(() => mockSetupGeneration),
+  invalidateSetupCache: mock(() => {
+    mockSetupGeneration += 1;
+  }),
   setSetupComplete: mock((val: boolean) => {
     setupStateValue = val ? SetupState.COMPLETE : SetupState.MISSING_CONFIG;
   }),

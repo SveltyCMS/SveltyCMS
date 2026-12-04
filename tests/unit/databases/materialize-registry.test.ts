@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, type Table } from "drizzle-orm";
 import { PostgreSQLAdapter } from "@src/databases/postgresql/postgres-adapter";
 import { materializedColumnTypes } from "@src/databases/core/drizzle-sql-helpers";
 
@@ -44,14 +44,14 @@ describe("materialized column registry", () => {
   it("rebuilds a stale table def so a views patch does not rewrite data", () => {
     const adapter = new PostgreSQLAdapter();
     const stale = adapter.getTable("Articles");
-    expect(getTableColumns(stale).views).toBeUndefined();
+    expect(getTableColumns(stale as Table).views).toBeUndefined();
 
     adapter.rememberMaterializedColumns(ARTICLES);
 
     const fresh = adapter.getTable("Articles");
     expect(fresh).not.toBe(stale);
-    expect(getTableColumns(fresh).views).toBeDefined();
-    expect(getTableColumns(adapter.getTable("articles")).views).toBeDefined();
+    expect(getTableColumns(fresh as Table).views).toBeDefined();
+    expect(getTableColumns(adapter.getTable("articles") as Table).views).toBeDefined();
 
     const patched = adapter.prepareValues(
       fresh,

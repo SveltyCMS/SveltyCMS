@@ -26,8 +26,12 @@ import type { DatabaseResult, Role } from "../../databases/db-interface";
  * Checks if config/private.ts exists.
  * Safe to call from anywhere (middleware, Vite, etc.)
  */
-import { isSetupComplete, invalidateFastSetupCache } from "../setup-check-fast";
-export { isSetupComplete, invalidateFastSetupCache };
+import {
+  isSetupComplete,
+  invalidateFastSetupCache,
+  getFastSetupCacheGeneration,
+} from "../setup-check-fast";
+export { isSetupComplete, invalidateFastSetupCache, getFastSetupCacheGeneration };
 
 // Memoization
 let setupDbStatus: boolean | null = null;
@@ -116,7 +120,7 @@ export async function isSetupCompleteAsync(): Promise<boolean> {
 
     if (!hasAdmin || !hasRoles) {
       if (process.env.TEST_MODE !== "true") {
-        const missing = [!hasAdmin && "an admin account", !hasRoles && "roles"]
+        const missing = [!hasAdmin && "admin account", !hasRoles && "roles"]
           .filter(Boolean)
           .join(" and ");
         logger

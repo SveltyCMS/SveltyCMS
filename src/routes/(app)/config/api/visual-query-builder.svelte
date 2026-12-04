@@ -218,7 +218,12 @@
 							{api_vqb_filter_conditions()}
 							{@render helpTrigger(api_vqb_help_filters(), api_vqb_filter_conditions())}
 						</span>
-						<Button variant="ghost" size="sm" class="text-xs" onclick={addFilter}>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="text-xs text-(--admin-text-muted)"
+							onclick={addFilter}
+						>
 							<iconify-icon icon="mdi:plus" width="16" class="me-1"></iconify-icon>
 							{api_vqb_add_filter()}
 						</Button>
@@ -254,7 +259,7 @@
 								<Button
 									variant="ghost"
 									size="sm"
-									class="text-error-500 hover:bg-error-500/10 shrink-0 p-1.5"
+									class="text-error-600 dark:text-error-100 hover:bg-error-500/10 shrink-0 p-1.5"
 									onclick={() => removeFilter(filter.id)}
 									aria-label={api_vqb_remove_filter_aria()}
 								>
@@ -345,7 +350,7 @@
 						{api_vqb_rest_endpoint()}
 						{@render helpTrigger(api_vqb_help_rest_url(), api_vqb_rest_endpoint())}
 					</h3>
-					<Badge variant="tertiary" size="sm">GET</Badge>
+					<Badge preset="tonal" color="tertiary" size="sm">GET</Badge>
 				</div>
 
 				<div
@@ -363,7 +368,7 @@
 					</h3>
 					<button
 						type="button"
-						class="text-xs text-primary-500 hover:underline flex items-center gap-1"
+						class="text-xs text-tertiary-600 dark:text-primary-400 hover:underline flex items-center gap-1"
 						onclick={() => copyToClipboard(generatedGraphql, 'GraphQL Query')}
 					>
 						<iconify-icon icon="mdi:content-copy" width="14"></iconify-icon>
@@ -401,7 +406,7 @@
 							<button
 								type="button"
 								onclick={() => copyToClipboard(executeResponse || '', 'Response')}
-								class="rounded p-1 text-surface-400 hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-primary-500"
+								class="rounded p-1 text-(--admin-text-muted) hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-primary-500"
 								aria-label={api_vqb_copy_response_aria()}
 							>
 								<iconify-icon icon="mdi:content-copy" width="16"></iconify-icon>

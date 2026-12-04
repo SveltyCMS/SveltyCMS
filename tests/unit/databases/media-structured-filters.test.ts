@@ -165,6 +165,7 @@ describe("media.files.getByFolder — structured filters (SQLite)", () => {
 
     const uploaded = await adapter.media.files.uploadMany(rows.map(toEntity), { tenantId: TENANT });
     expect(uploaded.success, JSON.stringify(uploaded).slice(0, 300)).toBe(true);
+    if (!uploaded.success) throw new Error(uploaded.message);
     expect(uploaded.data).toHaveLength(FILTER_ROWS + 2);
   }, 60_000);
 

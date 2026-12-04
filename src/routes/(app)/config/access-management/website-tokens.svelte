@@ -496,7 +496,7 @@
 	<AdminCard class="mb-4 border border-(--admin-border-default)">
 		<div class="p-2 space-y-2">
 			<h4
-				class="h4 mb-2 font-bold text-tertiary-500 dark:text-primary-500"
+				class="h4 mb-2 font-bold text-tertiary-600 dark:text-primary-400"
 				data-testid="website-tokens-generate"
 			>
 				{tokens_generate_heading()}
@@ -561,7 +561,7 @@
 			<div class="mt-4">
 				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
 					<div class="flex items-center gap-1.5">
-						<h5 class="h5 text-tertiary-500 dark:text-primary-500 font-bold">
+						<h5 class="h5 text-tertiary-600 dark:text-primary-400 font-bold">
 							{tokens_permissions()}
 						</h5>
 						<Tooltip
@@ -583,7 +583,7 @@
 					</div>
 				</div>
 				<AdminCard
-					class="max-h-60 overflow-y-auto p-4 border border-(--admin-border-default) bg-surface-500/30 dark:bg-surface-900/20"
+					class="max-h-60 overflow-y-auto p-4 border border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-900/20"
 					role="group"
 					aria-labelledby="permissions-title"
 				>
@@ -606,7 +606,7 @@
 							{/each}
 						</div>
 					{:else}
-						<div class="text-xs text-center p-4 italic opacity-50">
+						<div class="text-xs text-center p-4 italic text-(--admin-text-muted)">
 							{tokens_no_permissions_match()}
 						</div>
 					{/if}
@@ -627,7 +627,7 @@
 		<div class="p-2">
 			<div class={SMART_TABLE_TOOLBAR}>
 				<div class="flex items-center gap-2">
-					<h4 class="h4 font-bold text-tertiary-500 dark:text-primary-500">{tokens_existing()}</h4>
+					<h4 class="h4 font-bold text-tertiary-600 dark:text-primary-400">{tokens_existing()}</h4>
 					{#if smartTable.selectedCount > 0}
 						<Button variant="error" onclick={bulkDeleteTokens} size="sm">
 							{tokens_delete_selected({ count: smartTable.selectedCount })}
@@ -784,7 +784,7 @@
 								<Button
 									variant="transparent"
 									type="button"
-									class="h-auto! w-full justify-center! p-0! text-xs! font-bold text-tertiary-500 dark:text-primary-500"
+									class="h-auto! w-full justify-center! p-0! text-xs! font-bold text-tertiary-600 dark:text-primary-400"
 									onclick={() => smartTable.setSort(header.key)}
 									aria-label={`Sort by ${header.label}`}
 								>
@@ -866,9 +866,9 @@
 											)}
 											<span
 												class={daysLeft < 7 && daysLeft > 0
-													? 'text-warning-500 font-bold'
+													? 'text-warning-900 dark:text-warning-400 font-bold'
 													: daysLeft <= 0
-														? 'text-error-500 font-bold'
+														? 'text-error-600 dark:text-error-100 font-bold'
 														: ''}
 											>
 												{formatDate(token.expiresAt)}
@@ -877,7 +877,7 @@
 												{/if}
 											</span>
 										{:else}
-											<span class="opacity-50">{tokens_never()}</span>
+											<span class="text-(--admin-text-muted)">{tokens_never()}</span>
 										{/if}
 									{:else if header.key === 'tenantId'}
 										{#if token.tenantId}

@@ -55,6 +55,7 @@ vi.mock("@src/services/cache/collection-etag", async (importOriginal) => {
 });
 
 import { cacheService } from "@src/databases/cache/cache-service";
+import { responseCache } from "@src/services/cache/response-cache";
 import { createMockEvent } from "./test-utils";
 
 beforeEach(() => {
@@ -361,5 +362,71 @@ describe("handleApiRequests middleware paths", () => {
     expect(res.status).toBe(304);
     expect(res.headers.get("x-cache")).toBe("COL-304");
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("allows reviewer self-profile writes while denying reviewer user-directory writes and anonymous callers", async () => {
+    const reviewer = { _id: "u-rev", role: "reviewer" };
+    const resolve = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const selfSave = createMockEvent("/api/user/update-user-attributes", {
+      method: "PUT",
+      user: reviewer,
+    });
+    const saveRes = await handleApiRequests({ event: selfSave, resolve });
+    expect(saveRes.status).toBe(200);
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    const dirCreate = createMockEvent("/api/user/create-user", {
+      method: "POST",
+      user: reviewer,
+    });
+    const createRes = await handleApiRequests({ event: dirCreate, resolve });
+    expect(createRes.status).toBe(403);
+
+    const anonSave = createMockEvent("/api/user/update-user-attributes", {
+      method: "PUT",
+      user: { _id: "anon-1", role: "guest", isAnonymous: true },
+    });
+    const anonRes = await handleApiRequests({ event: anonSave, resolve });
+    expect(anonRes.status).toBe(401);
+  });
+
+  it("does not warm responseCache for GET /api/workflows?entryId=... (dynamic workflow state)", async () => {
+    const setSpy = vi.spyOn(responseCache, "set");
+    const event = createMockEvent("/api/workflows?entryId=entry-1", {
+      method: "GET",
+      user: admin,
+    });
+    const body = JSON.stringify({ state: "draft", transitions: ["review"] });
+    const resolve = vi.fn().mockImplementation(async (ev: RequestEvent) => {
+      ev.locals.apiBody = body;
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const res = await handleApiRequests({ event, resolve });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-cache")).toBe("NOCACHE");
+    expect(setSpy).not.toHaveBeenCalled();
+    setSpy.mockRestore();
+  });
+
+  it("declares getPipeline and pipeline caches before overallState.subscribe in hooks.server.ts (no boot TDZ)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const src = readFileSync(join(process.cwd(), "src", "hooks.server.ts"), "utf8");
+    const subscribeIdx = src.indexOf("const unsubscribe = overallState.subscribe(");
+    const cacheDeclIdx = src.indexOf("let cachedPipelineReady");
+    const getPipelineDeclIdx = src.indexOf("async function getPipeline");
+
+    expect(subscribeIdx).toBeGreaterThan(-1);
+    expect(cacheDeclIdx).toBeGreaterThan(-1);
+    expect(getPipelineDeclIdx).toBeGreaterThan(-1);
+    expect(cacheDeclIdx).toBeLessThan(subscribeIdx);
+    expect(getPipelineDeclIdx).toBeLessThan(subscribeIdx);
   });
 });

@@ -626,4 +626,47 @@ describe("Enterprise workflow, staging & inbox parity across all DB engines", ()
     expect(selfApprove.status).toBe(403);
     expect(JSON.stringify(selfApprove.body)).toContain("SELF_APPROVAL");
   }, 60_000);
+
+  it("allows non-admin license-status reads and reviewer own-profile updates without 403 noise", async () => {
+    // Editor & Reviewer polling extension license booleans must get 200 (not 403)
+    const editorLic = await apiCall(
+      authorCookie,
+      "/api/system/license-status?type=dashboard&id=security",
+    );
+    expect(editorLic.status).toBe(200);
+    expect(typeof editorLic.body?.active).toBe("boolean");
+
+    const reviewerLic = await apiCall(
+      reviewerACookie,
+      "/api/system/license-status?type=widget&id=seo",
+    );
+    expect(reviewerLic.status).toBe(200);
+    expect(typeof reviewerLic.body?.active).toBe("boolean");
+
+    // Reviewer saving own user settings via /api/user/update-user-attributes must succeed
+    const selfUpdate = await apiCall(reviewerACookie, "/api/user/update-user-attributes", {
+      method: "PUT",
+      body: JSON.stringify({
+        user_id: "self",
+        newUserData: { preferences: { rtc: { sounds: true } } },
+      }),
+    });
+    expect(
+      selfUpdate.status,
+      `Reviewer self settings save: ${JSON.stringify(selfUpdate.body)}`,
+    ).toBe(200);
+
+    // Reviewer still cannot read/create arbitrary users or mutate another user's profile
+    const dirRead = await apiCall(reviewerACookie, "/api/user");
+    expect(dirRead.status).toBe(403);
+
+    const otherUpdate = await apiCall(reviewerACookie, "/api/user/update-user-attributes", {
+      method: "PUT",
+      body: JSON.stringify({
+        user_id: "00000000-0000-7000-8000-000000000099",
+        newUserData: { username: "Hijacked" },
+      }),
+    });
+    expect(otherUpdate.status).toBe(403);
+  }, 60_000);
 });

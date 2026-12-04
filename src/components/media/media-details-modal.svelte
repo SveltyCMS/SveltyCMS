@@ -1003,9 +1003,7 @@
 				>
 					{file.filename}
 				</h2>
-				<p
-					class="mt-1 truncate font-mono text-[10px] text-surface-500 sm:text-[11px] dark:text-surface-400"
-				>
+				<p class="mt-1 truncate font-mono text-[10px] text-(--admin-text-muted) sm:text-[11px]">
 					{file._id}
 				</p>
 			</div>
@@ -1053,7 +1051,7 @@
 											{#if nameSaveStatus === 'saving'}
 												<iconify-icon
 													icon="mdi:loading"
-													class="animate-spin text-surface-400"
+													class="animate-spin text-(--admin-text-muted)"
 													width="14"
 												></iconify-icon>
 											{:else if nameSaveStatus === 'saved'}
@@ -1065,7 +1063,7 @@
 										<Button
 											variant="ghost"
 											dir="auto"
-											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-primary-500 dark:text-surface-100"
+											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 											onclick={startEditName}
 											aria-label="Edit asset name"
 											>{file.metadata?.name || file.filename || 'Untitled'}</Button
@@ -1106,7 +1104,7 @@
 												{#if altSaveStatus === 'saving'}
 													<iconify-icon
 														icon="mdi:loading"
-														class="animate-spin text-surface-400"
+														class="animate-spin text-(--admin-text-muted)"
 														width="14"
 													></iconify-icon>
 												{:else if altSaveStatus === 'saved'}
@@ -1202,7 +1200,7 @@
 											<Button
 												variant="ghost"
 												dir="auto"
-												class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-primary-500 dark:text-surface-100"
+												class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 												onclick={startEditAlt}
 												aria-label="Edit alt text">{file.metadata?.alt || 'Add alt text…'}</Button
 											>
@@ -1235,7 +1233,7 @@
 											{#if captionSaveStatus === 'saving'}
 												<iconify-icon
 													icon="mdi:loading"
-													class="animate-spin text-surface-400"
+													class="animate-spin text-(--admin-text-muted)"
 													width="14"
 												></iconify-icon>
 											{:else if captionSaveStatus === 'saved'}
@@ -1247,7 +1245,7 @@
 										<Button
 											variant="ghost"
 											dir="auto"
-											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-primary-500 dark:text-surface-100"
+											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 											onclick={startEditCaption}
 											aria-label="Edit caption">{file.metadata?.caption || 'Add caption…'}</Button
 										>
@@ -1293,7 +1291,9 @@
 										{processingStatus}
 									</Badge>
 									{#if processingStatus === 'failed' && file.metadata?.processingError}
-										<span class="text-[10px] text-error-500">{file.metadata.processingError}</span>
+										<span class="text-[10px] text-error-600 dark:text-error-400"
+											>{file.metadata.processingError}</span
+										>
 									{/if}
 								</dd>
 							</div>
@@ -1409,7 +1409,10 @@
 					<div
 						class="flex flex-col items-center gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 text-center dark:border-surface-500/40 dark:bg-surface-900/60"
 					>
-						<iconify-icon icon="mdi:cloud-upload-outline" width="28" class="text-surface-400"
+						<iconify-icon
+							icon="mdi:cloud-upload-outline"
+							width="28"
+							class="text-(--admin-text-muted)"
 						></iconify-icon>
 						<div>
 							<h4 class="text-sm font-semibold text-surface-600 dark:text-surface-100">
@@ -1520,12 +1523,14 @@
 												>
 													<p class="font-semibold text-surface-600 dark:text-surface-100">
 														{change.field}
-														<span class="ms-1 font-normal text-surface-500">({change.type})</span>
+														<span class="ms-1 font-normal text-(--admin-text-muted)"
+															>({change.type})</span
+														>
 													</p>
 													{#if change.oldValue !== undefined || change.newValue !== undefined}
 														<p class="mt-1 font-mono text-[11px] text-(--admin-text-muted)">
 															{#if change.oldValue !== undefined}
-																<span class="text-error-500 line-through"
+																<span class="text-error-600 line-through dark:text-error-400"
 																	>{String(change.oldValue)}</span
 																>
 															{/if}
@@ -1653,7 +1658,7 @@
 									>
 										<div class="min-w-0">
 											<span
-												class="text-[10px] font-semibold uppercase tracking-wide text-primary-500"
+												class="text-[10px] font-semibold uppercase tracking-wide text-tertiary-600 dark:text-primary-400"
 												>{ref.collection}</span
 											>
 											<p class="mt-0.5 text-xs font-medium text-surface-600 dark:text-surface-100">
@@ -1680,7 +1685,7 @@
 										<iconify-icon
 											icon="mdi:link-variant-off"
 											width="28"
-											class="mb-2 text-surface-400"
+											class="mb-2 text-(--admin-text-muted)"
 										></iconify-icon>
 										<p class="text-xs text-(--admin-text-muted)">
 											This asset is not referenced in any collections.

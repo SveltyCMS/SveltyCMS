@@ -49,8 +49,17 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:auth": ["*"], // Authentication endpoints (2FA setup, disable, backup codes, etc.)
   "api:events": ["*"], // Real-time collaboration stream
 
-  // User Management - Admin and Editor
-  "api:user": ["admin", "editor"], // User management (includes profile updates)
+  // User Management — directory & admin writes stay admin/editor; self-service
+  // profile/security sub-routes are open to any authenticated role (each handler
+  // enforces `isSelf || isAdmin || user:write` and strips privileged fields).
+  "api:user": ["admin", "editor"],
+  "api:user/me": ["*"],
+  "api:user/update-user-attributes": ["*"],
+  "api:user/save-avatar": ["*"],
+  "api:user/delete-avatar": ["*"],
+  "api:user/verify-password": ["*"],
+  "api:user/sessions": ["*"],
+  "api:user/2fa": ["*"],
 
   // Workflow review/approval — the Reviewer seat needs this, transitions are
   // re-authorised per transition inside the handler/service.

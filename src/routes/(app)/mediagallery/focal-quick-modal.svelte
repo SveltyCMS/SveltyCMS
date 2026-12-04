@@ -186,7 +186,7 @@ and rule-of-thirds grid overlay.
 		></div>
 
 		<div
-			class="relative flex max-h-[90vh] w-full flex-col rounded bg-surface-500/10 shadow-xl dark:bg-surface-800 mx-4"
+			class="relative mx-4 flex max-h-[90vh] w-full flex-col rounded bg-(--admin-bg-card) shadow-xl dark:bg-surface-800"
 			class:max-w-lg={!focalPointPluginEnabled}
 			class:max-w-3xl={focalPointPluginEnabled}
 			transition:adminFade={{ duration: 150 }}
@@ -199,7 +199,7 @@ and rule-of-thirds grid overlay.
 					<iconify-icon
 						icon="mdi:crosshairs-gps"
 						width="24"
-						class="text-tertiary-500 dark:text-primary-500"
+						class="text-tertiary-600 dark:text-primary-400"
 					></iconify-icon>
 					{mediagallery_focal_title()}
 				</h3>

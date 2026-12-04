@@ -310,13 +310,13 @@ Features:
 			<span class="ms-3 text-lg">{wd_loading()}</span>
 		</div>
 	{:else if error}
-		<div class="rounded border border-error-500/20 bg-error-500/10 p-4 dark:bg-error-900/20">
+		<div class="rounded border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-4">
 			<div class="flex items-start gap-3">
-				<iconify-icon icon="mdi:alert-circle" width="24" class="mt-1 text-xl text-error-600"
+				<iconify-icon icon="mdi:alert-circle" width="24" class="mt-1 text-xl text-current"
 				></iconify-icon>
 				<div>
-					<h3 class="font-semibold text-error-600 dark:text-error-400">{wd_error_heading()}</h3>
-					<p class="text-error-600 dark:text-error-400">{error}</p>
+					<h3 class="font-semibold text-current">{wd_error_heading()}</h3>
+					<p class="text-current">{error}</p>
 					<button
 						onclick={() => loadWidgets()}
 						class="mt-2 rounded bg-error-500 px-3 py-1 text-sm text-white hover:bg-error-600"
@@ -329,16 +329,16 @@ Features:
 		<!-- Permission Notice -->
 		{#if !canManageWidgets}
 			<div
-				class="rounded border border-warning-500/20 bg-warning-500/10 p-4 dark:bg-warning-900/20"
+				class="rounded border border-warning-500/30 dark:border-warning-500/40 preset-tonal-warning p-4"
 			>
 				<div class="flex items-start gap-3">
-					<iconify-icon icon="mdi:information" width="24" class="mt-1 text-xl text-warning-600"
+					<iconify-icon icon="mdi:information" width="24" class="mt-1 text-xl text-current"
 					></iconify-icon>
 					<div>
-						<h3 class="font-semibold text-warning-600 dark:text-warning-400">
+						<h3 class="font-semibold text-current">
 							{wd_limited_access()}
 						</h3>
-						<p class="text-warning-600 dark:text-warning-400">
+						<p class="text-current">
 							{wd_limited_access_desc()}
 						</p>
 					</div>
@@ -349,26 +349,20 @@ Features:
 		<!-- Summary Cards with Colored Backgrounds and Tooltips -->
 		<div class="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4" data-testid="widget-stats">
 			<!-- Total Widgets -->
-			<div
-				class="relative rounded bg-tertiary-500/10 p-2.5 sm:p-4 shadow-sm transition-all hover:bg-tertiary-500/10 dark:bg-tertiary-900/20 dark:hover:bg-tertiary-900/20"
-			>
+			<div class="relative rounded preset-tonal-tertiary p-2.5 sm:p-4 shadow-sm transition-all">
 				<Button
-					variant="ghost"
+					variant="transparent"
 					aria-label={wd_info_total_aria()}
 					title={wd_info_total_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-tertiary-600 dark:text-tertiary-400"
+					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
 				>
 					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
 				</Button>
 				<div class="flex items-center gap-3">
-					<iconify-icon
-						icon="mdi:widgets"
-						width="24"
-						class="text-2xl text-tertiary-600 dark:text-tertiary-400"
-					></iconify-icon>
+					<iconify-icon icon="mdi:widgets" width="24" class="text-2xl text-current"></iconify-icon>
 					<div>
-						<h3 class="font-semibold text-tertiary-600 dark:text-tertiary-400">{wd_total()}</h3>
-						<p class="text-2xl font-bold text-tertiary-600 dark:text-tertiary-400">
+						<h3 class="font-semibold text-current">{wd_total()}</h3>
+						<p class="text-2xl font-bold text-current">
 							{stats.total}
 						</p>
 					</div>
@@ -376,26 +370,21 @@ Features:
 			</div>
 
 			<!-- Active Widgets -->
-			<div
-				class="relative rounded bg-success-500/10 p-2.5 sm:p-4 shadow-sm transition-all hover:bg-success-500/10 dark:bg-success-900/20 dark:hover:bg-success-900/20"
-			>
+			<div class="relative rounded preset-tonal-success p-2.5 sm:p-4 shadow-sm transition-all">
 				<Button
-					variant="ghost"
+					variant="transparent"
 					aria-label={wd_info_active_aria()}
 					title={wd_info_active_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-tertiary-500 dark:text-primary-500"
+					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
 				>
 					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
 				</Button>
 				<div class="flex items-center gap-3">
-					<iconify-icon
-						icon="mdi:check-circle"
-						width="24"
-						class="text-2xl text-tertiary-500 dark:text-primary-500"
+					<iconify-icon icon="mdi:check-circle" width="24" class="text-2xl text-current"
 					></iconify-icon>
 					<div>
-						<h3 class="font-semibold text-tertiary-500 dark:text-primary-500">{common_active()}</h3>
-						<p class="text-2xl font-bold text-tertiary-500 dark:text-primary-500">
+						<h3 class="font-semibold text-current">{common_active()}</h3>
+						<p class="text-2xl font-bold text-current">
 							{stats.active}
 						</p>
 					</div>
@@ -403,28 +392,22 @@ Features:
 			</div>
 
 			<!-- Core Widgets -->
-			<div
-				class="relative rounded bg-tertiary-500/10 p-4 shadow-sm transition-all hover:bg-tertiary-500/10 dark:bg-tertiary-900/20 dark:hover:bg-tertiary-900/20"
-			>
+			<div class="relative rounded preset-tonal-tertiary p-4 shadow-sm transition-all">
 				<Button
-					variant="ghost"
+					variant="transparent"
 					aria-label={wd_info_core_aria()}
 					title={wd_info_core_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-tertiary-600 dark:text-tertiary-400"
+					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
 				>
 					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
 				</Button>
 				<div class="flex items-center gap-3">
-					<iconify-icon
-						icon="mdi:puzzle"
-						width="24"
-						class="text-2xl text-tertiary-600 dark:text-tertiary-400"
-					></iconify-icon>
+					<iconify-icon icon="mdi:puzzle" width="24" class="text-2xl text-current"></iconify-icon>
 					<div>
-						<h3 class="font-semibold text-tertiary-600 dark:text-tertiary-400">
+						<h3 class="font-semibold text-current">
 							{widgetcard_core()}
 						</h3>
-						<p class="text-2xl font-bold text-tertiary-600 dark:text-tertiary-400">
+						<p class="text-2xl font-bold text-current">
 							{stats.core}
 						</p>
 					</div>
@@ -432,28 +415,23 @@ Features:
 			</div>
 
 			<!-- Custom Widgets -->
-			<div
-				class="relative rounded bg-warning-500/10 p-4 shadow-sm transition-all hover:bg-warning-500/10 dark:bg-warning-900/20 dark:hover:bg-warning-900/20"
-			>
+			<div class="relative rounded preset-tonal-warning p-4 shadow-sm transition-all">
 				<Button
-					variant="ghost"
+					variant="transparent"
 					aria-label={wd_info_custom_aria()}
 					title={wd_info_custom_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-warning-600 dark:text-warning-400"
+					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
 				>
 					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
 				</Button>
 				<div class="flex items-center gap-3">
-					<iconify-icon
-						icon="mdi:puzzle-plus"
-						width="24"
-						class="text-2xl text-warning-600 dark:text-warning-400"
+					<iconify-icon icon="mdi:puzzle-plus" width="24" class="text-2xl text-current"
 					></iconify-icon>
 					<div>
-						<h3 class="font-semibold text-warning-600 dark:text-warning-400">
+						<h3 class="font-semibold text-current">
 							{widgetcard_custom()}
 						</h3>
-						<p class="text-2xl font-bold text-warning-600 dark:text-warning-400">
+						<p class="text-2xl font-bold text-current">
 							{stats.custom}
 						</p>
 					</div>
@@ -472,7 +450,7 @@ Features:
 					<iconify-icon
 						icon="mdi:magnify"
 						width="24"
-						class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-gray-400"
+						class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
 					></iconify-icon>
 					<Input
 						type="search"
@@ -483,7 +461,7 @@ Features:
 					{#if searchQuery}
 						<button
 							onclick={() => (searchQuery = '')}
-							class="absolute inset-e-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+							class="absolute inset-e-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted) hover:text-(--admin-text-body)"
 							aria-label={wd_clear_search_aria()}
 							title={wd_clear_search()}
 						>
@@ -507,7 +485,7 @@ Features:
 						<span
 							class="rounded-full px-1.5 py-0.2 text-xs font-semibold {activeFilter === filter.value
 								? 'bg-surface-900/15 text-surface-950'
-								: 'bg-surface-500/20 text-(--admin-text-muted)'}"
+								: 'bg-surface-900/20 text-white'}"
 						>
 							{filter.count}
 						</span>
@@ -521,12 +499,15 @@ Features:
 				<div
 					class="col-span-full rounded-xl border-2 border-dashed border-surface-500/30 bg-surface-500/10 p-12 text-center dark:border-surface-500/40 dark:bg-surface-800/50"
 				>
-					<iconify-icon icon="mdi:help-circle" width="64" class="mx-auto text-6xl text-surface-400"
+					<iconify-icon
+						icon="mdi:help-circle"
+						width="64"
+						class="mx-auto text-6xl text-(--admin-text-muted)"
 					></iconify-icon>
 					<h3 class="mt-4 text-lg font-semibold text-surface-900 dark:text-surface-100">
 						{wd_no_widgets()}
 					</h3>
-					<p class="mt-2 text-surface-600 dark:text-surface-400">
+					<p class="mt-2 text-(--admin-text-muted)">
 						{#if searchQuery}
 							{wd_no_match_part1()}"<strong>{searchQuery}</strong>"
 						{:else if activeFilter !== 'all'}
@@ -565,7 +546,7 @@ Features:
 
 <Modal bind:open={uninstallConfirmOpen} title={wd_uninstall_modal_title()} size="sm">
 	<div class="flex flex-col gap-4">
-		<p class="text-sm text-surface-600 dark:text-surface-400">
+		<p class="text-sm text-(--admin-text-muted)">
 			{wd_uninstall_confirm_part1()}
 			<strong>{uninstallTarget}</strong>{wd_uninstall_confirm_part2()}
 		</p>

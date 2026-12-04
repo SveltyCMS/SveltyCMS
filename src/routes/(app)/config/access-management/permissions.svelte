@@ -48,15 +48,18 @@ It provides the following functionality:
 	} from '@src/paraglide/messages';
 	// Stores
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		// Props passed from +page.svelte
 		roleData: any;
 		setRoleData: any;
 		updateModifiedCount: any;
+		/** Parent-owned draft revision; bumped on Reset and after a successful save. */
+		draftEpoch?: number;
 	}
 
-	const { roleData, setRoleData, updateModifiedCount }: Props = $props();
+	const { roleData, setRoleData, updateModifiedCount, draftEpoch = 0 }: Props = $props();
 
 	// Reactive state
 	let permissionsList: Permission[] = $state([]);
@@ -179,6 +182,21 @@ It provides the following functionality:
 		}
 	});
 
+	// Drop stale modification tracking when the parent resets or saves the draft.
+	let appliedDraftEpoch: number | null = null;
+	$effect(() => {
+		const epoch = draftEpoch;
+		if (appliedDraftEpoch === null) {
+			appliedDraftEpoch = epoch;
+			return;
+		}
+		if (epoch === appliedDraftEpoch) return;
+		appliedDraftEpoch = epoch;
+		untrack(() => {
+			modifiedPermissions.clear();
+		});
+	});
+
 	// Compute checkbox state (checked, indeterminate) for a role's header checkbox.
 	// Uses String() normalization to handle potential mixed ID types across DB adapters.
 	const getHeaderCheckboxState = (role: Role): { checked: boolean; indeterminate: boolean } => {
@@ -291,14 +309,14 @@ It provides the following functionality:
 		switch (action.toLowerCase()) {
 			case 'read':
 			case 'manage':
-				return 'bg-tertiary-500/10 text-tertiary-500 dark:bg-tertiary-900/20';
+				return 'preset-tonal-tertiary';
 			case 'create':
 			case 'write':
-				return 'bg-success-500/10 text-success-500 dark:bg-success-900/20';
+				return 'preset-tonal-success';
 			case 'delete':
-				return 'bg-error-500/10 text-error-500 dark:bg-error-900/20';
+				return 'preset-tonal-error';
 			default:
-				return 'bg-(--admin-bg-chip) text-(--admin-text-muted)';
+				return 'preset-tonal-surface';
 		}
 	}
 </script>
@@ -330,7 +348,10 @@ It provides the following functionality:
 						size="sm"
 						rounded
 						type="button"
-						class="h-7! shrink-0 whitespace-nowrap px-2.5! text-xs! font-medium!"
+						class="h-7! shrink-0 whitespace-nowrap px-2.5! text-xs! font-medium! {selectedCategory ===
+						category
+							? ''
+							: 'text-(--admin-text-muted)'}"
 						onclick={() => (selectedCategory = category)}
 						aria-pressed={selectedCategory === category}
 					>
@@ -379,8 +400,8 @@ It provides the following functionality:
 									type="button"
 									class="h-auto! gap-1! p-0! text-xs! font-semibold tracking-wider! uppercase transition-colors {sortBy ===
 										'name' && sortOrder !== 0
-										? 'text-primary-500 dark:text-primary-400'
-										: 'text-tertiary-500 hover:text-surface-500 dark:text-primary-500'}"
+										? 'text-tertiary-900 dark:text-primary-400'
+										: 'text-tertiary-600 hover:text-(--admin-text-body) dark:text-primary-400'}"
 									onclick={() => handleSort('name')}
 									aria-label={access_permissions_sort_name_aria()}
 								>
@@ -415,8 +436,8 @@ It provides the following functionality:
 									type="button"
 									class="mx-auto h-auto! gap-1! p-0! text-xs! font-semibold tracking-wider! uppercase transition-colors {sortBy ===
 										'action' && sortOrder !== 0
-										? 'text-primary-500 dark:text-primary-400'
-										: 'text-tertiary-500 hover:text-surface-500 dark:text-primary-500'}"
+										? 'text-tertiary-900 dark:text-primary-400'
+										: 'text-tertiary-600 hover:text-(--admin-text-body) dark:text-primary-400'}"
 									onclick={() => handleSort('action')}
 									aria-label={access_permissions_sort_action_aria()}
 								>
