@@ -64,7 +64,8 @@ if (typeof (globalThis as any).__dirname === "undefined") {
   (globalThis as any).__dirname = dirname((globalThis as any).__filename);
 }
 
-import { isSetupComplete } from "./utils/setup-check-fast";
+import { getFastSetupCacheGeneration, isSetupComplete } from "./utils/setup-check-fast";
+import { createSetupStateMemo } from "@utils/server/setup-state-memo";
 import { classifyRequest, RequestLane } from "./hooks/handle-request-classifier";
 import {
   isCollectionWriteLanePath,
@@ -230,8 +231,15 @@ let setupComplete =
 // (existsSync + readFileSync) with only a ~2s internal TTL — bursty admin
 // traffic pays one disk hit per burst. Memoize for 60s; setup paths always
 // bypass the memo so wizard/API transitions are observed immediately.
-let setupCheckMemo: { value: boolean; at: number } | null = null;
+// The memo also tracks the fast-check cache generation: out-of-band
+// invalidation (CLI/background seeding) bumps it, so a completion cannot be
+// masked by an unexpired 60s TTL.
 const SETUP_CHECK_MEMO_TTL_MS = 60_000;
+const setupStateMemo = createSetupStateMemo(
+  isSetupComplete,
+  getFastSetupCacheGeneration,
+  SETUP_CHECK_MEMO_TTL_MS,
+);
 
 function currentSetupStateWithMemo(pathname: string): boolean {
   // Setup paths AND the testing API bypass the memo: the wizard writes the
@@ -239,22 +247,11 @@ function currentSetupStateWithMemo(pathname: string): boolean {
   // memoized value would otherwise be stale for up to 60s after those flows
   // (observed: E2E golden journeys ran the setup pipeline — no authorization,
   // no locals.roles — right after a reset while the memo still cached false).
-  if (
+  const bypassMemo =
     pathname.startsWith("/setup") ||
     pathname.startsWith("/api/setup") ||
-    pathname.startsWith("/api/testing")
-  ) {
-    const v = isSetupComplete();
-    setupCheckMemo = { value: v, at: Date.now() };
-    return v;
-  }
-  const now = Date.now();
-  if (setupCheckMemo && now - setupCheckMemo.at < SETUP_CHECK_MEMO_TTL_MS) {
-    return setupCheckMemo.value;
-  }
-  const v = isSetupComplete();
-  setupCheckMemo = { value: v, at: now };
-  return v;
+    pathname.startsWith("/api/testing");
+  return setupStateMemo.read(bypassMemo);
 }
 
 // ✨ ENTERPRISE: Stable Node ID for Distributed Cache Sync (Phase 8)

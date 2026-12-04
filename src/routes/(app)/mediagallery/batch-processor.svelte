@@ -7,6 +7,8 @@
 - `selectedIds` (SvelteSet<string>): The gallery selection at the time the panel opens.
 - `imageIds` (string[]): The selected rows that are images. Sharp only processes
   images, so non-image selections are counted and skipped before the request.
+- `imageNames` (Record<string, string>): id → filename, used to name failed rows
+  without exposing a database id.
 - `onClose` (function): Dismisses the panel.
 
 ### Features:
@@ -14,8 +16,9 @@
   `POST /api/media/batch-process` (`{ ids, operation, params }`).
 - Image-only pre-flight: states how many selected assets will be skipped and
   disables the run button when the selection holds no images.
-- Reports the server's per-asset outcome (`processed` / `failed`) instead of
-  claiming success for the whole batch.
+- Reports the server's per-asset outcome (`processed` / `failed`) and keeps the
+  panel open with an accessible failure list when any asset failed.
+- "Retry failed" re-sends only the failed ids; the panel closes only on full success.
 - Refreshes gallery data after a run so dimensions/thumbnails re-render.
 -->
 
@@ -35,10 +38,12 @@
 		mediagallery_batch_apply_filter,
 		mediagallery_batch_configure,
 		mediagallery_batch_engine,
+		mediagallery_batch_failed_assets,
 		mediagallery_batch_filter_preset,
 		mediagallery_batch_processor,
 		mediagallery_batch_resize,
 		mediagallery_batch_resize_width,
+		mediagallery_batch_retry_failed,
 		mediagallery_batch_run,
 		mediagallery_batch_select_action
 	} from '@src/paraglide/messages';
@@ -46,10 +51,23 @@
 	interface Props {
 		selectedIds: SvelteSet<string>;
 		imageIds: string[];
+		/** id → filename so a failed row reads by name instead of a database id. */
+		imageNames?: Record<string, string>;
 		onClose: () => void;
 	}
 
-	let { selectedIds, imageIds, onClose }: Props = $props();
+	let { selectedIds, imageIds, imageNames = {}, onClose }: Props = $props();
+
+	interface BatchResultEntry {
+		id: string;
+		success: boolean;
+		error?: string;
+	}
+
+	interface BatchFailure {
+		id: string;
+		error: string;
+	}
 
 	const imageCount = $derived(imageIds.length);
 	const skippedCount = $derived(Math.max(0, selectedIds.size - imageCount));
@@ -61,6 +79,7 @@
 	let width = $state(1200);
 	let isProcessing = $state(false);
 	let errorMessage = $state('');
+	let failures = $state<BatchFailure[]>([]);
 
 	const presetOptions = [
 		{ value: 'vivid', label: 'Vivid' },
@@ -69,13 +88,14 @@
 		{ value: 'dramatic', label: 'Dramatic' }
 	];
 
-	async function runBatch() {
-		if (isProcessing || imageIds.length === 0) return;
+	async function runBatch(idsOverride?: string[]) {
+		const ids = idsOverride ?? [...imageIds];
+		if (isProcessing || ids.length === 0) return;
 
 		isProcessing = true;
 		errorMessage = '';
-
-		const ids = [...imageIds];
+		// A fresh attempt (including a retry) starts from a clean failure list.
+		failures = [];
 
 		try {
 			const response = await fetch('/api/media/batch-process', {
@@ -92,7 +112,11 @@
 				success?: boolean;
 				message?: string;
 				code?: string;
-				data?: { processed?: number; failed?: number };
+				data?: {
+					processed?: number;
+					failed?: number;
+					results?: BatchResultEntry[];
+				};
 			} | null;
 
 			if (!response.ok || !payload?.success) {
@@ -103,17 +127,31 @@
 
 			const processed = payload.data?.processed ?? 0;
 			const failed = payload.data?.failed ?? 0;
+			const results = Array.isArray(payload.data?.results) ? payload.data.results : [];
 
 			if (failed > 0) {
+				const failedResults = results.filter((entry) => !entry.success);
+				failures =
+					failedResults.length > 0
+						? failedResults.map((entry) => ({
+								id: entry.id,
+								error:
+									typeof entry.error === 'string' && entry.error.trim()
+										? entry.error.trim()
+										: 'Processing failed'
+							}))
+						: ids.slice(0, failed).map((id) => ({ id, error: 'Processing failed' }));
 				toast.warning(`Processed ${processed} of ${ids.length} assets — ${failed} failed.`);
 			} else {
+				failures = [];
 				toast.success(`Processed ${processed} ${processed === 1 ? 'asset' : 'assets'}.`);
 			}
 
 			if (processed > 0) {
 				await refreshAll();
 			}
-			onClose();
+			// Partial failures leave the panel open so their retry stays reachable.
+			if (failed === 0) onClose();
 		} catch (err) {
 			logger.error('Batch processing request failed', err);
 			errorMessage = 'Batch processing encountered an error.';
@@ -121,6 +159,13 @@
 		} finally {
 			isProcessing = false;
 		}
+	}
+
+	async function retryFailed() {
+		if (isProcessing) return;
+		const ids = failures.map((failure) => failure.id);
+		if (ids.length === 0) return;
+		await runBatch(ids);
 	}
 </script>
 
@@ -251,7 +296,7 @@
 					{/if}
 					<Button
 						variant="primary"
-						onclick={runBatch}
+						onclick={() => void runBatch()}
 						disabled={isProcessing || imageCount === 0}
 						aria-busy={isProcessing}
 						class="w-full gap-2"
@@ -269,6 +314,45 @@
 					{/if}
 				</div>
 			</div>
+
+			{#if failures.length > 0}
+				<div
+					class="mt-4 rounded-md border border-error-500/30 bg-error-500/10 p-3 dark:bg-error-900/20"
+					role="region"
+					aria-label={mediagallery_batch_failed_assets()}
+					aria-live="polite"
+					data-testid="batch-failures"
+				>
+					<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<p
+							class="text-xs font-bold uppercase tracking-widest text-error-600 dark:text-error-400"
+						>
+							{failures.length}
+							{failures.length === 1 ? 'asset failed' : 'assets failed'}
+						</p>
+						<Button
+							variant="tertiary"
+							size="sm"
+							onclick={() => void retryFailed()}
+							disabled={isProcessing}
+							aria-busy={isProcessing}
+							data-testid="batch-retry-failed"
+						>
+							{mediagallery_batch_retry_failed()}
+						</Button>
+					</div>
+					<ul class="space-y-1">
+						{#each failures as failure (failure.id)}
+							<li class="text-xs" data-testid="batch-failure-row">
+								<span class="font-medium text-(--admin-text-body)" dir="auto">
+									{imageNames[failure.id] ?? failure.id}
+								</span>
+								<span class="text-(--admin-text-muted)"> — {failure.error}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 		</AdminCard>
 	</div>
 </div>

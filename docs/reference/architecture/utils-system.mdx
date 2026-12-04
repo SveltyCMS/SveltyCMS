@@ -23,17 +23,17 @@ SveltyCMS utilities are organized by domain into flat files and subdirectories. 
 ## 1. Directory Structure
 
 ```
-src/utils/                          (counts verified 2026-11-05)
+src/utils/                          (counts verified 2026-12-04)
 ├── api-playground/   1 file    REST playground URL builder
 ├── auth/             2 files   Post-auth landing (server + shared)
 ├── compilation/      4 files   AST compilation for content scanner
-├── media/           26 files   DAM engine — storage, processing, search, sharing, MIME, Canvas 2D
+├── media/           34 files   DAM engine — storage, processing, search, sharing, MIME, Canvas 2D
 ├── rate-limit/      12 files   Adaptive limits, token bucket, Redis client, tenant plans
 ├── schema/           3 files   Validation, comparison, tree
 ├── security/        23 files   Crypto, CSRF, CORS, envelope, field encryption, auth utils
-├── server/           9 files   Setup checks, batch loading, layout caches, HMAC tokens
+├── server/          10 files   Setup checks, setup-state memo, batch loading, layout caches, HMAC tokens
 │
-├── 126 flat `.ts` modules + `sanitize.svelte` + `iso639-1.json` (most-used listed below)
+├── 144 flat `.ts` modules + `sanitize.svelte` + `iso639-1.json` (most-used listed below)
 ```
 
 ---
@@ -54,14 +54,16 @@ src/utils/                          (counts verified 2026-11-05)
 
 ### Async & Performance
 
-| File                       | Key exports                                                                                                                                                                                                                                                                                    |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `async-resource.svelte.ts` | `createAsyncResource()`, `runParallelAsync()` — controlled Async Svelte reactive resource primitive with `AbortController` superseding, `keepPreviousData`, and zero module-level mutable state                                                                                                |
-| `debounce.ts`              | `debounce()`, `debounce.create()`                                                                                                                                                                                                                                                              |
-| `lazy-module.ts`           | `lazyModule()` — self-healing memoized dynamic `import()` singleton (a rejected load clears the memo and retries; pair with `/* @__PURE__ */` in `.ts` modules so Rolldown tree-shakes unused server loaders out of browser bundles); `memoizeLazyLoader` is the Svelte component-loader alias |
-| `server/batch-loader.ts`   | `BatchLoader`, `BatchFunction`                                                                                                                                                                                                                                                                 |
-| `mutex.ts`                 | Async mutex for concurrent access                                                                                                                                                                                                                                                              |
-| `predictive-preload.ts`    | `initPredictivePreload` — MutationObserver-based preloading                                                                                                                                                                                                                                    |
+| File                         | Key exports                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async-resource.svelte.ts`   | `createAsyncResource()`, `runParallelAsync()` — controlled Async Svelte reactive resource primitive with `AbortController` superseding, `keepPreviousData`, and zero module-level mutable state                                                                                                |
+| `async-utils.ts`             | `mapWithConcurrency()` — bounded-concurrency mapper with input-order settled results (used by gallery bulk delete)                                                                                                                                                                             |
+| `debounce.ts`                | `debounce()`, `debounce.create()`                                                                                                                                                                                                                                                              |
+| `lazy-module.ts`             | `lazyModule()` — self-healing memoized dynamic `import()` singleton (a rejected load clears the memo and retries; pair with `/* @__PURE__ */` in `.ts` modules so Rolldown tree-shakes unused server loaders out of browser bundles); `memoizeLazyLoader` is the Svelte component-loader alias |
+| `server/batch-loader.ts`     | `BatchLoader`, `BatchFunction`                                                                                                                                                                                                                                                                 |
+| `server/setup-state-memo.ts` | `createSetupStateMemo()` — TTL + cache-generation keyed setup-state memo used by `hooks.server.ts`                                                                                                                                                                                             |
+| `mutex.ts`                   | Async mutex for concurrent access                                                                                                                                                                                                                                                              |
+| `predictive-preload.ts`      | `initPredictivePreload` — MutationObserver-based preloading                                                                                                                                                                                                                                    |
 
 ### Date & Time
 
@@ -80,7 +82,7 @@ src/utils/                          (counts verified 2026-11-05)
 
 ### Media Engine (`media/` subdirectory)
 
-26 files, all wired to API handlers or the gallery loaders (the largest ones are listed):
+34 files, all wired to API handlers or the gallery loaders (the largest ones are listed):
 
 | File                      | Key exports                                                           | API endpoint        |
 | ------------------------- | --------------------------------------------------------------------- | ------------------- |
@@ -89,11 +91,13 @@ src/utils/                          (counts verified 2026-11-05)
 | `media-service.server.ts` | `MediaService` class                                                  | Core CRUD           |
 | `media-storage.server.ts` | `saveFile`, `deleteFile`, `getImageSizes`, `saveResizedImages`        | Storage abstraction |
 
-| File                   | Key exports                                                                 | API endpoint |
-| ---------------------- | --------------------------------------------------------------------------- | ------------ |
-| `storage-adapters.ts`  | `getUrl`, `isCloud`, `getPath`, `upload`, `download`, `remove`, `exists`    | S3/R2/local  |
-| `sharing.ts`           | `createLink`, `validateLink`, `revoke`, `extend`, `newToken`, bulk-download | Share + Bulk |
-| `storage-analytics.ts` | `analyze`, `insights`, `trends`, `quota`, `formatBytes`                     | Analytics    |
+| File                   | Key exports                                                                                           | API endpoint              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `storage-adapters.ts`  | `getUrl`, `isCloud`, `getPath`, `upload`, `download`, `remove`, `exists`                              | S3/R2/local               |
+| `sharing.ts`           | `createLink`, `validateLink`, `revoke`, `extend`, `newToken`, `createBulkArchive` (reports `skipped`) | Share + Bulk              |
+| `download.ts`          | `mediaDownloadHref`, `triggerMediaDownload`, `readBoundedBlob`, `MAX_INLINE_DOWNLOAD_BYTES`           | Gallery downloads         |
+| `media-concurrency.ts` | `resolveMediaConcurrency`, `MAX_MEDIA_CONCURRENCY` (8)                                                | Upload + batch worker cap |
+| `storage-analytics.ts` | `analyze`, `insights`, `trends`, `quota`, `formatBytes`                                               | Analytics                 |
 
 | File                         | Key exports                                                                         | API endpoint                                |
 | ---------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------- |

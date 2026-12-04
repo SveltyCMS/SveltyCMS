@@ -363,6 +363,7 @@ const { mockLogger, settingsExports, globalSettingsExports, kitMock } = (vi as a
     },
     getPublicSetting: (key: string) => publicEnvState[key],
     getPublicEnv: () => publicEnvState,
+    stopListening: () => {},
   };
 
   const kitMock = {
@@ -684,12 +685,19 @@ const moduleMock = (path: string, factory: () => any) => {
 };
 
 const CacheCategory = {
-  SCHEMA: "schema",
-  WIDGET: "widget",
-  THEME: "theme",
-  CONTENT: "content",
+  API: "api",
   AUTH: "auth",
+  COLLECTION: "collection",
+  CONTENT: "content",
+  ENTRY: "entry",
+  GENERAL: "general",
+  MEDIA: "media",
+  SCHEMA: "schema",
+  SESSION: "session",
   SYSTEM: "system",
+  THEME: "theme",
+  USER: "user",
+  WIDGET: "widget",
 };
 setGlobal("CacheCategory", CacheCategory);
 moduleMock("@src/databases/cache/types", () => ({
@@ -1655,6 +1663,9 @@ const mockSetupCheck = {
   peekSetupState: mock(() => null),
   SetupState,
   getFastSetupCacheGeneration: mock(() => mockSetupGeneration),
+  invalidateFastSetupCache: mock(() => {
+    mockSetupGeneration += 1;
+  }),
   invalidateSetupCache: mock(() => {
     mockSetupGeneration += 1;
   }),

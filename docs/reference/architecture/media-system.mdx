@@ -461,22 +461,22 @@ The folder list is owned by `mediaFolderTree` (`src/stores/media-folder-tree.sve
 
 The DAM API endpoints are wired into native Svelte 5 admin surfaces — no third-party asset browser required.
 
-| Feature                   | UI Surface                                               | API / Utility                                              |
-| :------------------------ | :------------------------------------------------------- | :--------------------------------------------------------- |
-| **Virtual folder move**   | Grid/table drag → sidebar folders or breadcrumb parents  | `POST /api/media/move` via `media-dnd.ts`                  |
-| **Folder tree CRUD**      | Sidebar `media-folders.svelte` + gallery “New Folder”    | `/api/system-virtual-folder`                               |
-| **Bulk archive download** | Selection toolbar in `mediagallery/+page.svelte`         | `GET /api/media/bulk-download?id=…` → TAR.GZ               |
-| **Bulk delete**           | Selection toolbar in `media.svelte` (4× concurrency)     | `POST /api/media/delete` (per-item, with publish gate)     |
-| **Storage analytics**     | Dashboard widget `media-storage-analytics-widget.svelte` | `GET /api/media/analytics` (60s poll)                      |
-| **Version diff**          | Versions tab in `media-details-modal.svelte`             | `GET /api/media/version/{id}/compare?from=&to=`            |
-| **Version history**       | Versions tab (upload, restore, download)                 | `POST /api/media/version/{id}`, `/restore`, `/upload`      |
-| **Processing status**     | Gallery status facet + details modal badge               | `metadata.processingStatus`; `POST /api/media/sync-status` |
-| **Lifecycle maintenance** | Admin/ops command (no UI required)                       | `POST /api/media/cleanup` (dry-run supported)              |
-| **Secure share links**    | Share tab in `media-details-modal.svelte`                | `POST /api/media/share/{id}`, `DELETE …/{token}`           |
-| **Streaming upload**      | Gallery toolbar + `local-upload.svelte`                  | `upload-client.ts` → form action or `/api/media/stream`    |
-| **Batch resize / filter** | Selection toolbar → `batch-processor.svelte` panel       | `POST /api/media/batch-process` (≤100 ids, publish gate)   |
-| **Adaptive HLS playback** | Details modal → `hls-video-player.svelte`                | `metadata.hls.master`; native HLS or lazy `hls.js`         |
-| **Video transcoding**     | Details modal → Transcode → `transcode-modal.svelte`     | `POST /api/media/transcode` (ffmpeg; `503` when absent)    |
+| Feature                   | UI Surface                                                                        | API / Utility                                                                                                          |
+| :------------------------ | :-------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| **Virtual folder move**   | Grid/table drag → sidebar folders or breadcrumb parents                           | `POST /api/media/move` via `media-dnd.ts`                                                                              |
+| **Folder tree CRUD**      | Sidebar `media-folders.svelte` + gallery “New Folder”                             | `/api/system-virtual-folder`                                                                                           |
+| **Bulk archive download** | Selection toolbar in `mediagallery/+page.svelte`                                  | `GET /api/media/bulk-download?id=…` → TAR.GZ; partial skips reported via `X-Bulk-Skipped-Count`, 256 MB in-browser cap |
+| **Bulk delete**           | Selection toolbar in `mediagallery/+page.svelte` (3× concurrency, progress count) | `POST /api/media/delete` (per-item, with publish gate)                                                                 |
+| **Storage analytics**     | Dashboard widget `media-storage-analytics-widget.svelte`                          | `GET /api/media/analytics` (60s poll)                                                                                  |
+| **Version diff**          | Versions tab in `media-details-modal.svelte`                                      | `GET /api/media/version/{id}/compare?from=&to=`                                                                        |
+| **Version history**       | Versions tab (upload, restore, download)                                          | `POST /api/media/version/{id}`, `/restore`, `/upload`                                                                  |
+| **Processing status**     | Gallery status facet + details modal badge                                        | `metadata.processingStatus`; `POST /api/media/sync-status`                                                             |
+| **Lifecycle maintenance** | Admin/ops command (no UI required)                                                | `POST /api/media/cleanup` (dry-run supported)                                                                          |
+| **Secure share links**    | Share tab in `media-details-modal.svelte`                                         | `POST /api/media/share/{id}`, `DELETE …/{token}`                                                                       |
+| **Streaming upload**      | Gallery toolbar + `local-upload.svelte`                                           | `upload-client.ts` → form action or `/api/media/stream`                                                                |
+| **Batch resize / filter** | Selection toolbar → `batch-processor.svelte` panel                                | `POST /api/media/batch-process` (≤100 ids, 8-worker cap, publish gate, per-asset failure list + retry)                 |
+| **Adaptive HLS playback** | Details modal → `hls-video-player.svelte`                                         | `metadata.hls.master`; native HLS or lazy `hls.js`                                                                     |
+| **Video transcoding**     | Details modal → Transcode → `transcode-modal.svelte`                              | `POST /api/media/transcode` (ffmpeg; `503` when absent)                                                                |
 
 ### Gallery affordances
 

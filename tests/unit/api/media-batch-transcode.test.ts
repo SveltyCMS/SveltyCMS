@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/databases/db-interface";
+import { logger } from "@utils/logger";
 
 vi.mock("node:child_process", async () => {
   const { EventEmitter } = await import("node:events");
@@ -88,6 +89,7 @@ describe("POST /api/media/batch-process", () => {
   let cms: CmsStub;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     cms = createCms();
   });
 
@@ -234,6 +236,93 @@ describe("POST /api/media/batch-process", () => {
     expect(payload.data?.failed).toBe(1);
     expect(payload.data?.results?.[0]?.error).toContain("published content");
     expect(cms.media.manipulate).not.toHaveBeenCalled();
+  });
+
+  it("keeps thrown failure details outside production", async () => {
+    cms.media.manipulate.mockRejectedValueOnce(
+      new Error("sharp: /private/tmp/secret.jpg is corrupt"),
+    );
+
+    const response = await handleMediaBatchProcess(
+      makeEvent({ ids: ["m1"], operation: "resize", params: { width: 640 } }),
+      cms as never,
+      TENANT_ID,
+      { _id: "admin-1" },
+    );
+
+    const payload = (await response.json()) as {
+      data?: { results?: Array<{ id: string; success: boolean; error?: string }> };
+    };
+    expect(payload.data?.results?.[0]).toMatchObject({
+      id: "m1",
+      success: false,
+      error: "sharp: /private/tmp/secret.jpg is corrupt",
+    });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("m1"), expect.any(Error));
+  });
+
+  it("scrubs thrown failure details in production while logging them", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      cms.media.manipulate.mockRejectedValueOnce(
+        new Error("sharp: /private/tmp/secret.jpg is corrupt"),
+      );
+
+      const response = await handleMediaBatchProcess(
+        makeEvent({ ids: ["m1"], operation: "resize", params: { width: 640 } }),
+        cms as never,
+        TENANT_ID,
+        { _id: "admin-1" },
+      );
+
+      const payload = (await response.json()) as {
+        data?: { results?: Array<{ id: string; success: boolean; error?: string }> };
+      };
+      expect(payload.data?.results?.[0]).toMatchObject({
+        id: "m1",
+        success: false,
+        error: "Processing failed",
+      });
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("m1"), expect.any(Error));
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+
+  it("scrubs resolved manipulation failures in production while logging them", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      cms.media.manipulate.mockResolvedValueOnce({
+        success: false,
+        message: "Sharp: /private/tmp/secret.jpg is corrupt",
+      });
+
+      const response = await handleMediaBatchProcess(
+        makeEvent({ ids: ["m1"], operation: "resize", params: { width: 640 } }),
+        cms as never,
+        TENANT_ID,
+        { _id: "admin-1" },
+      );
+
+      const payload = (await response.json()) as {
+        data?: { results?: Array<{ id: string; success: boolean; error?: string }> };
+      };
+      expect(payload.data?.results?.[0]).toMatchObject({
+        id: "m1",
+        success: false,
+        error: "Processing failed",
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("m1"),
+        expect.stringContaining("/private/tmp/secret.jpg"),
+      );
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 
   it("requires media:write for non-admins", async () => {

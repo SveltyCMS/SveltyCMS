@@ -224,6 +224,8 @@ Limits and gates: **≤100 ids**, each asset passes the publish-state gate (`409
 { "success": true, "data": { "processed": 1, "failed": 1, "results": [ … ] } }
 ```
 
+The worker pool is capped at **8** parallel Sharp jobs (`resolveMediaConcurrency`, clamped from `CONCURRENT_UPLOAD_SIZE`) so a misconfigured value cannot exhaust the heap. Full per-asset error detail stays in the server log; **production** responses carry the generic `"Processing failed"` string so paths and engine internals are not exposed. The admin panel (`batch-processor.svelte`) stays open when `failed > 0`, lists the failed filenames, and offers **Retry failed** for just those ids.
+
 ### Video Transcoding (`/api/media/transcode`)
 
 Produces adaptive **HLS** (master playlist + per-resolution variant playlists and segments) or a single **faststart MP4** from a stored video asset.
@@ -320,8 +322,9 @@ Download multiple media files as a single TAR.GZ archive.
 **Endpoint**: `GET /api/media/bulk-download?id={id1}&id={id2}&…`  
 **Cap**: at most 100 ids per request (`MAX_BULK_DOWNLOAD_IDS`) — an over-limit request returns `400 INVALID_BATCH_SIZE`.  
 **Returns**: `application/gzip` binary stream with `Content-Disposition: attachment`.
+**Partial archives**: entries that fail traversal validation are skipped instead of failing the whole archive; when any were skipped the response carries `X-Bulk-Skipped-Count: <n>` and the admin UI warns.
 
-**Admin UI**: When one or more assets are selected in the Media Gallery, the selection toolbar exposes a **Download Archive** button that builds the query string from `selectedFiles` and triggers a browser download.
+**Admin UI**: When one or more assets are selected in the Media Gallery, the selection toolbar exposes a **Download Archive** button that builds the query string from `selectedFiles` and triggers a browser download. Temp archive names are per-request (`randomUUID`), so two downloads started in the same millisecond cannot overwrite or clean up each other. The browser buffers at most **256 MB** (`MAX_INLINE_DOWNLOAD_BYTES`); a larger archive is rejected with a plain-English message instead of risking a tab out-of-memory.
 
 ### Advanced Search
 

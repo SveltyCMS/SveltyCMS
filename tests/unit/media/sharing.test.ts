@@ -249,6 +249,7 @@ describe("sharing — bulk archive root resolution", () => {
     const archive = await createBulkArchive([storedMedia(relPath, "photo.jpg", bytes)], tmpdir());
     try {
       expect(archive.size).toBeGreaterThan(0);
+      expect(archive.skipped).toBe(0);
       const tar = gunzipSync(await readFile(archive.path));
       const text = tar.toString("latin1");
       expect(text).toContain("photo.jpg");
@@ -270,8 +271,68 @@ describe("sharing — bulk archive root resolution", () => {
     );
     try {
       expect(archive.size).toBeGreaterThan(0);
+      expect(archive.skipped).toBe(0);
     } finally {
       await cleanupArchive(archive.path);
+    }
+  });
+
+  it("keeps valid entries and reports skipped traversal entries", async () => {
+    const relPath = "tenant1/mixed/original/keep.jpg";
+    const bytes = Buffer.from("keep-me");
+    await mkdir(join(mediaRoot, "tenant1/mixed/original"), { recursive: true });
+    await writeFile(join(mediaRoot, relPath), bytes);
+
+    const outputDir = await mkdtemp(join(tmpdir(), "svelty-bulk-skip-"));
+    try {
+      const archive = await createBulkArchive(
+        [
+          storedMedia(relPath, "keep.jpg", bytes),
+          storedMedia("../../etc/passwd", "passwd", Buffer.from("nope")),
+        ],
+        outputDir,
+      );
+      try {
+        expect(archive.skipped).toBe(1);
+        const text = gunzipSync(await readFile(archive.path)).toString("latin1");
+        expect(text).toContain("keep.jpg");
+        expect(text).toContain("keep-me");
+        expect(text).not.toContain("passwd");
+      } finally {
+        await cleanupArchive(archive.path);
+      }
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps concurrent archives isolated (no timestamp-collision temp paths)", async () => {
+    const bytesA = Buffer.from("archive-a");
+    const bytesB = Buffer.from("archive-b");
+    const relA = "tenant1/aaa/original/a.jpg";
+    const relB = "tenant1/bbb/original/b.jpg";
+    await mkdir(join(mediaRoot, "tenant1/aaa/original"), { recursive: true });
+    await mkdir(join(mediaRoot, "tenant1/bbb/original"), { recursive: true });
+    await writeFile(join(mediaRoot, relA), bytesA);
+    await writeFile(join(mediaRoot, relB), bytesB);
+
+    const outputDir = await mkdtemp(join(tmpdir(), "svelty-bulk-out-"));
+    try {
+      // Both calls start synchronously, so a `Date.now()` file key collides.
+      const [a, b] = await Promise.all([
+        createBulkArchive([storedMedia(relA, "a.jpg", bytesA)], outputDir),
+        createBulkArchive([storedMedia(relB, "b.jpg", bytesB)], outputDir),
+      ]);
+      try {
+        expect(a.path).not.toBe(b.path);
+        expect(gunzipSync(await readFile(a.path)).toString("latin1")).toContain("archive-a");
+        expect(gunzipSync(await readFile(b.path)).toString("latin1")).toContain("archive-b");
+      } finally {
+        await cleanupArchive(a.path);
+        await cleanupArchive(b.path);
+      }
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
     }
   });
 

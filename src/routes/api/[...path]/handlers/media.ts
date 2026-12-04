@@ -86,6 +86,7 @@ import {
   type FilterOptions,
 } from "@utils/media/media-service.server";
 import type { MediaItem, StoredMedia } from "@utils/media/media-models";
+import { resolveMediaConcurrency } from "@utils/media/media-concurrency";
 import {
   createUploadInstruction,
   filenameFromStagingKey,
@@ -644,7 +645,7 @@ export async function handleMediaUpload(
   if (files.length === 0)
     throw new AppError("No valid file arrays found inside submission bundle", 400);
 
-  const concurrency = getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE || 2;
+  const concurrency = resolveMediaConcurrency(getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE, 2);
   const results: Array<MediaUploadItemResult | undefined> = Array.from({ length: files.length });
   let nextIndex = 0;
 
@@ -992,7 +993,13 @@ export async function handleMediaBatchProcess(
     user && typeof user === "object" && "_id" in user
       ? String((user as { _id: unknown })._id)
       : "system";
-  const concurrency = Math.min(getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE || 4, ids.length);
+  const concurrency = Math.min(
+    resolveMediaConcurrency(getPrivateEnv()?.CONCURRENT_UPLOAD_SIZE, 4),
+    ids.length,
+  );
+  // Full failure details stay in the server log; production responses only get
+  // a generic message so paths/engine internals are not leaked to the client.
+  const exposeBatchErrorDetails = process.env.NODE_ENV !== "production";
   let nextIndex = 0;
 
   async function batchWorker(): Promise<void> {
@@ -1006,14 +1013,24 @@ export async function handleMediaBatchProcess(
           { ...manipulations, saveBehavior: "overwrite" },
           { userId: actorId, tenantId },
         );
-        results[currentIndex] = result.success
-          ? { id, success: true }
-          : { id, success: false, error: result.message || "Processing failed" };
+        if (result.success) {
+          results[currentIndex] = { id, success: true };
+        } else {
+          const detail = result.message || "Processing failed";
+          logger.warn(`[MediaBatchProcess] Asset ${id} failed`, detail);
+          results[currentIndex] = {
+            id,
+            success: false,
+            error: exposeBatchErrorDetails ? detail : "Processing failed",
+          };
+        }
       } catch (err) {
+        logger.error(`[MediaBatchProcess] Asset ${id} failed`, err);
+        const detail = err instanceof Error ? err.message : String(err);
         results[currentIndex] = {
           id,
           success: false,
-          error: err instanceof Error ? err.message : String(err),
+          error: exposeBatchErrorDetails ? detail : "Processing failed",
         };
       }
     }
@@ -1512,6 +1529,9 @@ export async function handleMediaBulkDownload(
   streamArchive(archive.path, archive.filename, (k, v) => {
     headers[k] = v;
   });
+  if (archive.skipped > 0) {
+    headers["X-Bulk-Skipped-Count"] = String(archive.skipped);
+  }
 
   const nodeStream = fs.createReadStream(archive.path);
 

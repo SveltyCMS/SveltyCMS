@@ -46,21 +46,16 @@
 	import Tooltip from '@components/ui/tooltip.svelte';
 	import MediaGridActionTooltip from './media-grid-action-tooltip.svelte';
 	import MediaTableRowMenu from './media-table-row-menu.svelte';
+	import { normalizeProcessingStatus } from '@utils/media/media-values';
+	import { mediaDisplayUrl, mediaPreviewCandidates } from '@utils/media/media-utils';
 	import type {
 		MediaBase,
 		MediaImage,
-		MediaItem,
 		StoredMediaBase,
 		Thumbnail,
 		ThumbnailSet
 	} from '@utils/media/media-models';
-	import { normalizeProcessingStatus } from '@utils/media/media-values';
-	import {
-		mediaDisplayUrl,
-		mediaPreviewCandidates,
-		mediaUrl,
-		resolveMediaPublicPath
-	} from '@utils/media/media-utils';
+	import { mediaDownloadHref, triggerMediaDownload } from '@utils/media/download';
 	import { adminFade, motionDuration } from '@utils/admin-transitions';
 	import {
 		MEDIA_DRAG_CONTAINER,
@@ -164,10 +159,6 @@
 		return `Download ${file.filename}`;
 	}
 
-	function downloadHrefOf(file: MediaBase | MediaImage): string {
-		return mediaUrl(file as MediaItem) || resolveMediaPublicPath(file);
-	}
-
 	function isDeletingFile(fileId: string): boolean {
 		return deletingIds.has(fileId) || pendingDeletes.has(fileId);
 	}
@@ -188,18 +179,8 @@
 			onDownloadFile(file);
 			return;
 		}
-		const href = downloadHrefOf(file);
-		if (!href) {
-			toast.error('Download link unavailable for this asset');
-			return;
-		}
-		const anchor = document.createElement('a');
-		anchor.href = href;
-		anchor.download = file.filename || 'download';
-		anchor.rel = 'noopener noreferrer';
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
+		const result = triggerMediaDownload(file);
+		if (!result.ok) toast.error('Download link unavailable for this asset');
 	}
 	let touchActiveId = $state<string | null>(null);
 	/** Shift-click range anchor (grid order of the last selected tile). */
@@ -985,7 +966,7 @@
 							data-testid="media-grid-actions"
 						>
 							{#if gridSize === 'tiny' || gridSize === 'small'}
-								{@const downloadHref = downloadHrefOf(file)}
+								{@const downloadHref = mediaDownloadHref(file)}
 								<!-- A 6-button vertical rail overflows tiny/small square tiles and clips
 								     the Delete button; one portalled menu keeps every action reachable,
 								     paired with a direct download link for parity without expanding the menu. -->

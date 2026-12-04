@@ -70,12 +70,15 @@
 		hasMediaStructuredFilters,
 		readMediaStructuredFilters
 	} from '@utils/media/media-query-filters';
+	import { mediaUrl, updateMediaMetadata, MEDIA_UPLOAD_ACCEPT } from '@utils/media/media-utils';
 	import {
-		mediaUrl,
-		resolveMediaPublicPath,
-		updateMediaMetadata,
-		MEDIA_UPLOAD_ACCEPT
-	} from '@utils/media/media-utils';
+		DownloadTooLargeError,
+		MAX_INLINE_DOWNLOAD_BYTES,
+		readBoundedBlob,
+		triggerMediaDownload
+	} from '@utils/media/download';
+	import { mapWithConcurrency } from '@utils/async-utils';
+	import { formatBytes } from '@utils/file';
 	import {
 		IMAGE_EDITOR_MODAL_CLASSES,
 		IMAGE_EDITOR_MODAL_SIZE
@@ -85,7 +88,7 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { logger } from '@utils/logger';
 	import { motionDuration } from '@utils/admin-transitions';
-	import type { MediaBase, MediaImage, MediaItem } from '@utils/media/media-models';
+	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import {
 		MediaTypeEnum,
 		normalizeProcessingStatus,
@@ -234,6 +237,7 @@
 	let uploadFileLabel = $state('');
 	let uploadCancel: (() => void) | null = $state(null);
 	let isBulkDownloading = $state(false);
+	let bulkDeleteProgress = $state<{ done: number; total: number }>({ done: 0, total: 0 });
 	let showBatchProcessor = $state(false);
 	let focalFile = $state<MediaImage | null>(null);
 	let showFocalModal = $state(false);
@@ -593,18 +597,8 @@
 
 	/** Byte-exact single-asset download shared across grid and table views. */
 	function handleDownloadFile(file: MediaBase | MediaImage) {
-		const href = mediaUrl(file as MediaItem) || resolveMediaPublicPath(file);
-		if (!href) {
-			toast.error('Download link unavailable for this asset');
-			return;
-		}
-		const anchor = document.createElement('a');
-		anchor.href = href;
-		anchor.download = file.filename || 'download';
-		anchor.rel = 'noopener noreferrer';
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
+		const result = triggerMediaDownload(file);
+		if (!result.ok) toast.error('Download link unavailable for this asset');
 	}
 
 	/** Uploads land on page 1 (newest first) — collapse the paged window to show them. */
@@ -648,6 +642,16 @@
 			.filter((file) => file.type === 'image' && selectedFiles.has(mediaFileKey(file)))
 			.map(mediaFileKey)
 	);
+
+	/** id → filename for the batch panel's per-asset failure list. */
+	const selectedImageNames = $derived.by(() => {
+		const names: Record<string, string> = {};
+		for (const file of files) {
+			const key = mediaFileKey(file);
+			if (file.type === 'image' && selectedFiles.has(key)) names[key] = file.filename;
+		}
+		return names;
+	});
 
 	const filteredFiles = $derived.by(() => {
 		// Quick search (`?q=`) and the advanced size/dimension/MIME filters are
@@ -1020,6 +1024,17 @@
 		};
 	}
 
+	/** Bulk deletes keep three requests in flight — fast enough to feel instant, small enough to isolate failures. */
+	const BULK_DELETE_CONCURRENCY = 3;
+	const DELETE_TIMEOUT_MS = 30_000;
+
+	function isAbortOrTimeoutError(err: unknown): boolean {
+		if (err instanceof DOMException) {
+			return err.name === 'AbortError' || err.name === 'TimeoutError';
+		}
+		return err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+	}
+
 	async function handleBulkDelete(filesToDelete: (MediaBase | MediaImage)[]) {
 		if (filesToDelete.length === 0 || isBulkDeleting || pendingBulkDeleteConfirm) return;
 		const referenced = filesToDelete.filter((file) =>
@@ -1042,30 +1057,51 @@
 				isBulkDeleting = true;
 				const batchKeys = filesToDelete.map(mediaFileKey);
 				for (const key of batchKeys) deletingIds.add(key);
+				bulkDeleteProgress = { done: 0, total: filesToDelete.length };
 
 				try {
 					// Per-file outcomes: an HTTP or action error must never be announced as
 					// "complete" nor hide the asset — the row still exists on the server.
 					const deletedKeys = new Set<string>();
 					const failedNames: string[] = [];
+					let timedOutCount = 0;
 
-					for (const file of filesToDelete) {
-						const formData = new FormData();
-						formData.append('imageData', JSON.stringify(file));
-						try {
-							const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
-							const outcome = await evaluateDeleteResponse(response);
-							if (outcome.ok) {
-								deletedKeys.add(mediaFileKey(file));
-							} else {
-								failedNames.push(file.filename);
-								logger.warn(`Bulk delete failed for ${file._id}: ${outcome.message}`);
+					const outcomes = await mapWithConcurrency(
+						filesToDelete,
+						BULK_DELETE_CONCURRENCY,
+						async (file) => {
+							const formData = new FormData();
+							// The server trusts only `_id`; sending a whole row lets stale fields ride along.
+							formData.append('imageData', JSON.stringify({ _id: file._id }));
+							try {
+								const response = await fetch('?/deleteMedia', {
+									method: 'POST',
+									body: formData,
+									signal: AbortSignal.timeout(DELETE_TIMEOUT_MS)
+								});
+								return await evaluateDeleteResponse(response);
+							} catch (err) {
+								if (isAbortOrTimeoutError(err)) timedOutCount += 1;
+								logger.error(`Bulk delete request failed for ${file._id}`, err);
+								return { ok: false, message: 'Request failed' };
+							} finally {
+								bulkDeleteProgress.done += 1;
 							}
-						} catch (err) {
-							failedNames.push(file.filename);
-							logger.error(`Bulk delete request failed for ${file._id}`, err);
 						}
-					}
+					);
+
+					outcomes.forEach((outcome, index) => {
+						const file = filesToDelete[index]!;
+						if (outcome.ok && outcome.value.ok) {
+							deletedKeys.add(mediaFileKey(file));
+							return;
+						}
+						failedNames.push(file.filename);
+						const message = outcome.ok
+							? (outcome.value.message ?? 'Request failed')
+							: 'Request failed';
+						logger.warn(`Bulk delete failed for ${file._id}: ${message}`);
+					});
 
 					// Only confirmed deletions leave the list and the selection, so failed
 					// rows stay visible for a retry.
@@ -1087,16 +1123,21 @@
 
 					const listed = failedNames.slice(0, 3).join(', ');
 					const summary = failedNames.length > 3 ? `${listed}…` : listed;
+					const timeoutHint =
+						timedOutCount > 0
+							? ` ${timedOutCount} ${timedOutCount === 1 ? 'request' : 'requests'} timed out.`
+							: '';
 					if (deletedKeys.size === 0) {
-						toast.error(`Batch delete failed: ${summary}`);
+						toast.error(`Batch delete failed: ${summary}.${timeoutHint}`);
 					} else {
 						toast.warning(
-							`${deletedKeys.size} of ${filesToDelete.length} files deleted — ${failedNames.length} failed: ${summary}`
+							`${deletedKeys.size} of ${filesToDelete.length} files deleted — ${failedNames.length} failed: ${summary}.${timeoutHint}`
 						);
 					}
 				} finally {
 					for (const key of batchKeys) deletingIds.delete(key);
 					isBulkDeleting = false;
+					bulkDeleteProgress = { done: 0, total: 0 };
 				}
 			}
 		});
@@ -1182,14 +1223,19 @@
 				params.append('id', id);
 			}
 
-			const response = await fetch(`/api/media/bulk-download?${params}`);
+			const response = await fetch(`/api/media/bulk-download?${params}`, {
+				signal: AbortSignal.timeout(120_000)
+			});
 			if (!response.ok) {
 				const err = await response.json().catch(() => ({}));
 				toast.error((err as { message?: string }).message || 'Bulk download failed');
 				return;
 			}
 
-			const blob = await response.blob();
+			// Another agent adds this header; absent or malformed values are simply ignored.
+			const skippedCount = Number.parseInt(response.headers.get('X-Bulk-Skipped-Count') ?? '', 10);
+
+			const blob = await readBoundedBlob(response);
 			const disposition = response.headers.get('Content-Disposition');
 			let filename = `media-bulk-${Date.now()}.tar.gz`;
 			const match = disposition?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
@@ -1201,10 +1247,32 @@
 			const anchor = document.createElement('a');
 			anchor.href = url;
 			anchor.download = filename;
+			anchor.rel = 'noopener noreferrer';
+			document.body.appendChild(anchor);
 			anchor.click();
-			URL.revokeObjectURL(url);
+			anchor.remove();
+			// Revoking in the same tick can cancel the download before the browser
+			// has claimed the blob (notably on Safari); release it after the click.
+			setTimeout(() => URL.revokeObjectURL(url), 1_000);
 			toast.success('Archive download started');
+			if (Number.isFinite(skippedCount) && skippedCount > 0) {
+				toast.warning(
+					skippedCount === 1
+						? '1 file was skipped because it could not be read'
+						: `${skippedCount} files were skipped because they could not be read`
+				);
+			}
 		} catch (err) {
+			if (err instanceof DownloadTooLargeError) {
+				toast.error(
+					`This archive is too large to prepare in the browser (limit ${formatBytes(MAX_INLINE_DOWNLOAD_BYTES)}). Try downloading fewer files.`
+				);
+				return;
+			}
+			if (isAbortOrTimeoutError(err)) {
+				toast.error('Bulk download timed out. Try again with fewer files.');
+				return;
+			}
 			logger.error('Bulk download failed', err);
 			toast.error('Bulk download failed');
 		} finally {
@@ -1356,8 +1424,13 @@
 				deletingIds.add(key);
 				try {
 					const formData = new FormData();
-					formData.append('imageData', JSON.stringify(file));
-					const response = await fetch('?/deleteMedia', { method: 'POST', body: formData });
+					// The server trusts only `_id`; sending a whole row lets stale fields ride along.
+					formData.append('imageData', JSON.stringify({ _id: file._id }));
+					const response = await fetch('?/deleteMedia', {
+						method: 'POST',
+						body: formData,
+						signal: AbortSignal.timeout(DELETE_TIMEOUT_MS)
+					});
 					const outcome = await evaluateDeleteResponse(response);
 					if (outcome.ok) {
 						files = files.filter((f) => mediaFileKey(f) !== key);
@@ -1370,7 +1443,11 @@
 					}
 				} catch (err) {
 					logger.error(`Delete failed for ${file._id}`, err);
-					toast.error('Delete failed — check your connection and try again.');
+					toast.error(
+						isAbortOrTimeoutError(err)
+							? 'Delete timed out — check your connection and try again.'
+							: 'Delete failed — check your connection and try again.'
+					);
 				} finally {
 					deletingIds.delete(key);
 				}
@@ -1602,7 +1679,11 @@
 								class={isBulkDeleting ? 'animate-spin' : ''}
 								aria-hidden="true"
 							></iconify-icon>
-							<span>{button_delete()}</span>
+							<span>
+								{isBulkDeleting
+									? `Deleting ${bulkDeleteProgress.done}/${bulkDeleteProgress.total}…`
+									: button_delete()}
+							</span>
 						</Button>
 					</div>
 				</div>
@@ -2150,6 +2231,7 @@
 			<mod.default
 				selectedIds={selectedFiles}
 				imageIds={selectedImageIds}
+				imageNames={selectedImageNames}
 				onClose={() => (showBatchProcessor = false)}
 			/>
 		{/await}

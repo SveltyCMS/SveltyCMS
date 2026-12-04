@@ -30,13 +30,9 @@
 	import SmartTableShell from '@components/ui/smart-table/smart-table-shell.svelte';
 	import ColumnResizeHandle from '@components/ui/smart-table/column-resize-handle.svelte';
 	import MediaTableRowMenu from './media-table-row-menu.svelte';
-	import {
-		mediaDisplayUrl,
-		mediaPreviewCandidates,
-		mediaUrl,
-		resolveMediaPublicPath
-	} from '@utils/media/media-utils';
-	import type { MediaBase, MediaImage, MediaItem } from '@utils/media/media-models';
+	import { mediaDisplayUrl, mediaPreviewCandidates } from '@utils/media/media-utils';
+	import { triggerMediaDownload } from '@utils/media/download';
+	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
 	import { draggable } from '@thisux/sveltednd';
 	import {
@@ -176,18 +172,8 @@
 			onDownloadFile(file);
 			return;
 		}
-		const href = mediaUrl(file as MediaItem) || resolveMediaPublicPath(file);
-		if (!href) {
-			toast.error('Download link unavailable for this asset');
-			return;
-		}
-		const anchor = document.createElement('a');
-		anchor.href = href;
-		anchor.download = file.filename || 'download';
-		anchor.rel = 'noopener noreferrer';
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
+		const result = triggerMediaDownload(file);
+		if (!result.ok) toast.error('Download link unavailable for this asset');
 	}
 
 	// Client-mode smart table: local page/sort for filtered gallery slice
@@ -539,7 +525,7 @@
 						missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)}
 
 					<div
-						class="flex cursor-grab items-center gap-3 border-b border-s-2 border-s-transparent border-surface-500/30 px-2 py-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
+						class="flex cursor-grab items-center gap-3 border-b border-s-2 border-s-transparent border-surface-500/30 px-2 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
 							{selectedFiles.has(fileId)
 							? `border-s-primary-500 ${SMART_TABLE_ROW_SELECTED}`
 							: SMART_TABLE_ROW_HOVER}"
@@ -825,7 +811,7 @@
 							missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)}
 
 						<tr
-							class="group cursor-grab border-b border-surface-500/30 align-middle last:border-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
+							class="group cursor-grab border-b border-surface-500/30 align-middle last:border-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
 								{selectedFiles.has(fileId) ? SMART_TABLE_ROW_SELECTED : SMART_TABLE_ROW_HOVER}"
 							onclick={(e) => handleRowClick(file, e)}
 							onkeydown={(e) => handleKeyDown(e, file)}

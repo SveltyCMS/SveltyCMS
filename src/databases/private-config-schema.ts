@@ -17,10 +17,12 @@ import {
   string,
   toBoolean,
   toNumber,
+  transform,
   union,
   unknown,
 } from "valibot";
 import type { InferOutput } from "valibot";
+import { MAX_MEDIA_CONCURRENCY } from "@utils/media/media-concurrency";
 
 // Helper to allow strings (from env) to be used where numbers or booleans are expected
 const coercedNumber = union([number(), pipe(string(), toNumber(), number())]);
@@ -191,7 +193,16 @@ export const privateConfigSchema = object({
   EDGE_KV_TOKEN: optional(string()),
 
   // --- Media & Uploads ---
-  CONCURRENT_UPLOAD_SIZE: optional(pipe(coercedNumber, minValue(1))),
+  // Clamped at the schema boundary so every consumer of the parsed config sees
+  // the safe ceiling. Env overrides bypass this schema and are clamped by
+  // `resolveMediaConcurrency()` at the upload/batch use sites.
+  CONCURRENT_UPLOAD_SIZE: optional(
+    pipe(
+      coercedNumber,
+      minValue(1),
+      transform((value) => Math.min(Math.floor(value), MAX_MEDIA_CONCURRENCY)),
+    ),
+  ),
 
   // --- Field-Level Permissions (read filtering per collection+role) ---
   // `{ [collection]: { [role]: string[] } }` — role may READ only listed fields.

@@ -61,8 +61,9 @@ tags:
 - **Derivative pipeline unification**: collapse the SIZES ladder and deferred preset passes into one deduplicated pipeline; background-precompile operator-defined presets.
 - **Storage GC**: directory-aware deletion where prefix removal exists, automated derivative GC for deleted parents, focal-point/watermark coordinates in REST/GraphQL payloads, and ThumbHash LQIP support.
 - **Upload lanes**: Cloudinary signed direct-upload preset and a multi-instance TUS spool (shared volume or Redis session store).
-- **Gallery parity**: per-row download and identical destructive safeguards shipped in grid and table (`media-table.svelte`, `media-grid.svelte`); remaining: batch progress/failed-file list.
-- **Batch depth**: format/quality, fit modes, no-upscale, per-asset progress, and a failed-file list.
+- **Gallery parity**: per-row download, shared grid/table destructive safeguards, batch failure list with retry, and 3× bulk-delete progress shipped; see [achievements](achievements-2026.mdx).
+- **Batch depth**: format/quality, fit modes, no-upscale, and streamed per-asset progress.
+- **Bulk download streaming**: stream archives above the 256 MB in-browser buffer directly to disk with progress instead of capping the selection.
 - **Folder operations**: counts in sidebar/breadcrumbs, inline rename/delete/move, folder drag-reparent.
 - **Details & metadata**: side-panel details alongside the modal, multi-select metadata editing, and edited-image version history.
 - **Lifecycle**: soft-delete/trash with a restore window, duplicate detection on upload, and smart auto-folders.

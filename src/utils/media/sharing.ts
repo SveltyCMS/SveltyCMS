@@ -12,7 +12,7 @@
  * - Stats & cleanup
  */
 
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, randomUUID } from "node:crypto";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { nowISODateString } from "@src/utils/date";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -352,14 +352,22 @@ class TarBuilder {
   }
 }
 
-/** Create TAR.GZ archive — only StoredMedia (remote videos excluded at type level). */
+/**
+ * Create TAR.GZ archive — only StoredMedia (remote videos excluded at type level).
+ *
+ * Entries that fail traversal validation are skipped rather than failing the
+ * whole archive; `skipped` reports how many so the handler can surface it.
+ */
 export async function createBulkArchive(
   files: StoredMedia[],
   outputDir: string,
-): Promise<{ path: string; size: number; filename: string }> {
+): Promise<{ path: string; size: number; filename: string; skipped: number }> {
   const ts = Date.now();
-  const tarPath = join(outputDir, `bulk-${ts}.tar`);
-  const gzPath = join(outputDir, `bulk-${ts}.tar.gz`);
+  // Per-request id: two bulk downloads started in the same millisecond must not
+  // share temp paths — the loser would stream (and clean up) the winner's file.
+  const archiveId = randomUUID();
+  const tarPath = join(outputDir, `bulk-${archiveId}.tar`);
+  const gzPath = join(outputDir, `bulk-${archiveId}.tar.gz`);
   let blocked = 0;
 
   try {
@@ -399,7 +407,7 @@ export async function createBulkArchive(
     await unlink(tarPath);
 
     const { size } = await stat(gzPath);
-    return { path: gzPath, size, filename: `media-bulk-${ts}.tar.gz` };
+    return { path: gzPath, size, filename: `media-bulk-${ts}.tar.gz`, skipped: blocked };
   } catch (err) {
     logger.error("Bulk archive creation failed", err);
     await Promise.allSettled([unlink(tarPath), unlink(gzPath)]);

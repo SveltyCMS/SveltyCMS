@@ -6,7 +6,7 @@ order: 73
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-04"
 tags:
   - "security"
   - "threat-model"
@@ -18,6 +18,12 @@ tags:
 Scope: `src/routes/(app)/mediagallery/**`, `src/routes/files/**`,
 `src/routes/share/**`, `src/utils/media/**`, `src/services/media/**` and the
 media handlers (`media.ts`, `media-permissions.ts`, `media-transcode.ts`).
+
+> **Review 2026-12-04** — bulk archives use a per-request UUID for their temp
+> files, so concurrent downloads cannot overwrite or delete each other;
+> partially skipped entries are reported with `X-Bulk-Skipped-Count`; Sharp
+> upload/batch workers are capped at **8**; and production batch responses
+> scrub per-asset error strings while the full detail stays in the server log.
 
 ## STRIDE
 
