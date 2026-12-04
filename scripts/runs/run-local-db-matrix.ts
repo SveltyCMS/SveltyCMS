@@ -47,6 +47,10 @@ const DEFAULT_TEST_PATHS = [
   // and revision pruning differ per adapter (DATETIME precision on MariaDB, the
   // Documents API on MongoDB). It passed on SQLite while two engines were red.
   "tests/integration/api/optimistic-lock.test.ts",
+  // Enterprise workflow + inbox parity: exercises CAS state transitions, A8
+  // enrolment across Prefer: return=minimal/representation, four-eyes RBAC,
+  // and per-user role-addressed inbox read state on every adapter.
+  "tests/integration/api/workflow-enterprise-parity.test.ts",
 ];
 
 interface CliOptions {

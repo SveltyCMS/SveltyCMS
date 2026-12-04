@@ -14,7 +14,7 @@
 import type { User } from "@src/databases/auth/types";
 import type { Role } from "@src/databases/auth/types";
 import { isAdmin } from "@src/databases/auth/constants";
-import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { getCallerRoles, hasAnyRolePermission } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 import { error, redirect } from "@sveltejs/kit";
 
@@ -33,44 +33,8 @@ export function getAuthenticatedUser(locals: App.Locals, returnUrl?: string): Us
 }
 
 /**
- * Narrows the tenant-wide role table in `locals.roles` to the roles the caller
- * actually holds.
- *
- * `handleAuthorization` fills `locals.roles` with EVERY role of the tenant (the
- * access-management matrix renders from that table). Evaluating a page gate
- * against the whole table let a user pass through a role they do not hold, so
- * only the caller's own role ids/names are candidates here.
- */
-export function getCallerRoles(user: User, roles: Role[]): Role[] {
-  const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
-  const ids = new Set<string>();
-  for (const roleId of Array.isArray(user.roleIds) ? user.roleIds : []) {
-    ids.add(String(roleId));
-  }
-  for (const held of Array.isArray(withRoles.roles) ? withRoles.roles : []) {
-    if (held?._id !== undefined) ids.add(String(held._id));
-  }
-  const names = new Set<string>();
-  const primary = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
-  if (primary) names.add(primary);
-
-  return roles.filter((role) => {
-    const roleId = role?._id !== undefined ? String(role._id) : "";
-    if (roleId !== "" && ids.has(roleId)) return true;
-    const name = typeof role?.name === "string" ? role.name.trim().toLowerCase() : "";
-    if (name !== "" && names.has(name)) return true;
-    // Seed/test fixtures sometimes carry only the id; `user.role` may store it.
-    return roleId !== "" && names.has(roleId.toLowerCase());
-  });
-}
-
-/**
  * Checks whether the caller's OWN roles grant `permission` (e.g. `media:read`).
- *
- * Grants are evaluated per role through `hasPermissionWithRoles`, so aliases,
- * admin roles, user-level overrides and the 64-bit mask keep working. The
- * per-role loop is required because the bitmask helper keys on the user's
- * primary role: a user holding two roles must be granted by either one.
+ * Delegates narrowing and multi-role evaluation to `getCallerRoles` + `hasAnyRolePermission`.
  */
 export function hasPagePermission(
   locals: App.Locals,
@@ -81,14 +45,7 @@ export function hasPagePermission(
   const user = locals.user;
   if (!user) return false;
   const callerRoles = getCallerRoles(user, roles ?? []);
-  if (callerRoles.length === 0) return false;
-  if (hasPermissionWithRoles(user, permission, callerRoles)) return true;
-  const primary = String(user.role ?? "");
-  return callerRoles.some((role) => {
-    const roleId = String(role._id ?? "");
-    if (roleId === "" || roleId === primary) return false;
-    return hasPermissionWithRoles({ ...user, role: roleId }, permission, [role]);
-  });
+  return callerRoles.length > 0 && hasAnyRolePermission(user, permission, callerRoles);
 }
 
 /**

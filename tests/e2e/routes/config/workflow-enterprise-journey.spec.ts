@@ -20,6 +20,11 @@ import { loginAs, loginAsAdmin } from "../../helpers/auth";
 import { primeCsrfHeaders, TEST_API_HEADERS } from "../../helpers/api";
 import { toggleCheckbox } from "../../helpers/checkbox";
 import { dismissCookieBannerIfPresent, waitForAdminShell } from "../../helpers/stable";
+import {
+  assertNoUnexpectedForbidden,
+  assertNoZeroErrors,
+  attachZeroErrorGuard,
+} from "../../helpers/zero-error-guard";
 
 const COLLECTION = "e2e_wf_enterprise";
 const AUTHOR = {
@@ -184,6 +189,9 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
 
       // Log in Author, Reviewer A, Reviewer B in their own real Chromium contexts
       // requireRealAuth keeps the full production RBAC/roles/permMask pipeline active.
+      attachZeroErrorGuard(authorPage);
+      attachZeroErrorGuard(reviewerAPage);
+      attachZeroErrorGuard(reviewerBPage);
       await loginAs(authorPage, AUTHOR.email, AUTHOR.password);
       await primeCsrfHeaders(authorPage, { requireRealAuth: true });
       await loginAs(reviewerAPage, REVIEWER_A.email, REVIEWER_A.password);
@@ -192,12 +200,6 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
       await primeCsrfHeaders(reviewerBPage, { requireRealAuth: true });
 
       // U2: Author visits /dashboard — must not trigger 403 polling loops
-      const forbiddenResponses: string[] = [];
-      authorPage.on("response", (res) => {
-        if (res.status() === 403 && !res.url().includes("/config/audit-logs")) {
-          forbiddenResponses.push(`${res.status()} ${res.url()}`);
-        }
-      });
       await authorPage.goto("/dashboard", { waitUntil: "load", timeout: 25_000 });
       await waitForAdminShell(authorPage, 20_000);
       await expect(authorPage.getByRole("main")).toBeVisible({ timeout: 10_000 });
@@ -208,7 +210,7 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
             requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
           ),
       );
-      expect(forbiddenResponses, "Non-admin /dashboard must not trigger 403 polling").toEqual([]);
+      assertNoUnexpectedForbidden(authorPage);
 
       // Non-admin is denied /config/audit-logs
       await authorPage.goto("/config/audit-logs", {
@@ -356,6 +358,15 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
         await authorPage.request.get(`/api/collections/${COLLECTION}/${entryId}`)
       ).json();
       expect((promotedCheck?.data?.data ?? promotedCheck?.data)?.title).toBe("Browser Staged v2");
+
+      // Zero runtime/5xx errors across all non-admin browser contexts and no
+      // unexpected 403s outside the intentional /config/audit-logs probe.
+      assertNoUnexpectedForbidden(authorPage, { allow: [/\/config\/audit-logs\b/] });
+      assertNoUnexpectedForbidden(reviewerAPage);
+      assertNoUnexpectedForbidden(reviewerBPage);
+      assertNoZeroErrors(authorPage);
+      assertNoZeroErrors(reviewerAPage);
+      assertNoZeroErrors(reviewerBPage);
     } finally {
       if (entryId) {
         await adminPage.request

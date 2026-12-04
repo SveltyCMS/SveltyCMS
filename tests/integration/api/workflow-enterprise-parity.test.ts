@@ -570,12 +570,19 @@ describe("Enterprise workflow, staging & inbox parity across all DB engines", ()
     // Dual-role user (`developer`) creates an entry AND submits it to `review`.
     // Even though `developer` is in `requiredRole: ["reviewer", "developer"]` for
     // `review -> approved`, four-eyes must block self-approval with 403 SELF_APPROVAL.
+    // Also exercise `Prefer: return=representation` alongside Test 1's default
+    // `return=minimal` create path so both HTTP response modes verify A8 enrolment
+    // and full document projection across all 4 DB engines.
     const createRes = await apiCall(dualCookie, `/api/collections/${COLLECTION}`, {
       method: "POST",
+      headers: { Prefer: "return=representation" },
       body: JSON.stringify({ title: "Self-approval probe", status: "draft" }),
     });
     expect([200, 201]).toContain(createRes.status);
-    const entryId = String(unwrapData(createRes.body)._id ?? "");
+    const createdDoc = unwrapData(createRes.body);
+    const entryId = String(createdDoc._id ?? "");
+    expect(entryId.length).toBeGreaterThan(0);
+    expect(createdDoc.title).toBe("Self-approval probe");
     createdEntryIds.push(entryId);
 
     await waitForWorkflowInstance(dualCookie, entryId);

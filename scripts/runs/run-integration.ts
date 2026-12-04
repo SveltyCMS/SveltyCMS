@@ -287,6 +287,7 @@ const COLLECTION_INTEGRATION_TESTS = [
   "tests/integration/api/collections-keyset-cursor.test.ts",
   "tests/integration/api/collection-structure.test.ts",
   "tests/integration/api/optimistic-lock.test.ts",
+  "tests/integration/api/workflow-enterprise-parity.test.ts",
   "tests/integration/routes/collection-page-load.test.ts",
   "tests/integration/sdk/local-cms.test.ts",
 ];
@@ -389,6 +390,13 @@ export function mapChangedFileToIntegrationPaths(file: string): string[] {
       "tests/integration/setup-wizard.test.ts",
       "tests/integration/setup-presets.test.ts",
     ];
+  }
+  if (
+    n === "src/routes/api/[...path]/handlers/system/system-workflows.ts" ||
+    n.startsWith("src/services/background/workflow-") ||
+    n.startsWith("src/services/messaging/")
+  ) {
+    return ["tests/integration/api/workflow-enterprise-parity.test.ts"];
   }
   if (
     n === "src/routes/api/[...path]/handlers/system/system-webhooks.ts" ||

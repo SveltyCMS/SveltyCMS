@@ -17,7 +17,7 @@ import { assertSafeSqlIdentifier } from "./relational-utils";
 import { normalizeCollectionTableName } from "./collection-name";
 import { logger } from "@src/utils/logger";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
-import type { ColumnSpec } from "../system-schema-spec";
+import { SYSTEM_TABLE_SQL_LIST, type ColumnSpec } from "../system-schema-spec";
 
 /** Runtime-only marker on the physical-table stub produced by `listSchemas`. */
 export const PHYSICAL_TABLE_FALLBACK = "_physicalTableFallback";
@@ -335,40 +335,9 @@ export class CollectionModule extends DatabaseModule<ISqlAdapter> implements ICo
       } else if (this.adapter.type === "postgresql") {
         // Exclude known system tables from discovery (dynamically created collection
         // tables don't have a 'collection_' prefix — they use the schema _id as-is).
-        const SYSTEM_TABLES = [
-          "content_nodes",
-          "content_drafts",
-          "content_revisions",
-          "content_relations",
-          "auth_users",
-          "auth_sessions",
-          "auth_tokens",
-          "auth_api_keys",
-          "roles",
-          "themes",
-          "widgets",
-          "media_items",
-          "system_virtual_folders",
-          "system_preferences",
-          "audit_logs",
-          "svelty_jobs",
-          "svelty_outbox",
-          "website_tokens",
-          "workflow_definitions",
-          "workflow_instances",
-          "messages",
-          "404_logs",
-          "redirects_mv",
-          "plugin_pagespeed_results",
-          "plugin_states",
-          "plugin_migrations",
-          "plugin_storage",
-          "tenants",
-        ];
-        const excludedList = SYSTEM_TABLES.map((t) => `'${t}'`).join(", ");
         const res = await (this.adapter as any).db.execute(
           `SELECT tablename as name FROM pg_catalog.pg_tables ` +
-            `WHERE schemaname = 'public' AND tablename NOT IN (${excludedList})`,
+            `WHERE schemaname = 'public' AND tablename NOT IN (${SYSTEM_TABLE_SQL_LIST})`,
         );
         tables = res.rows || [];
       }

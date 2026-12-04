@@ -15,6 +15,7 @@
 import type { IDBAdapter, IFtsAdapter, DatabaseResult } from "../db-interface";
 import { logger } from "@src/utils/logger";
 import { SQLiteAdapterCore } from "./adapter-core";
+import { SYSTEM_TABLE_NAMES } from "../system-schema-spec";
 import { SQLiteFtsAdapter } from "./fts-adapter";
 import { PerformanceModule } from "../core/base-adapter";
 import { CacheModule } from "../core/cache-module";
@@ -82,37 +83,6 @@ export class SQLiteAdapter extends SQLiteAdapterCore implements IDBAdapter {
 
         // 🛡️ SYSTEM TABLES PROTECTION: Do NOT drop critical infra tables
         // This ensures the server process remains stable during benchmarks.
-        const systemTables = new Set([
-          "auth_users",
-          "auth_sessions",
-          "auth_tokens",
-          "auth_api_keys",
-          "roles",
-          "content_nodes",
-          "content_drafts",
-          "content_revisions",
-          "content_relations",
-          "themes",
-          "widgets",
-          "media_items",
-          "system_virtual_folders",
-          "system_preferences",
-          "svelty_jobs",
-          "website_tokens",
-          "tenants",
-          "audit_logs",
-          "404_logs",
-          "redirects_mv",
-          "workflow_definitions",
-          "workflow_instances",
-          "messages",
-          "plugin_migrations",
-          "plugin_storage",
-          "plugin_states",
-          "plugin_pagespeed_results",
-          "svelty_outbox",
-        ]);
-
         for (const table of tables) {
           const name = table.name.toLowerCase();
           // ONLY drop collections, benchmarks, or explicit mock tables
@@ -120,9 +90,9 @@ export class SQLiteAdapter extends SQLiteAdapterCore implements IDBAdapter {
           const isBenchmark = name.startsWith("bench_") || name.startsWith("benchmark_");
           const isMock = name.includes("mock") || name.includes("test_");
 
-          if ((isCollection || isBenchmark || isMock) && !systemTables.has(name)) {
+          if ((isCollection || isBenchmark || isMock) && !SYSTEM_TABLE_NAMES.has(name)) {
             this.sqlite.exec(`DROP TABLE IF EXISTS "${table.name.replace(/"/g, '""')}"`);
-          } else if (systemTables.has(name)) {
+          } else if (SYSTEM_TABLE_NAMES.has(name)) {
             this.sqlite.exec(`DELETE FROM "${table.name.replace(/"/g, '""')}"`);
           }
         }

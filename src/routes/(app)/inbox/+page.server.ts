@@ -16,7 +16,8 @@
 
 import { fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
-import { getAuthenticatedUser, getCallerRoles } from "@utils/page-guards.server";
+import { getAuthenticatedUser } from "@utils/page-guards.server";
+import { getCallerRoles } from "@src/databases/auth/permissions";
 import { rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import type { Role, User } from "@src/databases/auth/types";

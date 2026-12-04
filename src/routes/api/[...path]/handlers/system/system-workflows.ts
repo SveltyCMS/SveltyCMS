@@ -9,7 +9,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { Role } from "@src/databases/auth/types";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
-import { getCallerRoles } from "@utils/page-guards.server";
+import { getCallerRoles } from "@src/databases/auth/permissions";
 import { successResponse } from "../base";
 import {
   requireAdminUser,

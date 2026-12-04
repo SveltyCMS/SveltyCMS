@@ -9,7 +9,7 @@ import { hasTenantBypass } from "../system-tenant-scope";
 import { nowISODateString, toISOString } from "@utils/date";
 import { serializeSuccessEnvelope } from "@utils/fast-json";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
-import mongoose, { type Model } from "mongoose";
+import mongoose, { type Model, type UpdateQuery } from "mongoose";
 import type {
   BaseEntity,
   DatabaseId,
@@ -205,6 +205,32 @@ export class MongoCrudMethods<T extends BaseEntity> {
     if (!env) return undefined;
     const num = Number(env);
     return Number.isFinite(num) ? num : env;
+  }
+
+  /**
+   * Builds native MongoDB driver command options (`writeConcern`) for raw
+   * `this.model.collection.*` calls, handling both scalar (`1`, `"majority"`)
+   * and object (`{ w, wtimeout, j }`) hints.
+   */
+  private rawWriteOptions(
+    options?: BaseQueryOptions,
+  ): NonNullable<Parameters<typeof this.model.collection.updateMany>[2]> {
+    const writeConcern = this.resolveWriteConcern(options);
+    if (writeConcern === undefined) return {};
+    if (typeof writeConcern === "object" && writeConcern !== null) {
+      return {
+        writeConcern: writeConcern as NonNullable<
+          Parameters<typeof this.model.collection.updateMany>[2]
+        >["writeConcern"],
+      };
+    }
+    return {
+      writeConcern: {
+        w: writeConcern as NonNullable<
+          NonNullable<Parameters<typeof this.model.collection.updateMany>[2]>["writeConcern"]
+        >["w"],
+      },
+    };
   }
 
   /**
@@ -1045,11 +1071,11 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
-      const updateOptions: any = { cloneUpdate: false };
-      // 🐛 PARITY: without this, Mongoose `strict` drops every $set path that is not
+      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
+      const updateOptions: Record<string, unknown> = { cloneUpdate: false, strict: false };
+      // 🐛 PARITY: without `strict: false`, Mongoose drops every $set path that is not
       // in the model schema — dynamic fields were silently not written. SQL adapters
       // store them in the JSON `data` blob instead of discarding them.
-      updateOptions.strict = false;
       const writeConcern = this.resolveWriteConcern(options);
       if (writeConcern !== undefined) {
         updateOptions.w = writeConcern;
@@ -1061,28 +1087,24 @@ export class MongoCrudMethods<T extends BaseEntity> {
       } = {
         ...data,
         updatedAt: nowISODateString(),
-      } as any;
+      } as Record<string, unknown>;
       // 🐛 PARITY: `insert()` writes via raw `collection.insertOne` (storing ISO string
       // `updatedAt`) and `update()` writes via `collection.findOneAndUpdate`. Calling
       // Mongoose `this.model.updateMany` cast `secureQuery.updatedAt` to a BSON `Date`
       // on `timestamps: true` schemas, causing CAS filters (`{ _id, currentState, updatedAt }`)
       // to match 0 documents against newly inserted rows. Mirror `insert`/`update` here.
       let result: { modifiedCount?: number };
+      const updatePayload = { $set: d } as UpdateQuery<T>;
       if (this.model.collection && typeof this.model.collection.updateMany === "function") {
-        const rawOpts: NonNullable<Parameters<typeof this.model.collection.updateMany>[2]> = {};
-        if (writeConcern !== undefined) {
-          rawOpts.writeConcern = {
-            w: writeConcern as NonNullable<typeof rawOpts.writeConcern>["w"],
-          };
-        }
+        const rawOpts = this.rawWriteOptions(options);
         try {
           result = await this.model.collection.updateMany(secureQuery, { $set: d }, rawOpts);
         } catch (rawErr) {
           logger.debug("[MongoCrud] raw updateMany fell back to Mongoose model:", rawErr);
-          result = await this.model.updateMany(secureQuery, { $set: d }, updateOptions);
+          result = await this.model.updateMany(secureQuery, updatePayload, updateOptions);
         }
       } else {
-        result = await this.model.updateMany(secureQuery, { $set: d }, updateOptions);
+        result = await this.model.updateMany(secureQuery, updatePayload, updateOptions);
       }
       return { success: true, data: { modifiedCount: result.modifiedCount ?? 0 } };
     } catch (error) {
@@ -1334,10 +1356,11 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const secureQuery = this.adapter.mapQuery(
         safeQuery(query, tenantId as string, {
           includeDeleted: permanent,
-          bypassSafeQuery: (options as any).bypassSafeQuery,
+          bypassSafeQuery: options.bypassSafeQuery,
           systemScope: options.systemScope,
         }),
       );
+      coerceFilterDates(this.model, secureQuery as Record<string, unknown>);
 
       if (!queryHasPredicate(secureQuery) && options.confirmWipe !== true) {
         return {
@@ -1351,47 +1374,79 @@ export class MongoCrudMethods<T extends BaseEntity> {
         };
       }
 
-      const deleteOptions: any = {};
+      const deleteOptions: Record<string, unknown> = {};
       const writeConcern = this.resolveWriteConcern(options);
       if (writeConcern !== undefined) {
         deleteOptions.w = writeConcern;
       }
 
       if (permanent) {
-        const result = await this.model.deleteMany(secureQuery, deleteOptions);
+        let deletedCount = 0;
+        if (this.model.collection && typeof this.model.collection.deleteMany === "function") {
+          try {
+            const res = await this.model.collection.deleteMany(
+              secureQuery,
+              this.rawWriteOptions(options),
+            );
+            deletedCount = res.deletedCount ?? 0;
+          } catch (rawErr) {
+            logger.debug("[MongoCrud] raw deleteMany fell back to Mongoose model:", rawErr);
+            const res = await this.model.deleteMany(secureQuery, deleteOptions);
+            deletedCount = res.deletedCount ?? 0;
+          }
+        } else {
+          const res = await this.model.deleteMany(secureQuery, deleteOptions);
+          deletedCount = res.deletedCount ?? 0;
+        }
         return {
           success: true,
           data: {
-            deletedCount: result.deletedCount || 0,
-            matchedCount: result.deletedCount || 0,
+            deletedCount,
+            matchedCount: deletedCount,
           },
         };
       }
 
       const now = nowISODateString();
-      const result = await this.model.updateMany(
-        secureQuery,
-        {
-          $set: {
-            isDeleted: true,
-            deletedAt: now,
-            deletedBy: userId,
-            updatedAt: now,
-          },
-        },
-        // 🐛 PARITY: user-collection schemas are strict, so the undeclared
-        // soft-delete audit pair was silently stripped by Mongoose casting —
-        // `deletedAt`/`deletedBy` never reached the document and the trash
-        // fell back to `updatedAt`/"System". The native-driver single delete
-        // already bypassed casting, which is why only bulk deletes lost it.
-        { ...deleteOptions, strict: false },
-      );
+      const softDeletePayload = {
+        isDeleted: true,
+        deletedAt: now,
+        deletedBy: userId,
+        updatedAt: now,
+      };
+      // 🐛 PARITY: mirror `insert()`/`update()`/`updateMany()` by writing through
+      // raw `collection.updateMany` so ISO-string filters are not cast to BSON Date
+      // and undeclared soft-delete audit fields (`deletedAt`/`deletedBy`) are never
+      // stripped by strict Mongoose schemas.
+      let result: { modifiedCount?: number; matchedCount?: number };
+      if (this.model.collection && typeof this.model.collection.updateMany === "function") {
+        try {
+          result = await this.model.collection.updateMany(
+            secureQuery,
+            { $set: softDeletePayload },
+            this.rawWriteOptions(options),
+          );
+        } catch (rawErr) {
+          logger.debug("[MongoCrud] raw soft deleteMany fell back to Mongoose model:", rawErr);
+          result = await this.model.updateMany(
+            secureQuery,
+            { $set: softDeletePayload },
+            { ...deleteOptions, strict: false },
+          );
+        }
+      } else {
+        result = await this.model.updateMany(
+          secureQuery,
+          { $set: softDeletePayload },
+          { ...deleteOptions, strict: false },
+        );
+      }
       // Fix: deleteMany soft-delete correctly returns modifiedCount as deletedCount for interface consistency
       return {
         success: true,
         data: {
-          deletedCount: result.modifiedCount,
-          matchedCount: result.matchedCount,
+          deletedCount: result.modifiedCount ?? 0,
+          matchedCount: result.matchedCount ?? 0,
         },
       };
     } catch (error) {

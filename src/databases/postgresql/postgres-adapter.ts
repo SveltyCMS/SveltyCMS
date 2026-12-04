@@ -33,6 +33,7 @@ import { createDatabaseError } from "../core/relational-utils";
 import { SqlQueryBuilder, POSTGRES_DIALECT } from "../core/sql-query-builder";
 import { PostgresFtsAdapter } from "./fts-adapter";
 import { withMigrationLock } from "../migration-lock";
+import { SYSTEM_TABLE_NAMES } from "../system-schema-spec";
 import { PerformanceModule } from "../core/base-adapter";
 import { CacheModule } from "../core/cache-module";
 import postgres from "postgres";
@@ -40,37 +41,6 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 
 const CLEANUP_BATCH = 5_000;
-
-const SYSTEM_TABLES = new Set([
-  "auth_users",
-  "auth_sessions",
-  "auth_tokens",
-  "auth_api_keys",
-  "roles",
-  "content_nodes",
-  "content_drafts",
-  "content_revisions",
-  "content_relations",
-  "themes",
-  "widgets",
-  "media_items",
-  "system_virtual_folders",
-  "system_preferences",
-  "svelty_jobs",
-  "website_tokens",
-  "tenants",
-  "audit_logs",
-  "404_logs",
-  "redirects_mv",
-  "workflow_definitions",
-  "workflow_instances",
-  "messages",
-  "plugin_migrations",
-  "plugin_storage",
-  "plugin_states",
-  "plugin_pagespeed_results",
-  "svelty_outbox",
-]);
 
 export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter {
   public readonly type = "postgresql";
@@ -252,7 +222,7 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
       for (const table of tables) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)) continue;
         const quoted = `"${table}"`;
-        if (SYSTEM_TABLES.has(table.toLowerCase())) {
+        if (SYSTEM_TABLE_NAMES.has(table.toLowerCase())) {
           truncate.push(quoted);
         } else {
           drop.push(quoted);

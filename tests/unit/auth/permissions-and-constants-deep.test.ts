@@ -16,8 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COLLECTION_BUILDER_PERMISSION_ID,
   checkPermissions,
+  getCallerRoles,
   getPermissionById,
   getRolePermissionsWithRoles,
+  hasAnyRolePermission,
   hasCollectionBuilderPermission,
   hasPermissionByAction,
   hasPermissionWithRoles,
@@ -436,6 +438,84 @@ describe("permissions.ts deep coverage", () => {
     expect(validateSessionMfaRequirement(makeUser({ role: "admin" }), roles, ["webauthn"])).toBe(
       true,
     );
+  });
+
+  it("narrows tenant role catalogs with getCallerRoles and evaluates multi-role grants with hasAnyRolePermission", () => {
+    const editorRole = makeRole({
+      _id: "role-editor" as DatabaseId,
+      name: "Editor",
+      permissions: ["collection:read"],
+    });
+    const reviewerRole = makeRole({
+      _id: "role-reviewer" as DatabaseId,
+      name: "Reviewer",
+      permissions: ["media:write"],
+    });
+    const publisherRole = makeRole({
+      _id: "role-publisher" as DatabaseId,
+      name: "Publisher",
+      permissions: ["media:delete"],
+    });
+    const catalog: Role[] = [editorRole, reviewerRole, publisherRole];
+
+    // Empty/default catalog or caller without any role assignments -> empty
+    expect(getCallerRoles(makeUser({ role: "editor" }))).toEqual([]);
+    expect(getCallerRoles(makeUser({ role: "editor" }), [])).toEqual([]);
+    expect(getCallerRoles(makeUser({ role: "", roleIds: [] }), catalog)).toEqual([]);
+
+    // Primary role matched by name (case-insensitive) and by _id; unheld roles stay excluded
+    expect(getCallerRoles(makeUser({ role: "  EDITOR  " }), catalog).map((r) => r._id)).toEqual([
+      "role-editor",
+    ]);
+    expect(getCallerRoles(makeUser({ role: "ROLE-EDITOR" }), catalog).map((r) => r._id)).toEqual([
+      "role-editor",
+    ]);
+
+    // Multi-role caller via roleIds + hydrated user.roles entries (with and without _id)
+    const multiRoleUser = Object.assign(
+      makeUser({
+        _id: "u-multi" as DatabaseId,
+        role: "role-editor",
+        roleIds: ["role-reviewer" as DatabaseId],
+      }),
+      { roles: [{ _id: "role-publisher" }, { name: "NamelessOnly" }] },
+    );
+    const held = getCallerRoles(multiRoleUser, catalog);
+    expect(held.map((r) => r._id)).toEqual(["role-editor", "role-reviewer", "role-publisher"]);
+
+    // Caller with roleIds ONLY (no primary user.role)
+    const secondaryOnlyUser = makeUser({
+      _id: "u-sec" as DatabaseId,
+      role: "",
+      roleIds: ["role-reviewer" as DatabaseId],
+    });
+    expect(getCallerRoles(secondaryOnlyUser, catalog).map((r) => r._id)).toEqual(["role-reviewer"]);
+
+    // Handles malformed role entries gracefully
+    const malformedCatalog = [{ _id: undefined, name: undefined } as unknown as Role, editorRole];
+    expect(
+      getCallerRoles(makeUser({ role: "editor" }), malformedCatalog).map((r) => r._id),
+    ).toEqual(["role-editor"]);
+
+    // hasAnyRolePermission grants via primary role, secondary role, and denies unheld permissions
+    expect(hasAnyRolePermission(multiRoleUser, "collection:read", held)).toBe(true);
+    expect(hasAnyRolePermission(multiRoleUser, "media:write", held)).toBe(true);
+    expect(hasAnyRolePermission(multiRoleUser, "media:delete", held)).toBe(true);
+    expect(hasAnyRolePermission(multiRoleUser, "system:admin", held)).toBe(false);
+
+    // Role without _id is skipped safely during secondary role scan
+    const roleWithoutId = makeRole({
+      _id: "" as DatabaseId,
+      name: "EmptyId",
+      permissions: ["media:write"],
+    });
+    expect(
+      hasAnyRolePermission(
+        makeUser({ _id: "u-noid" as DatabaseId, role: "role-editor" }),
+        "media:write",
+        [editorRole, roleWithoutId],
+      ),
+    ).toBe(false);
   });
 });
 

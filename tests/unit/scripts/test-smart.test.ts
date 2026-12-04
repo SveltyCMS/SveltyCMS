@@ -154,6 +154,17 @@ describe("mapChangedFileToIntegrationPaths", () => {
     ]);
   });
 
+  test("narrows workflow and messaging changes to workflow-enterprise-parity", async () => {
+    const { mapChangedFileToIntegrationPaths } =
+      await import("../../../scripts/runs/run-integration.ts");
+    expect(mapChangedFileToIntegrationPaths("src/services/background/workflow-service.ts")).toEqual(
+      ["tests/integration/api/workflow-enterprise-parity.test.ts"],
+    );
+    expect(mapChangedFileToIntegrationPaths("src/services/messaging/deliver.ts")).toEqual([
+      "tests/integration/api/workflow-enterprise-parity.test.ts",
+    ]);
+  });
+
   test("widens harness changes to the full integration suite", async () => {
     const { mapChangedFileToIntegrationPaths } =
       await import("../../../scripts/runs/run-integration.ts");

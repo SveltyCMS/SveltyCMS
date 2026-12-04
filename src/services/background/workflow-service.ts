@@ -27,7 +27,11 @@ import { logger } from "@utils/logger";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { generateUUID } from "@utils/native-utils";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
-import { hasPermissionWithRoles, registerPermission } from "@src/databases/auth/permissions";
+import {
+  getCallerRoles,
+  hasAnyRolePermission,
+  registerPermission,
+} from "@src/databases/auth/permissions";
 import { isAdmin } from "@src/databases/auth/constants";
 import { eventBus } from "./automation/event-bus";
 import { forgetWorkflowPresence, noteWorkflowPresence } from "./workflow-presence";
@@ -160,45 +164,6 @@ function roleMatches(roles: Role[], roleId: string): boolean {
   return roles.some(
     (role) => String(role._id ?? "") === roleId || String(role.name ?? "") === roleId,
   );
-}
-
-/**
- * Narrow a role array (which may be the full tenant catalog from `locals.roles`)
- * to the roles the caller actually holds (`user.role`, `user.roleIds`, `user.roles`).
- * Prevents a caller holding `editor` from matching `requiredRole: ["reviewer"]`
- * simply because `"reviewer"` exists in the tenant role table.
- */
-function callerRolesFor(user: User, roles: Role[]): Role[] {
-  if (!Array.isArray(roles) || roles.length === 0) return [];
-  const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
-  const ids = new Set<string>();
-  for (const roleId of Array.isArray(user.roleIds) ? user.roleIds : []) {
-    ids.add(String(roleId));
-  }
-  for (const held of Array.isArray(withRoles.roles) ? withRoles.roles : []) {
-    if (held?._id !== undefined) ids.add(String(held._id));
-  }
-  const names = new Set<string>();
-  const primary = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
-  if (primary) names.add(primary);
-  if (ids.size === 0 && names.size === 0) return [];
-  return roles.filter((role) => {
-    const roleId = role?._id !== undefined ? String(role._id) : "";
-    if (roleId !== "" && ids.has(roleId)) return true;
-    const name = typeof role?.name === "string" ? role.name.trim().toLowerCase() : "";
-    if (name !== "" && names.has(name)) return true;
-    return roleId !== "" && names.has(roleId.toLowerCase());
-  });
-}
-
-function hasWorkflowTransitionPerm(user: User, actorRoles: Role[]): boolean {
-  if (hasPermissionWithRoles(user, "workflow:transition", actorRoles)) return true;
-  const primary = String(user.role ?? "");
-  return actorRoles.some((role) => {
-    const roleId = String(role._id ?? "");
-    if (roleId === "" || roleId === primary) return false;
-    return hasPermissionWithRoles({ ...user, role: roleId }, "workflow:transition", [role]);
-  });
 }
 
 /** Keys on a staged draft payload that must never overwrite live system metadata. */
@@ -895,10 +860,11 @@ export class WorkflowService {
     entryAuthorId?: string | null,
   ): WorkflowTransitionOption[] {
     const actorIsAdmin = isAdminActor(user);
-    const actorRoles = callerRolesFor(user, roles);
+    const actorRoles = getCallerRoles(user, roles);
     const currentStateId = instance?.currentState ?? "";
     const currentStateDef = workflow.states.find((state) => state.id === currentStateId);
-    const hasBasePerm = actorIsAdmin || hasWorkflowTransitionPerm(user, actorRoles);
+    const hasBasePerm =
+      actorIsAdmin || hasAnyRolePermission(user, "workflow:transition", actorRoles);
 
     // An enrolled entry whose stage the definition no longer has (left behind by
     // an edit before this migration existed) has no transitions to offer. Give
@@ -1635,7 +1601,7 @@ export class WorkflowService {
     collectionId?: string,
   ): Promise<WorkflowInstance> {
     const actorIsAdmin = isAdminActor(user);
-    const actorRoles = callerRolesFor(user, roles);
+    const actorRoles = getCallerRoles(user, roles);
 
     // 1. Get current instance
     let instance = await this.getWorkflowInstance(entryId, tenantId, collectionId);
@@ -1662,7 +1628,7 @@ export class WorkflowService {
       if (!initialState) {
         deny("Workflow has no initial state", 400, "INVALID_TRANSITION");
       }
-      if (!actorIsAdmin && !hasWorkflowTransitionPerm(user, actorRoles)) {
+      if (!actorIsAdmin && !hasAnyRolePermission(user, "workflow:transition", actorRoles)) {
         deny("You do not have permission to start a workflow", 403, "FORBIDDEN");
       }
 
@@ -1863,7 +1829,7 @@ export class WorkflowService {
       // override, mirroring the assignee-lock and publication-gate semantics.
       if (!actorIsAdmin) {
         // 1. Check if user has general permission to transition
-        const hasBasePerm = hasWorkflowTransitionPerm(user, actorRoles);
+        const hasBasePerm = hasAnyRolePermission(user, "workflow:transition", actorRoles);
         if (!hasBasePerm) {
           deny("You do not have permission to execute workflow transitions", 403, "FORBIDDEN");
         }
@@ -2127,11 +2093,11 @@ export class WorkflowService {
         "NOT_FOUND",
       );
     }
-    const actorRoles = callerRolesFor(user, roles);
+    const actorRoles = getCallerRoles(user, roles);
     const isCurrentAssignee =
       Boolean(instance.assigneeId) && String(instance.assigneeId) === String(user._id);
     const isSelfClaim = !instance.assigneeId && String(assigneeId) === String(user._id);
-    const canClaim = isSelfClaim && hasWorkflowTransitionPerm(user, actorRoles);
+    const canClaim = isSelfClaim && hasAnyRolePermission(user, "workflow:transition", actorRoles);
     if (!isAdminActor(user) && !isCurrentAssignee && !canClaim) {
       deny(
         "Only admins, the current assignee, or a reviewer claiming an unassigned step can assign a workflow entry",

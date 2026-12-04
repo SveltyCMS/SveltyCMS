@@ -2006,3 +2006,19 @@ export const SYSTEM_SCHEMA: SchemaItem[] = [
     },
   },
 ];
+
+/**
+ * Single source of truth for every system table declared in {@link SYSTEM_SCHEMA}.
+ * Consumed by adapter `clearDatabase()` and PostgreSQL schema discovery so adding
+ * a new system table in one place automatically protects it across all engines.
+ */
+export const SYSTEM_TABLE_NAMES: ReadonlySet<string> = new Set(
+  SYSTEM_SCHEMA.filter((item): item is TableSpec => item.kind === "table").map((t) =>
+    t.name.toLowerCase(),
+  ),
+);
+
+/** Precomputed SQL `IN (...)` literal list of {@link SYSTEM_TABLE_NAMES} (safe static identifiers). */
+export const SYSTEM_TABLE_SQL_LIST: string = [...SYSTEM_TABLE_NAMES]
+  .map((name) => `'${name}'`)
+  .join(", ");

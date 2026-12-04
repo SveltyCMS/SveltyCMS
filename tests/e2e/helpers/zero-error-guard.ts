@@ -9,7 +9,9 @@
  * - captures browser runtime exceptions (`pageerror`)
  * - captures console error messages (`console.error`)
  * - records failed network requests (`requestfailed`)
- * - `assertNoZeroErrors(page)` fails the test with every captured entry
+ * - records same-origin HTTP 5xx (`serverErrors`) and HTTP 403 (`forbiddenResponses`)
+ * - `assertNoZeroErrors(page)` fails the test with every captured error
+ * - `assertNoUnexpectedForbidden(page, { allow })` catches silent 403 polling loops
  * - idempotent attach (safe to call from multiple `beforeEach` layers)
  */
 
@@ -20,6 +22,7 @@ export interface ErrorGuardContext {
   consoleErrors: string[];
   failedRequests: string[];
   serverErrors: string[];
+  forbiddenResponses: string[];
 }
 
 const activeGuards = new WeakMap<Page, ErrorGuardContext>();
@@ -66,6 +69,7 @@ export function attachZeroErrorGuard(page: Page): ErrorGuardContext {
     consoleErrors: [],
     failedRequests: [],
     serverErrors: [],
+    forbiddenResponses: [],
   };
 
   activeGuards.set(page, ctx);
@@ -101,25 +105,28 @@ export function attachZeroErrorGuard(page: Page): ErrorGuardContext {
     console.error(`[ZeroErrorGuard] requestfailed: ${entry}`);
   });
 
-  // Catch same-origin HTTP 5xx responses (unhandled server errors)
+  // Catch same-origin HTTP 5xx (unhandled server errors) and HTTP 403 (opt-in polling trap)
   page.on("response", (res) => {
     const status = res.status();
-    if (status >= 500) {
-      const url = res.url();
-      let isSameOrigin = false;
-      try {
-        const pageOrigin = new URL(page.url()).origin;
-        isSameOrigin = url.startsWith(pageOrigin) || url.startsWith("/");
-      } catch {
-        isSameOrigin = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost");
-      }
+    if (status < 500 && status !== 403) return;
+    const url = res.url();
+    let isSameOrigin = false;
+    try {
+      const pageOrigin = new URL(page.url()).origin;
+      isSameOrigin = url.startsWith(pageOrigin) || url.startsWith("/");
+    } catch {
+      // catch-allow: page.url() may be "about:blank" before first navigation
+      isSameOrigin = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost");
+    }
 
-      if (isSameOrigin) {
-        const entry = `${res.request().method()} ${url} -> HTTP ${status}`;
-        ctx.serverErrors.push(entry);
-        // eslint-disable-next-line no-console
-        console.error(`[ZeroErrorGuard] serverError (HTTP 5xx): ${entry}`);
-      }
+    if (!isSameOrigin) return;
+    const entry = `${res.request().method()} ${url} -> HTTP ${status}`;
+    if (status >= 500) {
+      ctx.serverErrors.push(entry);
+      // eslint-disable-next-line no-console
+      console.error(`[ZeroErrorGuard] serverError (HTTP 5xx): ${entry}`);
+    } else if (status === 403) {
+      ctx.forbiddenResponses.push(entry);
     }
   });
 
@@ -134,8 +141,32 @@ export function getZeroErrorContext(page: Page): ErrorGuardContext {
       consoleErrors: [],
       failedRequests: [],
       serverErrors: [],
+      forbiddenResponses: [],
     }
   );
+}
+
+/**
+ * Asserts that no unexpected same-origin HTTP 403 responses occurred on the page.
+ * Useful on non-admin routes (e.g. `/dashboard`, `/inbox`) to catch silent
+ * permission-gated polling loops while allowing explicit negative-RBAC probes.
+ */
+export function assertNoUnexpectedForbidden(
+  page: Page,
+  options?: { allow?: readonly RegExp[] },
+): void {
+  const ctx = activeGuards.get(page);
+  if (!ctx) return;
+  const allow = options?.allow ?? [];
+  const unexpected =
+    allow.length === 0
+      ? ctx.forbiddenResponses
+      : ctx.forbiddenResponses.filter((entry) => !allow.some((pattern) => pattern.test(entry)));
+
+  expect(
+    unexpected,
+    `Unexpected same-origin HTTP 403 responses detected:\n${unexpected.join("\n")}`,
+  ).toEqual([]);
 }
 
 /**

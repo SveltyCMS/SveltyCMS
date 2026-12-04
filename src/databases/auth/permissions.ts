@@ -357,6 +357,56 @@ export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[
 }
 
 /**
+ * Narrows a tenant-wide role catalog (such as `locals.roles`) to the roles the
+ * caller actually holds (`user.role`, `user.roleIds`, and `user.roles`).
+ *
+ * `handleAuthorization` populates `locals.roles` with EVERY role of the tenant
+ * so the access-management UI and `hasPermissionWithRoles` can resolve definitions.
+ * Any check that asks "does this caller hold role X?" must narrow through this
+ * helper first so a non-admin cannot match another role merely because it exists
+ * in the tenant catalog.
+ */
+export function getCallerRoles(user: User, roles: Role[] = []): Role[] {
+  if (!Array.isArray(roles) || roles.length === 0) return [];
+  const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
+  const ids = new Set<string>();
+  for (const roleId of Array.isArray(user.roleIds) ? user.roleIds : []) {
+    ids.add(String(roleId));
+  }
+  for (const held of Array.isArray(withRoles.roles) ? withRoles.roles : []) {
+    if (held?._id !== undefined) ids.add(String(held._id));
+  }
+  const primary = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
+  if (ids.size === 0 && !primary) return [];
+
+  return roles.filter((role) => {
+    const roleId = role?._id !== undefined ? String(role._id) : "";
+    if (roleId !== "" && ids.has(roleId)) return true;
+    if (!primary) return false;
+    const name = typeof role?.name === "string" ? role.name.trim().toLowerCase() : "";
+    return name === primary || roleId.toLowerCase() === primary;
+  });
+}
+
+/**
+ * Checks whether ANY of the caller's own narrowed roles grant `permission`.
+ * Needed alongside `hasPermissionWithRoles` because the bitmask helper keys on
+ * `user.role` (primary role) while multi-role users also hold `user.roleIds`.
+ */
+export function hasAnyRolePermission(user: User, permission: string, callerRoles: Role[]): boolean {
+  if (hasPermissionWithRoles(user, permission, callerRoles)) return true;
+  const primary = String(user.role ?? "");
+  return callerRoles.some((role) => {
+    const roleId = String(role._id ?? "");
+    return (
+      roleId !== "" &&
+      roleId !== primary &&
+      hasPermissionWithRoles({ ...user, role: roleId }, permission, [role])
+    );
+  });
+}
+
+/**
  * Validates whether the user's current session satisfies role-based MFA requirements.
  * Returns true if the user's role does not require MFA OR if the session AMR contains "mfa" or "webauthn".
  */
