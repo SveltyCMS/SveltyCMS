@@ -186,7 +186,14 @@ async function shouldShowGithubOAuth(_hasInvite?: boolean): Promise<boolean> {
 // Load
 // ---------------------------------------------------------------------------
 
-export const load: PageServerLoad = async ({ url, cookies, fetch, request, locals }) => {
+export const load: PageServerLoad = async ({
+  url,
+  cookies,
+  fetch,
+  request,
+  locals,
+  getClientAddress,
+}) => {
   const userLanguage = getUserLanguage();
 
   // Start branding now: it only reads settings/theme and never rejects, so it
@@ -308,6 +315,11 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, local
         email: magicEmail,
         cookies,
         request,
+        isSecure: (await loadAuthConstantsModule()).isSecureCookieContext(
+          url.protocol,
+          url.hostname,
+        ),
+        getClientAddress,
         userLanguage: userLanguage || "en",
       });
       if (result.success && result.redirectPath) {

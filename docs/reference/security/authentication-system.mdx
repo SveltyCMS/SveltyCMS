@@ -6,7 +6,7 @@ order: 6
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-09-30"
+updated: "2026-12-05"
 tags:
   - "security"
   - "auth"
@@ -83,7 +83,7 @@ SveltyCMS employs dual-cookie architecture enforcing strict browser boundaries:
 
 - **`__Host-` Cookie Prefix (RFC 6265bis)**: In production HTTPS contexts, session and CSRF cookies use the `__Host-` prefix. This mandates `secure: true`, `path: "/"`, and forbids `domain` inheritance — guaranteeing subdomains cannot inject, overwrite, or hijack cookies.
 - **Cookie Invalidation Flag Parity**: When terminating sessions (`clearSessionCookies`), deletion calls match creation flags (`path: "/"`, `httpOnly: true`, `sameSite: "strict"`, `secure: true`) across all prefix variations (`__Host-`, `__Secure-`, plain), guaranteeing full browser cookie revocation.
-- **CSRF Token Rotation**: Mutating endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) require matching `X-CSRF-Token` headers and rotate the CSRF cookie upon successful execution to prevent token reuse. Safe read methods (`GET`, `HEAD`, `OPTIONS`) bypass CSRF checks entirely (0µs overhead).
+- **CSRF Double-Submit**: Mutating endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) require a matching `X-CSRF-Token` header. Validation is a constant-time compare against the non-`httpOnly`, `SameSite=Strict` cookie; the token is stateless and is not consumed, so parallel tabs and concurrent mutations may present the same value for its 24h lifetime. Safe read methods (`GET`, `HEAD`, `OPTIONS`) bypass CSRF checks entirely (0µs overhead).
 
 ### Session Record (all engines)
 

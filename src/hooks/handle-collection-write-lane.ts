@@ -167,16 +167,24 @@ export function parseCollectionWriteLaneTarget(
   return null;
 }
 
+type WriteLaneTargetCache = {
+  __writeTarget?: WriteLaneTarget | null;
+  __writeTargetPath?: string;
+  __writeTargetMethod?: string;
+};
+
+function cacheWriteLaneTarget(event: RequestEvent, target: WriteLaneTarget | null): void {
+  const locals = event.locals as WriteLaneTargetCache | undefined;
+  if (!locals) return;
+  locals.__writeTarget = target;
+  locals.__writeTargetMethod = event.request.method;
+  locals.__writeTargetPath = event.url.pathname;
+}
+
 function resolveWriteLaneTarget(event: RequestEvent): WriteLaneTarget | null {
   const method = event.request.method;
   const pathname = event.url.pathname;
-  const locals = event.locals as
-    | {
-        __writeTarget?: WriteLaneTarget | null;
-        __writeTargetPath?: string;
-        __writeTargetMethod?: string;
-      }
-    | undefined;
+  const locals = event.locals as WriteLaneTargetCache | undefined;
   if (
     locals &&
     locals.__writeTarget !== undefined &&
@@ -186,11 +194,7 @@ function resolveWriteLaneTarget(event: RequestEvent): WriteLaneTarget | null {
     return locals.__writeTarget;
   }
   const parsed = parseCollectionWriteLaneTarget(method, pathname);
-  if (locals) {
-    locals.__writeTarget = parsed;
-    locals.__writeTargetMethod = method;
-    locals.__writeTargetPath = pathname;
-  }
+  cacheWriteLaneTarget(event, parsed);
   return parsed;
 }
 
@@ -260,6 +264,11 @@ function loadGraphqlPost(): Promise<(event: RequestEvent) => Promise<Response>> 
 
 const WRITE_HEADER_TEMPLATES = new Map<string, Record<string, string>>();
 const WRITE_HEADER_TEMPLATE_MAX = 32;
+// Consecutive writes normally reuse the same origin/protocol/mode (one admin
+// tab, one host), so the last template is compared first: one string compare
+// instead of a Map hash lookup on the hot path.
+let lastWriteHeaderKey: string | null = null;
+let lastWriteHeaderTemplate: Record<string, string> | null = null;
 
 function getWriteHeaderTemplate(
   https: boolean,
@@ -267,8 +276,15 @@ function getWriteHeaderTemplate(
   isGraphql: boolean,
 ): Record<string, string> {
   const key = `${https ? 1 : 0}|${origin ?? ""}|${isGraphql ? 1 : 0}`;
+  if (lastWriteHeaderKey === key && lastWriteHeaderTemplate !== null) {
+    return lastWriteHeaderTemplate;
+  }
   const cached = WRITE_HEADER_TEMPLATES.get(key);
-  if (cached) return cached;
+  if (cached) {
+    lastWriteHeaderKey = key;
+    lastWriteHeaderTemplate = cached;
+    return cached;
+  }
   const headers = new Headers({
     "x-svelty-lane": RequestLane.API_WRITE,
   });
@@ -286,6 +302,8 @@ function getWriteHeaderTemplate(
     WRITE_HEADER_TEMPLATES.clear();
   }
   WRITE_HEADER_TEMPLATES.set(key, record);
+  lastWriteHeaderKey = key;
+  lastWriteHeaderTemplate = record;
   return record;
 }
 
@@ -347,8 +365,8 @@ function openWarmMutation(
   if (!csrf.isValid) {
     throw new AppError(`Security violation: ${csrf.error}`, 403, "CSRF_VIOLATION");
   }
-  // GraphQL POST validates CSRF again. The token rotates on a successful
-  // header check, so a second call would reject the request it just accepted.
+  // The lane already validated CSRF for this request; GraphQL POST would
+  // otherwise run the same constant-time compare a second time.
   (locals as { __laneCsrfChecked?: boolean }).__laneCsrfChecked = true;
   if (isSurfaceStepUp(request.headers.get("user-agent"), turbo.boundUserAgent)) {
     throw new AppError(
@@ -376,13 +394,10 @@ function openWarmMutation(
 async function dispatchExtendedCollectionWrite(
   event: RequestEvent,
   cms: LocalCMS,
-  parts: string[],
+  target: WriteLaneTarget,
 ): Promise<Response | null> {
   const handlers = cachedCollectionHandlers ?? (await loadCollectionHandlers());
-  const collectionId = parts[2];
-  const entryId = parts[3];
-  const subAction = parts[4];
-  if (!collectionId) return null;
+  const { collectionId, entryId, subAction } = target;
   const tenantId = event.locals.tenantId as DatabaseId;
   const user = event.locals.user;
   const method = event.request.method;
@@ -491,12 +506,10 @@ async function executeWarmCollectionWrite(
     }
   }
 
-  const pathname = url.pathname;
   if (kind === "extended") {
-    const parts = pathname.split("/").filter(Boolean);
     const extendedCms = getLaneCms();
     if (!extendedCms) return null;
-    const extended = await dispatchExtendedCollectionWrite(event, extendedCms, parts);
+    const extended = await dispatchExtendedCollectionWrite(event, extendedCms, target);
     if (!extended) return null;
     return finishWarmWrite(event, extended, marks, srvT0, t0);
   }
@@ -780,13 +793,13 @@ export const tryGraphqlWriteLane: Handle = async ({ event, resolve }) => {
 };
 
 export const tryCollectionWriteLane: Handle = async ({ event, resolve }) => {
-  const target = resolveWriteLaneTarget(event);
-  if (!target || !dbAdapter) {
-    return resolve(event);
-  }
   // 🛡️ Operational-state gate: the write lane never runs `handle-system-state`,
   // so a MAINTENANCE/RECOVERY/FAILED instance must not accept mutations here.
-  if (!isLaneServingAllowed()) return resolve(event);
+  if (!dbAdapter || !isLaneServingAllowed()) return resolve(event);
+  // Pure parse first: a path the lane cannot serve falls through without
+  // mutating `locals` or reading cookies (the body stays unread).
+  const target = parseCollectionWriteLaneTarget(event.request.method, event.url.pathname);
+  if (!target) return resolve(event);
   const turbo = resolveWarmWriteSession(event);
   if (!turbo) return resolve(event);
   // A role that mandates MFA but whose session never completed it must fall
@@ -820,6 +833,9 @@ export const tryCollectionWriteLane: Handle = async ({ event, resolve }) => {
   if (!resolvedWriteTenant && isMultiTenantEnabled()) {
     return resolve(event);
   }
+  // Every decline gate passed — cache the parsed target so the execute path
+  // (and later callers) reuse it instead of parsing again.
+  cacheWriteLaneTarget(event, target);
   return serveWarmCollectionWrite(event, turbo, {
     mfaVerified: true,
     authVerified: true,

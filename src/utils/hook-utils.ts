@@ -484,10 +484,18 @@ function isProxyTrusted(ip: string): boolean {
  * across the security → rate-limit → auth hook chain instead of calling the
  * platform adapter 3–5× per request.
  */
-export function getClientIp(event: RequestEvent): string {
+/** Structural subset of `RequestEvent` needed to resolve a client IP. */
+export interface ClientIpSource {
+  request: { headers: Headers };
+  getClientAddress: () => string;
+  cookies?: unknown;
+  locals?: object;
+}
+
+export function getClientIp(event: ClientIpSource): string {
   if (IS_TEST_MODE) return "127.0.0.1";
 
-  const locals = event.locals as Record<string, any>;
+  const locals = event.locals as Record<string, any> | undefined;
   const cached = locals?.__clientIp;
   if (cached) return cached;
 

@@ -10,13 +10,18 @@
  * - System state gate: `INITIALIZING` CORE boot wait (transition to READY vs FAILED) and immediate `FAILED` 503 response
  * - CORS preflight: origin-less 204, `CORS_ENABLED: false` 403, string allowlist with wildcard rejection, credentials header, default methods/headers/max-age
  * - Post-resolve preview framing and error boundary (rethrows SvelteKit redirect/httpError, wraps unexpected errors with `X-Request-ID`)
+ * - Request ID lifecycle: pre-seeded `locals.requestId` survives, back-to-back calls get distinct IDs
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { error as kitError, redirect as kitRedirect, type RequestEvent } from "@sveltejs/kit";
 import {
   handleTurboPipeline,
   resetSetupCompleteMemo,
+  resolveInternalDiagnosticsAllowed,
+  resolveTraceEnabled,
 } from "@src/hooks/handle-turbo-pipeline.server";
 import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
 import { invalidateSetupCache, SetupState } from "@utils/server/setup-check";
@@ -84,6 +89,7 @@ function createPipelineEvent(
 describe("handleTurboPipeline — deep behavioral coverage", () => {
   let savedSecret: string | undefined;
   let savedTestMode: string | undefined;
+  let savedHealthDiagnostics: string | undefined;
   let savedPrivateEnv: Record<string, unknown> | undefined;
   let savedAuthInstance: typeof g.__AUTH_INSTANCE__;
   let savedGlobalGc: typeof g.gc;
@@ -92,6 +98,7 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
   beforeEach(() => {
     savedSecret = process.env.TEST_API_SECRET;
     savedTestMode = process.env.TEST_MODE;
+    savedHealthDiagnostics = process.env.HEALTH_DIAGNOSTICS;
     savedPrivateEnv = g.privateEnv;
     savedAuthInstance = g.__AUTH_INSTANCE__;
     savedGlobalGc = g.gc;
@@ -117,6 +124,9 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
 
     if (savedTestMode === undefined) delete process.env.TEST_MODE;
     else process.env.TEST_MODE = savedTestMode;
+
+    if (savedHealthDiagnostics === undefined) delete process.env.HEALTH_DIAGNOSTICS;
+    else process.env.HEALTH_DIAGNOSTICS = savedHealthDiagnostics;
 
     g.privateEnv = savedPrivateEnv;
     g.__AUTH_INSTANCE__ = savedAuthInstance;
@@ -187,6 +197,8 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
     });
 
     it("returns memory and hardware diagnostics for ?verbose=1, ?hooks=1, and triggers gc hooks on ?gc=1", async () => {
+      // Explicit harness opt-in: diagnostics no longer fall open from NODE_ENV.
+      process.env.HEALTH_DIAGNOSTICS = "true";
       const gcSpy = vi.fn();
       const bunGcSpy = vi.fn();
       g.gc = gcSpy;
@@ -218,6 +230,117 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       });
       expect(resHooks.status).toBe(200);
       expect(((await resHooks.json()) as Record<string, unknown>).hardware).toBeDefined();
+    });
+
+    it("serves only the fast health body when no diagnostics flag is set and NODE_ENV is unset", async () => {
+      const saved = {
+        NODE_ENV: process.env.NODE_ENV,
+        TEST_MODE: process.env.TEST_MODE,
+        HEALTH_DIAGNOSTICS: process.env.HEALTH_DIAGNOSTICS,
+        BENCHMARK: process.env.BENCHMARK,
+        BENCHMARK_PROFILE: process.env.BENCHMARK_PROFILE,
+        TEST_API_SECRET: process.env.TEST_API_SECRET,
+      };
+      for (const key of Object.keys(saved) as (keyof typeof saved)[]) delete process.env[key];
+      try {
+        const res = await handleTurboPipeline({
+          event: createPipelineEvent("/health?verbose=1&hooks=1&gc=1"),
+          resolve: vi.fn(),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(Object.keys(body).sort()).toEqual([
+          "database",
+          "dbType",
+          "overallStatus",
+          "ready",
+          "status",
+          "timestamp",
+          "uptime",
+        ]);
+        expect(body.memory).toBeUndefined();
+        expect(body.hardware).toBeUndefined();
+        expect(body.hooks).toBeUndefined();
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
+    it("does not unlock diagnostics with a wrong x-test-secret, but does with the configured one", async () => {
+      const saved = {
+        NODE_ENV: process.env.NODE_ENV,
+        TEST_MODE: process.env.TEST_MODE,
+        HEALTH_DIAGNOSTICS: process.env.HEALTH_DIAGNOSTICS,
+        BENCHMARK: process.env.BENCHMARK,
+        BENCHMARK_PROFILE: process.env.BENCHMARK_PROFILE,
+        TEST_API_SECRET: process.env.TEST_API_SECRET,
+      };
+      for (const key of Object.keys(saved) as (keyof typeof saved)[]) delete process.env[key];
+      process.env.TEST_API_SECRET = "diagnostics-secret";
+      try {
+        const wrong = await handleTurboPipeline({
+          event: createPipelineEvent("/health?verbose=1", {
+            headers: { "x-test-secret": "wrong-secret" },
+          }),
+          resolve: vi.fn(),
+        });
+        expect(((await wrong.json()) as Record<string, unknown>).memory).toBeUndefined();
+
+        const ok = await handleTurboPipeline({
+          event: createPipelineEvent("/health?verbose=1", {
+            headers: { "x-test-secret": "diagnostics-secret" },
+          }),
+          resolve: vi.fn(),
+        });
+        const body = (await ok.json()) as Record<string, unknown>;
+        expect(body.memory).toBeDefined();
+        expect(body.hardware).toBeDefined();
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
+    it("requires SVELTY_TRACE=1 in addition to the per-request header", () => {
+      expect(resolveTraceEnabled({}, "true")).toBe(false);
+      expect(resolveTraceEnabled({ SVELTY_TRACE: "1" }, null)).toBe(false);
+      expect(resolveTraceEnabled({ SVELTY_TRACE: "true" }, "true")).toBe(false);
+      // Both halves ⇒ the handle keeps wrapping the pipeline in runWithTrace and
+      // emits x-svelty-trace-id/x-svelty-trace-spans.
+      expect(resolveTraceEnabled({ SVELTY_TRACE: "1" }, "true")).toBe(true);
+    });
+
+    it("wires both gates into hooks.server.ts", () => {
+      const src = readFileSync(join(process.cwd(), "src", "hooks.server.ts"), "utf8");
+      // A header-only revert would make the header alone force tracing again.
+      expect(src).toContain("resolveTraceEnabled(process.env, traceHeader)");
+      expect(src).toContain("resolveInternalDiagnosticsAllowed(");
+    });
+
+    it("allows diagnostics only for explicit opt-ins or a matching test secret", () => {
+      expect(resolveInternalDiagnosticsAllowed({}, null, false)).toBe(false);
+      expect(resolveInternalDiagnosticsAllowed({ NODE_ENV: "development" }, null, false)).toBe(
+        false,
+      );
+      expect(resolveInternalDiagnosticsAllowed({ HEALTH_DIAGNOSTICS: "true" }, null, false)).toBe(
+        true,
+      );
+      expect(resolveInternalDiagnosticsAllowed({ BENCHMARK: "true" }, null, false)).toBe(true);
+      expect(resolveInternalDiagnosticsAllowed({ BENCHMARK_PROFILE: "local" }, null, false)).toBe(
+        true,
+      );
+      expect(resolveInternalDiagnosticsAllowed({ TEST_API_SECRET: "secret" }, "wrong", false)).toBe(
+        false,
+      );
+      expect(
+        resolveInternalDiagnosticsAllowed({ TEST_API_SECRET: "secret" }, "secret", false),
+      ).toBe(true);
+      expect(resolveInternalDiagnosticsAllowed({}, null, true)).toBe(true);
     });
 
     it("deduplicates concurrent DB adapter initializations and survives adapter init errors cleanly", async () => {
@@ -694,6 +817,47 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       });
       expect(setupAfterComplete.status).toBe(302);
       expect(setupAfterComplete.headers.get("Location")).toBe("/");
+    });
+  });
+
+  describe("Request ID lifecycle", () => {
+    it("skips request-id, timing, and classification work on static and health exits", async () => {
+      const staticEvent = createPipelineEvent("/_app/immutable/app.js");
+      const staticRes = await handleTurboPipeline({
+        event: staticEvent,
+        resolve: vi.fn().mockResolvedValue(new Response("asset", { status: 200 })),
+      });
+      expect(staticRes.status).toBe(200);
+      expect(staticEvent.locals.requestId).toBeUndefined();
+      expect(staticEvent.locals.requestStart).toBeUndefined();
+      expect(staticEvent.locals.__flags).toBeUndefined();
+
+      const healthEvent = createPipelineEvent("/health");
+      const healthRes = await handleTurboPipeline({ event: healthEvent, resolve: vi.fn() });
+      expect(healthRes.status).toBe(200);
+      expect(healthEvent.locals.requestId).toBeUndefined();
+      expect(healthEvent.locals.__flags).toBeUndefined();
+    });
+
+    it("keeps a pre-seeded event.locals.requestId through the pipeline", async () => {
+      const event = createPipelineEvent("/dashboard", { locals: { requestId: "pre-seeded-id" } });
+      const res = await handleTurboPipeline({
+        event,
+        resolve: vi.fn().mockResolvedValue(new Response("ok", { status: 200 })),
+      });
+      expect(res.status).toBe(200);
+      expect(event.locals.requestId).toBe("pre-seeded-id");
+    });
+
+    it("generates distinct request IDs for back-to-back calls without a pre-seeded value", async () => {
+      const first = createPipelineEvent("/dashboard");
+      const second = createPipelineEvent("/dashboard");
+      const resolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+      await handleTurboPipeline({ event: first, resolve });
+      await handleTurboPipeline({ event: second, resolve });
+      expect(first.locals.requestId).toBeTruthy();
+      expect(second.locals.requestId).toBeTruthy();
+      expect(first.locals.requestId).not.toBe(second.locals.requestId);
     });
   });
 });

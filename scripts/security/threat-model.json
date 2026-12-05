@@ -3,23 +3,41 @@
   "surfaces": [
     {
       "id": "api-dispatch",
-      "description": "HTTP API dispatch, endpoint permission mapping and request-lane hooks.",
+      "description": "HTTP API dispatch, route classification, turbo pipeline and compression.",
       "paths": [
-        "src/routes/api/**",
+        "src/routes/api/[...path]/+server.ts",
+        "src/routes/api/graphql/+server.ts",
+        "src/routes/api/theme/public/+server.ts",
+        "src/routes/api/[...path]/handlers/base.ts",
+        "src/routes/api/[...path]/handlers/config.ts",
+        "src/routes/api/[...path]/handlers/dashboard.ts",
+        "src/routes/api/[...path]/handlers/sse-authorization.ts",
+        "src/routes/api/[...path]/handlers/streaming.ts",
+        "src/routes/api/[...path]/handlers/utility.ts",
         "src/hooks/handle-api-requests.ts",
         "src/hooks/handle-request-classifier.ts",
         "src/hooks/handle-turbo-get.ts",
         "src/hooks/handle-turbo-pipeline.server.ts",
-        "src/hooks/handle-compression.ts",
-        "src/databases/auth/permission-catalog.ts"
+        "src/hooks/handle-compression.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "e57a78b9160547ebf2a411f2117474f3d6f7a7de1bdf0352d0ac5e35f1c83e46"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "d2e290e3ef0f6900ee34ad6f086d2b5a0c100fb2204d5ffb62ac85422ddeb342",
+      "owner": "platform",
+      "review_interval_days": 90,
+      "critical_paths": [
+        "src/routes/api/[...path]/+server.ts",
+        "src/routes/api/graphql/+server.ts",
+        "src/hooks/handle-api-requests.ts",
+        "src/hooks/handle-turbo-pipeline.server.ts",
+        "src/hooks/handle-request-classifier.ts"
+      ],
+      "critical_fingerprint": "70397aaf79e7f6d3d33fe01a92e5edb40090d7cf530e209522683d860596f8d7",
+      "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
       "id": "auth-session",
-      "description": "Authentication, session lifecycle, MFA/SSO and authorization decisions.",
+      "description": "Authentication, session lifecycle, MFA/SSO, authorization decisions and rate limiting.",
       "paths": [
         "src/routes/login/**",
         "src/routes/(app)/user/**",
@@ -37,19 +55,46 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "ce756ad35a9d3f28f4d2a764f9cc0d8ab530fd5d59ca474c21ed862f7063c16d"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "8df4afb4fe57748c102706069d5ecf21fe05191abf7f2c7655484dd69ca574b3",
+      "owner": "auth",
+      "review_interval_days": 90,
+      "critical_paths": [
+        "src/databases/auth/permissions.ts",
+        "src/databases/auth/permission-bitmask.ts",
+        "src/databases/auth/permission-catalog.ts",
+        "src/databases/auth/api-permissions.ts",
+        "src/databases/auth/can.ts",
+        "src/databases/auth/auth-service.ts",
+        "src/databases/auth/session-manager.ts",
+        "src/databases/auth/session-user.ts",
+        "src/databases/auth/sso-session.ts",
+        "src/hooks/handle-authentication.ts",
+        "src/hooks/handle-authorization.ts",
+        "src/hooks/handle-security.ts"
+      ],
+      "critical_fingerprint": "19e9d31c6f2eb365cd7bd37e100521a151662a890f6d7609bd520b4b6a214498",
+      "related_surfaces": ["api-dispatch", "system-ops", "admin-pages"]
     },
     {
       "id": "content-write",
-      "description": "Collection/content mutation routes, write lane and SDK collection namespace.",
+      "description": "Collection/content mutation routes, write lane, preview routes and SDK collection namespace.",
       "paths": [
         "src/routes/(app)/[language]/**",
-        "src/routes/(site)/**",
+        "src/routes/(site)/+page.server.ts",
+        "src/routes/(site)/[...slug]/+page.server.ts",
+        "src/routes/(site)/cart/+page.server.ts",
+        "src/routes/(site)/checkout/+page.server.ts",
+        "src/routes/(site)/legal/[page]/+page.server.ts",
+        "src/routes/(site)/shop/**",
+        "src/routes/(site)/widerruf/+page.server.ts",
+        "src/routes/api/preview/**",
         "src/routes/api/[...path]/handlers/collections.ts",
+        "src/routes/api/[...path]/handlers/commerce.ts",
         "src/routes/api/[...path]/handlers/content.ts",
         "src/routes/api/[...path]/handlers/content-sync.ts",
         "src/routes/api/[...path]/handlers/content-transfer.ts",
+        "src/routes/api/[...path]/handlers/forms.ts",
         "src/routes/api/[...path]/handlers/virtual-collections.ts",
         "src/services/sdk/namespaces/collections/**",
         "src/services/sdk/namespaces/collections-namespace.ts",
@@ -57,8 +102,17 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "16024c901b1b8751f7276e2216ad935e7f3cbeee7003860823c4fe47329d2b5e"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "cde0d5a240ff44c355ccec0eb66116d3dddfadf672fd90e6f5d25a51536f6c3c",
+      "owner": "content",
+      "review_interval_days": 60,
+      "critical_paths": [
+        "src/hooks/handle-collection-write-lane.ts",
+        "src/routes/api/[...path]/handlers/collections.ts",
+        "src/services/sdk/namespaces/collections/**"
+      ],
+      "critical_fingerprint": "3478a69ddcdedf467e42180805e67ab2239e03ae0a7e3f5e287cebec55052002",
+      "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
     },
     {
       "id": "media-files",
@@ -74,8 +128,18 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "8d09c7d4670bb82ca055352bf7831fdb7711f4fa8dff4c37de91930769191e73"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "8d09c7d4670bb82ca055352bf7831fdb7711f4fa8dff4c37de91930769191e73",
+      "owner": "media",
+      "review_interval_days": 90,
+      "critical_paths": [
+        "src/routes/api/[...path]/handlers/media.ts",
+        "src/routes/api/[...path]/handlers/media-permissions.ts",
+        "src/routes/files/**",
+        "src/utils/media/**"
+      ],
+      "critical_fingerprint": "a2e2321d3181f678cd9225d4cbfbf0a63ccdabdfcbed7765c8f3a7a00f79b5f3",
+      "related_surfaces": ["api-dispatch", "content-write", "system-ops"]
     },
     {
       "id": "admin-pages",
@@ -90,12 +154,21 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "a5037d1e8be5bf7677e8009a6e332c501945801626c9985ce6824ae6457ebbba"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "a5037d1e8be5bf7677e8009a6e332c501945801626c9985ce6824ae6457ebbba",
+      "owner": "admin",
+      "review_interval_days": 180,
+      "critical_paths": [
+        "src/routes/(app)/+layout.server.ts",
+        "src/routes/(app)/config/**",
+        "src/utils/page-guards.server.ts"
+      ],
+      "critical_fingerprint": "b4b3830f40f75e0faf532f1607b393b2a6b75156acdbb883f00b1624cd55508c",
+      "related_surfaces": ["auth-session", "content-write"]
     },
     {
       "id": "system-ops",
-      "description": "System hooks, setup/state gates, security headers, audit logging and test-only handlers.",
+      "description": "Cross-cutting hooks, setup/state gates, security headers, audit logging, test-only handlers and operational endpoints.",
       "paths": [
         "src/hooks.server.ts",
         "src/hooks.client.ts",
@@ -122,6 +195,11 @@
         "src/routes/sitemap-images.xml/**",
         "src/routes/sitemap-[collection]-[n].xml/**",
         "src/routes/sitemap-news.xml/**",
+        "src/routes/api/collaboration/yjs/+server.ts",
+        "src/routes/api/migration/import/+server.ts",
+        "src/routes/api/plugins/**",
+        "src/routes/api/system/license-status/+server.ts",
+        "src/routes/api/system/prewarm-route/+server.ts",
         "src/routes/api/[...path]/handlers/system/**",
         "src/routes/api/[...path]/handlers/system.ts",
         "src/routes/api/[...path]/handlers/testing/**",
@@ -132,8 +210,22 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-04",
-      "fingerprint": "d9be159c865485f3ec083dd04d4fd06fd44e5d6dc755c5f1e85c745ca8e99369"
+      "reviewed_at": "2026-12-05",
+      "fingerprint": "6dcb8063d79a1409e82163082b74a958cf0e1909ada21f0393a3d9b86f3b267a",
+      "owner": "system",
+      "review_interval_days": 180,
+      "critical_paths": [
+        "src/hooks.server.ts",
+        "src/hooks/fast-lane.server.ts",
+        "src/hooks/lane-state-gate.ts",
+        "src/hooks/handle-security-headers.ts",
+        "src/hooks/handle-system-state.ts",
+        "src/hooks/handle-test-isolation.ts",
+        "src/routes/api/[...path]/handlers/setup.ts",
+        "src/utils/test-bypass.server.ts"
+      ],
+      "critical_fingerprint": "db3affd64f3592bade63dddf3e06d19a3f985f2e1ccbcc83c8d648666c7a4d2f",
+      "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]
 }

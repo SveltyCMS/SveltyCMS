@@ -193,14 +193,37 @@ export function computeFingerprint(files: readonly SurfaceFile[]): string {
 
 /** Reads and fingerprints the files currently matched by a surface. */
 export function fingerprintSurface(
-  surface: Pick<ThreatSurface, "paths">,
+  surface: Pick<ThreatSurface, "paths" | "critical_paths">,
   cwd: string,
-): { files: string[]; fingerprint: string } {
+): {
+  files: string[];
+  fingerprint: string;
+  criticalFiles: string[];
+  criticalFingerprint: string | null;
+} {
   const files = resolveSurfaceFiles(surface, cwd);
+  // Critical paths are normally a subset of the surface paths; read each file
+  // once per surface instead of hashing the same content twice.
+  const contentCache = new Map<string, string>();
+  const readContent = (file: string): string => {
+    const cached = contentCache.get(file);
+    if (cached !== undefined) return cached;
+    const content = readFileSync(resolve(cwd, file), "utf8");
+    contentCache.set(file, content);
+    return content;
+  };
   const fingerprint = computeFingerprint(
-    files.map((file) => ({ path: file, content: readFileSync(resolve(cwd, file), "utf8") })),
+    files.map((file) => ({ path: file, content: readContent(file) })),
   );
-  return { files, fingerprint };
+
+  const criticalPaths = surface.critical_paths ?? [];
+  const criticalFiles =
+    criticalPaths.length > 0 ? resolveSurfaceFiles({ paths: criticalPaths }, cwd) : [];
+  const criticalFingerprint = criticalFiles.length
+    ? computeFingerprint(criticalFiles.map((file) => ({ path: file, content: readContent(file) })))
+    : null;
+
+  return { files, fingerprint, criticalFiles, criticalFingerprint };
 }
 
 // --- Manifest schema ---
@@ -236,6 +259,15 @@ export const ThreatSurfaceSchema = v.object({
   ),
   reviewed_at: IsoDateSchema,
   fingerprint: FingerprintSchema,
+  /** Reviewing team. Optional so older manifests keep parsing. */
+  owner: v.optional(v.pipe(v.string(), v.regex(/^[a-z][a-z0-9-]*$/))),
+  /** Per-surface review cadence; defaults to the 12-month global window. */
+  review_interval_days: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(730))),
+  /** High-signal files: a change here fails the gate even if the rest is unchanged. */
+  critical_paths: v.optional(v.pipe(v.array(v.pipe(v.string(), v.minLength(1))), v.minLength(1))),
+  critical_fingerprint: v.optional(FingerprintSchema),
+  /** Surfaces a reviewer should read next; must name another declared surface. */
+  related_surfaces: v.optional(v.array(v.pipe(v.string(), v.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)))),
 });
 
 /** Versioned manifest stored at `scripts/security/threat-model.json`. */
@@ -249,6 +281,14 @@ export const ManifestSchema = v.pipe(
       new Set(manifest.surfaces.map((surface) => surface.id)).size === manifest.surfaces.length,
     "surface ids must be unique",
   ),
+  v.check((manifest) => {
+    const ids = new Set(manifest.surfaces.map((surface) => surface.id));
+    return manifest.surfaces.every((surface) =>
+      (surface.related_surfaces ?? []).every(
+        (related) => related !== surface.id && ids.has(related),
+      ),
+    );
+  }, "related_surfaces must reference another declared surface"),
 );
 
 /** Parsed threat surface. */
@@ -266,13 +306,21 @@ export function parseManifest(value: unknown): Manifest {
 
 /** Aggregate result of `evaluateManifest`. */
 export interface ThreatModelEvaluation {
-  /** Surface ids whose files no longer match the recorded fingerprint (or match nothing). */
+  /** Surface ids that fail the gate: critical-path drift (or full drift when untracked). */
   drifted: string[];
+  /** Surface ids whose critical-path fingerprint changed or matches nothing. */
+  criticalDrift: string[];
+  /** Surface ids where only supporting (non-critical) files changed. */
+  supportingDrift: string[];
+  /** Surface ids whose full fingerprint still matches the manifest. */
+  fullFingerprintMatches: string[];
+  /** Files matched per surface id (computed once during evaluation). */
+  fileCounts: Record<string, number>;
   /** Surface ids whose MDX model file is missing. */
   missingModels: string[];
   /** Route server files owned by no surface. */
   uncovered: string[];
-  /** Surface ids whose `reviewed_at` is older than 12 months. */
+  /** Surface ids whose `reviewed_at` is older than their interval (default 12 months). */
   stale: string[];
   /** Route-server coverage, independent of fingerprint drift. */
   coverage: { covered: number; total: number; percent: number };
@@ -304,10 +352,14 @@ function minusMonths(value: Date, months: number): Date {
   return new Date(Date.UTC(targetYear, targetMonth, Math.min(value.getUTCDate(), lastDay)));
 }
 
-/** True when a review is strictly older than 12 months relative to `now`. */
-export function isStale(reviewedAt: string, now: Date | string): boolean {
+/** True when a review is older than the given interval (or 12 months by default). */
+export function isStale(reviewedAt: string, now: Date | string, intervalDays?: number): boolean {
   const reviewed = parseDateValue(reviewedAt);
-  const cutoff = minusMonths(parseDateValue(now), STALE_AFTER_MONTHS);
+  const nowDate = parseDateValue(now);
+  if (intervalDays !== undefined) {
+    return reviewed.getTime() < nowDate.getTime() - intervalDays * 86_400_000;
+  }
+  const cutoff = minusMonths(nowDate, STALE_AFTER_MONTHS);
   return reviewed.getTime() < cutoff.getTime();
 }
 
@@ -323,17 +375,45 @@ export function evaluateManifest(
   const routeFiles = resolveGlobFiles(ROUTE_SERVER_GLOBS, cwd);
   const covered = new Set<string>();
   const drifted: string[] = [];
+  const criticalDrift: string[] = [];
+  const supportingDrift: string[] = [];
+  const fullFingerprintMatches: string[] = [];
+  const fileCounts: Record<string, number> = {};
   const missingModels: string[] = [];
   const stale: string[] = [];
 
   for (const surface of manifest.surfaces) {
-    const { files, fingerprint } = fingerprintSurface(surface, cwd);
+    const { files, fingerprint, criticalFiles, criticalFingerprint } = fingerprintSurface(
+      surface,
+      cwd,
+    );
     for (const file of files) covered.add(file);
+    fileCounts[surface.id] = files.length;
+    if (files.length > 0 && fingerprint === surface.fingerprint) {
+      fullFingerprintMatches.push(surface.id);
+    }
 
-    // A surface that matches nothing is treated as drift: the pattern broke.
-    if (files.length === 0 || fingerprint !== surface.fingerprint) drifted.push(surface.id);
+    const hasCritical = (surface.critical_paths?.length ?? 0) > 0;
+    if (hasCritical) {
+      // Security decisions changed (or the critical globs broke): the gate fails.
+      const criticalMismatch =
+        criticalFiles.length === 0 ||
+        !surface.critical_fingerprint ||
+        surface.critical_fingerprint !== criticalFingerprint;
+      if (criticalMismatch) {
+        criticalDrift.push(surface.id);
+        drifted.push(surface.id);
+      } else if (files.length === 0 || fingerprint !== surface.fingerprint) {
+        // Only supporting files moved; report it without failing the gate.
+        supportingDrift.push(surface.id);
+      }
+    } else if (files.length === 0 || fingerprint !== surface.fingerprint) {
+      // Legacy surface: any change in its paths still fails the gate.
+      drifted.push(surface.id);
+    }
+
     if (!existsSync(resolve(cwd, surface.model))) missingModels.push(surface.id);
-    if (isStale(surface.reviewed_at, now)) stale.push(surface.id);
+    if (isStale(surface.reviewed_at, now, surface.review_interval_days)) stale.push(surface.id);
   }
 
   const uncovered = routeFiles.filter((file) => !covered.has(file));
@@ -342,6 +422,10 @@ export function evaluateManifest(
 
   return {
     drifted,
+    criticalDrift,
+    supportingDrift,
+    fullFingerprintMatches,
+    fileCounts,
     missingModels,
     uncovered,
     stale,

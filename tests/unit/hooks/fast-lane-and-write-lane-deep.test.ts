@@ -1056,10 +1056,41 @@ describe("fast-lane.server.ts transport facades, read/write lanes, and async err
       method: "PUT",
       url: "/api/collections/posts/1",
       origin: "http://127.0.0.1",
-      headers: {},
+      headers: { cookie: "session=s-cookie-1" },
       readBody: async () => new Uint8Array(),
     });
     expect(mergedOut?.headers["set-cookie"]).toEqual(["snap=1"]);
+  });
+
+  it("preserves a 413 body-cap rejection as PAYLOAD_TOO_LARGE", async () => {
+    const mod = await loadFastLaneModule();
+    mod.installFastLanes();
+    const dispatch = (globalThis as unknown as RegistryHost).__SVELTY_FAST_LANES__!;
+    const capError = Object.assign(new Error("Request body too large"), {
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+
+    writeLaneMock.tryCollectionWriteLane.mockImplementationOnce(
+      async ({ event }: { event: RequestEvent }) => {
+        await event.request.json();
+      },
+    );
+    const res = await dispatch({
+      method: "POST",
+      url: "/api/collections/posts",
+      origin: "http://127.0.0.1",
+      headers: { cookie: "session=s-cookie-1" },
+      readBody: async () => {
+        throw capError;
+      },
+    });
+
+    expect(res?.status).toBe(413);
+    expect(JSON.parse(String(res?.body))).toMatchObject({
+      success: false,
+      code: "PAYLOAD_TOO_LARGE",
+    });
   });
 
   it("returns null when write lane throws before reading body, and 500 JSON when throwing after body read", async () => {
@@ -1075,7 +1106,7 @@ describe("fast-lane.server.ts transport facades, read/write lanes, and async err
         method: "POST",
         url: "/api/collections/posts",
         origin: "http://127.0.0.1",
-        headers: {},
+        headers: { cookie: "session=s-cookie-1" },
         readBody: unreadSpy,
       }),
     ).resolves.toBeNull();
@@ -1093,7 +1124,7 @@ describe("fast-lane.server.ts transport facades, read/write lanes, and async err
       method: "POST",
       url: "/api/collections/posts",
       origin: "http://127.0.0.1",
-      headers: {},
+      headers: { cookie: "session=s-cookie-1" },
       readBody: readSpy,
     });
     expect(readSpy).toHaveBeenCalledTimes(1);
@@ -1117,7 +1148,7 @@ describe("fast-lane.server.ts transport facades, read/write lanes, and async err
       method: "POST",
       url: "/api/graphql?op=Create",
       origin: "http://127.0.0.1",
-      headers: {},
+      headers: { cookie: "session=s-cookie-1" },
       readBody: async () => new TextEncoder().encode('{"query":"{ __typename }"}'),
     });
     expect(gqlRes?.status).toBe(200);

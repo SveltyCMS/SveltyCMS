@@ -550,12 +550,12 @@ The canonical local commands are `bun run test:unit` for logic and `bun run benc
 
 ### Two enforcement layers
 
-| Layer                     | Limits                                                 |
-| :------------------------ | :----------------------------------------------------- |
-| Pre-Yoga security hook    | 100 KB query/body cap, brace depth 12, complexity 1000 |
-| GraphQL validation plugin | Depth 8, aliases 15, query cost 1000                   |
+| Layer                     | Limits                                                                                              |
+| :------------------------ | :-------------------------------------------------------------------------------------------------- |
+| Pre-Yoga security hook    | 100 KB query/body cap, brace depth 12, query guard depth 6 / aliases 15 / complexity 250, cost 1000 |
+| GraphQL validation plugin | Depth 8, aliases 15, query cost 1000                                                                |
 
-The pre-Yoga layer rejects oversized/complex documents with HTTP `400`. The GraphQL layer returns `QUERY_TOO_EXPENSIVE` in a standard GraphQL error envelope.
+The pre-Yoga layer rejects oversized/complex documents with HTTP `400`. The GraphQL layer returns `QUERY_TOO_EXPENSIVE` in a standard GraphQL error envelope. Because the pre-Yoga query guard defaults to depth 6, the effective depth cap is 6 even though the validation plugin is configured for 8.
 
 Fragment spreads are expanded at each use: a fragment spread N times costs N times, and its fields count as children of the field that spreads it. Inline fragments are flattened and a fragment cycle is skipped. Expansion aborts as soon as the budget is crossed, so a nested fragment bomb (`F1 → 2×F2 → 2×F3 …`) cannot turn the analyzer itself into the denial-of-service.
 
@@ -656,27 +656,28 @@ See [Real-Time Updates](./graphql-subscriptions.mdx) for client integration.
 
 ### Hard-coded limits
 
-| Knob                       | Value               |
-| :------------------------- | :------------------ |
-| GraphQL depth              | 8                   |
-| GraphQL aliases            | 15                  |
-| GraphQL cost budget        | 1000                |
-| Pre-Yoga query length      | 100 KB              |
-| Pre-Yoga brace depth       | 12                  |
-| Pre-Yoga complexity        | 1000                |
-| Batching                   | 10 operations       |
-| JIT cache                  | 1000 entries        |
-| Parse cache                | 1000 entries        |
-| Cost cache                 | 500 + 500 entries   |
-| Schema cache               | 32 tenants          |
-| Response-cache TTL         | 60 s                |
-| APQ TTL                    | 7 days              |
-| In-flight coalescing       | 64                  |
-| Collection page size       | default 50, max 200 |
-| Users default limit        | 10 (no max clamp)   |
-| Media default limit        | 50 (no max clamp)   |
-| Virtual collection default | 25                  |
-| Collection catalog cache   | 5 s                 |
+| Knob                       | Value                               |
+| :------------------------- | :---------------------------------- |
+| GraphQL depth              | 6 (pre-Yoga guard) / 8 (plugin)     |
+| GraphQL aliases            | 15                                  |
+| GraphQL cost budget        | 1000                                |
+| Pre-Yoga query guard       | depth 6, aliases 15, complexity 250 |
+| Pre-Yoga query length      | 100 KB                              |
+| Pre-Yoga brace depth       | 12                                  |
+| Pre-Yoga complexity        | 250 (guard) / 1000 (cost analyzer)  |
+| Batching                   | 10 operations                       |
+| JIT cache                  | 1000 entries                        |
+| Parse cache                | 1000 entries                        |
+| Cost cache                 | 500 + 500 entries                   |
+| Schema cache               | 32 tenants                          |
+| Response-cache TTL         | 60 s                                |
+| APQ TTL                    | 7 days                              |
+| In-flight coalescing       | 64                                  |
+| Collection page size       | default 50, max 200                 |
+| Users default limit        | 10 (no max clamp)                   |
+| Media default limit        | 50 (no max clamp)                   |
+| Virtual collection default | 25                                  |
+| Collection catalog cache   | 5 s                                 |
 
 ---
 

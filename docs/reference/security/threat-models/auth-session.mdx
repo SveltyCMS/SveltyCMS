@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-05"
 tags:
   - "security"
   - "threat-model"
@@ -20,6 +20,12 @@ and `src/routes/(site)/account/**`, `src/databases/auth/**`, the auth-related ho
 (`handle-authentication.ts`, `handle-authorization.ts`, `handle-token-resolution.ts`,
 `handle-rate-limit.ts`, `handle-waf-guard.ts`, `handle-security.ts`),
 `src/utils/rate-limit/**` and the auth/token/SCIM handlers.
+
+**Related surfaces:** api-dispatch (lane bypass policy), system-ops (setup and
+test gates), admin-pages (page guards). **Critical paths:** the permission
+bitmask/catalog, `can()`, the auth service, the session manager, SSO, and the
+authentication/authorization/security hooks — a change there fails the gate even
+when the rest of the surface is unchanged.
 
 > **Review 2026-12-02** — a role-assignment change re-derives the stored
 > `isAdmin` flag from the assigned role rows (demotion clears admin authority in

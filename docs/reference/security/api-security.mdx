@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2026-05-14"
-updated: "2026-11-17"
+updated: "2026-12-05"
 tags:
   - "security"
   - "auth"
@@ -206,22 +206,15 @@ Client Request (Mutation)
        │
 [3] Same-Origin Fast-Path (Origin/Referer === Host) ──► Validated in nanoseconds
        │
-[4] Constant-Time Token Comparison ──────────────► XOR accumulator (no timing leak)
+[4] Constant-Time Token Comparison ────────► Length-padded XOR (no timing leak)
        │
-[5] Single-Use Token Rotation ───────────────────► Invalidate old token, issue fresh cookie
+[5] Stateless Lifetime Validation ─────────► Cookie-lifetime token, never consumed
 ```
 
 1. **Token Generation**: 256-bit CSPRNG token (`crypto.getRandomValues()`) placed in the `csrf_token` / `__Host-csrf_token` cookie (`sameSite: "strict"`, `httpOnly: false`, `path: "/"`).
 2. **Double Submission**: Browser clients extract the cookie value and submit it in the `X-CSRF-Token` HTTP header on every mutating API request (`clientJsonHeaders()`).
-3. **Constant-Time Comparison**: `validateCsrfToken` validates the header token against the cookie using a bitwise XOR accumulator:
-   ```typescript
-   let result = 0;
-   for (let i = 0; i < cookieToken.length; i++) {
-     result |= cookieToken.charCodeAt(i) ^ tokenToValidate.charCodeAt(i);
-   }
-   return result === 0;
-   ```
-4. **Single-Use Rotation**: On every successful mutation, the server immediately invalidates the consumed CSRF token and issues a fresh token in the response cookie, preventing replay attacks.
+3. **Constant-Time Comparison**: `validateCsrfToken` compares the header value against the cookie with `timingSafeStringEqual` — a length-padded XOR accumulator over the longer of the two strings, so neither a value nor a length mismatch short-circuits (no timing oracle).
+4. **Stateless Lifetime**: the token is not consumed or rotated on use; it stays valid for the cookie's 24-hour lifetime. The cookie is `SameSite=Strict` and carries 256 bits of CSPRNG entropy, so a cross-site attacker who cannot read it cannot forge the header. Not rotating also keeps two parallel tabs (or concurrent mutations) valid — single-use rotation rejected the second request while the other tab still held the old value.
 5. **Same-Origin Fast-Path**: Same-origin requests (`originUrl.host === host` or `refererUrl.host === host`) pass verification via nanosecond string comparison.
 6. **Stateless Exemption**: Machine-to-machine requests utilizing Bearer tokens, API Keys, or SCIM credentials are automatically exempt from cookie CSRF (they do not rely on ambient browser cookies).
 

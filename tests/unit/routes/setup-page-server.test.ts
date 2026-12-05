@@ -3,11 +3,11 @@
  * @description Unit tests for the `/setup` page load (`+page.server.ts`).
  *
  * Setup-state detection, the setup service module and the session-cookie helpers
- * are boundaries and are mocked; the route's redirect and load contract run for
- * real. Actions are intentionally out of scope.
+ * are boundaries and are mocked; the route's redirect, load contract, and form-
+ * action access/token gate run for real.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   getSetupState: vi.fn<() => Promise<string>>(),
@@ -56,12 +56,25 @@ function makeLoadEvent(): SetupLoadEvent {
     locals: { theme: "dark", darkMode: true },
     cookies: {},
     url: new URL("https://cms.example.test/setup"),
+    getClientAddress: () => "127.0.0.1",
   } as unknown as SetupLoadEvent;
 }
 
+const ORIGINAL_SETUP_TOKEN = process.env.SETUP_TOKEN;
+const ORIGINAL_ALLOW_REMOTE_SETUP = process.env.ALLOW_REMOTE_SETUP;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  delete process.env.SETUP_TOKEN;
+  delete process.env.ALLOW_REMOTE_SETUP;
   h.getSetupState.mockResolvedValue("MISSING_ADMIN");
+});
+
+afterEach(() => {
+  if (ORIGINAL_SETUP_TOKEN === undefined) delete process.env.SETUP_TOKEN;
+  else process.env.SETUP_TOKEN = ORIGINAL_SETUP_TOKEN;
+  if (ORIGINAL_ALLOW_REMOTE_SETUP === undefined) delete process.env.ALLOW_REMOTE_SETUP;
+  else process.env.ALLOW_REMOTE_SETUP = ORIGINAL_ALLOW_REMOTE_SETUP;
 });
 
 describe("/setup +page.server load", () => {
@@ -101,6 +114,35 @@ describe("/setup +page.server load", () => {
     }
   });
 
+  it("opens the token exchange from loopback when SETUP_TOKEN is configured", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+    const set = vi.fn();
+    const event = {
+      ...makeLoadEvent(),
+      cookies: { set },
+      url: new URL(`https://cms.example.test/setup?setup_token=${process.env.SETUP_TOKEN}`),
+    } as unknown as SetupLoadEvent;
+
+    await expect(load(event)).rejects.toMatchObject({ status: 303, location: "/setup" });
+    expect(set).toHaveBeenCalledWith("setup_token", expect.any(String), expect.any(Object));
+  });
+
+  it("fails closed on a remote wizard load with no SETUP_TOKEN, before token exchange", async () => {
+    const set = vi.fn();
+    const event = {
+      ...makeLoadEvent(),
+      cookies: { set },
+      getClientAddress: () => "203.0.113.10",
+      url: new URL("https://cms.example.test/setup?setup_token=attacker-supplied"),
+    } as unknown as SetupLoadEvent;
+
+    await expect(load(event)).rejects.toMatchObject({
+      status: 403,
+      code: "SETUP_REMOTE_BLOCKED",
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
   it("returns the setup page contract while setup is incomplete", async () => {
     const data = (await load(makeLoadEvent())) as {
       theme: string;
@@ -130,6 +172,7 @@ describe("/setup +page.server actions hardening", () => {
 
     const res = (await actions.testDatabase({
       request: { formData: async () => badFd },
+      getClientAddress: () => "127.0.0.1",
     } as any)) as { status?: number; data?: { success?: boolean; error?: string } };
 
     expect(res.status).toBe(400);
@@ -144,8 +187,45 @@ describe("/setup +page.server actions hardening", () => {
     fd.set("port", "6380");
     fd.set("password", "secret-pass");
 
-    await actions.testRedis({ request: { formData: async () => fd } } as any);
+    await actions.testRedis({
+      request: { formData: async () => fd },
+      getClientAddress: () => "127.0.0.1",
+    } as any);
     expect(h.testRedisConnection).toHaveBeenCalledWith("redis.internal", 6380, "secret-pass");
+  });
+
+  it("blocks a direct form-action POST from a remote address", async () => {
+    // Actions run before `load`: a direct POST /setup?/completeSetup must not
+    // bypass the loopback gate and claim the first administrator.
+    const fd = new FormData();
+    fd.set("data", JSON.stringify({ database: {}, admin: {} }));
+
+    await expect(
+      actions.completeSetup({
+        request: { formData: async () => fd },
+        cookies: { get: () => undefined, set: vi.fn() },
+        url: new URL("https://cms.example.test/setup"),
+        getClientAddress: () => "203.0.113.10",
+      } as any),
+    ).rejects.toMatchObject({ status: 403, code: "SETUP_REMOTE_BLOCKED" });
+    expect(h.completeSetup).not.toHaveBeenCalled();
+  });
+
+  it("requires the configured setup token for testEmail, testRedis, and installDriver", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+    const fd = new FormData();
+    const event = {
+      request: { formData: async () => fd },
+      cookies: { get: () => undefined },
+      getClientAddress: () => "127.0.0.1",
+    } as any;
+
+    for (const action of [actions.testEmail, actions.testRedis, actions.installDriver]) {
+      const res = (await action(event)) as { status?: number };
+      expect(res.status).toBe(403);
+    }
+    expect(h.testEmailConnection).not.toHaveBeenCalled();
+    expect(h.testRedisConnection).not.toHaveBeenCalled();
   });
 
   it("sets path: '/' on the session cookie and invalidates setup cache in completeSetup", async () => {
@@ -161,6 +241,7 @@ describe("/setup +page.server actions hardening", () => {
       request: { formData: async () => fd },
       cookies: { set: setCookie },
       url: new URL("https://cms.example.test/setup"),
+      getClientAddress: () => "127.0.0.1",
     } as any);
 
     expect(setCookie).toHaveBeenCalledWith(

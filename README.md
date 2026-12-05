@@ -136,7 +136,7 @@ cd SveltyCMS
 > **Dual-Runtime Flexibility:**
 >
 > - **Node.js (>=24)**: Recommended for **maximum sustained production throughput** (1.8× to 2.4× higher RPS on full-stack workloads via V8 TurboFan optimization).
-> - **Bun (>=1.3 / 1.4)**: Recommended for **blazing-fast developer tooling**, instant package installation (`bun install`), test execution (`bun test`), and optional edge / serverless builds via native `Bun.serve`.
+> - **Bun 1.4+ (pinned in `package.json#packageManager`)**: Recommended for **blazing-fast developer tooling**, instant package installation (`bun install`), test execution (`bun test`), and optional edge / serverless builds via native `Bun.serve`. CI installs the pinned version via `bun-version-file`.
 
 Install LATEST STABLE [Node.js (>=24)](https://nodejs.org/en) or [Bun](https://bun.sh) to get started. Then choose your preferred package manager:
 
@@ -234,11 +234,11 @@ We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execut
 - **Preview**: `bun run preview` (runs on `localhost:4173`)
 - **Linting**: `bun run check` (oxfmt + oxlint — project-wide checks in <50ms)
 
-| Task / Lifecycle                   | Recommended Runtime | Why                                                                                          |
-| :--------------------------------- | :------------------ | :------------------------------------------------------------------------------------------- |
-| **Development & Tooling**          | **Bun**             | 3–4× faster cold starts, instant package management, lightning-fast `bun test` and `oxlint`. |
-| **Production Server (Node.js)**    | **Node.js 24**      | Maximum V8 JSON parsing/serialization performance on high-volume JSON API workloads.         |
-| **Production Server (Bun Native)** | **Bun 1.3+**        | Native `Bun.serve` event loop, zero-copy socket I/O, and native `bun:sqlite` performance.    |
+| Task / Lifecycle                   | Recommended Runtime   | Why                                                                                          |
+| :--------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------- |
+| **Development & Tooling**          | **Bun**               | 3–4× faster cold starts, instant package management, lightning-fast `bun test` and `oxlint`. |
+| **Production Server (Node.js)**    | **Node.js 24**        | Maximum V8 JSON parsing/serialization performance on high-volume JSON API workloads.         |
+| **Production Server (Bun Native)** | **Bun 1.4+ (pinned)** | Native `Bun.serve` event loop, zero-copy socket I/O, and native `bun:sqlite` performance.    |
 
 See our `package.json` for all available commands.
 

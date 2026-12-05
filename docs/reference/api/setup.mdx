@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:cog"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-11-29"
+updated: "2026-12-05"
 tags:
   - "api"
   - "setup"
@@ -34,7 +34,9 @@ The Setup API manages the critical initialization phase of SveltyCMS. It handles
 
 > **Security Gating**: All endpoints except `status` are protected by `isSetupComplete()`. After setup finishes, `/api/setup/test-db`, `/api/setup/seed-db` and `/api/setup/complete` all return `403 SETUP_ALREADY_COMPLETE`; `/api/setup/reinitialize` returns `403 SETUP_REINIT_FORBIDDEN` unless the caller is a real administrator session. This is enforced at two levels: the `handleSetupRoutes` handler entry check, and the `handle-system-state.ts` middleware. See [Server Hooks](../architecture/server-hooks.mdx).
 
-> **Optional `SETUP_TOKEN`**: When the deployment sets `SETUP_TOKEN`, `test-db`, `seed-db` and `complete` require `x-setup-token` (preferred) or a `setupToken` field in the JSON body. A missing or wrong token returns `403 SETUP_TOKEN_INVALID`. The browser wizard uses the one-time `/setup?setup_token=<value>` exchange instead, which stores an HttpOnly HMAC proof cookie. Concurrent `complete` calls are serialized in-process and the second one re-checks after the lock.
+> **Loopback default**: While setup is incomplete and `SETUP_TOKEN` is unset, every endpoint except the read-only `status` probe also requires a loopback client address (`127.0.0.1`, `::1`, `::ffff:127.0.0.1` and its expanded/hex forms, `localhost`). A remote address returns `403 SETUP_REMOTE_BLOCKED`; an address the adapter cannot resolve is treated as remote. Set `SETUP_TOKEN` or `ALLOW_REMOTE_SETUP=1` for a deliberate remote install.
+
+> **Optional `SETUP_TOKEN`**: When the deployment sets `SETUP_TOKEN`, `test-db`, `seed-db`, `complete` and post-install `reinitialize` require `x-setup-token` (preferred) or a `setupToken` field in the JSON body. A missing or wrong token returns `403 SETUP_TOKEN_INVALID`. The browser wizard uses the one-time `/setup?setup_token=<value>` exchange instead, which stores an HttpOnly HMAC proof cookie. Concurrent `complete` calls are serialized in-process and the second one re-checks after the lock. When no token is configured, the loopback default above still applies.
 
 ---
 

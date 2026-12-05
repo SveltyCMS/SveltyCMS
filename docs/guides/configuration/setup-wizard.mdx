@@ -57,9 +57,20 @@ The setup wizard is a multi-step form that guides users through initial SveltyCM
 - **An optional one-time `SETUP_TOKEN`.** Recommended whenever the instance is reachable before setup completes. Use at least 16 characters (32 random bytes recommended). Start the server with the environment variable set, then open `/setup?setup_token=<value>`. The token is exchanged for a short-lived HttpOnly proof cookie and the page redirects to `/setup`, removing the query from the address bar and history. It is never returned in page data. Headless clients send `x-setup-token` or a `setupToken` field instead. Unset the variable after setup.
 
 > [!IMPORTANT]
-> Without `SETUP_TOKEN`, the first visitor who completes the wizard becomes the
-> administrator. Bind the instance to loopback or set the token on any host that
-> is publicly reachable during installation.
+> Without `SETUP_TOKEN`, setup is **loopback-only**: the wizard, the setup
+> form actions, the setup remote commands, and the setup REST mutations/probes are limited to `127.0.0.1`,
+> `::1`, `::ffff:127.0.0.1` (and its expanded/hex forms), and `localhost` (the read-only `/api/setup/status`
+> probe stays available).
+> A remote client is rejected with `403 SETUP_REMOTE_BLOCKED`, even if it reaches
+> `/setup` directly. For a deliberate remote install, either set `SETUP_TOKEN` or
+> start the server with `ALLOW_REMOTE_SETUP=1` (then remove the opt-in after
+> setup). If the adapter cannot resolve the client address, setup fails closed.
+> Behind a reverse proxy, configure the adapter's real-address header (for
+> `adapter-node`, `ADDRESS_HEADER`) or set `SETUP_TOKEN`; otherwise the proxy's
+> loopback address is what the gate sees. The proxy must overwrite
+> `X-Forwarded-For` (drop client-supplied values); appending or passing the
+> client header through makes the address spoofable. Once setup is complete, the
+> post-install gates close the setup routes anyway.
 
 ### Setup Wizard Flow
 

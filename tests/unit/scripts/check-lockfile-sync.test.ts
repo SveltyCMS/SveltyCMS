@@ -232,6 +232,53 @@ describe("workspace and override lockfile parity", () => {
     expect(findOverridesOffenders({ foo: "^1.2.0" }, { foo: "^1.2.0" })).toEqual([]);
   });
 
+  it("matches nested object overrides key-by-key and reports nested drift", () => {
+    // The real package.json shape: the npm fallback pins svelte-adapter-bun's
+    // peer versions through a nested override object (bun.lock records the same
+    // object). Equal specs must pass regardless of declaration order.
+    const declared = {
+      "svelte-adapter-bun": { "@sveltejs/kit": "^3.5.0", typescript: "6.0.3" },
+    };
+    const lockedEqual = {
+      "svelte-adapter-bun": { typescript: "6.0.3", "@sveltejs/kit": "^3.5.0" },
+    };
+    expect(findOverridesOffenders(declared, lockedEqual)).toEqual([]);
+
+    // A changed nested spec is reported.
+    const changed = findOverridesOffenders(declared, {
+      "svelte-adapter-bun": { "@sveltejs/kit": "^3.4.0", typescript: "6.0.3" },
+    });
+    expect(changed).toHaveLength(1);
+    expect(changed[0]).toContain("svelte-adapter-bun");
+    expect(changed[0]).toContain("does not match bun.lock overrides");
+
+    // A missing nested key is reported (the lock object serializes without it).
+    const missing = findOverridesOffenders(declared, {
+      "svelte-adapter-bun": { "@sveltejs/kit": "^3.5.0" },
+    });
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain("svelte-adapter-bun");
+    expect(missing[0]).toContain("does not match bun.lock overrides");
+
+    // An extra nested key is reported too.
+    const extra = findOverridesOffenders(declared, {
+      "svelte-adapter-bun": {
+        "@sveltejs/kit": "^3.5.0",
+        typescript: "6.0.3",
+        svelte: "^5.0.0",
+      },
+    });
+    expect(extra).toHaveLength(1);
+    expect(extra[0]).toContain("svelte-adapter-bun");
+    expect(extra[0]).toContain("does not match bun.lock overrides");
+
+    // The whole nested override missing from bun.lock is reported as <missing>.
+    const absent = findOverridesOffenders(declared, {});
+    expect(absent).toHaveLength(1);
+    expect(absent[0]).toContain("svelte-adapter-bun");
+    expect(absent[0]).toContain("<missing>");
+  });
+
   it("flags bare third-party imports missing from declared dependencies", () => {
     const root = mkdtempSync(join(tmpdir(), "lockfile-imports-"));
     try {

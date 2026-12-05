@@ -20,6 +20,11 @@ Scope: `src/routes/(app)/+layout.server.ts`, `+layout.ts`, every page below
 The admin layout owns the session-aware page payload; the authorization hook
 (`src/hooks/handle-authorization.ts`) decides whether the request reaches it.
 
+**Related surfaces:** auth-session (page authorization), content-write (editor
+pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
+the config pages and the shared page guards — a change there fails the gate even
+when a supporting page changes.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

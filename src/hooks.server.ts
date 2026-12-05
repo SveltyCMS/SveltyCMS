@@ -77,7 +77,11 @@ import { isSimpleCollectionRead, tryCollectionReadLane } from "./hooks/handle-co
 import { isSystemReady, overallState } from "@src/stores/system/state.svelte.ts";
 import { resetIdCounters } from "@utils/id-generator";
 import { handleApiError } from "@utils/error-handling";
-import { handleTurboPipeline } from "./hooks/handle-turbo-pipeline.server";
+import {
+  handleTurboPipeline,
+  resolveInternalDiagnosticsAllowed,
+  resolveTraceEnabled,
+} from "./hooks/handle-turbo-pipeline.server";
 import { handleTurboGet } from "./hooks/handle-turbo-get";
 import { handleCompression } from "./hooks/handle-compression";
 import { applyAllSecurityHeaders } from "./hooks/handle-security-headers";
@@ -960,18 +964,19 @@ export const handle: Handle = async ({ event, resolve }) => {
       // runs a synchronous stop-the-world GC on the main thread, so honoring it for
       // any unauthenticated request let a flood of `GET /health?gc=true` stall the
       // event loop (DoS); the diagnostic payload also leaked heap stats, hook
-      // timings, GraphQL metrics and hardware details. Gate on TEST_MODE, the
-      // benchmark flags, an explicit env opt-in, or the internal test secret
-      // (which the benchmark/probe harnesses already send).
-      const internalDiagnosticsAllowed =
-        process.env.NODE_ENV !== "production" ||
-        IS_TEST_MODE ||
-        process.env.BENCHMARK === "true" ||
-        process.env.BENCHMARK_PROFILE !== undefined ||
-        process.env.HEALTH_DIAGNOSTICS === "true" ||
-        (!!process.env.TEST_API_SECRET &&
-          event.request.headers.get("x-test-secret") === process.env.TEST_API_SECRET);
-      const diagnosticsEnabled = includeDiagnostics && internalDiagnosticsAllowed;
+      // timings, GraphQL metrics and hardware details. Only explicit opt-ins count
+      // (`IS_TEST_MODE`, `BENCHMARK`, `BENCHMARK_PROFILE`, `HEALTH_DIAGNOSTICS`, or a
+      // timing-safe test secret). `NODE_ENV` is deliberately absent: an unset
+      // NODE_ENV must never fail open. The fast health JSON stays public.
+      // Short-circuit: without a diagnostics flag the test secret is not read
+      // and the resolver is not called (fast health path stays untouched).
+      const diagnosticsEnabled =
+        includeDiagnostics &&
+        resolveInternalDiagnosticsAllowed(
+          process.env,
+          event.request.headers.get("x-test-secret"),
+          IS_TEST_MODE,
+        );
 
       const ready = isSystemReady();
       if (!diagnosticsEnabled) {
@@ -1163,17 +1168,23 @@ export const handle: Handle = async ({ event, resolve }) => {
   attachRouteSpec(event);
   // Reset per-request ID counters for deterministic SSR/hydration IDs
   resetIdCounters();
-  const traceHeader = event.request.headers.get("x-svelty-trace");
-  const traceEnabled = traceHeader === "true";
-  // Lazy trace ID: the pipeline overwrites locals.requestId with its own
-  // generateRequestId() anyway, so a pre-pipeline UUID is only needed when
-  // tracing is enabled (99.9% of traffic gets a cheap sequential id).
+  const traceHeader =
+    process.env.SVELTY_TRACE === "1" ? event.request.headers.get("x-svelty-trace") : null;
+  // 🔒 SECURITY: the header is only the per-request switch. Tracing itself must
+  // be enabled on the server (`SVELTY_TRACE=1`), otherwise an unauthenticated
+  // caller could force span collection and read internal hook timings from
+  // `x-svelty-trace-spans`.
+  const traceEnabled = resolveTraceEnabled(process.env, traceHeader);
+  // Stable trace ID: a pre-assigned locals.requestId wins so the pipeline can
+  // reuse it; tracing gets a UUID, everything else a cheap sequential id.
   const traceId =
     event.locals.requestId || (traceEnabled ? generateUUID() : `r${(requestSeq++).toString(36)}`);
+  // The pipeline reuses (never overwrites) a non-empty locals.requestId, so the
+  // ID must be visible before either branch runs.
+  event.locals.requestId = traceId;
 
   // 🚀 Fast path: skip ALL trace/context overhead when tracing is disabled (99.9% of traffic)
   if (!traceEnabled) {
-    event.locals.requestId = traceId;
     try {
       const pipeline = await getPipeline(lane);
       const res = await pipeline({ event, resolve });

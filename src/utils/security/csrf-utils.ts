@@ -1,9 +1,20 @@
 /**
- * @src\components\ui\file-upload.svelte src/utils/security/csrf-utils.ts
- * @src\widgets\core\rich-text\components\image-description.svelte CSRF protection utilities implementing double-submit cookie pattern
+ * @file src/utils/security/csrf-utils.ts
+ * @description CSRF protection utilities implementing the double-submit cookie pattern.
+ *
+ * Features:
+ * - CSPRNG token generation (256-bit `generateSecureToken`)
+ * - Constant-time cookie/header comparison (`timingSafeStringEqual`)
+ * - `__Host-` cookie prefix on HTTPS; plain name on HTTP (browsers reject
+ *   `__Host-` cookies that are not Secure and scoped to path `/`)
+ * - Stateless validation for the cookie lifetime — the token is not consumed,
+ *   so parallel tabs may present the same value
+ * - Same-origin fast path plus Origin/Referer fallback, and double-submit
+ *   verification for cross-origin state-changing requests
  */
 
 import { generateSecureToken, timingSafeStringEqual } from "@utils/native-utils";
+import { resolveTestMode } from "@utils/security/test-mode";
 import type { Cookies } from "@sveltejs/kit";
 
 export const CSRF_TOKEN_COOKIE_NAME = "csrf_token";
@@ -80,9 +91,13 @@ export function ensureCsrfToken(cookies: Cookies, isSecure: boolean): string | n
 
 /**
  * Validates a CSRF token against the cookie value with constant-time comparison.
- * Returns the validation result. On success, automatically rotates the token
- * to prevent replay attacks — the consumed token is invalidated and a fresh one
- * is issued in the same cookie.
+ *
+ * The token is intentionally NOT consumed: it stays valid for the cookie
+ * lifetime (24h). Single-use rotation made the first of two parallel requests
+ * (second tab, concurrent mutations) invalidate the value still held by the
+ * other one. The double-submit defense does not require one-time tokens — the
+ * non-httpOnly cookie is SameSite=Strict and the value carries 256 bits of
+ * entropy, so an attacker who cannot read the cookie cannot forge the header.
  */
 export function validateCsrfToken(
   cookies: Cookies,
@@ -98,14 +113,7 @@ export function validateCsrfToken(
 
   // Constant-time comparison (length padding included) — never short-circuit on
   // a length mismatch, which would leak the expected token length.
-  const isValid = timingSafeStringEqual(cookieToken, tokenToValidate);
-
-  // Rotate token on successful validation — single-use CSRF pattern
-  if (isValid) {
-    generateCsrfToken(cookies, isSecure ?? false);
-  }
-
-  return isValid;
+  return timingSafeStringEqual(cookieToken, tokenToValidate);
 }
 
 /**
@@ -126,7 +134,7 @@ export function validateCsrfForRequest(
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
   if (origin && host) {
-    if (origin === `http://${host}` || origin === `https://${host}` || origin === `//${host}`) {
+    if (origin === `http://${host}` || origin === `https://${host}`) {
       return CSRF_RESULT_VALID;
     }
     try {
@@ -134,11 +142,13 @@ export function validateCsrfForRequest(
       if (originUrl.host === host) {
         return CSRF_RESULT_VALID;
       }
-      // Restrict cross-port/cross-name loopback convenience to non-production dev/test.
-      const isProd =
-        (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-          ?.NODE_ENV === "production";
-      if (!isProd && isLoopbackHost(originUrl.host) && isLoopbackHost(host)) {
+      // Restrict cross-port/cross-name loopback convenience to an explicit dev or
+      // test signal. `NODE_ENV !== "production"` would enable it when NODE_ENV is
+      // unset — the same fail-open the health/trace gates removed.
+      const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+        ?.env;
+      const devLoopbackAllowed = env?.NODE_ENV === "development" || resolveTestMode(env);
+      if (devLoopbackAllowed && isLoopbackHost(originUrl.host) && isLoopbackHost(host)) {
         return CSRF_RESULT_VALID;
       }
     } catch {

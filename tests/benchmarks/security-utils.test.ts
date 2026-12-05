@@ -533,15 +533,16 @@ describe("Security Utils Baseline — pure per-request modules", () => {
     expect(validateCsrfToken(csrfTokenCookieJar, "short", false)).toBe(false);
     expect(validateCsrfToken(csrfTokenCookieJar, undefined, false)).toBe(false);
 
-    // Valid path rotates the token (regenerates via CSPRNG) on every success.
+    // Token generation is the only CSPRNG cost; validation is stateless and
+    // never rotates, so repeated valid checks stay valid for the cookie lifetime.
     recordBenchmark(
       "csrf-utils.generateCsrfToken (CSPRNG 32B)",
       () => generateCsrfToken(csrfCookieJar, false),
       50_000,
     );
     recordBenchmark(
-      "csrf-utils.validateCsrfToken (valid + rotation)",
-      (i) => validateCsrfToken(csrfTokenCookieJar, TOKEN64, i % 2 === 0),
+      "csrf-utils.validateCsrfToken (valid)",
+      () => validateCsrfToken(csrfTokenCookieJar, TOKEN64, false),
       50_000,
     );
     recordBenchmark(

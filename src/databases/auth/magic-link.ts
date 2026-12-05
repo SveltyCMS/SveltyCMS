@@ -26,6 +26,11 @@ import { lazyModule } from "@utils/lazy-module";
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 
+/** Fail closed to getClientIp's 0.0.0.0 fallback when the caller cannot resolve the peer. */
+const unavailableClientAddress = (): string => {
+  throw new Error("client address unavailable");
+};
+
 /**
  * The sign-in URL carries a live token, so returning it in a response is an
  * account-takeover primitive for anyone who can read that response (the
@@ -139,12 +144,21 @@ export async function verifyMagicLink({
   email,
   cookies,
   request,
+  isSecure,
+  getClientAddress = unavailableClientAddress,
   userLanguage = "en",
 }: {
   token: string;
   email: string;
-  cookies: any;
-  request: any;
+  cookies: {
+    get(name: string): string | undefined;
+    set(name: string, value: string, opts?: Record<string, unknown>): void;
+  };
+  request: { headers: Headers };
+  /** HTTPS request ⇒ `__Host-` cookie name and `SameSite=Strict` (see createSessionCookie). */
+  isSecure?: boolean;
+  /** Resolved client address for the audit trail (falls back to 0.0.0.0). */
+  getClientAddress?: () => string;
   userLanguage?: string;
 }) {
   await dbInitPromise;
@@ -172,7 +186,7 @@ export async function verifyMagicLink({
       user_id: user._id as DatabaseId,
       expires: dateToISODateString(new Date(Date.now() + 24 * 60 * 60 * 1000)),
     });
-    const sessionCookie = auth.createSessionCookie(session._id as DatabaseId);
+    const sessionCookie = auth.createSessionCookie(session._id as DatabaseId, isSecure);
     cookies.set(sessionCookie.name, sessionCookie.value, {
       ...(sessionCookie.attributes as Record<string, unknown>),
       path: "/",
@@ -198,7 +212,7 @@ export async function verifyMagicLink({
         {
           id: user._id,
           email: user.email,
-          ip: getClientIp({ request, cookies } as any),
+          ip: getClientIp({ request, cookies, getClientAddress, locals: {} }),
         },
         { type: "user", id: user._id },
         AuditEventType.MAGIC_LINK_SUCCESS,

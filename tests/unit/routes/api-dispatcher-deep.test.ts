@@ -15,6 +15,7 @@
  * - Dynamic handler loading, unavailable handler 404, invalid non-Response handler 500
  * - GET 200 ETag generation & 304 (COL-304, CONTENT-304, stashed apiBody, text read, empty body fallback)
  * - Streaming response passthrough, apiHandler 413 guard, BENCHMARK_DEBUG logging, frozen exports
+ * - L1 turbo warm: collection GETs are warmed, workflow state GETs never are
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -845,5 +846,34 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
     const headRes = await _handler(createMockRequestEvent({ path: "settings", method: "HEAD" }));
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get("X-API-Version")).toBe("1");
+  });
+
+  it("warms the turbo cache for collection GETs but never for workflow state", async () => {
+    const { handleWorkflowRoutes } = await import("@src/routes/api/[...path]/handlers/system");
+    const stateBody = JSON.stringify({ success: true, data: { state: "in_review" } });
+    vi.mocked(handleWorkflowRoutes).mockImplementationOnce(async (ev: RequestEvent) => {
+      (ev.locals as unknown as { apiBody?: string }).apiBody = stateBody;
+      return new Response(stateBody, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const setSpy = vi.spyOn(responseCache, "set");
+    try {
+      const wfEvent = createMockRequestEvent({ path: "workflows/entry-state" });
+      const wfRes = await GET(wfEvent);
+      expect(wfRes.status).toBe(200);
+      expect(wfEvent.locals.__dispatcherTurboWrite).not.toBe(true);
+      expect(setSpy).not.toHaveBeenCalled();
+
+      const colEvent = createMockRequestEvent({ path: "collections/posts" });
+      const colRes = await GET(colEvent);
+      expect(colRes.status).toBe(200);
+      expect(colEvent.locals.__dispatcherTurboWrite).toBe(true);
+      expect(setSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      setSpy.mockRestore();
+    }
   });
 });

@@ -72,6 +72,16 @@ describe("fast-lane bypass policy", () => {
     expect((globalThis as RegistryHost)[FAST_LANE_REGISTRY]).toBeUndefined();
   });
 
+  it("publishes the runtime API body cap for the patched transport reader", () => {
+    delete process.env.SVELTY_FAST_LANE;
+    installFastLanes();
+
+    const cap = (globalThis as { __SVELTY_LANE_BODY_CAP__?: number }).__SVELTY_LANE_BODY_CAP__;
+    expect(cap).toBeGreaterThan(0);
+    const vite = readFileSync(join(process.cwd(), "vite.config.ts"), "utf8");
+    expect(vite).toContain("__SVELTY_LANE_BODY_CAP__");
+  });
+
   it("serves only in operational states", () => {
     for (const state of ["READY", "WARMED", "WARMING", "DEGRADED"] as const) {
       setSystemState(state);

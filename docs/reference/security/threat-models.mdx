@@ -6,7 +6,7 @@ order: 58
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-11-05"
+updated: "2026-12-05"
 tags:
   - "security"
   - "threat-model"
@@ -17,19 +17,21 @@ tags:
 
 Six broad surfaces cover the server-side attack surface. Each surface owns a set
 of paths in `scripts/security/threat-model.json` and a STRIDE page in
-`docs/reference/security/threat-models/`. When a file inside a surface changes, its
-fingerprint no longer matches the recorded value and CI fails until the model is
-reviewed and the manifest is refreshed. Coverage is currently **58/58 server
-route files (100.0%)**.
+`docs/reference/security/threat-models/`. Paths have a **single owner** — a file
+belongs to exactly one surface, and the model pages cross-link related surfaces
+instead of duplicating a glob. When a critical file changes, its fingerprint no
+longer matches and CI fails until the model is reviewed and the manifest is
+refreshed. Supporting-file changes are reported but do not fail the gate.
+Coverage is currently **66/66 server route files (100.0%)**.
 
-| Surface         | Files | Threat model                                                 |
-| :-------------- | ----: | :----------------------------------------------------------- |
-| `api-dispatch`  |    78 | [API dispatch](./threat-models/api-dispatch.mdx)             |
-| `auth-session`  |    82 | [Authentication & session](./threat-models/auth-session.mdx) |
-| `content-write` |    51 | [Content write](./threat-models/content-write.mdx)           |
-| `media-files`   |    53 | [Media & files](./threat-models/media-files.mdx)             |
-| `admin-pages`   |   207 | [Admin pages](./threat-models/admin-pages.mdx)               |
-| `system-ops`    |    84 | [System operations](./threat-models/system-ops.mdx)          |
+| Surface         | Files | Reviewer | Re-review | Threat model                                                 |
+| :-------------- | ----: | :------- | --------: | :----------------------------------------------------------- |
+| `api-dispatch`  |    14 | platform |   90 days | [API dispatch](./threat-models/api-dispatch.mdx)             |
+| `auth-session`  |    93 | auth     |   90 days | [Authentication & session](./threat-models/auth-session.mdx) |
+| `content-write` |    57 | content  |   60 days | [Content write](./threat-models/content-write.mdx)           |
+| `media-files`   |    63 | media    |   90 days | [Media & files](./threat-models/media-files.mdx)             |
+| `admin-pages`   |   205 | admin    |  180 days | [Admin pages](./threat-models/admin-pages.mdx)               |
+| `system-ops`    |    79 | system   |  180 days | [System operations](./threat-models/system-ops.mdx)          |
 
 The per-surface MDX pages live in `docs/reference/security/threat-models/`; the numbers
 above are the file counts reported by the last `--update`.
@@ -45,10 +47,18 @@ above are the file counts reported by the last `--update`.
   "surfaces": [
     {
       "id": "api-dispatch",
-      "description": "HTTP API dispatch, endpoint permission mapping and request-lane hooks.",
-      "paths": ["src/routes/api/**", "src/hooks/handle-api-requests.ts"],
+      "description": "HTTP API dispatch, route classification, turbo pipeline and compression.",
+      "owner": "platform",
+      "review_interval_days": 90,
+      "paths": ["src/routes/api/[...path]/+server.ts", "src/hooks/handle-turbo-pipeline.server.ts"],
+      "critical_paths": [
+        "src/routes/api/[...path]/+server.ts",
+        "src/hooks/handle-turbo-pipeline.server.ts"
+      ],
+      "critical_fingerprint": "<64 hex chars>",
+      "related_surfaces": ["auth-session", "content-write", "system-ops"],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-11-05",
+      "reviewed_at": "2026-12-05",
       "fingerprint": "<64 hex chars>"
     }
   ]
@@ -59,8 +69,11 @@ Rules enforced by the schema:
 
 - `version` is exactly `1`; surface ids are unique kebab-case strings.
 - `reviewed_at` is a real `YYYY-MM-DD` calendar date.
-- `fingerprint` is a lowercase sha256 hex digest.
+- `fingerprint` and `critical_fingerprint` are lowercase sha256 hex digests.
 - `model` must resolve inside `docs/reference/security/threat-models/` and end in `.mdx`.
+- `related_surfaces` must name another declared surface (never itself).
+- `review_interval_days` is optional; when present it replaces the 12-month
+  default for that surface's staleness check.
 - Every route matched by `src/routes/**/+server.ts` or
   `src/routes/**/+page.server.ts` must match at least one surface path.
 
@@ -71,13 +84,20 @@ Rules enforced by the schema:
    the static prefix of each pattern. Results are deduplicated and sorted.
 2. `computeFingerprint()` hashes the sorted `path \0 sha256(content)` entries,
    so reordering files never changes the digest and one changed byte does.
-3. `evaluateManifest()` compares the computed digest with `fingerprint` for
-   every surface and returns four failure lists:
-   - `drifted` — fingerprint mismatch, or the surface now matches zero files
-     (a broken pattern is treated as drift, never as a pass).
+3. `evaluateManifest()` compares the computed digests with the recorded values
+   for every surface and returns:
+   - `criticalDrift` — a `critical_paths` fingerprint mismatch (or the critical
+     globs now match zero files). This fails the gate.
+   - `supportingDrift` — the full surface fingerprint changed while every
+     critical path stayed identical. Reported for visibility, but not a gate
+     failure; run `--update` after a quick review to refresh the snapshot.
+   - `drifted` — the gate-failure list: critical drift, or (for surfaces without
+     `critical_paths`) any full-fingerprint mismatch or a surface that matches
+     zero files.
    - `missingModels` — the MDX file referenced by the surface does not exist.
    - `uncovered` — a server route belongs to no surface.
-   - `stale` — `reviewed_at` is strictly older than 12 calendar months.
+   - `stale` — `reviewed_at` is older than the surface's `review_interval_days`,
+     or older than 12 calendar months when no interval is set.
 4. Coverage is the union of route server files matched by any surface. The gate
    requires 100%; a surface that matches nothing cannot contribute coverage.
 
@@ -95,9 +115,9 @@ bun run security:threat-model:update --date YYYY-MM-DD
 bun run scripts/security/check-threat-model-drift.ts --check --json
 ```
 
-`--update` refuses to run when a surface matches no files, so a renamed
-directory cannot silently shrink a surface to nothing. It always exits 0 when it
-writes successfully; run `--check` afterwards (CI does).
+`--update` refuses to run when a surface (or its `critical_paths`) matches no
+files, so a renamed directory cannot silently shrink a surface to nothing. It
+always exits 0 when it writes successfully; run `--check` afterwards (CI does).
 
 A route change is expected to fail the gate first:
 

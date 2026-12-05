@@ -16,6 +16,20 @@ const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
 );
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadSetupCheck = /* @__PURE__ */ lazyModule(() => import("@src/utils/server/setup-check"));
+const loadTestBypass = /* @__PURE__ */ lazyModule(() => import("@utils/test-bypass.server"));
+const loadSetupServer = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/setup/setup.server"),
+);
+const loadSetupUtils = /* @__PURE__ */ lazyModule(() => import("@src/services/setup/setup-utils"));
+const loadSetupSeed = /* @__PURE__ */ lazyModule(() => import("@src/services/setup/seed"));
+const loadWritePrivateConfig = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/setup/write-private-config"),
+);
+const loadAuthModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/auth"));
+const loadSessionManager = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/auth/session-manager"),
+);
 
 import { logger } from "@utils/logger";
 import { AppError, isAppError, raise } from "@utils/error-handling";
@@ -30,7 +44,12 @@ import { SESSION_COOKIE_NAME, isAdmin } from "@src/databases/auth/constants";
 import type { ISODateString } from "@src/databases/db-interface";
 import { setupManager } from "@src/services/setup/setup-manager";
 import { resolveTestMode } from "@utils/hook-utils";
-import { assertSetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
+import {
+  assertSetupAccessAllowed,
+  assertSetupToken,
+  resolveSetupClientAddress,
+  withSetupCompletionLock,
+} from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
@@ -45,48 +64,70 @@ export async function handleSetupRoutes(
   const action = segments[1] as string;
 
   try {
+    // The read-only `status` probe stays public and needs neither the
+    // setup-check/test-bypass modules nor the completion check — answer it
+    // before loading either.
+    if (action === "status") {
+      return request.method === "GET" ? handleSetupStatus(event) : notAllowed();
+    }
+
     // ── Setup completion gating (defense-in-depth with handleSystemState) ──
     // After setup: block all unauthenticated setup mutations. Recovery
     // "reinitialize" requires a real admin session (not the synthetic turbo user).
-    const [{ isSetupCompleteAsync }, { constantTimeCompare }] = await Promise.all([
-      import("@src/utils/server/setup-check"),
-      import("@utils/test-bypass.server"),
-    ]);
-    const testSecret = process.env.TEST_API_SECRET;
-    const suppliedTestSecret = request.headers.get("x-test-secret") ?? "";
-    const isTestReq =
-      Boolean(testSecret) &&
-      resolveTestMode(process.env) &&
-      constantTimeCompare(suppliedTestSecret, testSecret ?? "");
+    const { isSetupCompleteAsync } = await loadSetupCheck();
     const setupDone = await isSetupCompleteAsync();
-    const caller = event.locals.user;
-    const isRealAdmin =
-      !!caller && caller._id !== "system" && caller.email !== "system@sveltycms" && isAdmin(caller);
+    // 🔒 Fail closed: while setup is incomplete and no `SETUP_TOKEN` is configured,
+    // setup access is local-only unless `ALLOW_REMOTE_SETUP=1`. An address the
+    // adapter cannot resolve is treated as remote. Post-install, `setupDone`
+    // short-circuits this gate and the completion checks below stay authoritative.
+    // The read-only `status` probe stays public (documented contract); every
+    // mutating action and setup probe below is gated.
+    assertSetupAccessAllowed(
+      resolveSetupClientAddress(() => event.getClientAddress()),
+      {
+        setupComplete: setupDone,
+      },
+    );
 
-    if (!isTestReq && setupDone) {
-      // complete/seed/test-db must never run after install (admin takeover class)
-      if (action === "complete" || action === "seed-db" || action === "test-db") {
-        throw new AppError(
-          "Setup is already complete. Use the Admin panel for further configuration.",
-          403,
-          "SETUP_ALREADY_COMPLETE",
-        );
-      }
-      // reinitialize is recovery-only — real admin session required
-      if (action === "reinitialize" && !isRealAdmin) {
-        throw new AppError(
-          "Reinitialize requires an authenticated administrator session.",
-          403,
-          "SETUP_REINIT_FORBIDDEN",
-        );
+    if (setupDone) {
+      // Post-install only: the test-secret escape and the admin gate. A fresh
+      // wizard never loads test-bypass nor compares a secret.
+      const { constantTimeCompare } = await loadTestBypass();
+      const testSecret = process.env.TEST_API_SECRET;
+      const suppliedTestSecret = request.headers.get("x-test-secret") ?? "";
+      const isTestReq =
+        Boolean(testSecret) &&
+        resolveTestMode(process.env) &&
+        constantTimeCompare(suppliedTestSecret, testSecret ?? "");
+
+      if (!isTestReq) {
+        // complete/seed/test-db must never run after install (admin takeover class)
+        if (action === "complete" || action === "seed-db" || action === "test-db") {
+          throw new AppError(
+            "Setup is already complete. Use the Admin panel for further configuration.",
+            403,
+            "SETUP_ALREADY_COMPLETE",
+          );
+        }
+        // reinitialize is recovery-only — real admin session required
+        const caller = event.locals.user;
+        const isRealAdmin =
+          !!caller &&
+          caller._id !== "system" &&
+          caller.email !== "system@sveltycms" &&
+          isAdmin(caller);
+        if (action === "reinitialize" && !isRealAdmin) {
+          throw new AppError(
+            "Reinitialize requires an authenticated administrator session.",
+            403,
+            "SETUP_REINIT_FORBIDDEN",
+          );
+        }
       }
     }
 
     // ── Route by action ──
     switch (action) {
-      case "status":
-        return request.method === "GET" ? handleSetupStatus(event) : notAllowed();
-
       case "test-db":
         return request.method === "POST" ? handleTestDatabase(event) : notAllowed();
 
@@ -116,7 +157,10 @@ export async function handleSetupRoutes(
 
 /** Returns setup status — whether the system has been configured. */
 async function handleSetupStatus(event: RequestEvent) {
-  const isInitialized = !!(await import("@config/private")).privateEnv?.DB_TYPE;
+  // Same config-presence source the dispatcher uses, so the public probe and the
+  // setup gates cannot disagree. The module is process-cached after first load.
+  const { isSetupComplete } = await loadSetupCheck();
+  const isInitialized = isSetupComplete();
   return successResponse(event, {
     status: isInitialized ? "ready" : "pending",
     initialized: isInitialized,
@@ -158,7 +202,7 @@ async function handleTestDatabase(event: RequestEvent) {
 
   // Shared read-only probe: no DB file/schema creation, no seeding and no
   // config/private.ts write — provisioning is deferred to the seed/complete steps.
-  const { testDatabaseConnection } = await import("@src/services/setup/setup.server");
+  const { testDatabaseConnection } = await loadSetupServer();
   const result = await testDatabaseConnection(
     { ...dbConfig, port: dbConfig.port ?? "" },
     false,
@@ -187,16 +231,16 @@ async function handleSeedDatabase(event: RequestEvent) {
   await verifyDatabaseUnseeded(dbConfig);
 
   // Write private config and invalidate cache
-  const { writePrivateConfig } = await import("@src/services/setup/write-private-config");
+  const { writePrivateConfig } = await loadWritePrivateConfig();
   await writePrivateConfig(dbConfig);
 
-  const { invalidateSetupCache } = await import("@src/utils/server/setup-check");
+  const { invalidateSetupCache } = await loadSetupCheck();
   invalidateSetupCache(true);
 
   // Initialize adapter and start seeding
   const [{ getSetupDatabaseAdapter }, { initSystemFast }] = await Promise.all([
-    import("@src/services/setup/setup-utils"),
-    import("@src/services/setup/seed"),
+    loadSetupUtils(),
+    loadSetupSeed(),
   ]);
   const adapterWrapper = await getSetupDatabaseAdapter(dbConfig, {
     createIfMissing: true,
@@ -225,7 +269,7 @@ async function handleSeedDatabase(event: RequestEvent) {
  */
 async function handleCompleteSetup(event: RequestEvent, _cms: LocalCMS, url: URL) {
   // Fail-closed: never mint admin sessions after install (even if entry gate missed)
-  const { isSetupComplete } = await import("@src/utils/server/setup-check");
+  const { isSetupComplete } = await loadSetupCheck();
   if (isSetupComplete()) {
     throw new AppError(
       "Setup is already complete. Use the Admin panel for further configuration.",
@@ -272,7 +316,7 @@ async function completeSetupCriticalSection(
   await verifyDatabaseUnseeded(database);
 
   // Get adapter and keep it alive for authentication
-  const { getSetupDatabaseAdapter } = await import("@src/services/setup/setup-utils");
+  const { getSetupDatabaseAdapter } = await loadSetupUtils();
   const adapterWrapper = await getSetupDatabaseAdapter(database, {
     createIfMissing: true,
   });
@@ -288,8 +332,8 @@ async function completeSetupCriticalSection(
 
   // Create admin user and session
   const [{ Auth }, { getDefaultSessionStore }] = await Promise.all([
-    import("@src/databases/auth"),
-    import("@src/databases/auth/session-manager"),
+    loadAuthModule(),
+    loadSessionManager(),
   ]);
   const setupAuth = new Auth(dbAdapter, getDefaultSessionStore());
 
@@ -341,7 +385,7 @@ async function completeSetupCriticalSection(
   } as any);
 
   // Invalidate setup cache so the system performs a fresh deep check on the next request
-  const { invalidateSetupCache } = await import("@src/utils/server/setup-check");
+  const { invalidateSetupCache } = await loadSetupCheck();
   invalidateSetupCache(true);
 
   return successResponse(event, {
@@ -353,6 +397,9 @@ async function completeSetupCriticalSection(
 /** Reinitializes the system (allowed after setup is complete — recovery tool). */
 async function handleReinitialize(event: RequestEvent, cms: LocalCMS) {
   const body = await event.request.json().catch(() => ({}));
+  // Post-install recovery still requires the token when one is configured (the
+  // address gate is lifted then). No-op when SETUP_TOKEN is unset.
+  assertSetupToken(readSetupTokenFromBody(event, body));
   return successResponse(event, await cms.system.reinitialize(body.force ?? true));
 }
 
@@ -381,7 +428,7 @@ function readSetupTokenFromBody(event: RequestEvent, body: unknown): string | nu
 // Check database state to verify no existing administrators are registered.
 // This prevents Setup hijacking if config/private.ts is lost or corrupted.
 async function verifyDatabaseUnseeded(dbConfig: DatabaseConfig) {
-  const { getSetupDatabaseAdapter } = await import("@src/services/setup/setup-utils");
+  const { getSetupDatabaseAdapter } = await loadSetupUtils();
   let adapterWrapper;
   try {
     adapterWrapper = await getSetupDatabaseAdapter(dbConfig, {

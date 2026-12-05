@@ -22,7 +22,6 @@ import {
   evaluateManifest,
   fingerprintSurface,
   parseManifest,
-  resolveSurfaceFiles,
   type Manifest,
   type ThreatModelEvaluation,
   type ThreatSurface,
@@ -155,7 +154,9 @@ function statusOf(
   modelExists: boolean,
 ): string {
   const parts: string[] = [];
-  if (evaluation.drifted.includes(surface.id)) parts.push("drift");
+  if (evaluation.criticalDrift.includes(surface.id)) parts.push("critical drift");
+  else if (evaluation.drifted.includes(surface.id)) parts.push("drift");
+  if (evaluation.supportingDrift.includes(surface.id)) parts.push("supporting drift");
   if (!modelExists || evaluation.missingModels.includes(surface.id)) parts.push("missing model");
   if (evaluation.stale.includes(surface.id)) parts.push("stale");
   return parts.length === 0 ? "ok" : parts.join(", ");
@@ -184,8 +185,15 @@ function printTable(rows: readonly SurfaceRow[]): void {
 }
 
 function printProblems(evaluation: ThreatModelEvaluation): void {
-  if (evaluation.drifted.length > 0) {
-    console.error(`\nDrifted surfaces (fingerprint changed): ${evaluation.drifted.join(", ")}`);
+  if (evaluation.criticalDrift.length > 0) {
+    console.error(
+      `\nCritical-path drift (security decisions changed): ${evaluation.criticalDrift.join(", ")}`,
+    );
+    console.error("  Review the matching MDX model, then run --update --date YYYY-MM-DD.");
+  }
+  const legacy = evaluation.drifted.filter((id) => !evaluation.criticalDrift.includes(id));
+  if (legacy.length > 0) {
+    console.error(`\nDrifted surfaces (fingerprint changed): ${legacy.join(", ")}`);
     console.error("  Review the matching MDX model, then run --update --date YYYY-MM-DD.");
   }
   if (evaluation.missingModels.length > 0) {
@@ -196,7 +204,7 @@ function printProblems(evaluation: ThreatModelEvaluation): void {
     for (const file of evaluation.uncovered) console.error(`  - ${file}`);
   }
   if (evaluation.stale.length > 0) {
-    console.error(`\nReviews older than 12 months: ${evaluation.stale.join(", ")}`);
+    console.error(`\nReviews outside their interval: ${evaluation.stale.join(", ")}`);
   }
 }
 
@@ -205,16 +213,17 @@ function runCheck(cwd: string, json: boolean): number {
   const evaluation = evaluateManifest(manifest, cwd);
 
   const surfaces = manifest.surfaces.map((surface) => {
-    const files = resolveSurfaceFiles(surface, cwd);
     const modelExists = existsSync(resolve(cwd, surface.model));
     return {
       id: surface.id,
-      files: files.length,
+      files: evaluation.fileCounts[surface.id] ?? 0,
       reviewed_at: surface.reviewed_at,
       model: surface.model,
       modelExists,
       fingerprint: surface.fingerprint,
-      fingerprintMatches: !evaluation.drifted.includes(surface.id),
+      fingerprintMatches: evaluation.fullFingerprintMatches.includes(surface.id),
+      criticalFingerprintMatches: !evaluation.criticalDrift.includes(surface.id),
+      supportingDrift: evaluation.supportingDrift.includes(surface.id),
       stale: evaluation.stale.includes(surface.id),
       status: statusOf(surface, evaluation, modelExists),
     };
@@ -236,6 +245,8 @@ function runCheck(cwd: string, json: boolean): number {
           surfaces,
           failures: {
             drifted: evaluation.drifted,
+            criticalDrift: evaluation.criticalDrift,
+            supportingDrift: evaluation.supportingDrift,
             missingModels: evaluation.missingModels,
             uncovered: evaluation.uncovered,
             stale: evaluation.stale,
@@ -262,8 +273,17 @@ function runCheck(cwd: string, json: boolean): number {
     `\nCoverage: ${evaluation.coverage.covered}/${evaluation.coverage.total} route server files (${evaluation.coverage.percent.toFixed(1)}%)`,
   );
 
+  if (evaluation.supportingDrift.length > 0) {
+    console.error(
+      `\nSupporting-only changes (critical paths unchanged): ${evaluation.supportingDrift.join(", ")}`,
+    );
+    console.error(
+      "  Not a gate failure; run --update after a quick review to refresh the snapshot.",
+    );
+  }
+
   if (ok) {
-    console.log("\nPASS — no drift, every server route is covered, reviews are current.");
+    console.log("\nPASS — no critical drift, every server route is covered, reviews are current.");
     return EXIT_OK;
   }
 
@@ -275,10 +295,21 @@ function runCheck(cwd: string, json: boolean): number {
 function runUpdate(cwd: string, date: string, json: boolean): number {
   const current = loadManifest(cwd);
   const emptySurfaces: string[] = [];
+  const fileCounts = new Map<string, number>();
   const updatedSurfaces: ThreatSurface[] = current.surfaces.map((surface) => {
-    const { files, fingerprint } = fingerprintSurface(surface, cwd);
+    const { files, fingerprint, criticalFiles, criticalFingerprint } = fingerprintSurface(
+      surface,
+      cwd,
+    );
+    fileCounts.set(surface.id, files.length);
     if (files.length === 0) emptySurfaces.push(`${surface.id} (${surface.paths.join(", ")})`);
-    return { ...surface, fingerprint, reviewed_at: date };
+    if (surface.critical_paths?.length && (criticalFiles.length === 0 || !criticalFingerprint)) {
+      emptySurfaces.push(`${surface.id} critical_paths (${surface.critical_paths.join(", ")})`);
+    }
+    const next: ThreatSurface = { ...surface, fingerprint, reviewed_at: date };
+    if (criticalFingerprint) next.critical_fingerprint = criticalFingerprint;
+    else delete next.critical_fingerprint;
+    return next;
   });
 
   if (emptySurfaces.length > 0) {
@@ -307,7 +338,7 @@ function runUpdate(cwd: string, date: string, json: boolean): number {
   const evaluation = evaluateManifest(manifest, cwd, date);
   const rows: SurfaceRow[] = manifest.surfaces.map((surface) => ({
     id: surface.id,
-    files: resolveSurfaceFiles(surface, cwd).length,
+    files: fileCounts.get(surface.id) ?? 0,
     reviewedAt: surface.reviewed_at,
     status: "updated",
   }));

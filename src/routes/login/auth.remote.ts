@@ -1171,7 +1171,10 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       user_id: user._id as DatabaseId,
       expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
     });
-    const sessionCookie = auth.createSessionCookie(session._id as DatabaseId);
+    const sessionCookie = auth.createSessionCookie(
+      session._id as DatabaseId,
+      isSecureConnection(event),
+    );
     event.cookies.set(sessionCookie.name, sessionCookie.value, {
       ...(sessionCookie.attributes as Record<string, unknown>),
       path: "/",

@@ -6,7 +6,7 @@ order: 73
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-04"
+updated: "2026-12-05"
 tags:
   - "security"
   - "threat-model"
@@ -18,6 +18,11 @@ tags:
 Scope: `src/routes/(app)/mediagallery/**`, `src/routes/files/**`,
 `src/routes/share/**`, `src/utils/media/**`, `src/services/media/**` and the
 media handlers (`media.ts`, `media-permissions.ts`, `media-transcode.ts`).
+
+**Related surfaces:** api-dispatch (media API entries), content-write (media-backed
+fields), system-ops (file delivery and security headers). **Critical paths:** the
+media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
+a change there fails the gate even when the rest of the surface is unchanged.
 
 > **Review 2026-12-04** — bulk archives use a per-request UUID for their temp
 > files, so concurrent downloads cannot overwrite or delete each other;

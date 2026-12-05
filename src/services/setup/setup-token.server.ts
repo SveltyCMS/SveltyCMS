@@ -15,6 +15,15 @@
  * - Unset `SETUP_TOKEN` after setup — once an administrator exists, the setup
  *   routes are closed post-install anyway.
  *
+ * ### Remote setup fail-closed
+ *
+ * With no `SETUP_TOKEN`, only loopback clients may drive the wizard. A client
+ * address that is not `127.0.0.1`, `::1`, `0:0:0:0:0:0:0:1`, `::ffff:127.0.0.1`,
+ * `::ffff:7f00:1`, or `localhost` is blocked unless `ALLOW_REMOTE_SETUP=1` is
+ * set. An address the adapter cannot
+ * resolve is treated as remote. A configured `SETUP_TOKEN` keeps the existing
+ * token gate and lifts the loopback restriction (the token is the credential).
+ *
  * Completion is also serialized: the "any admin exists?" check is not atomic with
  * admin creation, so two concurrent completions (remote command + REST API) could
  * both pass it. Every completion path wraps its critical section in
@@ -22,13 +31,15 @@
  *
  * ### Features:
  * - Backward compatible: no `SETUP_TOKEN` ⇒ every verification returns true
+ * - Remote setup blocked unless loopback or `ALLOW_REMOTE_SETUP=1`
  * - Timing-safe, exact-length comparison of UTF-8 token buffers
  * - HMAC-SHA-256 proof cookie (fixed domain string) for the browser wizard
  * - `raise()`-based request gate with `SETUP_TOKEN_INVALID`
  * - Shared promise-chain lock that serializes and never poisons on failure
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { raise } from "@utils/error-handling";
+import { timingSafeStringEqual } from "@utils/native-utils";
 
 /** Browser proof-cookie name. Holds an HMAC of a fixed domain string, never the token. */
 export const SETUP_TOKEN_COOKIE = "setup_token";
@@ -43,15 +54,6 @@ const SETUP_TOKEN_PROOF_DOMAIN = "sveltycms:setup-token-proof:v1";
 function getConfiguredSetupToken(): string | null {
   const token = process.env.SETUP_TOKEN?.trim();
   return token && token.length > 0 ? token : null;
-}
-
-function timingSafeStringEqual(a: string, b: string): boolean {
-  const aBuffer = Buffer.from(a, "utf8");
-  const bBuffer = Buffer.from(b, "utf8");
-  // Length is not secret (it is attacker-visible via the token they supplied),
-  // but timingSafeEqual throws on different lengths — reject before comparing.
-  if (aBuffer.length !== bBuffer.length) return false;
-  return timingSafeEqual(aBuffer, bBuffer);
 }
 
 /** True when the deployment requires a setup token for the first-install flow. */
@@ -75,6 +77,81 @@ export function assertSetupToken(provided: string | null | undefined): void {
   if (!verifySetupToken(provided)) {
     raise(403, "Invalid setup token", "SETUP_TOKEN_INVALID");
   }
+}
+
+// ── Remote setup gate ────────────────────────────────────────────────────────
+
+/** Strips an optional `[]` wrapper from an IPv6 literal (`[::1]`). */
+const EDGE_BRACKET_RE = /^\[|\]$/g;
+
+/**
+ * True for the loopback spellings a local dev server, E2E harness, or same-host
+ * proxy may report. Anything else (including `undefined`) is remote.
+ */
+export function isLoopbackSetupAddress(clientAddress: string | null | undefined): boolean {
+  if (typeof clientAddress !== "string") return false;
+  const address = clientAddress.trim().toLowerCase().replace(EDGE_BRACKET_RE, "");
+  return (
+    address === "127.0.0.1" ||
+    address === "::1" ||
+    address === "0:0:0:0:0:0:0:1" ||
+    address === "::ffff:127.0.0.1" ||
+    address === "::ffff:7f00:1" ||
+    address === "localhost"
+  );
+}
+
+/**
+ * Resolves `event.getClientAddress()` without trusting an absent/throwing
+ * adapter. A `null` result is treated as remote by
+ * {@link isRemoteSetupBlocked} — fail closed, never open.
+ */
+export function resolveSetupClientAddress(
+  getClientAddress: (() => string | null | undefined) | undefined,
+): string | null {
+  if (typeof getClientAddress !== "function") return null;
+  try {
+    // Normalise once: the gate always lowercases/trims again, and a trimmed
+    // address is also what the log/diagnostic surfaces should show.
+    const address = getClientAddress()?.trim();
+    return address && address.length > 0 ? address : null;
+  } catch {
+    // catch-allow: fail closed — an unresolvable client address is treated as remote.
+    return null;
+  }
+}
+
+export interface SetupAccessOptions {
+  /** Setup already finished ⇒ the post-install gates own access, not this one. */
+  setupComplete?: boolean;
+}
+
+/**
+ * True when setup access must be refused: setup is still incomplete, no
+ * `SETUP_TOKEN` is configured, `ALLOW_REMOTE_SETUP` is not `1`, and the client
+ * is not loopback. A configured token keeps the existing token gate unchanged.
+ */
+export function isRemoteSetupBlocked(
+  clientAddress: string | null | undefined,
+  options: SetupAccessOptions = {},
+): boolean {
+  if (options.setupComplete === true) return false;
+  if (getConfiguredSetupToken() !== null) return false;
+  if (process.env.ALLOW_REMOTE_SETUP === "1") return false;
+  return !isLoopbackSetupAddress(clientAddress);
+}
+
+/** Request-facing remote gate: throws a 403 `SETUP_REMOTE_BLOCKED` `AppError`. */
+export function assertSetupAccessAllowed(
+  clientAddress: string | null | undefined,
+  options: SetupAccessOptions = {},
+): void {
+  if (!isRemoteSetupBlocked(clientAddress, options)) return;
+  raise(
+    403,
+    "Remote setup is disabled. Set SETUP_TOKEN or ALLOW_REMOTE_SETUP=1 to allow setup from a non-loopback address.",
+    "SETUP_REMOTE_BLOCKED",
+  );
 }
 
 // ── Process-wide completion lock ─────────────────────────────────────────────

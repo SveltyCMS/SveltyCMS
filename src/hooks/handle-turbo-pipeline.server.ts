@@ -97,10 +97,13 @@ async function ensureCachedDbAdapter(): Promise<DatabaseAdapter | null> {
 
 // --- HELPERS ---
 
+/** Monotonic suffix: two requests in the same millisecond get distinct IDs. */
+let requestIdSeq = 0;
+
 /** Generates a unique request ID for tracing - Optimized for high throughput */
 const generateRequestId = () => {
   // Use CSPRNG for all trace IDs (security hardening)
-  return generateUUID().slice(0, 8) + Date.now().toString(36);
+  return generateUUID().slice(0, 8) + Date.now().toString(36) + (requestIdSeq++).toString(36);
 };
 
 /** Logs request performance — ONLY in development mode to avoid string interpolation overhead in production */
@@ -120,9 +123,61 @@ let turboHealthState = "";
 let turboHealthStateJson = '"SETUP"';
 
 /**
+ * Internal health diagnostics gate shared by this responder and `hooks.server.ts`.
+ *
+ * `NODE_ENV` is deliberately not an input: an unset NODE_ENV must not fail open.
+ * Only an explicit harness flag (`IS_TEST_MODE`, `BENCHMARK`, `BENCHMARK_PROFILE`,
+ * `HEALTH_DIAGNOSTICS`) or a timing-safe `TEST_API_SECRET` match unlocks the
+ * diagnostic payload (`?verbose` / `?hooks` / `?gc`). The fast health JSON stays
+ * public.
+ */
+export function resolveInternalDiagnosticsAllowed(
+  env: Record<string, string | undefined>,
+  providedTestSecret: string | null | undefined,
+  testMode: boolean,
+): boolean {
+  if (testMode) return true;
+  if (env.BENCHMARK === "true") return true;
+  if (env.BENCHMARK_PROFILE !== undefined) return true;
+  if (env.HEALTH_DIAGNOSTICS === "true") return true;
+  const expected = env.TEST_API_SECRET;
+  if (!expected || typeof providedTestSecret !== "string" || providedTestSecret.length === 0) {
+    return false;
+  }
+  return timingSafeStringEqual(providedTestSecret, expected);
+}
+
+/**
+ * Request tracing is an explicit server opt-in (`SVELTY_TRACE=1`) plus the
+ * per-request `x-svelty-trace: true` header. The header alone must never create
+ * trace context or emit `x-svelty-trace-spans`.
+ */
+export function resolveTraceEnabled(
+  env: Record<string, string | undefined>,
+  traceHeader: string | null | undefined,
+): boolean {
+  return env.SVELTY_TRACE === "1" && traceHeader === "true";
+}
+
+/**
+ * Fast setup-path predicate. The substring prefilter keeps the locale regex off
+ * the common non-setup path while preserving the original `startsWith` match.
+ */
+function isSetupPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/setup") ||
+    (pathname.includes("/setup") && /^\/[a-z]{2,5}(-[a-zA-Z]+)?\/setup/.test(pathname))
+  );
+}
+
+/**
  * Builds a health-check response (de-duplicated from test bypass and regular paths).
  */
-function buildHealthResponse(db: DatabaseAdapter | null, searchParams: URLSearchParams): Response {
+function buildHealthResponse(
+  db: DatabaseAdapter | null,
+  searchParams: URLSearchParams,
+  providedTestSecret: string | null,
+): Response {
   if (!healthHeaders) {
     healthHeaders = {
       "Content-Type": "application/json",
@@ -136,6 +191,15 @@ function buildHealthResponse(db: DatabaseAdapter | null, searchParams: URLSearch
 
   const includeDiagnostics =
     searchParams.has("verbose") || searchParams.has("hooks") || searchParams.has("gc");
+  // 🔒 SECURITY: the diagnostic payload and `?gc` are internal-only. Gate on an
+  // explicit harness flag or a timing-safe test secret — never on NODE_ENV.
+  const diagnosticsEnabled =
+    includeDiagnostics &&
+    resolveInternalDiagnosticsAllowed(
+      process.env,
+      providedTestSecret,
+      resolveTestMode(process.env),
+    );
   // 🔴 READINESS TRUTHFULNESS (2026-09-28): this fast responder used to report
   // `overallStatus: "READY"` from DB presence alone, so harnesses (and operator
   // probes) saw a ready instance while the boot cache-warming subsystem was still
@@ -145,7 +209,7 @@ function buildHealthResponse(db: DatabaseAdapter | null, searchParams: URLSearch
   const overallState = getOverallState();
   const ready = isSystemReady();
 
-  if (!includeDiagnostics) {
+  if (!diagnosticsEnabled) {
     const now = Date.now();
     if (turboHealthUptimeAt < 0 || now - turboHealthUptimeAt >= 200) {
       turboHealthUptimeAt = now;
@@ -175,25 +239,18 @@ function buildHealthResponse(db: DatabaseAdapter | null, searchParams: URLSearch
     dbType: DB_TYPE || "unknown",
   };
 
-  if (includeDiagnostics) {
-    if (
-      searchParams.has("gc") &&
-      (resolveTestMode(process.env) || (globalThis as any).process?.env?.NODE_ENV !== "production")
-    ) {
-      if (typeof global !== "undefined" && (global as any).gc) (global as any).gc();
-      if (typeof (globalThis as any).Bun !== "undefined" && (globalThis as any).Bun.gc) {
-        (globalThis as any).Bun.gc(true);
-      }
+  // Everything below is diagnostics-only: the fast branch above already returned.
+  if (searchParams.has("gc")) {
+    if (typeof global !== "undefined" && (global as any).gc) (global as any).gc();
+    if (typeof (globalThis as any).Bun !== "undefined" && (globalThis as any).Bun.gc) {
+      (globalThis as any).Bun.gc(true);
     }
-    health.memory = process.memoryUsage();
-    // 🖥️ HARDWARE: what THIS machine derived (pools, caches, workers, compression)
-    // plus the actionable heap-alignment verdict — the same payload the API
-    // dispatcher's health handler emits, so neither can drift.
-    health.hardware = hardwareDiagnostics(
-      getHardwareProfile(),
-      getHeapStatistics().heap_size_limit,
-    );
   }
+  health.memory = process.memoryUsage();
+  // 🖥️ HARDWARE: what THIS machine derived (pools, caches, workers, compression)
+  // plus the actionable heap-alignment verdict — the same payload the API
+  // dispatcher's health handler emits, so neither can drift.
+  health.hardware = hardwareDiagnostics(getHardwareProfile(), getHeapStatistics().heap_size_limit);
 
   return new Response(JSON.stringify(health), {
     status: 200,
@@ -235,11 +292,14 @@ function getCorsAllowlistSet(allowedOriginsRaw: unknown): Set<string> {
  * Both are used in the pipeline: this for the preflight fast exit,
  * getCorsHeaders (via applyAllSecurityHeaders) for post-resolve headers.
  */
-async function getCorsHeadersInline(
+type PrivateSettingGetter = Awaited<ReturnType<typeof getSettingsService>>["getPrivateSettingSync"];
+let cachedCorsSettings: PrivateSettingGetter | null = null;
+
+function buildCorsHeaders(
+  getPrivateSettingSync: PrivateSettingGetter,
   origin: string | null,
   isApiRoute: boolean,
-): Promise<Record<string, string> | null> {
-  const { getPrivateSettingSync } = await getSettingsService();
+): Record<string, string> | null {
   const corsEnabled = getPrivateSettingSync("CORS_ENABLED") as boolean;
   if (!isApiRoute) return null;
   // Origin-less OPTIONS are never browser preflights (same-origin clients,
@@ -278,6 +338,31 @@ async function getCorsHeadersInline(
   }
 
   return headers;
+}
+
+/**
+ * Warm CORS path: once the settings service has loaded, preflight headers are
+ * built synchronously so a steady OPTIONS request never yields a microtask.
+ * `undefined` means "settings not loaded yet" — the caller loads once.
+ */
+function getCorsHeadersSync(
+  origin: string | null,
+  isApiRoute: boolean,
+): Record<string, string> | null | undefined {
+  return cachedCorsSettings ? buildCorsHeaders(cachedCorsSettings, origin, isApiRoute) : undefined;
+}
+
+async function getCorsHeadersInline(
+  origin: string | null,
+  isApiRoute: boolean,
+): Promise<Record<string, string> | null> {
+  let getter = cachedCorsSettings;
+  if (!getter) {
+    const mod = await getSettingsService();
+    getter = mod.getPrivateSettingSync;
+    cachedCorsSettings = getter;
+  }
+  return buildCorsHeaders(getter, origin, isApiRoute);
 }
 
 // ✨ PERFORMANCE: Cache environment lookups to avoid process.env overhead on every request.
@@ -346,27 +431,13 @@ export function resetSetupCompleteMemo(): void {
 
 // Main Turbo Pipeline Hook
 export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
-  const requestId = generateRequestId();
-  const requestStart = performance.now();
-  event.locals.requestStart = requestStart;
-  event.locals.requestId = requestId.toString();
-
   const pathname = event.url.pathname;
 
-  // One derivation reused by the deep-setup check and the bootstrap bypass below — both
-  // previously re-tested the same two predicates on every request. Semantics unchanged.
-  const isSetupRoute =
-    pathname.startsWith("/setup") || /^\/[a-z]{2,5}(-[a-zA-Z]+)?\/setup/.test(pathname);
-
-  // 🚀 ONE-SHOT CLASSIFICATION: Computes isStatic/isApi/isBootstrap/isPublic once.
-  // All downstream hooks read from locals.__flags via getRequestFlags().
-  const flags = classifyRequest(pathname, event.locals);
-
-  // ── 0. STATIC ASSET DELEGATION (before test bypass) ─────────────────────
+  // ── 0. STATIC ASSET DELEGATION (before id/timing/classification) ─────────
   // Playwright attaches x-test-secret to every request; test bypass must not
   // skip CORP/cache headers or setup gates for uploaded media at /files/.
-  // Uses the already-computed flags (no second regex/prefix walk per request).
-  if (pathname.length > 1 && flags.isStatic) {
+  if (pathname.length > 1 && isStaticOrInternalRequest(pathname)) {
+    const staticStart = dev ? performance.now() : 0;
     const response = await resolve(event);
     // Clone headers — resolve() Responses can be immutable
     const out = withMutableHeaders(response, (headers) => {
@@ -377,19 +448,40 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         }
       }
     });
-    if (dev) logRequest(event, performance.now() - requestStart, out.status);
+    if (dev) logRequest(event, performance.now() - staticStart, out.status);
     return out;
   }
 
-  // ── 0a. TERMINAL TEST BYPASS ──────────────────────────────────────────
+  // ── 0a. TERMINAL HEALTH CHECK BYPASS ────────────────────────────────────
+  // Health checks must be zero-latency and bypass id/classification/test work.
+  if (pathname === "/api/system/health" || pathname === "/health") {
+    if (
+      !cachedDbAdapter ||
+      typeof cachedDbAdapter.isConnected !== "function" ||
+      !cachedDbAdapter.isConnected()
+    ) {
+      try {
+        cachedDbAdapter = await ensureCachedDbAdapter();
+      } catch {
+        /* ignore */
+      }
+    }
+    return buildHealthResponse(
+      cachedDbAdapter,
+      event.url.searchParams,
+      event.request.headers.get("x-test-secret"),
+    );
+  }
+
+  // ── 0b. TERMINAL TEST BYPASS ──────────────────────────────────────────
   // Resolve per request: harnesses and unit tests toggle TEST_MODE without a
   // module reload. The resolver keeps the production gate on TEST_API_SECRET /
   // ALLOW_TEST_MODE_IN_PROD.
-  const isTest = resolveTestMode(process.env);
+  const isTestMode = resolveTestMode(process.env);
 
   // `Headers.get` is case-insensitive: the second lookup was dead, and off-test the
   // read itself is skipped.
-  const testSecret = isTest ? event.request.headers.get("x-test-secret") : null;
+  const testSecret = isTestMode ? event.request.headers.get("x-test-secret") : null;
 
   if (testSecret) {
     const expected = process.env.TEST_API_SECRET || (!IS_PROD_ENV ? getTestSecret() : null);
@@ -510,9 +602,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       }
 
       // If it's a health check, return the health response (shared builder)
-      if (pathname === "/api/system/health" || pathname === "/health") {
-        return buildHealthResponse(db, event.url.searchParams);
-      }
+      // (handled by the terminal health exit before this bypass).
 
       const response = await resolve(event);
       if ((event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame) {
@@ -531,22 +621,21 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     }
   }
 
-  // ── 0b. TERMINAL HEALTH CHECK BYPASS ──────────────────────────────────
-  // Health checks must be zero-latency and bypass ALL other hooks.
-  if (pathname === "/api/system/health" || pathname === "/health") {
-    if (
-      !cachedDbAdapter ||
-      typeof cachedDbAdapter.isConnected !== "function" ||
-      !cachedDbAdapter.isConnected()
-    ) {
-      try {
-        cachedDbAdapter = await ensureCachedDbAdapter();
-      } catch {
-        /* ignore */
-      }
-    }
-    return buildHealthResponse(cachedDbAdapter, event.url.searchParams);
-  }
+  // ── 0c. REQUEST ID / TIMING / CLASSIFICATION ─────────────────────────────
+  // Everything above returns before this point. Only pipeline traffic pays for
+  // the ID, the timer, the setup-route predicate and the one-shot classifier.
+  const requestId = event.locals.requestId || generateRequestId();
+  const requestStart = performance.now();
+  event.locals.requestStart = requestStart;
+  event.locals.requestId = String(requestId);
+
+  // One derivation reused by the deep-setup check and the bootstrap bypass below — both
+  // previously re-tested the same two predicates on every request. Semantics unchanged.
+  const isSetupRoute = isSetupPath(pathname);
+
+  // 🚀 ONE-SHOT CLASSIFICATION: Computes isStatic/isApi/isBootstrap/isPublic once
+  // and stores them on locals.__flags for the downstream hooks.
+  classifyRequest(pathname, event.locals);
 
   const isHttps = event.url.protocol === "https:";
   const isApiRoute = isApiLike(pathname);
@@ -565,7 +654,6 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       overallState === "WARMING" ||
       overallState === "DEGRADED";
 
-    const isTestMode = resolveTestMode(process.env);
     const isConfigPresent = isSetupCompleteMemoized(pathname);
 
     let setupState: SetupState;
@@ -578,9 +666,6 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       const isComplete = isConfigPresent;
 
       if (!isComplete) {
-        const isSetupRoute =
-          pathname.startsWith("/setup") || /^\/[a-z]{2,5}(-[a-zA-Z]+)?\/setup/.test(pathname);
-
         if (
           !isSetupRoute &&
           !isApiRoute &&
@@ -645,7 +730,6 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
 
     if (isBootstrapRoute(pathname) && !isLoginDuringSetup) {
       // Security Gate: Block /setup routes if setup is already complete
-      const isTestMode = resolveTestMode(process.env);
       const shouldEnforceCompletedSetupRedirect = !isTestMode || IS_STRICT_SETUP_CHECK;
 
       if (
@@ -765,7 +849,9 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     // code path owns allowlist validation, CORS headers, security headers and
     // request-id stamping.
     if (event.request.method === "OPTIONS" && isApiRoute) {
-      const corsHeaders = await getCorsHeadersInline(origin, isApiRoute);
+      const corsSync = getCorsHeadersSync(origin, isApiRoute);
+      const corsHeaders =
+        corsSync === undefined ? await getCorsHeadersInline(origin, isApiRoute) : corsSync;
       if (!corsHeaders) return new Response(null, { status: 403 });
 
       return withMutableHeaders(

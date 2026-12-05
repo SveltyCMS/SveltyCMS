@@ -102,6 +102,9 @@ git clone https://github.com/YOUR-USERNAME/SveltyCMS.git
 cd SveltyCMS
 
 # Install dependencies
+# The repo pins Bun in package.json#packageManager (currently bun@1.4.2).
+# CI installs exactly that version via `bun-version-file`; do not add numeric
+# `bun-version` pins to workflows.
 bun install
 
 # Run the development server

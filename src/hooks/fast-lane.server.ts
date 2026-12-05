@@ -15,6 +15,9 @@
  * - Read lane ON by default (`SVELTY_FAST_LANE=0` opts out); write lane OPT-IN
  *   (`SVELTY_FAST_LANE_WRITE=1`) because it carries mutation bodies
  * - lane registry: adding a lane never touches the server entry
+ * - registry guards (fail-safe, never a 429/503 from the lane): heap ratio above
+ *   0.95 and an exhausted per-IP read bucket both decline the lane so the full
+ *   pipeline owns the shed/limit response
  * - `LANE_BYPASSED_HOOKS` policy + a guard test that fails when a new pipeline
  *   hook appears unclassified (divergence must be a decision, not an accident)
  * - operational-state gate: `handle-system-state` never runs for lane traffic, so
@@ -26,6 +29,9 @@
 
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
+import { API_MAX_BODY_SIZE_BYTES } from "@utils/api-body-limits";
+import { getHeapUsedRatio } from "@utils/heap-pressure";
+import { isAppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionIdFromCookieHeader } from "@utils/security/session-cookie";
@@ -108,11 +114,12 @@ export const LANE_BYPASSED_HOOKS: ReadonlySet<string> = new Set([
 const lanes: FastLane[] = [];
 
 /**
- * Write lane is default ON: it shares the same checks (WAF, CSRF, rate-limit,
- * turbo-auth, audit log parity) as the SvelteKit pipeline. `SVELTY_FAST_LANE_WRITE=0`
- * opts out.
+ * Write lane is opt-in: it carries mutation bodies, so the socket path stays off
+ * unless `SVELTY_FAST_LANE_WRITE=1` (unset or `0` ⇒ off). When enabled it runs
+ * the same checks as the SvelteKit pipeline (WAF, CSRF, rate-limit, turbo-auth,
+ * audit log parity).
  */
-const WRITE_LANE_ENABLED = process.env.SVELTY_FAST_LANE_WRITE !== "0";
+const WRITE_LANE_ENABLED = process.env.SVELTY_FAST_LANE_WRITE === "1";
 
 /** Register a lane; order is precedence (first non-null result wins). */
 export function registerFastLane(lane: FastLane): void {
@@ -130,6 +137,119 @@ const FALL_THROUGH_PROMISE = Promise.resolve(FALL_THROUGH as unknown as Response
 const FALL_THROUGH_RESOLVE = () => FALL_THROUGH_PROMISE;
 
 const IS_BENCH_VERIFY_RAW = process.env.BENCH_VERIFY_RAW === "1";
+
+/**
+ * Registry guards. Both are cheap, fail-safe prefilters — a declined request
+ * returns `null` and the full pipeline decides with its own 503 shed / 429
+ * limiter logic. The lane itself never answers 429 or 503 from these checks.
+ */
+
+/** Heap ratio above which every lane declines so `handleSecurity` owns the shed response. */
+const LANE_HEAP_SHED_RATIO = 0.95;
+
+/** Benchmark A/B runs must measure the lane, not this guard. */
+const IS_LANE_GUARD_BENCH_BYPASS = IS_BENCH_VERIFY_RAW || process.env.BENCHMARK === "true";
+
+/** `getClientIp`'s fail-closed fallback, reused so unknown addresses share one bucket. */
+const UNKNOWN_CLIENT_IP = "0.0.0.0";
+
+const READ_LANE_RPM = readPositiveIntEnv("SVELTY_FAST_LANE_RPM", 600);
+const READ_LANE_REFILL_PER_SECOND = READ_LANE_RPM / 60;
+const READ_LANE_BURST = 100;
+/** Hard ceiling on the per-IP map; a new address at the cap falls through. */
+const READ_LANE_BUCKET_CAP = 10_000;
+/**
+ * A bucket idle this long is full again. Never shorter than a full refill: at
+ * `SVELTY_FAST_LANE_RPM=60`, burst/refill would otherwise reset the bucket after
+ * 60s while it still needed ~100s to refill naturally.
+ */
+const READ_LANE_BUCKET_IDLE_MS = Math.max(
+  60_000,
+  Math.ceil((READ_LANE_BURST / READ_LANE_REFILL_PER_SECOND) * 1000),
+);
+
+interface ReadLaneBucket {
+  tokens: number;
+  lastRefillMs: number;
+}
+
+const readLaneBuckets = new Map<string, ReadLaneBucket>();
+let readLaneNextPruneAt = 0;
+
+function readPositiveIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+function pruneReadLaneBuckets(nowMs: number): void {
+  for (const [ip, bucket] of readLaneBuckets) {
+    if (nowMs - bucket.lastRefillMs > READ_LANE_BUCKET_IDLE_MS) {
+      readLaneBuckets.delete(ip);
+    }
+  }
+  readLaneNextPruneAt = nowMs + READ_LANE_BUCKET_IDLE_MS;
+}
+
+/**
+ * Consume one read-lane token for the address the entry already resolved
+ * (`input.clientAddress`) — never a header, so a client cannot dodge its bucket
+ * by changing one. Returns `false` when the bucket is empty or the bounded map
+ * has no room for a first-seen address; the caller then declines the lane.
+ *
+ * O(1) and allocation-free on the common hit (existing bucket, token available);
+ * only a first-seen address creates an entry. The shared token-bucket helper is
+ * not reused here because it allocates a new state object per consume, and this
+ * runs on every read-lane request; this bucket mutates its entry in place.
+ * Pruning is O(n) and rate-limited to once per idle window, and only while the
+ * map is at its cap.
+ */
+function consumeReadLaneToken(clientAddress: string, nowMs: number): boolean {
+  let bucket = readLaneBuckets.get(clientAddress);
+  if (bucket === undefined) {
+    if (readLaneBuckets.size >= READ_LANE_BUCKET_CAP) {
+      if (nowMs >= readLaneNextPruneAt) pruneReadLaneBuckets(nowMs);
+      // Fail closed: no room for a new address, so the lane declines instead of
+      // growing the map without bound. The pipeline limiter still runs.
+      if (readLaneBuckets.size >= READ_LANE_BUCKET_CAP) return false;
+    }
+    bucket = { tokens: READ_LANE_BURST, lastRefillMs: nowMs };
+    readLaneBuckets.set(clientAddress, bucket);
+  }
+
+  const elapsedMs = nowMs - bucket.lastRefillMs;
+  if (elapsedMs > 0) {
+    const refilled = bucket.tokens + (elapsedMs / 1000) * READ_LANE_REFILL_PER_SECOND;
+    bucket.tokens = refilled >= READ_LANE_BURST ? READ_LANE_BURST : refilled;
+    bucket.lastRefillMs = nowMs;
+  }
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+/** The read lane's own fast exit, mirrored so the bucket only sees read-lane traffic. */
+function isReadLaneTraffic(input: FastLaneInput): boolean {
+  return (
+    (input.method === "GET" || input.method === "HEAD") && input.url.startsWith("/api/collections/")
+  );
+}
+
+/** Test-only helper: drop every read-lane bucket so tests start from a full burst. */
+export function resetFastLaneRateLimitForTest(): void {
+  readLaneBuckets.clear();
+  readLaneNextPruneAt = 0;
+}
+
+/** Test-only helper: inspect the bounded bucket map without exposing it. */
+export function getFastLaneReadBucketStatsForTest(): {
+  size: number;
+  cap: number;
+  burst: number;
+} {
+  return { size: readLaneBuckets.size, cap: READ_LANE_BUCKET_CAP, burst: READ_LANE_BURST };
+}
 
 /** Prototype-based read-only request header bag (avoids per-request closure allocation). */
 class FastRequestHeaders {
@@ -173,11 +293,15 @@ class FastRequestHeaders {
   }
 }
 
-const EMPTY_COOKIE_JAR = { get: (_name: string): string | undefined => undefined };
-let lastCookieHeader: string | null = null;
-let lastCookieJar: { get: (name: string) => string | undefined } = EMPTY_COOKIE_JAR;
+interface FastCookieJar {
+  get(name: string): string | undefined;
+}
 
-function cookieLookup(cookieHeader: string | null) {
+const EMPTY_COOKIE_JAR: FastCookieJar = { get: (_name: string): string | undefined => undefined };
+let lastCookieHeader: string | null = null;
+let lastCookieJar: FastCookieJar = EMPTY_COOKIE_JAR;
+
+function cookieLookup(cookieHeader: string | null): FastCookieJar {
   if (!cookieHeader) return EMPTY_COOKIE_JAR;
   if (cookieHeader === lastCookieHeader) return lastCookieJar;
   const jar = new Map<string, string>();
@@ -186,10 +310,98 @@ function cookieLookup(cookieHeader: string | null) {
     if (eq <= 0) continue;
     jar.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
   }
-  const lookup = { get: (name: string) => jar.get(name) };
+  const lookup: FastCookieJar = { get: (name: string) => jar.get(name) };
   lastCookieHeader = cookieHeader;
   lastCookieJar = lookup;
   return lookup;
+}
+
+/**
+ * The read lane's cookie access is closed: `tryCollectionReadLane` reads only
+ * the three preview flags and the session cookie (through `readSessionCookie`).
+ * Eagerly extracting those names in one pass avoids the `Map` the full jar
+ * builds for the write lane (which also needs `csrf_token`). Any other name
+ * falls back to `cookieLookup`, so a future consumer never silently sees an
+ * empty jar.
+ */
+class FastReadCookieJar implements FastCookieJar {
+  public preview: string | undefined;
+  public previewMode: string | undefined;
+  public sveltyPreview: string | undefined;
+  public session: string | undefined;
+  public hostSession: string | undefined;
+  public secureSession: string | undefined;
+  private readonly _header: string;
+  private _fullJar: FastCookieJar | null = null;
+
+  constructor(header: string) {
+    this._header = header;
+    let start = 0;
+    while (start < header.length) {
+      let end = header.indexOf(";", start);
+      if (end < 0) end = header.length;
+      const eq = header.indexOf("=", start);
+      if (eq > start && eq < end) {
+        const name = header.slice(start, eq).trim();
+        const value = header.slice(eq + 1, end).trim();
+        // Last occurrence wins, matching the full jar's `Map.set`.
+        switch (name) {
+          case "preview":
+            this.preview = value;
+            break;
+          case "preview_mode":
+            this.previewMode = value;
+            break;
+          case "svelty_preview":
+            this.sveltyPreview = value;
+            break;
+          case "auth_sessions":
+            this.session = value;
+            break;
+          case "__Host-auth_sessions":
+            this.hostSession = value;
+            break;
+          case "__Secure-auth_sessions":
+            this.secureSession = value;
+            break;
+          default:
+            break;
+        }
+      }
+      start = end + 1;
+    }
+  }
+
+  get(name: string): string | undefined {
+    switch (name) {
+      case "preview":
+        return this.preview;
+      case "preview_mode":
+        return this.previewMode;
+      case "svelty_preview":
+        return this.sveltyPreview;
+      case "auth_sessions":
+        return this.session;
+      case "__Host-auth_sessions":
+        return this.hostSession;
+      case "__Secure-auth_sessions":
+        return this.secureSession;
+      default:
+        return (this._fullJar ??= cookieLookup(this._header)).get(name);
+    }
+  }
+}
+
+let lastReadLaneCookieHeader: string | null = null;
+let lastReadLaneCookieJar: FastCookieJar = EMPTY_COOKIE_JAR;
+
+function readLaneCookieLookup(cookieHeader: string | null): FastCookieJar {
+  if (!cookieHeader) return EMPTY_COOKIE_JAR;
+  if (cookieHeader === lastReadLaneCookieHeader) return lastReadLaneCookieJar;
+  const jar: FastCookieJar = new FastReadCookieJar(cookieHeader);
+  lastReadLaneCookieHeader = cookieHeader;
+  lastReadLaneCookieJar = jar;
+  return jar;
 }
 
 /**
@@ -322,12 +534,12 @@ function responseToLaneResult(
     __backingRecord?: Record<string, string | string[]>;
     forEach?: (callback: (value: string, name: string) => void) => void;
   };
+  // `createFastHeaders(fastRecord)` mutates `fastHeaders` in place, so a matching
+  // backing record means every live header mutation is already in `fastHeaders`.
+  const zeroCopy = Boolean(fastHeaders && liveHeaders?.__backingRecord === fastHeaders);
   let headers: Record<string, string | string[]>;
-  if (fastHeaders && liveHeaders?.__backingRecord === fastHeaders) {
-    // Zero-copy fast path: `createFastHeaders(fastRecord)` mutates `fastHeaders`
-    // in place, so all live header mutations (`x-svelty-lane`, security headers,
-    // `x-srv-split`/`x-srv-dur`, etag) are already in `fastHeaders`.
-    headers = fastHeaders;
+  if (zeroCopy) {
+    headers = fastHeaders!;
   } else {
     // Merge the LIVE response headers over the snapshot `buildJsonResponse`
     // captured when `out` is a standard `Response` with its own `Headers` bag.
@@ -355,6 +567,16 @@ function responseToLaneResult(
   }
   const fastBody = (out as unknown as { __fastBody?: string | Uint8Array }).__fastBody;
   if (fastBody !== undefined) {
+    if (zeroCopy) {
+      // Hot turbo-HIT path: headers already carry every live mutation, so inline
+      // the length and return the prebuilt triple (no helper frame/branch).
+      if (!headers["content-length"]) {
+        headers["content-length"] = String(
+          typeof fastBody === "string" ? Buffer.byteLength(fastBody) : fastBody.byteLength,
+        );
+      }
+      return { status: out.status, headers, body: fastBody };
+    }
     return finalizeLaneResult(out.status, headers, fastBody);
   }
   return out
@@ -431,21 +653,31 @@ const collectionReadLane: FastLane = (input) => {
   if (input.method !== "GET" && input.method !== "HEAD") return null;
   if (!input.url.startsWith("/api/collections/")) return null;
 
-  const reqHeaders = new FastRequestHeaders(input.headers);
   const parsedOrigin = parseOriginCached(input.origin);
   const url = new FastLaneUrl(input.url, parsedOrigin) as unknown as URL;
+  // Routing predicate first: the header, cookie, and session facades exist only
+  // once the request is a simple list/entry read. `locals` is shared with the
+  // real event, so the predicate's memoized target survives into the lane.
+  const locals: Record<string, unknown> = { __isFastLane: true };
+  if (
+    !isSimpleCollectionRead({
+      url,
+      request: { method: input.method },
+      locals,
+    } as unknown as RequestEvent)
+  ) {
+    return null;
+  }
+
+  const reqHeaders = new FastRequestHeaders(input.headers);
   const rawCookie = reqHeaders.get("cookie");
   const turboSessionId = readSessionIdFromCookieHeader(rawCookie, parsedOrigin.isSecure);
-  const cookies = cookieLookup(rawCookie);
+  const cookies = readLaneCookieLookup(rawCookie);
+  locals.turboSessionId = turboSessionId;
   // The lane reads `request.method`, `request.headers.get`, `url` and `cookies`.
   // A real `Request` would mean paying the bridging cost this lane exists to avoid.
   const request = { method: input.method, headers: reqHeaders } as unknown as Request;
-  const event = {
-    url,
-    request,
-    cookies,
-    locals: { __isFastLane: true, turboSessionId },
-  } as unknown as RequestEvent;
+  const event = { url, request, cookies, locals } as unknown as RequestEvent;
 
   if (!isSimpleCollectionRead(event)) return null;
 
@@ -530,10 +762,38 @@ async function runPostWriteLane(
     // answer rather than hand a half-read stream to the pipeline. Before that the
     // request is untouched and may safely fall through.
     if (!fastRequest._bodyRead) return null;
+    const headers = {
+      "content-type": "application/json",
+      "x-svelty-lane": RequestLane.API_WRITE,
+    };
+    if (isAppError(err)) {
+      // Preserve the pipeline's 4xx contract (e.g. 413 PAYLOAD_TOO_LARGE) instead
+      // of collapsing an expected rejection into a generic 500.
+      logger.debug(`[FastLane] write lane rejected after body read (${err.status})`);
+      return {
+        status: err.status,
+        headers,
+        body: JSON.stringify({ success: false, message: err.message, code: err.code }),
+      };
+    }
+    // The transport body reader rejects with a 413-tagged Error when the runtime
+    // API cap is crossed; mirror the dispatcher's PAYLOAD_TOO_LARGE response.
+    if ((err as { status?: unknown }).status === 413) {
+      logger.debug("[FastLane] write lane body exceeded the API cap");
+      return {
+        status: 413,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: err instanceof Error ? err.message : "Request body too large",
+          code: "PAYLOAD_TOO_LARGE",
+        }),
+      };
+    }
     logger.error("[FastLane] write lane failed after consuming the body", err);
     return {
       status: 500,
-      headers: { "content-type": "application/json", "x-svelty-lane": RequestLane.API_WRITE },
+      headers,
       body: '{"success":false,"message":"Internal error"}',
     };
   }
@@ -542,12 +802,17 @@ async function runPostWriteLane(
 const collectionWriteLane: FastLane = (input) => {
   if (input.method !== "POST" && input.method !== "PATCH" && input.method !== "PUT") return null;
   if (!input.url.startsWith("/api/collections/")) return null;
+  // Both write lanes require a warm turbo session, which is cookie-backed; a
+  // request with no cookie header cannot be served. Skip the request facades for
+  // unauthenticated mutation traffic (the full pipeline still answers it).
+  if (input.headers.cookie === undefined) return null;
   return runPostWriteLane(input, tryCollectionWriteLane);
 };
 
 const graphqlWriteLane: FastLane = (input) => {
   if (input.method !== "POST") return null;
   if (!isGraphqlPostUrl(input.url)) return null;
+  if (input.headers.cookie === undefined) return null;
   return runPostWriteLane(input, tryGraphqlWriteLane, true);
 };
 
@@ -590,6 +855,10 @@ const NULL_LANE_PROMISE: Promise<FastLaneResult | null> = Promise.resolve(null);
  * `SVELTY_FAST_LANE_WRITE=1` (mutations carry bodies).
  */
 export function installFastLanes(): void {
+  // Publish the runtime API cap so the patched adapter entry's chunked-body
+  // reader enforces the same ceiling as the dispatcher (not a build-time copy).
+  (globalThis as { __SVELTY_LANE_BODY_CAP__?: number }).__SVELTY_LANE_BODY_CAP__ =
+    API_MAX_BODY_SIZE_BYTES;
   if (process.env.SVELTY_FAST_LANE === "0") return;
   if (lanes.length === 0) {
     registerFastLane(collectionReadLane);
@@ -608,6 +877,23 @@ export function installFastLanes(): void {
     // the pipeline. Checked here as well as inside each lane so a lane added
     // later cannot serve a state the operator took the instance out of.
     if (!isLaneServingAllowed()) return NULL_LANE_PROMISE;
+
+    // 🧠 HEAP GUARD (fail-safe): `handleSecurity` sheds at 0.95 with its own
+    // method/path exemptions. Above that ratio every lane declines so the
+    // pipeline — not the lane — decides whether to 503 or serve.
+    if (getHeapUsedRatio() > LANE_HEAP_SHED_RATIO) return NULL_LANE_PROMISE;
+
+    // 🚦 READ-LANE RATE GUARD (fail-safe): an empty per-IP bucket only declines
+    // the lane; `handleRateLimit` / `handleSecurity` then enforce the real limit.
+    // Benchmark runs bypass it so a measured A/B lane is never declined here.
+    if (
+      !IS_LANE_GUARD_BENCH_BYPASS &&
+      isReadLaneTraffic(input) &&
+      !consumeReadLaneToken(input.clientAddress ?? UNKNOWN_CLIENT_IP, Date.now())
+    ) {
+      return NULL_LANE_PROMISE;
+    }
+
     for (let i = 0; i < lanes.length; i++) {
       try {
         const raw = lanes[i]!(input);

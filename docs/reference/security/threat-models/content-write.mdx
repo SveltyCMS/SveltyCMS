@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-05"
 tags:
   - "security"
   - "threat-model"
@@ -15,10 +15,17 @@ tags:
 
 # Threat Model: Content Write
 
-Scope: collection routes under `src/routes/(app)/[language]/**`, public delivery
-under `src/routes/(site)/**`, the collection/content handlers in
+Scope: collection routes under `src/routes/(app)/[language]/**`, the public and
+commerce page servers the manifest explicitly lists under `src/routes/(site)/**`
+(`+page.server.ts`, `[...slug]`, cart, checkout, legal, shop, widerruf), the
+preview API entries, the collection/content handlers in
 `src/routes/api/[...path]/handlers/`, `src/services/sdk/namespaces/collections/**`,
 `src/services/content/**` and `src/hooks/handle-collection-write-lane.ts`.
+
+**Related surfaces:** api-dispatch (dispatcher entry), auth-session (publication
+grants and page guards), media-files (media-backed fields). **Critical paths:**
+the write lane, the collections handler and the SDK collection namespace — a
+change there fails the gate even when the rest of the surface is unchanged.
 
 > **Review 2026-12-02** — the publication clamp now consults the caller's
 > assigned role grants as well as direct user permissions. An Editor/Reviewer

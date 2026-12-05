@@ -160,7 +160,24 @@ describe("evaluateManifest", () => {
     expect(evaluation.coverage).toEqual({ covered: 1, total: 2, percent: 50 });
   });
 
-  it("flags reviews older than 12 months", () => {
+  it("flags reviews older than the surface interval", () => {
+    const root = makeRoot();
+    writeModel(root);
+    write(root, "src/routes/api/a/+server.ts", "export const GET = () => 1;\n");
+    const surface = buildSurface(root, {
+      reviewed_at: "2026-01-01",
+      review_interval_days: 30,
+    });
+    const manifest = manifestOf(surface);
+
+    expect(evaluateManifest(manifest, root, "2026-03-01").stale).toEqual(["test-surface"]);
+    expect(
+      evaluateManifest(manifestOf({ ...surface, review_interval_days: 365 }), root, "2026-03-01")
+        .stale,
+    ).toEqual([]);
+  });
+
+  it("flags reviews older than 12 months when no interval is set", () => {
     const root = makeRoot();
     writeModel(root);
     write(root, "src/routes/api/a/+server.ts", "export const GET = () => 1;\n");
@@ -170,12 +187,51 @@ describe("evaluateManifest", () => {
     expect(isStale("2025-11-05", "2026-11-05")).toBe(false);
     expect(isStale("2025-11-04", "2026-11-05")).toBe(true);
   });
+
+  it("separates critical-path drift from supporting-only drift", () => {
+    const root = makeRoot();
+    writeModel(root);
+    write(root, "src/routes/api/a/+server.ts", "export const GET = () => 1;\n");
+    write(root, "src/routes/api/b/+server.ts", "export const GET = () => 1;\n");
+    const surface = buildSurface(root, {
+      paths: ["src/routes/api/**"],
+      critical_paths: ["src/routes/api/a/+server.ts"],
+    });
+    surface.critical_fingerprint = computeFingerprint([
+      {
+        path: "src/routes/api/a/+server.ts",
+        content: readFileSync(join(root, "src/routes/api/a/+server.ts"), "utf8"),
+      },
+    ]);
+    const manifest = manifestOf(surface);
+
+    write(root, "src/routes/api/b/+server.ts", "export const GET = () => 2;\n");
+    let evaluation = evaluateManifest(manifest, root, "2026-11-05");
+    expect(evaluation.drifted).toEqual([]);
+    expect(evaluation.criticalDrift).toEqual([]);
+    expect(evaluation.supportingDrift).toEqual(["test-surface"]);
+
+    write(root, "src/routes/api/a/+server.ts", "export const GET = () => 2;\n");
+    evaluation = evaluateManifest(manifest, root, "2026-11-05");
+    expect(evaluation.criticalDrift).toEqual(["test-surface"]);
+    expect(evaluation.drifted).toEqual(["test-surface"]);
+  });
+
+  it("rejects related_surfaces that are not declared", () => {
+    const root = makeRoot();
+    writeModel(root);
+    write(root, "src/routes/api/a/+server.ts", "export const GET = () => 1;\n");
+    const surface = buildSurface(root, { related_surfaces: ["missing-surface"] });
+
+    expect(() => parseManifest(manifestOf(surface))).toThrow(/related_surfaces/);
+  });
 });
 
 describe("CLI round-trip", () => {
   it("--update recomputes fingerprints so --check passes", async () => {
     const root = makeRoot();
     write(root, "src/routes/api/ping/+server.ts", "export const GET = () => 'pong';\n");
+    write(root, "src/routes/api/notes.md", "supporting notes\n");
     write(root, "docs/reference/security/threat-models/test-surface.mdx", "# Test surface\n");
 
     const placeholder: Manifest = {
@@ -185,6 +241,7 @@ describe("CLI round-trip", () => {
           id: "test-surface",
           description: "unit-test surface",
           paths: ["src/routes/api/**"],
+          critical_paths: ["src/routes/api/ping/+server.ts"],
           model: MODEL,
           reviewed_at: "2020-01-01",
           fingerprint: "0".repeat(64),
@@ -211,6 +268,7 @@ describe("CLI round-trip", () => {
     );
     expect(updated.surfaces[0].reviewed_at).toBe("2026-11-05");
     expect(updated.surfaces[0].fingerprint).not.toBe("0".repeat(64));
+    expect(updated.surfaces[0].critical_fingerprint).toMatch(/^[a-f0-9]{64}$/);
 
     const check = realSpawnSync(bun, [SCRIPT, "--check"], {
       cwd: root,
@@ -220,13 +278,21 @@ describe("CLI round-trip", () => {
     expect(check.status, check.stderr).toBe(0);
     expect(check.stdout).toContain("Coverage: 1/1 route server files (100.0%)");
 
+    write(root, "src/routes/api/notes.md", "changed supporting notes\n");
+    const supporting = realSpawnSync(bun, [SCRIPT, "--check"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    expect(supporting.status, supporting.stderr).toBe(0);
+    expect(supporting.stderr).toContain("Supporting-only changes");
+
     write(root, "src/routes/api/ping/+server.ts", "export const GET = () => 'changed';\n");
     const drifted = realSpawnSync(bun, [SCRIPT, "--check"], {
       cwd: root,
       encoding: "utf8",
     });
     expect(drifted.status).toBe(1);
-    expect(drifted.stdout).toContain("drift");
+    expect(drifted.stdout).toContain("critical drift");
   }, 30_000);
 
   it("--check exits 2 on an unreadable manifest", async () => {

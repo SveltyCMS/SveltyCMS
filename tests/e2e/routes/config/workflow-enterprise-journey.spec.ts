@@ -13,6 +13,9 @@
  * - A5 + A6 + A7 + C1: Real multi-browser-context journey (Author, Reviewer A, Reviewer B)
  *   verifying role-addressed /inbox deep links, per-user read-state isolation in UI,
  *   rejection feedback in Author's /inbox, and A5 staged-draft promotion to live
+ * - A4: cross-user workflow freshness — the already-signed-in Author sees "Published"
+ *   in the entry workflow panel after Reviewer A approves, via an in-app inbox link
+ *   (no page reload), proving workflow state is not served from a stale per-user cache
  */
 
 import { expect, test } from "../../fixtures";
@@ -358,6 +361,22 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
         await authorPage.request.get(`/api/collections/${COLLECTION}/${entryId}`)
       ).json();
       expect((promotedCheck?.data?.data ?? promotedCheck?.data)?.title).toBe("Browser Staged v2");
+
+      // A4 regression: the Author stayed signed in and already read this workflow
+      // before the transition (`reopenedRes` above). Opening the entry from the
+      // still-open /inbox is an in-app navigation — not a reload — so a workflow
+      // GET served from a stale per-user turbo entry would still say "In Review".
+      const authorOpenEntry = authorPage.getByTestId("inbox-open-entry").first();
+      await expect(authorOpenEntry).toBeVisible({ timeout: 15_000 });
+      await authorOpenEntry.click();
+      await expect(authorPage).toHaveURL((url) => url.searchParams.get("edit") === entryId, {
+        timeout: 20_000,
+      });
+      const authorWorkflowPanel = authorPage.getByTestId("workflow-panel");
+      await expect(authorWorkflowPanel).toBeVisible({ timeout: 20_000 });
+      await expect(authorWorkflowPanel.getByText("Published", { exact: true }).first()).toBeVisible(
+        { timeout: 15_000 },
+      );
 
       // Zero runtime/5xx errors across all non-admin browser contexts and no
       // unexpected 403s outside the intentional /config/audit-logs probe.

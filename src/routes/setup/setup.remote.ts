@@ -12,8 +12,10 @@ import * as v from "valibot";
 import type { AdminUser, DbConfig, SystemSettings } from "./setup-types";
 import { lazyModule } from "@utils/lazy-module";
 import {
+  assertSetupAccessAllowed,
   assertSetupToken,
   readSetupTokenFromRequest,
+  resolveSetupClientAddress,
 } from "@src/services/setup/setup-token.server";
 
 const optionalEmptySchema = v.optional(v.object({}), {});
@@ -101,7 +103,19 @@ const loadSetupServerModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/setup/setup.server"),
 );
 
+/**
+ * Fail closed before a remote setup command runs: no `SETUP_TOKEN` means the
+ * wizard is local-only unless `ALLOW_REMOTE_SETUP=1`. The address adapter may
+ * throw; `resolveSetupClientAddress` maps that to `null`, which is remote.
+ */
+function assertRemoteSetupAllowed(
+  event: ReturnType<typeof getRequestEvent> = getRequestEvent(),
+): void {
+  assertSetupAccessAllowed(resolveSetupClientAddress(() => event.getClientAddress()));
+}
+
 export const readSetupHints = query(optionalEmptySchema, async () => {
+  assertRemoteSetupAllowed();
   const [{ readFile }, { join }] = await Promise.all([
     import("node:fs/promises"),
     import("node:path"),
@@ -125,6 +139,7 @@ export const testDatabaseConnection = command(
   testDatabaseConnectionSchema,
   async ({ configData, createIfMissing = false, allowOverwrite = false, ownsDatabase = false }) => {
     const event = getRequestEvent();
+    assertRemoteSetupAllowed(event);
     assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
     const { testDatabaseConnection: fn } = await loadSetupServerModule();
     return fn(configData as DbConfig, createIfMissing, allowOverwrite, ownsDatabase);
@@ -133,6 +148,7 @@ export const testDatabaseConnection = command(
 
 export const seedDatabase = command(seedDatabaseSchema, async ({ configData, systemData = {} }) => {
   const event = getRequestEvent();
+  assertRemoteSetupAllowed(event);
   assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { seedDatabase: fn } = await loadSetupServerModule();
   return fn(configData as DbConfig, systemData as SystemSettings);
@@ -142,6 +158,7 @@ export const completeSetup = command(
   completeSetupSchema,
   async ({ database, admin, system = {}, emailSettings = {} }) => {
     const event = getRequestEvent();
+    assertRemoteSetupAllowed(event);
     // The credential stays out of the command schema/output: it travels via the
     // `x-setup-token` header or the HttpOnly proof cookie set by `/setup?setup_token=…`.
     const setupToken = readSetupTokenFromRequest(event.request, event.cookies);
@@ -177,6 +194,7 @@ export const completeSetup = command(
 );
 
 export const testEmailConnection = command(testEmailConnectionSchema, async (cfg) => {
+  assertRemoteSetupAllowed();
   const { testEmailConnection: fn } = await loadSetupServerModule();
   return fn(cfg);
 });
@@ -184,17 +202,20 @@ export const testEmailConnection = command(testEmailConnectionSchema, async (cfg
 export const testRedisConnection = command(
   testRedisConnectionSchema,
   async ({ host = "localhost", port = 6379, password }) => {
+    assertRemoteSetupAllowed();
     const { testRedisConnection: fn } = await loadSetupServerModule();
     return fn(host, port, password);
   },
 );
 
 export const probeRedis = query(optionalEmptySchema, async () => {
+  assertRemoteSetupAllowed();
   const { probeRedis: fn } = await loadSetupServerModule();
   return fn();
 });
 
 export const installDatabaseDriver = command(dbDriverTypeSchema, async (dbType) => {
+  assertRemoteSetupAllowed();
   const [{ execFile }, { existsSync }, { join }, { promisify }] = await Promise.all([
     import("node:child_process"),
     import("node:fs"),

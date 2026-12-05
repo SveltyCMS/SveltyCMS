@@ -84,7 +84,7 @@ describe("fast-lane write policy", () => {
     expect(readBody).not.toHaveBeenCalled();
   });
 
-  it("registers the write lane by default", async () => {
+  it("stays unregistered by default", async () => {
     delete process.env.SVELTY_FAST_LANE_WRITE;
     mocks.tryCollectionWriteLane.mockImplementation(
       async ({ resolve }: { resolve: (e: unknown) => Promise<unknown> }) => resolve({}),
@@ -93,8 +93,48 @@ describe("fast-lane write policy", () => {
     const { input, readBody } = writeInput();
 
     await expect(dispatch(input)).resolves.toBeNull();
-    expect(mocks.tryCollectionWriteLane).toHaveBeenCalledTimes(1);
+    expect(mocks.tryCollectionWriteLane).not.toHaveBeenCalled();
     expect(readBody).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unset", undefined, false],
+    ["0", "0", false],
+    ["1", "1", true],
+  ] as const)(
+    "gates the write lane on SVELTY_FAST_LANE_WRITE (%s)",
+    async (_label, value, enabled) => {
+      if (value === undefined) delete process.env.SVELTY_FAST_LANE_WRITE;
+      else process.env.SVELTY_FAST_LANE_WRITE = value;
+      mocks.tryCollectionWriteLane.mockImplementation(
+        async ({ resolve }: { resolve: (e: unknown) => Promise<unknown> }) => resolve({}),
+      );
+      const dispatch = await loadDispatcher();
+      const { input, readBody } = writeInput();
+
+      await expect(dispatch(input)).resolves.toBeNull();
+      if (enabled) expect(mocks.tryCollectionWriteLane).toHaveBeenCalledTimes(1);
+      else expect(mocks.tryCollectionWriteLane).not.toHaveBeenCalled();
+      expect(readBody).not.toHaveBeenCalled();
+    },
+  );
+
+  it("declines collection and GraphQL writes before building facades when no cookie is present", async () => {
+    process.env.SVELTY_FAST_LANE_WRITE = "1";
+    mocks.tryCollectionWriteLane.mockImplementation(
+      async ({ resolve }: { resolve: (e: unknown) => Promise<unknown> }) => resolve({}),
+    );
+    const dispatch = await loadDispatcher();
+
+    const collection = writeInput({ headers: {} });
+    await expect(dispatch(collection.input)).resolves.toBeNull();
+    expect(mocks.tryCollectionWriteLane).not.toHaveBeenCalled();
+    expect(collection.readBody).not.toHaveBeenCalled();
+
+    const gql = writeInput({ method: "POST", url: "/api/graphql", headers: {} });
+    await expect(dispatch(gql.input)).resolves.toBeNull();
+    expect(mocks.tryGraphqlWriteLane).not.toHaveBeenCalled();
+    expect(gql.readBody).not.toHaveBeenCalled();
   });
 
   it("declines without consuming the body when the write lane falls through", async () => {

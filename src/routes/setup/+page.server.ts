@@ -22,11 +22,13 @@ import {
   testRedisConnection,
 } from "@src/services/setup/setup.server";
 import {
+  assertSetupAccessAllowed,
   SETUP_TOKEN_COOKIE,
   SETUP_TOKEN_COOKIE_MAX_AGE,
   createSetupTokenProof,
   isSetupTokenRequired,
   readSetupTokenFromRequest,
+  resolveSetupClientAddress,
   verifySetupToken,
 } from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
@@ -43,10 +45,15 @@ const DRIVER_PACKAGES = {
 
 type DatabaseType = keyof typeof DRIVER_PACKAGES;
 
-export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url, getClientAddress }) => {
   if ((await getSetupState()) === SetupState.COMPLETE) {
     throw redirect(302, "/login");
   }
+
+  // 🔒 Fail closed before any credential exchange: a first install with no
+  // SETUP_TOKEN is local-only unless ALLOW_REMOTE_SETUP=1. A configured token
+  // keeps the existing gate (the token exchange below is still authoritative).
+  assertSetupAccessAllowed(resolveSetupClientAddress(() => getClientAddress()));
 
   const { clearAllSessionCookies, isSecureCookieContext } = await loadAuthConstantsModule();
   clearAllSessionCookies(cookies, "/");
@@ -107,17 +114,41 @@ function parseJsonField<T>(
   }
 }
 
+/**
+ * SvelteKit runs form actions before `load`, so the loopback gate in `load`
+ * never sees a direct `POST /setup?/action`. Re-apply it in every action.
+ */
+function assertSetupActionAddress(getClientAddress: () => string): void {
+  assertSetupAccessAllowed(resolveSetupClientAddress(getClientAddress));
+}
+
+/** Resolve the setup credential from the action form, then the header/proof cookie. */
+function readActionSetupToken(
+  fd: FormData,
+  request: Request,
+  cookies: { get(name: string): string | undefined },
+): string | null {
+  const formToken = fd.get("setupToken");
+  return typeof formToken === "string" && formToken.length > 0
+    ? formToken
+    : readSetupTokenFromRequest(request, cookies);
+}
+
+/** `fail()` payload when the setup credential is required and invalid. */
+function setupTokenFailure(setupToken: string | null | undefined): ReturnType<typeof fail> | null {
+  return verifySetupToken(setupToken)
+    ? null
+    : fail(403, { success: false, error: "Invalid setup token" });
+}
+
 export const actions: Actions = {
-  testDatabase: async ({ request, cookies }) => {
+  testDatabase: async ({ request, cookies, getClientAddress }) => {
+    // Actions run before `load`, so a direct `POST /setup?/testDatabase` never
+    // passes the loopback gate there. Re-apply it before reading the body.
+    assertSetupActionAddress(getClientAddress);
     const fd = await request.formData();
-    const formToken = fd.get("setupToken");
-    const setupToken =
-      typeof formToken === "string" && formToken.length > 0
-        ? formToken
-        : readSetupTokenFromRequest(request, cookies);
-    if (!verifySetupToken(setupToken)) {
-      return fail(403, { success: false, error: "Invalid setup token" });
-    }
+    const denied = setupTokenFailure(readActionSetupToken(fd, request, cookies));
+    if (denied) return denied;
     const parsedConfig = parseJsonField<Parameters<typeof testDatabaseConnection>[0]>(fd, "config");
     if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     const createIfMissing = fd.get("createIfMissing") === "true";
@@ -130,23 +161,19 @@ export const actions: Actions = {
       ownsDatabase,
     );
   },
-  seedDatabase: async ({ request, cookies }) => {
+  seedDatabase: async ({ request, cookies, getClientAddress }) => {
+    assertSetupActionAddress(getClientAddress);
     const fd = await request.formData();
-    const formToken = fd.get("setupToken");
-    const setupToken =
-      typeof formToken === "string" && formToken.length > 0
-        ? formToken
-        : readSetupTokenFromRequest(request, cookies);
-    if (!verifySetupToken(setupToken)) {
-      return fail(403, { success: false, error: "Invalid setup token" });
-    }
+    const denied = setupTokenFailure(readActionSetupToken(fd, request, cookies));
+    if (denied) return denied;
     const parsedConfig = parseJsonField<Parameters<typeof seedDatabase>[0]>(fd, "config");
     if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     const parsedSystem = parseJsonField<Parameters<typeof seedDatabase>[1]>(fd, "system", {});
     if (!parsedSystem.ok) return fail(400, { success: false, error: parsedSystem.error });
     return seedDatabase(parsedConfig.value, parsedSystem.value);
   },
-  completeSetup: async ({ request, cookies, url }) => {
+  completeSetup: async ({ request, cookies, url, getClientAddress }) => {
+    assertSetupActionAddress(getClientAddress);
     const fd = await request.formData();
     const parsedPayload = parseJsonField<{
       database: Parameters<typeof completeSetup>[0];
@@ -157,16 +184,9 @@ export const actions: Actions = {
     if (!parsedPayload.ok) return fail(400, { success: false, error: parsedPayload.error });
     const payload = parsedPayload.value;
 
-    // Explicit form field wins (headless submissions); otherwise the header /
-    // proof cookie path from readSetupTokenFromRequest supplies the credential.
-    const formToken = fd.get("setupToken");
-    const setupToken =
-      typeof formToken === "string" && formToken.length > 0
-        ? formToken
-        : readSetupTokenFromRequest(request, cookies);
-    if (!verifySetupToken(setupToken)) {
-      return fail(403, { success: false, error: "Invalid setup token" });
-    }
+    const setupToken = readActionSetupToken(fd, request, cookies);
+    const denied = setupTokenFailure(setupToken);
+    if (denied) return denied;
 
     const result = await completeSetup(
       payload.database,
@@ -189,21 +209,30 @@ export const actions: Actions = {
     }
     return result;
   },
-  testEmail: async ({ request }) => {
+  testEmail: async ({ request, cookies, getClientAddress }) => {
+    assertSetupActionAddress(getClientAddress);
     const fd = await request.formData();
+    const denied = setupTokenFailure(readActionSetupToken(fd, request, cookies));
+    if (denied) return denied;
     const parsedConfig = parseJsonField<Parameters<typeof testEmailConnection>[0]>(fd, "config");
     if (!parsedConfig.ok) return fail(400, { success: false, error: parsedConfig.error });
     return testEmailConnection(parsedConfig.value);
   },
-  testRedis: async ({ request }) => {
+  testRedis: async ({ request, cookies, getClientAddress }) => {
+    assertSetupActionAddress(getClientAddress);
     const fd = await request.formData();
+    const denied = setupTokenFailure(readActionSetupToken(fd, request, cookies));
+    if (denied) return denied;
     const host = (fd.get("host") as string) || "localhost";
     const port = parseInt((fd.get("port") as string) || "6379", 10);
     const password = ((fd.get("password") ?? fd.get("security")) as string) || undefined;
     return testRedisConnection(host, Number.isFinite(port) ? port : 6379, password);
   },
-  installDriver: async ({ request }) => {
+  installDriver: async ({ request, cookies, getClientAddress }) => {
+    assertSetupActionAddress(getClientAddress);
     const formData = await request.formData();
+    const denied = setupTokenFailure(readActionSetupToken(formData, request, cookies));
+    if (denied) return denied;
     const dbType = formData.get("dbType") as DatabaseType;
 
     if (!(dbType && DRIVER_PACKAGES[dbType]) || dbType === "sqlite") {
