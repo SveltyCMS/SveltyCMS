@@ -385,6 +385,10 @@ if (!building) {
 
       // ✨ Parallel Service Initialization (Optimized for Cold Start)
       try {
+        // subscribe() fires synchronously while this module is still evaluating;
+        // `getPipeline` and the `cachedPipeline*` slots are declared further down
+        // (TDZ). Yield one microtask so module evaluation finishes first.
+        await Promise.resolve();
         await Promise.all([
           getPipeline(RequestLane.API_READ),
           getPipeline(RequestLane.API_WRITE),
