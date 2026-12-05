@@ -2,10 +2,6 @@ name: Setup SveltyCMS
 description: Install Bun, Node, dependencies and optionally restore build artifacts
 
 inputs:
-  bun-version:
-    description: Bun version to install
-    required: false
-    default: "1.3.14"
   node-version:
     description: Node.js version to install
     required: false
@@ -35,9 +31,12 @@ runs:
         node-version: ${{ inputs.node-version }}
 
     - name: Setup Bun
+      id: setup-bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
-        bun-version: ${{ inputs.bun-version }}
+        # Single source of truth: package.json#packageManager (`bun@x.y.z`).
+        # Bumping that field updates every workflow and the setup-bun cache key.
+        bun-version-file: package.json
 
     - name: Ensure Bun cache dir
       shell: bash
@@ -52,9 +51,9 @@ runs:
         # Hash the dependency graph only: package.json script edits (e.g. adding a
         # test alias) do not change what `bun install` downloads, but hashing it
         # forced a full cache restore + save on every such change.
-        key: bun-v3-${{ runner.os }}-${{ inputs.bun-version }}-${{ hashFiles('bun.lock', 'bunfig.toml', '.npmrc', 'patches/**') }}
+        key: bun-v3-${{ runner.os }}-${{ steps.setup-bun.outputs.bun-version }}-${{ hashFiles('bun.lock', 'bunfig.toml', '.npmrc', 'patches/**') }}
         restore-keys: |
-          bun-v3-${{ runner.os }}-${{ inputs.bun-version }}-
+          bun-v3-${{ runner.os }}-${{ steps.setup-bun.outputs.bun-version }}-
           bun-v3-${{ runner.os }}-
         enableCrossOsArchive: false
         fail-on-cache-miss: false
