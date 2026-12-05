@@ -4,6 +4,7 @@
  *
  * Features:
  * - Endpoint extraction (`/api/local/*`, short invalid paths, `/api/user/logout` RBAC bypass, own-profile writes for any signed-in role, default guest role)
+ * - Workflow state GETs never warm the L1 turbo map (stale Draft / In Review after a transition)
  * - GET caching lifecycle: miss, `?refresh=true`, `?nocache=true` / `?bypassCache=true`, stashed `apiBody`/`apiData`/`__apiData`, ETag generation & 304 Not Modified
  * - Background pre-compression IIFE: `<= 1 KiB` skip, list/search pre-compression, point-read compression skip, L1 turbo write deduplication (`__dispatcherTurboWrite` + `?tenantId=`)
  * - Request coalescing (stampede prevention): concurrent identical GETs share leader entry; non-cacheable leader falls through cleanly
@@ -298,6 +299,26 @@ describe("handleApiRequests — GET caching, nocache, refresh, ETag 304, and bac
     );
     await flushMicrotasks();
     expect(mocks.cacheSet).not.toHaveBeenCalled();
+  });
+
+  it("never warms the L1 turbo map for workflow state GETs", async () => {
+    const body = JSON.stringify({ success: true, data: { state: "in_review" } });
+    const event = createApiEvent("/api/workflows/entry-state?collectionId=posts&entryId=e1", {
+      user: EDITOR_USER,
+      localsExtra: { apiBody: body },
+    });
+    const res = await handleApiRequests({
+      event,
+      resolve: vi
+        .fn()
+        .mockResolvedValue(
+          new Response(body, { status: 200, headers: { "content-type": "application/json" } }),
+        ),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Cache")).toBe("NOCACHE");
+    expect(mocks.responseCacheSet).not.toHaveBeenCalled();
   });
 
   it("handles ?bypassCache=true with matching If-None-Match by returning 304 Not Modified", async () => {

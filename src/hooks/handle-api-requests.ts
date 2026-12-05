@@ -376,7 +376,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
             // Nocache: still warm sync L1 turbo map from stashed body, then return
             if (nocache && !ifNoneMatch) {
-              if (responseBody && locals.user?._id) {
+              // Workflow state must never enter the turbo map: handleTurboGet serves
+              // `/api/workflows` from it (CACHEABLE_PREFIXES) for 300 s, and a
+              // transition only invalidates collection-tagged keys — so editors and
+              // reviewers kept seeing the pre-transition state (Draft / In Review)
+              // after an entry was already published.
+              if (responseBody && locals.user?._id && !isWorkflowStateEndpoint) {
                 const userIdStr = getUserCacheId(locals.user);
                 const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
                 const etagFast = response.headers.get("etag") || generateContentEtag(responseBody);

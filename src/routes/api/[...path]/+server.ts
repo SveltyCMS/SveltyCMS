@@ -784,7 +784,10 @@ export const _handler = async (event: RequestEvent) => {
       const hasCollectionEtag = existingEtag.startsWith('W/"cv1|');
       const contentEtag = hasCollectionEtag ? existingEtag : generateContentEtag(stashedBody);
 
-      if (user) {
+      // Workflow state is per-transition and its turbo keys carry no collection
+      // tag, so a transition cannot evict them: handleTurboGet would keep serving
+      // the pre-transition state (Draft / In Review) for 300 s (audit A4).
+      if (user && namespace !== "workflows") {
         warmDispatcherTurboCache(
           locals,
           url,
