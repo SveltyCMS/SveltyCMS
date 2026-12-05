@@ -606,8 +606,26 @@ export async function generateFinalReport(
     serverMode?: BenchmarkServerMode;
     /** Report keys (e.g. `sqlite`, `sqlite-redis`) invoked by this run. */
     databases?: string[];
+    /**
+     * `false` for a subset invocation (`--tier=core|competitive`, `--only`): persist
+     * this run's trend rows, but never rewrite a published ledger or stamp a matrix
+     * snapshot — those claim full-registry coverage.
+     */
+    publishLedgers?: boolean;
   },
 ): Promise<RegressionResult[]> {
+  // 🏷️ Subset invocations still persist their per-test trend rows, but must never
+  // rewrite a published ledger or stamp a matrix snapshot: those claim full-registry
+  // coverage. Without this guard a one-test tier rebuilt `benchmark_<db>.mdx` as
+  // "62/62 tests" with an all-N/A executive matrix.
+  if (cfg?.publishLedgers === false) {
+    const trendRows = persistMatrixTrendRows(cfg);
+    if (trendRows > 0)
+      log.success(`Trend store updated: ${trendRows} metric rows (matrix/production).`);
+    log.info("Partial invocation — published ledgers and matrix snapshot left untouched.");
+    return [];
+  }
+
   const scanned = await scanResultsDirectory();
   const results = [...resultsIn];
 

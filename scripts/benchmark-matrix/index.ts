@@ -41,6 +41,7 @@ import {
   resolveBenchmarkProfile,
 } from "../../src/utils/benchmark-sandbox";
 import { getTestApiSecret } from "./config";
+import { FULL_SUITE_ENV, isFullSuiteInvocation } from "./run-scope";
 
 /**
  * 🔬 Attribution knobs forwarded to the benchmark server.
@@ -216,6 +217,17 @@ if (onlyFilters.length > 0) {
   }
   console.log(
     `🔎 --only=${onlyFilters.join(",")} → ${testFiles.length} of ${baseTestFiles.length} test(s): ${testFiles.join(", ")}`,
+  );
+}
+
+// 🏷️ A subset invocation may persist its own trend rows, but it must never rewrite a
+// published ledger: those claim full-registry coverage. Publish the scope for this
+// process and every spawned test process (`finalizeReport` reads the same stamp).
+const fullSuite = isFullSuiteInvocation(testFiles, discoveredTestFiles);
+process.env[FULL_SUITE_ENV] = fullSuite ? "1" : "0";
+if (!fullSuite) {
+  console.log(
+    `🏷️  Partial invocation (${testFiles.length}/${discoveredTestFiles.length} files) — published ledgers stay untouched.`,
   );
 }
 
@@ -513,6 +525,7 @@ function spawnTestProcess(
         API_BASE_URL: baseUrl,
         BENCHMARK_MATRIX: "1",
         BENCHMARK_RUN_ID: runId,
+        [FULL_SUITE_ENV]: fullSuite ? "1" : "0",
         // 🏷️ Diagnostic invocations write `run_mode='diagnostic'` rows (see
         // resolveBenchmarkRunMode) so they can never pollute the trend ledger.
         ...(process.env.SVELTY_BENCHMARK_RUN_MODE
@@ -1226,13 +1239,15 @@ async function run() {
 
     // ── Phase 5: Evaluate report ──
     // A diagnostic run never writes the ledger, so evaluating it would grade a
-    // previous run's content and print a misleading verdict.
+    // previous run's content and print a misleading verdict. The same applies to a
+    // subset invocation: the ledger is intentionally not refreshed, so grading it
+    // would report yesterday's numbers as this run's verdict.
     const isDiagnosticRun = process.env.SVELTY_BENCHMARK_RUN_MODE === "diagnostic";
     let reportedRegressions = false;
     const reportPath = useRedis
       ? `docs/project/benchmarks/benchmark_${db}_redis.mdx`
       : `docs/project/benchmarks/benchmark_${db}.mdx`;
-    if (!isDiagnosticRun && fs.existsSync(reportPath)) {
+    if (!isDiagnosticRun && fullSuite && fs.existsSync(reportPath)) {
       const content = fs.readFileSync(reportPath, "utf8");
       const regressions: string[] = [];
 
@@ -1378,12 +1393,14 @@ async function run() {
     console.log(
       `  ${db.toUpperCase()}: ${passed} passed, ${failed} failed${skipped > 0 ? `, ${skipped} skipped` : ""} in ${elapsed}s`,
     );
-    if (!isDiagnosticRun && fs.existsSync(reportPath)) {
+    if (!isDiagnosticRun && fullSuite && fs.existsSync(reportPath)) {
       const trend = reportedRegressions ? "Regressions found" : "All stable";
       const reportName = useRedis ? `benchmark_${db}_redis.mdx` : `benchmark_${db}.mdx`;
       console.log(`  Evaluated: ${reportName} \u2192 ${trend}`);
     } else if (isDiagnosticRun) {
       console.log(`  Ledger: untouched (diagnostic run \u2014 run_mode='diagnostic')`);
+    } else if (!fullSuite) {
+      console.log(`  Ledger: untouched (partial invocation — run the full matrix to refresh)`);
     }
 
     diagnosticLog?.end();

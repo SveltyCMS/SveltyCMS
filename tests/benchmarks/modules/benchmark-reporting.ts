@@ -52,6 +52,7 @@ import {
   writeSummaryHistoryArchive,
   writeSummaryRunOverlay,
 } from "./benchmark-mdx";
+import { shouldPublishLedgers } from "../../../scripts/benchmark-matrix/run-scope";
 
 /** Canonical history store — full tables live here, not in MDX. */
 export const HISTORY_SQLITE_PATH = "tests/benchmarks/results/history.sqlite";
@@ -128,6 +129,17 @@ export function shouldRecord(): boolean {
 
 function isMatrixRun(): boolean {
   return process.env.BENCHMARK_MATRIX === "1";
+}
+
+/**
+ * MDX publication gate. Matrix mode owns the published ledgers, but only a
+ * full-suite invocation may rewrite them: a tier/`--only` run would replace the
+ * section with the last pushed table (the final report no longer rebuilds it).
+ * Trend rows still flow through `shouldRecord()`.
+ */
+function shouldWriteMdx(): boolean {
+  if (!shouldRecord()) return false;
+  return !isMatrixRun() || shouldPublishLedgers();
 }
 
 function discoverTestFile(): string {
@@ -213,7 +225,7 @@ export async function reportBenchmark(
 
 /** Bridge: `printTruthTable()` → LEDGER tag only. */
 export function pushTableToMdx(_title: string, table: string, shortLabel?: string): void {
-  if (!shouldRecord()) return;
+  if (!shouldWriteMdx()) return;
   const testFile = discoverTestFile();
   _lastTestFile = testFile;
   _lastTag = writeTruthTable(table, testFile, shortLabel);
@@ -446,7 +458,7 @@ export function writeRunSummary(
   },
   docPath?: string,
 ): void {
-  if (!shouldRecord()) return;
+  if (!shouldWriteMdx()) return;
   writeSummaryRunOverlay(buildRunSummaryTable(runEntries, ctx), docPath);
 }
 
@@ -698,7 +710,7 @@ function writeCollapsedLedgerEntry(opts: {
 
 /** Write Historical Archive slot only — does not touch Current Run overlay. */
 export function writeHistoryArchive(dbLabel?: string, docPath?: string): void {
-  if (!shouldRecord()) return;
+  if (!shouldWriteMdx()) return;
   const resolvedPath = docPath ?? getDocPathForDb(dbLabel || getDbType());
   writeSummaryHistoryArchive(buildHistoryArchiveTable(dbLabel), resolvedPath);
 }
@@ -747,6 +759,9 @@ export async function finalizeReport(
           runId,
           serverMode: resolveServerMode(),
           databases: options.databases,
+          // 🏷️ A tier/`--only` run covered a subset of the registry: it may persist
+          // its trend rows, but the published ledgers must stay untouched.
+          publishLedgers: shouldPublishLedgers(),
         });
     } catch (err) {
       // NEVER swallow: a silent throw here disabled the entire matrix reporting
