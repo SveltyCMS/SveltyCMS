@@ -3,7 +3,7 @@
  * @description Deep behavioral unit tests for handleApiRequests middleware.
  *
  * Features:
- * - Endpoint extraction (`/api/local/*`, short invalid paths, `/api/user/logout` RBAC bypass, default guest role)
+ * - Endpoint extraction (`/api/local/*`, short invalid paths, `/api/user/logout` RBAC bypass, own-profile writes for any signed-in role, default guest role)
  * - GET caching lifecycle: miss, `?refresh=true`, `?nocache=true` / `?bypassCache=true`, stashed `apiBody`/`apiData`/`__apiData`, ETag generation & 304 Not Modified
  * - Background pre-compression IIFE: `<= 1 KiB` skip, list/search pre-compression, point-read compression skip, L1 turbo write deduplication (`__dispatcherTurboWrite` + `?tenantId=`)
  * - Request coalescing (stampede prevention): concurrent identical GETs share leader entry; non-cacheable leader falls through cleanly
@@ -200,6 +200,46 @@ describe("handleApiRequests — endpoint parsing & RBAC edge cases", () => {
     const res = await handleApiRequests({ event, resolve });
     expect(res.status).toBe(200);
     expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a role outside api:user write its own profile (layout prefs, avatar)", async () => {
+    for (const path of [
+      "/api/user/update-user-attributes",
+      "/api/user/save-avatar",
+      "/api/user/delete-avatar",
+    ]) {
+      const event = createApiEvent(path, {
+        method: "POST",
+        user: { _id: "reviewer-1", role: "reviewer" },
+        body: "{}",
+      });
+      const resolve = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true })));
+      const res = await handleApiRequests({ event, resolve });
+      expect(res.status, path).toBe(200);
+      expect(resolve, path).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("keeps the self-profile allowance off for anonymous sessions and other user routes", async () => {
+    const anonymous = createApiEvent("/api/user/update-user-attributes", {
+      method: "POST",
+      user: { _id: "anon-1", role: "guest", isAnonymous: true },
+      body: "{}",
+    });
+    const anonResolve = vi.fn();
+    const anonRes = await handleApiRequests({ event: anonymous, resolve: anonResolve });
+    expect(anonRes.status).toBeGreaterThanOrEqual(401);
+    expect(anonResolve).not.toHaveBeenCalled();
+
+    const otherRoute = createApiEvent("/api/user/create-user", {
+      method: "POST",
+      user: { _id: "reviewer-1", role: "reviewer" },
+      body: "{}",
+    });
+    const otherResolve = vi.fn();
+    const otherRes = await handleApiRequests({ event: otherRoute, resolve: otherResolve });
+    expect(otherRes.status).toBe(403);
+    expect(otherResolve).not.toHaveBeenCalled();
   });
 
   it("defaults missing user.role to guest and denies protected endpoints with 403", async () => {

@@ -225,8 +225,21 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
         (url.pathname === "/api/widgets/active" ||
           url.pathname === "/api/theme/get-current-theme" ||
           url.pathname === "/api/content/events");
+      // Own-profile writes (layout/theme prefs, avatar) are open to every signed-in
+      // role; the dispatcher (`SELF_PROFILE_ACTIONS` in api/[...path]/+server.ts)
+      // already allows them and the handler pins the target to the caller and strips
+      // privilege fields. Without this, roles outside `api:user` (e.g. reviewer or a
+      // custom role) get 403 on every layout save.
+      const isSelfProfileWrite =
+        !isAnonymous &&
+        request.method !== "GET" &&
+        (url.pathname === "/api/user/update-user-attributes" ||
+          url.pathname === "/api/user/save-avatar" ||
+          url.pathname === "/api/user/delete-avatar");
       const hasStaticApiAccess =
-        isAuthenticatedShellRead || hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
+        isAuthenticatedShellRead ||
+        isSelfProfileWrite ||
+        hasApiPermission(userRole, apiEndpoint, isAdmin(locals.user));
       const hasDynamicRoleAccess =
         !isAnonymous &&
         !hasStaticApiAccess &&

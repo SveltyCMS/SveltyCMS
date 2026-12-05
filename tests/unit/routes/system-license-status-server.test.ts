@@ -4,7 +4,7 @@
  *
  * Covers the route-behaviour classes the scorer grades:
  * - load-contract: the license envelope is returned as-is
- * - failure-path: 401 (unauthenticated), 400 (missing/invalid params), 500 (cache/license throws)
+ * - failure-path: 401 (unauthenticated or anonymous), 400 (missing/invalid params), 500 (cache/license throws)
  * - concurrency: two parallel polls share an identical cache key and envelope
  *
  * The license manager and the SWR cache are the only boundaries mocked; the
@@ -41,8 +41,8 @@ const ACTIVE_LICENSE = {
   hasLicense: true,
 };
 
-// The route requires `system:read` (or admin). The default fixture is an admin so the
-// success/failure-path cases below exercise the license logic rather than the guard.
+// The route serves every signed-in, non-anonymous user (`api:system/license-status`
+// is mapped to ["*"]). The default fixture is an admin; the guard has its own cases.
 const DEFAULT_LOCALS = {
   user: { _id: "user-1", email: "admin@test.com", isAdmin: true },
   isAdmin: true,
@@ -82,7 +82,25 @@ describe("/api/system/license-status", () => {
     expect(mockGetOrSetSWR).not.toHaveBeenCalled();
   });
 
-  it("returns 403 when an authenticated user lacks system:read", async () => {
+  it("returns 401 for an anonymous session", async () => {
+    const response = await GET(
+      makeEvent("?type=plugin&id=demo", {
+        user: { _id: "anon-1", isAnonymous: true },
+        roles: [],
+        tenantId: TENANT,
+      }),
+    );
+    const body = (await response.json()) as { active: boolean; reason: string };
+
+    expect(response.status).toBe(401);
+    expect(body.active).toBe(false);
+    expect(mockGetOrSetSWR).not.toHaveBeenCalled();
+  });
+
+  it("serves a signed-in non-admin (endpoint is mapped to every role)", async () => {
+    mockCheckLicense.mockResolvedValue(ACTIVE_LICENSE);
+    mockGetOrSetSWR.mockImplementation(passThroughToLicense);
+
     const response = await GET(
       makeEvent("?type=plugin&id=demo", {
         user: { _id: "user-2", email: "editor@test.com" },
@@ -90,12 +108,9 @@ describe("/api/system/license-status", () => {
         tenantId: TENANT,
       }),
     );
-    const body = (await response.json()) as { active: boolean; reason: string };
 
-    expect(response.status).toBe(403);
-    expect(body.active).toBe(false);
-    expect(body.reason).toBe("Forbidden");
-    expect(mockGetOrSetSWR).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ACTIVE_LICENSE);
   });
 
   it("returns 400 for a missing id, a missing type and an unknown type", async () => {

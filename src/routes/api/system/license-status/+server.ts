@@ -10,25 +10,19 @@ import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { checkExtensionLicense } from "@src/utils/license-manager";
 import { cacheService } from "@src/databases/cache/cache-service";
-import { isAdmin } from "@src/databases/auth/constants";
-import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 
 const ALLOWED_TYPES = ["widget", "plugin", "theme", "dashboard"] as const;
 const SAFE_EXTENSION_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
 export const GET: RequestHandler = async ({ url, locals }) => {
-  // 1. Guard authorization instantly (require authenticated user + system:read or admin)
-  if (!locals.user) {
+  // 1. Guard authorization instantly (require a real signed-in user).
+  // `api:system/license-status` is mapped to ["*"] in api-permissions.ts, and the
+  // dashboard widgets that call this render for every role. Requiring
+  // `system:read` here made each editor/reviewer dashboard load log 403s while
+  // the answer (licensed / trial days left) is not sensitive.
+  if (!locals.user || (locals.user as { isAnonymous?: boolean }).isAnonymous) {
     return json({ active: false, reason: "Unauthorized" }, { status: 401 });
-  }
-  const roles = Array.isArray(locals.roles) ? locals.roles : [];
-  if (
-    !locals.isAdmin &&
-    !isAdmin(locals.user) &&
-    !hasPermissionWithRoles(locals.user as never, "system:read", roles)
-  ) {
-    return json({ active: false, reason: "Forbidden" }, { status: 403 });
   }
 
   const type = url.searchParams.get("type");
