@@ -514,7 +514,10 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
 
     let setupState: SetupState;
 
-    if (isSystemOperationallyReady && !isTestMode) {
+    // A fresh install also reaches READY (boot logs SETUP → READY once the
+    // in-memory setup DB + auth services come online), so READY alone does not
+    // mean setup is done. isSetupComplete() is the memoized (2 s) private.ts probe.
+    if (isSystemOperationallyReady && !isTestMode && isSetupComplete()) {
       setupState = SetupState.COMPLETE;
     } else {
       // ── 3. ROBUST SETUP REDIRECT (FAST-PATH) ─────────────────────────────────
