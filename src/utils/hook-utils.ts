@@ -533,11 +533,41 @@ export function hasValidTestSecret(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Process test mode AND a valid per-request credential. */
+/** Process test mode AND a valid per-request credential (or a genuine loopback harness request). */
 export function isTestBypassRequest(
-  event: Pick<RequestEvent, "request"> | null | undefined,
+  event: Pick<RequestEvent, "request" | "url" | "getClientAddress"> | null | undefined,
 ): boolean {
-  return resolveTestMode(process.env) && hasValidTestSecret(event);
+  if (!resolveTestMode(process.env)) return false;
+  if (hasValidTestSecret(event)) return true;
+  // The loopback fast path is only for a deliberately configured harness; without
+  // TEST_API_SECRET a local unit-test process gets the real pipeline.
+  if (!process.env.TEST_API_SECRET) return false;
+  // Local E2E/integration harnesses connect from loopback and do not attach the
+  // header to every cookie-authenticated request. Trust that only when the
+  // request's Host is also loopback: a same-host reverse proxy serving a public
+  // Host must still present the secret, so a remote client cannot ride this.
+  try {
+    const host = event?.url?.hostname?.toLowerCase();
+    if (host !== "localhost" && host !== "127.0.0.1" && host !== "::1" && host !== "[::1]") {
+      return false;
+    }
+    const address = event
+      ?.getClientAddress?.()
+      ?.trim()
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "");
+    return (
+      address === "127.0.0.1" ||
+      address === "::1" ||
+      address === "0:0:0:0:0:0:0:1" ||
+      address === "::ffff:127.0.0.1" ||
+      address === "::ffff:7f00:1" ||
+      address === "localhost"
+    );
+  } catch {
+    // catch-allow: an unresolvable address is treated as remote.
+    return false;
+  }
 }
 
 export function getClientIp(event: ClientIpSource): string {

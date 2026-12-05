@@ -11,7 +11,7 @@ import { logger } from "@utils/logger";
 import * as v from "valibot";
 import type { AdminUser, DbConfig, SystemSettings } from "./setup-types";
 import { lazyModule } from "@utils/lazy-module";
-import { isSetupComplete } from "@utils/setup-check-fast";
+import { isSetupCompleteAsync } from "@utils/server/setup-check";
 import { raise } from "@utils/error-handling";
 import {
   assertSetupAccessAllowed,
@@ -116,17 +116,20 @@ const loadSetupServerModule = /* @__PURE__ */ lazyModule(
  * unauthenticated attacker can re-run setup (reset the admin password and
  * overwrite config/private.ts).
  */
-function assertRemoteSetupAllowed(
+async function assertRemoteSetupAllowed(
   event: ReturnType<typeof getRequestEvent> = getRequestEvent(),
-): void {
-  if (isSetupComplete()) {
+): Promise<void> {
+  // Authoritative completion check: config/private.ts exists during the wizard
+  // (seedDatabase writes it), so the shallow `isSetupComplete()` would block the
+  // wizard's own finalize. The async check requires an admin + roles in the DB.
+  if (await isSetupCompleteAsync()) {
     raise(403, "Setup already complete", "SETUP_ALREADY_COMPLETE");
   }
   assertSetupAccessAllowed(resolveSetupClientAddress(() => event.getClientAddress()));
 }
 
 export const readSetupHints = query(optionalEmptySchema, async () => {
-  assertRemoteSetupAllowed();
+  await assertRemoteSetupAllowed();
   const [{ readFile }, { join }] = await Promise.all([
     import("node:fs/promises"),
     import("node:path"),
@@ -150,7 +153,7 @@ export const testDatabaseConnection = command(
   testDatabaseConnectionSchema,
   async ({ configData, createIfMissing = false, allowOverwrite = false, ownsDatabase = false }) => {
     const event = getRequestEvent();
-    assertRemoteSetupAllowed(event);
+    await assertRemoteSetupAllowed(event);
     assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
     const { testDatabaseConnection: fn } = await loadSetupServerModule();
     return fn(configData as DbConfig, createIfMissing, allowOverwrite, ownsDatabase);
@@ -159,7 +162,7 @@ export const testDatabaseConnection = command(
 
 export const seedDatabase = command(seedDatabaseSchema, async ({ configData, systemData = {} }) => {
   const event = getRequestEvent();
-  assertRemoteSetupAllowed(event);
+  await assertRemoteSetupAllowed(event);
   assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { seedDatabase: fn } = await loadSetupServerModule();
   return fn(configData as DbConfig, systemData as SystemSettings);
@@ -169,7 +172,7 @@ export const completeSetup = command(
   completeSetupSchema,
   async ({ database, admin, system = {}, emailSettings = {} }) => {
     const event = getRequestEvent();
-    assertRemoteSetupAllowed(event);
+    await assertRemoteSetupAllowed(event);
     // The credential stays out of the command schema/output: it travels via the
     // `x-setup-token` header or the HttpOnly proof cookie set by `/setup?setup_token=…`.
     const setupToken = readSetupTokenFromRequest(event.request, event.cookies);
@@ -206,7 +209,7 @@ export const completeSetup = command(
 
 export const testEmailConnection = command(testEmailConnectionSchema, async (cfg) => {
   const event = getRequestEvent();
-  assertRemoteSetupAllowed(event);
+  await assertRemoteSetupAllowed(event);
   assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { testEmailConnection: fn } = await loadSetupServerModule();
   return fn(cfg);
@@ -216,7 +219,7 @@ export const testRedisConnection = command(
   testRedisConnectionSchema,
   async ({ host = "localhost", port = 6379, password }) => {
     const event = getRequestEvent();
-    assertRemoteSetupAllowed(event);
+    await assertRemoteSetupAllowed(event);
     assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
     const { testRedisConnection: fn } = await loadSetupServerModule();
     return fn(host, port, password);
@@ -225,7 +228,7 @@ export const testRedisConnection = command(
 
 export const probeRedis = query(optionalEmptySchema, async () => {
   const event = getRequestEvent();
-  assertRemoteSetupAllowed(event);
+  await assertRemoteSetupAllowed(event);
   assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { probeRedis: fn } = await loadSetupServerModule();
   return fn();
@@ -233,7 +236,7 @@ export const probeRedis = query(optionalEmptySchema, async () => {
 
 export const installDatabaseDriver = command(dbDriverTypeSchema, async (dbType) => {
   const event = getRequestEvent();
-  assertRemoteSetupAllowed(event);
+  await assertRemoteSetupAllowed(event);
   assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const [{ execFile }, { existsSync }, { join }, { promisify }] = await Promise.all([
     import("node:child_process"),

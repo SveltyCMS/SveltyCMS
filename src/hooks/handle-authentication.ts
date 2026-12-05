@@ -39,7 +39,7 @@ import { Policy, hasPolicy } from "./policy";
 import type { Role, User } from "@src/databases/auth/types";
 import { isValidApiKeyFormat, hashApiKey } from "@src/databases/auth/api-keys";
 import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator";
-import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
+import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import { getDistributedRevocationEpoch } from "@src/databases/auth/revocation-publish.server";
@@ -1555,6 +1555,10 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     const turboLocals = locals as unknown as Record<string, unknown>;
     turboLocals.user = turboCtx.user;
     turboLocals.roles = turboCtx.roles;
+    turboLocals.callerRoles = turboCtx.callerRoles ?? getCallerRoles(turboCtx.user, turboCtx.roles);
+    turboLocals.permMask = turboCtx.permMask;
+    turboLocals.permRev = turboCtx.permRev;
+    turboLocals.isAdmin = turboCtx.isAdmin;
     turboLocals.session_id = sessionId as DatabaseId;
     // Warm sessions bypass the normal auth block below; bind here so a token
     // issued anonymously before login is upgraded on its first authenticated hit.
@@ -1596,12 +1600,15 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     // let a logged-out/revoked session keep authorizing for the TTL.
     const turboCtx = getTurboAuthContext(turboSessionId);
     // 🛡️ Absolute expiry — never slides on access. Prevents timing attacks
-    // that infer session liveness from TTL reset patterns.
+    // that infer session liveness from TTL reset patterns. Reuse the MFA verdict
+    // computed when the context was primed; only fall back to a role scan for
+    // contexts minted before `mfaSatisfied` existed.
     if (
       turboCtx &&
       Date.now() < turboCtx.expiresAt &&
       turboCtx.mfaPolicyKnown === true &&
-      validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr) &&
+      (turboCtx.mfaSatisfied ??
+        validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr)) &&
       !isSurfaceStepUp(event.request.headers.get("user-agent"), turboCtx.boundUserAgent)
     ) {
       return await applyWarmTurboSession(turboCtx, turboSessionId);
@@ -1635,7 +1642,8 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
       turboCtx &&
       Date.now() < turboCtx.expiresAt &&
       turboCtx.mfaPolicyKnown === true &&
-      validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr) &&
+      (turboCtx.mfaSatisfied ??
+        validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr)) &&
       !isSurfaceStepUp(event.request.headers.get("user-agent"), turboCtx.boundUserAgent)
     ) {
       return await applyWarmTurboSession(turboCtx, turboSessionId);

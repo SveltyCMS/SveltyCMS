@@ -1,8 +1,8 @@
 /**
  * @file tests/unit/utils/request-test-secret.test.ts
  * @description The test-mode bypass is process-wide only when the request also
- * carries the per-request `x-test-secret`. A bare `TEST_MODE` flag must never
- * turn every client into a trusted harness request.
+ * carries the per-request `x-test-secret`, or is a genuine loopback harness
+ * request (loopback client address AND loopback Host).
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,9 +13,14 @@ const saved = {
   TEST_API_SECRET: process.env.TEST_API_SECRET,
 };
 
-function event(headers: Record<string, string> = {}, ip = "198.51.100.10") {
+function event(
+  headers: Record<string, string> = {},
+  ip = "198.51.100.10",
+  host = "cms.example.com",
+) {
   return {
-    request: new Request("http://localhost/api/collections", { headers }),
+    request: new Request(`http://${host}/api/collections`, { headers }),
+    url: new URL(`http://${host}/api/collections`),
     locals: {},
     getClientAddress: () => ip,
   } as never;
@@ -62,6 +67,25 @@ describe("test-mode request credential", () => {
     process.env.TEST_MODE = "false";
     process.env.TEST_API_SECRET = "harness-secret";
     expect(isTestBypassRequest(event({ "x-test-secret": "harness-secret" }))).toBe(false);
+  });
+
+  it("accepts a loopback harness request without the header", () => {
+    process.env.TEST_MODE = "true";
+    process.env.TEST_API_SECRET = "harness-secret";
+    expect(isTestBypassRequest(event({}, "127.0.0.1", "127.0.0.1"))).toBe(true);
+    expect(isTestBypassRequest(event({}, "::1", "localhost"))).toBe(true);
+  });
+
+  it("rejects a public Host even when the socket is loopback (same-host proxy)", () => {
+    process.env.TEST_MODE = "true";
+    process.env.TEST_API_SECRET = "harness-secret";
+    expect(isTestBypassRequest(event({}, "127.0.0.1", "cms.example.com"))).toBe(false);
+  });
+
+  it("rejects a remote client on a loopback Host", () => {
+    process.env.TEST_MODE = "true";
+    process.env.TEST_API_SECRET = "harness-secret";
+    expect(isTestBypassRequest(event({}, "198.51.100.10", "127.0.0.1"))).toBe(false);
   });
 
   it("uses the real client address when no request secret is presented", () => {

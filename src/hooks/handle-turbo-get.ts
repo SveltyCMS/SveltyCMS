@@ -35,6 +35,7 @@ import {
   isPermissionBitsetStale,
 } from "@src/databases/auth/permission-bitmask";
 import {
+  getCallerRoles,
   hasPermissionWithRoles,
   validateSessionMfaRequirement,
 } from "@src/databases/auth/permissions";
@@ -58,6 +59,8 @@ import { Policy } from "./policy";
 export interface TurboAuthContext {
   user: User;
   roles: Role[];
+  /** Narrowed roles the caller actually holds (derived once when the context is primed). */
+  callerRoles: Role[];
   tenantId: DatabaseId | null;
   expiresAt: number;
   /** Timestamp (ms) when this session snapshot was first minted into turboAuthCache. */
@@ -147,6 +150,7 @@ export function setTurboAuthContext(
   permMask?: bigint,
   permRev?: number,
   auth?: { amr?: string[]; mfaVerifiedAt?: string; mfaPolicyKnown?: boolean },
+  callerRoles?: Role[],
 ): void {
   const previous = turboAuthCache.get(sessionId);
   if (previous) {
@@ -173,6 +177,7 @@ export function setTurboAuthContext(
   turboAuthCache.set(sessionId, {
     user,
     roles,
+    callerRoles: callerRoles ?? getCallerRoles(user, roles),
     tenantId,
     expiresAt: now + TURBO_AUTH_TTL_MS,
     issuedAtMs,
@@ -367,6 +372,9 @@ export const handleTurboGet: Handle = async ({ event, resolve }) => {
 
   locals.user = turboCtx.user;
   locals.roles = turboCtx.roles;
+  locals.callerRoles = turboCtx.callerRoles ?? getCallerRoles(turboCtx.user, turboCtx.roles);
+  locals.permMask = turboCtx.permMask;
+  locals.permRev = turboCtx.permRev;
   locals.tenantId = turboCtx.tenantId;
   locals.isAdmin = turboCtx.isAdmin;
   locals.session_id = sessionId as DatabaseId;

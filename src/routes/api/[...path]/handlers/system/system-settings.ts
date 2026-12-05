@@ -145,7 +145,7 @@ export async function handleSettingsRoutes(
     return rawResponse(event, {
       success: true,
       values: isAggregate
-        ? redactExportedSettings(settings)
+        ? (redactExportedSettings(settings) ?? {})
         : event.locals.isAdmin === true
           ? settings || {}
           : redactExportedSettings(settings || {}),

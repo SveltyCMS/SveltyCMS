@@ -4,17 +4,17 @@
 #
 # Pre-commit already ran: format, lint, changed unit tests, component interactions.
 # By default, this hook mirrors the fast-tier CI gate (~60-90s): lockfile,
-# codegen/sync, docs lint, risk audit, DB safety, build, bundle size, probes,
-# quality check, full unit tests, tenant tests, P0 coverage, components, and
-# changed-seam mutation.
+# codegen/sync, docs lint, risk audit, DB safety, build, SQLite integration
+# (diff-scoped), bundle size, probes, quality check, full unit tests, tenant
+# tests, P0 coverage, components, and changed-seam mutation.
 #
-# Heavy multi-minute local steps (SQLite integration suite, DB parity, E2E
-# browser contract gate, Deploy Backdoor Probe) are gated behind PREPUSH_FULL=1
-# since GitHub Actions ci.yml runs the full matrix automatically.
+# Heavy multi-minute local steps (DB parity matrix, E2E browser contract gate,
+# Deploy Backdoor Probe) are gated behind PREPUSH_FULL=1 since GitHub Actions
+# ci.yml runs the full matrix automatically.
 #
 # POLICY: enforced — there is no opt-out environment variable.
 # Flags:
-#   PREPUSH_FULL=1       Also run SQLite integration, DB parity, E2E gate, and Deploy Backdoor Probe
+#   PREPUSH_FULL=1       Also run DB parity, E2E gate, and Deploy Backdoor Probe
 #   --only-failures      Skip build, re-run only previously failed suites via test:smart
 #   SKIP_DB_PARITY=true  Skip the adapter parity step (when PREPUSH_FULL=1)
 #   SKIP_E2E_SMOKE=true  Skip the Chromium smoke gate (when PREPUSH_FULL=1)
@@ -170,11 +170,11 @@ info "Pre-commit already verified: format, lint, changed unit tests, component i
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
   info "Pre-push (PREPUSH_FULL=1): fast-tier + SQLite integration + DB parity + E2E contract gate + deploy probe"
 else
-  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + quality + full unit + tenant"
+  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + SQLite integration + quality + full unit + tenant"
 fi
 echo ""
 
-TOTAL=16; OK=0
+TOTAL=17; OK=0
 
 # Step 1a — Frozen lockfile parity (catches workspace/package.json <-> bun.lock drift in ~60ms)
 if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
@@ -227,6 +227,17 @@ fi
 # Step 2 — Production build (mirrors CI build job; smart-reuses fresh 4-adapter build)
 if run "🏗️  Build (4 adapters)" pm_run scripts/runs/integration-harness.ts --ensure-build; then
   OK=$((OK + 1))
+fi
+
+# Step 2a — SQLite integration tests (diff-scoped). The harness build above is
+# the prerequisite; `--diff` runs only suites mapped from changed files and
+# falls back to the full suite when none are affected.
+if gate_cached "integration@${DIFF_SCOPE}"; then
+  info "SQLite integration already passed for this tree + diff base — skipping"
+  OK=$((OK + 1))
+elif run "🗄️  Integration tests (SQLite, diff)" pm_run scripts/runs/run-integration.ts --no-build --diff; then
+  OK=$((OK + 1))
+  record_gate "integration@${DIFF_SCOPE}"
 fi
 
 # Step 2b — Bundle size gate. Must run before the deploy probe: that probe
@@ -345,21 +356,11 @@ OK=$((OK + 1))
 # run in the parallel probe group above (Step 2b). No separate `run` here — a
 # serial repeat would only add their boot latencies back.
 
-# ── Heavy integration / DB parity / E2E / deploy-probe matrix ───────────────
+# ── Heavy DB parity / E2E / deploy-probe matrix ─────────────────────────────
 # Gated behind PREPUSH_FULL=1 so default local pushes stay fast (~60-90s);
 # GitHub Actions ci.yml runs the full matrix automatically.
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
-  TOTAL=$((TOTAL + 5))
-
-# Step 7 — SQLite integration tests (diff-scoped; `--diff` runs only suites mapped
-# from changed files and falls back to the full suite when none are affected)
-if gate_cached "integration@${DIFF_SCOPE}"; then
-  info "SQLite integration already passed for this tree + diff base — skipping"
-  OK=$((OK + 1))
-elif run "🗄️  Integration tests (SQLite, diff)" pm_run scripts/runs/run-integration.ts --no-build --diff; then
-  OK=$((OK + 1))
-  record_gate "integration@${DIFF_SCOPE}"
-fi
+  TOTAL=$((TOTAL + 4))
 
 # Step 7b — Local DB parity. Pre-push only proves SQLite, so an adapter-specific
 # regression could otherwise reach the CI matrix. Runs the cross-adapter
@@ -440,6 +441,10 @@ if [ "${SKIP_E2E_SMOKE:-false}" != "true" ]; then
   if has_push_changes '^(src/routes/\(site\)/|src/services/site/|src/services/setup/|src/hooks/handle-authentication\.ts|src/plugins/registry\.ts)'; then
     info "Site, setup, auth hook, or plugin registry changes detected — adding site-starter and commerce-golden suites"
     E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/site/site-starter.spec.ts tests/e2e/routes/site/commerce-golden.spec.ts"
+  fi
+  if has_push_changes '^(src/routes/setup/|src/services/setup/|tests/e2e/routes/setup/)'; then
+    info "Setup wizard changes detected — adding the wizard contract"
+    E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/setup/setup-wizard.spec.ts"
   fi
   if has_push_changes '^(src/widgets/|src/components/collection-display/|src/routes/\(app\)/\[language\]/\[\.\.\.collection\]/)'; then
     info "Collection or widget changes detected — expanding gate to include Kitchen Sink journey"

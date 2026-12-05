@@ -516,6 +516,7 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
         undefined,
         undefined,
         expect.objectContaining({ amr: ["pwd", "mfa"], mfaPolicyKnown: true }),
+        [ROLES_FIXTURE[0]],
       );
       expect(mocks.rememberTurboSessionSurface).toHaveBeenCalledWith(
         "sess-admin-1",
@@ -540,6 +541,7 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
         undefined,
         undefined,
         expect.objectContaining({ mfaPolicyKnown: true }),
+        [ROLES_FIXTURE[0]],
       );
     });
 

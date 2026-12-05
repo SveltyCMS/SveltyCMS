@@ -34,8 +34,8 @@ const testDbConfig: DatabaseConfig = {
 const testAdminUser = {
   username: "admin",
   email: "admin@example.com",
-  password: "Admin123!",
-  confirmPassword: "Admin123!",
+  password: "Admin123456!",
+  confirmPassword: "Admin123456!",
 };
 
 // Helper: SvelteKit Actions return a serialized result.

@@ -359,7 +359,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
         /* keep existing locals.roles */
       }
     }
-    if (user) {
+    if (user && !Array.isArray(event.locals.callerRoles)) {
       event.locals.callerRoles = getCallerRoles(user, event.locals.roles || []);
     }
     return resolve(event);
@@ -528,6 +528,9 @@ function _populateTurboAuth(event: RequestEvent, user: any, roles: Role[]): void
         // now evaluate mfaRequired instead of treating an empty list as "none".
         mfaPolicyKnown: true,
       },
+      // Reuse the narrowed roles already derived for this request. Without it,
+      // every warm read re-filters the tenant catalog inside setTurboAuthContext.
+      event.locals.callerRoles,
     );
     rememberTurboSessionSurface(
       sessionId,
