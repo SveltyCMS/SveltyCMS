@@ -146,12 +146,19 @@ test.describe("Media virtual folders", () => {
     const folderId = String(createdBody?.data?._id ?? "");
     expect(folderId, "create response must expose the folder id").not.toBe("");
 
-    const apiList = await page.request.get("/api/system-virtual-folder");
-    const apiBody = await apiList.json();
-    expect(apiBody.success).toBe(true);
-    expect((apiBody.data as Array<{ name?: string }>).map((folder) => folder.name)).toContain(
-      folderName,
-    );
+    // The list endpoint can trail the create by one cache invalidation; poll the
+    // outcome rather than sampling once (the retry used to hide this flake).
+    await expect
+      .poll(
+        async () => {
+          const apiList = await page.request.get("/api/system-virtual-folder");
+          const apiBody = await apiList.json();
+          if (!apiBody.success) return [] as string[];
+          return (apiBody.data as Array<{ name?: string }>).map((folder) => folder.name);
+        },
+        { timeout: API_TIMEOUT, message: "folder must appear in the API list" },
+      )
+      .toContain(folderName);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByText(folderName).first()).toBeVisible({ timeout: ACTION_TIMEOUT });

@@ -416,14 +416,23 @@ test.describe("Media Gallery", () => {
       await expect(page.getByText(/folder created/i)).toBeVisible({ timeout: 10_000 });
 
       // Persistence: the API must contain the folder, and a reload must show it.
-      const list = await page.request.get("/api/system-virtual-folder");
-      const body = await list.json();
-      expect(body.success).toBe(true);
-      const created = (body.data as Array<{ _id?: string; name?: string }>).find(
-        (folder) => folder.name === folderName,
-      );
-      expect(created?._id, "folder must be persisted").toBeTruthy();
-      folderId = String(created!._id);
+      // The list can trail the create by one cache invalidation — poll the outcome
+      // instead of sampling once (a single read used to flake on the first attempt).
+      await expect
+        .poll(
+          async () => {
+            const list = await page.request.get("/api/system-virtual-folder");
+            const body = await list.json();
+            if (!body.success) return "";
+            const created = (body.data as Array<{ _id?: string; name?: string }>).find(
+              (folder) => folder.name === folderName,
+            );
+            folderId = String(created?._id ?? "");
+            return folderId;
+          },
+          { timeout: 15_000, message: "folder must be persisted" },
+        )
+        .not.toBe("");
 
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHydration(page);

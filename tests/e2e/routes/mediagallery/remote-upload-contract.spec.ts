@@ -102,9 +102,13 @@ test.describe("Media — remote upload panel", () => {
     expect(backgroundIsAdminInput.actual).toBe(backgroundIsAdminInput.expected);
 
     // Binding still reaches the parser: an invalid line must warn, not upload.
+    // The same text renders inline and as a toast — assert the inline contract
+    // explicitly so the locator cannot resolve to both elements (strict mode).
     await field.fill("not-a-url");
     await submit.click();
-    await expect(page.getByText(/Enter at least one valid http\(s\) URL/i)).toBeVisible({
+    await expect(
+      page.getByTestId("remote-upload-errors").getByText(/Enter at least one valid http\(s\) URL/i),
+    ).toBeVisible({
       timeout: ACTION_TIMEOUT,
     });
 

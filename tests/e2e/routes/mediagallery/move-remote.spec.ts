@@ -362,7 +362,10 @@ test.describe("Remote URL upload", () => {
     await openUploadMedia(page);
     await page.getByTestId("upload-tab-remote").click();
     await page.getByTestId("remote-upload-submit").click();
-    await expect(page.getByText(/at least one valid|no urls/i)).toBeVisible({
+    // The warning renders inline and as a toast — scope to the inline contract.
+    await expect(
+      page.getByTestId("remote-upload-errors").getByText(/at least one valid|no urls/i),
+    ).toBeVisible({
       timeout: ACTION_TIMEOUT,
     });
   });
