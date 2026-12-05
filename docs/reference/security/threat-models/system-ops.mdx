@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-04"
 tags:
   - "security"
   - "threat-model"
@@ -25,6 +25,11 @@ handlers and `src/utils/test-bypass.server.ts`.
 > tenant-scoped role rows into the SDK read path, so the publication clamp is
 > resolved from the same grant set as the dispatcher (no lane-specific bypass of
 > the draft policy).
+
+> **Review 2026-12-04** — the boot prebuild in `src/hooks.server.ts` yields one
+> microtask before building the lane pipelines, so a synchronous `overallState`
+> READY callback can no longer reach `getPipeline` in its temporal dead zone.
+> Gates, headers and setup checks are unchanged.
 
 ## STRIDE
 

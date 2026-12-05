@@ -6,7 +6,7 @@ order: 70
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-04"
 tags:
   - "security"
   - "threat-model"
@@ -25,6 +25,18 @@ this page (see `docs/reference/security/threat-models.mdx`).
 > only (`_id`, `username`, `avatar`, first/last name) unless the caller holds
 > `user:manage`; e-mail, role/roleIds and permission data are no longer part
 > of a non-manager listing. API dispatch still fail-closes unmapped namespaces.
+
+> **Review 2026-12-04** — workflow state (`/api/workflows`) is never written to
+> the L1 turbo map: the dispatcher warm and the `nocache` branch of
+> `handle-api-requests.ts` both skip it, because those keys carry no collection
+> tag and a transition could not evict them. The API hook lets a signed-in,
+> non-anonymous user write only their own profile routes
+> (`update-user-attributes`, `save-avatar`, `delete-avatar`), mirroring
+> `SELF_PROFILE_ACTIONS`; the handler still pins the target to the caller and
+> strips privilege fields. `system/license-status` now follows its `["*"]` map
+> entry (401 for no user or an anonymous session). The turbo pipeline reports
+> `SetupState.COMPLETE` only once `isSetupComplete()` is true, so a fresh install
+> that already reached READY still goes to `/setup`.
 
 ## STRIDE
 
