@@ -658,6 +658,7 @@ db.query(`
 **Size**: 250 lines
 **Complexity**: High - Uses advanced JS meta-programming for "Hot-Swap" memoization
 
+<a id="lazy-holder-architecture"></a>
 ### The Zero-Tax Dispatcher {#lazy-holder-architecture}
 
 Traditional SDKs use `Proxies` or heavy class instances that incur a performance penalty on every method call. `LocalCMS` uses a **Hot-Swap Self-Overwriting Getter** pattern to achieve statistical parity with direct database access.

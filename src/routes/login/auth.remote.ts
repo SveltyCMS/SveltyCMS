@@ -50,6 +50,7 @@ import {
 } from "@src/databases/auth/totp";
 import type { AuthHookEvent } from "@src/plugins/types";
 import { verifyDummyPassword } from "@utils/security/crypto";
+import { bindCsrfToSession } from "@utils/security/csrf-utils";
 
 function isSecureConnection(event: RequestEvent): boolean {
   return isSecureCookieContext(event.url.protocol, event.url.hostname);
@@ -247,6 +248,7 @@ export const verify2FA = command(
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);
     }
+    bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
     try {
       const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
       primeSessionMemoryCache(session._id, user, event.locals.tenantId ?? user.tenantId ?? null, [
@@ -569,6 +571,9 @@ async function signInInternal(event: RequestEvent, input: any) {
       } catch (e) {
         logger.error("[auth.remote] Failed to set session cookie:", e);
       }
+      bindCsrfToSession(event.cookies, isSecureConnection(event), ar.sessionId!, {
+        rebind: true,
+      });
       // Prime in-memory session cache so getUserFromSession bypasses sqlite-proxy
       try {
         const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
@@ -603,6 +608,7 @@ async function signInInternal(event: RequestEvent, input: any) {
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);
     }
+    bindCsrfToSession(event.cookies, isSecureConnection(event), s._id, { rebind: true });
     try {
       const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
       primeSessionMemoryCache(s._id, user, event.locals.tenantId ?? user.tenantId ?? null);
@@ -773,6 +779,7 @@ async function signUpInternal(event: RequestEvent, input: any) {
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);
     }
+    bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
   }
 
   invalidateUserCountCache();
@@ -1179,6 +1186,7 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       ...(sessionCookie.attributes as Record<string, unknown>),
       path: "/",
     });
+    bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
 
     return {
       success: true,

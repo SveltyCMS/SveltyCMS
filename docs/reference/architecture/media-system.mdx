@@ -156,7 +156,7 @@ Only simple `metadata.*` paths (no array indices) are pushed to the DB. Array pa
 Implementation:
 
 - Parser: `src/utils/json-path-filter.ts`
-- SQL/Mongo builders: `src/databases/core/media-json-path.ts`
+- SQL/Mongo builders: `src/databases/core/`
 - Unit: `tests/unit/utils/json-path-filter.test.ts`, `tests/unit/databases/media-json-path.test.ts`
 - Integration: `tests/integration/api/media-jsonpath.test.ts` (`?jsonPath=` reduces load payload)
 

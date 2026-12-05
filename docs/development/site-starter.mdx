@@ -33,14 +33,14 @@ SveltyCMS is **headless** — you can always build public sites with Astro, Next
 
 ## Architecture
 
-| Layer               | Location                                                                      | Role                                                               |
-| ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| **Setup preset**    | Website Starter (opt-in)                                                      | Seeds `pages` collection + published `home` entry                  |
-| **Page content**    | `pages.content`                                                               | Svedit document JSON (primary layout)                              |
-| **Public routes**   | `src/routes/(site)/`                                                          | SvelteKit SSR homepage and catch-all pages                         |
-| **Svedit renderer** | `src/components/site/svedit/`                                                 | Block components (hero, paragraph, CTA)                            |
-| **Flat fields**     | `heroHeading`, `body`, …                                                      | Fallback when `content` has no Svedit document                     |
-| **Live preview**    | [Editable Website plugin](/src/plugins/editable-website/editable-website.mdx) | Premium iframe sync + inline Svedit editing (€14.99, 14-day trial) |
+| Layer               | Location                                                                                                                      | Role                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| **Setup preset**    | Website Starter (opt-in)                                                                                                      | Seeds `pages` collection + published `home` entry                  |
+| **Page content**    | `pages.content`                                                                                                               | Svedit document JSON (primary layout)                              |
+| **Public routes**   | `src/routes/(site)/`                                                                                                          | SvelteKit SSR homepage and catch-all pages                         |
+| **Svedit renderer** | `src/components/site/svedit/`                                                                                                 | Block components (hero, paragraph, CTA)                            |
+| **Flat fields**     | `heroHeading`, `body`, …                                                                                                      | Fallback when `content` has no Svedit document                     |
+| **Live preview**    | [Editable Website plugin](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) | Premium iframe sync + inline Svedit editing (€14.99, 14-day trial) |
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,7 @@ Admin paths always require authentication: `/api`, `/login`, `/setup`, `/config`
 
 ### SEO head rendering
 
-Pages carry an `seo` field from the [SEO widget](/src/widgets/custom/seo/seo.mdx). The site starter renders it into the public document head automatically — no second SEO layer is needed:
+Pages carry an `seo` field from the [SEO widget](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/widgets/custom/seo/seo.mdx). The site starter renders it into the public document head automatically — no second SEO layer is needed:
 
 - `<title>` (SEO meta title wins over the page title; falls back to the site name)
 - meta description / keywords, canonical (`<link rel="canonical">`), robots
@@ -151,7 +151,7 @@ You can run SveltyCMS headless-only and adopt Svedit in a separate SvelteKit fro
 
 ## Route layout note
 
-SvelteKit allows only one loader per URL. The former `src/routes/+page.server.ts` (CMS-only redirect) conflicted with the public site at `/`, so it was removed. Authenticated editor redirects now run inside `src/routes/(site)/+page.server.ts` via `redirectAuthenticatedUserToCms()`.
+SvelteKit allows only one loader per URL. The former `src/routes/(site)/+page.server.ts` (CMS-only redirect) conflicted with the public site at `/`, so it was removed. Authenticated editor redirects now run inside `src/routes/(site)/+page.server.ts` via `redirectAuthenticatedUserToCms()`.
 
 Disable the site starter (`SITE_STARTER_ENABLED: false`) to restore headless-only behavior — guests hitting `/` are sent to `/login` instead of the public homepage.
 
@@ -191,8 +191,8 @@ src/services/content/seo/
 
 ## Related
 
-- [SEO Widget](/src/widgets/custom/seo/seo.mdx) — SEO data model, validation and head rendering
-- [Editable Website Plugin](/src/plugins/editable-website/editable-website.mdx) — Premium live preview (€14.99)
+- [SEO Widget](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/widgets/custom/seo/seo.mdx) — SEO data model, validation and head rendering
+- [Editable Website Plugin](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) — Premium live preview (€14.99)
 - [Live Preview Architecture](/docs/reference/architecture/live-preview-architecture.mdx)
 - [Svedit](https://github.com/michael/svedit) — Inline Svelte editing library
 - [Plugin Architecture](/docs/development/plugins/architecture.mdx)

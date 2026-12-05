@@ -78,7 +78,7 @@ The Authentication API handles the complete lifecycle of a user identity within 
 Standard authentication uses secure `HttpOnly` cookies to maintain session state across requests. Session cookies use the `__Host-` prefix on HTTPS connections per RFC 6265bis.
 
 - **Login**: `POST /api/auth/login` — Validates credentials (email + password), starts a session, sets `__Host-auth_sessions` cookie, and issues a fresh CSRF token.
-- **Logout**: `POST /api/auth/logout` — Invalidates the current session, clears cookies, and invalidates the session cache.
+- **Logout**: `POST /api/auth/logout` — Invalidates the current session, clears session cookies, rotates the CSRF token, and invalidates the session cache.
 - **Current User**: `GET /api/auth` — Returns the authenticated user object and their assigned permissions.
 - **Account protection**: a password change revokes every other session **and** clears `twoFactorTrustedDevices`, so a trusted-device cookie cannot outlive the credential change. Deleting or blocking the last administrator in a tenant (or the last system admin for the global scope) is refused with `409 LAST_ADMIN`; a blocked admin does not count as remaining.
 

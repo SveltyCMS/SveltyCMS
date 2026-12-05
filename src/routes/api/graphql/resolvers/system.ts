@@ -5,7 +5,8 @@
 
 import { contentSystem } from "@src/content/index.server";
 import { getSchemaPath } from "@src/content/first-collection";
-import type { User } from "@src/databases/auth/types";
+import type { Role, User } from "@src/databases/auth/types";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import type { PublicationFilter } from "@src/utils/security/publication-policy";
 import { logger } from "@utils/logger";
 
@@ -13,8 +14,23 @@ interface GraphQLContext {
   locale?: string;
   tenantId?: string | null;
   user?: User;
+  roles?: Role[];
   cms?: any;
   publicationFilter?: PublicationFilter;
+}
+
+/** Catalog/navigation reads carry the same capability as `GET /api/collections`. */
+function requireCollectionRead(context: GraphQLContext): void {
+  if (!context.user) {
+    throw new Error("Authentication required");
+  }
+  const roles = context.roles ?? [];
+  if (
+    !hasPermissionWithRoles(context.user, "collections:read", roles) &&
+    !hasPermissionWithRoles(context.user, "collection:read", roles)
+  ) {
+    throw new Error("Forbidden: insufficient permissions");
+  }
 }
 
 export const systemTypeDefs = `
@@ -127,9 +143,7 @@ export const systemResolvers = {
       args: { collectionId: string },
       context: GraphQLContext,
     ) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         return await contentSystem.getCollectionStats(args.collectionId, context.tenantId);
       } catch (error) {
@@ -143,9 +157,7 @@ export const systemResolvers = {
     },
 
     allCollectionStats: async (_: unknown, __: unknown, context: GraphQLContext) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         const collections = await contentSystem.getCollections(context.tenantId);
         // Optimize: Use the collection definitions we already have instead of re-resolving each one
@@ -175,9 +187,7 @@ export const systemResolvers = {
       args: { collection: string; limit: number },
       context: GraphQLContext,
     ) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         const cms = context.cms;
         if (!cms) {
@@ -211,9 +221,7 @@ export const systemResolvers = {
       args: { options?: { maxDepth?: number; expandedIds?: string[] } },
       context: GraphQLContext,
     ) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         const expandedIds = new Set(args.options?.expandedIds || []);
         return await contentSystem.getNavigationStructureProgressive({
@@ -231,9 +239,7 @@ export const systemResolvers = {
     },
 
     nodeChildren: async (_: unknown, args: { nodeId: string }, context: GraphQLContext) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         return await contentSystem.getNodeChildren(args.nodeId, context.tenantId);
       } catch (error) {
@@ -247,9 +253,7 @@ export const systemResolvers = {
     },
 
     breadcrumb: async (_: unknown, args: { path: string }, context: GraphQLContext) => {
-      if (!context.user) {
-        throw new Error("Authentication required");
-      }
+      requireCollectionRead(context);
       try {
         return await contentSystem.getBreadcrumb(args.path);
       } catch (error) {

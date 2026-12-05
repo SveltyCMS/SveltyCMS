@@ -2,12 +2,16 @@
  * @file tests/unit/api/graphql-security.test.ts
  * @description GraphQL whitebox security: depth/aliases/introspection + dispatcher auth gate.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parse, validate, buildSchema, NoSchemaIntrospectionCustomRule } from "graphql";
 import { createDepthLimitRule, createMaxAliasesRule } from "@src/routes/api/graphql/rules";
 import { isGraphqlReadOperation } from "@src/utils/hook-utils";
 import { invokeGraphql } from "../utils/mock-event";
 import { createMockUser } from "../utils/mock-factories";
+
+// This suite pins the dispatcher/parity rules; the signed binding path has its
+// own suite in `security/csrf-binding.test.ts`.
+vi.mock("@src/databases/config-state", () => ({ getPrivateEnv: () => null }));
 
 // This simulates the schema we have
 const schemaDefinition = `
@@ -244,6 +248,11 @@ describe("GraphQL CSRF gate (parity with REST dispatcher)", () => {
   // dispatcher's skip) — stub it off so the gate itself is under test.
   beforeEach(() => {
     vi.stubEnv("TEST_MODE", "false");
+    vi.stubEnv("JWT_SECRET_KEY", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("rejects cross-origin POST without the double-submit token (403 CSRF_VIOLATION)", async () => {

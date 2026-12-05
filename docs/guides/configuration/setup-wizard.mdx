@@ -234,13 +234,13 @@ stateDiagram-v2
 
 - Username (2-50 characters: letters, numbers, and `@ $ ! % * # . _ -`)
 - Email (valid email format)
-- Password (8+ chars with complexity requirements)
+- Password (12+ chars recommended; 8 is the compatibility floor, with complexity requirements)
 - Confirm Password (must match)
 
 **Features**:
 
 - **Password Requirements Indicator**: Visual checklist showing:
-  - ✓ Minimum 8 characters
+  - ✓ Minimum 12 characters (8 floor for existing installations)
   - ✓ At least one letter (A-Z or a-z)
   - ✓ At least one number (0-9)
   - ✓ At least one special character (@$!%\*#?&)
@@ -252,7 +252,7 @@ stateDiagram-v2
 
 - Username: 2-50 characters, letters, numbers and `@ $ ! % * # . _ -` only
 - Email: Valid email format
-- Password: 8+ chars with uppercase, lowercase, number, special char
+- Password: 12+ chars recommended (8 floor) with uppercase, lowercase, number, special char
 - Confirm password must match password
 
 <Callout type="info">
@@ -431,6 +431,7 @@ stateDiagram-v2
 
 ---
 
+<a id="solution-presets-starter-kits"></a>
 ## 📦 Solution Presets (Starter Kits) {#solution-presets-starter-kits}
 
 Presets are pre-configured collections of schemas, widgets, and settings designed for specific use cases. You choose one in the **Project Blueprint** carousel on [Step 3](#step-3-project-blueprint); the collections are created when you complete the wizard, and the preset id is stored as a setting.
@@ -486,7 +487,7 @@ Each card lists the collections that preset creates (`src/services/setup/presets
 
 - **Best for**: Online stores, catalogs.
 - **Collections**: `products` (variants with own SKU/price/inventory), `product_categories`, `product_reviews`, `coupons`, `tax_rates`, `shipping_zones`, `carts`, `orders`.
-- **Import**: [Smart Importer](../../../src/plugins/smart-importer/smart-importer.mdx) maps WooCommerce (WXR/REST) or Shopify JSON/CSV into `products`.
+- **Import**: [Smart Importer](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/smart-importer.mdx) maps WooCommerce (WXR/REST) or Shopify JSON/CSV into `products`.
 - **Dashboard**: add **Commerce Orders** and **Commerce Inventory** widgets (freemium, 14-day trial) from the dashboard picker.
 - **Map**: [E-Commerce Overview](../content/ecommerce.mdx) — preset, importer, dashboard widgets, checkout pipeline, Stripe.
 
@@ -510,7 +511,7 @@ Each card lists the collections that preset creates (`src/services/setup/presets
 
 ```
 ❌ Email is required
-❌ Password must be at least 8 characters
+❌ Password must be at least 12 characters (8 floor)
 ❌ Passwords do not match
 ```
 
@@ -543,7 +544,7 @@ Each card lists the collections that preset creates (`src/services/setup/presets
   - Connection details
   - Suggested fixes
 
-**Error Classifications** (from `src/routes/setup/error-classifier.ts`):
+**Error Classifications** (from `src/services/setup/error-classifier.ts`):
 
 - `AUTH_FAILED` - Invalid credentials for this database user.
 - `CONNECTION_REFUSED` - Cannot reach the server: down, wrong host, timed out, or your IP is not allowlisted.

@@ -21,7 +21,7 @@ import {
   remoteJsonHeaders,
   sanitizeUserTableRow,
 } from "../../../src/routes/(app)/user/user-remote-utils";
-import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-utils";
+import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
 describe("buildUpdateProfileBody", () => {
   it("uses explicit user_id and keeps other fields in newUserData", () => {

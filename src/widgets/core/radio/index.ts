@@ -11,10 +11,6 @@
  * - **Clean Data Storage**: Stores only the primitive value of the selected option.
  */
 
-// Import components needed for the GuiSchema
-// import Input from '@components/ui/input.svelte';
-// import Toggle from '@components/ui/toggle.svelte';
-
 import type { FieldInstance } from "@src/content/types";
 import { widget_radio_description } from "@src/paraglide/messages";
 import { createWidget } from "@src/widgets/widget-factory";

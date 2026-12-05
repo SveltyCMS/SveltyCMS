@@ -8,9 +8,11 @@ import * as v from "valibot";
 import { buildUpdateProfileBody, mapActiveSessions } from "./user-remote-utils";
 import { getRequestLocalCMS, remoteErrorMessage } from "@utils/server/request-cms.server";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { verifyPassword as verifyPasswordHash } from "@src/databases/auth";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { resolveTestMode } from "@utils/hook-utils";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { invalidateSessionCache } from "@src/hooks/handle-authentication";
@@ -27,6 +29,25 @@ const revokeSessionSchema = v.object({
   sessionId: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
   reauthToken: v.optional(v.pipe(v.string(), v.maxLength(2048))),
 });
+
+/** Remote password checks are a brute-force surface too; mirror the REST limiter. */
+const passwordProofLimiter = new RateLimiter({ IP: [10, "m"], IPUA: [10, "m"] });
+
+async function enforcePasswordProofLimit(event: ReturnType<typeof getRequestEvent>): Promise<void> {
+  if (resolveTestMode(process.env)) return;
+  if (await passwordProofLimiter.isLimited(event)) {
+    try {
+      event.setHeaders({ "Retry-After": "60" });
+    } catch {
+      // catch-allow: response headers are best-effort on an already-rejected request.
+    }
+    raise(
+      429,
+      "Too many password verification attempts. Please try again later.",
+      "RATE_LIMIT_EXCEEDED",
+    );
+  }
+}
 const revokePasskeySchema = v.object({
   credentialID: v.pipe(v.string(), v.minLength(1), v.maxLength(512)),
 });
@@ -77,6 +98,7 @@ export const verifyPassword = command(
     const event = getRequestEvent();
     const user = event.locals.user;
     if (!user?._id || !password || typeof password !== "string") return { valid: false };
+    await enforcePasswordProofLimit(event);
     try {
       const { cms, tenantId } = await getRequestLocalCMS();
       const freshResult = await cms.auth.getUserById(String(user._id), {
@@ -168,6 +190,13 @@ export const revokeSession = command(
             "REAUTH_REQUIRED",
           );
         }
+        // A valid reauth token proves *this* caller's identity, not ownership of
+        // an arbitrary session id — bind the target to the caller's sessions.
+        const owned = await cms.auth.getActiveSessions(String(user._id), {
+          tenantId: tenantId as never,
+        });
+        const isOwned = owned.success && owned.data?.some((s) => String(s._id) === opts.sessionId);
+        if (!isOwned) raise(404, "Session not found", "NOT_FOUND");
       }
       await cms.auth.logout(opts.sessionId);
       invalidateSessionCache(opts.sessionId, tenantId as never);
@@ -185,6 +214,7 @@ export const reauthForSessionManagement = command(
       const event = getRequestEvent();
       const user = getAuthenticatedUser(event.locals);
       if (!password) throw new AppError("Password required", 400);
+      await enforcePasswordProofLimit(event);
       const { cms, tenantId } = await getRequestLocalCMS();
       const freshResult = await cms.auth.getUserById(String(user._id), {
         tenantId: tenantId as never,

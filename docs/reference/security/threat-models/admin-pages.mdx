@@ -46,6 +46,7 @@ when a supporting page changes.
 - The browser imports the UI plugin catalog (`src/plugins/client.ts`), never the server barrel; a plugin that adds `ui`/`parts` must be added to that catalog (enforced by `tests/unit/plugins/plugin-client-catalog.test.ts`).
 - Secondary admin modals (role editor, translation cockpit) are dynamically imported on first open. Lazy loading changes only when the chunk downloads; the API authorization gates remain the enforcement point.
 - Admin config pages use the domain-free `@utils/http-client` transport. Collection-domain calls stay in `@utils/api`, which app-wide stores load dynamically, so `api.ts` is not part of the config route's eager graph. Both modules still call the same CSRF-protected `/api` endpoints and inherit the dispatcher's permission checks.
+- Admin mutations carry the session-bound CSRF binding (`HMAC-SHA-256(token + sessionId)` in the HttpOnly `__Host-csrf_binding` cookie on HTTPS), so a token planted by a sibling subdomain is not valid for the admin session.
 - Security headers (CSP, HSTS, `X-Frame-Options`) are applied globally by `src/hooks/handle-security-headers.ts`.
 - The Collection Builder role matrix (`tabs/collection-permissions.svelte`) renders only while
   `COLLECTION_PERMISSION_MATRIX_ENABLED` (`src/utils/feature-flags.ts`) is true. It stays false because

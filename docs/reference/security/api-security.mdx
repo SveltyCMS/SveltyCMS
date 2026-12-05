@@ -68,6 +68,7 @@ Browser-based authentication and mutation security rely on hardened cookie struc
 | :----------------- | :--------------------------------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
 | **Session Cookie** | `__Host-auth_sessions` / `auth_sessions` | `httpOnly: true`, `secure: true`, `sameSite: "strict"`, `path: "/"`  | Holds the 32-character CSPRNG session token. Inaccessible to JavaScript (XSS mitigation). |
 | **CSRF Cookie**    | `__Host-csrf_token` / `csrf_token`       | `httpOnly: false`, `secure: true`, `sameSite: "strict"`, `path: "/"` | 256-bit CSPRNG token read by client fetch utilities to attach the `X-CSRF-Token` header.  |
+| **CSRF Binding**   | `__Host-csrf_binding` / `csrf_binding`   | `httpOnly: true`, `secure: true`, `sameSite: "strict"`, `path: "/"`  | `HMAC-SHA-256(token + sessionId)`; binds the double-submit pair to the session.           |
 
 - **`__Host-` Prefix Contract** (RFC 6265bis): In HTTPS environments, cookies use the `__Host-` prefix, requiring `secure: true`, `path: "/"`, and forbidding `domain` delegation. This guarantees subdomains cannot plant, spoof, or overwrite cookies.
 - **Cookie Deletion Parity**: `clearSessionCookies` sets identical cookie attributes (`path: "/"`, `sameSite: "strict"`, `secure: true`, `httpOnly: true`) upon logout or invalidation across all prefix variants (`__Host-`, `__Secure-`, plain), ensuring complete cookie removal across all browsers.
@@ -150,7 +151,7 @@ To prevent memory exhaustion and DoS attacks through oversized payloads:
 - **Mixed-Tenant Rejection**: `batch-module.ts` rejects coalesced operations containing mixed tenant IDs — preventing cross-tenant data leakage in shared-DB deployments.
 - **Batch Size Ceiling**: The batch endpoints `POST /api/token/batch` (`MAX_BATCH_SIZE`), `POST /api/user/batch` (`MAX_USER_BATCH_SIZE`), `GET /api/media/bulk-download` (`MAX_BULK_DOWNLOAD_IDS`) and `POST /api/media/process` with `processType=batch` (`MAX_BATCH_PROCESS_IDS`) enforce an upper-bound cap (`ids.length <= 100`). Exceeding this limit returns an immediate `400 INVALID_BATCH_SIZE` **before any per-item work starts** — the media batch handler parses and validates `mediaIds` first, so `MediaService.batchProcessImages` never receives an oversized list (malformed JSON or a non-array payload returns `400 INVALID_BATCH_IDS`).
 - **Single-Query Batch Operations**: Batch token deletion uses single round-trip database queries (`DELETE ... WHERE id IN (...)` / `deleteMany`), eliminating N+1 sequential database round-trips.
-- **AST Scanner Guard (`batch-size-unbounded`)**: Static security analysis in `scripts/scan-security-risk.ts` scans all API handlers using the TypeScript compiler AST to ensure every batch block enforces a length cap assertion before processing.
+- **AST Scanner Guard (`batch-size-unbounded`)**: Static security analysis in `scripts/security/scan-security-risk.ts` scans all API handlers using the TypeScript compiler AST to ensure every batch block enforces a length cap assertion before processing.
 
 ---
 
@@ -196,6 +197,7 @@ SveltyCMS enforces a hardened **Double-Submit Cookie Pattern** combined with mul
 ```
 Client Request (Mutation)
   ├─ Cookie: __Host-csrf_token=<token_A> (or csrf_token in dev)
+  ├─ Cookie: __Host-csrf_binding=<HMAC(token_A, sessionId)> (HttpOnly)
   ├─ Header: X-CSRF-Token: <token_A>
   └─ Header: Origin / Referer: https://example.com
        │
@@ -208,15 +210,18 @@ Client Request (Mutation)
        │
 [4] Constant-Time Token Comparison ────────► Length-padded XOR (no timing leak)
        │
-[5] Stateless Lifetime Validation ─────────► Cookie-lifetime token, never consumed
+[5] Session-Bound HMAC Verification ───────► token + sessionId signature
+       │
+[6] Stateless Lifetime Validation ─────────► Cookie-lifetime token, never consumed
 ```
 
-1. **Token Generation**: 256-bit CSPRNG token (`crypto.getRandomValues()`) placed in the `csrf_token` / `__Host-csrf_token` cookie (`sameSite: "strict"`, `httpOnly: false`, `path: "/"`).
-2. **Double Submission**: Browser clients extract the cookie value and submit it in the `X-CSRF-Token` HTTP header on every mutating API request (`clientJsonHeaders()`).
+1. **Token Generation**: 256-bit CSPRNG token (`crypto.getRandomValues()`) placed in the `csrf_token` / `__Host-csrf_token` cookie (`sameSite: "strict"`, `httpOnly: false`, `path: "/"`). When a session exists, an HttpOnly `csrf_binding` cookie carries `HMAC-SHA-256(token + sessionId)`.
+2. **Double Submission**: Browser clients extract the cookie value and submit it in the `X-CSRF-Token` HTTP header on every mutating API request (`clientJsonHeaders()`). The binding cookie is never read by JavaScript.
 3. **Constant-Time Comparison**: `validateCsrfToken` compares the header value against the cookie with `timingSafeStringEqual` — a length-padded XOR accumulator over the longer of the two strings, so neither a value nor a length mismatch short-circuits (no timing oracle).
-4. **Stateless Lifetime**: the token is not consumed or rotated on use; it stays valid for the cookie's 24-hour lifetime. The cookie is `SameSite=Strict` and carries 256 bits of CSPRNG entropy, so a cross-site attacker who cannot read it cannot forge the header. Not rotating also keeps two parallel tabs (or concurrent mutations) valid — single-use rotation rejected the second request while the other tab still held the old value.
-5. **Same-Origin Fast-Path**: Same-origin requests (`originUrl.host === host` or `refererUrl.host === host`) pass verification via nanosecond string comparison.
-6. **Stateless Exemption**: Machine-to-machine requests utilizing Bearer tokens, API Keys, or SCIM credentials are automatically exempt from cookie CSRF (they do not rely on ambient browser cookies).
+4. **Session Binding**: The binding HMAC covers the current session id, read from the session cookie during validation. Login, 2FA, OAuth, magic-link and SAML bind the existing token after creating the session; a missing or invalid binding fails closed (a binding computed earlier in the same request is accepted until its `Set-Cookie` lands). A token planted by a sibling subdomain is therefore not valid for the victim's session.
+5. **Rotation-Safe Lifetime**: the token is not consumed on use and stays valid for the cookie's 24-hour lifetime. Session rotation re-signs the **same raw token** for the new session instead of rotating it, so two parallel tabs (or concurrent mutations) keep working; rotating the raw value rejected the second request while the other tab still held the old value.
+6. **Same-Origin Fast-Path**: Same-origin requests (`originUrl.host === host` or `refererUrl.host === host`) pass verification via nanosecond string comparison.
+7. **Stateless Exemption**: Machine-to-machine requests utilizing Bearer tokens, API Keys, or SCIM credentials are automatically exempt from cookie CSRF (they do not rely on ambient browser cookies).
 
 ---
 

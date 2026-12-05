@@ -28,6 +28,8 @@ import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { type Cookies, error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
+import { bindCsrfToSession } from "@utils/security/csrf-utils";
+import { safeRedirect } from "@utils/security/safe-redirect";
 import { saveAvatarImage } from "@utils/media/media-storage.server";
 // Auth
 import type { Actions, PageServerLoad } from "./$types";
@@ -379,6 +381,7 @@ async function handleGoogleUser(
     ...cookieAttributes,
     path: "/",
   });
+  bindCsrfToSession(cookies, isSecure, session._id, { rebind: true });
 }
 
 export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => {
@@ -643,8 +646,9 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
       const userLanguage = url.searchParams.get("lang") || defaultLanguage;
       const redirectUrl = await contentSystem.getFirstCollectionRedirectUrl(userLanguage);
 
-      logger.debug(`Redirecting to: ${redirectUrl || "/"}`);
-      throw redirect(302, redirectUrl || "/");
+      const safeTarget = safeRedirect(redirectUrl, "/");
+      logger.debug(`Redirecting to: ${safeTarget}`);
+      throw redirect(302, safeTarget);
     } catch (err) {
       if (
         err &&

@@ -1,0 +1,141 @@
+---
+path: "docs/development/svelte-inspector.mdx"
+title: "Svelte Inspector: Click the UI, Open the File"
+description: "Use the dev-only Svelte Inspector to jump from a rendered element in the browser to the .svelte component that produced it."
+order: 2
+icon: "mdi:cursor-default-click-outline"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "development"
+  - "tooling"
+  - "inspector"
+  - "svelte"
+  - "debugging"
+---
+
+# Svelte Inspector: Click the UI, Open the File
+
+The Svelte Inspector is a development-only overlay that answers one question: **which `.svelte` file rendered this element?** Hover a button, a card, or a table row in the admin, click it, and your editor opens the component at the matching line.
+
+It runs inside the Vite dev server. It is enabled automatically for `bun run dev`, and it is not included in production builds or the test harness.
+
+## How to use it
+
+1. Start the dev server:
+
+   ```bash
+   bun run dev
+   ```
+
+   `bun run devv` does the same thing, sets `LAUNCH_EDITOR='code'`, and opens the browser for you.
+
+2. Press `Alt+X`, or click the Svelte logo toggle in the bottom-right corner. The toggle is configured with `showToggleButton: "always"` and `toggleButtonPos: "bottom-right"`.
+
+3. Hover an element to highlight it. Click it to open the file in your editor.
+
+4. Right-click an element to open the component stack, then click a row to open that component. Press `Enter` to open the currently selected file. Press `Escape` or `Backspace` to close the inspector.
+
+With `holdMode: false` (the SveltyCMS setting), a normal click opens the file immediately. The context menu is how you climb to a parent component when the click lands on a child such as `Button` or `StickyActions`.
+
+## What the Inspector cannot find
+
+The Inspector maps elements to `.svelte` files. It does not know about server code, so use the other maps for these:
+
+| You are looking for                                       | Inspector? | Use instead                                                                                       |
+| :-------------------------------------------------------- | :--------: | :------------------------------------------------------------------------------------------------ |
+| A `+page.server.ts` loader or action                      |     No     | [Generated routes map](../reference/generated/routes.mdx) or `bun run find:file "dashboard page"` |
+| An API handler under `src/routes/api/[...path]/handlers/` |     No     | [Generated API namespace map](../reference/generated/api-namespaces.mdx)                          |
+| A service, SDK namespace, or adapter                      |     No     | [Source map](../reference/generated/source-map/index.mdx) or `bun run find:file "media upload"`   |
+| A collection schema in `config/collections/`              |     No     | [Schema model](../reference/architecture/schema-model.mdx)                                        |
+| A documentation page                                      |     No     | `docs/` and [Finding files](../contributing/finding-files.mdx)                                    |
+
+The Inspector points at the component that renders the DOM. When a click lands on a shared control, open the component stack and choose the page-level file that passed the props.
+
+## Configuration
+
+The Inspector is configured in `vite.config.ts` (no edit needed). The defaults are:
+
+- Toggle key: `Alt+X`
+- Click opens the file directly (`holdMode: false`)
+- Toggle button: always visible, bottom-right
+- Navigation keys: arrow keys
+- Open key: `Enter`
+- Close keys: `Backspace` or `Escape`
+
+### Environment variables
+
+| Variable                                         | Effect                                                              |
+| :----------------------------------------------- | :------------------------------------------------------------------ |
+| `SVELTY_INSPECTOR=0` or `SVELTY_INSPECTOR=false` | Disables the Inspector.                                             |
+| `SVELTY_INSPECTOR=1` or `SVELTY_INSPECTOR=true`  | Forces the setting on regardless of the build/test-harness default. |
+| `SVELTE_INSPECTOR_OPTIONS=false`                 | Disables the plugin through its own environment switch.             |
+| `SVELTE_INSPECTOR_OPTIONS`                       | A JSON object passed to the Inspector plugin.                       |
+
+Example `.env` entry:
+
+```dotenv
+SVELTE_INSPECTOR_OPTIONS={"toggleKeyCombo":"alt-x","showToggleButton":"always","toggleButtonPos":"bottom-right"}
+```
+
+`LAUNCH_EDITOR` tells Vite which editor to open. When the `code` CLI is on your `PATH`, VS Code is detected automatically. Set it explicitly if you use another editor:
+
+```bash
+LAUNCH_EDITOR=webstorm bun run dev
+```
+
+`bun run devv` pins `LAUNCH_EDITOR='code'` for you.
+
+## Keyboard reference
+
+| Key                    | Action                               |
+| :--------------------- | :----------------------------------- |
+| `Alt+X`                | Toggle the Inspector on or off       |
+| `ArrowUp`              | Select the parent component          |
+| `ArrowDown`            | Select a child component             |
+| `ArrowLeft`            | Select the previous sibling          |
+| `ArrowRight`           | Select the next sibling              |
+| `Enter`                | Open the selected file in the editor |
+| `Space`                | Open the component stack menu        |
+| `Backspace` / `Escape` | Close the Inspector                  |
+
+Right-clicking an element also opens the component stack. The arrow keys move through the rendered tree, not through the component stack.
+
+## Troubleshooting
+
+| Symptom                             | Cause                                                                          | Fix                                                                                                                           |
+| :---------------------------------- | :----------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| Clicking does nothing               | No editor command is available.                                                | Put the editor CLI on `PATH` (for example `code`), or set `LAUNCH_EDITOR`. Try `bun run devv`.                                |
+| The toggle is hidden behind a modal | Another overlay paints above it.                                               | Press `Alt+X`; the SveltyCMS patch raises the Inspector host and toggle z-index, but a third-party overlay can still compete. |
+| The Inspector is not visible at all | You are running a production build, the test harness, or `SVELTY_INSPECTOR=0`. | Use `bun run dev` and check the environment variables above.                                                                  |
+| A click opens a parent or sibling   | The nearest element with Svelte metadata is a shared component.                | Right-click (or press `Space`) and choose the page file from the stack.                                                       |
+| SSR-only code is not found          | The Inspector only sees client-rendered DOM.                                   | Open the route's `+page.server.ts`, the API handler, or the service with the route map or `bun run find:file`.                |
+| The editor opens the wrong line     | Source maps are stale after an edit.                                           | Save the file and reload the browser. Restart the dev server if it persists.                                                  |
+
+## Worked example: the Save button in the Collection Builder
+
+1. Run `bun run dev` and open `/config/collectionbuilder`.
+2. Make a change (add a category, or drag a collection) so the Save button becomes enabled.
+3. Press `Alt+X` and click **Save**.
+
+The click usually opens `src/components/ui/button.svelte`, because that is the element that rendered the `<button>`. Right-click the button and choose the `+page.svelte` row in the stack. That opens `src/routes/(app)/config/collectionbuilder/+page.svelte`, where `handleSave` prepares the request.
+
+The server side is not visible to the Inspector. The Save button submits the `?/saveConfig` action in `src/routes/(app)/config/collectionbuilder/+page.server.ts`. Open the [generated routes map](../reference/generated/routes.mdx), find `/config/collectionbuilder`, and it lists the page, the server file, and the covering tests.
+
+## Worked example: the dashboard loader
+
+The dashboard page component is `src/routes/(app)/dashboard/+page.svelte`. Click the page shell (for example the Dashboard heading) with the Inspector to open it. Clicking an individual card opens that dashboard widget's component instead.
+
+The data loader is `src/routes/(app)/dashboard/+page.server.ts`. The Inspector cannot open it because it never renders DOM. Use the generated routes map, or search:
+
+```bash
+bun run find:file "dashboard page"
+```
+
+## Related
+
+- [Finding files](../contributing/finding-files.mdx) — the full decision tree
+- [Generated routes map](../reference/generated/routes.mdx)
+- [Generated API namespace map](../reference/generated/api-namespaces.mdx)
+- [Change recipes](../contributing/change-recipes.mdx)

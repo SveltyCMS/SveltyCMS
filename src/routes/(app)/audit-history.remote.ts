@@ -71,8 +71,8 @@ export const queryAuditLogs = query(
 );
 
 export const verifyAuditChain = query(emptyInputSchema, async () => {
+  requireAuditRead();
   const event = getRequestEvent();
-  getAuthenticatedUser(event.locals);
   const { tenantId } = event.locals;
 
   const { auditChainService } = await import("@src/services/audit-chain");

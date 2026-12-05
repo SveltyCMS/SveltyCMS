@@ -23,7 +23,7 @@ tags:
 
 SveltyCMS implements an **Enterprise Handshake Protocol** for Live Preview. Signed preview tokens establish draft sessions; a `postMessage` bridge keeps the CMS editor and frontend preview in sync.
 
-Live preview is delivered by the **[Editable Website & Live Preview](/src/plugins/editable-website/editable-website.mdx)** plugin — a **premium marketplace extension** (€14.99, 14-day trial). The CMS core, APIs, and optional [SvelteKit Site Starter](/docs/development/site-starter.mdx) work without the plugin; the plugin adds the **Live Preview tab**, bidirectional iframe sync, and click-to-edit.
+Live preview is delivered by the **[Editable Website & Live Preview](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx)** plugin — a **premium marketplace extension** (€14.99, 14-day trial). The CMS core, APIs, and optional [SvelteKit Site Starter](/docs/development/site-starter.mdx) work without the plugin; the plugin adds the **Live Preview tab**, bidirectional iframe sync, and click-to-edit.
 
 ---
 
@@ -77,7 +77,7 @@ sequenceDiagram
 
 ### Enable the premium plugin
 
-1. Purchase or start the **14-day trial** for [Editable Website & Live Preview](/src/plugins/editable-website/editable-website.mdx) on [marketplace.sveltycms.com](https://marketplace.sveltycms.com)
+1. Purchase or start the **14-day trial** for [Editable Website & Live Preview](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) on [marketplace.sveltycms.com](https://marketplace.sveltycms.com)
 2. Enable the plugin for your tenant (**Config → Plugins**)
 3. Add `plugins: ["editable-website"]` on collections that should show the Live Preview tab
 
@@ -165,7 +165,7 @@ If your frontend uses the SveltyCMS Middleware (`handleApiRequests.ts`) to guard
 
 Since the CMS iframe might not share the user's login session (especially in cross-domain multi-tenancy), this endpoint relies on the **Secret Token** for security, not the User Session.
 
-Update `src/databases/auth/apiPermissions.ts` or your whitelist logic:
+Update `src/databases/auth/api-permissions.ts` or your whitelist logic:
 
 ```
 // Allow public access to the preview endpoint
@@ -333,7 +333,7 @@ This architecture is superior for A/B testing because the variant is established
 ## Related Documentation
 
 - [SvelteKit Site Starter](/docs/development/site-starter.mdx) — Optional in-repo public frontend
-- [Editable Website Plugin](/src/plugins/editable-website/editable-website.mdx) — Premium live preview (€14.99)
+- [Editable Website Plugin](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) — Premium live preview (€14.99)
 - [fields Component](/docs/reference/components/fields.mdx) — Entry editor with Live Preview tab
 - [Unified Error Handling](/docs/development/error-handling.mdx) — API error handling patterns
 - [Widget System Overview](../../development/widgets/index.mdx) — Widget architecture

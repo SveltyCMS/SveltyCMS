@@ -24,6 +24,7 @@ import type { BaseQueryOptions, DatabaseId } from "@src/databases/db-interface";
 import { json } from "@sveltejs/kit";
 import { dateToISODateString, nowISODateString } from "@utils/date";
 import { getSessionCookieName, isSecureCookieContext } from "./constants";
+import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
@@ -861,6 +862,9 @@ export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: 
       "Set-Cookie",
       `${cookieName}=${session._id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400${isSecure ? "; Secure" : ""}`,
     );
+    // Bind the pre-login CSRF token to the SAML session (keep the raw token so a
+    // tab that started the login flow still works).
+    if (cookies) bindCsrfToSession(cookies, isSecure, String(session._id), { rebind: true });
 
     return response;
   } catch (err: unknown) {

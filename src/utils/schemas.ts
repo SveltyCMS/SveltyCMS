@@ -41,7 +41,10 @@ import {
 import { publicEnv } from "@src/stores/global-settings.svelte";
 
 // NOTE: Error messages are plain strings for universal (client/server) compatibility.
-const getMinPasswordLength = () => publicEnv?.PASSWORD_MIN_LENGTH ?? 8;
+const getMinPasswordLength = () => {
+  const configured = Number(publicEnv?.PASSWORD_MIN_LENGTH);
+  return Number.isFinite(configured) ? Math.min(128, Math.max(8, configured)) : 12;
+};
 
 // --- Reusable Username Schemas ---
 const usernameSchema = pipe(

@@ -18,7 +18,7 @@ tags:
 
 > **What this page is:** the measured behaviour of the current code on the current hardware **without database tweaks** — the same stock `bench-db` container (`postgres:latest` 18.4, `shared_buffers=128MB`, no manual indexes, no partitioning) the competitive harness uses. It answers "what happens at 500k / 1M / more" with numbers, and separates code-level weaknesses from hardware/page-cache physics.
 
-> **Method:** `tests/benchmarks/probe-scale-limits.test.ts` (diagnostic probe, excluded from the matrix) against a production-mode server (fast lane active). Forced cache misses via `bypassCache=true` + a cache-busting `x` parameter, so every sample is a real query, not a cache hit. Slow lanes: 3 sequential samples. Fast lanes: 8 workers × 100 iterations. Measured 2026-09-24, single host, Windows-native Node, containerized PostgreSQL via host port 5433.
+> **Method:** `tests/benchmarks/probes/probe-scale-limits.test.ts` (diagnostic probe, excluded from the matrix) against a production-mode server (fast lane active). Forced cache misses via `bypassCache=true` + a cache-busting `x` parameter, so every sample is a real query, not a cache hit. Slow lanes: 3 sequential samples. Fast lanes: 8 workers × 100 iterations. Measured 2026-09-24, single host, Windows-native Node, containerized PostgreSQL via host port 5433.
 
 **Dataset at measurement time:**
 
@@ -70,7 +70,7 @@ The `index.cjs` entry raises `BODY_SIZE_LIMIT` to 100 MB before the handler load
 
 ### W5 — Write cost grows with the index count ❌ REFUTED by measurement
 
-Create/update at 1.1M rows cost ~7 ms vs ~5 ms at 100k (−28 % throughput) — but a controlled A/B (`scripts/benchmark-matrix/probe-write-index-cost.ts`, 100k rows, 8c, identical column set) measures the 12-index + GIN shape at **0.93–0.97× of the 4-index shape**: insert 3 152 vs 3 237 RPS, update 2 917 vs 3 138 RPS. Index maintenance costs **3–7 %**, not the gap. The write gap lives in the application layer — see the ceiling map below.
+Create/update at 1.1M rows cost ~7 ms vs ~5 ms at 100k (−28 % throughput) — but a controlled A/B (`scripts/probe/`, 100k rows, 8c, identical column set) measures the 12-index + GIN shape at **0.93–0.97× of the 4-index shape**: insert 3 152 vs 3 237 RPS, update 2 917 vs 3 138 RPS. Index maintenance costs **3–7 %**, not the gap. The write gap lives in the application layer — see the ceiling map below.
 
 ## Ceiling gap map (CMS vs the raw driver, 2026-09-24)
 
@@ -112,7 +112,7 @@ Two side findings from the MariaDB seeding run: (1) **bulk insert under first-to
 
 ## Verdicts on the external weak-point analysis (2026-09-24)
 
-A reviewer analysis claimed three weak spots (security overhead, write collapse under load, list serialization). Each was re-measured against the write-lane split probe (`tests/benchmarks/probe-write-split.test.ts`, `x-srv-split` phases, PostgreSQL, 8c) and the controlled driver A/Bs:
+A reviewer analysis claimed three weak spots (security overhead, write collapse under load, list serialization). Each was re-measured against the write-lane split probe (`tests/benchmarks/probes/probe-write-split.test.ts`, `x-srv-split` phases, PostgreSQL, 8c) and the controlled driver A/Bs:
 
 | Claim                                            | Verdict                             | Measurement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | :----------------------------------------------- | :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -149,7 +149,7 @@ docker start bench-db
 
 DB_TYPE=postgresql DB_HOST=127.0.0.1 DB_PORT=5433 DB_USER=bench DB_PASSWORD=bench \
 DB_NAME=sveltycms_bench SVELTY_BENCHMARK_SERVER_MODE=production \
-bun test tests/benchmarks/probe-scale-limits.test.ts
+bun test tests/benchmarks/probes/probe-scale-limits.test.ts
 ```
 
 `SCALE_ITERS` / `SCALE_SLOW` tune sample counts; the probe is excluded from the benchmark matrix (`SKIP_IN_MATRIX`).

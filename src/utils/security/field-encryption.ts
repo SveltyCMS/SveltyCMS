@@ -238,6 +238,24 @@ export async function encryptFieldValue(
         "PQC_FIELD_ENCRYPTION_UNAVAILABLE",
       );
     }
+    // Fail closed at write time: a public-key-only configuration seals values
+    // that this process cannot decrypt, which silently destroys the field on
+    // the first read. Require the private half (and the classical pair when
+    // X25519 is enabled) before accepting a write.
+    if (!readKemPrivateKey()) {
+      raise(
+        503,
+        "PQC_HYBRID_FIELDS=true requires PQC_KEM_PRIVATE_KEY (or KEM_PRIVATE_KEY) to read back sealed fields.",
+        "PQC_FIELD_ENCRYPTION_UNAVAILABLE",
+      );
+    }
+    if (readClassicalPublicKey() && !readClassicalPrivateKey()) {
+      raise(
+        503,
+        "PQC_X25519_PUBLIC_KEY is set but PQC_X25519_PRIVATE_KEY is missing; hybrid envelopes would be unreadable.",
+        "PQC_FIELD_ENCRYPTION_UNAVAILABLE",
+      );
+    }
     if (!(await isMlKemAvailable())) {
       raise(
         503,

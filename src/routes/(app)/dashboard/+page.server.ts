@@ -18,6 +18,7 @@ import type { DashboardWidgetConfig } from "@src/content/types";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { logger } from "@utils/logger";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
+import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { generateUUID as uuidv4 } from "@utils/native-utils";
 import { getHotCollections } from "@src/services/intelligence/behavioral-learner";
 import { rethrow } from "@utils/error-handling";
@@ -58,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
   const user = getAuthenticatedUser(locals);
   // Prefer hook flag; only treat role as admin when locals.isAdmin is undefined
   const isAdminUser = locals.isAdmin === true || isAdmin(user);
-  const tenantRoles = locals.roles ?? [];
+  const tenantRoles = resolveCallerRoles(locals);
 
   // Check if user has permission to access dashboard.
   // Guard tenantRoles: locals.roles can be undefined (e.g. roles not yet loaded), and calling
@@ -143,7 +144,7 @@ export const actions: Actions = {
   default: async ({ request, locals }) => {
     const user = getAuthenticatedUser(locals);
     const isAdminUser = locals.isAdmin === true || isAdmin(user);
-    if (!isAdminUser && !rolesGrantDashboardAccess(locals.roles ?? [])) {
+    if (!isAdminUser && !rolesGrantDashboardAccess(resolveCallerRoles(locals))) {
       throw error(403, "Insufficient permissions to access dashboard");
     }
 

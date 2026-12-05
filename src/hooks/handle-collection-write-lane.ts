@@ -60,6 +60,8 @@ import {
 } from "@src/databases/auth/permission-bitmask";
 import { API_MAX_BODY_SIZE_BYTES, bodyTooLargeMessage } from "@utils/api-body-limits";
 import { isSurfaceStepUp } from "@src/databases/auth/session-user";
+import { securityStore } from "@src/services/security/state-store";
+import { getClientIp } from "@utils/hook-utils";
 import { recordAuditEntry } from "./handle-audit-logging";
 
 /**
@@ -340,6 +342,11 @@ function openWarmMutation(
   prechecked?: { mfaVerified?: boolean; resolvedTenant?: DatabaseId | null },
 ): Promise<void> | void {
   const { request, url, cookies, locals } = event;
+  // The lane skips `handleSecurity`; check the firewall blocklist here (L1,
+  // synchronous) so a blocked IP cannot mutate through the warm path.
+  if (securityStore.isBlockedSync(getClientIp(event))) {
+    raise(403, "IP is blocked", "FORBIDDEN");
+  }
   // 🛡️ Role-level MFA: reject before the body is read so the request can still
   // be replayed by the full pipeline, which owns the step-up redirect/403.
   if (

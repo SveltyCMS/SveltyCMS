@@ -96,7 +96,7 @@ The design takes option 1 as the target and option 2 as the interim deployment n
 
 ## Measurement
 
-`scripts/benchmark-matrix/probe-cluster-scaling.ts` boots the built server K ∈ {1,2,4,8} times on one shared socket and prints RPS(K) plus per-worker efficiency (`rps ÷ K ÷ rps(K=1)`, ideal = 1.00). The load runs in a forked child process — never in the primary's event loop — because an in-primary undici loop measured ~12 requests/10 s on Windows (a libuv/cluster interaction), while the forked shape measures 9–10k RPS against the same server.
+`scripts/probe/` boots the built server K ∈ {1,2,4,8} times on one shared socket and prints RPS(K) plus per-worker efficiency (`rps ÷ K ÷ rps(K=1)`, ideal = 1.00). The load runs in a forked child process — never in the primary's event loop — because an in-primary undici loop measured ~12 requests/10 s on Windows (a libuv/cluster interaction), while the forked shape measures 9–10k RPS against the same server.
 
 ```bash
 bun run build
@@ -104,7 +104,7 @@ DB_TYPE=postgresql DB_HOST=127.0.0.1 DB_PORT=5433 DB_USER=bench \
 DB_PASSWORD=bench DB_NAME=sveltycms_bench PORT=4317 \
 RATE_LIMIT_MAX_REQUESTS=1000000 SECURITY_RATE_LIMIT_SCALE=100 \
 ADMIN_PASSWORD=Admin123! NODE_ENV=production BENCHMARK=true \
-node scripts/benchmark-matrix/probe-cluster-scaling.ts
+node scripts/probe/
 ```
 
 **Measured curve (2026-09-24, bench host, 16 clients, 10 s/op, production mode, same shared `bench-db` that also hosts the other probes):**
@@ -121,7 +121,7 @@ Read the curve, not a single row: run-to-run spread on this machine is ±8–30 
 
 ### Per-tier memory + tail accounting (2026-09-24)
 
-`tests/benchmarks/probe-cache-tiers.test.ts` drives each tier with targeted load and snapshots `/api/system/health?verbose=true` (process RSS is reachable there) + `/api/dashboard/cache-metrics` between phases — the qualitative "bounded" claim is now quantified:
+`tests/benchmarks/probes/probe-cache-tiers.test.ts` drives each tier with targeted load and snapshots `/api/system/health?verbose=true` (process RSS is reachable there) + `/api/dashboard/cache-metrics` between phases — the qualitative "bounded" claim is now quantified:
 
 | Tier                                      | Driven by                          | Measured                                                                                                                                 |
 | :---------------------------------------- | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |

@@ -113,11 +113,25 @@ export async function handleSettingsRoutes(
     if (!group && action && action !== "all" && action !== "general") {
       throw new AppError(`Settings group ${action} not found`, 404);
     }
+    // Admin-only groups carry credentials even in the per-group document (legacy
+    // installs and POST /api/settings/:group can persist arbitrary keys). Match
+    // the remote read gate instead of relying on the dispatcher's system:read.
+    if (group?.adminOnly === true) {
+      requireAdminUser(event, "Admin access required for this settings group");
+    }
+
+    const isAggregate = !action || action === "all" || action === "general";
+    if (isAggregate) {
+      // The aggregate payload includes the private environment (JWT/encryption
+      // keys, DB credentials). A delegated `system:read` principal must not read
+      // it, and even an admin API response does not need the raw secret values.
+      requireAdminUser(event, "Admin access required for aggregate settings");
+    }
 
     // Group settings are stored as a single key in preferences, not in KNOWN_PRIVATE_KEYS.
     // Use direct preferences.get to retrieve arbitrary group keys.
     let settings: unknown;
-    if (action && action !== "all" && action !== "general") {
+    if (!isAggregate) {
       const pref = await cms.db.system.preferences.get(action, {
         scope: "system",
         tenantId: tenantId as any,
@@ -128,7 +142,14 @@ export async function handleSettingsRoutes(
         tenantId: tenantId as any,
       });
     }
-    return rawResponse(event, { success: true, values: settings || {} });
+    return rawResponse(event, {
+      success: true,
+      values: isAggregate
+        ? redactExportedSettings(settings)
+        : event.locals.isAdmin === true
+          ? settings || {}
+          : redactExportedSettings(settings || {}),
+    });
   }
 
   if (["POST", "PATCH", "PUT"].includes(request.method)) {

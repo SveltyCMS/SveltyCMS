@@ -114,9 +114,9 @@ This means GraphQL read queries can work without a session. Mutations and per-re
 Every authenticated `POST /api/graphql` must pass either:
 
 - the same-origin fast path, or
-- the double-submit token pair `X-CSRF-Token` + `csrf_token` / `__Host-csrf_token` cookie.
+- the double-submit token pair `X-CSRF-Token` + `csrf_token` / `__Host-csrf_token` cookie, plus the HttpOnly `csrf_binding` cookie carrying `HMAC-SHA-256(token + sessionId)`.
 
-CSRF is exempt for `GET`, server-to-server API-key/token callers, and `TEST_MODE`.
+CSRF is exempt for `GET`, server-to-server API-key/token callers, and `TEST_MODE` requests that carry a valid `x-test-secret`.
 
 ### Per-resolver permissions
 
@@ -144,7 +144,7 @@ Yoga's own CORS is disabled. The shared security pipeline applies the configured
 
 ### Tenant resolution
 
-The active tenant comes from the host/session/turbo context. In `TEST_MODE`, `x-tenant-id` and `x-test-tenant-id` can override it.
+The active tenant comes from the host/session/turbo context. In `TEST_MODE` with a valid `x-test-secret`, `x-tenant-id` and `x-test-tenant-id` can override it.
 
 Tenant isolation is applied to:
 
@@ -638,21 +638,21 @@ See [Real-Time Updates](./graphql-subscriptions.mdx) for client integration.
 
 ## 14. Environment & request configuration
 
-| Name / header                                  | Effect                                                           | Default                                  |
-| :--------------------------------------------- | :--------------------------------------------------------------- | :--------------------------------------- |
-| `NODE_ENV`                                     | `production` blocks introspection and applies strict CSP         | unset                                    |
-| `BLOCK_GRAPHQL_INTROSPECTION`                  | `"true"` blocks introspection in any environment                 | unset/false                              |
-| `DEMO_MODE`                                    | `"true"` also blocks introspection                               | unset/false                              |
-| `ALLOW_GRAPHQL_PLAYGROUND`                     | Non-production: `"false"` removes relaxed playground CSP         | enabled                                  |
-| `TEST_MODE`                                    | Skips GraphQL CSRF/replay checks and enables test tenant headers | unset/false                              |
-| `BENCHMARK_DEBUG`                              | Logs collection registration details                             | unset/false                              |
-| `SVELTY_L1_MAX_MB`                             | List-tier L1 response-cache byte budget                          | hardware profile, floor 16 MB            |
-| `SVELTY_L1_POINT_MAX_MB`                       | Point-read L1 byte budget                                        | hardware profile, floor 8 MB             |
-| `x-publication-filter` / `?publicationFilter=` | Requested publication filter, clamped for unprivileged users     | `all` privileged / `published` otherwise |
-| `x-idempotency-key` / `x-mutation-id`          | Enables 5-minute mutation replay detection                       | unset                                    |
-| `X-CSRF-Token` + `csrf_token` cookie           | Double-submit CSRF for authenticated POST                        | required on cookie auth                  |
-| `x-api-key` / Bearer                           | API-key auth                                                     | —                                        |
-| `x-website-token`                              | Website-token auth                                               | —                                        |
+| Name / header                                  | Effect                                                                                                                     | Default                                  |
+| :--------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------- |
+| `NODE_ENV`                                     | `production` blocks introspection and applies strict CSP                                                                   | unset                                    |
+| `BLOCK_GRAPHQL_INTROSPECTION`                  | `"true"` blocks introspection in any environment                                                                           | unset/false                              |
+| `DEMO_MODE`                                    | `"true"` also blocks introspection                                                                                         | unset/false                              |
+| `ALLOW_GRAPHQL_PLAYGROUND`                     | Non-production: `"false"` removes relaxed playground CSP                                                                   | enabled                                  |
+| `TEST_MODE`                                    | Skips GraphQL CSRF/replay checks and enables test tenant headers **only when the request carries a valid `x-test-secret`** | unset/false                              |
+| `BENCHMARK_DEBUG`                              | Logs collection registration details                                                                                       | unset/false                              |
+| `SVELTY_L1_MAX_MB`                             | List-tier L1 response-cache byte budget                                                                                    | hardware profile, floor 16 MB            |
+| `SVELTY_L1_POINT_MAX_MB`                       | Point-read L1 byte budget                                                                                                  | hardware profile, floor 8 MB             |
+| `x-publication-filter` / `?publicationFilter=` | Requested publication filter, clamped for unprivileged users                                                               | `all` privileged / `published` otherwise |
+| `x-idempotency-key` / `x-mutation-id`          | Enables 5-minute mutation replay detection                                                                                 | unset                                    |
+| `X-CSRF-Token` + `csrf_token` cookie           | Double-submit CSRF for authenticated POST                                                                                  | required on cookie auth                  |
+| `x-api-key` / Bearer                           | API-key auth                                                                                                               | —                                        |
+| `x-website-token`                              | Website-token auth                                                                                                         | —                                        |
 
 ### Hard-coded limits
 

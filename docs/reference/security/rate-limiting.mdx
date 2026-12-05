@@ -61,7 +61,7 @@ A bucket has `capacity` (max burst) and `refillPerSecond` (refill rate).
 
 ### Volumetric flood protection (L1 pre-filter removed)
 
-The former synchronous per-IP L1 token bucket (`src/utils/rate-limit/l1-filter.ts`,
+The former synchronous per-IP L1 token bucket (`src/utils/rate-limit/`,
 200 req/s) was removed in `e5343a933` / PR #565. It rejected bulk write paths
 before the lane limiter ran (a 100k-document per-item seed died around document
 #244 while the adaptive limiter would have allowed it), and its only tuning knobs

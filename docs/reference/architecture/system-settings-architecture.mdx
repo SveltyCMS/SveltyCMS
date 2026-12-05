@@ -30,7 +30,7 @@ This document details the architecture of the SveltyCMS System Settings. The sys
 2.  **In-Memory Cache for Performance:** For maximum performance, all settings are loaded from the database into a server-side in-memory cache at startup. All runtime requests read from this fast cache, avoiding database queries.
 
 3.  **Filesystem for Defaults:**
-    - **`/src/routes/setup/seed.ts`**: Defines the initial, default values for all system settings and default roles. This provides a predictable fallback and is used to seed the database during the initial setup.
+    - **`/src/services/setup/seed.ts`**: Defines the initial, default values for all system settings and default roles. This provides a predictable fallback and is used to seed the database during the initial setup.
     - User roles are stored in the `auth_roles` database collection and managed via the Access Management interface.
 4.  **Reactive Client-Side Store:** The `src/stores/global-settings.svelte.ts` store holds **public** settings and automatically updates in near real-time using a polling mechanism, ensuring a dynamic UI.
 

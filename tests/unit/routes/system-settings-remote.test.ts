@@ -110,6 +110,31 @@ import {
   loadSettingsGroup,
   saveSettingsGroup,
 } from "@src/routes/(app)/config/system-settings/settings.remote";
+import {
+  runTenantMigration,
+  setMultiTenantConfig,
+} from "@src/routes/(app)/config/system-settings/admin.remote";
+
+describe("admin.remote — system-operator gate", () => {
+  it("rejects a tenant-bound admin for instance-wide commands", async () => {
+    mockUser = {
+      _id: "tenant-admin",
+      role: "admin",
+      isAdmin: true,
+      tenantId: "tenant-a",
+    };
+    mockIsAdmin = true;
+
+    await expect(setMultiTenantConfig({ enabled: true })).resolves.toMatchObject({
+      success: false,
+      error: "Only administrators can configure multi-tenancy mode.",
+    });
+    await expect(runTenantMigration({ direction: "to-multi" })).resolves.toMatchObject({
+      success: false,
+      error: "Only administrators can run tenant migration.",
+    });
+  });
+});
 
 describe("system settings remote functions", () => {
   beforeEach(() => {
@@ -235,6 +260,17 @@ describe("system settings remote functions", () => {
       mockIsAdmin = false;
 
       await expect(loadSettingsGroup({ groupId: "general" })).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(mockSettingsGet).not.toHaveBeenCalled();
+    });
+
+    it("denies an empty or unknown group id to non-admins (aggregate fallthrough)", async () => {
+      mockUser = { _id: "editor-1", role: "editor", isAdmin: false };
+      mockIsAdmin = false;
+
+      await expect(loadSettingsGroup({ groupId: "" })).rejects.toMatchObject({ status: 403 });
+      await expect(loadSettingsGroup({ groupId: "not-a-group" })).rejects.toMatchObject({
         status: 403,
       });
       expect(mockSettingsGet).not.toHaveBeenCalled();

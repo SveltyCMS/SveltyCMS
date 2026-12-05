@@ -35,6 +35,8 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import { isSurfaceStepUp } from "@src/databases/auth/session-user";
+import { securityStore } from "@src/services/security/state-store";
+import { getClientIp } from "@utils/hook-utils";
 import {
   hasPermissionBitmask,
   isPermissionBitsetStale,
@@ -1347,6 +1349,16 @@ function laneHostIsLocal(hostname: string): boolean {
  * no body. A block is returned here so a warm cache entry is never the response.
  */
 function laneThreatResponse(event: RequestEvent): Response | null {
+  // The lane skips `handleSecurity` (and therefore `analyzeRequest`), so the
+  // firewall blocklist must be consulted here or a blocked IP can still read
+  // collections through the warm path. L1 is synchronous; the full pipeline
+  // performs the distributed Redis confirmation on cold requests.
+  if (securityStore.isBlockedSync(getClientIp(event))) {
+    return new Response(null, {
+      status: 403,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (!laneHostIsLocal(event.url.hostname)) {
     const userAgent = event.request.headers.get("user-agent") || "";
     if (isAiOrScannerBot(userAgent)) {

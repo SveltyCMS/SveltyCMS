@@ -169,6 +169,7 @@ function createAuthEvent(pathname: string, options: AuthEventOptions = {}): Requ
   const hostname = options.hostname ?? "localhost";
   const url = new URL(pathname, `${protocol}//${hostname}`);
   const headers = new Headers(options.headers);
+  if (process.env.TEST_API_SECRET) headers.set("x-test-secret", process.env.TEST_API_SECRET);
   const cookieStore: Record<string, string> = { ...options.cookies };
   if (options.sessionCookie) {
     const isSecure = protocol === "https:" && hostname !== "localhost";
@@ -203,9 +204,12 @@ const FUTURE_ISO = new Date(Date.now() + 86_400_000).toISOString() as ISODateStr
 
 describe("handleAuthentication — deep behavioral coverage", () => {
   let savedTestMode: string | undefined;
+  let savedTestSecret: string | undefined;
 
   beforeEach(() => {
     savedTestMode = process.env.TEST_MODE;
+    savedTestSecret = process.env.TEST_API_SECRET;
+    process.env.TEST_API_SECRET = "unit-test-secret";
     vi.clearAllMocks();
     mocks.privateSettings.clear();
     mocks.publicSettings.clear();
@@ -247,6 +251,8 @@ describe("handleAuthentication — deep behavioral coverage", () => {
   afterEach(() => {
     if (savedTestMode === undefined) delete process.env.TEST_MODE;
     else process.env.TEST_MODE = savedTestMode;
+    if (savedTestSecret === undefined) delete process.env.TEST_API_SECRET;
+    else process.env.TEST_API_SECRET = savedTestSecret;
     clearAllSessionCaches();
     clearTurboAuthCache();
     resetRevocationEpochs();
@@ -915,7 +921,10 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       expect(isApiKeyScopeAllowed(["read"], "HEAD")).toBe(true);
       expect(isApiKeyScopeAllowed(["delete"], "DELETE")).toBe(true);
       expect(isApiKeyScopeAllowed(["write"], "PURGE")).toBe(true);
-      expect(isApiKeyScopeAllowed(["posts:*"], "DELETE")).toBe(true);
+      expect(isApiKeyScopeAllowed(["posts:*"], "DELETE", "/api/posts/1")).toBe(true);
+      expect(isApiKeyScopeAllowed(["posts:read"], "GET", "/api/posts/1")).toBe(true);
+      expect(isApiKeyScopeAllowed(["posts:read"], "GET", "/api/users/1")).toBe(false);
+      expect(isApiKeyScopeAllowed(["posts:write"], "POST", "/api/media/upload")).toBe(false);
       expect(isApiKeyScopeAllowed(["graphql"], "POST", "/api/graphql")).toBe(true);
       expect(isApiKeyScopeAllowed(["collection"], "GET", "/api/collections/posts")).toBe(true);
       expect(isApiKeyScopeAllowed(["graphql"], "GET", "/dashboard")).toBe(false);

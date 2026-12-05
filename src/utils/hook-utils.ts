@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { timingSafeEqual } from "node:crypto";
 import { isSiteStarterPublicPath } from "@src/services/site/site-config.server";
 import type { RequestEvent } from "@sveltejs/kit";
 import { json } from "@sveltejs/kit";
@@ -266,9 +267,29 @@ export function getRequestFlags(locals: App.Locals): RequestFlags {
 
 // ─── Path classification ──────────────────────────────────────────────────
 
+/**
+ * Dynamic public documents that happen to end in `.xml`/`.txt`. They are real
+ * server routes, so they must run the tenant/security pipeline and keep the
+ * handler's cache policy — never the immutable static-asset policy.
+ */
+const DYNAMIC_DOCUMENT_EXACT = new Set([
+  "/sitemap.xml",
+  "/sitemap-images.xml",
+  "/sitemap-news.xml",
+  "/robots.txt",
+  "/llms.txt",
+  "/indexnow.txt",
+]);
+const DYNAMIC_SITEMAP_CHUNK_RE = /^\/sitemap-[a-z0-9][a-z0-9-]*-\d+\.xml$/i;
+
+export function isDynamicDocumentRoute(pathname: string): boolean {
+  return DYNAMIC_DOCUMENT_EXACT.has(pathname) || DYNAMIC_SITEMAP_CHUNK_RE.test(pathname);
+}
+
 export function isStaticOrInternalRequest(pathname: string): boolean {
   if (pathname.length < 2) return false;
   if (pathname.startsWith("/api/")) return false;
+  if (isDynamicDocumentRoute(pathname)) return false;
   // `/_app/remote/*` are SvelteKit remote-function transports (dynamic server
   // code) — NOT static. They must pass through the auth/RBAC middleware so
   // auth-gated remote functions see `locals.user`. Static assets under
@@ -492,8 +513,35 @@ export interface ClientIpSource {
   locals?: object;
 }
 
+/**
+ * Timing-safe check for the per-request test credential.
+ *
+ * `TEST_MODE` on its own is a *process* flag; honouring it for every client
+ * turns a harness convenience into a production bypass (WAF, rate limit, audit,
+ * RBAC). Security-sensitive bypasses must also present `x-test-secret`, which
+ * only the harness knows.
+ */
+export function hasValidTestSecret(
+  event: Pick<RequestEvent, "request"> | null | undefined,
+): boolean {
+  const expected = process.env.TEST_API_SECRET;
+  if (!expected) return false;
+  const provided = event?.request?.headers?.get?.("x-test-secret");
+  if (!provided) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Process test mode AND a valid per-request credential. */
+export function isTestBypassRequest(
+  event: Pick<RequestEvent, "request"> | null | undefined,
+): boolean {
+  return resolveTestMode(process.env) && hasValidTestSecret(event);
+}
+
 export function getClientIp(event: ClientIpSource): string {
-  if (IS_TEST_MODE) return "127.0.0.1";
+  if (IS_TEST_MODE && hasValidTestSecret(event as RequestEvent)) return "127.0.0.1";
 
   const locals = event.locals as Record<string, any> | undefined;
   const cached = locals?.__clientIp;
@@ -524,9 +572,19 @@ export function getClientIp(event: ClientIpSource): string {
     } else if (realIp) {
       finalIp = realIp.trim();
     } else if (fwdFor) {
-      const parts = fwdFor.split(",");
-      const candidate = parts[0]?.trim();
-      if (candidate) finalIp = candidate;
+      // Standard proxies APPEND to X-Forwarded-For, so the leftmost entry is
+      // client-controlled. Walk from the right and take the first address that
+      // is not a trusted proxy — that is the closest hop a client cannot forge.
+      const parts = fwdFor
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        if (!isProxyTrusted(parts[i])) {
+          finalIp = parts[i];
+          break;
+        }
+      }
     }
   }
 

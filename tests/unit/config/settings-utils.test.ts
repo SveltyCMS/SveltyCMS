@@ -16,7 +16,7 @@ import {
   mergeImportedGroupValues,
 } from "../../../src/routes/(app)/config/system-settings/settings-utils";
 import type { SettingField } from "@src/services/system/settings-groups.meta";
-import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-utils";
+import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
 function mockCookies(cookies: Record<string, string | undefined>) {
   return {

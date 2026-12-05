@@ -23,7 +23,7 @@
  */
 
 import type { ISODateString } from "@databases/db-interface";
-import { generateCsrfToken, ensureCsrfToken } from "@utils/security/csrf-utils";
+import { generateCsrfToken, ensureCsrfToken, bindCsrfToSession } from "@utils/security/csrf-utils";
 import { generateSecureToken, generateUUID } from "@utils/native-utils";
 import {
   getSessionCookieName,
@@ -111,7 +111,13 @@ function apiKeyActionForMethod(method: string): ApiKeyAction {
  * is granted when the key carries `admin`, `*`, the bare action, or a scoped
  * action (`<resource>:<action>` / `<resource>:*`).
  */
-export function isApiKeyScopeAllowed(scopes: unknown, method: string, pathname?: string): boolean {
+export function isApiKeyScopeAllowed(
+  scopes: unknown,
+  method: string,
+  pathname?: string,
+  /** WebSocket transports have no HTTP namespace; a scoped action is the ceiling. */
+  allowUnboundResource = false,
+): boolean {
   if (!Array.isArray(scopes) || scopes.length === 0) return true;
   const action = apiKeyActionForMethod(method);
   const normalized = scopes
@@ -120,17 +126,35 @@ export function isApiKeyScopeAllowed(scopes: unknown, method: string, pathname?:
   if (normalized.includes("admin") || normalized.includes("*") || normalized.includes(action)) {
     return true;
   }
-  const suffix = `:${action}`;
-  if (normalized.some((scope) => scope.endsWith(suffix) || scope.endsWith(":*"))) {
-    return true;
+
+  const resource = pathname ? /^\/api\/([^/?#]+)/i.exec(pathname)?.[1]?.toLowerCase() : undefined;
+  if (!resource) {
+    if (!allowUnboundResource) return false;
+    return normalized.some((scope) => {
+      const colon = scope.indexOf(":");
+      if (colon <= 0) return false;
+      const scopeAction = scope.slice(colon + 1);
+      return scopeAction === action || scopeAction === "*";
+    });
+  }
+  const singular = resource.endsWith("s") ? resource.slice(0, -1) : resource;
+  const resources = new Set([resource, singular]);
+
+  // `<resource>:<action>` / `<resource>:*` is bound to the request's namespace.
+  // A scope for one resource must never authorize another (the previous suffix
+  // check accepted every `*:read`/`*:write` pair globally).
+  for (const scope of normalized) {
+    const colon = scope.indexOf(":");
+    if (colon <= 0) continue;
+    const scopeResource = scope.slice(0, colon);
+    const scopeAction = scope.slice(colon + 1);
+    if (scopeAction !== action && scopeAction !== "*") continue;
+    if (scopeResource === "*" || resources.has(scopeResource)) return true;
   }
 
   // Legacy resource-only scopes (e.g. `["graphql"]`) predate the
   // `<resource>:<action>` convention. Preserve their original meaning — full
   // access to that resource — without silently granting every other resource.
-  const resource = pathname ? /^\/api\/([^/?#]+)/i.exec(pathname)?.[1]?.toLowerCase() : undefined;
-  if (!resource) return false;
-  const singular = resource.endsWith("s") ? resource.slice(0, -1) : resource;
   return normalized.includes(resource) || normalized.includes(singular);
 }
 
@@ -159,7 +183,12 @@ function getCookiePath(): string {
   return "/";
 }
 
-import { getClientIp, getRequestFlags, resolveTestMode } from "@utils/hook-utils";
+import {
+  getClientIp,
+  getRequestFlags,
+  isTestBypassRequest,
+  resolveTestMode,
+} from "@utils/hook-utils";
 import { getPrivateSettingSync, getPublicSettingSync } from "@src/services/core/settings-service";
 import { getTenantIdFromHostname } from "@utils/tenant";
 import {
@@ -1133,7 +1162,7 @@ export async function resolveBearerTokenForWebSocket(
         return { ok: false };
       }
       const cachedUser = cached.user as unknown as User & { scopes?: unknown };
-      if (!isApiKeyScopeAllowed(cachedUser.scopes, "GET", "/ws")) {
+      if (!isApiKeyScopeAllowed(cachedUser.scopes, "GET", "/ws", true)) {
         return { ok: false };
       }
       return {
@@ -1164,7 +1193,7 @@ export async function resolveBearerTokenForWebSocket(
     if (scopedTenant && apiKey.tenantId && apiKey.tenantId !== scopedTenant) {
       return { ok: false };
     }
-    if (!isApiKeyScopeAllowed(apiKey.scopes, "GET", "/ws")) {
+    if (!isApiKeyScopeAllowed(apiKey.scopes, "GET", "/ws", true)) {
       return { ok: false };
     }
 
@@ -1335,7 +1364,11 @@ async function handleSessionRotation(
         sameSite: isSecure ? "strict" : "lax",
         maxAge: 60 * 60 * 24 * 30,
       });
-      generateCsrfToken(event.cookies, isSecure);
+      // Re-sign the EXISTING CSRF token for the new session. Rotating the raw
+      // token here invalidated the value a parallel tab still held (header vs
+      // cookie mismatch → 403). The token is not a session credential; the
+      // HttpOnly binding is what moves with the session.
+      bindCsrfToSession(event.cookies, isSecure, newSessionId, { rebind: true });
 
       // Retire the predecessor instead of deleting it. Requests already in
       // flight (data preloads, navigations, another tab) still carry the old
@@ -1523,6 +1556,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     turboLocals.user = turboCtx.user;
     turboLocals.roles = turboCtx.roles;
     turboLocals.session_id = sessionId as DatabaseId;
+    // Warm sessions bypass the normal auth block below; bind here so a token
+    // issued anonymously before login is upgraded on its first authenticated hit.
+    bindCsrfToSession(cookies, isSecure, sessionId);
     await bindWarmTurboTenant(turboCtx);
     // 🔒 Tenant fail-closed: this fast path skips session validation, so a
     // tenant-required API path is rejected here when the cached context carries
@@ -1555,7 +1591,10 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   // 🛡️ Turbo-auth only for safe methods — mutations must go through CSRF
   const method = event.request.method;
   if (turboSessionId && (method === "GET" || method === "HEAD" || method === "OPTIONS")) {
-    const turboCtx = turboAuthCache.get(turboSessionId);
+    // Use the checked accessor: it re-verifies max lifetime, security stamp,
+    // local revocation and the distributed revocation marker. The raw cache read
+    // let a logged-out/revoked session keep authorizing for the TTL.
+    const turboCtx = getTurboAuthContext(turboSessionId);
     // 🛡️ Absolute expiry — never slides on access. Prevents timing attacks
     // that infer session liveness from TTL reset patterns.
     if (
@@ -1591,7 +1630,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
 
   // 🚀 UNIVERSAL TURBO AUTH: After CSRF establishment on mutations, check if session is warm
   if (turboSessionId) {
-    const turboCtx = turboAuthCache.get(turboSessionId);
+    const turboCtx = getTurboAuthContext(turboSessionId);
     if (
       turboCtx &&
       Date.now() < turboCtx.expiresAt &&
@@ -1676,8 +1715,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     // Multi-tenant isolation tests opt in explicitly via `x-test-tenant-id` below.
 
     // TEST_MODE: allow black-box multi-tenant isolation tests without flipping
-    // MULTI_TENANT for the whole process. Header is ignored outside test mode.
-    const testMode = resolveTestMode(process.env);
+    // MULTI_TENANT for the whole process. Requires the per-request test secret;
+    // a bare process flag must not let any client pick its tenant.
+    const testMode = isTestBypassRequest(event);
     if (testMode) {
       const explicitTenant = event.request.headers.get("x-test-tenant-id");
       if (explicitTenant && explicitTenant.length > 0 && explicitTenant !== "null") {
@@ -1838,6 +1878,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           locals.session_id = sessionId as DatabaseId;
           locals.sessionAmr = resolution.status === "ok" ? resolution.amr : undefined;
           locals.mfaVerifiedAt = resolution.status === "ok" ? resolution.mfaVerifiedAt : undefined;
+          // Safe upgrade only: anonymous → this session. Never overwrite another
+          // session's binding (a stale request must not undo a rotation).
+          bindCsrfToSession(cookies, isSecure, sessionId);
           if (resolution.status === "ok") {
             locals.sessionRisk = resolution.risk;
             locals.sessionBoundIp = resolution.boundIp ?? undefined;
@@ -2170,7 +2213,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             locals.tenantId as DatabaseId,
           );
 
-          if (cachedToken) {
+          const cachedTokenUsable =
+            cachedToken &&
+            cachedToken.revoked !== true &&
+            !(cachedToken.expiresAt && new Date(cachedToken.expiresAt).getTime() <= Date.now());
+          if (cachedTokenUsable) {
             locals.user = cachedToken.user as unknown as User;
             locals.permissions = cachedToken.user.permissions as string[];
             locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
@@ -2221,6 +2268,8 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
                   {
                     user: locals.user as unknown as Record<string, unknown>,
                     tenantId: locals.tenantId as string,
+                    expiresAt: token.expiresAt ?? null,
+                    revoked: (token as { revoked?: boolean }).revoked === true,
                   },
                   String(token._id),
                   locals.tenantId as DatabaseId,

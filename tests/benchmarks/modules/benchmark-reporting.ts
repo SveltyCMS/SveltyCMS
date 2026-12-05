@@ -56,6 +56,7 @@ import { shouldPublishLedgers } from "../../../scripts/benchmark-matrix/run-scop
 
 /** Canonical history store — full tables live here, not in MDX. */
 export const HISTORY_SQLITE_PATH = "tests/benchmarks/results/history.sqlite";
+export const HISTORY_SQLITE_URL = `https://github.com/SveltyCMS/SveltyCMS/blob/next/${HISTORY_SQLITE_PATH}`;
 
 const SPARKLINE_CHARS = [
   "\u2581",
@@ -474,7 +475,7 @@ interface HistorySparklineRow {
 function historySqliteDetailLink(dbType: string, redis: boolean): string {
   const redisFlag = redis ? 1 : 0;
   return [
-    `**Detail:** [\`${HISTORY_SQLITE_PATH}\`](../../../${HISTORY_SQLITE_PATH})`,
+    `**Detail:** [\`${HISTORY_SQLITE_PATH}\`](${HISTORY_SQLITE_URL})`,
     `\`SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='${dbType}' AND redis=${redisFlag} ORDER BY timestamp DESC\``,
   ].join(" · ");
 }

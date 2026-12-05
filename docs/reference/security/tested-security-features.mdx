@@ -75,8 +75,8 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 #### Hardened Defenses & Fixes (September 2026) {#september-2026-hardened-defenses}
 
 1. **Timing-Attack Defense on Login (CWE-208)**: Neutralized user enumeration by executing `verifyDummyPassword()` against a pre-computed Argon2id hash (`DUMMY_ARGON2_HASH`) in `AuthNamespace.login` whenever a user is not found. Response latency for invalid accounts matches valid-user password hashing (~50–80ms).
-2. **Reverse Proxy IP Spoofing Elimination**: Enforced `getClientIp(event)` across all authentication hooks, password reset flows, audit logging, and WebSocket rate limits. Direct access to raw `X-Forwarded-For` headers is blocked and scanner-enforced via `scripts/scan-security-risk.ts`.
-3. **AST Batch Payload Guard (`batch-size-unbounded`)**: Added context-aware AST security analysis in `scripts/scan-security-risk.ts` using the TypeScript Compiler API. Inspects all API handlers for batch processing and asserts an upper-bound length assertion (`<= 100`) to prevent memory exhaustion and event loop starvation.
+2. **Reverse Proxy IP Spoofing Elimination**: Enforced `getClientIp(event)` across all authentication hooks, password reset flows, audit logging, and WebSocket rate limits. Direct access to raw `X-Forwarded-For` headers is blocked and scanner-enforced via `scripts/security/scan-security-risk.ts`.
+3. **AST Batch Payload Guard (`batch-size-unbounded`)**: Added context-aware AST security analysis in `scripts/security/scan-security-risk.ts` using the TypeScript Compiler API. Inspects all API handlers for batch processing and asserts an upper-bound length assertion (`<= 100`) to prevent memory exhaustion and event loop starvation.
 4. **Non-Blocking Redis Key Scanning**: Replaced synchronous, blocking `redis.keys()` in dashboard metrics with non-blocking `redis.scanIterator()` and bounded counts, protecting Redis event-loop throughput under high load.
 5. **Deterministic SSR Hydration & Localization**: Replaced render-time `crypto.randomUUID()` in UI primitives with Svelte 5's `$props.id()` rune, and consolidated 52+ unpinned date/number formatting call sites into `@utils/format-date` with scanner enforcement (`slop-scanner.ts`).
 6. **API Error Handling Uniformity**: Migrated all remaining handlers in `src/routes/api/[...path]/handlers/` to the canonical `raise(status, message, code)` pattern.
@@ -212,9 +212,9 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 - ✅ **Logout Cookie Attribute Parity**: `clearSessionCookies()` in `src/routes/api/[...path]/handlers/auth.ts` explicitly enforces matching `path: "/"`, `httpOnly: true`, `sameSite`, and `secure` deletion flags aligned with `setSessionCookie()`.
 - ✅ **Transaction Read Isolation**: PostgreSQL and MariaDB `transaction-module.ts` adapters respect `rollback: false`, ensuring non-fatal query misses do not abort outer transactions.
 - ✅ **Media Stream Abort Teardown**: Attached `request.signal` abort listener to destroyed file streams on HTTP client disconnects (`src/routes/api/[...path]/handlers/media.ts`).
-- ✅ **Translation Catalog Integrity**: Automated `scripts/check-translations.ts` checks locale JSON files in `src/messages/` for key parity, empty values, and duplicate catalog keys.
+- ✅ **Translation Catalog Integrity**: Automated `scripts/check/check-translations.ts` checks locale JSON files in `src/messages/` for key parity, empty values, and duplicate catalog keys.
 
-**Files Modified**: `src/routes/api/[...path]/handlers/auth.ts`, `src/databases/postgresql/transaction-module.ts`, `src/databases/mariadb/transaction-module.ts`, `src/routes/api/[...path]/handlers/media.ts`, `scripts/check-translations.ts`.
+**Files Modified**: `src/routes/api/[...path]/handlers/auth.ts`, `src/databases/postgresql/transaction-module.ts`, `src/databases/mariadb/transaction-module.ts`, `src/routes/api/[...path]/handlers/media.ts`, `scripts/check/check-translations.ts`.
 
 **Tests**: `tests/unit/routes/cookie-logout.test.ts`, `tests/unit/databases/transaction-read-isolation.test.ts`.
 
@@ -257,12 +257,12 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Found & fixed (both on the pre-authentication setup wizard):**
 
-- **Pre-auth DDL SQL injection** — `CREATE/DROP DATABASE IF EXISTS \`${db.name}\`` interpolated operator-supplied database names into raw DDL without validation (`src/routes/setup/setup.server.ts`, `setup-service.server.ts`). Fixed with an `assertSafeSqlIdentifier` allowlist so only plain identifiers can reach DDL.
+- **Pre-auth DDL SQL injection** — `CREATE/DROP DATABASE IF EXISTS \`${db.name}\`` interpolated operator-supplied database names into raw DDL without validation (`src/services/setup/setup.server.ts`, `setup-service.server.ts`). Fixed with an `assertSafeSqlIdentifier` allowlist so only plain identifiers can reach DDL.
 - **Pre-auth shell interpolation** — `exec(\`${pm} add ${packageName}\`)`built installer commands via a shell. Fixed with`execFile(pm, ["add", packageName])` args-array calls (`setup/+page.server.ts`, `setup.remote.ts`) — input can never reach a shell.
 
 **Tests**: `tests/unit/scripts/scan-security-risk.test.ts` (SQL, Mongo, eval, shell, path, SSRF, XSS, regex, CSRF/cookie rules), `tests/unit/scripts/scan-osv.test.ts` (batch + parse), `tests/unit/scripts/scan-secret-misuse.test.ts`. The scanner reports **0 findings** on the current codebase.
 
-**Files Modified**: `scripts/security/scan-security-risk.ts`, `scripts/security/scan-osv.ts`, `scripts/security/risk-audit.ts`, `.githooks/pre-commit`, `src/routes/setup/setup.server.ts`, `src/routes/setup/setup-service.server.ts`, `src/routes/setup/+page.server.ts`, `src/routes/setup/setup.remote.ts`.
+**Files Modified**: `scripts/security/scan-security-risk.ts`, `scripts/security/scan-osv.ts`, `scripts/security/risk-audit.ts`, `.githooks/pre-commit`, `src/services/setup/setup.server.ts`, `src/services/setup/`, `src/routes/setup/+page.server.ts`, `src/routes/setup/setup.remote.ts`.
 
 ### 16. Pen-Test Hardening Batch (August 2026)
 
@@ -319,7 +319,7 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 | Password verification | `tests/unit/utils/security.test.ts` | ✅ |
 | Timing attack resistance | `tests/unit/utils/security.test.ts` | ✅ |
 
-| OAuth/Google signup | `tests/e2e/oauth-signup-firstuser.spec.ts` | ✅ |
+| OAuth/Google signup | `tests/e2e/routes/login/oauth.spec.ts` | ✅ |
 | SAML authentication | `tests/unit/auth/sso/saml.test.ts` | ✅ |
 
 ---

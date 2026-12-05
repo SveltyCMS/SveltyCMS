@@ -35,7 +35,7 @@ interface ReceiptView {
 }
 
 export const load: PageServerLoad = async ({ locals, parent, params }) => {
-  const { customerId, email } = await parent();
+  const { customerId, email, emailVerified } = await parent();
   try {
     const tenantId = requireCommerceTenantId(locals.tenantId as string | null);
     const adapter = locals.dbAdapter || getDb();
@@ -60,7 +60,7 @@ export const load: PageServerLoad = async ({ locals, parent, params }) => {
       row &&
       (isAdmin ||
         String(row.customer ?? "") === customerId ||
-        String(row.customerEmail ?? "") === email);
+        (emailVerified === true && String(row.customerEmail ?? "") === email));
     if (!row || !owns) return { order: null };
 
     const order: ReceiptView = {

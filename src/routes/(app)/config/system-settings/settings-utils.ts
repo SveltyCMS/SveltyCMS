@@ -11,7 +11,7 @@
  */
 
 import type { Cookies } from "@sveltejs/kit";
-import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-utils";
+import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 import type { SettingField, SettingGroup } from "@src/services/system/settings-groups.meta";
 
 /**

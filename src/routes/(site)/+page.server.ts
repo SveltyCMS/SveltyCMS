@@ -17,6 +17,7 @@ import { publicEnv } from "@src/stores/global-settings.svelte";
 import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
+import { safeRedirect } from "@utils/security/safe-redirect";
 import type { PageServerLoad } from "./$types";
 
 async function redirectAuthenticatedUserToCms(locals: App.Locals, url: URL): Promise<never> {
@@ -35,10 +36,11 @@ async function redirectAuthenticatedUserToCms(locals: App.Locals, url: URL): Pro
     "en";
 
   const redirectUrl = await contentSystem.getFirstCollectionRedirectUrl(redirectLanguage, tenantId);
+  const safeTarget = safeRedirect(redirectUrl, "");
 
-  if (redirectUrl) {
-    logger.info(`Redirecting editor from / to ${redirectUrl}`, { tenantId });
-    throw redirect(302, redirectUrl);
+  if (safeTarget) {
+    logger.info(`Redirecting editor from / to ${safeTarget}`, { tenantId });
+    throw redirect(302, safeTarget);
   }
 
   if (isAdmin(user)) {

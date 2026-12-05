@@ -1900,10 +1900,12 @@ function isScriptApplicable(script: LedgerScriptMeta, dbKey: string): boolean {
 
 function buildLedgerEntry(script: LedgerScriptMeta): string {
   const tag = shortLabelToTag(script.shortLabel);
-  const relativePath = `../../../${script.path.replace(/\\/g, "/")}`;
+  const sourceUrl = `https://github.com/SveltyCMS/SveltyCMS/blob/next/${script.path
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")}`;
   const collapsed = [
     `<details id="section-${tag.toLowerCase()}">`,
-    `<summary><strong>\u{1F3F7}\uFE0F ${script.label}</strong> \u00B7 \u23F3 pending \u00B7 \u27A1\uFE0F baseline \u00B7 <a href="${relativePath}">source</a></summary>`,
+    `<summary><strong>\u{1F3F7}\uFE0F ${script.label}</strong> \u00B7 \u23F3 pending \u00B7 \u27A1\uFE0F baseline \u00B7 <a href="${sourceUrl}">source</a></summary>`,
     "",
     LEDGER_MARKERS.truth[0],
     `> \u23F3 Pending \u2014 ${script.desc}`,

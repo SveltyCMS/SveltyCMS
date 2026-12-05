@@ -1,0 +1,170 @@
+---
+path: "docs/contributing/finding-files.mdx"
+title: "Find the File"
+description: "The 30-second decision tree for turning what you know — a screen, a phrase, a URL, or a subsystem — into the file you need to edit."
+order: 2
+icon: "mdi:file-search-outline"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "contributing"
+  - "onboarding"
+  - "source-map"
+  - "search"
+  - "tooling"
+---
+
+# Find the File
+
+You know what you want to change. This page finds the file that owns it.
+
+## The 30-second decision tree
+
+```mermaid
+flowchart TD
+    A["I want to change something"] --> B{"What do I know?"}
+    B -->|"I can see it in the browser"| C["Svelte Inspector: Alt+X, then click"]
+    B -->|"A word or phrase"| D["bun run find:file"]
+    B -->|"A URL or API namespace"| E["Generated route map or API namespace map"]
+    B -->|"A subsystem"| F["Generated source map area page"]
+    C --> G["Edit the .svelte file"]
+    D --> G
+    E --> G
+    F --> G
+```
+
+1. **You can see it in the browser** → [Svelte Inspector](../development/svelte-inspector.mdx). Press `Alt+X`, click the element, and the `.svelte` file opens. This is the fastest path for admin UI work.
+2. **You know a word or phrase** → `bun run find:file "media upload"`. The CLI scores file paths, header descriptions, and `Features:` bullets.
+3. **You know the URL or API namespace** → the generated [route map](../reference/generated/routes.mdx) or [API namespace map](../reference/generated/api-namespaces.mdx) tells you which loader, action, or handler serves it.
+4. **You know the subsystem** → open the [source map](../reference/generated/source-map/index.mdx) and its area page (for example services, routes, or databases).
+5. **Still lost** → read the [codebase tour](./codebase-tour.mdx), then run the matching [change recipe](./change-recipes.mdx).
+
+## Search by phrase: `bun run find:file`
+
+The CLI is the general-purpose index. Run it from the repository root:
+
+```bash
+bun run find:file "media upload"
+```
+
+Narrow the search to one area, limit the number of results, or ask for machine-readable output:
+
+```bash
+bun run find:file "media upload" --area services
+bun run find:file "webhook" --limit 10
+bun run find:file "collection builder" --json
+```
+
+`--area` takes an area slug (`routes`, `components`, `databases`, `services`, `utils`, `widgets`, `stores`, `hooks`, `content`, `plugins`, `server`, `themes`, `types`, `root`), not a directory path.
+
+Use a phrase you would expect in a header description or a `Features:` bullet: `"rate limit"`, `"two-factor"`, `"setup wizard"`, `"CSRF"`. If the result is noisy, add `--area` and run it again.
+
+## Search by URL or namespace: generated maps
+
+Three generated pages cover the surfaces that do not render components:
+
+| Question                                                                     | Page                                                                         |
+| :--------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
+| Which route serves `/config/collectionbuilder`? Which loader or action runs? | [Routes map](../reference/generated/routes.mdx)                              |
+| Which handler owns `/api/media`? What permission does it require?            | [API namespace map](../reference/generated/api-namespaces.mdx)               |
+| What lives in `src/services/media`? What does each file do?                  | [Source map](../reference/generated/source-map/index.mdx) and its area pages |
+
+The source map is built from file headers. If a file has no `@description`, it is invisible to the map — and that is a bug worth fixing while you are there.
+
+## Search by subsystem: the source map
+
+The [source map](../reference/generated/source-map/index.mdx) lists every documented area with a one-line summary and a link to the file. Area pages group the same information by directory:
+
+- [services](../reference/generated/source-map/services.mdx)
+- [routes](../reference/generated/source-map/routes.mdx)
+- [databases](../reference/generated/source-map/databases.mdx)
+- [utils](../reference/generated/source-map/utils.mdx)
+- [components](../reference/generated/source-map/components.mdx)
+
+Start at the index, choose the area, then open the file. If the area page does not answer the question, use `bun run find:file` with `--area` to inspect that area directly.
+
+## Search with `rg`
+
+When you already know the function name, permission string, or error code, ripgrep is faster than any index:
+
+```bash
+# Find a media handler
+rg -n "handleMedia" src/routes/api
+
+# Find where a permission is enforced
+rg -n "media:write" src
+
+# List exported entry points in a service directory
+rg -n "export" src/services/media
+```
+
+Useful patterns:
+
+- `rg -n "handleMediaUpload|handleMediaPostDelete" src`
+- `rg -n "ENDPOINT_PERMISSIONS" src/routes/api`
+- `rg -n "@description" src/services/media`
+- `rg -n "raise\(403" src/routes/api`
+
+If `rg` is not installed, use `grep -rn "handleMedia" src`; the results are the same, just slower.
+
+## Which file do I edit?
+
+| Task                                        | Start here                                                                                                                                                         | Tests                                                              | Docs                                                                           |
+| :------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| Add or change a REST endpoint               | `src/routes/api/[...path]/+server.ts` (namespace map), `src/routes/api/[...path]/handlers/<domain>.ts`, `src/routes/api/[...path]/endpoint-permissions.ts`         | `tests/unit/api/`, `tests/integration/api/`                        | `docs/reference/api/index.mdx`                                                 |
+| Add a field widget                          | `src/widgets/core/<name>/` (`index.ts`, `input.svelte`, `display.svelte`, `types.ts`) or `src/widgets/custom/<name>/`                                              | `tests/unit/widgets/`                                              | `docs/development/widgets/development.mdx`                                     |
+| Add an admin page                           | `src/routes/(app)/<area>/+page.svelte`, `+page.server.ts`; add a tile gate in `src/routes/(app)/config/config-tile-permissions.ts` when it belongs under `/config` | `tests/unit/routes/`, `tests/e2e/routes/`                          | `docs/development/ui/index.mdx`                                                |
+| Change authentication or permissions        | `src/databases/auth/`, `src/hooks/handle-authentication.ts`, `src/hooks/handle-authorization.ts`, `src/routes/api/[...path]/endpoint-permissions.ts`               | `tests/unit/auth/`, `tests/unit/permissions/`, `tests/unit/hooks/` | `docs/reference/security/authentication-system.mdx`                            |
+| Change a database adapter                   | `src/databases/db-interface.ts` plus `src/databases/sqlite/`, `src/databases/postgresql/`, `src/databases/mariadb/`, `src/databases/mongodb/`                      | `tests/integration/databases/`, `bun run test:parity`              | `docs/reference/database/index.mdx`                                            |
+| Change content or a collection schema       | `src/content/`, `src/utils/compilation/`, `config/collections/`                                                                                                    | `tests/unit/content/`, `tests/unit/compilation/`                   | `docs/reference/architecture/schema-model.mdx`                                 |
+| Change media upload, processing, or sharing | `src/routes/api/[...path]/handlers/media.ts`, `src/services/sdk/namespaces/media-namespace.ts`, `src/utils/media/`, `src/services/media/`                          | `tests/unit/media/`, `tests/unit/api/media-security.test.ts`       | `docs/reference/architecture/media-system.mdx`, `docs/reference/api/media.mdx` |
+| Change hooks or middleware                  | `src/hooks.server.ts`, `src/hooks/handle-*.ts`                                                                                                                     | `tests/unit/hooks/`                                                | `docs/reference/architecture/server-hooks.mdx`                                 |
+| Change the setup wizard                     | `src/routes/setup/`, `src/services/setup/`                                                                                                                         | `tests/integration/setup-wizard.test.ts`                           | `docs/onboarding/setup-wizard.mdx`                                             |
+| Add a dashboard widget                      | `src/routes/(app)/dashboard/widgets/<name>/` (`index.svelte`, `widget.json`, `readme.mdx`)                                                                         | `tests/unit/dashboard/`, `tests/e2e/routes/dashboard/`             | `docs/development/dashboard/development.mdx`                                   |
+| Add or change a docs page                   | `docs/`                                                                                                                                                            | `bun run lint:docs`                                                | `docs/contributing/contributing-docs.mdx`                                      |
+| Add or change a gate                        | `scripts/check/rule-registry.ts`, `scripts/lint/`, `scripts/check/`                                                                                                | `tests/unit/scripts/`                                              | `docs/contributing/validation-pipeline.mdx`                                    |
+
+## If the file has no `@description`, add one
+
+The source map is generated from file headers. A file without `@file` is invisible, and a missing `@description` leaves the generated entry hard to search — which makes the next contributor's search slower.
+
+```typescript
+/**
+ * @file src/services/media/image-processor.ts
+ * @description Resizes and converts uploaded images into the configured variants.
+ *
+ * Features:
+ * - Sharp-based resize and format conversion
+ * - Preserves focal points from media metadata
+ */
+```
+
+Svelte files use an HTML comment at the top:
+
+```svelte
+<!--
+  @file src/components/ui/button.svelte
+  @description Native button with variants, sizes, and an optional href.
+  @component
+-->
+```
+
+When you add the header, regenerate the map.
+
+## Do not hand-edit generated docs
+
+The pages under `docs/reference/generated/` are generated. Do not edit them by hand; the next run overwrites your changes. Regenerate them instead:
+
+```bash
+bun run docs:source-map
+```
+
+If a generated page is wrong, fix the source header or the generator input, then run the command again. The same rule applies to the route and API namespace maps.
+
+## Related
+
+- [Codebase tour](./codebase-tour.mdx) — one read request and one write request, end to end
+- [Change recipes](./change-recipes.mdx) — task → files → tests → docs
+- [Svelte Inspector](../development/svelte-inspector.mdx) — click the UI, open the component
+- [Contributing to the documentation](./contributing-docs.mdx) — where a page belongs

@@ -43,11 +43,11 @@ The SveltyCMS Content System is a high-performance, reactive engine. The server 
 
 ### 1. Reactive Stores (Client)
 
-| Store                | File                                    | Role                                                                                          |
-| :------------------- | :-------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| **Content registry** | `src/stores/content-registry.svelte.ts` | Global tree + schema catalog; `contentVersion`; `waitForReload()`                             |
-| **Collection store** | `src/stores/collection-store.svelte.ts` | Active collection, mode, form `activeValue`; FNV structure fingerprint; `patchActiveSchema()` |
-| **Consent store**    | `src/stores/consent-store.svelte.ts`    | GDPR prefs (localStorage) — **never cleared by content HMR**                                  |
+| Store                | File                                                 | Role                                                                                          |
+| :------------------- | :--------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| **Content registry** | `src/stores/content-registry.svelte.ts`              | Global tree + schema catalog; `contentVersion`; `waitForReload()`                             |
+| **Collection store** | `src/stores/collection-store.svelte.ts`              | Active collection, mode, form `activeValue`; FNV structure fingerprint; `patchActiveSchema()` |
+| **Consent store**    | `src/plugins/cookie-consent/consent-store.svelte.ts` | GDPR prefs (localStorage) — **never cleared by content HMR**                                  |
 
 Content registry uses **Svelte 5 runes** as the single source of truth for the content tree. Soft HMR only runs `invalidate("app:content")` so consent, session cookies, and editor mode survive schema recompiles.
 
@@ -313,20 +313,20 @@ When widgets _are_ active, `modify-request.ts` caches the resolved `{ field, wid
 
 Use these suites for create / update / find / mixed baselines (SQLite default local):
 
-| Suite            | File                                            | What it measures                                     |
-| :--------------- | :---------------------------------------------- | :--------------------------------------------------- |
-| Adapter CRUD     | `tests/benchmarks/database-performance.test.ts` | INSERT / FIND ONE / UPDATE / DELETE (direct adapter) |
-| Local throughput | `tests/benchmarks/local-api-throughput.test.ts` | Wave writes + `findOne` reads (no HTTP)              |
-| HTTP findById    | `tests/benchmarks/api-latency.test.ts`          | `HTTP: findById @ 8c`                                |
-| Mixed workload   | `tests/benchmarks/mixed-workload.test.ts`       | Weighted REST read/search + GraphQL + health         |
-| Truth layers     | `tests/benchmarks/truth-latency.test.ts`        | Logic vs LocalCMS vs HTTP                            |
+| Suite            | File                                                    | What it measures                                     |
+| :--------------- | :------------------------------------------------------ | :--------------------------------------------------- |
+| Adapter CRUD     | `tests/benchmarks/database-performance.test.ts`         | INSERT / FIND ONE / UPDATE / DELETE (direct adapter) |
+| Local throughput | `tests/benchmarks/archive/local-api-throughput.test.ts` | Wave writes + `findOne` reads (no HTTP)              |
+| HTTP findById    | `tests/benchmarks/api-latency.test.ts`                  | `HTTP: findById @ 8c`                                |
+| Mixed workload   | `tests/benchmarks/mixed-workload.test.ts`               | Weighted REST read/search + GraphQL + health         |
+| Truth layers     | `tests/benchmarks/truth-latency.test.ts`                | Logic vs LocalCMS vs HTTP                            |
 
 ```bash
 # Baseline adapter CRUD (record into history / MDX when desired)
 BENCHMARK_RECORD=1 bun test tests/benchmarks/database-performance.test.ts
 
 # Local CMS write/read throughput
-bun test tests/benchmarks/local-api-throughput.test.ts
+bun test tests/benchmarks/archive/local-api-throughput.test.ts
 
 # HTTP findById + mixed
 bun test tests/benchmarks/api-latency.test.ts

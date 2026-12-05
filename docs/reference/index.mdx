@@ -35,7 +35,7 @@ The complete programmatic surface of SveltyCMS — Remote Functions, REST, Graph
 
 ### 🏗️ [System Architecture](./architecture/index.mdx)
 
-The architectural blueprint of SveltyCMS — from the Svelte 5 (Runes) reactive engine to the DB-agnostic adapter pattern. 45+ documents covering the core engine, lifecycle, modules, and design decisions.
+The architectural blueprint of SveltyCMS — from the Svelte 5 (Runes) reactive engine to the DB-agnostic adapter pattern. 58 documents covering the core engine, lifecycle, modules, and design decisions.
 
 **Key topics**: Server hooks & middleware, initialization workflow, state management, content system, plugin architecture, [e-commerce](../guides/content/ecommerce.mdx), multilingual i18n, telemetry
 
@@ -65,15 +65,32 @@ UI component architecture for the collection display system — entry lists, fie
 
 ---
 
+### 🗂️ Enterprise inventories
+
+- [Identity audit inventory](./enterprise-identity-audit-inventory.mdx) — identity controls and evidence map.
+- [Tenancy inventory](./enterprise-tenancy-inventory.mdx) — tenant isolation controls and coverage.
+- [Workflow DB inventory](./enterprise-workflow-db-inventory.mdx) — workflow persistence and audit coverage.
+
+---
+
+### 🗺️ [Generated Reference](./generated/index.mdx)
+
+Generated indexes that stay current with the repository — the source map (file → purpose), the route map (URL → page/server/tests), and the API namespace map (namespace → permission/handler).
+
+**Key topics**: source map, route map, API namespace map, file search, contributor navigation
+
+---
+
 ## 🔗 Quick Navigation
 
 | Section                                  | Documents | Primary Audience           |
 | ---------------------------------------- | --------- | -------------------------- |
 | [API](./api/index.mdx)                   | 15        | Developers, Integrators    |
-| [Architecture](./architecture/index.mdx) | 45        | Architects, Developers     |
+| [Architecture](./architecture/index.mdx) | 58        | Architects, Developers     |
 | [Security](./security/index.mdx)         | 12        | Security Engineers, Admins |
 | [Database](./database/index.mdx)         | 10        | DevOps, Backend Developers |
 | [Components](./components/index.mdx)     | 11        | Frontend Developers        |
+| [Generated](./generated/index.mdx)       | 18        | Contributors, Maintainers  |
 
 ---
 
@@ -84,3 +101,4 @@ UI component architecture for the collection display system — entry lists, fie
 - Check the [Security Reference](./security/index.mdx) for hardening your deployment
 - See [Database Reference](./database/index.mdx) for adapter selection and configuration
 - Browse [Components Reference](./components/index.mdx) for UI architecture details
+- Find a file with the [Generated Reference](./generated/index.mdx) (source, route, and API maps)

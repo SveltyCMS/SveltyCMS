@@ -219,7 +219,7 @@ const safeColor = isValidHex(color) ? color : "#000000";
 
 ### 6. Email Widget - Disposable Email Blocking ✅
 
-**File**: `src/widgets/custom/email/index.ts`
+**File**: `src/widgets/core/email/index.ts`
 
 **Vulnerability**: Spam and abuse via temporary/disposable email addresses.
 
@@ -369,7 +369,7 @@ const schema = object({
 
 ### 9. MegaMenu Widget - XSS Prevention ✅
 
-**File**: `src/widgets/core/mega-menu/display.svelte`
+**File**: `src/widgets/custom/mega-menu/display.svelte`
 
 **Vulnerability**: Cross-Site Scripting (XSS) via malicious HTML in menu titles and descriptions.
 
@@ -377,7 +377,7 @@ const schema = object({
 
 ```
 <script>
-	import Sanitize from '@root/src/components/sanitize.svelte';
+	import Sanitize from '@root/src/utils/sanitize.svelte';
 </script>
 
 <!-- Menu title with strict sanitization -->
@@ -715,7 +715,7 @@ Use this checklist when creating new widgets:
 
 ### Sanitize Component
 
-**File**: `src/components/sanitize.svelte`
+**File**: `src/utils/sanitize.svelte`
 
 ```
 <Sanitize html={userContent} profile="strict" />

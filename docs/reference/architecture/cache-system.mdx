@@ -346,6 +346,7 @@ const result = await cacheService.getOrSetSWR(
 );
 ```
 
+<a id="collection-list-queries-entry-list--collectionservice"></a>
 ### Collection List Queries (entry-list / CollectionsNamespace) {#collection-list-queries-entry-list--collectionservice}
 
 Editorial list views are cached through `CollectionsNamespace.find()` using **getOrSetSWR**, not raw `get`/`set`.

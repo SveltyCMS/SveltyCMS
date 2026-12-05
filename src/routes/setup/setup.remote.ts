@@ -11,6 +11,8 @@ import { logger } from "@utils/logger";
 import * as v from "valibot";
 import type { AdminUser, DbConfig, SystemSettings } from "./setup-types";
 import { lazyModule } from "@utils/lazy-module";
+import { isSetupComplete } from "@utils/setup-check-fast";
+import { raise } from "@utils/error-handling";
 import {
   assertSetupAccessAllowed,
   assertSetupToken,
@@ -107,10 +109,19 @@ const loadSetupServerModule = /* @__PURE__ */ lazyModule(
  * Fail closed before a remote setup command runs: no `SETUP_TOKEN` means the
  * wizard is local-only unless `ALLOW_REMOTE_SETUP=1`. The address adapter may
  * throw; `resolveSetupClientAddress` maps that to `null`, which is remote.
+ *
+ * Once setup is complete the remote transport must be closed entirely — the
+ * loopback exception exists for the *first install* only. Without this check a
+ * same-host reverse proxy makes every external request look loopback and an
+ * unauthenticated attacker can re-run setup (reset the admin password and
+ * overwrite config/private.ts).
  */
 function assertRemoteSetupAllowed(
   event: ReturnType<typeof getRequestEvent> = getRequestEvent(),
 ): void {
+  if (isSetupComplete()) {
+    raise(403, "Setup already complete", "SETUP_ALREADY_COMPLETE");
+  }
   assertSetupAccessAllowed(resolveSetupClientAddress(() => event.getClientAddress()));
 }
 
@@ -194,7 +205,9 @@ export const completeSetup = command(
 );
 
 export const testEmailConnection = command(testEmailConnectionSchema, async (cfg) => {
-  assertRemoteSetupAllowed();
+  const event = getRequestEvent();
+  assertRemoteSetupAllowed(event);
+  assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { testEmailConnection: fn } = await loadSetupServerModule();
   return fn(cfg);
 });
@@ -202,20 +215,26 @@ export const testEmailConnection = command(testEmailConnectionSchema, async (cfg
 export const testRedisConnection = command(
   testRedisConnectionSchema,
   async ({ host = "localhost", port = 6379, password }) => {
-    assertRemoteSetupAllowed();
+    const event = getRequestEvent();
+    assertRemoteSetupAllowed(event);
+    assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
     const { testRedisConnection: fn } = await loadSetupServerModule();
     return fn(host, port, password);
   },
 );
 
 export const probeRedis = query(optionalEmptySchema, async () => {
-  assertRemoteSetupAllowed();
+  const event = getRequestEvent();
+  assertRemoteSetupAllowed(event);
+  assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const { probeRedis: fn } = await loadSetupServerModule();
   return fn();
 });
 
 export const installDatabaseDriver = command(dbDriverTypeSchema, async (dbType) => {
-  assertRemoteSetupAllowed();
+  const event = getRequestEvent();
+  assertRemoteSetupAllowed(event);
+  assertSetupToken(readSetupTokenFromRequest(event.request, event.cookies));
   const [{ execFile }, { existsSync }, { join }, { promisify }] = await Promise.all([
     import("node:child_process"),
     import("node:fs"),

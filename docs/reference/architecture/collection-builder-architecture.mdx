@@ -107,7 +107,7 @@ Located at `src/content/index.ts`, this singleton is responsible for bridging th
 
 ### 4. Integrity & Safety Layer
 
-Located in `src/utils/schema/` and `src/services/MigrationEngine.ts`, this layer guards against data corruption:
+Located in `src/utils/schema/` and `src/services/core/migration-engine.ts`, this layer guards against data corruption:
 
 - **Tree Validator**: Prevents cyclic dependencies (A->B->A) and path collisions during reordering.
 - **Drift Detection**: Compares the _Code Definition_ (Target) vs _Database Schema_ (Current) to detect potentially destructive changes (e.g., removing a field, changing a widget type).

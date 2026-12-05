@@ -264,6 +264,7 @@ CSS exports (`[data-theme='...'] { ... }`) pasted as JSON with a `css` or `code`
 
 **Contrast warnings:** On import, SveltyCMS runs an advisory WCAG AA audit (body text, button labels, accent on surface). Failures appear as toast warnings — imports are not blocked.
 
+<a id="my-overrides"></a>
 ### My Overrides (per-user preferences) {#my-overrides}
 
 **`/config/design-system?tab=overrides` — available to every signed-in user, no admin rights required. It is the last tab, after the workspace tabs, because it is personal rather than shared.**
@@ -332,7 +333,7 @@ Drop a `.json` file into the `/src/themes/` directory and Vite auto-imports it t
 }
 ```
 
-**Example — Developer Workbench** (custom theme, save to `src/themes/developer-workbench.json`):
+**Example — Developer Workbench** (custom theme, save to `src/themes/`):
 
 ```
 {
@@ -356,7 +357,7 @@ Drop a `.json` file into the `/src/themes/` directory and Vite auto-imports it t
 }
 ```
 
-**Example — Distraction-Free Writer** (custom theme, save to `src/themes/distraction-free-writer.json`):
+**Example — Distraction-Free Writer** (custom theme, save to `src/themes/`):
 
 ```
 {
@@ -439,7 +440,7 @@ Additionally, a **sticky action bar** region (`Slot name="sticky-action-bar"`) a
 {/if}
 ```
 
-Each region is independently toggleable at runtime via the `ui` singleton store (`src/stores/ui-store.svelte`):
+Each region is independently toggleable at runtime via the `ui` singleton store (`src/stores/ui-store.svelte.ts`):
 
 ```
 // Switch between layouts in real time
@@ -448,7 +449,7 @@ ui.toggle("rightSidebar", "full"); // Show entry inspector
 ui.toggle("pageheader", "hidden"); // Hide breadcrumbs
 ```
 
-The `ui-store` is verified by unit tests (`tests/unit/ui-store.test.ts`) confirming toggle operations, singleton behavior, and screen-size-aware `updateLayout()` calls.
+The `ui-store` is verified by unit tests (`tests/unit/stores/ui-store.test.ts`) confirming toggle operations, singleton behavior, and screen-size-aware `updateLayout()` calls.
 
 ### How Components Use Layout State
 
@@ -844,7 +845,7 @@ Plugins register into these slots via the `PluginSlot` system (`src/plugins/type
 Every admin page lives inside a 6-region shell controlled by `ui-store`:
 
 ```
-import { ui } from "@src/stores/ui-store.svelte";
+import { ui } from "@src/stores/ui-store.svelte.ts";
 
 // Toggle any region independently
 ui.toggle("leftSidebar", "hidden");

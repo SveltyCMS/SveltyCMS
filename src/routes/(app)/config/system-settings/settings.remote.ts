@@ -15,7 +15,7 @@ import type { SettingGroup } from "@src/services/system/settings-groups.meta";
 import { isAdmin } from "@src/databases/auth/constants";
 import { AppError } from "@utils/error-handling";
 
-const groupIdSchema = v.pipe(v.string(), v.maxLength(128));
+const groupIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const loadSettingsGroupSchema = v.object({
   groupId: groupIdSchema,
   bypassCache: v.optional(v.boolean(), false),
@@ -56,7 +56,10 @@ function requireAdmin() {
  */
 function requireReadAccess(groupId: string, group: SettingGroup | undefined) {
   const event = requireUser();
-  if (groupId === "all" || groupId === "general" || group?.adminOnly === true) {
+  // Unknown groups fall through to the aggregate `all` payload, which contains
+  // the private environment (JWT/encryption keys, DB credentials). Treat an
+  // unknown/empty id as admin-only instead of letting `""` select the aggregate.
+  if (!group || groupId === "all" || groupId === "general" || group.adminOnly === true) {
     requireAdmin();
   }
   return event;

@@ -41,6 +41,8 @@ import { POST } from "../../../src/routes/api/preview/authorize/+server";
 const mockGenerate = vi.mocked(previewService.generatePreviewUrl);
 const mockLicense = vi.mocked(requireEditableWebsiteLicense);
 const mockCsrf = vi.mocked(validateCsrfForRequest);
+const mockFindById = vi.fn();
+const mockGetSchema = vi.fn();
 
 type AuthorizeEvent = Parameters<typeof POST>[0];
 
@@ -66,6 +68,12 @@ function makeEvent(
           ? options.user
           : { _id: { toString: () => "u1" }, email: "editor@test.com", role: "editor" },
       tenantId: "t1",
+      cms: {
+        collections: {
+          findById: mockFindById,
+          getSchema: mockGetSchema,
+        },
+      },
     },
     cookies: makeCookies(),
   } as unknown as AuthorizeEvent;
@@ -90,6 +98,11 @@ describe("POST /api/preview/authorize", () => {
       hasLicense: true,
     });
     mockGenerate.mockReturnValue("https://example.test/posts/draft?preview_token=signed-token");
+    mockFindById.mockImplementation(async (_collectionId: string, entryId: string) => ({
+      success: true,
+      data: { _id: entryId, title: "Draft" },
+    }));
+    mockGetSchema.mockResolvedValue(schema);
   });
 
   it("returns a signed preview URL for a schema and entry", async () => {
@@ -148,6 +161,15 @@ describe("POST /api/preview/authorize", () => {
 
     expect(response.status).toBe(503);
     expect(body.success).toBe(false);
+  });
+
+  it("rejects an entry the caller cannot read and never signs it", async () => {
+    mockFindById.mockResolvedValueOnce({ success: false, error: new Error("not found") });
+
+    const response = await POST(makeEvent({ schema, entry }));
+
+    expect(response.status).toBe(404);
+    expect(mockGenerate).not.toHaveBeenCalled();
   });
 
   it("keeps two parallel authorizations on their own entry", async () => {

@@ -72,7 +72,7 @@ export interface UIState {
 
 ## 3. Screen Size Breakpoints
 
-Imported from `src/utils/screen-size.ts`:
+Imported from `src/stores/screen-size-store.svelte.ts`:
 
 | Enum           | Width         |
 | -------------- | ------------- |
@@ -103,7 +103,7 @@ Routes must explicitly register their context via `ui.setRouteContext({ ... })` 
 
 ```typescript
 // Example: Collection Builder page
-import { ui } from "@src/stores/ui-store.svelte";
+import { ui } from "@src/stores/ui-store.svelte.ts";
 
 onMount(() => {
   ui.setRouteContext({ isCollectionBuilder: true });
@@ -249,7 +249,7 @@ moduleEffectCleanup = $effect.root(() => {
 
 ```svelte
 <script>
-  import { ui } from '@src/stores/ui-store.svelte';
+  import { ui } from '@src/stores/ui-store.svelte.ts';
 
   const isFull = $derived(ui.state.leftSidebar === 'full');
   const isVisible = $derived(ui.isLeftSidebarVisible); // !== 'hidden'
@@ -267,7 +267,7 @@ moduleEffectCleanup = $effect.root(() => {
 ```svelte
 <script>
   import { onMount } from 'svelte';
-  import { ui } from '@src/stores/ui-store.svelte';
+  import { ui } from '@src/stores/ui-store.svelte.ts';
 
   onMount(() => {
     ui.setRouteContext({ isImageEditor: true });
@@ -279,7 +279,7 @@ moduleEffectCleanup = $effect.root(() => {
 ### Forcing a layout recalculation
 
 ```typescript
-import { ui } from "@src/stores/ui-store.svelte";
+import { ui } from "@src/stores/ui-store.svelte.ts";
 
 // After a route change that didn't trigger the $effect
 ui.forceUpdate();

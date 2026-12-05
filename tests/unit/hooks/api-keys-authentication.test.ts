@@ -73,6 +73,7 @@ function createMockEvent(pathname: string, authHeader?: string): RequestEvent {
       method: "GET",
       headers,
     },
+    getClientAddress: () => "127.0.0.1",
     cookies: {
       get: vi.fn(),
       set: vi.fn(),
@@ -103,7 +104,7 @@ describe("handleAuthentication Middleware - API Keys", () => {
       hash,
       prefix,
       userId: "user-123",
-      scopes: ["content:read"],
+      scopes: ["collections:read"],
       permissions: ["read:collection:posts"],
       revoked: false,
       usageCount: 0,
@@ -122,7 +123,7 @@ describe("handleAuthentication Middleware - API Keys", () => {
     expect(user).toBeDefined();
     expect(user?._id).toBe("apikey:key-123");
     expect(user?.tenantId).toBe("t1");
-    expect(user?.scopes).toContain("content:read");
+    expect(user?.scopes).toContain("collections:read");
     // Usage stats are aggregated in memory; flush once to observe the single
     // batched write. getClientIp returns the test loopback in TEST_MODE
     // (hook-utils shortcut; no XFF trust).

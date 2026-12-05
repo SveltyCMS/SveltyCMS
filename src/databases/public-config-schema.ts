@@ -39,7 +39,7 @@ export const publicConfigSchema = object({
   // "use the translated `logo_slogan` catalog value".
   SITE_SLOGAN: optional(pipe(string(), maxLength(SITE_SLOGAN_MAX_LENGTH))),
   TIMEZONE: optional(string()),
-  PASSWORD_MIN_LENGTH: optional(pipe(number(), minValue(1)), 8),
+  PASSWORD_MIN_LENGTH: optional(pipe(number(), minValue(8), maxValue(128)), 12),
 
   // --- Language Configuration ---
   DEFAULT_CONTENT_LANGUAGE: pipe(string(), minLength(1)),

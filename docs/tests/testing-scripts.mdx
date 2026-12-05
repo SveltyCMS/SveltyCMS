@@ -309,7 +309,15 @@ Svelte 5 + Accessibility + RTL + Quality + Security scanner. Catches issues oxli
 
 Suppression entries in `.slop-suppress.json` are validated on load and matched by exact path or directory prefix only (never a substring), so one file cannot silently silence a sibling.
 
-**Code quality checks:** XSS (`{@html}`), RTL compatibility, button variant validation, file naming, duplicate content, stale-placeholder tracking.
+**Code quality checks:** XSS (`{@html}`), RTL compatibility, button variant validation, file naming, duplicate content, stale-placeholder tracking, and stale-code advisories:
+
+| Advisory category    | Detects                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commented-out-code` | 3+ consecutive line-commented statements or multi-line block-commented code (license/JSDoc headers, TODOs, prose, and separators are ignored)        |
+| `deprecated-stub`    | `@deprecated`/`@legacy`/`@unused` declarations whose body is empty, returns `undefined`/`null`, or throws a “removed/not implemented” error          |
+| `debug-leftover`     | `debugger` statements and `console.log/debug/dir/trace` in application code (CLI, logger, benchmark, compiler, and Vite-plugin entries are excluded) |
+
+These are **info** advisories: they never fail `--strict` by themselves, and `slop:suppress` works line-scoped on each one.
 
 **Security architecture checks (6 rules):**
 
@@ -329,16 +337,19 @@ Suppression entries in `.slop-suppress.json` are validated on load and matched b
 | Mutating fetch + CSRF | `fetch("/api/...", { method: POST/PATCH/PUT/DELETE })` without `X-CSRF-Token` — prefer `fetchApi`/`clientJsonHeaders`                                          |
 | RegExp interpolation  | `new RegExp(\`...${input}...\`)` without escaping — regex injection / ReDoS footgun                                                                            |
 
-Use `slop:suppress` in a comment to skip a file.
+Use `slop:suppress` on the offending line (or up to two lines above) — optionally scoped to a category, e.g. `// slop:suppress commented-out-code — kept as a migration reference` — to skip one finding.
 
 ```bash
 bun run slop                              # Check all files
 bun run slop --strict                     # CI mode (fail on findings)
 bun run scripts/security/slop-scanner.ts --fix     # Check + autofix
 bun run scripts/security/slop-scanner.ts --surface # List the advisory inventory
+bun run dead:code                          # Scan + AST-linkmap dead-module report
 ```
 
-Unused exports are classified into **dead-code candidates** (`unused-export` — referenced nowhere in `src`/`scripts`/root/`tests`/`docs`; actionable) and two advisory inventories: **export-surface** (referenced by tests/docs only — test-only reset helpers and documented public API) and **duplicate-export-name** (the same distinctive name exported by several modules — usually a legitimate re-export bridge or remote/server contract symmetry).
+Module-graph dead code is owned by the AST linkmap (`scripts/check/analyze-linkmap.ts`), which resolves real import edges instead of guessing from text. `--dead-code` (or `bun run dead:code`) prints its actionable subset: orphan modules, runtime-dead exports (**test-only usages excluded**), and same-directory single-caller merge candidates. It is opt-in because the analyzer builds a TypeScript program; the regular scan stays fast.
+
+The scanner's two remaining advisory buckets are inventories, not findings: **export-surface** (test-only helpers and documented public API) and **duplicate-export-name** (the same distinctive name exported by several modules — usually a legitimate re-export bridge or remote/server contract symmetry).
 
 The two advisory categories are **not findings**: they are summarised on a separate `🗂️  Inventory:` line, never counted in the `errors / warnings / infos` total, and never affect `--strict`. A clean tree therefore reports `0 errors, 0 warnings, 0 infos` while still tracking the public/test surface. Use `--surface` / `--verbose` (or `SLOP_PRINT_CAP`) to print the inventory.
 
@@ -501,7 +512,7 @@ bun run check:lockfile
 
 ### `scripts/check/check-route-efficiency.ts` — route-load efficiency scan
 
-Scans `.server.ts` and `+server.ts` files under `src/routes/` for two patterns: a direct `dbAdapter.crud.*` / `.content` / `.collection` / `.system` / `.auth` call that bypasses `LocalCMS` (and with it the shared cache, tracing and tenant guards), and a sequential-`await` waterfall — four or more consecutive `const`/`let` statements that each `await` with no `Promise.all`. `src/routes/api/[...path]/+server.ts` and `src/routes/api/testing/+server.ts` are the whitelisted raw-DB routes; any path containing `testing` is exempt from the bypass rule.
+Scans `.server.ts` and `+server.ts` files under `src/routes/` for two patterns: a direct `dbAdapter.crud.*` / `.content` / `.collection` / `.system` / `.auth` call that bypasses `LocalCMS` (and with it the shared cache, tracing and tenant guards), and a sequential-`await` waterfall — four or more consecutive `const`/`let` statements that each `await` with no `Promise.all`. `src/routes/api/[...path]/+server.ts` and `src/routes/api/[...path]/handlers/testing.ts` are the whitelisted raw-DB routes; any path containing `testing` is exempt from the bypass rule.
 
 `--check` exits 1 only when a **critical** violation exists. Both current rules emit `advisory`, so the gate reports rather than blocks until a rule is promoted.
 
@@ -632,12 +643,12 @@ bun run scripts/probe/wait-for-ready.ts tcp:127.0.0.1:5432 --timeout=90000 --int
 bun run scripts/probe/wait-for-ready.ts http://127.0.0.1:4173/api/system/health --pid=1234
 ```
 
-### `scripts/probe/probe-adaptive-update-lane.ts` — UPDATE Lane Micro-Benchmark
+### `scripts/probe/` — UPDATE Lane Micro-Benchmark
 
 Measures an idle single update through `NetworkDbQueueGate` twice: coalesced (`SVELTY_WRITE_COALESCING=1`) vs adaptive (`SVELTY_WRITE_COALESCE_UPDATE=1`). Local runs on 2026-10-18 (5 000 samples, 500 warm-up, no database): coalesced **p50 ≈2–3 µs / p95 ≈6 µs / max 2.3–2.5 ms**; adaptive **p50 ≈0.3–0.4 µs / p95 ≈0.5–0.6 µs / max 11–13 µs**. The adaptive lane removes the scheduler hop only when nothing else is queued or in flight.
 
 ```bash
-bun run scripts/probe/probe-adaptive-update-lane.ts
+bun run scripts/probe/
 ```
 
 ### `scripts/bundle-stats.ts` — Bundle Analytics

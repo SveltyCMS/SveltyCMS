@@ -21,6 +21,7 @@ import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
 import { normalizeEmail } from "@utils/normalize-email";
 import { verifyDummyPassword } from "@utils/security/crypto";
+import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { dateToISODateString, nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -191,6 +192,7 @@ export async function verifyMagicLink({
       ...(sessionCookie.attributes as Record<string, unknown>),
       path: "/",
     });
+    bindCsrfToSession(cookies, isSecure === true, session._id, { rebind: true });
 
     // Update user last active status and auth method
     auth

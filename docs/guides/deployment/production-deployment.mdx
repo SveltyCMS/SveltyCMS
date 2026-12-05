@@ -524,7 +524,7 @@ pm2 list
 
 For high-traffic production, increase session cache TTL to reduce database queries.
 
-**File**: `src/hooks/handleAuthentication.ts`
+**File**: `src/hooks/handle-authentication.ts`
 
 ```
 // Current (5 minutes)
@@ -628,7 +628,7 @@ CREATE INDEX idx_media_uploaded ON media(uploaded_at DESC);
 
 ### Health Check Endpoint
 
-**File**: `src/routes/api/health/+server.ts`
+**File**: `src/routes/api/[...path]/handlers/system.ts`
 
 ```
 import { json } from "@sveltejs/kit";
@@ -666,7 +666,7 @@ export const GET: RequestHandler = async () => {
 
 ### Prometheus Metrics Endpoint
 
-**File**: `src/routes/api/metrics/+server.ts`
+**File**: `src/routes/api/[...path]/handlers/system.ts`
 
 ```
 import { metricsService } from "@src/services/metrics-service";
@@ -1042,6 +1042,7 @@ curl http://127.0.0.1:3000/api/health
 
 ---
 
+<a id="docker"></a>
 ## Optional: Containerization with Docker & Docker Compose {#docker}
 
 SveltyCMS runs natively on Node.js or Bun (ideal for Plesk Passenger, PM2, or systemd services). If you prefer deploying via Docker containers, you can create a standard multi-stage `Dockerfile` and launch it with `docker-compose.example.yml`.

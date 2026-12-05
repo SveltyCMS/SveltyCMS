@@ -1,0 +1,148 @@
+---
+path: "docs/contributing/codebase-tour.mdx"
+title: "Codebase Tour: One Read, One Write"
+description: "Follow one read request and one write request through SveltyCMS — from the browser, through hooks and the API dispatcher, into LocalCMS and a database adapter."
+order: 3
+icon: "mdi:map-legend"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "contributing"
+  - "architecture"
+  - "onboarding"
+  - "request-flow"
+  - "adapters"
+---
+
+# Codebase Tour: One Read, One Write
+
+This is the shortest honest tour of the engine. It follows one **read** request (a page load) and one **write** request (a media upload) through the same layers. Every path below exists in the repository; open it beside this page.
+
+The two rules behind the design are in [Two-plane core](../reference/architecture/two-plane-core.mdx) and [Server hooks](../reference/architecture/server-hooks.mdx). The data model is in [Schema model](../reference/architecture/schema-model.mdx), and tenant isolation is in [Multi-tenancy](../reference/architecture/multi-tenancy.mdx).
+
+## The shape of a request
+
+```mermaid
+flowchart TD
+    A["Browser request"] --> B["hooks.server.ts pipeline"]
+    B --> C["Security, auth, authorization, tenant context"]
+    C --> D{"Page request or API request?"}
+    D -->|"Page"| E["Page loader or action"]
+    D -->|"API"| F["API dispatcher"]
+    E --> G["LocalCMS"]
+    F --> H["Domain handler"]
+    H --> G
+    G --> I["dbAdapter"]
+    I --> J["Database adapter"]
+    J --> K["Response"]
+```
+
+The important boundary is `G`: route code and API handlers do not talk to a database driver. They call the SDK, and the SDK calls `dbAdapter`. The adapter is the only layer that knows which engine is running.
+
+## Read path: a public site page
+
+Start at `/` with the site starter enabled.
+
+### 1. The hook pipeline
+
+Every request enters `src/hooks.server.ts`. The pipeline is assembled there from `src/hooks/handle-*.ts` modules and runs in a fixed order: security, rate limiting for mutations, system state, compression, authentication, authorization, local context, audit logging for mutations, API dispatch, and token resolution.
+
+The pipeline resolves the tenant and puts the authenticated user and the request-scoped CMS on `locals`. Route code reads `locals`; it does not re-authenticate.
+
+- Full order and per-hook responsibilities: [Server hooks](../reference/architecture/server-hooks.mdx)
+- Tenant context: [Multi-tenancy](../reference/architecture/multi-tenancy.mdx)
+
+### 2. The route loader
+
+`src/routes/(site)/+page.server.ts` is the homepage loader. It calls `resolveSitePage()` from `src/services/site/page-resolver.server.ts`, then builds SEO metadata.
+
+For a content-driven route, compare `src/routes/(site)/[...slug]/+page.server.ts`. That loader constructs the SDK directly:
+
+```typescript
+import { dbAdapter } from "@src/databases/db";
+import { LocalCMS } from "@src/services/sdk";
+
+const cms = new LocalCMS(dbAdapter, { tenantId: tenantId ?? undefined });
+```
+
+The `LocalCMS` class lives in `src/services/sdk/index.ts`. Its namespaces live in `src/services/sdk/namespaces/` — for example `collections-namespace.ts`, `media-namespace.ts`, and `auth-namespace.ts`. A namespace method is the server-to-server API: no HTTP round trip, no JSON serialization.
+
+### 3. The adapter
+
+`src/databases/db-interface.ts` defines `IDBAdapter`, the contract every adapter implements: `crud`, `auth`, `content`, `media`, `system`, and `monitoring`. `src/databases/db.ts` exposes the active adapter as `dbAdapter`.
+
+The concrete implementations are:
+
+- `src/databases/sqlite/sqlite-adapter.ts`
+- `src/databases/postgresql/postgres-adapter.ts`
+- `src/databases/mariadb/mariadb-adapter.ts`
+- `src/databases/mongodb/mongo-db-adapter.ts`
+
+Shared SQL behavior lives under `src/databases/core/`. A change to `IDBAdapter` is a four-adapter change; run the parity suite before you push.
+
+## Write path: a media upload
+
+Now follow `POST /api/media` with a file.
+
+### 1. The API dispatcher
+
+`src/routes/api/[...path]/+server.ts` is the single catch-all endpoint. It does four things before any domain code runs:
+
+1. Resolves the namespace from the URL.
+2. Checks the fail-closed permission map in `src/routes/api/[...path]/endpoint-permissions.ts`.
+3. Resolves the tenant and the request-scoped `LocalCMS` instance.
+4. Looks up the handler in `NAMESPACE_CONFIG` and calls it.
+
+For `media`, the map points at `handleMediaRoutes` in `src/routes/api/[...path]/handlers/media.ts`. A standalone `+server.ts` route that does not use this catch-all dispatcher can wrap its handler with `apiHandler()` from `src/utils/api-handler.ts` to get the unified error envelope.
+
+### 2. The handler
+
+`handleMediaRoutes` routes by method and action. `POST /api/media` (or `/api/media/upload`) reaches `handleMediaUpload`, which:
+
+1. Verifies the `media:write` permission.
+2. Parses the multipart body.
+3. Calls `cms.media.upload(file, { userId, tenantId })`.
+
+Handlers stay thin: parse, authorize, delegate, respond. Business logic belongs in the SDK or a service.
+
+### 3. The SDK namespace
+
+`src/services/sdk/namespaces/media-namespace.ts` implements `upload()`. It validates the file, applies tenant scope, and delegates storage and database work to `src/utils/media/media-service.server.ts`.
+
+`MediaService` receives the adapter, writes the file through the storage layer, and records metadata with `dbAdapter.crud.*` and the media adapter methods.
+
+### 4. The adapter write
+
+The media adapter persists the record. The SQL adapters use Drizzle; MongoDB uses its driver. Tenant isolation is applied at the adapter boundary, not left to the caller.
+
+The response travels back through the handler as a standard envelope (`{ success, data }`), and `+server.ts` adds cache and ETag headers where the response is cacheable.
+
+## Where the pieces live
+
+| Layer            | File                                                        | Rule                                                                 |
+| :--------------- | :---------------------------------------------------------- | :------------------------------------------------------------------- |
+| Middleware       | `src/hooks.server.ts`, `src/hooks/handle-*.ts`              | Auth, tenant, and security happen here.                              |
+| Routes           | `src/routes/**/+page.server.ts`                             | Loaders and actions; prefer these over new API routes for page data. |
+| API              | `src/routes/api/[...path]/+server.ts`                       | One dispatcher, fail-closed permissions.                             |
+| Handlers         | `src/routes/api/[...path]/handlers/<domain>.ts`             | Parse, authorize, delegate, respond.                                 |
+| SDK              | `src/services/sdk/index.ts`, `src/services/sdk/namespaces/` | `LocalCMS` for server-to-server calls.                               |
+| Services         | `src/services/**`                                           | Business logic that is too rich for a handler.                       |
+| Adapter contract | `src/databases/db-interface.ts`                             | Every engine implements the same interface.                          |
+| Adapters         | `src/databases/{sqlite,postgresql,mariadb,mongodb}/`        | The only place that talks to a database driver.                      |
+
+## Rules the tour makes obvious
+
+- **Never `fetch()` an internal `/api` route from server code.** Use `LocalCMS`. It is faster and keeps permissions and tenant scope intact.
+- **Never call `mongoose.model(...)` or a Drizzle table from a route.** Use `dbAdapter.crud.*` or the relevant namespace.
+- **Scope every query by `tenantId`.** The adapter guards it; the caller must pass it.
+- **A new API namespace needs an `ENDPOINT_PERMISSIONS` entry.** Unmapped namespaces fail closed with `403`.
+- **A change to `IDBAdapter` is a change to four adapters.** Run `bun run test:parity`.
+
+## Next steps
+
+- Find the exact file for a task: [Change recipes](./change-recipes.mdx)
+- Turn a screen or a phrase into a path: [Finding files](./finding-files.mdx)
+- Read the architecture pages: [Architecture index](../reference/architecture/index.mdx)
+- Look up API namespaces: [API reference](../reference/api/index.mdx)
+- Look up adapter behavior: [Database reference](../reference/database/index.mdx)

@@ -36,9 +36,9 @@ import { renderRateLimitPage } from "@utils/rate-limit-page";
 import {
   getClientIp,
   getRequestFlags,
+  isTestBypassRequest,
   prefersJsonResponse,
   withMutableHeaders,
-  IS_TEST_MODE,
 } from "@utils/hook-utils";
 import { getTenantIdFromHostname } from "@utils/tenant";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
@@ -376,7 +376,10 @@ export const handleRateLimit: Handle = async ({ event, resolve }) => {
   const pathname = event.url.pathname;
   const flags = getRequestFlags(event.locals);
 
-  if (flags.isStatic || flags.isBootstrap) {
+  // Only first-install and the test harness are exempt. Login, auth, system and
+  // settings mutations are `isBootstrap` too (for the system-state flow) but must
+  // pay the limiter — otherwise credential stuffing and lockout spraying are free.
+  if (flags.isStatic || pathname.startsWith("/api/setup") || pathname.startsWith("/api/testing")) {
     return resolve(event);
   }
 
@@ -391,7 +394,7 @@ export const handleRateLimit: Handle = async ({ event, resolve }) => {
   const clientIp = getClientIp(event);
   const isLocal =
     clientIp === "127.0.0.1" || clientIp === "::1" || event.url.hostname === "localhost";
-  if (isLocal && IS_TEST_MODE) {
+  if (isLocal && isTestBypassRequest(event)) {
     return resolve(event);
   }
 

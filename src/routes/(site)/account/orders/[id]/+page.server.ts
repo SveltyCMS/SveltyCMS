@@ -37,7 +37,7 @@ interface OrderView {
 }
 
 export const load: PageServerLoad = async ({ locals, parent, params, cookies, url }) => {
-  const { customerId, email } = await parent();
+  const { customerId, email, emailVerified } = await parent();
   try {
     const tenantId = requireCommerceTenantId(locals.tenantId as string | null);
     const adapter = locals.dbAdapter || getDb();
@@ -61,7 +61,7 @@ export const load: PageServerLoad = async ({ locals, parent, params, cookies, ur
     const owns = (order: Record<string, unknown>) =>
       isAdmin ||
       String(order.customer ?? "") === customerId ||
-      String(order.customerEmail ?? "") === email;
+      (emailVerified === true && String(order.customerEmail ?? "") === email);
     if (!customerId && !isAdmin) {
       return { order: null, downloads: [], error: "Authentication required to read orders." };
     }

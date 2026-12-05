@@ -22,6 +22,7 @@ tags:
 
 SveltyCMS delivers enterprise-grade performance through its database-agnostic architecture. For the complete set of verified benchmarks, stress test results, and hardware context, please refer to the [Performance Benchmarks](/docs/project/benchmarks/index) document.
 
+<a id="4-cell-benchmark-contract"></a>
 ### The 4-Cell Benchmark Contract {#4-cell-benchmark-contract}
 
 Every performance claim about the data layer is classified into one of four cells, so an in-memory
@@ -185,6 +186,7 @@ HTTP turbo / LocalCMS → ICrudAdapter.findOne|insert|update
   → MongoCrudMethods (MongoDB)
 ```
 
+<a id="core--adapter-communication-all-4-engines"></a>
 ### Core ↔ adapter communication (all 4 engines) {#core--adapter-communication-all-4-engines}
 
 Every request — LocalCMS SDK or HTTP — uses the same write pipeline. The database adapter is a **direct in-process call**, not an HTTP hop:
@@ -318,7 +320,7 @@ bun test tests/benchmarks/local-cms-crud.test.ts
 
 ```bash
 BENCHMARK_RECORD=1 bun test tests/benchmarks/database-performance.test.ts
-bun test tests/benchmarks/local-api-throughput.test.ts
+bun test tests/benchmarks/archive/local-api-throughput.test.ts
 bun test tests/benchmarks/api-latency.test.ts
 bun test tests/benchmarks/local-cms-crud.test.ts
 bun test tests/benchmarks/mixed-workload.test.ts
@@ -327,7 +329,7 @@ bun run test:unit -- tests/unit/services/local-cms.test.ts
 
 ### Middleware & Request Lane Pipeline (Verified August 2026)
 
-Every request is classified in **O(1)** by `classifyRequest()` (`src/hooks/request-classifier.ts`) before the middleware sequence. Responses carry `x-svelty-lane` for observability and load-balancer routing.
+Every request is classified in **O(1)** by `classifyRequest()` (`src/hooks/handle-request-classifier.ts`) before the middleware sequence. Responses carry `x-svelty-lane` for observability and load-balancer routing.
 
 | Request Lane           | Latency      | RPS       |
 | ---------------------- | ------------ | --------- |
@@ -396,7 +398,7 @@ Cache keys are **user-scoped** (`u:{userId}:…`) with deep-sorted GraphQL varia
 | postgres.js JSON/array param bind              | N/A         | ✅ (`::jsonb`)      | N/A                   | N/A                                                                                                                                             |
 | Optional Redis L2 (PubSub sync + TCP_NODELAY)  | ⚪ Optional | 🚀 ~32% p95 drop    | 🚀 ~33% p95 drop      | 🚀 ~20% latency drop                                                                                                                            |
 
-> **SQL family gets ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). MongoDB gets ~2-3 fewer (result pool + fused mapQuery) plus no per-document validation re-run on update/upsert. All 4 databases benefit from shared BaseAdapter optimizations. Redis L2 is strictly optional across all 4 adapters — when absent, in-memory L1 cache handles hot reads at <0.001ms. Paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/core/relational-utils.test.ts`, `tests/unit/security/safe-query-manual.test.ts`).**
+> **SQL family gets ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). MongoDB gets ~2-3 fewer (result pool + fused mapQuery) plus no per-document validation re-run on update/upsert. All 4 databases benefit from shared BaseAdapter optimizations. Redis L2 is strictly optional across all 4 adapters — when absent, in-memory L1 cache handles hot reads at <0.001ms. Paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/databases/relational-utils.test.ts`, `tests/unit/security/safe-query-manual.test.ts`).**
 
 ### Credential list hot-path
 
@@ -405,6 +407,7 @@ Cache keys are **user-scoped** (`u:{userId}:…`) with deep-sorted GraphQL varia
 - **MongoDB** — `crud.findPage` with `limit+1` hasMore + `total: "exact"` (count goes through the 30s L1 wrapper)
 - **SQL engines** — parallel `SELECT … LIMIT n+1` + `COUNT(*)` (`Promise.all` in `relational-system.ts`); sentinel row trimmed before scrubbing hashes
 
+<a id="product-layer-list--count-equal-on-all-engines"></a>
 ## Product-layer list & count (equal on all engines) {#product-layer-list--count-equal-on-all-engines}
 
 > **Design rule:** Prefer cheaper correctness tiers by default. Exact cardinality is opt-in. Optimizations live in the shared `ICrudAdapter` contract — not engine-specific call sites — so SQLite, PostgreSQL, MariaDB, and MongoDB gain together.

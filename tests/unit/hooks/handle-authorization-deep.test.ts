@@ -131,9 +131,11 @@ interface AuthzEventOptions {
 function createAuthzEvent(pathname: string, options: AuthzEventOptions = {}): RequestEvent {
   const url = new URL(pathname, "http://localhost");
   const cookieStore = { ...options.cookies };
+  const headers = new Headers();
+  if (process.env.TEST_API_SECRET) headers.set("x-test-secret", process.env.TEST_API_SECRET);
   return {
     url,
-    request: new Request(url.toString(), { method: options.method ?? "GET" }),
+    request: new Request(url.toString(), { method: options.method ?? "GET", headers }),
     cookies: {
       get: vi.fn((name: string) => cookieStore[name] ?? null),
       set: vi.fn(),
@@ -179,6 +181,7 @@ async function loadAuthzModule(opts: { testMode: boolean; multiTenant?: boolean 
   process.env.NODE_ENV = opts.testMode ? "test" : "production";
   if (opts.testMode) {
     process.env.TEST_MODE = "true";
+    process.env.TEST_API_SECRET = "unit-test-secret";
   } else {
     delete process.env.TEST_MODE;
     delete process.env.VITE_TEST_MODE;

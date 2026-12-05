@@ -392,6 +392,16 @@ export async function encryptBackupData(
     if (!publicKey) {
       throw new Error("PQC_HYBRID_BACKUPS requires PQC_KEM_PUBLIC_KEY");
     }
+    // A public-key-only configuration produces archives this process cannot
+    // restore. Fail at write time instead of discovering it during recovery.
+    if (!process.env.PQC_KEM_PRIVATE_KEY) {
+      throw new Error("PQC_HYBRID_BACKUPS requires PQC_KEM_PRIVATE_KEY to restore archives");
+    }
+    if (process.env.PQC_X25519_PUBLIC_KEY?.trim() && !process.env.PQC_X25519_PRIVATE_KEY?.trim()) {
+      throw new Error(
+        "PQC_X25519_PUBLIC_KEY is set but PQC_X25519_PRIVATE_KEY is missing; hybrid archives would be unreadable",
+      );
+    }
     if (!(await isMlKemAvailable())) {
       throw new Error("PQC_HYBRID_BACKUPS requires a runtime with ML-KEM-768 WebCrypto support");
     }

@@ -127,6 +127,7 @@ Settings are organized into groups, including:
 
 ---
 
+<a id="languages-localization"></a>
 ## Languages & Localization {#languages-localization}
 
 Open **Config → System Settings → Languages & Localization** (`/config/system-settings?group=languages`). This is the same dual-language model as Setup: **system language** (admin chrome) on the right, **content language** on the left.
@@ -623,18 +624,15 @@ System Settings includes import/export functionality for configuration managemen
 2. Select export options:
    - ✅ Include Settings (recommended)
    - ☐ Include Collections (optional)
-   - ☐ Include Sensitive Data (optional)
-3. **If exporting sensitive data**, enter a strong password
-4. Click **"Export Now"**
-5. Save the downloaded JSON file
+3. Click **"Export Now"**
+4. Save the downloaded JSON file
 
 **Export File Contains:**
 
-- All system settings
+- System settings (secret-shaped values are redacted)
 - Metadata (timestamp, version, environment)
-- Encrypted sensitive data (if password provided)
 
-**Security Note:** Sensitive fields (passwords, secrets, API keys) are automatically filtered unless you explicitly check "Include Sensitive Data" and provide an encryption password.
+**Security Note:** Sensitive fields (passwords, secrets, API keys) are automatically filtered/redacted by the export handler. The export file is **not encrypted** — store it on encrypted media and transfer it over a trusted channel.
 
 ### Importing Configuration
 
@@ -824,19 +822,19 @@ Settings: Loaded | Environment: Dynamic | Auto-save: Enabled
 **Solutions:**
 
 1. Ensure file is valid JSON
-2. Verify you're using correct password (if encrypted)
+2. Verify the file matches the current CMS version
 3. Run dry-run validation first
 4. Check server logs for detailed errors
 5. Verify CMS versions are compatible
 
-### Wrong Password Error
+### Import Validation Errors
 
 **Solutions:**
 
-1. Check password manager for saved password
-2. Verify you're using the export password
-3. Contact person who created the export
-4. If lost, manually reconfigure sensitive fields
+1. Check the reported setting key against the System Settings schema
+2. Re-export from the source instance (secret-shaped values are redacted, so they must be re-entered manually)
+3. Ensure the target instance uses a compatible version
+4. Review server logs for the rejected field
 
 ---
 
@@ -856,7 +854,7 @@ The interface is fully responsive:
 - Only administrators can access system settings
 - All changes are logged with user information
 - Invalid values are rejected by validation
-- Sensitive data is encrypted when exported with password
+- Sensitive data is redacted when exported; export files are not encrypted
 - Database credentials are never exposed in UI
 - All API calls use authentication tokens
 

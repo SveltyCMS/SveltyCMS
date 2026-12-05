@@ -1021,12 +1021,26 @@ describe("handleRateLimit & RateLimiter deep behavioral coverage", () => {
   });
 
   it("handles static/bootstrap skip, production ceiling, commerce 40% default, window env, and guest/staff tiers", async () => {
+    // Bootstrap routes are no longer exempt: /login POST must consume a bucket
+    // so credential stuffing cannot spray the 5-attempt lockout for free.
     ctrl.isBootstrapFlag = true;
     const bootRes = await handleRateLimit({
       event: createMockEvent("/login", { method: "POST", ip: "198.51.100.50" }),
       resolve,
     });
-    expect(bootRes.headers.get("x-ratelimit-limit")).toBeNull();
+    expect(bootRes.headers.get("x-ratelimit-limit")).not.toBeNull();
+
+    // First-install and the test harness remain exempt.
+    const setupRes = await handleRateLimit({
+      event: createMockEvent("/api/setup/complete", { method: "POST", ip: "198.51.100.50" }),
+      resolve,
+    });
+    expect(setupRes.headers.get("x-ratelimit-limit")).toBeNull();
+    const testingRes = await handleRateLimit({
+      event: createMockEvent("/api/testing", { method: "POST", ip: "198.51.100.50" }),
+      resolve,
+    });
+    expect(testingRes.headers.get("x-ratelimit-limit")).toBeNull();
     ctrl.isBootstrapFlag = false;
 
     // Production default general ceiling = 100, commerce default = 40% = 40

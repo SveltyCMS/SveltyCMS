@@ -29,7 +29,7 @@ import {
   MUTATION_HTTP_METHODS,
   WRITE_HTTP_METHODS,
   isGraphqlReadOperation,
-  resolveTestMode,
+  isTestBypassRequest,
 } from "@utils/hook-utils";
 import {
   responseCache,
@@ -226,9 +226,9 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
   if (locals.__testBypass) return resolve(event);
   if (!url.pathname.startsWith("/api/")) return resolve(event);
 
-  // Runtime env read: harnesses toggle TEST_MODE without a module reload; the
-  // resolver keeps the production gate on TEST_API_SECRET / ALLOW_TEST_MODE_IN_PROD.
-  const testMode = resolveTestMode(process.env);
+  // Runtime env read: harnesses toggle TEST_MODE without a module reload. The
+  // process flag alone is not enough — the request must also carry the secret.
+  const testMode = isTestBypassRequest(event);
   if (isPublicRoute(url.pathname, testMode) || isBootstrapRoute(url.pathname))
     return resolve(event);
 

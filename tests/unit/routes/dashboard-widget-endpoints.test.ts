@@ -38,6 +38,29 @@ function cmsWithSearch(items: unknown[]) {
   } as unknown as LocalCMS;
 }
 
+describe("privileged dashboard widgets", () => {
+  it("rejects non-admin callers before reading operational data", async () => {
+    for (const action of [
+      "system-messages",
+      "system-info",
+      "audit",
+      "logs",
+      "security",
+      "cache-metrics",
+      "online-user",
+      "commerce-orders",
+      "metrics",
+    ]) {
+      await expect(
+        handleDashboardRoutes(fakeEvent(action, false), {} as LocalCMS, TENANT, [
+          "dashboard",
+          action,
+        ]),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+  });
+});
+
 describe("last5-content dashboard widget", () => {
   it("answers the action the widget polls", async () => {
     const cms = cmsWithSearch([{ _id: "c1", title: "Hello", updatedAt: "2026-01-01" }]);

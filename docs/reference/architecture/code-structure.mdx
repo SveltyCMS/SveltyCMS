@@ -20,11 +20,14 @@ tags:
 
 This document provides a comprehensive overview of the SveltyCMS codebase organization, architecture, and design patterns.
 
+> [!TIP]
+> For a current file-by-file index, use the [Generated Reference](../generated/index.mdx). It is built from the mandatory source headers and the route/API maps, so it stays current as files move. This page explains the architecture and the major directories; the generated maps answer "where is the file?"
+
 ---
 
 ## 🛠️ Technical Standards
 
-- **Modern Stack**: Latest TypeScript (^5.9.3), Node.js (>=24), Svelte 5 (^5.46.4), Vite 7 (^7.3.1), Bun (3-4x faster runtime).
+- **Modern Stack**: Latest TypeScript (^5.9.3), Node.js (>=24), Svelte 5 (^5.46.4), Vite 8 (^8.4.1), Bun (3-4x faster runtime).
 - **Code Quality**: Verify with `bun run lint && bun run check` before commits. Use the `oxlint` and `oxfmt` setup (provided via latest `vite-plus`) for sub-second formatting and lightning-fast linting.
 
 | Category     | Convention       | Examples                                                   |
@@ -51,14 +54,15 @@ SveltyCMS/
 ├── src/                    # Source code
 │   ├── routes/             # SvelteKit routes (UI and API)
 │   │   ├── (app)/          # Admin panel routes
-│   │   ├── (admin)/        # Cross-tenant admin routes
+│   │   ├── (site)/          # Public site starter routes
 │   │   └── api/            # API endpoints (single [...path] dispatcher)
 │   │
 │   ├── databases/          # Database adapters
 │   │   ├── auth/           # Authentication system
 │   │   ├── mongodb/        # MongoDB adapter
 │   │   ├── mariadb/        # MariaDB adapter
-│   │   └── postgresql/     # PostgreSQL adapter
+│   │   ├── postgresql/     # PostgreSQL adapter
+│   │   └── sqlite/         # SQLite adapter (zero-config default)
 │   │
 │   ├── components/         # Reusable Svelte components (feature folders)
 │   │
@@ -1058,7 +1062,7 @@ When migrating from MongoDB to SQL:
 
 **1. Database Adapter Changes:**
 
-- Implement `IDBAdapter` interface in `src/databases/drizzle/`
+- Implement `IDBAdapter` interface in `src/databases/core/`
 - Transform nested objects ↔ relational tables
 - Widget layer remains unchanged
 
@@ -1571,7 +1575,7 @@ await goto(`/${contentLanguage.value}/${path}`, { refreshAll: true });
 - **[Widget System](../../development/widgets/index.mdx)** - Widget architecture
 - **[Database Architecture](../database/database-methods.mdx)** - Database adapter pattern
 - **[Security Plugin](./security-plugin.mdx)** - Security implementation
-- **[Contributing Guide](../../CONTRIBUTING.md)** - How to contribute
+- **[Contributing Guide](https://github.com/SveltyCMS/SveltyCMS/blob/next/CONTRIBUTING.md)** - How to contribute
 
 ---
 
@@ -1584,7 +1588,7 @@ When contributing code:
 3. **Write Tests**: Unit tests for logic (White-Box), E2E for features (Black-Box).
 4. **Document**: Update relevant MDX docs in `docs/`.
 
-See [Contributing Guide](../../CONTRIBUTING.md) for detailed guidelines.
+See [Contributing Guide](https://github.com/SveltyCMS/SveltyCMS/blob/next/CONTRIBUTING.md) for detailed guidelines.
 
 ---
 

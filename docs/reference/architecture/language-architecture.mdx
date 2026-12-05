@@ -246,7 +246,7 @@ System Settings → Database → Cache → contentLanguage Store → Widgets
 **1. Initial Load:**
 
 ```
-// src/stores/store.svelte.ts
+// src/stores/
 let initialContentLanguage =
   getCookie("contentLanguage") ?? // User's last selection
   publicEnv.DEFAULT_CONTENT_LANGUAGE ?? // System default
@@ -932,7 +932,7 @@ async function migrateMultilingualData() {
 **2. Adapter Implementation:**
 
 ```
-// src/databases/drizzle/adapter.ts
+// src/databases/core/adapter.ts
 export class DrizzleAdapter implements IDBAdapter {
   async findOne(collection: string, id: string) {
     // Fetch main record

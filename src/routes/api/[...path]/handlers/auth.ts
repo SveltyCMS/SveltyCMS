@@ -56,7 +56,7 @@ import {
 import { Auth, verifyPassword } from "@src/databases/auth";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
-import { generateCsrfToken } from "@utils/security/csrf-utils";
+import { generateCsrfToken, bindCsrfToSession } from "@utils/security/csrf-utils";
 import {
   hasPrivilegedUserFields,
   isAdminCaller,
@@ -81,7 +81,7 @@ import {
   applyUserAttributeUpdate,
   assertNonAdminTargetsForCaller,
 } from "@utils/server/user-attribute-update.server";
-import { getClientIp, resolveTestMode } from "@utils/hook-utils";
+import { getClientIp, isTestBypassRequest } from "@utils/hook-utils";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";
 import { recordListQuery } from "@utils/list-query-metrics";
 import { nowISODateString } from "@utils/date";
@@ -113,6 +113,28 @@ const apiLoginLimiter = new RateLimiter({
   IP: [15, "m"],
   IPUA: [15, "m"],
 });
+
+/** Password-proof endpoints (verify-password, reauth) are a separate brute-force surface. */
+const apiCredentialLimiter = new RateLimiter({
+  IP: [10, "m"],
+  IPUA: [10, "m"],
+});
+
+async function enforcePasswordProofLimit(event: RequestEvent): Promise<void> {
+  if (isTestBypassRequest(event)) return;
+  if (await apiCredentialLimiter.isLimited(event)) {
+    try {
+      event.setHeaders({ "Retry-After": "60" });
+    } catch (error) {
+      logger.debug("[auth] suppressed rate-limit header error", error);
+    }
+    raise(
+      429,
+      "Too many password verification attempts. Please try again later.",
+      "RATE_LIMIT_EXCEEDED",
+    );
+  }
+}
 
 /** Strip all credential material and lockout fields before sending a user to the client. */
 function sanitizeUserForResponse(user: any) {
@@ -413,7 +435,7 @@ export async function handleLogin(
     result = await handleTestLoginBypass(cms, email || "admin@example.com", tenantId);
   } else {
     // 🛡️ HARDENING: Rate limit password verification attempts
-    if (!resolveTestMode(process.env) && (await apiLoginLimiter.isLimited(event))) {
+    if (!isTestBypassRequest(event) && (await apiLoginLimiter.isLimited(event))) {
       try {
         event.setHeaders({ "Retry-After": "60" });
       } catch (error) {
@@ -466,13 +488,15 @@ export async function handleLogin(
   }
 
   setSessionCookie(event, result.session._id);
-  generateCsrfToken(cookies, getCookieConfig(event).isSecure);
+  generateCsrfToken(cookies, getCookieConfig(event).isSecure, result.session._id);
   // Warm turbo-auth at login so the first collection write hits the write lane.
   primeSessionMemoryCache(result.session._id, result.user, tenantId);
 
   return successResponse(event, {
     user: sanitizeUserForResponse(result.user),
-    token: result.session._id,
+    // The session id is HttpOnly on purpose. Returning it in the JSON body let
+    // any script (XSS, malicious extension) read and replay the session, which
+    // defeats the cookie flag. Test harnesses get the id through /api/testing.
   });
 }
 
@@ -536,6 +560,7 @@ export async function handleLogout(
     await cms.auth.logout(sessionId);
     invalidateSessionCache(sessionId, tenantId);
     clearSessionCookies(event);
+    generateCsrfToken(cookies, isSecure);
   }
 
   return successResponse(event, { message: "Logged out successfully" });
@@ -592,6 +617,7 @@ export async function handleOidcLogout(
       await cms.auth.logout(sessionId);
       invalidateSessionCache(sessionId, tenantId);
       clearSessionCookies(event);
+      generateCsrfToken(cookies, isSecure);
 
       // If OP has end_session_endpoint, redirect browser there
       if (result.endSessionUrl) {
@@ -613,16 +639,19 @@ export async function handleOidcLogout(
     await cms.auth.logout(sessionId);
     invalidateSessionCache(sessionId, tenantId);
     clearSessionCookies(event);
+    generateCsrfToken(cookies, isSecure);
   }
 
   // If post_logout_redirect_uri is present and valid, redirect there
   if (postLogoutRedirectUri) {
     try {
-      const url = new URL(postLogoutRedirectUri);
-      if (url.protocol === "https:" || url.hostname === "localhost") {
+      // Same-origin only: an arbitrary HTTPS URL turns logout into an
+      // unauthenticated open redirect for phishing.
+      const target = new URL(postLogoutRedirectUri, event.url.origin);
+      if (target.origin === event.url.origin) {
         return new Response(null, {
           status: 302,
-          headers: { Location: postLogoutRedirectUri },
+          headers: { Location: target.toString() },
         });
       }
     } catch {
@@ -968,6 +997,9 @@ export async function handleOidcLoginCallback(
       secure: isSecure,
       maxAge: 60 * 60 * 24 * 7,
     });
+    // Bind the existing token to the new session (keep the raw value so an open
+    // tab that loaded the login page keeps a valid header).
+    bindCsrfToSession(cookies, isSecure, sessionId, { rebind: true });
   }
   primeSessionMemoryCache(sessionId, user, tenantId);
 
@@ -1174,6 +1206,8 @@ export async function handleVerifyPassword(
   const body = await event.request.json();
   const { password } = body;
 
+  await enforcePasswordProofLimit(event);
+
   if (!password || typeof password !== "string") {
     return successResponse(event, { valid: false });
   }
@@ -1360,6 +1394,8 @@ async function handleSessionReauth(
   const body = await event.request.json().catch(() => ({}));
   const password = typeof body?.password === "string" ? body.password : "";
   if (!password) throw new AppError("Password required", 400, "PASSWORD_REQUIRED");
+
+  await enforcePasswordProofLimit(event);
 
   // Session-cache snapshots are credential-free — verify against a fresh DB
   // read so the re-auth proof still works after the credential stripping.
@@ -1588,7 +1624,7 @@ export async function handle2FARoutes(
       if (!verifyPending2faToken(pending2faToken, userId)) {
         throw new AppError("Session expired. Please sign in again.", 401);
       }
-      if (!resolveTestMode(process.env) && (await twoFaLimiter.isLimited(event))) {
+      if (!isTestBypassRequest(event) && (await twoFaLimiter.isLimited(event))) {
         try {
           event.setHeaders({ "Retry-After": "60" });
         } catch (error) {
@@ -1634,7 +1670,7 @@ export async function handle2FARoutes(
       if (!sessionId) throw new AppError("Failed to create session", 500);
 
       setSessionCookie(event, sessionId);
-      generateCsrfToken(event.cookies, getCookieConfig(event).isSecure);
+      generateCsrfToken(event.cookies, getCookieConfig(event).isSecure, sessionId);
       primeSessionMemoryCache(sessionId, freshUser, tenantId, ["pwd", "mfa"]);
 
       // Set trusted-device cookie if the client opted in and a token was minted.
@@ -1656,7 +1692,6 @@ export async function handle2FARoutes(
       return successResponse(event, {
         success: true,
         user: sanitizeUserForResponse(freshUser),
-        token: sessionId,
       });
     }
 

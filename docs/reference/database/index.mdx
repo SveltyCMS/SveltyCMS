@@ -42,6 +42,7 @@ In traditional CMS architectures, changing databases usually requires rewriting 
 - **[Core Infrastructure](./core-infrastructure.mdx)** — `db.ts` lifecycle, self-healing proxy, topological service boot (`db-init.ts`), LocalCMS SDK
 - **[Database Methods Interface](./database-methods.mdx)** — `IDBAdapter` namespaces: `auth`, `crud`, `content`, `media`, `system`, `batch`, `collection`
 - **[Database Resilience](./database-resilience.mdx)** — Error handling, retry logic, circuit breaker, connection health monitoring
+- **[Database-Agnostic Verification](./database-agnostic-verification.mdx)** — How the same contract is verified across all four engines
 - **[Performance Architecture](./performance-architecture.mdx)** — `findPage` / count modes / count cache (equal on all engines), allocation-floor, schema-aware conversion, ring-buffer pools
 - **[SQL Query Builder](./sql-query-builder.mdx)** — the single dialect-parameterized builder shared by SQLite, MariaDB and PostgreSQL: compiled prepared-statement list/count plans, Drizzle fallback, hybrid-schema JSON, keyset pagination
 
@@ -131,7 +132,7 @@ Details and measured gains: [Performance Architecture](./performance-architectur
 | Targeted column UPDATE (omit empty `data`) | ✅     | ✅           | ✅           | ✅ (`$set` only) |
 | `createdAt` insert-only on UPDATE          | ✅     | ✅           | ✅           | ✅               |
 
-> **SQL family**: ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). **MongoDB**: ~2-3 fewer (result pool + fused mapQuery). **All 4**: benefit from shared BaseAdapter optimizations plus the core widget/session/cache pipeline. The paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/core/relational-utils.test.ts`, `tests/unit/security/safe-query-manual.test.ts`). See [Performance Architecture](./performance-architecture.mdx#core--adapter-communication-all-4-engines).
+> **SQL family**: ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). **MongoDB**: ~2-3 fewer (result pool + fused mapQuery). **All 4**: benefit from shared BaseAdapter optimizations plus the core widget/session/cache pipeline. The paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/databases/relational-utils.test.ts`, `tests/unit/security/safe-query-manual.test.ts`). See [Performance Architecture](./performance-architecture.mdx#core--adapter-communication-all-4-engines).
 
 ## ⚡ 2026-10 Write-Path Optimizations (self-measured, same WSL2/Docker host)
 

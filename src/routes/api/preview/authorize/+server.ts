@@ -105,9 +105,31 @@ export const POST: RequestHandler = async (event) => {
     const effectiveTenantId = locals.tenantId ?? null;
     const safeTargetUrl = validatePreviewTargetOrigin(previewTargetUrl, url.origin);
 
+    // Do not sign client-supplied row data: load the row through the SDK so the
+    // caller's read/publication/access rules are enforced. The body only names
+    // the schema and entry to preview.
+    const collectionId = String((schema as { _id?: unknown })._id ?? "");
+    const entryId = String((entry as { _id?: unknown })._id ?? "");
+    if (!collectionId || !entryId) {
+      raise(400, "schema._id and entry._id are required");
+    }
+    const cms = locals.cms;
+    if (!cms) raise(503, "Content service unavailable");
+
+    const loaded = await cms.collections.findById(collectionId, entryId, {
+      user,
+      tenantId: effectiveTenantId,
+      publicationFilter: "all",
+      bypassCache: true,
+    });
+    if (!loaded.success || !loaded.data) {
+      raise(404, "Entry not found or not readable");
+    }
+    const verifiedSchema = await cms.collections.getSchema(collectionId, effectiveTenantId);
+
     const previewUrl = previewService.generatePreviewUrl(
-      schema,
-      entry,
+      verifiedSchema,
+      loaded.data as CollectionEntry,
       contentLanguage,
       effectiveTenantId,
       String(user._id),

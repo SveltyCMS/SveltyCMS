@@ -22,6 +22,7 @@ import {
 } from "@src/databases/auth/google-auth";
 import { auth, dbInitPromise } from "@src/databases/db";
 import { readSessionCookie } from "@utils/security/session-cookie";
+import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
 import { isRedirect, type Actions, fail, redirect } from "@sveltejs/kit";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
@@ -440,6 +441,7 @@ export const load: PageServerLoad = async ({
             ...(sessionCookie.attributes as Record<string, unknown>),
             path: "/",
           });
+          bindCsrfToSession(cookies, isSecure, session._id, { rebind: true });
 
           auth
             .updateUserAttributes(

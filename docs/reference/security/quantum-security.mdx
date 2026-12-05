@@ -1,12 +1,12 @@
 ---
 path: "docs/reference/security/quantum-security.mdx"
 title: "Quantum Security — Current Crypto vs PQC Roadmap"
-description: "What SveltyCMS actually uses, what Grover/Shor would affect, and NIST PQC status as of October 2026. Not a claim of product-wide post-quantum certification."
+description: "What SveltyCMS actually uses, what Grover/Shor would affect, and NIST PQC status as of December 2026. Not a claim of product-wide post-quantum certification."
 order: 10
 icon: "mdi:atom"
 author: "SveltyCMS Team"
 created: "2025-11-02"
-updated: "2026-10-18"
+updated: "2026-12-05"
 tags:
   - "security"
   - "quantum"
@@ -14,9 +14,9 @@ tags:
   - "post-quantum"
 ---
 
-# Quantum Security — Status as of 2026-10-18
+# Quantum Security — Status as of 2026-12-05
 
-This page is a **self-assessment of application cryptography**, dated **2026-10-18** and reviewed quarterly. It is **not** a FIPS/CNSA certification, not a claim that every hop (TLS, SSO, passkeys) is post-quantum, and not a 15–30 year guarantee.
+This page is a **self-assessment of application cryptography**, dated **2026-12-05** and reviewed quarterly. It is **not** a FIPS/CNSA certification, not a claim that every hop (TLS, SSO, passkeys) is post-quantum, and not a 15–30 year guarantee.
 
 > **Maintenance contract:** the parameters below are pinned by
 > `tests/unit/security/crypto-inventory.test.ts`. A change to a primitive, key/IV
@@ -32,7 +32,8 @@ This page is a **self-assessment of application cryptography**, dated **2026-10-
   - plugin settings secrets (`SECRET_ENCRYPTION_KEY`; AAD binds `tenantId:pluginId`),
   - TOTP seeds (`ENCRYPTION_KEY` or `SECRET_ENCRYPTION_KEY`),
   - `encrypt: true` collection fields (`v2:<keyId>:iv:tag:ciphertext`; v1 stays readable),
-  - backup artifacts (`SCHB2` key-ID envelope; 12-byte IV layout).
+  - backup artifacts (`SCHB3` key-ID envelope with per-artifact AAD; 12-byte IV;
+    legacy `SCHB2` and pre-key-ID archives remain readable).
 - **Key ring**: `v2` envelopes carry a key ID. `ENCRYPTION_KEY_ID` / `SECRET_ENCRYPTION_KEY_ID`
   (and `BACKUP_KEY_ID`) label the primary key; `ENCRYPTION_KEY_RING` /
   `SECRET_ENCRYPTION_KEY_RING` / `BACKUP_KEY_RING` hold decrypt-only JSON maps
@@ -51,16 +52,16 @@ This page is a **self-assessment of application cryptography**, dated **2026-10-
   bare-hex values keep verifying as SHA-256. The append-only audit chain stays SHA-256.
 - **Session model**: the session cookie is an **opaque server-side ID**, not a JWT.
   CSRF and trusted-device proofs are HMAC-SHA-256 tokens. Revocation is server-side.
-- **No ML-DSA / SLH-DSA** in application code. **ML-KEM-768** (and optional composite **X25519 + ML-KEM-768** `v2:` envelopes via `PQC_X25519_PUBLIC_KEY` / `PQC_X25519_PRIVATE_KEY`) is available through the dependency-free `hybrid-kem` module. It is opt-in for backups (`PQC_HYBRID_BACKUPS=true`, producing per-artifact AAD-bound `SCHP2` archives; legacy `SCHP1` stays readable) and for `encrypt: true` collection fields (`PQC_HYBRID_FIELDS=true`, failing closed if keys or runtime ML-KEM support are absent); standard AES-256-GCM with key IDs remains the default at-rest path.
+- **No ML-DSA / SLH-DSA** in application code. **ML-KEM-768** (and optional composite **X25519 + ML-KEM-768** `v2:` envelopes via `PQC_X25519_PUBLIC_KEY` / `PQC_X25519_PRIVATE_KEY`) is available through the dependency-free `hybrid-kem` module. It is opt-in for backups (`PQC_HYBRID_BACKUPS=true`, producing per-artifact AAD-bound `SCHP2` hybrid archives; legacy `SCHP1` stays readable) and for `encrypt: true` collection fields (`PQC_HYBRID_FIELDS=true`, failing closed if keys or runtime ML-KEM support are absent); standard AES-256-GCM with key IDs remains the default at-rest path. Hybrid writes are refused when only the public half is configured: a sealed value the process cannot read back is a data-loss bug, so `PQC_KEM_PRIVATE_KEY` (and `PQC_X25519_PRIVATE_KEY` when the composite key is set) is mandatory.
 
 ## 2. What is not quantum-safe today
 
 - **WebAuthn**: registration offers **ES256 (P-256, alg −7)** and **RS256 (alg −257)** —
   ECC/RSA, Shor-broken if a cryptographically relevant quantum computer (CRQC) exists.
-- **OIDC**: provider JWKS verification accepts **RS256/384/512**, **ES256/384/512**, and
-  **HS256/384/512** when a client secret is configured (`sso-session.ts`). The RS*/ES*
-  families are Shor-broken; HS\* is symmetric and not Shor-broken, but its security is the
-  shared client secret.
+- **OIDC**: provider JWKS verification accepts only asymmetric **RS256/384/512**,
+  **PS256/384/512**, and **ES256/384/512** (`sso-session.ts`). `HS*` is deliberately
+  rejected to prevent algorithm-confusion attacks — it is neither accepted nor a public-key
+  surface. The accepted RS*/PS*/ES\* families are Shor-broken.
 - **SAML**: assertion signatures are XML DSig (RSA with **SHA-256** by default; the IdP certificate determines the family), with `wantAssertionsSigned: true` (`saml-auth.ts`) — Shor-broken.
 - **TLS in transit**: negotiated by Node/OpenSSL, the reverse proxy or the CDN — not
   something the CMS implements. Harvest-now-decrypt-later applies unless the terminator
@@ -68,20 +69,22 @@ This page is a **self-assessment of application cryptography**, dated **2026-10-
 
 ## 3. Threat model (plain language)
 
-| Algorithm class         | Classical                      | If a CRQC exists                                                         | SveltyCMS use                                 |
-| :---------------------- | :----------------------------- | :----------------------------------------------------------------------- | :-------------------------------------------- |
-| RSA, ECDSA, ECDH, EdDSA | Fine today                     | **Broken (Shor)**                                                        | **Used** for WebAuthn, OIDC/SAML signatures   |
-| AES-256-GCM             | ~256-bit                       | Grover → ~128-bit search (still the usual “high” bar)                    | At-rest encryption                            |
-| HMAC-SHA-256            | Strong                         | Grover on the hash; HMAC-with-secret remains the practical bound         | API keys, backup codes, CSRF, trusted devices |
-| SHA-256 (bare)          | Collision ~128-bit classically | Weaker collision bound in some quantum models; preimage ~128-bit         | Checksums, audit chain, WebAuthn RP ID hash   |
-| Argon2id                | Memory-hard password KDF       | Grover halves _password-search_ bits; **memory-hardness is not removed** | Password hashes                               |
+| Algorithm class         | Classical                      | If a CRQC exists                                                         | SveltyCMS use                                                                           |
+| :---------------------- | :----------------------------- | :----------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| RSA, ECDSA, ECDH, EdDSA | Fine today                     | **Broken (Shor)**                                                        | **Used** for WebAuthn, OIDC/SAML signatures                                             |
+| AES-256-GCM             | ~256-bit                       | Grover → ~128-bit search (still the usual “high” bar)                    | At-rest encryption                                                                      |
+| HMAC-SHA-256            | Strong                         | Grover on the hash; HMAC-with-secret remains the practical bound         | API keys + CSRF binding (`JWT_SECRET_KEY`); trusted devices use the encryption key ring |
+| SHA-256 (bare)          | Collision ~128-bit classically | Weaker collision bound in some quantum models; preimage ~128-bit         | Checksums, audit chain, WebAuthn RP ID hash                                             |
+| Argon2id                | Memory-hard password KDF       | Grover halves _password-search_ bits; **memory-hardness is not removed** | Password hashes                                                                         |
 
 NIST finalized **FIPS 203 (ML-KEM)**, **FIPS 204 (ML-DSA)**, and **FIPS 205 (SLH-DSA)** on
-**13 August 2024**. As of **July 2026** those three remain the final PQC algorithm baseline
-(plus **SP 800-227**, September 2025, KEM usage). **FN-DSA (expected FIPS 206)** was not a
-published FIPS as of May 2026. NIST's extra-signatures process advanced nine candidates to
-round 3 in **May 2026** (NIST IR 8610); that work augments FIPS 204/205, it does not replace
-them. A July 2026 NIST note on HAWK does not apply to ML-KEM/ML-DSA.
+**13 August 2024**. **NIST IR 8547** (final **2026-10-27**) sets the transition schedule for
+these algorithms: RSA/ECC key establishment and signatures are **deprecated after 2030** and
+**disallowed after 2035**; **FIPS 206 (FN-DSA)** remains a draft. The three FIPS algorithms
+remain the baseline (plus **SP 800-227**, September 2025, KEM usage). NIST's extra-signatures
+process advanced nine candidates to round 3 in **May 2026** (NIST IR 8610); that work augments
+FIPS 204/205, it does not replace them. A July 2026 NIST note on HAWK does not apply to
+ML-KEM/ML-DSA.
 
 US/EU planning dates commonly cited (not SveltyCMS SLAs): start now; high-risk systems
 ~**2030**; broader migration ~**2035**. Australian ASD guidance (ISM, updated through
@@ -91,12 +94,12 @@ US/EU planning dates commonly cited (not SveltyCMS SLAs): start now; high-risk s
 
 ### 4.1 Symmetric / password (Grover, not Shor)
 
-| Primitive    | Parameters                                                                                                                                | Role                                                        |
-| :----------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
-| Argon2id     | 64 MiB, time cost 3, parallelism 4 (tests use a tiny config)                                                                              | Password hashing                                            |
-| AES-256-GCM  | 32-byte key, 16-byte IV (settings/TOTP/fields) or 12-byte IV (backups), 16-byte tag. Passphrase env → HKDF-SHA-256, hex/base64 used as-is | Plugin settings, TOTP secrets, encrypted fields, backups    |
-| HMAC-SHA-256 | Server `JWT_SECRET_KEY` (domain-salted prefixes for API keys / backup codes)                                                              | Secret comparison, CSRF, trusted devices — not “encryption” |
-| SHA-256      | —                                                                                                                                         | Media/content hashes, audit chain, WebAuthn `rpId` hash     |
+| Primitive    | Parameters                                                                                                                                                                 | Role                                                        |
+| :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| Argon2id     | 64 MiB, time cost 3, parallelism 4 (tests use a tiny config)                                                                                                               | Password hashing                                            |
+| AES-256-GCM  | 32-byte key, 16-byte IV (settings/TOTP/fields) or 12-byte IV (backups), 16-byte tag. Passphrase env → HKDF-SHA-256, hex/base64 used as-is                                  | Plugin settings, TOTP secrets, encrypted fields, backups    |
+| HMAC-SHA-256 | `JWT_SECRET_KEY` for API keys and CSRF binding; encryption/TOTP key ring (`ENCRYPTION_KEY` / `SECRET_ENCRYPTION_KEY`, `*_KEY_ID`, `*_KEY_RING`) for trusted-device cookies | Secret comparison, CSRF, trusted devices — not “encryption” |
+| SHA-256      | —                                                                                                                                                                          | Media/content hashes, audit chain, WebAuthn `rpId` hash     |
 
 Grover's algorithm is a **quadratic** speedup on unstructured search. It does **not** break
 AES-256 the way Shor breaks RSA. Treating AES-256 as “AES-128 equivalent” is the usual
@@ -112,7 +115,7 @@ These are **in the product** and would not survive a CRQC:
 
 1. **Passkeys / WebAuthn** — `pubKeyCredParams` in `webauthn-service.ts`: `-7` (ES256 /
    P-256), `-257` (RS256).
-2. **OIDC** — `sso-session.ts` verifies IdP JWTs with the provider JWKS (RS*/ES*/HS\*).
+2. **OIDC** — `sso-session.ts` verifies IdP JWTs with the provider JWKS (`RS*` / `PS*` / `ES*`; `HS*` rejected).
 3. **SAML** — `saml-auth.ts` verifies XML DSig assertions with the IdP certificate (SHA-256).
 4. **TLS** — whatever Node, the reverse proxy, or the CDN negotiates. Default classical TLS
    is ECDHE; hybrid **X25519MLKEM768** is shipping in 2026 stacks (e.g. OpenSSL 3.5+
@@ -212,7 +215,7 @@ rg -n "ARGON2_CONFIG|DUMMY_ARGON2_HASH|ENCRYPTION_CONFIG|AES256_HKDF_INFO" src/u
 rg -n "pubKeyCredParams" src/databases/auth/webauthn/webauthn-service.ts
 rg -n "createHmac\\(\"sha256\"" src/databases/auth/api-keys.ts
 rg -n "signatureAlgorithm" src/databases/auth/saml-auth.ts
-rg -n "PQC_HYBRID_BACKUPS|SCHP1|SCHB2" src/services/core/backup-service.ts
+rg -n "PQC_HYBRID_BACKUPS|SCHP1|SCHP2|SCHB3" src/services/core/backup-service.ts
 
 # Generate an ML-KEM key pair for the opt-in hybrid backup envelope:
 bun run scripts/security/pqc-keygen.ts
@@ -234,21 +237,22 @@ openssl s_client -connect example.com:443 -groups X25519MLKEM768 </dev/null 2>/d
    at-rest encryption regardless of algorithm.
 5. Rotate `JWT_SECRET_KEY` / `ENCRYPTION_KEY` as secrets, not as a quantum migration. Do not
    rotate an encryption key without the re-encrypt plan in §5.
-6. For data that must remain confidential past ~2035: the hybrid primitive and the opt-in
-   backup envelope exist today (`PQC_HYBRID_BACKUPS=true`). Field/settings/TOTP wiring and a
-   re-wrap/rollback procedure are still pending; plan a **re-encrypt** pass when they land.
+6. For data that must remain confidential past ~2035: the hybrid primitive is shipped for
+   backups (`PQC_HYBRID_BACKUPS=true`) and `encrypt: true` collection fields
+   (`PQC_HYBRID_FIELDS=true`). Plugin settings and TOTP remain AES-256-GCM with key IDs;
+   their hybrid wiring and a documented re-wrap/rollback runbook are still pending.
 7. SveltyCMS does **not** claim FIPS 140-3 validation. Your OpenSSL build may be
    FIPS-enabled; the application does not assert it.
 
 ## 9. Application PQC roadmap (honest)
 
-| Window                                  | Intent                                                                                          | Status in this repo                                                          |
-| :-------------------------------------- | :---------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| 2026                                    | Symmetric + Argon2id; HMAC-SHA-256; TLS hybrid at the edge                                      | **Current**                                                                  |
-| Key-ID envelopes                        | `v2` + configured decrypt ring (rotation without a code change)                                 | **Shipped**                                                                  |
-| Hybrid at-rest                          | AES-256-GCM payload under a DEK wrapped with ML-KEM-768 (or composite X25519+ML-KEM-768) + HKDF | **Shipped for backups (`SCHP2`) and fields (opt-in)**; settings/TOTP pending |
-| When WebAuthn/IdPs ship PQC algs        | Offer ML-DSA (or successor) in `pubKeyCredParams`                                               | **Blocked on authenticators / IdPs**                                         |
-| CNSA 2.0 / ASD-style “new gear by 2030” | SHA-384/512 option for new checksums; AES-256 already                                           | **Shipped helper** (`CHECKSUM_ALGORITHM`); audit chain stays SHA-256         |
+| Window                             | Intent                                                                                                                                                                                                                                | Status in this repo                                                          |
+| :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------- |
+| 2026                               | Symmetric + Argon2id; HMAC-SHA-256; TLS hybrid at the edge                                                                                                                                                                            | **Current**                                                                  |
+| Key-ID envelopes                   | `v2` + configured decrypt ring (rotation without a code change)                                                                                                                                                                       | **Shipped**                                                                  |
+| Hybrid at-rest                     | AES-256-GCM payload under a DEK wrapped with ML-KEM-768 (or composite X25519+ML-KEM-768) + HKDF                                                                                                                                       | **Shipped for backups (`SCHP2`) and fields (opt-in)**; settings/TOTP pending |
+| When WebAuthn/IdPs ship PQC algs   | Offer ML-DSA (or successor) in `pubKeyCredParams`                                                                                                                                                                                     | **Blocked on authenticators / IdPs**                                         |
+| CNSA 2.0 (ML-KEM-1024 / ML-DSA-87) | **Not claimed.** The shipped hybrid primitive uses ML-KEM-768 (NIST Category 3); CNSA 2.0 specifies ML-KEM-1024 and ML-DSA-87, and no ML-DSA/SLH-DSA is implemented. SHA-384/512 checksums are hash agility, not CNSA 2.0 compliance. | **Not implemented**                                                          |
 
 No date here is a promise that a CRQC exists or does not exist.
 
@@ -288,8 +292,8 @@ signatures, and default TLS are not.
 
 **Do I need to re-encrypt the database now?**
 Not for Grover-on-AES-256. Re-encrypt after a key rotation (§5), when enabling the opt-in
-hybrid backup envelope for existing archives, or if a key leaked. Field/settings/TOTP do not
-yet have a hybrid path.
+hybrid backup/field envelope for existing data, or if a key leaked. `PQC_HYBRID_FIELDS` covers
+`encrypt: true` collection fields; plugin settings and TOTP do not yet have a hybrid path.
 
 **Will PQC make the CMS slow?**
 ML-KEM/ML-DSA are larger than X25519/ECDSA. That cost shows up in **TLS and signatures**,
@@ -305,4 +309,5 @@ not in Argon2id login (already milliseconds by design).
   [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final),
   [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final),
   [SP 800-227](https://csrc.nist.gov/pubs/sp/800/227/final),
+  [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final),
   [IR 8610](https://csrc.nist.gov/pubs/ir/8610/final)

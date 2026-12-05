@@ -36,7 +36,7 @@ SveltyCMS maps its architecture and in-repo tests onto **OWASP ASVS v4.0.3 Level
 | **V7**       | **Error Handling & Logging**       |   ✅    |   ✅    | Tamper-evident SHA-256 Merkle audit chains, generic error responses without stack traces.                                                                  |
 | **V8**       | **Data Protection**                |   ✅    |   ✅    | Sensitive attribute stripping (`stripPrivilegedUserFields`), GDPR data export/erasure endpoints.                                                           |
 | **V9**       | **Communications**                 |   ✅    |   ✅    | HSTS `max-age=31536000; includeSubDomains; preload`, COOP/COEP/CORP cross-origin isolation.                                                                |
-| **V10**      | **Malicious Code**                 |   ✅    |   ✅    | Static AST risk scanner (`scripts/scan-security-risk.ts`), zero eval/unsafe reflection.                                                                    |
+| **V10**      | **Malicious Code**                 |   ✅    |   ✅    | Static AST risk scanner (`scripts/security/scan-security-risk.ts`), zero eval/unsafe reflection.                                                           |
 | **V11**      | **Business Logic**                 |   ✅    |   ✅    | Distributed stampede locks, transaction isolation (`rollback: false`), rate limiting.                                                                      |
 | **V12**      | **File & Resource Handling**       |   ✅    |   ✅    | Path traversal normalization, SSRF egress guard (`safeFetch`), stream abort teardown.                                                                      |
 | **V13**      | **API & Web Service**              |   ✅    |   ✅    | GraphQL depth limit (8), production introspection block, strict JSON payload parsers.                                                                      |
@@ -53,7 +53,7 @@ SveltyCMS maps its architecture and in-repo tests onto **OWASP ASVS v4.0.3 Level
 
 ### V2: Authentication Verification
 
-- **V2.1.1 Password Strength**: Minimum 8 characters with upper, lower, numbers, and special symbols enforced via `Auth.validatePasswordStrength`.
+- **V2.1.1 Password Strength**: Minimum 12 characters for new installations (8 is the compatibility floor; configurable) with upper, lower, numbers, and special symbols enforced via `Auth.validatePasswordStrength` in `src/databases/auth/auth-service.ts`.
 - **V2.2.1 Brute-force Resistance**: Automatic 15-minute account lockout after 5 consecutive failed attempts.
 - **V2.4.1 Credential Storage**: Password hashes stored via Argon2id with 64MB memory cost.
 
@@ -75,7 +75,7 @@ SveltyCMS maps its architecture and in-repo tests onto **OWASP ASVS v4.0.3 Level
 
 ### V6: Stored Cryptography Verification
 
-- **V6.2.1 Secret Encryption**: All sensitive configuration entries and 2FA TOTP secrets are encrypted at rest using AES-256-GCM.
+- **V6.2.1 Secret Encryption**: AES-256-GCM at rest covers plugin `secret` settings, TOTP seeds, `encrypt: true` collection fields and backup artifacts (key-ID envelopes). SAML signing keys, SMTP passwords and OAuth client secrets are stored as private settings and are **not** field-encrypted.
 
 ### V9: Communications Verification
 

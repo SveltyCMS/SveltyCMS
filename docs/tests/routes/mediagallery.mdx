@@ -72,22 +72,22 @@ Gallery first paint: tiles use `mediaDisplayUrl()` (not the original); SSR rows 
 
 ## Associated tests
 
-- [mediagallery.spec.ts](../../../tests/e2e/routes/mediagallery/mediagallery.spec.ts) — shell, search, views, upload, single delete
-- [image-editor.spec.ts](../../../tests/e2e/routes/mediagallery/image-editor.spec.ts) — open, every tool, compare, zoom, discard, **save**
+- [mediagallery.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/mediagallery.spec.ts) — shell, search, views, upload, single delete
+- [image-editor.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/image-editor.spec.ts) — open, every tool, compare, zoom, discard, **save**
 - Integration: `tests/integration/api/media-manipulate.test.ts` — upload, rotate, crop, focal point on the stored file
-- [folders-bulk.spec.ts](../../../tests/e2e/routes/mediagallery/folders-bulk.spec.ts) — folders + multi-select bulk
-- [large-library.spec.ts](../../../tests/e2e/routes/mediagallery/large-library.spec.ts) — 70 assets, 60-tile batch, scroll appends the rest
-- [upload-optimization.spec.ts](../../../tests/e2e/routes/mediagallery/upload-optimization.spec.ts) — 2400×1600 source stored at ≤1920 wide
-- [batch-processing.spec.ts](../../../tests/e2e/routes/mediagallery/batch-processing.spec.ts) — selection → mounted batch panel → 320 px stored width
-- [video-transcode.spec.ts](../../../tests/e2e/routes/mediagallery/video-transcode.spec.ts) — direct + HLS players, transcode dialog payload
+- [folders-bulk.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/folders-bulk.spec.ts) — folders + multi-select bulk
+- [large-library.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/large-library.spec.ts) — 70 assets, 60-tile batch, scroll appends the rest
+- [upload-optimization.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/upload-optimization.spec.ts) — 2400×1600 source stored at ≤1920 wide
+- [batch-processing.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/batch-processing.spec.ts) — selection → mounted batch panel → 320 px stored width
+- [video-transcode.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/video-transcode.spec.ts) — direct + HLS players, transcode dialog payload
 - Unit: `tests/unit/api/media-batch-transcode.test.ts` — batch limits/publish gate + `503 FFMPEG_UNAVAILABLE` + production error scrub
 - Unit: `tests/unit/components/dom/batch-processor-failures.test.ts` — partial failure list, filename mapping, retry-failed ids
 - Unit: `tests/unit/components/dom/download-utils.test.ts` — shared anchor download + bounded blob (declared and streamed limits)
 - Unit: `tests/unit/components/dom/async-utils.test.ts` — bounded-concurrency order/isolation used by bulk delete
 - Unit: `tests/unit/media/media-concurrency.test.ts` — 8-job Sharp cap/fallbacks
 - Integration: `tests/integration/api/media-batch-process.test.ts` — real Sharp resize/filter baked into the file
-- [remote-ingestion.spec.ts](../../../tests/e2e/routes/mediagallery/remote-ingestion.spec.ts) — loopback peer ingest + SSRF rejection
-- [mediagallery-page-server.test.ts](../../../tests/unit/routes/mediagallery-page-server.test.ts)
+- [remote-ingestion.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/mediagallery/remote-ingestion.spec.ts) — loopback peer ingest + SSRF rejection
+- [mediagallery-page-server.test.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/unit/routes/mediagallery-page-server.test.ts)
 - Integration: `tests/integration/api/media.test.ts`
 
 ## Run

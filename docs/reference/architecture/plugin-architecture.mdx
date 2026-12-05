@@ -41,17 +41,17 @@ flowchart TD
 
 ## Available Plugins
 
-| Plugin                            | Category    | Docs                                                                                             |
-| :-------------------------------- | :---------- | :----------------------------------------------------------------------------------------------- |
-| **Smart AI-Driven Migration Pro** | Migration   | [smart-importer.mdx](/src/plugins/smart-importer/smart-importer.mdx)                             |
-| PageSpeed                         | Performance | [pagespeed.mdx](/src/plugins/pagespeed/pagespeed.mdx)                                            |
-| Redirect Manager                  | SEO         | [redirect-manager.mdx](/src/plugins/redirect-manager/redirect-manager.mdx)                       |
-| Sitemap                           | SEO         | [sitemap.mdx](/src/plugins/sitemap/sitemap.mdx)                                                  |
-| Stripe                            | Payments    | [stripe.mdx](/src/plugins/stripe/stripe.mdx)                                                     |
-| WebMCP                            | AI          | [webmcp.mdx](/src/plugins/webmcp/webmcp.mdx)                                                     |
-| Unified Data Hub                  | Data        | [unified-data-hub.mdx](/src/plugins/unified-data-hub/unified-data-hub.mdx)                       |
-| Cookie Consent                    | Privacy     | [cookie-consent.mdx](/src/plugins/cookie-consent/cookie-consent.mdx)                             |
-| Editable Website (premium)        | Editing     | [editable-website.mdx](/src/plugins/editable-website/editable-website.mdx) — live preview €14.99 |
+| Plugin                            | Category    | Docs                                                                                                                                             |
+| :-------------------------------- | :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Smart AI-Driven Migration Pro** | Migration   | [smart-importer.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/smart-importer.mdx)                             |
+| PageSpeed                         | Performance | [pagespeed.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/pagespeed/pagespeed.mdx)                                            |
+| Redirect Manager                  | SEO         | [redirect-manager.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/redirect-manager/redirect-manager.mdx)                       |
+| Sitemap                           | SEO         | [sitemap.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/sitemap/sitemap.mdx)                                                  |
+| Stripe                            | Payments    | [stripe.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/stripe/stripe.mdx)                                                     |
+| WebMCP                            | AI          | [webmcp.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/webmcp/webmcp.mdx)                                                     |
+| Unified Data Hub                  | Data        | [unified-data-hub.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/unified-data-hub/unified-data-hub.mdx)                       |
+| Cookie Consent                    | Privacy     | [cookie-consent.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/cookie-consent/cookie-consent.mdx)                             |
+| Editable Website (premium)        | Editing     | [editable-website.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) — live preview €14.99 |
 
 ## Plugin Capability System
 
@@ -111,7 +111,7 @@ hasCapability user cap roles"]
     Check2 -->|No match| Deny
 ```
 
-See [Capability Registry](/src/services/security/capability-registry.ts) for the full implementation.
+See [Capability Registry](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/services/security/capability-registry.ts) for the full implementation.
 
 ## Encrypted Plugin Settings
 
@@ -193,7 +193,7 @@ flowchart TD
     S9 -.->|Encrypted at rest| L2
 ```
 
-See [Settings Crypto](/src/plugins/settings-crypto.ts) and [Settings Declaration](/src/plugins/settings-declaration.ts) for implementation details.
+See [Settings Crypto](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/settings-crypto.ts) and [Settings Declaration](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/settings-declaration.ts) for implementation details.
 
 ## Schema Desugaring (Sugar Types)
 
@@ -264,7 +264,7 @@ registerSugarType({
 });
 ```
 
-See [Desugar Field](/src/widgets/desugar-field.ts) for the full API.
+See [Desugar Field](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/widgets/desugar-field.ts) for the full API.
 
 ## Plugin Part System (`definePlugin`)
 
@@ -383,7 +383,7 @@ action button"]
     RegAction --> Done
 ```
 
-See [define-plugin.ts](/src/plugins/define-plugin.ts) for the full type definitions.
+See [define-plugin.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/define-plugin.ts) for the full type definitions.
 
 ## Admin Shell Extensions (`AdminArea`)
 
@@ -456,7 +456,7 @@ registerAdminAreaExtension(sidebarWidget);
 
 Admin shell zones are rendered by `<AdminZone>` (`src/components/system/admin-zone.svelte`), which also renders `adminTool` plugin parts into `sidebar` · `toolbar` · `dashboard` · `config`. Zones are wired into the layout (`header`/`toolbar`/`footer`), `LeftSidebar` (`sidebar`), the dashboard and config pages, and `AdminPageShell` (`content-header`/`content-footer`). Entries are lazy-loaded, ordered, and gated behind optional `condition(context)` and a client capability checker (the server enforces 403 regardless).
 
-See [admin-area.ts](/src/plugins/admin-area.ts) for the full type definitions.
+See [admin-area.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/admin-area.ts) for the full type definitions.
 
 ## Visual Editing & Preview Bridge
 
@@ -520,4 +520,4 @@ const imageUrl = preview.resolveImage("/uploads/cat.jpg"); // Rewrites origin in
 - **In preview**: values pass through unchanged (stego markers preserved for click-to-edit), relative image URLs rewritten to CMS origin.
 - **In production**: stego markers stripped, image URLs pass through unchanged.
 
-See [preview-bridge.ts](/src/plugins/editable-website/preview-bridge.ts), [stega.ts](/src/plugins/editable-website/stega.ts), and [use-preview.svelte.ts](/src/plugins/editable-website/use-preview.svelte.ts) for full implementations.
+See [preview-bridge.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/preview-bridge.ts), [stega.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/stega.ts), and [use-preview.svelte.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/use-preview.svelte.ts) for full implementations.

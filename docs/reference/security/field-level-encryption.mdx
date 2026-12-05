@@ -81,11 +81,11 @@ To guarantee that field-level encryption does not degrade sub-2ms database persi
 - `encryptDocumentFieldsSync(doc, tenantId, collectionId, fieldNames)`
 - `decryptDocumentFieldsSync(doc, tenantId, collectionId, fieldNames)`
 
-Key resolution (`getFieldKeysSync()`) is pre-computed and memoized on boot via HKDF-SHA-256, eliminating asynchronous event-loop hops or Promise allocations on the hot CRUD path.
+Key resolution (`getFieldKeysSync()`) is resolved **lazily on first use** and cached for the process; there is no boot-time pre-computation. `preflight` validates only the length of `JWT_SECRET_KEY`/`ENCRYPTION_KEY` — it does not validate the decrypt ring, PQC keys or KMS configuration, so a malformed ring surfaces on first decrypt (fail-closed).
 
 ## Performance & Empirical Benchmarks
 
-Application-Layer Encryption overhead was evaluated under an empirical benchmark suite (`tests/benchmarks/ale-encryption-impact.test.ts`) across 256 B, 4 KB, and 64 KB payloads. See the complete [ALE Benchmark Report](../../project/benchmarks/encryption_impact.mdx).
+Application-Layer Encryption overhead was evaluated under an empirical benchmark suite (`tests/benchmarks/archive/ale-encryption-impact.test.ts`) across 256 B, 4 KB, and 64 KB payloads. See the complete [ALE Benchmark Report](../../project/benchmarks/encryption_impact.mdx).
 
 | Payload Tier       | Payload Size | Encryption Latency (p50) | Throughput  | Write Path Impact (CRUD)  |
 | :----------------- | :----------- | :----------------------- | :---------- | :------------------------ |
@@ -129,10 +129,30 @@ sub-microsecond operation.
 
 ## Key rotation
 
-Rotating `ENCRYPTION_KEY` orphans existing envelopes (same as TOTP secrets and plugin settings). Plan a re-encrypt maintenance window: read with the old key, write with the new key. See [Secrets Inventory](./secrets-inventory.mdx).
+Rotating `ENCRYPTION_KEY` does **not** orphan `v2` envelopes. Add the old key to
+`ENCRYPTION_KEY_RING` under its old ID, set the new key plus `ENCRYPTION_KEY_ID`, deploy,
+re-encrypt rows, then remove the old ring entry. An unknown key ID fails closed. `v1`
+envelopes (no ID) still try the primary, the ring and the legacy derivations. The same
+procedure applies to plugin settings/TOTP (`SECRET_ENCRYPTION_KEY*`) and backups
+(`BACKUP_KEY*`). See [Secrets Inventory](./secrets-inventory.mdx).
+
+## Hybrid (PQC) envelopes
+
+`PQC_HYBRID_FIELDS=true` seals new values with ML-KEM-768 (+ optional X25519) as described in
+[Quantum Security](./quantum-security.mdx) §6. Operational notes:
+
+- Writes require **both** `PQC_KEM_PUBLIC_KEY` and `PQC_KEM_PRIVATE_KEY` (and
+  `PQC_X25519_PRIVATE_KEY` when `PQC_X25519_PUBLIC_KEY` is set); a public-key-only
+  configuration is refused rather than producing unreadable data.
+- Disabling `PQC_HYBRID_FIELDS` does **not** downgrade existing hybrid envelopes. Reads still
+  require the private key; without it the field returns `null` (fail-closed). Re-encrypt
+  before retiring the key.
+- `PQC_KEM_*` has **no key-ID ring**; rotating it orphans hybrid envelopes. Keep the old
+  private key available until every envelope is re-wrapped.
+- KMS-wrapped DEKs must persist across restarts; losing the DEK ciphertext loses the data.
 
 ## Tests
 
 - `tests/unit/utils/field-encryption.test.ts` — envelope, IV uniqueness, AAD, tamper, fail-closed
 - `tests/unit/services/field-encryption-pipeline.test.ts` — hot flags, write encrypt, cloned decrypt, query rejection
-- `tests/benchmarks/ale-encryption-impact.test.ts` — micro-benchmarks and transactional database write overhead validation
+- `tests/benchmarks/archive/ale-encryption-impact.test.ts` — micro-benchmarks and transactional database write overhead validation

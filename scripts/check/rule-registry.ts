@@ -163,6 +163,20 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     kind: "ast",
     owner: "architecture",
   },
+  {
+    id: "docs-source-map",
+    script: "scripts/dev/source-map.ts",
+    args: ["--check"],
+    kind: "policy",
+    owner: "docs",
+  },
+  {
+    id: "docs-references",
+    script: "scripts/check/check-docs-references.ts",
+    args: ["--check"],
+    kind: "static",
+    owner: "docs",
+  },
 ];
 
 /** Conservative AST-rule contract: the scanner must expose a pure core function. */

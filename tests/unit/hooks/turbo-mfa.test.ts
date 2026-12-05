@@ -262,8 +262,9 @@ describe("isApiKeyScopeAllowed", () => {
     expect(isApiKeyScopeAllowed(["admin"], "POST")).toBe(true);
     expect(isApiKeyScopeAllowed(["admin"], "DELETE")).toBe(true);
     expect(isApiKeyScopeAllowed(["*"], "DELETE")).toBe(true);
-    expect(isApiKeyScopeAllowed(["content:*"], "POST")).toBe(true);
-    expect(isApiKeyScopeAllowed(["content:read"], "POST")).toBe(false);
+    expect(isApiKeyScopeAllowed(["content:*"], "POST", "/api/content/update")).toBe(true);
+    expect(isApiKeyScopeAllowed(["content:read"], "POST", "/api/content/update")).toBe(false);
+    expect(isApiKeyScopeAllowed(["posts:read"], "GET", "/api/users")).toBe(false);
   });
 
   it("keeps empty or absent scopes backward compatible", () => {

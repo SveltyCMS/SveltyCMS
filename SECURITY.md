@@ -38,13 +38,16 @@ As of 2026-11-05, an external penetration test **has not been performed**. The m
 
 ## Supported Versions
 
-Only the latest release on the `next` branch is supported.  
-Always upgrade before reporting.
+Security support follows the **latest tagged release on `main`**. `next` is supported for
+pre-release testing only. **No LTS branch is maintained:** security fixes are not backported
+to older minor or patch releases, so operators must upgrade to the latest release to receive
+them. End-of-support for a release is the publication of its successor.
 
-| Version         | Supported          |
-| --------------- | ------------------ |
-| `next` (latest) | :white_check_mark: |
-| Older branches  | ❌                 |
+| Version                        | Supported                                     |
+| ------------------------------ | --------------------------------------------- |
+| Latest release on `main` (0.x) | :white_check_mark:                            |
+| `next`                         | :white_check_mark: (pre-release testing only) |
+| Older tags / branches          | ❌                                            |
 
 ## Reporting a Vulnerability
 
@@ -78,6 +81,7 @@ Follows the coordinated-disclosure model used by mature OSS CMS projects: report
 | **Medium/Low**                             | 72h           | 90 days    | Coordinated with reporter; GHSA on patch                  |
 
 - **Embargo**: public disclosure of a non-public report is expected to wait for the fix (or 90 days, whichever is earlier) so users can patch.
+- **Missed window**: if a fix window is at risk, the reporter is notified before the deadline and the advisory records the revised date; a missed SLA is reported on the [patch-latency page](https://docs.sveltycms.com/reference/security/patch-latency), not silently extended.
 - **Credit**: reporters are credited in release notes and this file unless they prefer anonymity.
 - **Scope**: `src/`, `scripts/`, `tests/`, `config/`, `static/`. Third-party dependencies are excluded unless you demonstrate exploitable integration.
 

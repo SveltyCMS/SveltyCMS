@@ -360,8 +360,9 @@ async function getPipeline(lane?: RequestLane): Promise<Handle> {
     const isTestMode = IS_TEST_MODE;
 
     // API lanes skip page-only hooks (redirects / AEO / user-preferences).
-    // Auth, WAF, rate-limit, and RBAC stay in place.
-    // Writes skip turbo-get (GET-only) and token-resolution (writes do not rewrite response templates).
+    // Auth, WAF, rate-limit, and RBAC stay in place. Writes skip turbo-get
+    // (GET-only), but still run token-resolution for FLAC redaction of the
+    // write response.
     if (lane === RequestLane.API_WRITE) {
       if (!cachedPipelineApiWrite) {
         const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
@@ -378,6 +379,7 @@ async function getPipeline(lane?: RequestLane): Promise<Handle> {
           wrapHandle("local-context", () => handleLocalContext),
           wrapHandle("audit-logging", () => handleAuditLogging),
           wrapHandle("api-requests", () => handleApiRequests),
+          wrapHandle("token-resolution", () => handleTokenResolution),
         );
         cachedPipelineApiWrite = sequence(...handlers);
       }

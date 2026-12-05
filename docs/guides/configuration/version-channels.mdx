@@ -147,7 +147,7 @@ git push origin next
 | **Version Tests**          | `tests/unit/api/version.test.ts`              | Unit tests for `compareVersions` (SemVer incl. prerelease precedence) and `checkForUpdates` — these import the real implementation, not a copy |
 | **Auto Release**           | `.github/workflows/auto-release.yaml`         | CI pass on `main` (or manual `v*` tag push / dispatch) → tag, GitHub Release, npm publish                                                      |
 
-> **Note**: media file revisions are a different feature. They live in `src/utils/media/media-storage.server.ts` (`createVersion`, `compareMediaVersions`, `getVersionStats`) and the `POST /api/media/version/{id}` routes — not related to CMS release versioning, and there is no `src/utils/media/version-history.ts`.
+> **Note**: media file revisions are a different feature. They live in `src/utils/media/media-storage.server.ts` (`createVersion`, `compareMediaVersions`, `getVersionStats`) and the `POST /api/media/version/{id}` routes — not related to CMS release versioning, and there is no `src/services/media/`.
 
 ---
 
@@ -240,7 +240,7 @@ The script:
 
 ## File Version History
 
-For **media file** version tracking (distinct from CMS release versioning), SveltyCMS uses `src/utils/media/version-history.ts` which provides:
+For **media file** version tracking (distinct from CMS release versioning), SveltyCMS uses `src/services/media/` which provides:
 
 - `createVersion()` — records file create/update/replace actions with change diffs
 - `compareMediaVersions()` — compares two file versions for content and metadata changes

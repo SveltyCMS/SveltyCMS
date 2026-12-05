@@ -12,15 +12,6 @@
  * - **Advanced Aggregation**: Performs a `$lookup` to filter/sort by the related entry's data.
  */
 
-// Import components needed for the GuiSchema
-// Import components needed for the GuiSchema
-// import IconifyIconsPicker from '@components/iconify-icons-picker.svelte';
-// import PermissionsSetting from '@components/permissions-setting.svelte';
-// import CollectionPicker from '@components/system/builder/collection-picker.svelte';
-// import FieldPicker from '@components/system/builder/field-picker.svelte';
-// import Input from '@components/ui/input.svelte';
-// import Toggle from '@components/ui/toggle.svelte';
-
 import type { FieldInstance } from "@src/content/types";
 import { widget_relation_description } from "@src/paraglide/messages";
 import { createWidget } from "@src/widgets/widget-factory";

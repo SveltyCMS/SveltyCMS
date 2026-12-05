@@ -15,6 +15,8 @@ tags:
   - "rbac"
   - "2fa"
   - "mfa"
+order: 90
+icon: "mdi:chart-box-outline"
 ---
 
 # Competitive Security Overview
@@ -83,10 +85,10 @@ with? How fast do permission changes propagate?_
   collection-generation ETag (`W/"cv1|…"`). Matching `If-None-Match` returns 304
   before the collections handler (no database query). Self-described, September 2026.
 - **Field-level encryption at rest (ALE)** — collection fields flagged `encrypt: true` are stored as
-  AES-256-GCM envelopes (`v1:iv:tag:ciphertext`) using `ENCRYPTION_KEY` with HKDF-SHA-256 domain separation and AAD binding. Pure synchronous execution paths (`encryptFieldValueSync`) achieve <18 µs encryption time and <3% write duration overhead on benchmarked workloads (`tests/benchmarks/ale-encryption-impact.test.ts`), strictly satisfying the <5% write overhead tolerance gate. See [Field-Level Encryption](../reference/security/field-level-encryption.mdx) and [ALE Benchmark](benchmarks/encryption_impact.mdx).
+  AES-256-GCM envelopes (`v2:<keyId>:iv:tag:ciphertext`; `v1:iv:tag:ciphertext` remains readable) using `ENCRYPTION_KEY` with HKDF-SHA-256 domain separation and AAD binding. Pure synchronous execution paths (`encryptFieldValueSync`) achieve <18 µs encryption time and <3% write duration overhead on benchmarked workloads (`tests/benchmarks/archive/ale-encryption-impact.test.ts`), strictly satisfying the <5% write overhead tolerance gate. See [Field-Level Encryption](../reference/security/field-level-encryption.mdx) and [ALE Benchmark](benchmarks/encryption_impact.mdx).
 - **SAML 2.0 SP federation (2026-11-04)** — SP-initiated and IdP-initiated SAML 2.0 login (`@node-saml/node-saml`), public provider discovery, RFC 7636 PKCE, JIT auto-provisioning with claim-to-role mapping, and RP-initiated logout. Session authorization stays in-process (bitmask check), not on the SSO round-trip.
 - **Single-hash login parity (2026-11-07)** — every failed authentication path (unknown email, missing password, blocked account, wrong password) runs exactly one Argon2id verification. Previously a valid account with a wrong password paid two hashes and was measurably slower than an unknown email (a CWE-208 timing inversion). Pinned by `tests/unit/auth/authenticate-hash-count.test.ts`.
-- **Cloud KMS envelope encryption (2026-11-04)** — AWS KMS, GCP KMS, Azure Key Vault, HashiCorp Vault and Local HKDF behind one interface, with in-memory DEK caching: <0.008 ms/op and no network call on the hot path. Shipped in `src/utils/security/cloud-kms.ts`.
+- **Cloud KMS envelope encryption (2026-11-04)** — AWS KMS, HashiCorp Vault and Local HKDF are implemented behind one interface, with in-memory DEK caching: <0.008 ms/op and no network call on the hot path. `gcp-kms` and `azure-kv` are declared but fail closed with `KMS_PROVIDER_UNSUPPORTED` (they are not shipped). Shipped in `src/utils/security/cloud-kms.ts`.
 - **Hybrid post-quantum envelopes (opt-in)** — AES-256-GCM payload under a random DEK, DEK wrapped with ML-KEM-768 + HKDF (`PQC_HYBRID_BACKUPS` / `PQC_HYBRID_FIELDS`). Key-ID envelopes and a configured decrypt ring make rotation a two-phase operation.
 - **Assurance artifacts (2026-11)** — advisory ledger + generated patch-latency table, mutation-score floors (measured baseline **19/19 killed**), a 35-payload executable red-team corpus, a threat-model drift gate covering **58/58** server route files, and executable invariants (no barrel imports, no `Math.random()` in security paths, a no-growth `new Date().toISOString()` ratchet). These are evidence artifacts, not a third-party audit.
 - **Unified upload allowlist & write-time MIME defense** — `isAllowedUploadMime()` enforces a unified upload allowlist derived from `MIME_MAP` (blocking scriptable and office types while admitting HEIC/AVIF/FLAC). Write-time `assertMimeAgreement()` inspects magic bytes (first 512 bytes) to reject polyglots (`MIME_MISMATCH`). Remote imports and `saveRemoteMedia` use the same `resolveRemoteAssetMime()` path. All media responses send `X-Content-Type-Options: nosniff`. Self-described, September 2026.

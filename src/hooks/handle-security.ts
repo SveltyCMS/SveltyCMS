@@ -23,7 +23,7 @@ import { logger } from "@utils/logger";
 import { getTenantIdFromHostname } from "@utils/tenant";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
-import { getClientIp, IS_TEST_MODE } from "@utils/hook-utils";
+import { getClientIp, isTestBypassRequest } from "@utils/hook-utils";
 import { isAiOrScannerBot, isHoneypotPath } from "@src/services/security/threat-scan";
 import { wafGuard } from "./handle-waf-guard";
 import { PROFILE_WRITE_ENABLED } from "@utils/write-profiler";
@@ -242,12 +242,12 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
   // Security/WAF layer bypasses ONLY in explicit test environments (E2E/integration).
   // A validated x-test-secret alone is NOT sufficient — benchmark runs exercise
   // the full WAF/firewall path like real production traffic.
-  if (isLocal && IS_TEST_MODE && !forceSecurity) return resolve(event);
+  if (isLocal && isTestBypassRequest(event) && !forceSecurity) return resolve(event);
 
   // Load shedding: use cached v8 heap_size_limit ratio (100ms sample window)
   const physicalLimitRatio = getHeapUsedRatio();
   if (
-    !IS_TEST_MODE &&
+    !isTestBypassRequest(event) &&
     physicalLimitRatio > 0.95 &&
     request.method !== "GET" &&
     !url.pathname.startsWith("/api/system") &&

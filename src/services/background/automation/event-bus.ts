@@ -100,9 +100,6 @@ class AutomationEventBus {
     }
 
     // 🚀 PERFORMANCE: Avoid debug log in hot path even if it's returning early
-    // logger.debug(
-    //   `EventBus: emitted ${event} (${(specific?.size ?? 0) + (wildcard?.size ?? 0)} listeners)`,
-    // );
   }
 
   /** Remove all listeners (useful for testing/cleanup) */

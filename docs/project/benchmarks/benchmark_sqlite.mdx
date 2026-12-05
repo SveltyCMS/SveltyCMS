@@ -69,7 +69,7 @@ tags:
 
 ### Historical pulse
 
-> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](../../../tests/benchmarks/results/history.sqlite)
+> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite)
 
 | Metric                                                    | Trend | Sparkline      | Latest     |
 | --------------------------------------------------------- | ----- | -------------- | ---------- |
@@ -141,7 +141,7 @@ quadrantChart
 
 > **Scope:** Sparklines only — full run tables live in `history.sqlite` (link below). Runs = sparkline bar count.
 
-**Detail:** [`tests/benchmarks/results/history.sqlite`](../../../tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='sqlite' AND redis=0 ORDER BY timestamp DESC`
+**Detail:** [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='sqlite' AND redis=0 ORDER BY timestamp DESC`
 
 **Series:** 8 · **DB:** sqlite
 
@@ -163,24 +163,28 @@ quadrantChart
 
 ## 📊 Infrastructure drill-down
 
+<a id="mixedAvg"></a>
 ### 🏷️ Mixed Workload Performance {#mixedAvg}
 
 **Mixed p95:** — (not measured in this run) | **Trend:** ⚪ (—)
 
 > Production request mix: 60% Reads, 20% Writes, 15% GraphQL, 5% Media.
 
+<a id="dbRaw"></a>
 ### 🏷️ Database Adapter Performance {#dbRaw}
 
 **Raw Adapter p95:** — (not measured in this run) | **Target:** < 50ms | **Trend:** ⚪ (—)
 
 > Direct database access latency (bypass CMS logic).
 
+<a id="hooks"></a>
 ### 🏷️ Middleware & Hooks Audit {#hooks}
 
 **Middleware p95:** — (not measured in this run) | **Target:** < 2ms | **Trend:** ⚪ (—)
 
 > Total overhead of security, logging, and auth hooks.
 
+<a id="memGrowth"></a>
 ### 🏷️ Memory Stability Audit {#memGrowth}
 
 **Memory RSS Δ:** — (not measured in this run) | **Target:** < 60MB | **Trend:** ⚪ (—)
@@ -189,18 +193,21 @@ quadrantChart
 
 ### Enterprise scale audit
 
+<a id="tenancyAvg"></a>
 ### 🏷️ Multi-Tenancy Performance {#tenancyAvg}
 
 **Tenancy p95:** — (not measured in this run) | **Trend:** ⚪ (—)
 
 > Measures latency across tenant isolation boundaries.
 
+<a id="relationalAvg"></a>
 ### 🏷️ Relational Resolver Latency {#relationalAvg}
 
 **Relational p95:** — (not measured in this run) | **Trend:** ⚪ (—)
 
 > Tests performance of complex JOINs and nested relationship population.
 
+<a id="telemetryAvg"></a>
 ### 🏷️ Telemetry & Update Performance {#telemetryAvg}
 
 **Telemetry p95:** — (not measured in this run) | **Trend:** ⚪ (—)
@@ -222,7 +229,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:API_LATENCY:START -->
 <details id="section-api_latency">
-<summary><strong>🏷️ API LAYER LATENCY</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/api-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ API LAYER LATENCY</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -245,7 +252,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:COLD_START:START -->
 <details id="section-cold_start">
-<summary><strong>🏷️ cold start phased</strong> · 🟢 1920.800ms · ➡️ ⚪ stable at 1960.70ms (±1980.64ms) (7 runs) (2026-11-25 09:27:32) · <a href="../../../tests/benchmarks/cold-start-phased.test.ts">source</a></summary>
+<summary><strong>🏷️ cold start phased</strong> · 🟢 1920.800ms · ➡️ ⚪ stable at 1960.70ms (±1980.64ms) (7 runs) (2026-11-25 09:27:32) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cold-start-phased.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -265,7 +272,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:TRUTH_AUDIT:START -->
 <details id="section-truth_audit">
-<summary><strong>🏷️ SRE TRUTH AUDIT</strong> · 🟢 0.010ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ SRE TRUTH AUDIT</strong> · 🟢 0.010ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -287,7 +294,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:SCAN:START -->
 <details id="section-scan">
-<summary><strong>🏷️ Self-Healing Content Scan</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/content-scan.test.ts">source</a></summary>
+<summary><strong>🏷️ Self-Healing Content Scan</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scan.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -307,7 +314,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:INCREMENTAL:START -->
 <details id="section-incremental">
-<summary><strong>🏷️ Incremental Content Reload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/content-incremental-reload.test.ts">source</a></summary>
+<summary><strong>🏷️ Incremental Content Reload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-incremental-reload.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -330,7 +337,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:HOOKS_TRACE:START -->
 <details id="section-hooks_trace">
-<summary><strong>🏷️ Middleware & Hooks Performance</strong> · 🟢 2.980ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/hooks-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Middleware & Hooks Performance</strong> · 🟢 2.980ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/hooks-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -353,7 +360,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:EDGE_SYNC:START -->
 <details id="section-edge_sync">
-<summary><strong>🏷️ Edge Sync & Distributed Cache</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/edge-sync.test.ts">source</a></summary>
+<summary><strong>🏷️ Edge Sync & Distributed Cache</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/edge-sync.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -372,7 +379,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:TELEMETRY:START -->
 <details id="section-telemetry">
-<summary><strong>🏷️ Telemetry Collection & Signing</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/telemetry-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Telemetry Collection & Signing</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/telemetry-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -396,7 +403,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:STATE_MACHINE:START -->
 <details id="section-state_machine">
-<summary><strong>🏷️ State Machine Transitions</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
+<summary><strong>🏷️ State Machine Transitions</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -416,7 +423,7 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:DB_RAW_P95:START -->
 <details id="section-db_raw_p95">
-<summary><strong>🏷️ database performance</strong> · 🟢 0.830ms · ↗️ ⚪ stable at 0.670ms (±0.182ms) (7 runs) (2026-11-25 09:28:18) · <a href="../../../tests/benchmarks/database-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ database performance</strong> · 🟢 0.830ms · ↗️ ⚪ stable at 0.670ms (±0.182ms) (7 runs) (2026-11-25 09:28:18) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/database-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -462,7 +469,7 @@ Throughput dropped 10% — check connection pool saturation or lock contention.
 
 <!-- SECTION:ACID:START -->
 <details id="section-acid">
-<summary><strong>🏷️ transaction acid</strong> · 🟢 0.023ms · ↗️ ⚪ stable at 0.017ms (±0.046ms) (7 runs) (2026-11-25 09:28:30) · <a href="../../../tests/benchmarks/transaction-acid.test.ts">source</a></summary>
+<summary><strong>🏷️ transaction acid</strong> · 🟢 0.023ms · ↗️ ⚪ stable at 0.017ms (±0.046ms) (7 runs) (2026-11-25 09:28:30) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/transaction-acid.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -491,7 +498,7 @@ Throughput dropped 12% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE:START -->
 <details id="section-cache">
-<summary><strong>🏷️ Cache</strong> · 🟢 0.169ms · ↗️ ⚪ stable at 0.147ms (±0.219ms) (7 runs) (2026-11-25 09:28:40) · <a href="../../../tests/benchmarks/cache-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Cache</strong> · 🟢 0.169ms · ↗️ ⚪ stable at 0.147ms (±0.219ms) (7 runs) (2026-11-25 09:28:40) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -519,7 +526,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE_EFFICIENCY:START -->
 <details id="section-cache_efficiency">
-<summary><strong>🏷️ Cache Hit/Miss Ratio & Efficiency</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Cache Hit/Miss Ratio & Efficiency</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -539,7 +546,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:BUILD:START -->
 <details id="section-build">
-<summary><strong>🏷️ Production Build Analysis</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/build-analysis.test.ts">source</a></summary>
+<summary><strong>🏷️ Production Build Analysis</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/build-analysis.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -558,7 +565,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DX_TOOLING:START -->
 <details id="section-dx_tooling">
-<summary><strong>🏷️ DX Toolchain Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/dev-dependency-load.test.ts">source</a></summary>
+<summary><strong>🏷️ DX Toolchain Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/dev-dependency-load.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -579,7 +586,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE_SVC:START -->
 <details id="section-cache_svc">
-<summary><strong>🏷️ CacheService Micro-Benchmark</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/cache-service.test.ts">source</a></summary>
+<summary><strong>🏷️ CacheService Micro-Benchmark</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-service.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -600,12 +607,12 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:LOCAL_API:START -->
 <details id="section-local_api">
-<summary><strong>🏷️ LocalCMS SDK Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/local-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ LocalCMS SDK Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/local-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
 ║                     SVELTYCMS — DIRECT ADAPTER THROUGHPUT (SQLITE)                      ║
-║                   File: tests/benchmarks/local-api-throughput.test.ts                   ║
+║                   File: tests/benchmarks/archive/local-api-throughput.test.ts                   ║
 ║                                Ran: 2026-08-28 10:17:19                                 ║
 ║Measures direct adapter write throughput, read throughput, and percentile latencies with zero HTTP overhead.║
 ╠═════════════════════════════════════════════════════════════════════════════════════════╣
@@ -620,7 +627,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SETUP_PROXY:START -->
 <details id="section-setup_proxy">
-<summary><strong>🏷️ Setup Proxy & Bootstrap Isolation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/setup-proxy.test.ts">source</a></summary>
+<summary><strong>🏷️ Setup Proxy & Bootstrap Isolation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/setup-proxy.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -640,7 +647,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:HTTP:START -->
 <details id="section-http">
-<summary><strong>🏷️ HTTP</strong> · 🟢 0.186ms · ➡️ ⚪ stable at 0.194ms (±0.410ms) (7 runs) (2026-11-25 09:27:51) · <a href="../../../tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ HTTP</strong> · 🟢 0.186ms · ➡️ ⚪ stable at 0.194ms (±0.410ms) (7 runs) (2026-11-25 09:27:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -650,7 +657,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:LOGIC:START -->
 <details id="section-logic">
-<summary><strong>🏷️ Logic</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (7 runs) (2026-11-25 09:27:51) · <a href="../../../tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ Logic</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (7 runs) (2026-11-25 09:27:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -660,7 +667,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SDK:START -->
 <details id="section-sdk">
-<summary><strong>🏷️ SDK</strong> · 🟢 0.007ms · ↗️ ⚪ stable at 0.006ms (±0.007ms) (7 runs) (2026-11-25 09:27:51) · <a href="../../../tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ SDK</strong> · 🟢 0.007ms · ↗️ ⚪ stable at 0.006ms (±0.007ms) (7 runs) (2026-11-25 09:27:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.
@@ -692,7 +699,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:UNKNOWN:START -->
 <details id="section-unknown">
-<summary><strong>🏷️ unknown</strong> · 🟢 0.002ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/database-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ unknown</strong> · 🟢 0.002ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/database-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -719,7 +726,7 @@ Throughput dropped 95% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MIDDLEWARE:START -->
 <details id="section-middleware">
-<summary><strong>🏷️ Middleware</strong> · 🟢 0.610ms · ↗️ ⚪ stable at 0.558ms (±0.929ms) (7 runs) (2026-11-25 09:28:51) · <a href="../../../tests/benchmarks/hooks-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Middleware</strong> · 🟢 0.610ms · ↗️ ⚪ stable at 0.558ms (±0.929ms) (7 runs) (2026-11-25 09:28:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/hooks-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.
@@ -751,7 +758,7 @@ Throughput dropped 95% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SYSTEM:START -->
 <details id="section-system">
-<summary><strong>🏷️ System</strong> · 🟢 0.596ms · ↗️ ⚪ stable at 0.475ms (±0.965ms) (7 runs) (2026-11-25 09:29:02) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ System</strong> · 🟢 0.596ms · ↗️ ⚪ stable at 0.475ms (±0.965ms) (7 runs) (2026-11-25 09:29:02) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -769,7 +776,7 @@ Throughput dropped 95% — check connection pool saturation or lock contention.
 
 <!-- SECTION:METADATA:START -->
 <details id="section-metadata">
-<summary><strong>🏷️ Metadata</strong> · 🟢 0.255ms · ↗️ ⚪ stable at 0.152ms (±0.333ms) (7 runs) (2026-11-25 09:29:02) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Metadata</strong> · 🟢 0.255ms · ↗️ ⚪ stable at 0.152ms (±0.333ms) (7 runs) (2026-11-25 09:29:02) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -788,7 +795,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CRUD:START -->
 <details id="section-crud">
-<summary><strong>🏷️ CRUD</strong> · 🟢 0.515ms · ➡️ ⚪ established at 0.515ms (1 run) (2026-08-25 11:26:43) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ CRUD</strong> · 🟢 0.515ms · ➡️ ⚪ established at 0.515ms (1 run) (2026-08-25 11:26:43) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -798,7 +805,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CRYPTO:START -->
 <details id="section-crypto">
-<summary><strong>🏷️ Crypto</strong> · 🟢 0.553ms · ↘️ ⚪ stable at 0.863ms (±1.22ms) (7 runs) (2026-09-03 20:15:16) · <a href="../../../tests/benchmarks/security-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ Crypto</strong> · 🟢 0.553ms · ↘️ ⚪ stable at 0.863ms (±1.22ms) (7 runs) (2026-09-03 20:15:16) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/security-audit.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -815,7 +822,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DEFENSE:START -->
 <details id="section-defense">
-<summary><strong>🏷️ Defense</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (7 runs) (2026-08-23 16:33:40) · <a href="../../../tests/benchmarks/security-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ Defense</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (7 runs) (2026-08-23 16:33:40) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/security-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -825,7 +832,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:L1:START -->
 <details id="section-l1">
-<summary><strong>🏷️ L1</strong> · 🟢 4.015ms · ➡️ ⚪ established at 4.01ms (1 run) (2026-08-11 23:02:18) · <a href="../../../tests/benchmarks/cache-service.test.ts">source</a></summary>
+<summary><strong>🏷️ L1</strong> · 🟢 4.015ms · ➡️ ⚪ established at 4.01ms (1 run) (2026-08-11 23:02:18) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-service.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -835,7 +842,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DB:START -->
 <details id="section-db">
-<summary><strong>🏷️ DB</strong> · 🟢 0.006ms · ➡️ ⚪ established at 0.006ms (1 run) (2026-11-07 12:54:37) · <a href="../../../tests/benchmarks/local-cms-crud.test.ts">source</a></summary>
+<summary><strong>🏷️ DB</strong> · 🟢 0.006ms · ➡️ ⚪ established at 0.006ms (1 run) (2026-11-07 12:54:37) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/local-cms-crud.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -845,7 +852,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:TURBO:START -->
 <details id="section-turbo">
-<summary><strong>🏷️ TURBO</strong> · 🟢 0.828ms · ↘️ ⚪ stable at 0.878ms (±0.502ms) (3 runs) (2026-09-26 22:56:48) · <a href="../../../tests/benchmarks/api-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ TURBO</strong> · 🟢 0.828ms · ↘️ ⚪ stable at 0.878ms (±0.502ms) (3 runs) (2026-09-26 22:56:48) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -862,7 +869,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STRESS:START -->
 <details id="section-stress">
-<summary><strong>🏷️ Stress</strong> · 🟢 1.450ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/graphql-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Stress</strong> · 🟢 1.450ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -890,7 +897,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CLIENT:START -->
 <details id="section-client">
-<summary><strong>🏷️ Client</strong> · 🟢 ⏳ pending · ➡️ ⚪ established at 0ms (1 run) (2026-08-23 15:48:15) · <a href="../../../tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
+<summary><strong>🏷️ Client</strong> · 🟢 ⏳ pending · ➡️ ⚪ established at 0ms (1 run) (2026-08-23 15:48:15) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -900,7 +907,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GRAPHQL__COLD_:START -->
 <details id="section-graphql__cold_">
-<summary><strong>🏷️ GraphQL (cold)</strong> · 🟢 5.374ms · ➡️ ⚪ established at 5.37ms (1 run) (2026-09-20 15:54:11) · <a href="../../../tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL (cold)</strong> · 🟢 5.374ms · ➡️ ⚪ established at 5.37ms (1 run) (2026-09-20 15:54:11) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -910,7 +917,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GRAPHQL__HOT_:START -->
 <details id="section-graphql__hot_">
-<summary><strong>🏷️ GraphQL (hot)</strong> · 🟢 2.751ms · ➡️ ⚪ established at 2.75ms (1 run) (2026-09-20 15:54:12) · <a href="../../../tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL (hot)</strong> · 🟢 2.751ms · ➡️ ⚪ established at 2.75ms (1 run) (2026-09-20 15:54:12) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -920,7 +927,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CONTENT:START -->
 <details id="section-content">
-<summary><strong>🏷️ Content</strong> · 🟢 78.390ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/seo-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Content</strong> · 🟢 78.390ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -949,7 +956,7 @@ Throughput dropped 53% — check connection pool saturation or lock contention.
 
 <!-- SECTION:ANALYTICS:START -->
 <details id="section-analytics">
-<summary><strong>🏷️ Analytics</strong> · 🟢 55.434ms · ↗️ ⚪ stable at 15.13ms (±53.44ms) (3 runs) (2026-08-29 12:58:02) · <a href="../../../tests/benchmarks/seo-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Analytics</strong> · 🟢 55.434ms · ↗️ ⚪ stable at 15.13ms (±53.44ms) (3 runs) (2026-08-29 12:58:02) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -968,7 +975,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STATUS:START -->
 <details id="section-status">
-<summary><strong>🏷️ Status</strong> · 🟢 4.627ms · ➡️ ⚪ established at 4.63ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ Status</strong> · 🟢 4.627ms · ➡️ ⚪ established at 4.63ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -978,7 +985,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:10_COLLECTIONS:START -->
 <details id="section-10_collections">
-<summary><strong>🏷️ 10 collections</strong> · 🟢 8.165ms · ➡️ ⚪ established at 8.16ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ 10 collections</strong> · 🟢 8.165ms · ➡️ ⚪ established at 8.16ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -988,7 +995,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:50_COLLECTIONS:START -->
 <details id="section-50_collections">
-<summary><strong>🏷️ 50 collections</strong> · 🟢 8.746ms · ➡️ ⚪ established at 8.75ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ 50 collections</strong> · 🟢 8.746ms · ➡️ ⚪ established at 8.75ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -998,7 +1005,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:100_COLLECTIONS:START -->
 <details id="section-100_collections">
-<summary><strong>🏷️ 100 collections</strong> · 🟢 11.605ms · ➡️ ⚪ established at 11.61ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ 100 collections</strong> · 🟢 11.605ms · ➡️ ⚪ established at 11.61ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1008,7 +1015,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:PLANNING:START -->
 <details id="section-planning">
-<summary><strong>🏷️ Planning</strong> · 🟢 6.756ms · ➡️ ⚪ established at 6.76ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ Planning</strong> · 🟢 6.756ms · ➡️ ⚪ established at 6.76ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1018,7 +1025,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:APPLY:START -->
 <details id="section-apply">
-<summary><strong>🏷️ Apply</strong> · 🟢 17.580ms · ➡️ ⚪ established at 17.58ms (1 run) (2026-08-28 09:35:03) · <a href="../../../tests/benchmarks/config-promotion.test.ts">source</a></summary>
+<summary><strong>🏷️ Apply</strong> · 🟢 17.580ms · ➡️ ⚪ established at 17.58ms (1 run) (2026-08-28 09:35:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/config-promotion.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1028,7 +1035,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE__MISS_:START -->
 <details id="section-cache__miss_">
-<summary><strong>🏷️ Cache (Miss)</strong> · 🟢 0.997ms · ↘️ ⚪ stable at 1.20ms (±1.53ms) (7 runs) (2026-09-18 23:31:06) · <a href="../../../tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Cache (Miss)</strong> · 🟢 0.997ms · ↘️ ⚪ stable at 1.20ms (±1.53ms) (7 runs) (2026-09-18 23:31:06) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1045,7 +1052,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE__HIT_:START -->
 <details id="section-cache__hit_">
-<summary><strong>🏷️ Cache (Hit)</strong> · 🟢 0.301ms · ↘️ ⚪ stable at 0.337ms (±0.933ms) (7 runs) (2026-09-18 23:31:06) · <a href="../../../tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Cache (Hit)</strong> · 🟢 0.301ms · ↘️ ⚪ stable at 0.337ms (±0.933ms) (7 runs) (2026-09-18 23:31:06) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1062,7 +1069,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DATABASE:START -->
 <details id="section-database">
-<summary><strong>🏷️ Database</strong> · 🟢 0.298ms · ↘️ ⚪ stable at 0.354ms (±1.18ms) (7 runs) (2026-09-18 23:31:06) · <a href="../../../tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Database</strong> · 🟢 0.298ms · ↘️ ⚪ stable at 0.354ms (±1.18ms) (7 runs) (2026-09-18 23:31:06) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1079,7 +1086,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MUTATION:START -->
 <details id="section-mutation">
-<summary><strong>🏷️ Mutation</strong> · 🟢 0.562ms · ↘️ ⚪ stable at 1.10ms (±1.51ms) (7 runs) (2026-09-18 23:31:06) · <a href="../../../tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Mutation</strong> · 🟢 0.562ms · ↘️ ⚪ stable at 1.10ms (±1.51ms) (7 runs) (2026-09-18 23:31:06) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1096,7 +1103,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUTH:START -->
 <details id="section-auth">
-<summary><strong>🏷️ Auth</strong> · 🟢 0.496ms · ➡️ ⚪ established at 0.496ms (1 run) (2026-11-07 13:06:52) · <a href="../../../tests/benchmarks/auth-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Auth</strong> · 🟢 0.496ms · ➡️ ⚪ established at 0.496ms (1 run) (2026-11-07 13:06:52) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1120,7 +1127,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:BASELINE:START -->
 <details id="section-baseline">
-<summary><strong>🏷️ Baseline</strong> · 🟢 1.082ms · ↘️ ⚪ stable at 3.00ms (±2.71ms) (3 runs) (2026-08-29 16:18:26) · <a href="../../../tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Baseline</strong> · 🟢 1.082ms · ↘️ ⚪ stable at 3.00ms (±2.71ms) (3 runs) (2026-08-29 16:18:26) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1137,7 +1144,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:FIREWALL:START -->
 <details id="section-firewall">
-<summary><strong>🏷️ Firewall</strong> · ⚪ 31.860ms · ↗️ 🔴 slower: 9.18ms → 31.86ms (+247%) (7 runs) (2026-08-29 13:06:50) · <a href="../../../tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Firewall</strong> · ⚪ 31.860ms · ↗️ 🔴 slower: 9.18ms → 31.86ms (+247%) (7 runs) (2026-08-29 13:06:50) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1156,7 +1163,7 @@ Throughput dropped 67% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GATEWAY:START -->
 <details id="section-gateway">
-<summary><strong>🏷️ Gateway</strong> · 🟢 4.649ms · ↗️ ⚪ stable at 3.03ms (±3.49ms) (2 runs) (2026-08-29 12:55:20) · <a href="../../../tests/benchmarks/failure-propagation.test.ts">source</a></summary>
+<summary><strong>🏷️ Gateway</strong> · 🟢 4.649ms · ↗️ ⚪ stable at 3.03ms (±3.49ms) (2 runs) (2026-08-29 12:55:20) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/failure-propagation.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1175,7 +1182,7 @@ Throughput dropped 55% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CORE:START -->
 <details id="section-core">
-<summary><strong>🏷️ Core</strong> · 🟢 4.288ms · ↗️ ⚪ stable at 2.88ms (±2.09ms) (2 runs) (2026-08-29 12:55:20) · <a href="../../../tests/benchmarks/failure-propagation.test.ts">source</a></summary>
+<summary><strong>🏷️ Core</strong> · 🟢 4.288ms · ↗️ ⚪ stable at 2.88ms (±2.09ms) (2 runs) (2026-08-29 12:55:20) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/failure-propagation.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1194,7 +1201,7 @@ Throughput dropped 41% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COLD__DB_:START -->
 <details id="section-cold__db_">
-<summary><strong>🏷️ Cold (DB)</strong> · 🟢 1.705ms · ➡️ ⚪ stable at 1.78ms (±2.89ms) (3 runs) (2026-09-02 18:21:28) · <a href="../../../tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
+<summary><strong>🏷️ Cold (DB)</strong> · 🟢 1.705ms · ➡️ ⚪ stable at 1.78ms (±2.89ms) (3 runs) (2026-09-02 18:21:28) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1204,7 +1211,7 @@ Throughput dropped 41% — check connection pool saturation or lock contention.
 
 <!-- SECTION:WARM__CACHE_:START -->
 <details id="section-warm__cache_">
-<summary><strong>🏷️ Warm (Cache)</strong> · 🟢 0.538ms · ↘️ ⚪ stable at 0.726ms (±1.03ms) (3 runs) (2026-09-02 18:21:28) · <a href="../../../tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
+<summary><strong>🏷️ Warm (Cache)</strong> · 🟢 0.538ms · ↘️ ⚪ stable at 0.726ms (±1.03ms) (3 runs) (2026-09-02 18:21:28) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1221,7 +1228,7 @@ Throughput dropped 41% — check connection pool saturation or lock contention.
 
 <!-- SECTION:UPLOAD:START -->
 <details id="section-upload">
-<summary><strong>🏷️ Upload</strong> · 🟢 16.614ms · ↗️ ⚪ stable at 13.09ms (±12.59ms) (2 runs) (2026-08-29 13:08:24) · <a href="../../../tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
+<summary><strong>🏷️ Upload</strong> · 🟢 16.614ms · ↗️ ⚪ stable at 13.09ms (±12.59ms) (2 runs) (2026-08-29 13:08:24) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1240,7 +1247,7 @@ Throughput dropped 35% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DOWNLOAD:START -->
 <details id="section-download">
-<summary><strong>🏷️ Download</strong> · 🟢 21.262ms · ↗️ ⚪ stable at 15.15ms (±14.60ms) (2 runs) (2026-08-29 13:08:24) · <a href="../../../tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
+<summary><strong>🏷️ Download</strong> · 🟢 21.262ms · ↗️ ⚪ stable at 15.15ms (±14.60ms) (2 runs) (2026-08-29 13:08:24) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1259,7 +1266,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:ADAPTER:START -->
 <details id="section-adapter">
-<summary><strong>🏷️ Adapter</strong> · 🟢 0.327ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/local-api-throughput.test.ts">source</a></summary>
+<summary><strong>🏷️ Adapter</strong> · 🟢 0.327ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/archive/local-api-throughput.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1270,7 +1277,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                            SVELTYCMS — DIRECT ADAPTER THROUGHPUT (SQLITE)                             ║
-║                          File: tests/benchmarks/local-api-throughput.test.ts                          ║
+║                          File: tests/benchmarks/archive/local-api-throughput.test.ts                          ║
 ║                                       Ran: 2026-10-06 17:51:37                                        ║
 ║Measures direct adapter write throughput, read throughput, and percentile latencies with zero HTTP overhead.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
@@ -1286,7 +1293,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DETACHED:START -->
 <details id="section-detached">
-<summary><strong>🏷️ DETACHED</strong> · 🟢 0.032ms · ➡️ ⚪ established at 0.032ms (1 run) (2026-10-09 13:44:44) · <a href="../../../tests/benchmarks/local-sdk-vs-direct.test.ts">source</a></summary>
+<summary><strong>🏷️ DETACHED</strong> · 🟢 0.032ms · ➡️ ⚪ established at 0.032ms (1 run) (2026-10-09 13:44:44) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/archive/local-sdk-vs-direct.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1296,7 +1303,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STABILITY:START -->
 <details id="section-stability">
-<summary><strong>🏷️ Stability</strong> · 🟢 0.600ms · ➡️ ⚪ established at 0.600ms (1 run) (2026-09-27 06:54:25) · <a href="../../../tests/benchmarks/longevity-soak.test.ts">source</a></summary>
+<summary><strong>🏷️ Stability</strong> · 🟢 0.600ms · ➡️ ⚪ established at 0.600ms (1 run) (2026-09-27 06:54:25) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/longevity-soak.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1306,7 +1313,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STORAGE:START -->
 <details id="section-storage">
-<summary><strong>🏷️ Storage</strong> · 🟢 1.988ms · ↘️ ⚪ stable at 2.26ms (±0.453ms) (3 runs) (2026-09-25 12:11:39) · <a href="../../../tests/benchmarks/media-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Storage</strong> · 🟢 1.988ms · ↘️ ⚪ stable at 2.26ms (±0.453ms) (3 runs) (2026-09-25 12:11:39) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1323,7 +1330,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:LARGE_FILE:START -->
 <details id="section-large_file">
-<summary><strong>🏷️ Large File</strong> · 🟢 3.019ms · ↘️ ⚪ stable at 4.70ms (±2.38ms) (3 runs) (2026-09-25 12:11:25) · <a href="../../../tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Large File</strong> · 🟢 3.019ms · ↘️ ⚪ stable at 4.70ms (±2.38ms) (3 runs) (2026-09-25 12:11:25) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1340,7 +1347,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SMALL_FILE:START -->
 <details id="section-small_file">
-<summary><strong>🏷️ Small File</strong> · 🟢 4.776ms · ↘️ ⚪ stable at 6.46ms (±1.76ms) (3 runs) (2026-09-25 12:11:25) · <a href="../../../tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Small File</strong> · 🟢 4.776ms · ↘️ ⚪ stable at 6.46ms (±1.76ms) (3 runs) (2026-09-25 12:11:25) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1357,7 +1364,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:INGESTION:START -->
 <details id="section-ingestion">
-<summary><strong>🏷️ Ingestion</strong> · 🟢 0.073ms · ➡️ ⚪ stable at 0.077ms (±0.042ms) (7 runs) (2026-11-15 15:11:46) · <a href="../../../tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ Ingestion</strong> · 🟢 0.073ms · ➡️ ⚪ stable at 0.077ms (±0.042ms) (7 runs) (2026-11-15 15:11:46) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1367,7 +1374,7 @@ Throughput dropped 40% — check connection pool saturation or lock contention.
 
 <!-- SECTION:READ__ID_:START -->
 <details id="section-read__id_">
-<summary><strong>🏷️ Read (ID)</strong> · 🟢 11.277ms · ↗️ ⚪ stable at 7.83ms (±6.45ms) (2 runs) (2026-08-29 13:08:43) · <a href="../../../tests/benchmarks/migration-scale.test.ts">source</a></summary>
+<summary><strong>🏷️ Read (ID)</strong> · 🟢 11.277ms · ↗️ ⚪ stable at 7.83ms (±6.45ms) (2 runs) (2026-08-29 13:08:43) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/migration-scale.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1386,7 +1393,7 @@ Throughput dropped 42% — check connection pool saturation or lock contention.
 
 <!-- SECTION:READ__SCAN_:START -->
 <details id="section-read__scan_">
-<summary><strong>🏷️ Read (Scan)</strong> · 🟢 4.044ms · ↗️ ⚪ stable at 2.98ms (±2.87ms) (2 runs) (2026-08-29 13:08:43) · <a href="../../../tests/benchmarks/migration-scale.test.ts">source</a></summary>
+<summary><strong>🏷️ Read (Scan)</strong> · 🟢 4.044ms · ↗️ ⚪ stable at 2.98ms (±2.87ms) (2 runs) (2026-08-29 13:08:43) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/migration-scale.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1405,7 +1412,7 @@ Throughput dropped 45% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CORE_ENGINE:START -->
 <details id="section-core_engine">
-<summary><strong>🏷️ Core Engine</strong> · 🟢 0.656ms · ↗️ ⚪ stable at 0.431ms (±0.564ms) (2 runs) (2026-08-29 12:57:27) · <a href="../../../tests/benchmarks/openapi-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Core Engine</strong> · 🟢 0.656ms · ↗️ ⚪ stable at 0.431ms (±0.564ms) (2 runs) (2026-08-29 12:57:27) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1424,7 +1431,7 @@ Throughput dropped 63% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GENERATION:START -->
 <details id="section-generation">
-<summary><strong>🏷️ Generation</strong> · 🟢 3.337ms · ➡️ ⚪ established at 3.34ms (1 run) (2026-08-29 12:39:17) · <a href="../../../tests/benchmarks/openapi-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Generation</strong> · 🟢 3.337ms · ➡️ ⚪ established at 3.34ms (1 run) (2026-08-29 12:39:17) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1434,7 +1441,7 @@ Throughput dropped 63% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHED:START -->
 <details id="section-cached">
-<summary><strong>🏷️ Cached</strong> · ⚪ 3.911ms · ↗️ 🔴 slower: 1.16ms → 3.91ms (+236%) (2 runs) (2026-08-29 12:39:17) · <a href="../../../tests/benchmarks/openapi-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Cached</strong> · ⚪ 3.911ms · ↗️ 🔴 slower: 1.16ms → 3.91ms (+236%) (2 runs) (2026-08-29 12:39:17) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1453,7 +1460,7 @@ Throughput dropped 52% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COLLECTIONS:START -->
 <details id="section-collections">
-<summary><strong>🏷️ Collections</strong> · ⚪ 2.207ms · ↘️ 🟢 faster: 5.52ms → 2.21ms (-60%) (4 runs) (2026-08-29 21:12:47) · <a href="../../../tests/benchmarks/relational-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Collections</strong> · ⚪ 2.207ms · ↘️ 🟢 faster: 5.52ms → 2.21ms (-60%) (4 runs) (2026-08-29 21:12:47) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1470,7 +1477,7 @@ Throughput dropped 52% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DB_JOIN:START -->
 <details id="section-db_join">
-<summary><strong>🏷️ DB Join</strong> · 🟢 2.302ms · ↘️ ⚪ stable at 5.55ms (±4.34ms) (4 runs) (2026-08-29 21:12:48) · <a href="../../../tests/benchmarks/relational-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ DB Join</strong> · 🟢 2.302ms · ↘️ ⚪ stable at 5.55ms (±4.34ms) (4 runs) (2026-08-29 21:12:48) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1487,7 +1494,7 @@ Throughput dropped 52% — check connection pool saturation or lock contention.
 
 <!-- SECTION:L1_CACHE:START -->
 <details id="section-l1_cache">
-<summary><strong>🏷️ L1 Cache</strong> · ⚪ 1.121ms · ↘️ 🟢 faster: 3.13ms → 1.12ms (-64%) (4 runs) (2026-08-29 21:12:48) · <a href="../../../tests/benchmarks/relational-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ L1 Cache</strong> · ⚪ 1.121ms · ↘️ 🟢 faster: 3.13ms → 1.12ms (-64%) (4 runs) (2026-08-29 21:12:48) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1504,7 +1511,7 @@ Throughput dropped 52% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CRUD__GET_:START -->
 <details id="section-crud__get_">
-<summary><strong>🏷️ CRUD (Get)</strong> · 🟢 0.203ms · ↗️ ⚪ stable at 0.133ms (±0.344ms) (7 runs) (2026-11-25 09:29:03) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ CRUD (Get)</strong> · 🟢 0.203ms · ↗️ ⚪ stable at 0.133ms (±0.344ms) (7 runs) (2026-11-25 09:29:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -1522,7 +1529,7 @@ Throughput dropped 52% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CRUD__LIST_:START -->
 <details id="section-crud__list_">
-<summary><strong>🏷️ CRUD (List)</strong> · 🟢 0.276ms · ↗️ ⚪ stable at 0.170ms (±0.450ms) (7 runs) (2026-11-25 09:29:03) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ CRUD (List)</strong> · 🟢 0.276ms · ↗️ ⚪ stable at 0.170ms (±0.450ms) (7 runs) (2026-11-25 09:29:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -1541,7 +1548,7 @@ Throughput dropped 18% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CRUD__SEARCH_:START -->
 <details id="section-crud__search_">
-<summary><strong>🏷️ CRUD (Search)</strong> · 🟢 0.312ms · ↗️ ⚪ stable at 0.214ms (±0.427ms) (7 runs) (2026-11-25 09:29:03) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ CRUD (Search)</strong> · 🟢 0.312ms · ↗️ ⚪ stable at 0.214ms (±0.427ms) (7 runs) (2026-11-25 09:29:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
@@ -1560,7 +1567,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:READ_PATH:START -->
 <details id="section-read_path">
-<summary><strong>🏷️ Read Path</strong> · 🟢 0.740ms · ↘️ ⚪ stable at 2.45ms (±2.14ms) (3 runs) (2026-08-29 16:18:26) · <a href="../../../tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Read Path</strong> · 🟢 0.740ms · ↘️ ⚪ stable at 2.45ms (±2.14ms) (3 runs) (2026-08-29 16:18:26) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1577,7 +1584,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:HISTORY:START -->
 <details id="section-history">
-<summary><strong>🏷️ History</strong> · 🟢 0.373ms · ↘️ ⚪ stable at 0.831ms (±1.03ms) (4 runs) (2026-08-29 16:18:26) · <a href="../../../tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ History</strong> · 🟢 0.373ms · ↘️ ⚪ stable at 0.831ms (±1.03ms) (4 runs) (2026-08-29 16:18:26) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1594,7 +1601,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:THREAT_SCAN:START -->
 <details id="section-threat_scan">
-<summary><strong>🏷️ Threat Scan</strong> · 🟢 0.001ms · ↘️ ⚪ stable at 0.002ms (±0.002ms) (3 runs) (2026-09-03 20:15:16) · <a href="../../../tests/benchmarks/security-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ Threat Scan</strong> · 🟢 0.001ms · ↘️ ⚪ stable at 0.002ms (±0.002ms) (3 runs) (2026-09-03 20:15:16) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/security-audit.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1611,7 +1618,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUDIT:START -->
 <details id="section-audit">
-<summary><strong>🏷️ right to be forgotten audit</strong> · 🟢 30.850ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ right to be forgotten audit</strong> · 🟢 30.850ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1630,7 +1637,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUTH_GATE:START -->
 <details id="section-auth_gate">
-<summary><strong>🏷️ Auth Gate</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (3 runs) (2026-09-03 20:15:16) · <a href="../../../tests/benchmarks/security-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ Auth Gate</strong> · 🟢 ⏳ pending · ➡️ ⚪ stable at 0ms (3 runs) (2026-09-03 20:15:16) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/security-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1640,7 +1647,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STATE_LOGIC:START -->
 <details id="section-state_logic">
-<summary><strong>🏷️ State Logic</strong> · 🟢 30.898ms · ↘️ ⚪ stable at 34.45ms (±7.41ms) (5 runs) (2026-08-29 13:15:03) · <a href="../../../tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
+<summary><strong>🏷️ State Logic</strong> · 🟢 30.898ms · ↘️ ⚪ stable at 34.45ms (±7.41ms) (5 runs) (2026-08-29 13:15:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1657,7 +1664,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SELF_HEALING:START -->
 <details id="section-self_healing">
-<summary><strong>🏷️ Self-Healing</strong> · 🟢 29.325ms · ↘️ ⚪ stable at 33.05ms (±6.10ms) (5 runs) (2026-08-29 13:15:03) · <a href="../../../tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
+<summary><strong>🏷️ Self-Healing</strong> · 🟢 29.325ms · ↘️ ⚪ stable at 33.05ms (±6.10ms) (5 runs) (2026-08-29 13:15:03) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1674,7 +1681,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:RECOVERY:START -->
 <details id="section-recovery">
-<summary><strong>🏷️ Recovery</strong> · ⚪ 3.772ms · ↗️ 🔴 slower: 0.825ms → 3.77ms (+357%) (7 runs) (2026-08-29 13:06:50) · <a href="../../../tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Recovery</strong> · ⚪ 3.772ms · ↗️ 🔴 slower: 0.825ms → 3.77ms (+357%) (7 runs) (2026-08-29 13:06:50) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1693,7 +1700,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AI:START -->
 <details id="section-ai">
-<summary><strong>🏷️ AI</strong> · 🟢 0.060ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/ai-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ AI</strong> · 🟢 0.060ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/ai-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1713,7 +1720,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:HTTP_COLD:START -->
 <details id="section-http_cold">
-<summary><strong>🏷️ HTTP-Cold</strong> · 🟢 0.242ms · ↘️ ⚪ stable at 0.263ms (±0.418ms) (7 runs) (2026-11-25 09:27:51) · <a href="../../../tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ HTTP-Cold</strong> · 🟢 0.242ms · ↘️ ⚪ stable at 0.263ms (±0.418ms) (7 runs) (2026-11-25 09:27:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1730,7 +1737,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COMPETITIVE:START -->
 <details id="section-competitive">
-<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · ⚪ 0.064ms · ➡️ — · <a href="../../../tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · ⚪ 0.064ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1796,7 +1803,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:FLAMEGRAPH:START -->
 <details id="section-flamegraph">
-<summary><strong>🏷️ MIDDLEWARE FLAMEGRAPH PROFILER</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/middleware-flamegraph.test.ts">source</a></summary>
+<summary><strong>🏷️ MIDDLEWARE FLAMEGRAPH PROFILER</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/middleware-flamegraph.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1821,7 +1828,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:EVENTLOOP:START -->
 <details id="section-eventloop">
-<summary><strong>🏷️ EVENT LOOP LAG & SATURATION</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/event-loop-lag.test.ts">source</a></summary>
+<summary><strong>🏷️ EVENT LOOP LAG & SATURATION</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/event-loop-lag.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1841,7 +1848,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COMPRESSION:START -->
 <details id="section-compression">
-<summary><strong>🏷️ Compression</strong> · 🟢 6.065ms · ➡️ ⚪ established at 6.07ms (1 run) (2026-09-19 00:14:34) · <a href="../../../tests/benchmarks/api-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ Compression</strong> · 🟢 6.065ms · ➡️ ⚪ established at 6.07ms (1 run) (2026-09-19 00:14:34) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1851,7 +1858,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CO_TENANT:START -->
 <details id="section-co_tenant">
-<summary><strong>🏷️ Co-tenant</strong> · 🟢 0.532ms · ➡️ ⚪ established at 0.532ms (1 run) (2026-09-19 00:14:34) · <a href="../../../tests/benchmarks/api-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ Co-tenant</strong> · 🟢 0.532ms · ➡️ ⚪ established at 0.532ms (1 run) (2026-09-19 00:14:34) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1861,7 +1868,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DERIVATIVES:START -->
 <details id="section-derivatives">
-<summary><strong>🏷️ Derivatives</strong> · 🟢 12.788ms · ↘️ ⚪ stable at 13.50ms (±2.22ms) (3 runs) (2026-09-25 12:11:39) · <a href="../../../tests/benchmarks/media-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Derivatives</strong> · 🟢 12.788ms · ↘️ ⚪ stable at 13.50ms (±2.22ms) (3 runs) (2026-09-25 12:11:39) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1878,7 +1885,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:DEDUPE:START -->
 <details id="section-dedupe">
-<summary><strong>🏷️ Dedupe</strong> · 🟢 1.626ms · ↘️ ⚪ stable at 1.84ms (±0.287ms) (3 runs) (2026-09-25 12:11:39) · <a href="../../../tests/benchmarks/media-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Dedupe</strong> · 🟢 1.626ms · ↘️ ⚪ stable at 1.84ms (±0.287ms) (3 runs) (2026-09-25 12:11:39) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1895,7 +1902,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:WIRE:START -->
 <details id="section-wire">
-<summary><strong>🏷️ WIRE</strong> · 🟢 0.003ms · ➡️ ⚪ established at 0.003ms (1 run) (2026-11-07 12:54:37) · <a href="../../../tests/benchmarks/local-cms-crud.test.ts">source</a></summary>
+<summary><strong>🏷️ WIRE</strong> · 🟢 0.003ms · ➡️ ⚪ established at 0.003ms (1 run) (2026-11-07 12:54:37) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/local-cms-crud.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 > ⏳ Pending
 <!-- LEDGER_TRUTH_END -->
@@ -1905,7 +1912,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:JSON_PATH:START -->
 <details id="section-json_path">
-<summary><strong>🏷️ JSON Path Filter Matcher</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/json-path-filter.test.ts">source</a></summary>
+<summary><strong>🏷️ JSON Path Filter Matcher</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/json-path-filter.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1935,7 +1942,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AI_OVERHEAD:START -->
 <details id="section-ai_overhead">
-<summary><strong>🏷️ AI Bus & Inference Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/ai-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ AI Bus & Inference Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/ai-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1955,7 +1962,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:TEMPORAL:START -->
 <details id="section-temporal">
-<summary><strong>🏷️ Temporal Integrity Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/temporal-integrity.test.ts">source</a></summary>
+<summary><strong>🏷️ Temporal Integrity Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/temporal-integrity.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1974,7 +1981,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:WIDGETS:START -->
 <details id="section-widgets">
-<summary><strong>🏷️ Core Widgets Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/widget-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Core Widgets Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/widget-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -1995,7 +2002,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:UX_VITALITY:START -->
 <details id="section-ux_vitality">
-<summary><strong>🏷️ Simulated Admin UX Vitality</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/admin-ux-vitality.test.ts">source</a></summary>
+<summary><strong>🏷️ Simulated Admin UX Vitality</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/admin-ux-vitality.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2015,7 +2022,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:EDIT_HYDRATE:START -->
 <details id="section-edit_hydrate">
-<summary><strong>🏷️ Entry Edit Hydration</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
+<summary><strong>🏷️ Entry Edit Hydration</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2037,7 +2044,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MEDIA:START -->
 <details id="section-media">
-<summary><strong>🏷️ Media Engine & DAM Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/media-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Media Engine & DAM Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2062,7 +2069,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:RELATIONAL:START -->
 <details id="section-relational">
-<summary><strong>🏷️ Relational & Nested Queries</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/relational-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Relational & Nested Queries</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2083,7 +2090,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:OPENAPI:START -->
 <details id="section-openapi">
-<summary><strong>🏷️ OpenAPI Specification Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/openapi-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ OpenAPI Specification Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2104,7 +2111,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUTH_TRACE:START -->
 <details id="section-auth_trace">
-<summary><strong>🏷️ Auth & RBAC Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/auth-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Auth & RBAC Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2125,7 +2132,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SECURITY:START -->
 <details id="section-security">
-<summary><strong>🏷️ Security Hardening & Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/security-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ Security Hardening & Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/security-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2151,7 +2158,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:REST:START -->
 <details id="section-rest">
-<summary><strong>🏷️ REST API Performance</strong> · 🟢 1.560ms · ➡️ recorded (awaiting trend) · <a href="../../../tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ REST API Performance</strong> · 🟢 1.560ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2174,7 +2181,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GRAPHQL:START -->
 <details id="section-graphql">
-<summary><strong>🏷️ GraphQL API Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL API Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2196,7 +2203,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SEO:START -->
 <details id="section-seo">
-<summary><strong>🏷️ Enterprise SEO Suite Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/seo-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Enterprise SEO Suite Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2218,7 +2225,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:BROADCAST:START -->
 <details id="section-broadcast">
-<summary><strong>🏷️ REAL-TIME BROADCAST AUDIT</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/websocket-broadcast.test.ts">source</a></summary>
+<summary><strong>🏷️ REAL-TIME BROADCAST AUDIT</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/websocket-broadcast.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2238,7 +2245,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:REAL_TIME:START -->
 <details id="section-real_time">
-<summary><strong>🏷️ WebSocket & Realtime Latency</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/realtime-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ WebSocket & Realtime Latency</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/realtime-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2259,7 +2266,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GQL_CACHE:START -->
 <details id="section-gql_cache">
-<summary><strong>🏷️ GraphQL Response Cache Hit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL Response Cache Hit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2290,7 +2297,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:NEGATIVE_CACHE:START -->
 <details id="section-negative_cache">
-<summary><strong>🏷️ Negative Cache Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/negative-cache.test.ts">source</a></summary>
+<summary><strong>🏷️ Negative Cache Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/negative-cache.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2310,7 +2317,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:REVISION_STRESS:START -->
 <details id="section-revision_stress">
-<summary><strong>🏷️ Revision & History Growth</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Revision & History Growth</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2331,7 +2338,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MEMORY:START -->
 <details id="section-memory">
-<summary><strong>🏷️ Memory Stability & GC Behavior</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/memory-stability.test.ts">source</a></summary>
+<summary><strong>🏷️ Memory Stability & GC Behavior</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/memory-stability.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2350,7 +2357,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:TENANCY:START -->
 <details id="section-tenancy">
-<summary><strong>🏷️ Multi-Tenant Performance & Isolation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/multi-tenant-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Multi-Tenant Performance & Isolation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/multi-tenant-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2370,7 +2377,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MIXED:START -->
 <details id="section-mixed">
-<summary><strong>🏷️ Realistic Mixed Workload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/mixed-workload.test.ts">source</a></summary>
+<summary><strong>🏷️ Realistic Mixed Workload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/mixed-workload.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2393,7 +2400,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GQL_STRESS:START -->
 <details id="section-gql_stress">
-<summary><strong>🏷️ GraphQL Load Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/graphql-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL Load Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2418,7 +2425,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MIGRATION:START -->
 <details id="section-migration">
-<summary><strong>🏷️ Bulk Migration & Scale</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/migration-scale.test.ts">source</a></summary>
+<summary><strong>🏷️ Bulk Migration & Scale</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/migration-scale.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2439,7 +2446,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:INDEX_PRESSURE:START -->
 <details id="section-index_pressure">
-<summary><strong>🏷️ Million-Row Index Pressure</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/index-pressure.test.ts">source</a></summary>
+<summary><strong>🏷️ Million-Row Index Pressure</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/index-pressure.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2459,7 +2466,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CONTENT_STRESS:START -->
 <details id="section-content_stress">
-<summary><strong>🏷️ Content Scale Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/content-scale-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Content Scale Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scale-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2479,7 +2486,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MEDIA_UPLOAD:START -->
 <details id="section-media_upload">
-<summary><strong>🏷️ Media Upload Stress & Throughput</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Media Upload Stress & Throughput</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2499,7 +2506,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:JOURNEY:START -->
 <details id="section-journey">
-<summary><strong>🏷️ Full Client Journey Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/client-journey.test.ts">source</a></summary>
+<summary><strong>🏷️ Full Client Journey Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/client-journey.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2518,7 +2525,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CONCURRENCY:START -->
 <details id="section-concurrency">
-<summary><strong>🏷️ Concurrency & Race Condition</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/concurrency-race.test.ts">source</a></summary>
+<summary><strong>🏷️ Concurrency & Race Condition</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/concurrency-race.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2537,12 +2544,12 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:THROUGHPUT:START -->
 <details id="section-throughput">
-<summary><strong>🏷️ Multi-Doc Concurrency Throughput</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/concurrency-throughput.test.ts">source</a></summary>
+<summary><strong>🏷️ Multi-Doc Concurrency Throughput</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/concurrency-throughput.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                            SVELTYCMS — DIRECT ADAPTER THROUGHPUT (SQLITE)                             ║
-║                          File: tests/benchmarks/local-api-throughput.test.ts                          ║
+║                          File: tests/benchmarks/archive/local-api-throughput.test.ts                          ║
 ║                                       Ran: 2026-10-06 17:51:37                                        ║
 ║Measures direct adapter write throughput, read throughput, and percentile latencies with zero HTTP overhead.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
@@ -2557,7 +2564,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MAXRPS:START -->
 <details id="section-maxrps">
-<summary><strong>🏷️ Max Throughput — No Throttle</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/concurrency-max.test.ts">source</a></summary>
+<summary><strong>🏷️ Max Throughput — No Throttle</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/concurrency-max.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2576,7 +2583,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:FAST_FAIL:START -->
 <details id="section-fast_fail">
-<summary><strong>🏷️ Failure Propagation & Fast-Fail Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/failure-propagation.test.ts">source</a></summary>
+<summary><strong>🏷️ Failure Propagation & Fast-Fail Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/failure-propagation.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2597,7 +2604,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:RESILIENCE:START -->
 <details id="section-resilience">
-<summary><strong>🏷️ Chaos & Infrastructure Resilience</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/chaos-resilience.test.ts">source</a></summary>
+<summary><strong>🏷️ Chaos & Infrastructure Resilience</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/chaos-resilience.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2616,7 +2623,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:PROD_DAY:START -->
 <details id="section-prod_day">
-<summary><strong>🏷️ Production Day Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/production-day.test.ts">source</a></summary>
+<summary><strong>🏷️ Production Day Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/production-day.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2640,7 +2647,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SOAK:START -->
 <details id="section-soak">
-<summary><strong>🏷️ Longevity Soak (Memory Stability)</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/longevity-soak.test.ts">source</a></summary>
+<summary><strong>🏷️ Longevity Soak (Memory Stability)</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/longevity-soak.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2659,7 +2666,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STREAMING:START -->
 <details id="section-streaming">
-<summary><strong>🏷️ Large Payload Streaming</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
+<summary><strong>🏷️ Large Payload Streaming</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2690,7 +2697,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CIRCUIT_BREAKER:START -->
 <details id="section-circuit_breaker">
-<summary><strong>🏷️ Circuit Breaker Failover</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/circuit-breaker-failover.test.ts">source</a></summary>
+<summary><strong>🏷️ Circuit Breaker Failover</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/circuit-breaker-failover.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2709,7 +2716,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:THROTTLING:START -->
 <details id="section-throttling">
-<summary><strong>🏷️ Throttling & Backoff Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Throttling & Backoff Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/throttling-backoff-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2728,7 +2735,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GDPR:START -->
 <details id="section-gdpr">
-<summary><strong>🏷️ GDPR Compliance Speed</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ GDPR Compliance Speed</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2747,7 +2754,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SOVEREIGNTY:START -->
 <details id="section-sovereignty">
-<summary><strong>🏷️ Data Residency & Sovereignty</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/data-residency-failover.test.ts">source</a></summary>
+<summary><strong>🏷️ Data Residency & Sovereignty</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/data-residency-failover.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2767,7 +2774,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:FAILOVER:START -->
 <details id="section-failover">
-<summary><strong>🏷️ Database Failover & Reconnection</strong> · ⚪ ⏳ pending · ➡️ — · <a href="../../../tests/benchmarks/database-failover.test.ts">source</a></summary>
+<summary><strong>🏷️ Database Failover & Reconnection</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/database-failover.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗

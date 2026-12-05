@@ -391,7 +391,7 @@ async function generateTrendBlock(
   const budget = (PERFORMANCE_BUDGET as any)[metricKey];
   const budgetText = budget ? ` | **Target:** < ${budget}${unit}` : "";
 
-  let block = `### 🏷️ ${title} {#${metricKey}}\n`;
+  let block = `<a id="${metricKey}"></a>\n### 🏷️ ${title} {#${metricKey}}\n`;
   const value = Number((m as Record<string, unknown>)?.[liveKey]);
   if (!Number.isFinite(value)) {
     // Partial runs (`--only=…`) never produce every metric. Report the gap — a
@@ -433,7 +433,8 @@ export async function buildFullAuditLedger(
     const trend = await getScriptTrend(db, dbKey, script.shortLabel, timing);
 
     const relativePath = `../../../${script.path.replace(/\\/g, "/")}`;
-    md += `### 🏷️ ${script.label} ${trend.icon} ${trend.pct} {#${script.shortLabel.replace(/[^a-zA-Z0-9]/g, "_")}}\n`;
+    const anchor = script.shortLabel.replace(/[^a-zA-Z0-9]/g, "_");
+    md += `<a id="${anchor}"></a>\n### 🏷️ ${script.label} ${trend.icon} ${trend.pct} {#${anchor}}\n`;
     md += `**Source:** [${script.path}](${relativePath}) | **Intensity:** \`${script.intensity}\`\n`;
     md += `**Proves:** ${script.desc}\n\n`;
 

@@ -247,7 +247,7 @@ const updates = await marketplace.checkUpdates([
 | `plugin`    | `src/plugins/`                                                   | Stripe, PageSpeed, Sitemap        | In repo → phased migration           |
 | `theme`     | `src/themes/`                                                    | Dark Corporate, Minimal Blog      | Marketplace-only (target)            |
 | `dashboard` | `src/routes/(app)/dashboard/widgets/<folder>/` (package folders) | Analytics, activity feed          | 🏗️ In progress — folder packages     |
-| `extension` | `src/extensions/`                                                | Slack webhook, GA, webhooks       | Marketplace-only (planned)           |
+| `extension` | `src/plugins/`                                                   | Slack webhook, GA, webhooks       | Marketplace-only (planned)           |
 
 > [!NOTE]
 > **Dashboard widget packages** ship as self-contained kebab-case folders (`widgets/<folder>/<component>.svelte` + `widget.json`) and are discovered via `import.meta.glob` — installing a package folder makes the widget appear in the dashboard picker without registration. The core bundled packages live in the repo; community and premium widgets become marketplace-exclusive for discovery, licensing, and distribution. See [Dashboard Widget Development](../../development/dashboard/index.mdx).

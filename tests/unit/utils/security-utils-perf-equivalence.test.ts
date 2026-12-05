@@ -11,8 +11,8 @@ import { describe, expect, it, afterEach } from "vitest";
 import { containsXssVector, sanitizeString } from "../../../src/utils/security/input-sanitizer";
 import { stripPrivilegedUserFields } from "../../../src/utils/security/user-attribute-policy";
 import { getCorsHeaders } from "../../../src/utils/security/cors-utils";
+import { CSRF_TOKEN_COOKIE_NAME } from "../../../src/utils/security/csrf-constants";
 import {
-  CSRF_TOKEN_COOKIE_NAME,
   ensureCsrfToken,
   generateCsrfToken,
   validateCsrfForRequest,

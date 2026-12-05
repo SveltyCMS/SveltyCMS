@@ -11,11 +11,15 @@
  * - Same-origin fast path and cross-origin double-submit acceptance
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cookies } from "@sveltejs/kit";
+
+// This suite pins the legacy (unbound) fallback used before a server secret is
+// loaded. Session-bound behavior lives in `csrf-binding.test.ts`.
+vi.mock("@src/databases/config-state", () => ({ getPrivateEnv: () => null }));
+
+import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 import {
-  CSRF_TOKEN_COOKIE_NAME,
-  CSRF_TOKEN_HEADER,
   ensureCsrfToken,
   generateCsrfToken,
   validateCsrfForRequest,
@@ -24,6 +28,14 @@ import {
 
 const SECURE_COOKIE_NAME = `__Host-${CSRF_TOKEN_COOKIE_NAME}`;
 const TOKEN = "0123456789abcdef".repeat(4);
+
+beforeEach(() => {
+  vi.stubEnv("JWT_SECRET_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function createCookieJar(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

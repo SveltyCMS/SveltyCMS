@@ -167,7 +167,7 @@ User id is part of the key so FLAC-different roles never share a poisoned cache 
 
 | Item        | Value                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------- |
-| **Wrapper** | `createCountCachedCrud` in `src/databases/core/count-cache.ts` (wired after tenant guard) |
+| **Wrapper** | `createCountCachedCrud` in `src/databases/core/` (wired after tenant guard)               |
 | **Key**     | `count:{collection}:{mode}:{includeDeleted}:{filterHash}`                                 |
 | **TTL**     | **30s** (`COUNT_CACHE_TTL_SECONDS`) · `CacheCategory.CONTENT`                             |
 | **Tags**    | `count`, `count:{collection}`, `collection:{collection}`                                  |

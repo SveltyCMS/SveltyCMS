@@ -3,6 +3,8 @@
  * @description Client-side CSRF header helpers for browser fetch mutations.
  */
 
+import { CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
+
 /**
  * Build JSON headers with CSRF from page.data or document cookie.
  */
@@ -19,6 +21,6 @@ export function clientJsonHeaders(csrfToken?: string | null): Record<string, str
       /* keep raw */
     }
   }
-  if (token) headers["X-CSRF-Token"] = token;
+  if (token) headers[CSRF_TOKEN_HEADER] = token;
   return headers;
 }

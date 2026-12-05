@@ -21,6 +21,7 @@ export { mapSectionToDimension, LEDGER_DIMENSION_ORDER };
 export type { LedgerDimension };
 
 const HISTORY_SQLITE_PATH = "tests/benchmarks/results/history.sqlite";
+const HISTORY_SQLITE_URL = `https://github.com/SveltyCMS/SveltyCMS/blob/next/${HISTORY_SQLITE_PATH}`;
 const SPARKLINE_CHARS = [
   "\u2581",
   "\u2582",
@@ -323,7 +324,7 @@ export function buildHistoricalPulse(dbType: string, redis: boolean): string {
     ...new Set(["api-latency", "auth-performance", "cold-start-phased", "database-performance"]),
   ];
   let block = `### Historical pulse\n\n`;
-  block += `> **Scope:** Sparklines only \u2014 full run tables: [\`${HISTORY_SQLITE_PATH}\`](../../../${HISTORY_SQLITE_PATH})\n\n`;
+  block += `> **Scope:** Sparklines only \u2014 full run tables: [\`${HISTORY_SQLITE_PATH}\`](${HISTORY_SQLITE_URL})\n\n`;
   block += `| Metric | Trend | Sparkline | Latest |\n`;
   block += `|--------|-------|-----------|--------|\n`;
 

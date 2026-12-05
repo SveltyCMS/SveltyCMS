@@ -1467,8 +1467,8 @@ export const defaultPublicSettings: Array<{
   // Site configuration
   {
     key: "PASSWORD_MIN_LENGTH",
-    value: 8,
-    description: "Minimum length for user passwords",
+    value: 12,
+    description: "Minimum length for user passwords (8 floor, 12 recommended)",
   },
   {
     key: "SESSION_DEVICE_POLICY",
@@ -1519,12 +1519,6 @@ export const defaultPublicSettings: Array<{
     })(),
     description: "Default timezone for the system",
   },
-  {
-    key: "PASSWORD_MIN_LENGTH",
-    value: 8,
-    description: "Minimum required length for user passwords",
-  },
-
   // Language Configuration
   {
     key: "DEFAULT_CONTENT_LANGUAGE",

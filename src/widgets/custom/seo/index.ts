@@ -33,10 +33,6 @@ const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
   () => import("@src/utils/license-manager"),
 );
 
-// Import components needed for the GuiSchema
-// import Input from '@components/ui/input.svelte';
-// import Toggle from '@components/ui/toggle.svelte';
-
 // SECURITY: Escape HTML entities to prevent meta tag injection
 const escapeHtml = (str: string): string => {
   return str

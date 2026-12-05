@@ -67,18 +67,21 @@ const _baseHeaders = {
  * bounds memory on a large library. The lookup never runs while
  * `MEDIA_ENFORCE_PRIVATE_ACCESS` is off, so default deployments pay nothing.
  */
-type CachedAccess = MediaAccessValue | "unmarked";
+type CachedAccess = MediaAccessValue | "unmarked" | "lookup-failed";
 const mediaAccessCache = new FastLRU<string, CachedAccess>({ max: 5000, ttl: 60_000 });
 
 async function resolveMediaAccess(
   pathTenant: string,
   relativePath: string,
-): Promise<MediaAccessValue> {
+): Promise<MediaAccessValue | "lookup-failed"> {
   const hash = relativePath.split("/")[1];
   if (!hash) return undefined;
   const key = `${pathTenant}:${hash}`;
   const cached = mediaAccessCache.get(key);
-  if (cached !== undefined) return cached === "unmarked" ? undefined : cached;
+  if (cached !== undefined) {
+    if (cached === "unmarked") return undefined;
+    return cached;
+  }
 
   let value: MediaAccessValue;
   try {
@@ -91,10 +94,11 @@ async function resolveMediaAccess(
     value =
       stored === "private" || stored === "protected" || stored === "public" ? stored : undefined;
   } catch (err) {
-    // A metadata outage must not become a 500 for every image; treat the asset as
-    // unmarked (served as before) and record why.
-    logger.debug("[files] private-access lookup failed; treating as unmarked", err);
-    value = undefined;
+    // A metadata outage must not silently downgrade a private asset to public.
+    // The caller turns this sentinel into a 503 instead of serving the bytes.
+    logger.warn("[files] private-access lookup failed; denying the read", err);
+    mediaAccessCache.set(key, "lookup-failed");
+    return "lookup-failed";
   }
   mediaAccessCache.set(key, value ?? "unmarked");
   return value;
@@ -323,6 +327,7 @@ interface TransformContext {
   pathTenant: string;
   ifNoneMatch: string | null;
   ifModifiedSince: string | null;
+  responseHeaders?: Record<string, string>;
 }
 
 /**
@@ -443,6 +448,7 @@ async function serveTransformVariant(ctx: TransformContext): Promise<Response | 
         // Same URL can yield a different format depending on Accept → keep caches honest.
         Vary: "Accept",
         "X-Media-Transform": `w${plan.width}h${plan.height}q${plan.quality}.${plan.format}`,
+        ...ctx.responseHeaders,
       },
     });
   } catch (err: unknown) {
@@ -565,8 +571,13 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
   // The stored `access` field is authoritative only when this flag is on: uploads
   // default to `public`, and the migration script (scripts/media/mark-media-public.ts)
   // re-marks pre-existing `private` rows before the flag is enabled.
+  let privateMedia = false;
   if (getPublicSettingSync("MEDIA_ENFORCE_PRIVATE_ACCESS")) {
     const storedAccess = await resolveMediaAccess(pathTenant, normalizedRelative);
+    if (storedAccess === "lookup-failed") {
+      // Fail closed: a metadata outage must not turn a private asset public.
+      raise(503, "Media access metadata unavailable", "MEDIA_ACCESS_UNAVAILABLE");
+    }
     const decision = decideMediaAccess({
       access: storedAccess,
       authenticated: Boolean(locals.user),
@@ -584,6 +595,15 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
       });
       raise(403, "Authentication required for private media", "PRIVATE_MEDIA_AUTH_REQUIRED");
     }
+    privateMedia = storedAccess === "private" || storedAccess === "protected";
+  }
+  const privateCacheHeaders = privateMedia
+    ? { "Cache-Control": "private, no-store", Vary: "Accept, Cookie" }
+    : undefined;
+
+  // A public bucket/CDN URL would bypass the private-media gate entirely.
+  if (privateMedia && storageType !== "local") {
+    raise(403, "Private media cannot be served from the public cloud bucket", "ACCESS_DENIED");
   }
 
   // ====================== CLOUD STORAGE REDIRECT ======================
@@ -666,6 +686,7 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
       pathTenant,
       ifNoneMatch,
       ifModifiedSince,
+      responseHeaders: privateCacheHeaders,
     });
     if (transformed) return transformed;
   }
@@ -675,7 +696,7 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
   const lastModified = stats.mtime.toUTCString();
 
   if (ifNoneMatch === etag || ifModifiedSince === lastModified) {
-    return new Response(null, { status: 304 });
+    return new Response(null, { status: 304, headers: privateCacheHeaders });
   }
 
   return streamFile({
@@ -685,5 +706,6 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
     mimeType: resolvedMimeType ?? (await resolveMimeTypeFromPath(resolvedPath)),
     etag,
     request,
+    headers: privateCacheHeaders,
   });
 });

@@ -60,7 +60,7 @@ SveltyCMS uses a two-algorithm approach for maximum security:
 - 🚫 **ASIC-resistant** - Can't build custom hardware to crack it
 - ⏳ **Time-hard** - 3 iterations minimum
 - 🔒 **10-100x more secure** than PBKDF2
-- 🌍 **Future-proof** - Resistant to AI/quantum advances
+- 🌍 **Raises offline-guessing cost** - memory-hard, but not a quantum guarantee
 
 **Configuration:**
 
@@ -128,7 +128,7 @@ async function hashPassword(password: string): Promise<string>;
 **Example:**
 
 ```
-import { hashPassword } from "@utils/crypto";
+import { hashPassword } from "@utils/security/crypto";
 
 // Registration - hash user password
 const plainPassword = "MySecurePassword123!";
@@ -181,7 +181,7 @@ async function verifyPassword(password: string, hash: string): Promise<boolean>;
 **Example:**
 
 ```
-import { verifyPassword } from "@utils/crypto";
+import { verifyPassword } from "@utils/security/crypto";
 
 // Login - verify user password
 const user = await db.users.findByEmail("user@example.com");
@@ -236,201 +236,101 @@ if (isValid) {
 
 #### AI/ML Attack
 
-**Scenario:** Neural network tries to predict passwords
-
-- **Without Argon2:** Can train on billions of hashes quickly
-- **With Argon2:** Training is prohibitively expensive (64 MB per training sample)
-
-**Result:** AI attacks are economically infeasible.
+Argon2id raises the cost of **offline guessing**: each candidate needs 64 MiB of memory, so
+GPU/ASIC parallelism is constrained. That does **not** make weak, reused or phished passwords
+safe — AI-assisted credential stuffing still works against them. The defence is password
+length/entropy, breach checks and rate limiting, not the KDF alone.
 
 #### Quantum Computing Attack
 
-**Current Status**: SveltyCMS uses quantum-resistant cryptographic techniques.
+See [Quantum Security](../security/quantum-security.mdx) for the dated, code-pinned
+assessment. Summary:
 
-**Understanding Quantum Threats**:
+- **Symmetric at-rest primitives** (AES-256-GCM, HMAC-SHA-256, Argon2id) are in the
+  Grover-resistant class. Grover gives a quadratic speedup; it does not break AES the way
+  Shor breaks RSA/ECC. Treating AES-256 as "AES-128 equivalent" is an ideal-model slogan;
+  real Grover is hard to parallelize.
+- **Public-key surfaces are not post-quantum**: WebAuthn uses ES256/RS256, OIDC uses
+  RS\*/PS\*/ES\* (HS\* rejected), and SAML uses RSA XML DSig. All are Shor-broken if a
+  cryptographically relevant quantum computer (CRQC) exists.
+- **At-rest data** does not use RSA/ECC; the optional hybrid envelope uses ML-KEM-768
+  (FIPS 203), optionally composed with X25519.
+- **TLS** is negotiated by Node/OpenSSL, the reverse proxy or the CDN. Enable a hybrid group
+  such as X25519MLKEM768 at the edge if harvest-now-decrypt-later matters.
 
-1. **Shor's Algorithm** (for Public-Key Cryptography):
-   - **Threat**: Can break RSA, DSA, and ECC in polynomial time
-   - **SveltyCMS Impact**: ✅ **NOT AFFECTED** - We don't use public-key cryptography for data at rest
-   - **Timeline**: Large-scale quantum computers capable of breaking 2048-bit RSA are estimated 10-20+ years away
+NIST **IR 8547** (final 2026-10-27) deprecates RSA/ECC key establishment and signatures after
+2030 and disallows them after 2035; FIPS 206 (FN-DSA) remains a draft. No date here is a
+claim that a CRQC exists.
 
-2. **Grover's Algorithm** (for Symmetric Encryption):
-   - **Threat**: Provides quadratic speedup for brute-force searches
-   - **Impact on AES-256**: Reduces effective security from 256 bits to 128 bits
-   - **Real-world implication**: 2^128 operations is still computationally infeasible
-   - **Timeline**: Quantum computers with sufficient qubits are decades away
+| Primitive          | Classical                | If a CRQC exists                                       | SveltyCMS use                                   |
+| :----------------- | :----------------------- | :----------------------------------------------------- | :---------------------------------------------- |
+| AES-256-GCM        | ~256-bit                 | Grover → ~128-bit search                               | At-rest encryption                              |
+| HMAC-SHA-256       | Strong                   | Grover on the hash; secret remains the practical bound | API keys, CSRF, trusted-device cookies          |
+| Argon2id           | Memory-hard password KDF | Grover halves password-search bits; memory remains     | Password hashes                                 |
+| RSA / ECDSA / ECDH | Fine today               | **Broken (Shor)**                                      | WebAuthn, OIDC/SAML signatures, TLS at the edge |
 
-3. **Argon2 Quantum Resistance**:
-   - **Memory-hard algorithms** like Argon2 are inherently quantum-resistant
-   - Quantum computers don't provide speedup for memory-bound operations
-   - 64 MB memory requirement per hash limits quantum advantage
-   - Grover's algorithm doesn't help when the bottleneck is memory access, not computation
-
-**Security Analysis**:
-
-| Attack Vector              | Classical Security | Quantum Security (Grover's) | SveltyCMS Status |
-| -------------------------- | ------------------ | --------------------------- | ---------------- |
-| AES-256-GCM Brute Force    | 2^256 operations   | 2^128 operations            | ✅ Secure        |
-| Argon2id Password Cracking | 2^128+ operations  | Limited quantum advantage   | ✅ Secure        |
-| RSA/ECC Public-Key         | Secure             | Vulnerable (Shor's)         | ✅ Not Used      |
-
-**Key Points**:
-
-- ✅ **AES-256 remains secure**: Even with Grover's algorithm reducing it to "AES-128" equivalent, 2^128 operations is still infeasible (would take billions of years)
-- ✅ **Argon2 is quantum-resistant**: Memory-hard algorithms resist quantum speedup because quantum computers don't have memory advantages
-- ✅ **No vulnerable public-key crypto**: SveltyCMS doesn't use RSA or ECC for data encryption, avoiding Shor's algorithm vulnerabilities
-
-**Security Timeline**:
-
-```
-Current (2025):    ████████████████████████████████ 100% secure
-+10 years (2035):  ██████████████████████████████   ~98% secure (small quantum computers emerging)
-+20 years (2045):  ████████████████████████         ~85% secure (larger quantum computers)
-+30 years (2055):  ████████████████                 ~70% secure (post-quantum migration recommended)
-```
-
-**Migration Path**: See "Post-Quantum Cryptography Roadmap" section below for future-proofing strategy.
+**Migration path:** the shipped hybrid primitive is documented in
+[Quantum Security](../security/quantum-security.mdx) §6. It is opt-in for backups and
+`encrypt: true` fields; plugin settings/TOTP and a re-wrap runbook are pending.
 
 ---
 
 ## Post-Quantum Cryptography Roadmap
 
-### Current Quantum Resistance Status
+SveltyCMS does **not** claim product-wide post-quantum readiness or CNSA 2.0 compliance. The
+dated status, verification commands and remaining work live in
+[Quantum Security](../security/quantum-security.mdx). In short:
 
-SveltyCMS's current cryptographic implementation is already well-positioned for the quantum era:
+- **Shipped:** AES-256-GCM with key IDs and a decrypt ring; Argon2id; HMAC-SHA-256; opt-in
+  ML-KEM-768 (optionally X25519 + ML-KEM-768) for backups and collection fields.
+- **Not shipped:** ML-DSA/SLH-DSA, ML-KEM-1024 (CNSA 2.0), PQC WebAuthn/OIDC/SAML signatures,
+  hybrid plugin settings/TOTP, and an online re-wrap command.
+- **Operator action:** enable hybrid TLS at the edge, keep keys separate from ciphertext and
+  backups, and plan a re-encrypt pass before retiring a key.
 
-**✅ Quantum-Resistant Components**:
+### NIST Post-Quantum Standards
 
-- **Argon2id**: Memory-hard algorithms resist quantum speedup
-- **AES-256-GCM**: Maintains 128-bit quantum security (still computationally infeasible)
-- **Symmetric-key only**: No vulnerable public-key cryptography (RSA/ECC) for data encryption
+FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) were finalized on 2024-08-13.
+SP 800-227 (September 2025) covers KEM usage; NIST IR 8547 (final 2026-10-27) sets the
+transition schedule (RSA/ECC deprecated after 2030, disallowed after 2035). The shipped
+primitive uses **ML-KEM-768** (NIST Category 3), not Kyber-1024/ML-KEM-1024.
 
-**⚠️ Future Considerations**:
+- **ML-KEM (FIPS 203)** — key encapsulation. SveltyCMS uses ML-KEM-768 in the opt-in hybrid
+  envelope.
+- **ML-DSA (FIPS 204)** and **SLH-DSA (FIPS 205)** — signatures. Neither is implemented;
+  WebAuthn/OIDC/SAML keep their classical algorithms until authenticators and IdPs ship PQC.
 
-- When quantum computers become practical (15-30+ years), consider post-quantum algorithms
-- Monitor NIST post-quantum standardization efforts
-- Plan hybrid cryptographic approaches
+### Hybrid approach (shipped)
 
-### NIST Post-Quantum Standards (2024)
+`hybridSeal()` / `hybridOpen()` in `src/utils/security/hybrid-kem.ts` implement a KEM+DEM
+envelope: a random DEK encrypts the payload with AES-256-GCM, and the DEK is wrapped with
+ML-KEM-768 (plus ephemeral X25519 when `PQC_X25519_*` is configured) through HKDF-SHA-256.
+Context is bound as AAD. Enabling `PQC_HYBRID_FIELDS` or `PQC_HYBRID_BACKUPS` requires both
+the public and private halves; a public-key-only configuration is refused at write time
+because it would produce data the process cannot read back.
 
-The National Institute of Standards and Technology (NIST) has standardized post-quantum cryptographic algorithms:
+There is no fixed multi-decade migration calendar. Re-review when NIST changes IR 8547, when
+a major authenticator/IdP ships PQC, when Node/OpenSSL or the CDNs change hybrid defaults,
+or when a CRQC milestone is demonstrated.
 
-#### For Public-Key Encryption (Key Encapsulation)
+### Current recommendations
 
-**CRYSTALS-Kyber** (now standardized as **ML-KEM**):
-
-- **Use case**: Secure key exchange
-- **Based on**: Lattice-based cryptography (Module Learning With Errors)
-- **Security levels**: Kyber-512, Kyber-768, Kyber-1024
-- **Advantages**: Fast, small key sizes, strong security proofs
-- **SveltyCMS application**: Future key exchange mechanisms, API authentication
-
-#### For Digital Signatures
-
-**CRYSTALS-Dilithium** (now standardized as **ML-DSA**):
-
-- **Use case**: Digital signatures for authentication
-- **Based on**: Lattice-based cryptography (FIPS 204)
-- **Security levels**: Dilithium-2, Dilithium-3, Dilithium-5
-- **Advantages**: Efficient verification, secure against quantum attacks
-- **SveltyCMS application**: Future session token signing, API request verification
-
-**SPHINCS+** (now standardized as **SLH-DSA**):
-
-- **Use case**: Stateless hash-based signatures
-- **Based on**: Hash functions only
-- **Advantages**: Conservative security assumptions, no secret state
-- **SveltyCMS application**: Backup signature scheme
-
-### Hybrid Cryptographic Approach (Recommended)
-
-For maximum security during the quantum transition, implement **hybrid cryptography**:
-
-```
-// Future hybrid encryption example (conceptual)
-async function hybridEncrypt(data: string, publicKey: string) {
-  // Step 1: Use classical AES-256-GCM (current system)
-  const classicalKey = generateRandomKey(32);
-  const classicalCiphertext = await aesEncrypt(data, classicalKey);
-
-  // Step 2: Use post-quantum key encapsulation (future)
-  const pqCiphertext = await kyberEncapsulate(classicalKey, publicKey);
-
-  // Step 3: Combine both
-  return {
-    ciphertext: classicalCiphertext,
-    encapsulatedKey: pqCiphertext,
-    algorithm: "AES-256-GCM + Kyber-1024",
-  };
-}
-```
-
-**Benefits**:
-
-- ✅ Protected against classical attacks (AES-256)
-- ✅ Protected against quantum attacks (Kyber)
-- ✅ Backward compatible
-- ✅ Future-proof migration path
-
-### Migration Timeline
-
-**Phase 1: Research & Planning (2025-2027)**
-
-- Monitor NIST post-quantum standard implementations
-- Evaluate JavaScript/TypeScript libraries (e.g., `liboqs-js`, `pqcrypto`)
-- Test performance in Node.js environment
-- Design hybrid encryption architecture
-
-**Phase 2: Implementation (2028-2030)**
-
-- Add post-quantum algorithms alongside existing crypto
-- Implement hybrid encryption for new sensitive data
-- Provide migration tools for existing encrypted data
-- Update documentation and security guidelines
-
-**Phase 3: Gradual Migration (2030-2040)**
-
-- Enable post-quantum crypto by default for new installations
-- Provide automated migration path for existing data
-- Maintain backward compatibility
-- Monitor quantum computing progress
-
-**Phase 4: Full Transition (2040+)**
-
-- Deprecate classical-only encryption
-- Require post-quantum algorithms
-- Remove legacy encryption support
-
-### Current Recommendations
-
-**For New Deployments (2025-2030)**:
-
-- ✅ Continue using current Argon2id + AES-256-GCM system
-- ✅ Keep encryption keys updated and rotated
-- ✅ Monitor quantum computing developments
-- ✅ Stay informed about NIST PQC standards
-
-**For Long-Term Data (20+ year retention)**:
-
-- ⚠️ Consider additional encryption layers
-- ⚠️ Plan for data re-encryption with post-quantum algorithms
-- ⚠️ Implement key rotation policies
-- ⚠️ Use hybrid encryption for maximum security
-
-**For High-Security Applications**:
-
-- 🔒 Increase Argon2 parameters (memory: 131072 KiB, time: 5)
-- 🔒 Use AES-256-GCM with 256-bit keys (no reduction)
-- 🔒 Consider hardware security modules (HSM) with PQC support
-- 🔒 Implement multi-layer encryption
+- Keep Argon2id + AES-256-GCM; never drop to AES-128 or bare SHA-256 for passwords.
+- Rotate keys with the ring procedure in
+  [Field-Level Encryption](../security/field-level-encryption.mdx); rotating without the old
+  key in the ring makes existing envelopes unreadable.
+- Treat passkeys and SSO as classically strong, **not** PQC.
+- Store backup keys separately from backups.
+- For data that must stay confidential past ~2035, opt into the hybrid envelope and plan a
+  re-encrypt pass.
 
 ### Resources
 
-- [NIST Post-Quantum Cryptography](https://csrc.nist.gov/projects/post-quantum-cryptography)
-- [CRYSTALS-Kyber Specification](https://pq-crystals.org/kyber/)
-- [CRYSTALS-Dilithium Specification](https://pq-crystals.org/dilithium/)
-- [Open Quantum Safe Project](https://openquantumsafe.org/)
-- [RFC 9180: Hybrid Public Key Encryption](https://datatracker.ietf.org/doc/html/rfc9180)
+- [Quantum Security](../security/quantum-security.mdx) — canonical, dated status page.
+- NIST: [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final),
+  [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final),
+  [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final),
+  [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final).
 
 ---
 
@@ -439,7 +339,7 @@ async function hybridEncrypt(data: string, publicKey: string) {
 ### User Authentication System
 
 ```
-import { hashPassword, verifyPassword } from "@utils/crypto";
+import { hashPassword, verifyPassword } from "@utils/security/crypto";
 
 // User Registration
 export async function registerUser(email: string, password: string) {
@@ -486,9 +386,9 @@ For maximum security with Argon2id:
 
 ```
 export function validatePassword(password: string): { valid: boolean; message: string } {
-  // Default minimum length is 8, but 12+ is recommended for enterprise security
-  if (password.length < 8) {
-    return { valid: false, message: "Password must be at least 8 characters" };
+  // Default minimum length is 12 for new installations; 8 is the compatibility floor
+  if (password.length < 12) {
+    return { valid: false, message: "Password must be at least 12 characters" };
   }
   if (!/[A-Z]/.test(password)) {
     return { valid: false, message: "Password must contain uppercase letter" };
@@ -601,7 +501,7 @@ Typical performance on modern hardware:
 ### Unit Tests
 
 ```
-import { hashPassword, verifyPassword } from "@utils/crypto";
+import { hashPassword, verifyPassword } from "@utils/security/crypto";
 import { describe, it, expect } from "vitest";
 
 describe("Cryptography Module", () => {
@@ -712,7 +612,7 @@ All base64-encoded as a single string.
 
 Secrets are **never** sent to the browser. API responses replace encrypted values with `••••••••`. The decryption accessor (`decryptSecret`) is server-only and should only be used in `.server.ts` files or server-side plugin code.
 
-See [Plugin Settings Crypto](/src/plugins/settings-crypto.ts) and [Plugin Settings Declaration](/src/plugins/settings-declaration.ts) for implementation details.
+See [Plugin Settings Crypto](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/settings-crypto.ts) and [Plugin Settings Declaration](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/settings-declaration.ts) for implementation details.
 
 ---
 

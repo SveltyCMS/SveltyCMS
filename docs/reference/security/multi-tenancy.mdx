@@ -63,7 +63,7 @@ The Server-Sent Events (SSE) stream at `/api/events` performs real-time filterin
 
 ### 4.1 Export Security
 
-All data exports (Standard and Full) are tenant-scoped. Sensitive fields (API keys, secrets) are automatically detected via pattern matching and encrypted using **AES-256-GCM** with an **Argon2** derived key before being included in the export JSON.
+All data exports (Standard and Full) are tenant-scoped. Sensitive fields (API keys, secrets) are automatically detected via pattern matching and **filtered/redacted** before being included in the export payload. Export files are **not encrypted by the export handler** — operators must encrypt or otherwise protect them at rest/in transit.
 
 ### 4.2 Import Integrity
 

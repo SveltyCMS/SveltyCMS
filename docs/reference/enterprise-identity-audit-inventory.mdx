@@ -261,7 +261,7 @@ grep -rn 'createLog\|auditChainService\.' src/                          # 1 hit:
 grep -rn 'CREATE TRIGGER' src/databases/                                # content_nodes only
 ```
 
-Paths in this repository are **not** under `src/lib/server` or `src/routes/api/auth/`: the auth engine
+Paths in this repository are **not** under `src/server` or `src/routes/api/[...path]/handlers/auth.ts/`: the auth engine
 is `src/databases/auth/*`, the HTTP surface is the single dispatcher
 `src/routes/api/[...path]/handlers/*`, and the request pipeline is `src/hooks/*`. A search in the
 conventional SvelteKit layout returns nothing and must not be read as a missing feature.

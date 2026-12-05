@@ -1428,6 +1428,7 @@ export async function handleMediaShareDownload(
       status: 302,
       headers: {
         Location: folder ? `${base}/${folder}/${item.path}` : `${base}/${item.path}`,
+        "Cache-Control": "private, no-store",
       },
     });
   }
@@ -1477,7 +1478,10 @@ export async function handleMediaShareDownload(
         "Content-Type": mimeType,
         "Content-Length": stats.size.toString(),
         "Content-Disposition": `attachment; filename="${safeDownloadName}"`,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        // Capability URL: never cache. Expiry/revocation and the password gate
+        // are checked at origin only, so a shared cache would keep serving a
+        // revoked share (and bypass the password) after it is disabled.
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

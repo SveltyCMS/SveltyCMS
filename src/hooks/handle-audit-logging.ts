@@ -14,7 +14,7 @@
 import { logger } from "@utils/logger";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { getClientIp, MUTATION_HTTP_METHODS, resolveTestMode } from "@utils/hook-utils";
+import { getClientIp, MUTATION_HTTP_METHODS, isTestBypassRequest } from "@utils/hook-utils";
 import { getAuditFlagsSync, isAuditDisabledByEnv } from "@utils/security/audit-flags";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
 import { nowISODateString } from "@src/utils/date";
@@ -126,7 +126,7 @@ export function recordAuditEntry(
   // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles.
   // Resolve per call (production-gated): harnesses and unit tests toggle TEST_MODE
   // at runtime, so a module-load constant would freeze the harness state.
-  if (isAuditDisabledByEnv() || resolveTestMode(process.env)) {
+  if (isAuditDisabledByEnv() || isTestBypassRequest(event)) {
     return;
   }
   const flags = getAuditFlagsSync();
@@ -167,7 +167,7 @@ export const handleAuditLogging: Handle = async ({ event, resolve }) => {
   // Sync fast path for benchmarks/tests and DB-driven enterprise UI toggles.
   // Resolve per call (production-gated): harnesses and unit tests toggle TEST_MODE
   // at runtime, so a module-load constant would freeze the harness state.
-  if (isAuditDisabledByEnv() || resolveTestMode(process.env)) {
+  if (isAuditDisabledByEnv() || isTestBypassRequest(event)) {
     return resolve(event);
   }
   const flags = getAuditFlagsSync();

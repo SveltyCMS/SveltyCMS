@@ -296,12 +296,12 @@ This ensures that the next SSR load will always fetch fresh data after any data 
 - `src/routes/(app)/[language]/[...collection]/+page.svelte` - Props router
 - `src/stores/collection-store.svelte.ts` - Unified store for Content, Status, and View Mode state
 - `src/stores/ui-store.svelte.ts` - UI visibility and layout state
-- `src/components/collectionDisplay/fields.svelte` - Dumb component (props)
-- `src/components/collectionDisplay/entry-list.svelte` - Dumb component (props)
+- `src/components/collection-display/fields.svelte` - Dumb component (props)
+- `src/components/collection-display/entry-list.svelte` - Dumb component (props)
 
 **API Endpoints:**
 
-- `src/routes/api/collections/[collectionId]/[entryId]/revisions/+server.ts` - Revision history endpoint
+- `src/routes/api/[...path]/handlers/collections.ts` - Revision history endpoint
 - `src/content/index.ts` - Content Manager facade
 - `src/utils/server/collection-utils.server.ts` - Server-side collection utilities
 

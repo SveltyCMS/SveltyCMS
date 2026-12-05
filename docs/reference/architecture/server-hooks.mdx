@@ -465,7 +465,7 @@ The write lane's first split (security / persist / serve) proved the security ph
 | persist   | lane: the whole SDK create/update call (cumulative from t0)                                                           |
 | serve     | lane: envelope + security headers (cumulative from t0)                                                                |
 
-`update` additionally stamps `snapshot` (the pre-write revision read — only present when the collection enables `revision`). `SVELTY_SRV_DUR=1` now also stamps total server time (`x-srv-dur`) on write-lane responses, so hot writes are comparable against the read lane's acceptance gate. Collect the p50s per phase with `tests/benchmarks/probe-write-split.test.ts` (see its header for the env recipe).
+`update` additionally stamps `snapshot` (the pre-write revision read — only present when the collection enables `revision`). `SVELTY_SRV_DUR=1` now also stamps total server time (`x-srv-dur`) on write-lane responses, so hot writes are comparable against the read lane's acceptance gate. Collect the p50s per phase with `tests/benchmarks/probes/probe-write-split.test.ts` (see its header for the env recipe).
 
 #### GraphQL read lanes — `x-srv-split` phases (2026-11-21)
 
@@ -812,7 +812,7 @@ The root path has special handling to provide an optimal user experience across 
     - `(site)/+page.server.ts` → Redirect authenticated editors to first collection (or Collection Builder for admins)
 
 > [!NOTE]
-> The legacy root loader at `src/routes/+page.server.ts` was removed to avoid a SvelteKit route conflict with `src/routes/(site)/+page.server.ts` — both mapped to `/`. CMS redirect logic now lives in `redirectAuthenticatedUserToCms()` inside the site starter loader.
+> The legacy root loader at `src/routes/(site)/+page.server.ts` was removed to avoid a SvelteKit route conflict with `src/routes/(site)/+page.server.ts` — both mapped to `/`. CMS redirect logic now lives in `redirectAuthenticatedUserToCms()` inside the site starter loader.
 
 **Implementation** (`src/routes/(site)/+page.server.ts`):
 

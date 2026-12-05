@@ -441,11 +441,18 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     const response = await resolve(event);
     // Clone headers — resolve() Responses can be immutable
     const out = withMutableHeaders(response, (headers) => {
-      headers.set("Cache-Control", "public, max-age=31536000, immutable");
       if (pathname.startsWith("/files/")) {
+        // The files route owns its cache policy: private/protected media is
+        // `private, no-store`. Only default public files get the long immutable
+        // cache; never overwrite an explicit handler decision.
+        if (!headers.has("Cache-Control")) {
+          headers.set("Cache-Control", "public, max-age=31536000, immutable");
+        }
         for (const [key, value] of Object.entries(MEDIA_RESOURCE_HEADERS)) {
           headers.set(key, value);
         }
+      } else {
+        headers.set("Cache-Control", "public, max-age=31536000, immutable");
       }
     });
     if (dev) logRequest(event, performance.now() - staticStart, out.status);

@@ -200,8 +200,17 @@ export async function handleTokenRoutes(
 
       if (isWebsite) {
         if (!body.name) raise(400, "Name is required", "VALIDATION_FAILED");
-        // Allow the client to override tenantId (null = global scope)
-        const tokenTenantId = body.tenantId !== undefined ? body.tenantId : tenantId;
+        // A tenant admin may mint tokens for its own tenant only. Cross-tenant or
+        // global (`null`) tokens are a system-operator action.
+        let tokenTenantId: DatabaseId | null = tenantId ?? null;
+        if (body.tenantId !== undefined) {
+          const requested = body.tenantId === null ? null : (String(body.tenantId) as DatabaseId);
+          const isGlobalAdmin = isAdminUser && !locals.user?.tenantId;
+          if (String(requested ?? "") !== String(tokenTenantId ?? "") && !isGlobalAdmin) {
+            raise(403, "Cross-tenant website tokens require system admin", "FORBIDDEN");
+          }
+          tokenTenantId = requested;
+        }
         const result = await cms.websiteTokens.create({
           name: body.name,
           permissions: body.permissions,

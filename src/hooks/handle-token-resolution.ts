@@ -35,23 +35,25 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
   // Fast-path triage before resolve to save microtask cycles
   if (!pathname.startsWith("/api/")) return resolve(event);
 
-  // Collection mutations don't embed {{tokens}} in the write response; skip
-  // the body scan so create/update don't pay token + field-permission walks.
   const method = event.request.method;
+  // Collection write responses do not embed {{tokens}}, and point reads rarely do;
+  // skip the token scan for those shapes but STILL run the field-permission
+  // redaction below. Returning early here let a point-read or update response
+  // return fields the caller's role may not read.
+  let skipTokenScan = false;
   if (
     pathname.startsWith("/api/collections") &&
     (method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE")
   ) {
-    return resolve(event);
-  }
-  // Point-read GET/HEAD: stored JSON has no {{tokens}}; skip the full-body
-  // includes("{{") scan (listLarge is 40KB+). Template tokens live in SSR.
-  if ((method === "GET" || method === "HEAD") && classifyTurboKey(pathname)?.entryId) {
-    return resolve(event);
+    skipTokenScan = true;
+  } else if ((method === "GET" || method === "HEAD") && classifyTurboKey(pathname)?.entryId) {
+    skipTokenScan = true;
   }
 
-  if (event.request.headers.get("X-Svelty-Internal") === "true") return resolve(event);
-
+  // Never let a client-supplied header select a security policy. Internal
+  // callers that skip token/field redaction must be marked on `locals` (server
+  // only); a request header is attacker-controlled and previously allowed any
+  // caller to bypass field-level access control by sending X-Svelty-Internal.
   for (let i = 0; i < EXCLUDED_PREFIXES.length; i++) {
     if (pathname.startsWith(EXCLUDED_PREFIXES[i])) return resolve(event);
   }
@@ -98,7 +100,7 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
 
     if (responseText.length > MAX_JSON_SIZE) return response;
 
-    const hasTokens = responseText.includes("{{");
+    const hasTokens = !skipTokenScan && responseText.includes("{{");
     const collectionName = getCollectionFromPath(pathname);
     const isAdminUser = event.locals.isAdmin === true;
     // FLAC redaction is independent of {{token}} replacement: a non-admin
@@ -143,6 +145,12 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
     if (!hasTokens && processed === body) return response;
 
     const serializedPayload = JSON.stringify(processed);
+
+    // The outer API cache hooks read this stash AFTER `resolve()` returns. Keep
+    // it in sync with the redacted payload or they will persist (and later
+    // serve) the unredacted dispatcher body to this user.
+    event.locals.apiBody = serializedPayload;
+    event.locals.apiData = processed;
 
     // Recalculate Content-Length for mutated payload
     const mutableHeaders = new Headers(response.headers);

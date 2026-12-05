@@ -8,6 +8,7 @@
  * - Validates ORIGIN when running under Node adapter
  * - Requires explicit opt-in for unbounded sessions (SESSION_MAX_PER_USER=0)
  * - Rejects production test-mode flags without TEST_API_SECRET / ALLOW_TEST_MODE_IN_PROD
+ * - Warns loudly when benchmark-only flags are set on a production boot
  */
 
 import { resolveTestMode } from "@utils/hook-utils";
@@ -28,6 +29,7 @@ export interface PreflightEnv {
   TEST_API_SECRET?: string;
   ALLOW_TEST_MODE_IN_PROD?: string;
   BENCHMARK?: string;
+  BENCH_VERIFY_RAW?: string;
   SVELTY_STRICT_PREFLIGHT?: string;
 }
 
@@ -49,6 +51,8 @@ export interface PreflightOptions {
 export interface PreflightResult {
   ok: boolean;
   errors: string[];
+  /** Non-blocking findings (e.g. benchmark-only flags on a production boot). */
+  warnings?: string[];
 }
 
 const MIN_SECRET_BYTES = 32;
@@ -65,8 +69,22 @@ export function checkProductionPreflight(
   env: PreflightEnv = process.env,
   options: PreflightOptions = {},
 ): PreflightResult {
-  if (env.NODE_ENV !== "production" || env.BENCHMARK === "true") {
+  if (env.NODE_ENV !== "production") {
     return { ok: true, errors: [] };
+  }
+
+  // Benchmark harnesses deliberately boot production parity (`NODE_ENV=production`
+  // + `BENCHMARK=true`) and still skip the secret checks. That remains allowed,
+  // but it must never be silent: lane rate guards are bypassed, health diagnostics
+  // open, and turbo-auth lives 15 minutes instead of 25 seconds.
+  if (env.BENCHMARK === "true" || env.BENCH_VERIFY_RAW === "1" || env.BENCH_VERIFY_RAW === "true") {
+    return {
+      ok: true,
+      errors: [],
+      warnings: [
+        "BENCHMARK/BENCH_VERIFY_RAW is enabled with NODE_ENV=production. These are harness-only flags: the fast-lane rate guard is bypassed, health diagnostics are exposed, and turbo-auth TTL is extended to 15 minutes. Never deploy this configuration.",
+      ],
+    };
   }
 
   const errors: string[] = [];
@@ -143,5 +161,8 @@ export function assertProductionPreflight(
   const result = checkProductionPreflight(env, options);
   if (!result.ok) {
     throw new Error(`[Preflight] Production boot aborted:\n- ${result.errors.join("\n- ")}`);
+  }
+  for (const warning of result.warnings ?? []) {
+    console.warn(`[Preflight] WARNING: ${warning}`);
   }
 }

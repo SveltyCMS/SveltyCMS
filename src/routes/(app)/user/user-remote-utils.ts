@@ -12,7 +12,7 @@
 
 import type { Cookies } from "@sveltejs/kit";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
-import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-utils";
+import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
 /**
  * Split remote profile payload into API shape expected by update-user-attributes.

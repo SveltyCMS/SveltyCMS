@@ -28,7 +28,7 @@ Operators who are changing colors, density, or motion use [Design System & Admin
 | Card shell | `src/components/admin-card.svelte`       | `import AdminCard from '@components/admin-card.svelte'`            |
 | Controls   | `src/components/ui/*.svelte`             | `import Button from '@components/ui/button.svelte'`                |
 
-The component barrel (`src/components/ui/index.ts`) was removed. Import the concrete `.svelte` file: one import pulls one component, so Vite's dev graph and production chunks stay shallow.
+The component barrel (`src/components/ui/`) was removed. Import the concrete `.svelte` file: one import pulls one component, so Vite's dev graph and production chunks stay shallow.
 
 Open **Design System → Live Preview** (`/config/design-system?tab=preview`) to see Button, Badge, Input, Select, Textarea, Toggle, and Card painted with the active theme. That screen is the visual check. Props and composition are the pages below.
 

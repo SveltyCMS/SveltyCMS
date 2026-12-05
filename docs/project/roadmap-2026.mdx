@@ -6,7 +6,7 @@ order: 99
 icon: "mdi:map-clock-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-11-29"
+updated: "2026-12-05"
 tags:
   - "roadmap"
   - "backlog"
@@ -85,6 +85,7 @@ tags:
 
 ---
 
+<a id="system-language-p0-p4"></a>
 ## 6. System Language & i18n Workstream {#system-language-p0-p4}
 
 - **P1 — EU pack + Arabic (RTL)**: complete review/verification of the seeded FR, ES, IT, NL, PL, and AR catalogs.
@@ -108,7 +109,7 @@ tags:
   - Browser-mode tests for `RichText`, repeater drag-and-drop, date picker, and media picker.
   - Unhappy paths: double submit, browser Back mid-edit, rejected upload, and direct-URL 403 for an editor.
 - **Integration wall-time**: consolidate remaining `prepareAuthenticatedContext` sites, remove redundant `cleanupTestDatabase()` hooks, move hermetic suites to unit, collapse SQL adapter smokes into one engine-parameterized contract, and replace remaining fixed sleeps with condition waits.
-- **Docs**: resolve the remaining stale inline `src/…` references and verify them in `tests/lint/docs.ts`.
+
 - **Design decision — brand palette vs WCAG AA**: `--color-primary-500` cannot serve as text (1.58:1) or white-on-fill (1.94:1); darken the ramp or amend the status-shade contract before the Auth & Branding audit can go green.
 - **TypeScript 7 blocker**: stay on 6.0.3 until `svelte-check` accepts `^7` and the native compiler API.
 

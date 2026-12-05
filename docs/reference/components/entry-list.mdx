@@ -291,7 +291,7 @@ flowchart LR
     Virtual --> DOM
 ```
 
-- **Row height**: 44px per row (defined in `src/utils/table-constants.ts`)
+- **Row height**: 44px per row (defined in `src/utils/`)
 - **Buffer**: 5 rows rendered above and below the visible viewport to prevent blank flashes during scroll
 - **Scroll container**: `max-h-[calc(100dvh)]` with `overflow-auto`; scroll position tracked via `onscroll` handler
 - **Index mapping**: `{@const realIndex = virtualStartIndex + idx}` preserves selection state across virtual/non-virtual modes

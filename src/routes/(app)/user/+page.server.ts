@@ -117,6 +117,7 @@ export const load: PageServerLoad = async (event) => {
 
     // Use isAdmin from authorization hook (handles multi-tenant fallback correctly)
     const isAdmin = event.locals.isAdmin === true;
+    const canManageUsers = isAdmin || hasManageUsersPermission;
 
     // 🛡️ Stale-session self-heal + critical metadata run in parallel (zero waterfall).
     const [freshUser, use2faSetting, totalUsers] = await Promise.all([
@@ -207,10 +208,12 @@ export const load: PageServerLoad = async (event) => {
     // Return data to the client
     return {
       user: safeUser,
-      roles: roles.map((role) => ({
-        ...role,
-        _id: role?._id != null ? role._id.toString() : "",
-      })),
+      roles: canManageUsers
+        ? roles.map((role) => ({
+            ...role,
+            _id: role?._id != null ? role._id.toString() : "",
+          }))
+        : [],
       isFirstUser,
       is2FAEnabledGlobal: Boolean(use2faSetting),
       manageUsersPermissionConfig,

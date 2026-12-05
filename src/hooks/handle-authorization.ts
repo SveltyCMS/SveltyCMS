@@ -11,7 +11,7 @@
  */
 
 import { AuthGuardService } from "@src/services/security/auth-guard";
-import { isAdmin, getRequestFlags, isPublicRoute, IS_TEST_MODE } from "@utils/hook-utils";
+import { isAdmin, getRequestFlags, isPublicRoute, isTestBypassRequest } from "@utils/hook-utils";
 import { SetupState } from "@utils/server/setup-check";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
@@ -378,7 +378,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
   }
 
   const isApi = pathname.startsWith("/api/");
-  if (IS_TEST_MODE && (pathname.startsWith("/api/testing") || isApi)) {
+  if (isTestBypassRequest(event) && (pathname.startsWith("/api/testing") || isApi)) {
     locals.isAdmin = isAdmin(user);
     // The dispatcher still runs `_checkEndpointPermission` for non-testing API
     // calls in TEST_MODE. Empty `locals.roles` would fail-close every non-admin
@@ -394,7 +394,9 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   }
 
-  const isPublic = (locals as any).__flags ? flags.isPublic : isPublicRoute(pathname, IS_TEST_MODE);
+  const isPublic = (locals as any).__flags
+    ? flags.isPublic
+    : isPublicRoute(pathname, isTestBypassRequest(event));
   const multiTenant = getCachedMultiTenant();
   if (locals.isFirstUser === undefined) {
     locals.isFirstUser =

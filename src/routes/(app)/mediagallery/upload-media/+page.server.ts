@@ -40,6 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const folderId = url.searchParams.get("folderId")?.trim() || null;
   try {
     getAuthenticatedUser(locals);
+    requirePagePermission(locals, "media:read", "Insufficient permissions to access media");
     if (!dbAdapter || !folderId) {
       return { folderId, folderName: null, folderPath: null };
     }

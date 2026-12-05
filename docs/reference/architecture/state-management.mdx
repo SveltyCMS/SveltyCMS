@@ -115,7 +115,7 @@ The **Route Resource State Machine** (`src/services/core/route-resource-state-ma
 
 ## 7. SvelteKit Remote Functions, Controlled Async Svelte & Offline Resilience
 
-SveltyCMS pairs Svelte 5's Async compiler (`compilerOptions.experimental.async: true` in `vite.config.ts`) with hardened SvelteKit 3 Remote Functions (`*.remote.ts`) and the **Offline Draft Sync Engine** (`src/utils/offline-draft-sync.ts`):
+SveltyCMS pairs Svelte 5's Async compiler (`compilerOptions.experimental.async: true` in `vite.config.ts`) with hardened SvelteKit 3 Remote Functions (`*.remote.ts`) and the **Offline Draft Sync Engine** (`src/stores/`):
 
 1. **Valibot-Hardened Remote Functions**: Every `query()` and `command()` across all `*.remote.ts` modules validates inputs at the transport boundary with Valibot Standard Schema (zero `"unchecked"` handlers). `bun run lint:remote-transport` enforces that credential-bearing or mutating calls always use `command()` (POST body) rather than `query()` (GET URL).
 2. **Controlled Async Svelte (`src/utils/async-resource.svelte.ts`)**: `createAsyncResource(getInput, fetcher, options)` provides reactive dependency tracking with automatic `AbortController` superseding (eliminating stale-response races), stale-while-revalidate (`keepPreviousData`), and zero module-level mutable state (safe for concurrent multi-tenant SSR). `runParallelAsync(tasks)` prevents sequential `await` waterfalls across dashboard widgets, collection widgets, and plugins.

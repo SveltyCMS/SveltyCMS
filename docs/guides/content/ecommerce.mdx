@@ -74,14 +74,14 @@ The wizard writes one Worldwide shipping zone (flat rate 5, blank `countries` so
 
 ### Catalog import — Smart Importer (shipped)
 
-The [Smart Importer](../../../src/plugins/smart-importer/smart-importer.mdx) plugin maps an existing store catalog into the ecommerce **preset**. It does **not** run checkout.
+The [Smart Importer](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/smart-importer.mdx) plugin maps an existing store catalog into the ecommerce **preset**. It does **not** run checkout.
 
 | Source          | Format                                        | What lands                                                                |
 | --------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
 | **WooCommerce** | WXR XML or REST JSON (`--format=woocommerce`) | `products` with nested `product_variation`, SKU, price, sale price, stock |
 | **Shopify**     | Products JSON / CSV (`--format=shopify`)      | Same `ecommerce` block (SKU, price, inventory, variants)                  |
 
-Enable the plugin (Admin → Config → Migration tile), then import into `products`. Mixed WordPress dumps (posts + products) still use `--format=wordpress`; product items also get an `ecommerce` block from `_sku` / `_price` / `_stock` meta. Platform guide: [WordPress migration](../../../src/plugins/smart-importer/docs/wordpress-migration.mdx) (WooCommerce section). Editorial path: [Migration & Data Operations](./migration-and-import.mdx).
+Enable the plugin (Admin → Config → Migration tile), then import into `products`. Mixed WordPress dumps (posts + products) still use `--format=wordpress`; product items also get an `ecommerce` block from `_sku` / `_price` / `_stock` meta. Platform guide: [WordPress migration](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/docs/wordpress-migration.mdx) (WooCommerce section). Editorial path: [Migration & Data Operations](./migration-and-import.mdx).
 
 After import, add the Commerce Orders / Inventory **dashboard widgets** to watch stock and recent orders (empty until you have those collections and data).
 
@@ -115,11 +115,11 @@ Stripe stays a **payment plugin**. It must not grow into a store: no shipping ta
 | Tenant-aware keys, Elements, webhook signature + upsert | Create/confirm PaymentIntent; map `succeeded` / `failed` / later `refunded` | Cart, coupons, tax, shipping, inventory, order state machine |
 | Payment status column on entries                        | Accept `grandTotal` from Commerce **or** a simple amount for gated content  | Trust client `amount` as the charge                          |
 
-When Commerce is enabled, Stripe receives **server `grandTotal`**. When Commerce is off, Stripe can still charge a single amount (membership, donation, paywalled entry). Plugin docs: [stripe.mdx](../../../src/plugins/stripe/stripe.mdx). The `PaymentGateway` port, the amount check on confirm, and webhook scoping are [E-commerce architecture → Payments and fulfillment ports](../../reference/architecture/ecommerce-overview.mdx#payments-and-fulfillment-ports).
+When Commerce is enabled, Stripe receives **server `grandTotal`**. When Commerce is off, Stripe can still charge a single amount (membership, donation, paywalled entry). Plugin docs: [stripe.mdx](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/stripe/stripe.mdx). The `PaymentGateway` port, the amount check on confirm, and webhook scoping are [E-commerce architecture → Payments and fulfillment ports](../../reference/architecture/ecommerce-overview.mdx#payments-and-fulfillment-ports).
 
 ### Field widgets
 
-[Price](../../../src/widgets/custom/price/price.mdx) and [Currency](../../../src/widgets/custom/currency/currency.mdx) store money on entries — including non-store money fields. Enter prices as decimal amounts (`19.99`) in the store currency (the Commerce plugin defaults to `EUR`); the engine converts them to integer minor units internally. Admin **dashboard widgets** (Orders / Inventory) are a separate package type — see above.
+[Price](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/widgets/custom/price/price.mdx) and [Currency](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/widgets/custom/currency/currency.mdx) store money on entries — including non-store money fields. Enter prices as decimal amounts (`19.99`) in the store currency (the Commerce plugin defaults to `EUR`); the engine converts them to integer minor units internally. Admin **dashboard widgets** (Orders / Inventory) are a separate package type — see above.
 
 ### Like-for-like notes (SveltyCMS as of 2026-10-11)
 
@@ -165,6 +165,7 @@ With the plugin on and the ecommerce preset in place, a guest can browse `/shop`
 
 A missing preset fails closed: `503 COMMERCE_PRESET_MISSING` while `products` or `carts` is absent, `403 COMMERCE_DISABLED` while the plugin is off. The module map, the HTTP actions, and the order state machine are [E-commerce architecture](../../reference/architecture/ecommerce-overview.mdx).
 
+<a id="european-checkout"></a>
 ## European checkout {#european-checkout}
 
 Operator steps for a German or EU consumer shop, as of 2026-10-05. This describes what the storefront records and shows. OSS returns, packaging registration (VerpackG / LUCID), and WEEE or battery take-back stay with the merchant.
@@ -195,7 +196,7 @@ The order stores `invoiceNumber` (`RE-{year}-{base36 time}`), `netTotal`, `taxTo
 
 ## Free vs paid {#monetization-marketplace-same-as-widgetsplugins}
 
-Commerce is **not** a paid cart widget. It uses the existing [license manager](../../../src/utils/license-manager.ts) and the three marketplace tiers already documented for [widgets](../../development/widgets/marketplace.mdx): **Free**, **Freemium (14-day key-less trial)**, **Paid**. Core checkout keeps working when a licence lapses — Pro features stop, paid add-ons fall back to the free tables.
+Commerce is **not** a paid cart widget. It uses the existing [license manager](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/utils/license-manager.ts) and the three marketplace tiers already documented for [widgets](../../development/widgets/marketplace.mdx): **Free**, **Freemium (14-day key-less trial)**, **Paid**. Core checkout keeps working when a licence lapses — Pro features stop, paid add-ons fall back to the free tables.
 
 ### What to sell vs what stays free
 
@@ -223,20 +224,20 @@ Indicative list prices: **Commerce Pro ~€79 / year** (or a lifetime SKU on the
 
 ## Related
 
-| Doc                                                                                                   | Why                                                       |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| [E-commerce architecture](../../reference/architecture/ecommerce-overview.mdx)                        | Surfaces, totals pipeline, checkout services, HTTP, tests |
-| [Roadmap 2026](../../project/roadmap-2026.mdx)                                                        | Remaining commerce backlog                                |
-| [Competitive comparison](../../project/competitive-comparison.mdx)                                    | Commerce packaging table                                  |
-| [Setup Wizard](../configuration/setup-wizard.mdx)                                                     | Ecommerce preset                                          |
-| [Site Starter](../../development/site-starter.mdx)                                                    | Public `/shop`, `/cart`, `/checkout`, `/account`          |
-| [Smart Importer](../../../src/plugins/smart-importer/smart-importer.mdx)                              | Shopify JSON + WooCommerce WXR/REST catalog → `products`  |
-| [WordPress / WooCommerce migration](../../../src/plugins/smart-importer/docs/wordpress-migration.mdx) | WXR + `--format=woocommerce` catalog path                 |
-| [Migration & Data Operations](./migration-and-import.mdx)                                             | Admin Migration tile                                      |
-| [Dashboard widgets](../../development/dashboard/index.mdx)                                            | Commerce Orders + Inventory packages, 14-day trial        |
-| [Dashboard API](../../reference/api/dashboard.mdx)                                                    | `/api/dashboard/commerce-orders` and `commerce-inventory` |
-| [Widget marketplace licensing](../../development/widgets/marketplace.mdx)                             | Free / Freemium / Paid + `checkExtensionLicense`          |
-| [Marketplace](../../reference/architecture/marketplace.mdx)                                           | Catalog, `plugin:commerce` listing, license verify        |
-| [Live Shipping](../../../src/plugins/shipping-live/shipping-live.mdx)                                 | Paid UPS / FedEx / DHL plugin                             |
-| [TaxJar](../../../src/plugins/taxjar/taxjar.mdx)                                                      | Paid live tax plugin                                      |
-| [Email system](../configuration/email-system.mdx)                                                     | SMTP for order mail                                       |
+| Doc                                                                                                                                           | Why                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [E-commerce architecture](../../reference/architecture/ecommerce-overview.mdx)                                                                | Surfaces, totals pipeline, checkout services, HTTP, tests |
+| [Roadmap 2026](../../project/roadmap-2026.mdx)                                                                                                | Remaining commerce backlog                                |
+| [Competitive comparison](../../project/competitive-comparison.mdx)                                                                            | Commerce packaging table                                  |
+| [Setup Wizard](../configuration/setup-wizard.mdx)                                                                                             | Ecommerce preset                                          |
+| [Site Starter](../../development/site-starter.mdx)                                                                                            | Public `/shop`, `/cart`, `/checkout`, `/account`          |
+| [Smart Importer](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/smart-importer.mdx)                              | Shopify JSON + WooCommerce WXR/REST catalog → `products`  |
+| [WordPress / WooCommerce migration](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/docs/wordpress-migration.mdx) | WXR + `--format=woocommerce` catalog path                 |
+| [Migration & Data Operations](./migration-and-import.mdx)                                                                                     | Admin Migration tile                                      |
+| [Dashboard widgets](../../development/dashboard/index.mdx)                                                                                    | Commerce Orders + Inventory packages, 14-day trial        |
+| [Dashboard API](../../reference/api/dashboard.mdx)                                                                                            | `/api/dashboard/commerce-orders` and `commerce-inventory` |
+| [Widget marketplace licensing](../../development/widgets/marketplace.mdx)                                                                     | Free / Freemium / Paid + `checkExtensionLicense`          |
+| [Marketplace](../../reference/architecture/marketplace.mdx)                                                                                   | Catalog, `plugin:commerce` listing, license verify        |
+| [Live Shipping](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/shipping-live/shipping-live.mdx)                                 | Paid UPS / FedEx / DHL plugin                             |
+| [TaxJar](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/taxjar/taxjar.mdx)                                                      | Paid live tax plugin                                      |
+| [Email system](../configuration/email-system.mdx)                                                                                             | SMTP for order mail                                       |

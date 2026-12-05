@@ -65,7 +65,7 @@ flowchart TD
     D --> K[Drizzle execute or stream]
 ```
 
-The two arms are interchangeable for the _same_ logical query: the only difference is a single truthiness check on `SqlQueryBuilderCore.executeCompiled`. The diagnostic A/B probe (`tests/benchmarks/probe-query-builder-ab.test.ts`) hides that method behind a proxy to isolate the translation/execution overhead from the SQL plan, filters, and index set.
+The two arms are interchangeable for the _same_ logical query: the only difference is a single truthiness check on `SqlQueryBuilderCore.executeCompiled`. The diagnostic A/B probe (`tests/benchmarks/probes/probe-query-builder-ab.test.ts`) hides that method behind a proxy to isolate the translation/execution overhead from the SQL plan, filters, and index set.
 
 ### Compiled (prepared-statement) path
 

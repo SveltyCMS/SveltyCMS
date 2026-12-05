@@ -1,0 +1,82 @@
+---
+path: "docs/contributing/index.mdx"
+title: "Contributor Handbook"
+description: "Start here to change SveltyCMS: pick a path, find the file, run the checks, and open a pull request against next."
+order: 1
+icon: "mdi:account-group-outline"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "contributing"
+  - "onboarding"
+  - "handbook"
+  - "development"
+  - "documentation"
+---
+
+# Contributor Handbook
+
+This is the front door for people changing SveltyCMS. It routes you to the right guide instead of repeating the rulebook.
+
+The non-negotiable rules — naming, security, data access, UI, testing, and release flow — are in [AGENTS.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/AGENTS.md). Read it before a non-trivial change.
+
+## Pick a path
+
+### Fix a bug
+
+1. Reproduce it, then use [Finding files](./finding-files.mdx) to locate the owner.
+2. Read the relevant [change recipe](./change-recipes.mdx) for the files and tests.
+3. Add a regression test at the lowest layer that can see the bug.
+4. Run `bun run test:unit:changed`, then `bun run check`.
+5. Open a pull request against `next` using [Your first pull request](./first-pr.mdx).
+
+### Add a widget or plugin
+
+- Field widgets: [Widget development](../development/widgets/development.mdx) and the [widget system overview](../development/widgets/index.mdx).
+- Server-side extension points: [Plugin architecture](../development/plugins/architecture.mdx).
+- Dashboard cards: [Dashboard widget development](../development/dashboard/development.mdx).
+- UI composition and native controls: [Native UI](../development/ui/index.mdx).
+
+Widgets and plugins ship with their own tests and docs. Add the file header and regenerate the maps.
+
+### Change the engine
+
+- Read [Codebase tour](./codebase-tour.mdx) first. It follows one read and one write through the hooks, dispatcher, SDK, and adapter.
+- Architecture detail: [Server hooks](../reference/architecture/server-hooks.mdx), [Two-plane core](../reference/architecture/two-plane-core.mdx), [Schema model](../reference/architecture/schema-model.mdx), [Multi-tenancy](../reference/architecture/multi-tenancy.mdx).
+- Adapter changes: the **Database adapter** row in [Change recipes](./change-recipes.mdx), then `bun run test:parity`.
+- Engine changes carry the highest review bar. Keep the PR focused and bring the benchmark or parity evidence.
+
+### Improve the docs
+
+1. Read [Contributing to the documentation](./contributing-docs.mdx) for placement, frontmatter, and style.
+2. Edit the `.mdx` page and run `bun run lint:docs`.
+3. If you add or rename a page, update the nearest index and the root map.
+4. If a source header is wrong or missing, fix the header and run `bun run docs:source-map` instead of editing generated docs.
+
+## First 30 minutes
+
+- [ ] Install the Bun version pinned in `package.json#packageManager`, then run `bun install`.
+- [ ] Run `bun run dev` (or `bun run devv`) and finish the setup wizard with SQLite.
+- [ ] Press `Alt+X` in the admin and click one element. Confirm the editor opens the component.
+- [ ] Run `bun run find:file "media upload"` and open one result.
+- [ ] Read [Codebase tour](./codebase-tour.mdx).
+- [ ] Pick one row in [Change recipes](./change-recipes.mdx).
+- [ ] Run `bun run test:unit:changed` and `bun run check`.
+- [ ] Commit through `bun run git commit -m "..."` and push through `bun run git push`.
+
+## Reference
+
+- [Finding files](./finding-files.mdx) — screen, phrase, URL, or subsystem to path
+- [Accessibility](./accessibility.mdx) — WCAG 2.2 AA / ATAG requirements for every change
+- [GUI style guide](./style-guide-gui.mdx) — Tailwind v4 tokens, status shades, RTL, and motion
+- [Codebase tour](./codebase-tour.mdx) — one read and one write, end to end
+- [Change recipes](./change-recipes.mdx) — task → files → tests → docs
+- [Your first pull request](./first-pr.mdx) — the 15-minute path and PR checklist
+- [Contributing to the documentation](./contributing-docs.mdx) — docs placement, frontmatter, and style
+- [Validation pipeline](./validation-pipeline.mdx) — what runs at commit, push, and in CI
+- [Documentation guide](./contributing-docs.mdx) — placement, frontmatter, linting, and the deployed-site audit
+- [Testing guide](../tests/index.mdx) — the suites and how to run them
+- [Testing decisions](../tests/adr-testing-2026.mdx) — the rules behind the test strategy
+- [Agent reference maps](./agent-reference.mdx) — the documentation matrix and key-file map
+- [AGENTS.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/AGENTS.md) — the full rulebook

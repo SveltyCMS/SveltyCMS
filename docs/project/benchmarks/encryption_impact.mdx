@@ -11,12 +11,14 @@ tags:
   - "encryption"
   - "security"
   - "performance"
+order: 90
+icon: "mdi:chart-box-outline"
 ---
 
 # Application-Layer Encryption (ALE) Performance Impact
 
 > [!NOTE]
-> **EU Compliance Notice (Directive 2006/114/EC / UWG §6):** All metrics cited in this benchmark report are self-measured on reproducible test suites (`bun test tests/benchmarks/ale-encryption-impact.test.ts`) tested on local development environments as of September 2026 based on publicly available documentation. They represent empirical engineering evaluations and do not claim global ranking or third-party certification.
+> **EU Compliance Notice (Directive 2006/114/EC / UWG §6):** All metrics cited in this benchmark report are self-measured on reproducible test suites (`bun test tests/benchmarks/archive/ale-encryption-impact.test.ts`) tested on local development environments as of September 2026 based on publicly available documentation. They represent empirical engineering evaluations and do not claim global ranking or third-party certification.
 
 This document presents the empirical benchmark results for SveltyCMS's **Application-Layer Encryption (ALE)** engine. The goal of this evaluation is to verify whether encrypting sensitive document fields and audit details introduces measurable latency or CPU degradation on the hot write path, and to enforce our **Zero-Tax Architecture** tolerance gate (< 5% write overhead on typical payloads).
 

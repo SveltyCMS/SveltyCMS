@@ -50,6 +50,7 @@ import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { summarizeListQueryMetrics } from "@utils/list-query-metrics";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { loadDraftResume } from "@utils/entry-drafts.server";
 import type { PageServerLoad } from "./$types";
 
@@ -171,13 +172,34 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       );
     }
 
+    const editEntryId = url.searchParams.get("edit");
+    const isCreateForm = url.searchParams.get("create") === "true";
+
+    // The SDK enforces ownership, access rules and publication clamping, but it
+    // does not grant a role-wide `collections:read` — an authenticated customer
+    // with no content permissions could otherwise browse every collection. Gate
+    // the page on the same capability the REST API requires, and require write
+    // capability for the editor/create surface.
+    if (locals.isAdmin !== true && typedUser?.role !== "admin") {
+      const roles = locals.roles ?? [];
+      const canRead =
+        hasPermissionWithRoles(typedUser, "collections:read", roles) ||
+        hasPermissionWithRoles(typedUser, "collection:read", roles);
+      if (!canRead) throw error(403, "Forbidden");
+      if (editEntryId || isCreateForm) {
+        const canWrite =
+          hasPermissionWithRoles(typedUser, "collections:write", roles) ||
+          hasPermissionWithRoles(typedUser, "collection:write", roles);
+        if (!canWrite) throw error(403, "Forbidden");
+      }
+    }
+
     // =================================================================
     // 3. PARSE URL QUERY (search / filter_* / sort / page) — schema-whitelisted
     // =================================================================
     // Shared parser: whitelist field names against collection schema, stable
     // queryHash for L1/L2 cache keys (see collection-query-filters + cache-system.mdx).
     const listQuery = parseCollectionListQuery(url.searchParams, currentCollection);
-    const editEntryId = url.searchParams.get("edit");
 
     // =================================================================
     // 3b. DRAFT RESUME (draft/live separation)
@@ -187,7 +209,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     // `fetch()` to our own /api) and only for a form that is actually opening:
     // a list view pays nothing. `loadDraftResume` degrades to `null` when the
     // drafts namespace or the permission is missing, so this can never 500.
-    const isCreateForm = url.searchParams.get("create") === "true";
     const draftResumePromise =
       editEntryId || isCreateForm
         ? loadDraftResume(locals.cms, {

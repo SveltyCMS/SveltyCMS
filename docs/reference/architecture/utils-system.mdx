@@ -16,7 +16,7 @@ tags:
 
 # Utility System Architecture
 
-SveltyCMS utilities are organized by domain into flat files and subdirectories. The `@utils/*` path alias enables direct, tree-shakeable imports. The legacy `src/utils/utils.ts` barrel no longer exists — it was removed in the 2026 lean-out and `tests/unit/utils/circular-imports.test.ts` fails if a util imports `@utils/utils` again.
+SveltyCMS utilities are organized by domain into flat files and subdirectories. The `@utils/*` path alias enables direct, tree-shakeable imports. The legacy `src/utils/` barrel no longer exists — it was removed in the 2026 lean-out and `tests/unit/utils/circular-imports.test.ts` fails if a util imports `@utils/utils` again.
 
 ---
 
@@ -184,7 +184,8 @@ Most imported:
 | `crypto.ts`           | Argon2 hashing, AES encryption/decryption, worker pool    |
 | `constants.ts`        | CSP headers, security configuration                       |
 | `auth-utils.ts`       | Session duration parsing                                  |
-| `csrf-utils.ts`       | CSRF token generation and validation                      |
+| `csrf-constants.ts`   | Client-safe CSRF cookie/header names                      |
+| `csrf-utils.ts`       | CSRF token, session-bound HMAC binding, and validation    |
 | `cors-utils.ts`       | CORS header construction                                  |
 | `credential-hash.ts`  | SHA-256 credential hashing                                |
 | `mongo-sanitize.ts`   | MongoDB injection prevention                              |
@@ -248,7 +249,7 @@ Utilities connected to REST API handlers:
 
 ## 6. Design Rules
 
-1. **No barrel files** — `src/utils/utils.ts` and `src/utils/security/index.ts` were removed; every import names its module (enforced by `tests/unit/utils/circular-imports.test.ts`)
+1. **No barrel files** — `src/utils/` and `src/utils/security/` were removed; every import names its module (enforced by `tests/unit/utils/circular-imports.test.ts`)
 2. **New utilities go in domain files**
 3. **No duplicate exports across modules** — use `import` instead of redefining
 4. **Server-only files must guard** — throw on browser import, or use `.server.ts` suffix

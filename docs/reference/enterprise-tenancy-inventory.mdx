@@ -164,21 +164,21 @@ Each case is written so it **fails on the branch it was written against** — th
 - **Precondition:** PostgreSQL adapter, `MULTI_TENANT=true`, connected as the table owner.
 - **Action:** create collection `rls_probe`, then query `SELECT relrowsecurity FROM pg_class WHERE relname='collection_rlsprobe'` and `SELECT polname FROM pg_policy`.
 - **Expected failure mode (still open):** `relrowsecurity = true` and a `tenant_isolation` policy exists is the **correct** end state, but it is not reachable today: `relrowsecurity = false` and `pg_policy` is empty, because `enforceTenantPolicy` has no caller (`adapter-core.ts:2231`, interface at `db-interface.ts:1703`). Calling it directly now fails closed (owner-bypass read-back) rather than reporting success.
-- **Suggested file:** `tests/integration/databases/tenant-rls-wiring.test.ts` (skip unless `DB_TYPE=postgresql`).
+- **Suggested file:** `tests/integration/databases/tenant-rls-request-path.test.ts` (skip unless `DB_TYPE=postgresql`).
 
 ### 3. A tenantless request must be rejected at the HTTP boundary, not written to the global layer
 
 - **Precondition:** `MULTI_TENANT=true`; authenticated admin; request to a bare two-label host (`cms.example.com`) so `getTenantIdFromHostname` returns `null` (`tenant.ts:47`) and no session tenant is present.
 - **Action:** `POST /api/collections/posts` with a valid body and no `?tenantId=`.
 - **Expected failure mode:** `400 TENANT_REQUIRED`, and `SELECT count(*) FROM collection_posts WHERE "tenantId" IS NULL` unchanged. Today the hook leaves the tenant null (`handle-authentication.ts:1117`, `:1201`), the raw adapter is exposed (`tenant-adapter.ts:157`), and `assertTenantContext` accepts `null` as the global scope (`safe-query.ts:87-89`), so the row can be written with `tenantId NULL` — the layer every other tenantless request can read.
-- **Suggested file:** `tests/integration/api/tenantless-write-fails-closed.test.ts`.
+- **Suggested file:** `tests/integration/databases/tenant-isolation.test.ts`.
 
 ### 4. Full-text search must not inherit the ambient tenant of another request
 
 - **Precondition:** `MULTI_TENANT=true`; two tenants with identical titles; adapter `fts` available.
 - **Action:** `applyAdapterTenantContext(db, "tenant-a")`, then `applyAdapterTenantContext(db, "tenant-b")`, then call `db.fts.search(collection, query)` **without** `options.tenantId`.
 - **Expected failure mode:** either throw `TENANT_CONTEXT_MISSING`, or run with the caller's tenant — never with `tenant-b`. Today the PostgreSQL clause is built from `options?.tenantId ?? core.currentTenantId` (`postgresql/fts-adapter.ts:323`, `:447`) and `currentTenantId` is mutable adapter state (`core/tenant-pool-manager.ts:41-59`), so the search runs under whichever tenant set context last. MariaDB builds the predicate from `options` only (`mariadb/fts-adapter.ts:155-168`), so the equivalent failure there is a dropped predicate (a global read), not a stale tenant. Add the converse case: two interleaved requests must not cross.
-- **Suggested file:** `tests/unit/databases/fts-tenant-context.test.ts`.
+- **Suggested file:** `tests/unit/databases/postgresql-fts-adapter.test.ts`.
 
 ### 5. An integration leak assertion must not accept "200 or 401" as a pass (shipped)
 

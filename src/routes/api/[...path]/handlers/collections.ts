@@ -23,6 +23,8 @@ import type { ContentDraft, DatabaseResult } from "@src/databases/db-interface";
 import { StatusTypes } from "@src/content/types";
 import { prepareCollectionFields } from "@src/content/content-write-prep.server";
 import { collectionTableName, buildCollectionCacheTags } from "@src/databases/core/collection-name";
+import { assertIncrementableField } from "@src/content/increment-field";
+import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
@@ -1698,21 +1700,43 @@ export async function handleCollectionIncrement(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
-  _user: HandlerUser,
+  user: HandlerUser,
   collectionId: string,
   entryId: string,
 ) {
+  await assertCollectionPermission({
+    event,
+    cms,
+    tenantId,
+    user,
+    permissionId: "collections:write",
+    collectionId,
+    entryId,
+  });
+
   const body = (await event.request.json()) as { field?: unknown; amount?: unknown };
   const { field, amount } = body;
 
   if (typeof field !== "string" || !field || typeof amount !== "number") {
     throw new AppError("Invalid payload. Expected { field: string, amount: number }", 400);
   }
+  if (!Number.isFinite(amount)) {
+    raise(400, "Invalid amount. Expected a finite number");
+  }
   const minimal = prefersMinimalReturn(event.request.headers.get("prefer"), event.url);
 
   // Resolve physical collection name from schema
   const schema = await cms.collections.getSchema(collectionId, tenantId);
   const collectionName = collectionTableName(schema._id as string);
+
+  // The increment path bypasses the write pipeline: validate the field against
+  // the schema (no physical/system columns, no non-numeric/encrypted fields) and
+  // enforce the caller's field-level grant before touching the row.
+  assertIncrementableField(schema, field);
+  const allowedFields = getAllowedFieldSet(collectionId, user?.role);
+  if (allowedFields && !allowedFields.has(field)) {
+    raise(403, `Field "${field}" is not permitted`, "FORBIDDEN");
+  }
 
   let result: DatabaseResult<unknown>;
 
@@ -1747,7 +1771,7 @@ export async function handleCollectionIncrement(
       entryId,
       { [field]: currentVal + amount },
       {
-        user: _user || { _id: "system", role: "admin" },
+        user: user || { _id: "system", role: "admin" },
         tenantId,
         ...(minimal ? { skipReturning: true } : {}),
       },

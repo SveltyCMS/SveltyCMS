@@ -81,7 +81,7 @@ async function recordLoginFailure(params: {
 }
 
 // Import global settings service for DB-based configuration
-import { getPrivateSettingSync } from "@src/services/core/settings-service";
+import { getPrivateSettingSync, getPublicSettingSync } from "@src/services/core/settings-service";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { dateToISODateString, isoDateStringToDate, nowISODateString } from "@src/utils/date";
 import { error } from "@sveltejs/kit";
@@ -1411,11 +1411,18 @@ export class Auth {
 
   /**
    * Validates password strength based on enterprise standards.
-   * - Minimum 8 characters (default, configurable via PASSWORD_MIN_LENGTH)
+   * - Minimum 12 characters for new installations (8 is the absolute floor;
+   *   `PASSWORD_MIN_LENGTH` is a public setting, with a private/env override for
+   *   pre-DB boot). Existing installs keep their stored value.
    * - Includes uppercase, lowercase, numbers, and special characters
    */
   private validatePasswordStrength(password: string): void {
-    const minLength = (getPrivateSettingSync("PASSWORD_MIN_LENGTH") as number) || 8;
+    const configured =
+      getPublicSettingSync("PASSWORD_MIN_LENGTH") ?? getPrivateSettingSync("PASSWORD_MIN_LENGTH");
+    const parsed = typeof configured === "number" ? configured : Number(configured);
+    // Clamp: a malformed/zero value must never disable the floor, and an absurd
+    // value must not lock every account out.
+    const minLength = Number.isFinite(parsed) ? Math.min(128, Math.max(8, Math.trunc(parsed))) : 12;
     if (password.length < minLength) {
       throw error(400, `Password must be at least ${minLength} characters long.`);
     }

@@ -1,0 +1,78 @@
+---
+path: "docs/contributing/change-recipes.mdx"
+title: "Change Recipes"
+description: "Task → files → tests → docs recipes for the most common SveltyCMS changes, from adding an API namespace to changing a database adapter."
+order: 4
+icon: "mdi:book-open-page-variant-outline"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "contributing"
+  - "recipes"
+  - "testing"
+  - "documentation"
+  - "workflow"
+---
+
+# Change Recipes
+
+Each recipe names the files to change, the tests that prove the change, and the docs that must move with it. Start with [Finding files](./finding-files.mdx) if you do not know which recipe you need.
+
+## Before you start
+
+1. Branch from `next`:
+
+   ```bash
+   git switch next
+   git pull
+   git switch -c feature/my-change
+   ```
+
+2. Read the recipe and open every file it names before editing.
+3. Run the fast loop as you work:
+
+   ```bash
+   bun run test:unit:changed
+   ```
+
+4. Run `bun run check` before you commit. The full gate runs through the hardened wrapper:
+
+   ```bash
+   bun run git commit -m "feat(area): describe the change"
+   ```
+
+The complete gate order is in [Validation pipeline](./validation-pipeline.mdx). The non-negotiable rules are in [AGENTS.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/AGENTS.md).
+
+## Recipes
+
+| Task                    | Files to change                                                                                                                                                                                  | Tests                                                                                            | Docs to update                                                                                                          |
+| :---------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| **API namespace**       | `src/routes/api/[...path]/+server.ts` (`NAMESPACE_CONFIG`), `src/routes/api/[...path]/handlers/<domain>.ts`, `src/routes/api/[...path]/endpoint-permissions.ts`                                  | `tests/unit/api/`, `tests/unit/api/dispatcher-security-matrix.test.ts`, `tests/integration/api/` | `docs/reference/api/<namespace>.mdx`, `docs/reference/api/index.mdx`; regenerate the map with `bun run docs:source-map` |
+| **Widget**              | `src/widgets/core/<name>/` or `src/widgets/custom/<name>/`: `index.ts`, `input.svelte`, `display.svelte`, `types.ts`                                                                             | `tests/unit/widgets/`, the widget's own `tests/` folder                                          | `docs/development/widgets/development.mdx`, `docs/development/widgets/index.mdx`, and the widget's `input.mdx`          |
+| **Admin page**          | `src/routes/(app)/<area>/+page.svelte`, `+page.server.ts`; `src/routes/(app)/config/config-tile-permissions.ts` when the page is a `/config` tile                                                | `tests/unit/routes/`, `tests/unit/components/`, `tests/e2e/routes/<area>/`                       | `docs/development/ui/index.mdx`; `docs/guides/` when an operator uses the page                                          |
+| **Auth or permissions** | `src/databases/auth/`, `src/hooks/handle-authentication.ts`, `src/hooks/handle-authorization.ts`, `src/databases/auth/permission-catalog.ts`, `src/routes/api/[...path]/endpoint-permissions.ts` | `tests/unit/auth/`, `tests/unit/permissions/`, `tests/unit/hooks/`, `tests/unit/security/`       | `docs/reference/security/authentication-system.mdx`, `docs/reference/architecture/rbac-model.mdx`                       |
+| **Database adapter**    | `src/databases/db-interface.ts` and the matching code in `src/databases/sqlite/`, `src/databases/postgresql/`, `src/databases/mariadb/`, `src/databases/mongodb/`                                | `tests/integration/databases/`, `tests/unit/databases/`, `bun run test:parity`                   | `docs/reference/database/index.mdx`, `docs/reference/architecture/schema-model.mdx`                                     |
+| **Content or schema**   | `src/content/`, `src/utils/compilation/`, `config/collections/`                                                                                                                                  | `tests/unit/content/`, `tests/unit/compilation/`, `tests/integration/collectionbuilder/`         | `docs/reference/architecture/schema-model.mdx`, `docs/guides/content/collection-builder.mdx`                            |
+| **Media pipeline**      | `src/routes/api/[...path]/handlers/media.ts`, `src/services/sdk/namespaces/media-namespace.ts`, `src/utils/media/`, `src/services/media/`                                                        | `tests/unit/media/`, `tests/unit/api/media-security.test.ts`, `tests/e2e/routes/mediagallery/`   | `docs/reference/architecture/media-system.mdx`, `docs/reference/api/media.mdx`                                          |
+| **Hooks or middleware** | `src/hooks.server.ts`, `src/hooks/handle-*.ts`                                                                                                                                                   | `tests/unit/hooks/`, `tests/unit/security/`                                                      | `docs/reference/architecture/server-hooks.mdx`, `docs/reference/security/api-security.mdx`                              |
+| **Setup wizard**        | `src/routes/setup/`, `src/services/setup/`, `src/routes/api/[...path]/handlers/setup.ts`                                                                                                         | `tests/integration/setup-wizard.test.ts`, `tests/integration/setup-presets.test.ts`              | `docs/onboarding/setup-wizard.mdx`                                                                                      |
+| **Dashboard widget**    | `src/routes/(app)/dashboard/widgets/<name>/`: `index.svelte`, `widget.json`, `readme.mdx`                                                                                                        | `tests/unit/dashboard/`, `tests/e2e/routes/dashboard/`                                           | `docs/development/dashboard/development.mdx`, `docs/development/dashboard/architecture.mdx`                             |
+| **Documentation**       | `docs/**/*.mdx`                                                                                                                                                                                  | `bun run lint:docs`                                                                              | The page itself, plus the nearest index (`docs/README.mdx`, section `index.mdx`)                                        |
+| **Gate or lint rule**   | `scripts/check/rule-registry.ts`, `scripts/check/` or `scripts/lint/`, the matching baseline in `scripts/check/baselines/`                                                                       | `tests/unit/scripts/` and a fixture that fails the rule                                          | `docs/contributing/validation-pipeline.mdx`, `docs/tests/testing-scripts.mdx`                                           |
+
+## Notes that save a review round
+
+- **API handlers stay thin.** Parse, authorize, delegate to the LocalCMS instance (`cms`, also bound as `locals.cms`), and return `{ success, data }`. Business logic belongs in `src/services/sdk/namespaces/` or a service.
+- **Regenerate instead of hand-editing.** `docs/reference/generated/**` and the route/API maps are generated. Run `bun run docs:source-map` after header or route changes.
+- **Add the header.** A source file without `@file` is missing from the source map, and a missing `@description` leaves it hard to search.
+- **Update the maps in the same change.** A new route without its route-map entry, or a new namespace without its API-map entry, leaves the next contributor searching.
+- **Adapter changes are four-adapter changes.** Run SQLite locally and the parity suite before you push.
+- **UI changes need both modes.** Check light and dark, and run the component suite for `.svelte` edits.
+
+## Related
+
+- [Finding files](./finding-files.mdx)
+- [Codebase tour](./codebase-tour.mdx)
+- [First pull request](./first-pr.mdx)
+- [Validation pipeline](./validation-pipeline.mdx)

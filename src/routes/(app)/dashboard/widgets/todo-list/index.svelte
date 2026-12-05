@@ -1,7 +1,7 @@
 <!--
 @file src/routes/(app)/dashboard/widgets/todo-list/index.svelte
 @component
-**TODO List dashboard widget — interactive admin task manager.**
+**To-do List dashboard widget — interactive admin task manager.**
 
 ### Features:
 - add / toggle / delete tasks

@@ -11,8 +11,9 @@
  * - Dynamic brace-balanced {#each} block key constraint validations
  * - Duplicate content duplication flags
  * - Scans TS/JS files for TODOs, naming, and duplicate content slop
+ * - Advisory stale-code checks: commented-out code, deprecated stubs, debug leftovers
  * - Advisory export-surface / duplicate-export-name inventory (`--surface`)
- * - Dead-export analysis is owned by scripts/check/analyze-linkmap.ts (AST)
+ * - Module-graph dead code (orphans, runtime-dead exports) via the AST linkmap (`--dead-code`)
  * - Supports dynamic `.slop-suppress.json` loading for granular error overrides
  *
  * Usage:
@@ -20,12 +21,19 @@
  * bun run scripts/security/slop-scanner.ts --fix           # Check + safe autofix
  * bun run scripts/security/slop-scanner.ts --strict        # Fail-closed (exits 1 on error/warning)
  * bun run scripts/security/slop-scanner.ts --surface       # Also list the export-surface inventory
+ * bun run scripts/security/slop-scanner.ts --dead-code     # Also report AST-linkmap dead modules
  * bun run scripts/security/slop-scanner.ts --files file.svelte # Check target file(s)
  */
 
 import { existsSync, globSync } from "node:fs";
 import fs from "node:fs/promises";
 import { basename, isAbsolute, join, relative } from "node:path";
+import {
+  formatDeadCodeReport,
+  scanCommentedOutCode,
+  scanDebugLeftovers,
+  scanDeprecatedStubs,
+} from "./dead-code";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -1837,6 +1845,8 @@ async function main() {
   // documented public API) — never actionable, and ~90 lines every run. It is
   // summarised by default and fully listed only when asked for.
   const shouldShowSurface = argv.includes("--surface") || argv.includes("--verbose");
+  // The AST linkmap is a TypeScript-program pass (expensive); keep it opt-in.
+  const shouldReportDeadCode = argv.includes("--dead-code");
   // `--files` consumes positional args up to the next flag — `--strict` after
   // a file list is a flag, never a filename.
   const filesIdx = argv.indexOf("--files");
@@ -1908,6 +1918,9 @@ async function main() {
       scanHeavyStaticImports(rel, content);
       scanEagerGlobs(rel, content);
       scanReasoningComments(rel, content);
+      scanCommentedOutCode(rel, content, report);
+      scanDeprecatedStubs(rel, content, report);
+      scanDebugLeftovers(rel, content, report);
 
       const size = Buffer.byteLength(content, "utf8");
       if (size > MAX_FILE_SIZE && !file.endsWith(".d.ts")) {
@@ -1990,18 +2003,18 @@ async function main() {
   }
 
   if (infos.length) {
-    const dead = infos.filter((v) => v.category === "unused-export").length;
-    const others = infos.length - dead;
-    const labels = [
-      dead ? `${dead} dead-code candidate(s)` : null,
-      others ? `${others} other info` : null,
-    ].filter(Boolean);
-    console.log(`\nℹ️  INFOS: ${labels.join(", ")} — actionable`);
+    console.log(`\nℹ️  INFOS: ${infos.length} advisory finding(s) — review`);
 
     infos
       .slice(0, PRINT_CAP)
       .forEach((v) => console.log(`  ${v.file}:${v.line} [${v.category}] ${v.message}`));
     if (infos.length > PRINT_CAP) console.log(`  ... +${infos.length - PRINT_CAP} more`);
+  }
+
+  if (shouldReportDeadCode) {
+    // Loaded on demand so the normal scan does not pay the TypeScript-program cost.
+    const { analyzeWorkspaceLinkmap } = await import("../check/analyze-linkmap");
+    console.log(`\n${formatDeadCodeReport(analyzeWorkspaceLinkmap(ROOT))}`);
   }
 
   if (shouldShowSurface && inventory.length) {
@@ -2020,8 +2033,7 @@ async function main() {
   }
 
   if (errors.length === 0 && warnings.length === 0) {
-    const dead = infos.filter((v) => v.category === "unused-export").length;
-    console.log(`\n✅ Clean! No issues found.${dead ? ` (${dead} dead-code candidate(s))` : ""}`);
+    console.log(`\n✅ Clean! No issues found.`);
   } else if (errors.length === 0) {
     console.log("\n⚠️  Only warnings — review recommended.");
   }

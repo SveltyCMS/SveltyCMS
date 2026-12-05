@@ -57,7 +57,7 @@ For **create / update / findById / mixed** regressions (the common CMS pain poin
 | **Middleware Flamegraph**       | `bun test tests/benchmarks/middleware-flamegraph.test.ts`        | Microsecond cost per middleware stage                                                                          |
 | **Event Loop Lag & Saturation** | `bun test tests/benchmarks/event-loop-lag.test.ts`               | Event loop delay & microtask queue drain                                                                       |
 | Adapter CRUD                    | `bun test tests/benchmarks/database-performance.test.ts`         | Direct `db.crud` INSERT / FIND ONE / UPDATE                                                                    |
-| Local wave throughput           | `bun test tests/benchmarks/local-api-throughput.test.ts`         | Adapter waves (no HTTP)                                                                                        |
+| Local wave throughput           | `bun test tests/benchmarks/archive/local-api-throughput.test.ts` | Adapter waves (no HTTP)                                                                                        |
 | **LocalCMS SDK CRUD tax**       | `bun test tests/benchmarks/local-cms-crud.test.ts`               | `cms.collections` create / update / findById                                                                   |
 | HTTP findById                   | `bun test tests/benchmarks/api-latency.test.ts`                  | Cold (cache-busted) + **TURBO-HIT** @ 8c                                                                       |
 | Mixed read mix                  | `bun test tests/benchmarks/mixed-workload.test.ts`               | Weighted REST + GraphQL + health                                                                               |
@@ -154,7 +154,7 @@ flowchart TD
 | `benchmark-reporting.ts`                | `finalizeReport()`, partial executive, `BENCHMARK_RECORD` gate             |
 | `benchmark-dimensions.ts`               | Section → Core/API/Scale/Resilience mapping                                |
 | `scripts/benchmark-matrix/reporting.ts` | Matrix `generateFinalReport()` orchestration                               |
-| `scripts/lint-benchmark-mdx.ts`         | CI guard — zones, markers, closed `<details>`                              |
+| `scripts/lint/lint-benchmark-mdx.ts`    | CI guard — zones, markers, closed `<details>`                              |
 
 ## Guardrails
 
@@ -243,6 +243,9 @@ The matrix runner stamps `SVELTY_BENCHMARK_SERVER_MODE=production` into every te
 ```bash
 SVELTY_BENCHMARK_SERVER_MODE=production BENCHMARK_RECORD=1 bun test tests/benchmarks/<name>.test.ts
 ```
+
+> [!WARNING]
+> `BENCHMARK=true` and `BENCH_VERIFY_RAW=1` are **harness-only** flags. They bypass the fast-lane rate guard, expose health diagnostics, and extend the turbo-auth TTL to 15 minutes. `assertProductionPreflight` logs a loud warning when either is set with `NODE_ENV=production`; never set them on a deployed instance.
 
 Detail + failure history: [Benchmark Matrix → Mode Parity](../../tests/benchmark-matrix.mdx#mode-parity-read-this-before-recording-a-baseline).
 

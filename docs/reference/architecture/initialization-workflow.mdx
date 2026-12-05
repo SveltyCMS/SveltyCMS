@@ -46,6 +46,7 @@ Install, the setup wizard, and the first collection are documented once:
 
 The rest of this page is what happens after that install: how a restart compiles collections, how collection UUIDs stay stable, and how the state machine reaches READY.
 
+<a id="body-part-ii"></a>
 # Part II: System Architecture {#body-part-ii}
 
 ## Visual Overview
@@ -419,7 +420,7 @@ Called when user clicks "Next" after successful DB test. This process now runs i
 **Key Function: `seedCollectionsForSetup()`**
 
 ```
-// File: src/routes/setup/seed.ts
+// File: src/services/setup/seed.ts
 
 export async function seedCollectionsForSetup(dbAdapter) {
   // 1. Scan filesystem for compiled collections
@@ -546,6 +547,7 @@ Called when user submits admin user form.
 
 ---
 
+<a id="setup-wizard-internals"></a>
 ## Setup Wizard Internals {#setup-wizard-internals}
 
 How the wizard is built and what it keeps in memory while it runs. The operator procedure is the [Setup wizard guide](../../guides/configuration/setup-wizard.mdx).
@@ -990,7 +992,7 @@ Completion keeps going when a side effect fails. SMTP values are written to sett
 
 #### User Guidance
 
-`classifyDatabaseError()` (`src/routes/setup/error-classifier.ts`) maps raw driver errors to a classification, a user-facing sentence, and a hint:
+`classifyDatabaseError()` (`src/services/setup/error-classifier.ts`) maps raw driver errors to a classification, a user-facing sentence, and a hint:
 
 ```
 if (/authentication failed|bad auth|not authorized|bad login/i.test(lower)) {

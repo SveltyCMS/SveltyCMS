@@ -103,7 +103,9 @@ describe("authorization hook — production test-mode gate", () => {
 
       const event = {
         url: new URL("http://localhost/api/collections"),
-        request: new Request("http://localhost/api/collections"),
+        request: new Request("http://localhost/api/collections", {
+          headers: { "x-test-secret": "harness-secret" },
+        }),
         locals: { user: null, roles: [], cms: { context: { isLocal: false } } },
         cookies: { get: vi.fn(), set: vi.fn(), delete: vi.fn() },
       } as unknown as RequestEvent;

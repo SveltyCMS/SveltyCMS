@@ -28,7 +28,11 @@ const loadEngineServerModule = /* @__PURE__ */ lazyModule(
 
 function requireAdminCommand(errorMessage: string): string | null {
   const event = getRequestEvent();
-  if (!event.locals.isAdmin) {
+  // These commands rewrite config/private.ts, run an instance-wide migration, or
+  // probe internal services. A tenant-bound admin is still an admin for its own
+  // tenant, but not a system operator — mirror the global-only gate used by
+  // `tenants.remote.ts`.
+  if (!event.locals.isAdmin || event.locals.user?.tenantId) {
     return errorMessage;
   }
   return null;

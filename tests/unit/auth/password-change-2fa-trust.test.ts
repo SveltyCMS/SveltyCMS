@@ -74,7 +74,7 @@ describe("Auth.updateUserPassword", () => {
       dbAdapter as unknown as ConstructorParameters<typeof Auth>[0],
       memorySessionStore(),
     );
-    const result = await auth.updateUserPassword(user.email, "NewValid1!", {
+    const result = await auth.updateUserPassword(user.email, "NewValid123!", {
       tenantId: "tenant-1" as DatabaseId,
     });
 
@@ -125,17 +125,17 @@ describe("applyUserAttributeUpdate — self-service password change", () => {
       success: true,
       data: { _id: "user-1", email: "user@test.de" },
     }));
-    const event = createEvent({ password: "NewValid1!" });
+    const event = createEvent({ password: "NewValid123!" });
 
     await applyUserAttributeUpdate(
       event,
       createCms(updateUserAttributes),
       "tenant-1" as DatabaseId,
-      { password: "NewValid1!" },
+      { password: "NewValid123!" },
     );
 
     const updates = updateUserAttributes.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect(updates.password).toBe("NewValid1!");
+    expect(updates.password).toBe("NewValid123!");
     expect(updates.twoFactorTrustedDevices).toEqual([]);
   });
 

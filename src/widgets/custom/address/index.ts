@@ -12,10 +12,6 @@
  * - **Valibot Schema**: Ensures all parts of the address are correctly formatted.
  */
 
-// Import components needed for the GuiSchema
-// import Input from '@components/ui/input.svelte'; // Removed for optimization
-// import Toggle from '@components/ui/toggle.svelte'; // Removed for optimization
-
 import type { FieldInstance } from "@src/content/types";
 import { widget_address_description } from "@src/paraglide/messages";
 import { createWidget } from "@src/widgets/widget-factory";

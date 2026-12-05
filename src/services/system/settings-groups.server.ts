@@ -456,13 +456,14 @@ export const settingsGroups: SettingGroup[] = [
       {
         key: "PASSWORD_MIN_LENGTH",
         label: "Minimum Password Length",
-        description: "Minimum required length for user passwords",
+        description:
+          "Minimum required length for user passwords. 12 is recommended; 8 is the compatibility floor.",
         type: "number",
         category: "public",
         required: true,
         min: 8,
         max: 128,
-        placeholder: "8",
+        placeholder: "12",
       },
       {
         key: "RATE_LIMIT_SECRET",

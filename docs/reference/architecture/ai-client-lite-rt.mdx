@@ -153,7 +153,7 @@ Gracefully shut down the AI Worker. Call when leaving the admin panel.
 
 ## Components
 
-The AI client is a **library**, not a set of mounted components: `src/services/ai-client/components/` is empty in the current tree. Call the API from the surface that needs it:
+The AI client is a **library**, not a set of mounted components: `src/services/ai-client//` is empty in the current tree. Call the API from the surface that needs it:
 
 ```typescript
 import { ai } from "@src/services/ai-client";
@@ -179,7 +179,7 @@ Pinned by `tests/unit/components/dom/media-details-alt-generation.test.ts` (empt
 ## Adding New Models
 
 1. Convert or download the model to `.tflite` format
-2. Publish it to the CDN the worker fetches from (there is no `static/ai/` directory in this repo; `ModelInfo.id` maps to the remote file)
+2. Publish it to the CDN the worker fetches from (there is no `static//` directory in this repo; `ModelInfo.id` maps to the remote file)
 3. Add a `ModelInfo` entry to `MODEL_REGISTRY` in `src/services/ai-client/types.ts`
 4. Add a handler in `src/services/ai-client/ai.worker.ts`
 5. Add a method to the `ai` object in `src/services/ai-client/index.ts`

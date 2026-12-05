@@ -1,0 +1,155 @@
+---
+path: "docs/contributing/first-pr.mdx"
+title: "Your First Pull Request in 15 Minutes"
+description: "Fork SveltyCMS, run it locally, find a small change with the Svelte Inspector, and open a pull request against next using the hardened git wrappers."
+order: 5
+icon: "mdi:rocket-launch-outline"
+author: "SveltyCMS Team"
+created: "2026-12-05"
+updated: "2026-12-05"
+tags:
+  - "contributing"
+  - "onboarding"
+  - "first-pr"
+  - "git"
+  - "workflow"
+---
+
+# Your First Pull Request in 15 Minutes
+
+This path is for a small, real change: a docs typo, a missing header, a focused bug fix. It gets you from a fresh clone to an open pull request without reading the whole rulebook.
+
+The full rules live in [AGENTS.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/AGENTS.md). This page is the on-ramp.
+
+## 1. Fork and clone
+
+Fork the repository on GitHub, then clone your fork:
+
+```bash
+git clone https://github.com/YOUR-USERNAME/SveltyCMS.git
+cd SveltyCMS
+git switch next
+git switch -c docs/fix-typo
+```
+
+Branch from `next`. `main` is the stable release branch; all work lands on `next`.
+
+## 2. Install and run
+
+The repository pins Bun in `package.json#packageManager` (`bun@1.4.2`). Install that version, then install dependencies:
+
+```bash
+bun --version
+bun install
+```
+
+Start the dev server:
+
+```bash
+bun run dev
+```
+
+`bun run devv` is the same command with `LAUNCH_EDITOR='code'` and opens the browser. Use it if VS Code is your editor.
+
+On a fresh database, the app opens the setup wizard. SQLite is the fastest choice for a first run. Finish the wizard, then open the admin.
+
+## 3. Find something small
+
+Press `Alt+X` in the browser and click the admin UI. The [Svelte Inspector](../development/svelte-inspector.mdx) opens the component that rendered the element. That is usually the fastest way to find a UI file.
+
+If you prefer a written task, pick a documentation typo or a [`good first issue`](https://github.com/SveltyCMS/SveltyCMS/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). The [change recipes](./change-recipes.mdx) table maps a task to its files, tests, and docs. The [finding files](./finding-files.mdx) page covers the other search paths.
+
+## 4. Make the change
+
+Keep the pull request to one thing:
+
+- A docs fix: edit the `.mdx` page, then run `bun run lint:docs`.
+- A UI fix: edit the `.svelte` file, then run the component tests.
+- A missing header: add `@file` and `@description`, then run `bun run docs:source-map`.
+
+Run the focused checks while you work:
+
+```bash
+# Tests for changed files only
+bun run test:unit:changed
+
+# One area
+bun run test:unit:area tests/unit/api
+
+# Format, lint, typecheck, and the fast gates
+bun run check
+```
+
+If you touched a `.svelte` file, also run:
+
+```bash
+bun run test:unit:components
+```
+
+## 5. Commit with the hardened wrapper
+
+Use the repository wrapper. It runs the pre-commit gate and rejects `--no-verify`:
+
+```bash
+bun run git commit -m "docs(contributing): fix broken link"
+```
+
+Bypassing the hooks with `--no-verify` is blocked by the hardened wrappers and is against project policy. Never use `--no-verify` with raw git either. If the gate fails, fix the cause; do not bypass it. The same wrapper handles the full pre-push gate:
+
+```bash
+bun run git push
+```
+
+The first commit runs the fast gate (format, lint, typecheck, unit tests). The push runs the CI-parity jobs: coverage, build, SQLite integration, and the browser contract for the paths you changed. It is slower than a bare `git push`; that is intentional.
+
+## 6. Open the pull request
+
+Open the pull request against `next`, not `main`. Use a clear title and describe:
+
+- What changed and why.
+- How you tested it (commands and result).
+- Which DBs or browsers you exercised, if relevant.
+- The issue it closes, for example `Closes #123`.
+
+### PR checklist
+
+- [ ] The change is focused on one problem.
+- [ ] `bun run test:unit:changed` passes.
+- [ ] `bun run check` passes.
+- [ ] `bun run lint:docs` passes when docs changed.
+- [ ] `.svelte` changes were checked in light and dark mode.
+- [ ] A new file has a `@file` and `@description` header.
+- [ ] Generated docs were regenerated, not hand-edited.
+- [ ] No secrets, credentials, or `config/private.ts` changes are included.
+
+## Commit conventions
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+feat(media): add bulk download
+fix(auth): clear the lockout after a successful reset
+docs(contributing): add the first-PR path
+test(api): cover the unmapped namespace case
+chore(deps): update a dev dependency
+```
+
+Subject rules: imperative mood, 50 characters or fewer, no trailing punctuation. Add a body only when it carries information the subject cannot.
+
+Branch names mirror the type:
+
+- `feature/<short-name>`
+- `fix/<short-name>`
+- `docs/<short-name>`
+- `refactor/<short-name>`
+- `test/<short-name>`
+- `chore/<short-name>`
+
+## Related
+
+- [Finding files](./finding-files.mdx)
+- [Change recipes](./change-recipes.mdx)
+- [Validation pipeline](./validation-pipeline.mdx)
+- [Testing guide](../tests/index.mdx)
+- [Testing decisions](../tests/adr-testing-2026.mdx)
+- [Contributor handbook](./index.mdx)

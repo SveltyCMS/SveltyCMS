@@ -630,7 +630,7 @@ function createSetupStore() {
 
   // Password requirements checker for admin password
   const passwordRequirements = $derived.by(() => ({
-    length: wizard.adminUser.password.length >= 8,
+    length: wizard.adminUser.password.length >= 12,
     letter: /[a-zA-Z]/.test(wizard.adminUser.password),
     number: /[0-9]/.test(wizard.adminUser.password),
     special: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>?]/.test(wizard.adminUser.password),

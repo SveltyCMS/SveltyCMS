@@ -78,6 +78,23 @@ export const DASHBOARD_ENDPOINT_LICENSE: Readonly<Record<string, string>> = {
   "commerce-inventory": "commerce-inventory",
 };
 
+/** Operational widgets that expose staff, audit, host, or customer data. */
+const PRIVILEGED_DASHBOARD_METHODS = new Set([
+  "audit",
+  "logs",
+  "security",
+  "scim",
+  "cache-metrics",
+  "online-user",
+  "online-users",
+  "system-info",
+  "system-messages",
+  "metrics",
+  "unified",
+  "commerce-orders",
+  "commerce-inventory",
+]);
+
 export function getDashboardEndpointLicense(method: string): string | undefined {
   return DASHBOARD_ENDPOINT_LICENSE[method.toLowerCase()];
 }
@@ -188,6 +205,13 @@ export async function handleDashboardRoutes(
       type: url.searchParams.get("type") || undefined,
       limit: Math.min(Number(url.searchParams.get("limit")) || 5, 50),
     };
+
+    // Sensitive operational widgets are not dashboard-read surfaces. A default
+    // editor/reviewer has `system:dashboard`, so without this gate it can read
+    // audit records, host/disk/CPU data, online staff, and commerce PII.
+    if (PRIVILEGED_DASHBOARD_METHODS.has(query.method) && event.locals?.isAdmin !== true) {
+      raise(403, "Admin access required for this dashboard widget", "FORBIDDEN");
+    }
 
     // License gate (defense-in-depth on top of dashboard:read): premium widget
     // endpoints return 403 when the widget's trial expired and no license is set.

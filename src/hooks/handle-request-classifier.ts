@@ -109,8 +109,6 @@ export function classifyRequest(
   // error/redirect envelopes and poisons identical subsequent calls).
   if (
     path === "/favicon.ico" ||
-    path === "/robots.txt" ||
-    path === "/sitemap.xml" ||
     path.startsWith("/.well-known/") ||
     (path.startsWith("/_app/") && !path.startsWith("/_app/remote/")) ||
     path.startsWith("/static/")

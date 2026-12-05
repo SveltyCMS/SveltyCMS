@@ -47,6 +47,8 @@ vi.mock("@utils/api-handler", () => ({
 }));
 
 import { GET as dispatcherGET } from "@src/routes/api/[...path]/+server";
+import { handleSettingsRoutes } from "@src/routes/api/[...path]/handlers/system/system-settings";
+import type { LocalCMS } from "@src/services/sdk";
 import * as settingsService from "@src/services/core/settings-service";
 
 describe("Settings API Security Unit Tests", () => {
@@ -107,5 +109,79 @@ describe("Settings API Security Unit Tests", () => {
     // Some test-mode paths return a response instead of throwing — a 200 here
     // would mean an editor can read the settings endpoint.
     expect(response?.status).toBe(403);
+  });
+
+  it("redacts the private aggregate even for an admin API response", async () => {
+    const cms = {
+      system: {
+        settings: {
+          get: vi.fn(async () => ({
+            public: { SITE_NAME: "Example" },
+            private: { JWT_SECRET_KEY: "jwt-secret", DB_PASSWORD: "db-password", DB_NAME: "cms" },
+          })),
+        },
+      },
+    } as unknown as LocalCMS;
+    const event = {
+      locals: {
+        user: createMockSuperAdmin({ _id: "u1" }),
+        isAdmin: true,
+        tenantId: "t1",
+        roles: [],
+      },
+      request: new Request("http://localhost/api/settings", { method: "GET" }),
+      url: new URL("http://localhost/api/settings"),
+    } as any;
+
+    const response = await handleSettingsRoutes(event, cms, "t1" as any, ["settings"]);
+    const body = (await response!.json()) as {
+      values: { public: Record<string, unknown>; private: Record<string, unknown> };
+    };
+
+    expect(body.values.private.JWT_SECRET_KEY).toBe("[REDACTED]");
+    expect(body.values.private.DB_PASSWORD).toBe("[REDACTED]");
+    expect(body.values.private.DB_NAME).toBe("cms");
+  });
+
+  it("denies the aggregate to a delegated non-admin settings reader", async () => {
+    const cms = { system: { settings: { get: vi.fn() } } } as unknown as LocalCMS;
+    const event = {
+      locals: {
+        user: { _id: "delegated-1", role: "custom", isAdmin: false },
+        isAdmin: false,
+        tenantId: "t1",
+        roles: [],
+      },
+      request: new Request("http://localhost/api/settings", { method: "GET" }),
+      url: new URL("http://localhost/api/settings"),
+    } as any;
+
+    await expect(handleSettingsRoutes(event, cms, "t1" as any, ["settings"])).rejects.toMatchObject(
+      { status: 403 },
+    );
+    expect(cms.system.settings.get).not.toHaveBeenCalled();
+  });
+
+  it("denies an admin-only group to a delegated reader before reading the group document", async () => {
+    const get = vi.fn();
+    const cms = {
+      db: { system: { preferences: { get } } },
+      system: { settings: { get: vi.fn() } },
+    } as unknown as LocalCMS;
+    const event = {
+      locals: {
+        user: { _id: "delegated-2", role: "custom", isAdmin: false },
+        isAdmin: false,
+        tenantId: "t1",
+        roles: [],
+      },
+      request: new Request("http://localhost/api/settings/security", { method: "GET" }),
+      url: new URL("http://localhost/api/settings/security"),
+    } as any;
+
+    await expect(
+      handleSettingsRoutes(event, cms, "t1" as any, ["settings", "security"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(get).not.toHaveBeenCalled();
   });
 });

@@ -137,9 +137,9 @@ describe("mediagallery +page.server load", () => {
   it("allows user with media:read", async () => {
     const data: any = (await load(
       makeEvent({
-        user: { _id: { toString: () => "u2" }, email: "e@b.co" },
+        user: { _id: { toString: () => "u2" }, email: "e@b.co", role: "media-reader" },
         isAdmin: false,
-        roles: [{ permissions: ["media:read"] }],
+        roles: [{ _id: "media-reader", permissions: ["media:read"] }],
         tenantId: "t1",
       }),
     )) as any;
@@ -150,9 +150,9 @@ describe("mediagallery +page.server load", () => {
     await expect(
       load(
         makeEvent({
-          user: { _id: { toString: () => "u3" }, email: "v@b.co" },
+          user: { _id: { toString: () => "u3" }, email: "v@b.co", role: "collection-reader" },
           isAdmin: false,
-          roles: [{ permissions: ["collection:read"] }],
+          roles: [{ _id: "collection-reader", permissions: ["collection:read"] }],
           tenantId: "t1",
         }),
       ),

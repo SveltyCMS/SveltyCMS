@@ -11,6 +11,7 @@ import { error } from "@sveltejs/kit";
 import { isAdmin } from "@src/databases/auth/constants";
 import { pluginPageRegistry } from "@src/plugins/plugin-page-registry.svelte.ts";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
+import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
 import type { PageServerLoad } from "./$types";
 
@@ -26,14 +27,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
   // RBAC gate — admins bypass via fast-path; otherwise roles must carry every
   // required capability. Mirrors the dashboard permission pattern.
   const isAdminUser = locals.isAdmin === true || isAdmin(user);
-  const tenantRoles = locals.roles ?? [];
+  // Only the caller's own roles count; locals.roles is the tenant-wide catalog.
+  const callerPermissions = new Set(
+    resolveCallerRoles(locals).flatMap((role) => role.permissions ?? []),
+  );
 
   const hasCapabilities =
     page.requiredCapabilities.length === 0 ||
     isAdminUser ||
-    tenantRoles.some((role) =>
-      role.permissions?.some((p) => page.requiredCapabilities.includes(p)),
-    );
+    page.requiredCapabilities.every((capability) => callerPermissions.has(capability));
 
   if (!hasCapabilities) {
     logger.warn(

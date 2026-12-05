@@ -12,7 +12,10 @@
  *   written in the documentation site's URL space (`/docs/<page>`, `/docs/plugins/<plugin>`)
  *   and resolve against the `docs/` tree / the plugin bundle instead of their own directory
  * - Broken relative image path checks & AUTOFIX (validates assets exist, fixes backslashes)
- * - Frontmatter `path` consistency validation & AUTOFIX
+ * - Absolute docs-site and GitHub cross-links resolve against the local tree first, so a
+ *   rename is caught before deployment (anchors included) instead of during a site crawl
+ * - Frontmatter `path` consistency validation & AUTOFIX; duplicate `path` values are rejected
+ *   because the docs-site router keys pages by it
  * - Alt text placeholder AUTOFIX for empty alt properties
  * - Fuzzy broken link routing using Levenshtein distance
  * - Intelligent description + complexity warnings
@@ -33,6 +36,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { findBrokenDocReferences } from "../../scripts/check/check-docs-references.ts";
 
 const DOCS_DIR = path.join(process.cwd(), "docs");
 const STATIC_DIR = path.join(process.cwd(), "static", "docs");
@@ -245,6 +249,137 @@ function isFile(candidate: string): boolean {
   }
 }
 
+function toRepoRelative(fp: string): string {
+  return path.relative(process.cwd(), fp).replace(/\\/g, "/");
+}
+
+/** Repo files are served on GitHub, not by the documentation site. */
+function repoFileToGitHubUrl(repoRel: string): string {
+  const clean = repoRel.replace(/\\/g, "/").replace(/^\.\//, "");
+  const absolute = path.join(process.cwd(), clean);
+  let isDirectory = false;
+  try {
+    isDirectory = fs.statSync(absolute).isDirectory();
+  } catch {
+    isDirectory = false;
+  }
+  const encoded = clean.split("/").map(encodeURIComponent).join("/");
+  return `https://github.com/SveltyCMS/SveltyCMS/${isDirectory ? "tree" : "blob"}/next/${encoded}`;
+}
+
+/** Resolve a markdown link from one docs page to another docs page. */
+function resolveDocLink(fromRepoRel: string, rawTarget: string): string | null {
+  const target = rawTarget.split("#")[0].split("?")[0].trim();
+  if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+
+  let candidate: string;
+  if (target.startsWith("/docs/")) {
+    candidate = path.join(DOCS_DIR, target.slice("/docs/".length));
+  } else if (target.startsWith("/")) {
+    return null;
+  } else {
+    candidate = path.resolve(path.dirname(path.join(process.cwd(), fromRepoRel)), target);
+  }
+
+  for (const c of [
+    candidate,
+    `${candidate}.mdx`,
+    `${candidate}.md`,
+    path.join(candidate, "index.mdx"),
+    path.join(candidate, "index.md"),
+  ]) {
+    if (isFile(c) && (c.endsWith(".mdx") || c.endsWith(".md"))) return toRepoRelative(c);
+  }
+  return null;
+}
+
+/**
+ * Every docs page must be reachable from at least one other docs page.
+ * Plugin-bundled MDX counts as a source, because it publishes in the same
+ * documentation site URL space.
+ */
+function checkOrphanDocs(repoFiles: string[]): void {
+  const docsFiles = repoFiles.filter(
+    (f) => f.startsWith("docs/") && (f.endsWith(".mdx") || f.endsWith(".md")),
+  );
+  const sourceFiles = [
+    ...docsFiles,
+    ...repoFiles.filter((f) => f.startsWith("src/plugins/") && f.endsWith(".mdx")),
+  ];
+  const linked = new Set<string>();
+
+  for (const file of sourceFiles) {
+    const body = stripCodeBlocks(fs.readFileSync(path.join(process.cwd(), file), "utf8"));
+    for (const match of body.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+      const target = resolveDocLink(file, match[1]);
+      if (target && target !== file) linked.add(target);
+    }
+  }
+
+  for (const file of docsFiles) {
+    if (file === "docs/README.mdx") continue;
+    if (!linked.has(file))
+      addError("cross-reference", file, "Orphan page: not linked from any docs page");
+  }
+}
+
+/** Inline `src/...` paths are checked by the shared docs-reference scanner. */
+function checkInlineReferences(repoFiles: string[] | null): void {
+  const issues = findBrokenDocReferences({
+    root: process.cwd(),
+    ...(repoFiles ? { files: repoFiles } : {}),
+    strict: false,
+  });
+  let advisory = 0;
+  for (const issue of issues) {
+    if (issue.strict || strict) {
+      addError("references", issue.file, `${issue.path} (line ${issue.line})`);
+    } else {
+      advisory++;
+    }
+  }
+  if (advisory > 0) {
+    addWarning(
+      "references",
+      "docs",
+      `${advisory} advisory inline-path warning(s); run bun run scripts/check/check-docs-references.ts --verbose to list them`,
+    );
+  }
+}
+
+/**
+ * The docs-site router keys pages by frontmatter `path`. Two pages declaring the
+ * same path shadow each other no matter which file wins, and links that worked
+ * yesterday can start resolving to the other page. Reject duplicates outright.
+ */
+function checkUniqueDocPaths(repoFiles: string[]): void {
+  const seen = new Map<string, string>();
+  for (const file of repoFiles) {
+    if (!/\.mdx?$/.test(file)) continue;
+    const absolute = path.join(process.cwd(), file);
+    if (!fs.existsSync(absolute)) continue;
+    const { fm } = parseFrontmatter(fs.readFileSync(absolute, "utf8"));
+    const match = fm.match(/^path:\s*["']?([^"'\n]+)["']?/m);
+    if (!match) continue;
+    const declared = match[1]
+      .trim()
+      .replace(/^\/+/, "")
+      .replace(/^docs\//, "")
+      .replace(/\.(mdx|md)$/, "");
+    if (!declared) continue;
+    const previous = seen.get(declared);
+    if (previous) {
+      addError(
+        "frontmatter",
+        file,
+        `Duplicate 'path' "${declared}" (also declared by ${previous})`,
+      );
+    } else {
+      seen.set(declared, file);
+    }
+  }
+}
+
 /**
  * Site URLs are extensionless, so `/docs/guides/content/ecommerce` is served from
  * `docs/guides/content/ecommerce.mdx` and `/docs/development/widgets` from
@@ -272,6 +407,78 @@ function resolvePluginPageUrl(rest: string): string | null {
   if (!slug || slug.includes("/")) return null;
   const page = path.join(PLUGINS_DIR, slug, `${slug}.mdx`);
   return isFile(page) ? page : null;
+}
+
+const DOCS_SITE_HOST = "docs.sveltycms.com";
+const GITHUB_REPO_LINK_RE =
+  /^https?:\/\/github\.com\/SveltyCMS\/SveltyCMS\/(?:blob|tree)\/[^/]+\/(.+)$/i;
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Site-level files (`/llms.txt`, `/sitemap.xml`) are not routed docs pages. */
+function isSiteStaticPath(rest: string): boolean {
+  return /\.[a-z0-9]+$/i.test(rest) && !/\.mdx?$/i.test(rest);
+}
+
+/**
+ * Local-first validation for absolute cross-references.
+ *
+ * A deployed-site crawl only sees the docs site after a release and treats
+ * external failures as advisory, so a renamed page linked as
+ * `https://docs.sveltycms.com/<old-path>` (or a GitHub `blob/tree` link to a
+ * moved file) would rot silently. Resolve both against the current worktree:
+ * docs-site URLs through the same page resolvers as relative links, GitHub
+ * links through the filesystem. Anchors on docs-site URLs are checked against
+ * the target page's headings.
+ */
+function validateAbsoluteCrossReference(raw: string, relPath: string): void {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return; // malformed URL — the dev-URL heuristic and external probe own it
+  }
+  const host = url.hostname.toLowerCase();
+
+  if (host === DOCS_SITE_HOST) {
+    const rest = safeDecode(url.pathname)
+      .replace(/^\/+|\/+$/g, "")
+      .replace(/^docs\//, "");
+    if (!rest || isSiteStaticPath(rest)) return;
+    // Plugin pages publish as `/plugins/<slug>`; the docs tree is the fallback.
+    const pluginSlug = /^(?:docs\/)?plugins\/([^/]+)$/.exec(rest)?.[1];
+    const target = pluginSlug
+      ? resolvePluginPageUrl(pluginSlug)
+      : (resolveDocsSiteUrl(rest) ?? resolvePluginPageUrl(rest));
+    if (!target) {
+      addError("links", relPath, `Docs-site URL has no local page (renamed or removed?): ${raw}`);
+      return;
+    }
+    const anchor = safeDecode(url.hash.replace(/^#/, ""));
+    if (anchor) {
+      const anchors = getHeadingAnchors(target);
+      if (anchors.size && !anchors.has(anchor.toLowerCase())) {
+        addError("links", relPath, `Broken docs-site anchor #${anchor}: ${raw}`);
+      }
+    }
+    return;
+  }
+
+  if (host === "github.com" || host === "www.github.com") {
+    const match = GITHUB_REPO_LINK_RE.exec(raw.split("#")[0]);
+    if (!match) return;
+    const repoPath = safeDecode(match[1].replace(/[?#].*$/, "").replace(/\/+$/, ""));
+    if (!repoPath) return;
+    if (!fs.existsSync(path.join(process.cwd(), repoPath))) {
+      addError("links", relPath, `Stale GitHub link (path missing here): ${raw}`);
+    }
+  }
 }
 
 function hasStaticAsset(link: string): boolean {
@@ -622,10 +829,12 @@ async function lintSingleFile(fp: string) {
   // --- Frontmatter: path alignment ---
   const pathM = updatedFm.match(/^path:\s*["']?([^"'\n]+)["']?/m);
   if (!pathM) {
-    addWarning("frontmatter", relPath, "Missing 'path'");
     if (shouldAutofix && !isDryRun) {
+      addWarning("frontmatter", relPath, "Missing 'path' (autofix will add it)");
       updatedFm = `path: "${actualPath}"\n` + updatedFm;
       fileModified = true;
+    } else {
+      addError("frontmatter", relPath, "Missing 'path'");
     }
   } else {
     // Normalize both sides: strip leading slash and optional docs/ prefix
@@ -637,8 +846,17 @@ async function lintSingleFile(fp: string) {
       .replace(/\.(mdx|md)$/, "");
     // Accept both with and without docs/ prefix
     if (declared !== actualPath && declared !== `docs/${actualPath}`) {
-      addWarning("frontmatter", relPath, `path mismatch: "${pathM[1].trim()}" vs "${actualPath}"`);
+      addError("frontmatter", relPath, `path mismatch: "${pathM[1].trim()}" vs "${actualPath}"`);
     }
+  }
+
+  // --- Frontmatter: required navigation fields ---
+  const requiredNavigationFields = ["description", "order", "icon", "author", "created", "tags"];
+  const missingFields = requiredNavigationFields.filter(
+    (key) => !new RegExp(`^${key}:`, "m").test(updatedFm),
+  );
+  if (missingFields.length > 0) {
+    addWarning("frontmatter", relPath, `Missing field(s): ${missingFields.join(", ")}`);
   }
 
   // --- Frontmatter: title ---
@@ -739,6 +957,7 @@ async function lintSingleFile(fp: string) {
   for (const m of updatedBody.matchAll(/\[([^\]]*)\]\(([^)]+)\)/g)) {
     const [, , raw] = m;
     if (raw.match(/^https?:\/\//) || raw.startsWith("mailto:")) {
+      if (/^https?:\/\//.test(raw)) validateAbsoluteCrossReference(raw, relPath);
       try {
         // codeql[js/incomplete-url-substring-sanitization]: parsed hostname with
         // exact + suffix-with-dot match (dev-URL leak lint, not a redirect gate).
@@ -779,6 +998,22 @@ async function lintSingleFile(fp: string) {
         fs.existsSync(path.join(process.cwd(), resolved)) ||
         fs.existsSync(path.join(process.cwd(), resolved + ".md")) ||
         fs.existsSync(path.join(process.cwd(), resolved + ".mdx"));
+
+      const isDocsPageLink = resolved.startsWith("docs/") || Boolean(siteResolved);
+      if (fileInRepo && !isDocsPageLink && !siteResolved && !hasStaticAsset(raw)) {
+        const githubUrl = repoFileToGitHubUrl(resolved);
+        if (shouldAutofix && !isDryRun) {
+          updatedBody = updatedBody.split(`](${raw})`).join(`](${githubUrl})`);
+          fileModified = true;
+          addWarning("links", relPath, `Autofixed repo link → ${githubUrl}`);
+        } else {
+          addError(
+            "links",
+            relPath,
+            `Repo-relative link will not render on docs.sveltycms.com: ${raw} — use ${githubUrl}`,
+          );
+        }
+      }
 
       if (
         !isSkippableLinkTarget(raw) &&
@@ -823,6 +1058,65 @@ async function lintSingleFile(fp: string) {
           relPath,
           `Broken anchor #${anchor} in ${path.relative(process.cwd(), targetFile)}`,
         );
+    }
+  }
+
+  // --- HTML anchors (benchmark ledgers use <a href> for source links) ---
+  for (const m of updatedBody.matchAll(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>/g)) {
+    const raw = m[1];
+    if (/^https?:\/\//i.test(raw)) {
+      validateAbsoluteCrossReference(raw, relPath);
+      continue;
+    }
+    if (raw.startsWith("mailto:") || raw.startsWith("#")) continue;
+    const linkPath = raw.split("#")[0].split("?")[0];
+    if (!linkPath) continue;
+    // App routes and code-example URLs (`/dashboard`, `/en/posts/123`) are not
+    // documentation pages; only `/docs/...` uses the docs-site URL space.
+    if (linkPath.startsWith("/") && !linkPath.startsWith("/docs/")) continue;
+
+    const siteResolved = linkPath.startsWith("/docs/")
+      ? (resolveDocsSiteUrl(linkPath.replace(/^\/docs\//, "")) ??
+        resolvePluginPageUrl(linkPath.replace(/^\/docs\/plugins\//, "")))
+      : null;
+    const resolved = linkPath.startsWith("/")
+      ? linkPath.replace(/^\/docs\//, "").replace(/^\//, "")
+      : path.posix.normalize(path.posix.join(docDir, linkPath));
+    const fileInDocs =
+      fileIndex.has(resolved) ||
+      fileIndex.has(resolved + ".md") ||
+      fileIndex.has(resolved + ".mdx");
+    const fileInRepo =
+      fs.existsSync(path.join(process.cwd(), resolved)) ||
+      fs.existsSync(path.join(process.cwd(), resolved + ".md")) ||
+      fs.existsSync(path.join(process.cwd(), resolved + ".mdx"));
+    const isDocsPageLink = resolved.startsWith("docs/") || Boolean(siteResolved);
+
+    if (fileInRepo && !isDocsPageLink && !siteResolved && !hasStaticAsset(raw)) {
+      const githubUrl = repoFileToGitHubUrl(resolved);
+      if (shouldAutofix && !isDryRun) {
+        updatedBody = updatedBody
+          .split(`href="${raw}"`)
+          .join(`href="${githubUrl}"`)
+          .split(`href='${raw}'`)
+          .join(`href='${githubUrl}'`);
+        fileModified = true;
+        addWarning("links", relPath, `Autofixed HTML repo link → ${githubUrl}`);
+      } else {
+        addError(
+          "links",
+          relPath,
+          `Repo-relative HTML link will not render on docs.sveltycms.com: ${raw} — use ${githubUrl}`,
+        );
+      }
+    } else if (
+      !fileInDocs &&
+      !fileInRepo &&
+      !siteResolved &&
+      !hasStaticAsset(raw) &&
+      !isSkippableLinkTarget(raw)
+    ) {
+      addWarning("links", relPath, `Broken HTML link: ${raw}`);
     }
   }
 
@@ -904,12 +1198,15 @@ async function main() {
   if (isDryRun) console.log("🚫 Dry-run — no writes.\n");
   else if (shouldAutofix) console.log("🛠️  Autofix enabled.\n");
 
+  const lintedFiles: string[] = [];
+
   if (targetFilesOnly.length) {
     console.log(`⚡ Targeting ${targetFilesOnly.length} file(s).\n`);
     for (const f of targetFilesOnly) {
       const abs = path.isAbsolute(f) ? f : path.join(process.cwd(), f);
       if (fs.existsSync(abs)) {
         totalFiles++;
+        lintedFiles.push(abs);
         await lintSingleFile(abs);
       }
     }
@@ -923,8 +1220,18 @@ async function main() {
     });
     for (const f of files) {
       totalFiles++;
+      lintedFiles.push(f);
       await lintSingleFile(f);
     }
+  }
+
+  if (targetFilesOnly.length) {
+    checkInlineReferences(lintedFiles.map(toRepoRelative));
+  } else {
+    const repoFiles = lintedFiles.map(toRepoRelative);
+    checkOrphanDocs(repoFiles);
+    checkUniqueDocPaths(repoFiles);
+    checkInlineReferences(null);
   }
 
   const errors = Object.values(errorsByCategory).reduce((a, b) => a + b, 0);

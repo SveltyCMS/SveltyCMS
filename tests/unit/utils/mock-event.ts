@@ -16,7 +16,7 @@
 
 import { vi, expect } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
-import { CSRF_TOKEN_HEADER, CSRF_TOKEN_COOKIE_NAME } from "@src/utils/security/csrf-utils";
+import { CSRF_TOKEN_HEADER, CSRF_TOKEN_COOKIE_NAME } from "@src/utils/security/csrf-constants";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 

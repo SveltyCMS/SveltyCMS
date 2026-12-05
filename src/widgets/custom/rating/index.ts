@@ -11,12 +11,6 @@
  * - **Database Aggregation**: Supports numeric filtering (e.g., rating >= 4) and sorting.
  */
 
-// Import components needed for the GuiSchema
-// Import components needed for the GuiSchema
-// import IconifyIconsPicker from '@components/iconify-icons-picker.svelte';
-// import Input from '@components/ui/input.svelte';
-// import Toggle from '@components/ui/toggle.svelte';
-
 import type { FieldInstance } from "@src/content/types";
 import { widget_rating_description } from "@src/paraglide/messages";
 import { createWidget } from "@src/widgets/widget-factory";

@@ -62,6 +62,9 @@ vi.mock("@utils/hook-utils", () => ({
   get IS_TEST_MODE() {
     return h.state.testMode;
   },
+  // The middleware only needs the verdict; the real resolver (process flag AND
+  // per-request secret) is covered in tests/unit/utils/hook-utils-*.test.ts.
+  isTestBypassRequest: () => h.state.testMode,
   getClientIp: () => h.state.ip,
 }));
 

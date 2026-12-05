@@ -139,13 +139,26 @@ describe("checkProductionPreflight", () => {
     ).toBe(true);
   });
 
-  it("keeps the BENCHMARK early return", () => {
+  it("warns loudly but keeps the benchmark harness early return", () => {
+    const res = checkProductionPreflight({
+      NODE_ENV: "production",
+      BENCHMARK: "true",
+      TEST_MODE: "true",
+    });
+    expect(res.ok).toBe(true);
+    expect(res.errors).toEqual([]);
+    expect(res.warnings?.some((warning) => warning.includes("BENCHMARK"))).toBe(true);
+
+    const raw = checkProductionPreflight({
+      NODE_ENV: "production",
+      BENCH_VERIFY_RAW: "1",
+    });
+    expect(raw.warnings?.some((warning) => warning.includes("BENCHMARK"))).toBe(true);
+  });
+
+  it("does not warn about benchmark flags outside production", () => {
     expect(
-      checkProductionPreflight({
-        NODE_ENV: "production",
-        BENCHMARK: "true",
-        TEST_MODE: "true",
-      }).ok,
-    ).toBe(true);
+      checkProductionPreflight({ NODE_ENV: "development", BENCHMARK: "true" }).warnings,
+    ).toBeUndefined();
   });
 });

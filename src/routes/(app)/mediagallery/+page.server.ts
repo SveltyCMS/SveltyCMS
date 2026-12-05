@@ -37,7 +37,11 @@ import {
 import { cacheService } from "@src/databases/cache/cache-service";
 import { isAdmin } from "@src/databases/auth/constants";
 import { error, isHttpError, isRedirect } from "@sveltejs/kit";
-import { getAuthenticatedUser, requirePagePermission } from "@utils/page-guards.server";
+import {
+  getAuthenticatedUser,
+  hasPagePermission,
+  requirePagePermission,
+} from "@utils/page-guards.server";
 // System Logger
 import { type LoggableValue, logger } from "@utils/logger";
 import { getImageSizes, moveMediaToTrash } from "@utils/media/media-storage.server";
@@ -101,18 +105,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   try {
     const user = getAuthenticatedUser(locals);
     const isAdminUser = locals.isAdmin === true || isAdmin(user);
-    // Admin early-return in handleAuthorization can leave locals.roles undefined — never
-    // call Object.values on undefined (that 500s the whole media gallery).
-    const tenantRoles = (locals.roles ?? []) as Array<{ permissions?: string[] }>;
 
-    // Check if user has permission to access media gallery
+    // Check the CALLER's roles (locals.roles is the whole tenant role catalog).
     const hasMediaPermission =
       isAdminUser ||
-      tenantRoles.some(
-        (role) =>
-          (role.permissions || []).includes("media:read") ||
-          (role.permissions || []).includes("media:write"),
-      );
+      hasPagePermission(locals, "media:read") ||
+      hasPagePermission(locals, "media:write");
 
     if (!hasMediaPermission) {
       logger.warn(`User ${user._id} does not have permission to access media gallery`);

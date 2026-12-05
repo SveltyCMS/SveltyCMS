@@ -63,6 +63,7 @@ import { contentStore } from "@stores/content-registry.svelte";
 import { ensureSchemaHotFlags } from "@src/services/sdk/namespaces/collections/schema-store";
 import { isAdmin } from "@src/databases/auth/constants";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
+import { getAccessRuleConfig } from "@src/services/security/access-rule-service";
 import {
   analyzeQueryCost,
   formatCostError,
@@ -267,6 +268,7 @@ async function tryGraphqlFastPath(
   ctx: {
     user: unknown;
     tenantId?: string | null;
+    roles?: Role[];
     dbAdapter?: any;
     publicationFilter?: PublicationFilter;
   },
@@ -282,6 +284,18 @@ async function tryGraphqlFastPath(
     matched.field === "allCollections" ||
     matched.field === "allCollectionStats"
   ) {
+    // Catalog reads mirror REST `collections:read`; stop here so the cached
+    // fast path cannot bypass the Yoga resolver's authorization check.
+    if (matched.field !== "contentSystemHealth") {
+      const roles = ctx.roles ?? [];
+      const user = ctx.user as User;
+      if (
+        !hasPermissionWithRoles(user, "collections:read", roles) &&
+        !hasPermissionWithRoles(user, "collection:read", roles)
+      ) {
+        return null;
+      }
+    }
     const jsonKey = `${matched.field}|${String(ctx.tenantId ?? "global")}|${matched.selections.join(",")}`;
     const cachedJson = fastJsonCache.get(jsonKey);
     if (cachedJson && Date.now() - cachedJson.ts < FAST_JSON_TTL_MS) {
@@ -373,7 +387,10 @@ async function tryGraphqlFastPath(
     (admin ||
       (!(targetCollection as { ownership?: unknown }).ownership &&
         !hot._hasGuardedFields &&
-        !getAllowedFieldSet(String(targetCollection._id), role)));
+        !getAllowedFieldSet(String(targetCollection._id), role) &&
+        // Row-level access rules are applied by the SDK resolver, not by the
+        // raw wire stream. Decline the fast path when this collection has one.
+        getAccessRuleConfig()?.[String(targetCollection._id)] === undefined));
   let isFilterEmpty = true;
   if (matched.filter) {
     for (const _ in matched.filter) {
@@ -581,8 +598,8 @@ import { validateCsrfForRequest } from "@utils/security/csrf-utils";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { logger } from "@utils/logger";
 
-import { registerPermission } from "@src/databases/auth/permissions";
-import { PermissionAction, PermissionType } from "@src/databases/auth/types";
+import { registerPermission, hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { PermissionAction, PermissionType, type Role, type User } from "@src/databases/auth/types";
 
 // ---------------------------------------------------------------------------
 // Permission Registration
@@ -1267,6 +1284,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
           {
             user: locals.user,
             tenantId: locals.tenantId,
+            roles: locals.roles,
             dbAdapter: locals.dbAdapter,
             publicationFilter,
           },
@@ -1336,6 +1354,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       {
         user: locals.user,
         tenantId: locals.tenantId,
+        roles: locals.roles,
         dbAdapter: locals.dbAdapter,
         publicationFilter,
       },
