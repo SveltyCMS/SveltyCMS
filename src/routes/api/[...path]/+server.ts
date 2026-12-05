@@ -66,7 +66,7 @@ import * as systemHandler from "./handlers/system";
 import * as tokensHandler from "./handlers/tokens";
 import * as mediaHandler from "./handlers/media";
 import * as dashboardHandler from "./handlers/dashboard";
-import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
+import { responseRequiresFieldRedaction } from "./field-redaction-gate";
 import { ENDPOINT_PERMISSIONS } from "./endpoint-permissions";
 
 // Dynamic handlers map for rarely-used/cold domains to keep initial memory footprint lean.
@@ -415,19 +415,6 @@ const CACHEABLE_GET_NAMESPACES = new Set([
   "themes",
   "config",
 ]);
-
-/** FLAC-aware turbo gate: a restricted collection response must not be cached pre-redaction. */
-function responseRequiresFieldRedaction(
-  segments: string[],
-  user: { role?: string } | null | undefined,
-  isAdmin: boolean,
-): boolean {
-  if (isAdmin) return false;
-  const namespace = segments[0];
-  if (namespace !== "collections" && namespace !== "content") return false;
-  const collectionId = segments[1];
-  return Boolean(collectionId) && getAllowedFieldSet(collectionId, user?.role) !== null;
-}
 
 /** Populate L1 turbo cache with tag indexing, reusing already-parsed route segments. */
 function warmDispatcherTurboCache(

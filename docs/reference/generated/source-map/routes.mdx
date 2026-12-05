@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-331 files in the `routes` area.
+332 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -246,6 +246,7 @@ tags:
 | `src/routes/+layout.ts` | SSR/CSR policy for the CMS. |
 | `src/routes/api/[...path]/+server.ts` | Optimized API Gatekeeper using dynamic chunked dispatching and fail-closed endpoint authorization. |
 | `src/routes/api/[...path]/endpoint-permissions.ts` | Single source of truth for the fail-closed namespace → permission |
+| `src/routes/api/[...path]/field-redaction-gate.ts` | Decide whether a dispatcher response must skip the pre-redaction turbo cache. |
 | `src/routes/api/[...path]/handlers/backups.ts` | Backup and disaster recovery handler — handles '/api/backups/*' routes. |
 | `src/routes/api/[...path]/handlers/base.ts` | Common response utilities, type guards, and helpers for API handlers. |
 | `src/routes/api/[...path]/handlers/collections.ts` | Enterprise collections CRUD, search, bulk operations, revision history, streaming, and atomic increments. |
