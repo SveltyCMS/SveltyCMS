@@ -21,8 +21,8 @@
         "src/hooks/handle-compression.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-05",
-      "fingerprint": "3499385fcea088b3e8928c798c5fc3c728728fee3ea9856ec2c221d0c11f3a1f",
+      "reviewed_at": "2026-12-06",
+      "fingerprint": "eb0af0ddb1e3ee0df3b450be248a4511f5d94ec58cb041c0adf903f209ac56cc",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -32,7 +32,7 @@
         "src/hooks/handle-turbo-pipeline.server.ts",
         "src/hooks/handle-request-classifier.ts"
       ],
-      "critical_fingerprint": "6f7fff14368ec22efa195a1bd978f868cfa33d30a280011c8b487f3579c66e8c",
+      "critical_fingerprint": "501c52ef7582d73a8af97d3894700974a5e3a4b77f02e6110d0db9fe6994da7b",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
@@ -210,8 +210,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-05",
-      "fingerprint": "b60944fc90b66d1d0e07bbff31b6a9d4dd0d985d929c95afae1d4df19e3a667a",
+      "reviewed_at": "2026-12-06",
+      "fingerprint": "adcab9bbace962eb89797d9329613ef145bd07b6f08c18379c439693079eba2e",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -224,7 +224,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "a9bf68696e6ac71b1bc256241e5f828674a3a1d5c9fb58c035026b208581c119",
+      "critical_fingerprint": "fea7d48f70ac5008526b0c994d537affe531e78901d41459ddea06874af0c4da",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]
