@@ -678,11 +678,23 @@ test.describe("Production Delivery, Media & Migration E2E", () => {
     const activeOrigin = new URL(page.url()).origin;
     await setTestSetting(page, "PREVIEW_BASE_URL", activeOrigin);
 
-    // 2. Strictly assert POST /api/preview/authorize returns 200 with a signed previewUrl
+    // 2. Strictly assert POST /api/preview/authorize returns 200 with a signed previewUrl.
+    //    The authorization hardening signs the row the endpoint loads itself; a
+    //    client-supplied entry object is no longer trusted and an unknown id answers
+    //    404. Use the page the site-starter seed actually created.
+    const pagesEntries = await fetchCollectionEntries(page, "pages");
+    const homePage = pagesEntries.find(
+      (candidate) =>
+        String(candidate.slug ?? "") === "home" || /home/i.test(String(candidate.title ?? "")),
+    );
+    expect(
+      homePage,
+      "site-starter seed must provide a 'home' page for the preview assertion",
+    ).toBeTruthy();
     const authRes = await page.request.post("/api/preview/authorize", {
       data: {
         schema: { _id: "pages", name: "pages", livePreview: "/{slug}?lang={lang}" },
-        entry: { _id: "test-home", slug: "home", title: "Home" },
+        entry: { _id: String(homePage!._id), slug: "home", title: "Home" },
         contentLanguage: "en",
       },
     });

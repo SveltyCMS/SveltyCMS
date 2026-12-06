@@ -138,10 +138,25 @@ test.describe("Site Starter", () => {
   test("preview authorize requires license bridge (authenticated)", async ({ page }) => {
     await loginAsAdmin(page);
 
+    // The endpoint signs a row it loads itself (authorization hardening), so it
+    // needs a real seeded page instead of a client-supplied entry object.
+    const pagesRes = await page.request.get("/api/collections/pages?bypassCache=true");
+    expect(pagesRes.ok(), `GET /api/collections/pages failed: HTTP ${pagesRes.status()}`).toBe(
+      true,
+    );
+    const pagesBody = (await pagesRes.json()) as {
+      data?: Array<{ _id?: string }> | { items?: Array<{ _id?: string }> };
+    };
+    const pagesList = Array.isArray(pagesBody.data)
+      ? pagesBody.data
+      : (pagesBody.data?.items ?? []);
+    const seededPageId = pagesList[0]?._id;
+    expect(seededPageId, "site-starter seed must provide at least one page").toBeTruthy();
+
     const apiRes = await page.request.post("/api/preview/authorize", {
       data: {
         schema: { _id: "pages", name: "pages", livePreview: "/{slug}?lang={lang}" },
-        entry: { _id: "test-home", slug: "home", title: "Home" },
+        entry: { _id: String(seededPageId), slug: "home", title: "Home" },
         contentLanguage: "en",
       },
     });
