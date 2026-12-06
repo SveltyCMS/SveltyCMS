@@ -22,7 +22,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "eb0af0ddb1e3ee0df3b450be248a4511f5d94ec58cb041c0adf903f209ac56cc",
+      "fingerprint": "3499385fcea088b3e8928c798c5fc3c728728fee3ea9856ec2c221d0c11f3a1f",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -32,7 +32,7 @@
         "src/hooks/handle-turbo-pipeline.server.ts",
         "src/hooks/handle-request-classifier.ts"
       ],
-      "critical_fingerprint": "501c52ef7582d73a8af97d3894700974a5e3a4b77f02e6110d0db9fe6994da7b",
+      "critical_fingerprint": "6f7fff14368ec22efa195a1bd978f868cfa33d30a280011c8b487f3579c66e8c",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
