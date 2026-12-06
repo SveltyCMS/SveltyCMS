@@ -5,7 +5,12 @@ import {
   seedInviteToken,
   TEST_API_HEADERS,
 } from "../../helpers/api";
-import { ADMIN_CREDENTIALS, prepareLoginForm, enable2FAForTestUser } from "../../helpers/auth";
+import {
+  ADMIN_CREDENTIALS,
+  prepareLoginForm,
+  enable2FAForTestUser,
+  TEST_PASSWORD,
+} from "../../helpers/auth";
 
 test.describe("Extended Authentication UI Flows", () => {
   // Ensure we start with a clean state
@@ -80,8 +85,8 @@ test.describe("Extended Authentication UI Flows", () => {
 
     await page.locator("#usernamesignUp").fill(`recover_${stamp}`);
     await page.locator("#emailsignUp").fill(seeded.email);
-    await page.locator("#passwordsignUp").fill("User@123!");
-    await page.locator("#confirm_passwordsignUp").fill("User@123!");
+    await page.locator("#passwordsignUp").fill(TEST_PASSWORD);
+    await page.locator("#confirm_passwordsignUp").fill(TEST_PASSWORD);
 
     // Replace the URL-prefilled (invalid) token with the freshly copied one.
     const tokenField = page.locator("#tokensignUp");

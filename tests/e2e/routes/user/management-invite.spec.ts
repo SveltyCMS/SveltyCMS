@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from "../../fixtures";
-import { loginAsAdmin } from "../../helpers/auth";
+import { loginAsAdmin, TEST_PASSWORD } from "../../helpers/auth";
 
 test.describe("User Management — Invite Flow", () => {
   test.setTimeout(120_000);
@@ -108,8 +108,8 @@ test.describe("User Management — Invite Flow", () => {
 
       const inviteUsername = `newuser_${Date.now()}`;
       await invitePage.locator("#usernamesignUp").fill(inviteUsername);
-      await invitePage.locator("#passwordsignUp").fill("User@123!");
-      await invitePage.locator("#confirm_passwordsignUp").fill("User@123!");
+      await invitePage.locator("#passwordsignUp").fill(TEST_PASSWORD);
+      await invitePage.locator("#confirm_passwordsignUp").fill(TEST_PASSWORD);
       await invitePage.getByRole("button", { name: /accept invitation/i }).click();
       await expect(invitePage).not.toHaveURL(/\/login/, { timeout: 20_000 });
     } finally {
