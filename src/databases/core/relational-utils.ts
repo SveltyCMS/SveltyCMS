@@ -341,6 +341,10 @@ export function registerTableSchema(
   } else {
     registerKey(collectionTableName(table));
   }
+  // C3: a late registration must invalidate every compiled converter built from
+  // the previous column plan, not just the metadata cache.
+  _schemaVersion++;
+  _rowConverterCache.clear();
   _dateMetaCache.clear();
 }
 
@@ -546,6 +550,173 @@ export function resolveDateConversionMeta(
   return meta;
 }
 
+// ============================================================================
+// PRE-COMPILED PER-TABLE ROW CONVERTERS (C3)
+// ============================================================================
+
+/**
+ * `resolveDateConversionMeta` caches the per-table plan, but the row loop still
+ * re-derived it for every row: a call into `convertDatesToISO`, a seven-field
+ * destructure, an `options.skipJson` re-test, a `Set` iteration for the boolean
+ * columns and two timestamp regexes per already-ISO date string. A compiled
+ * converter closes over the resolved plan once per (table, schema version,
+ * skipJson) and assigns fields directly.
+ *
+ * Invalidation: `registerTableSchema` bumps `_schemaVersion` and clears this
+ * cache, so a registration that arrives after a plan was built can never be
+ * served the stale one. Tables without a registered schema get no plan at all
+ * and keep the generic path (`convertDatesToISOGeneric`).
+ */
+type CompiledRowConverter = (row: Record<string, unknown>) => Record<string, unknown>;
+
+interface CompiledRowPlan {
+  inPlace: CompiledRowConverter;
+  copy: CompiledRowConverter;
+}
+
+const _rowConverterCache = new Map<string, CompiledRowPlan>();
+let _schemaVersion = 0;
+
+/**
+ * True when a string is already in the strict ISO form this module produces.
+ * Both timestamp normalizers (`isPgTimestampString`, `isSqlTimestampString`)
+ * require a space at index 10; ISO 8601 puts "T" there, so such a value can
+ * never match either of them and skipping them is byte-identical.
+ */
+function isIsoWireString(v: string): boolean {
+  return v.charCodeAt(10) === 84; // "T"
+}
+
+function compileInPlaceConverter(
+  meta: DateConversionMeta,
+  skipJson: boolean,
+): CompiledRowConverter {
+  const dates = meta.dateCols as string[];
+  const json = skipJson ? null : meta.jsonCols;
+  const bools = meta.bools && meta.bools.size > 0 ? [...meta.bools] : null;
+  const skipMerge = meta.skipMerge;
+  const nestedData = meta.nestedData;
+
+  return (row: Record<string, unknown>) => {
+    // 🚀 SINGLE-PASS IN-PLACE FAST PATH: mutates only columns that need
+    // conversion without a redundant pre-scan pass across all date/JSON fields.
+    for (let i = 0; i < dates.length; i++) {
+      const k = dates[i];
+      const v = row[k];
+      if (v === null || v === undefined) continue;
+      const t = typeof v;
+      if (t === "number") {
+        if (isEpochMs(v)) row[k] = new Date(v).toISOString();
+      } else if (t === "string") {
+        const s = v as string;
+        if (isIsoWireString(s)) continue;
+        if (isPgTimestampString(s)) row[k] = pgTimestampToIso(s);
+        else if (isSqlTimestampString(s)) row[k] = sqlTimestampToIso(s);
+      } else if (v instanceof Date) {
+        row[k] = v.toISOString();
+      } else if (t === "object" && typeof (v as { getTime?: unknown }).getTime === "function") {
+        row[k] = new Date((v as { getTime(): number }).getTime()).toISOString();
+      }
+    }
+    if (json !== null) {
+      for (let i = 0; i < json.length; i++) {
+        const k = json[i];
+        const raw = row[k];
+        if (raw === null || raw === undefined) continue;
+        if (typeof raw === "string") {
+          const v = normalizeJsonFieldValue(raw);
+          if (nestedData || !flattenDataColumn(row, k, v, skipMerge)) row[k] = v;
+        } else if (
+          !nestedData &&
+          typeof raw === "object" &&
+          !Array.isArray(raw) &&
+          !(raw instanceof Date)
+        ) {
+          flattenDataColumn(row, k, raw, skipMerge);
+        }
+      }
+    }
+    if (bools !== null) {
+      for (let i = 0; i < bools.length; i++) {
+        const k = bools[i];
+        const v = row[k];
+        if (v === 0 || v === 1) row[k] = v === 1;
+      }
+    }
+    return row;
+  };
+}
+
+function compileCopyConverter(meta: DateConversionMeta, skipJson: boolean): CompiledRowConverter {
+  const dates = meta.dateCols as string[];
+  const json = skipJson ? null : meta.jsonCols;
+  const bools = meta.bools && meta.bools.size > 0 ? [...meta.bools] : null;
+  const skipMerge = meta.skipMerge;
+  const nestedData = meta.nestedData;
+  const skipKeys = _tableSkipKeys.get(meta.table!) || new Set([...dates, ...(meta.jsonCols || [])]);
+
+  return (row: Record<string, unknown>) => {
+    const result: Record<string, unknown> = {};
+
+    for (let i = 0; i < dates.length; i++) {
+      const k = dates[i];
+      const v = row[k];
+      if (v instanceof Date) {
+        result[k] = v.toISOString();
+      } else if (isDateLike(v)) {
+        result[k] = new Date(v.getTime()).toISOString();
+      } else if (isEpochMs(v)) {
+        result[k] = new Date(v).toISOString();
+      } else if (isPgTimestampString(v)) {
+        result[k] = pgTimestampToIso(v);
+      } else if (isSqlTimestampString(v)) {
+        result[k] = sqlTimestampToIso(v);
+      } else {
+        result[k] = v;
+      }
+    }
+
+    if (json !== null) {
+      for (let i = 0; i < json.length; i++) {
+        const k = json[i];
+        const v = normalizeJsonFieldValue(row[k]);
+        if (nestedData || !flattenDataColumn(result, k, v, skipMerge)) result[k] = v;
+      }
+    }
+
+    // With schema: copy non-date, non-json keys (cached skipKeys Set — zero per-row allocation)
+    for (const k in row) {
+      if (!Object.hasOwn(row, k)) continue;
+      if (skipKeys.has(k) || result[k] !== undefined) continue;
+      result[k] = row[k];
+    }
+
+    if (bools !== null) {
+      for (let i = 0; i < bools.length; i++) {
+        const k = bools[i];
+        const v = result[k];
+        if (v === 0 || v === 1) result[k] = v === 1;
+      }
+    }
+    return result;
+  };
+}
+
+/** Plan lookup; `null` means "no registered schema" → generic fallback. */
+function getCompiledRowPlan(meta: DateConversionMeta, skipJson: boolean): CompiledRowPlan | null {
+  if (!meta.hasSchema || !meta.dateCols) return null;
+  const key = `${_schemaVersion}:${meta.table ?? ""}:${skipJson ? 1 : 0}`;
+  const hit = _rowConverterCache.get(key);
+  if (hit !== undefined) return hit;
+  if (_rowConverterCache.size >= 512) _rowConverterCache.clear();
+  const plan: CompiledRowPlan = {
+    inPlace: compileInPlaceConverter(meta, skipJson),
+    copy: compileCopyConverter(meta, skipJson),
+  };
+  _rowConverterCache.set(key, plan);
+  return plan;
+}
+
 /**
  * True when a value is an epoch-millisecond timestamp (> 1973-03-10, i.e. a
  * real timestamp, never a small int column value like a count or error code).
@@ -626,30 +797,22 @@ export function sqlTimestampToIso(v: string): string {
   return `${dateTime}.000Z`;
 }
 
-/**
- * Schema-aware row converter — only touches known date/JSON columns.
- * For unregistered tables, falls back to full-key iteration (backward compatible).
- */
-export function convertDatesToISO(
-  row: any,
+/** Generic (uncompiled) row conversion — the fallback when no schema is registered. */
+function convertDatesToISOGeneric(
+  row: Record<string, unknown>,
+  meta: DateConversionMeta,
+  skipJson: boolean,
+  inPlace: boolean,
   options?: {
     mariaDoubleParseJson?: boolean;
     table?: string;
     inPlace?: boolean;
     skipJson?: boolean;
   },
-  cachedMeta?: DateConversionMeta,
-): any {
-  if (!row) return row;
-  if (Array.isArray(row)) {
-    return convertArrayDatesToISO(row, options);
-  }
-
-  const meta = cachedMeta ?? resolveDateConversionMeta(options?.table, options?.skipJson === true);
+): Record<string, unknown> {
   const { table, hasSchema, dateCols, jsonCols, skipMerge, bools, nestedData } = meta;
-  const skipJson = options?.skipJson === true;
 
-  if (options?.inPlace && hasSchema && dateCols) {
+  if (inPlace && hasSchema && dateCols) {
     // 🚀 SINGLE-PASS IN-PLACE FAST PATH: mutates only columns that need
     // conversion without a redundant pre-scan pass across all date/JSON fields.
     for (let i = 0; i < dateCols.length; i++) {
@@ -766,6 +929,36 @@ export function convertDatesToISO(
   return result;
 }
 
+/**
+ * Schema-aware row converter — only touches known date/JSON columns.
+ * For registered tables it dispatches to the pre-compiled per-table converter
+ * (C3); for unregistered tables it falls back to full-key iteration (backward
+ * compatible).
+ */
+export function convertDatesToISO(
+  row: any,
+  options?: {
+    mariaDoubleParseJson?: boolean;
+    table?: string;
+    inPlace?: boolean;
+    skipJson?: boolean;
+  },
+  cachedMeta?: DateConversionMeta,
+): any {
+  if (!row) return row;
+  if (Array.isArray(row)) {
+    return convertArrayDatesToISO(row, options);
+  }
+
+  const meta = cachedMeta ?? resolveDateConversionMeta(options?.table, options?.skipJson === true);
+  const skipJson = options?.skipJson === true;
+  const plan = getCompiledRowPlan(meta, skipJson);
+  if (plan !== null) {
+    return options?.inPlace ? plan.inPlace(row) : plan.copy(row);
+  }
+  return convertDatesToISOGeneric(row, meta, skipJson, options?.inPlace === true, options);
+}
+
 export const convertArrayDatesToISO = (
   rows: any[],
   options?: {
@@ -777,6 +970,19 @@ export const convertArrayDatesToISO = (
 ) => {
   if (!rows || rows.length === 0) return [];
   const meta = resolveDateConversionMeta(options?.table, options?.skipJson === true);
+  const skipJson = options?.skipJson === true;
+  const plan = getCompiledRowPlan(meta, skipJson);
+  if (plan !== null) {
+    // Compiled per-table converter: direct field assignment, no per-row plan
+    // re-derivation. A null hole in the array stays a null hole.
+    const convert = options?.inPlace ? plan.inPlace : plan.copy;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r === null || r === undefined) continue;
+      rows[i] = convert(r);
+    }
+    return rows;
+  }
   const resolvedOpts = meta.table !== options?.table ? { ...options, table: meta.table } : options;
   if (resolvedOpts?.inPlace) {
     for (let i = 0; i < rows.length; i++) {
