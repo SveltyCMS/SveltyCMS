@@ -84,7 +84,7 @@ describe("fast-lane write policy", () => {
     expect(readBody).not.toHaveBeenCalled();
   });
 
-  it("stays unregistered by default", async () => {
+  it("registers the write lane by default — only `0` turns it off", async () => {
     delete process.env.SVELTY_FAST_LANE_WRITE;
     mocks.tryCollectionWriteLane.mockImplementation(
       async ({ resolve }: { resolve: (e: unknown) => Promise<unknown> }) => resolve({}),
@@ -93,12 +93,12 @@ describe("fast-lane write policy", () => {
     const { input, readBody } = writeInput();
 
     await expect(dispatch(input)).resolves.toBeNull();
-    expect(mocks.tryCollectionWriteLane).not.toHaveBeenCalled();
+    expect(mocks.tryCollectionWriteLane).toHaveBeenCalledTimes(1);
     expect(readBody).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["unset", undefined, false],
+    ["unset", undefined, true],
     ["0", "0", false],
     ["1", "1", true],
   ] as const)(
