@@ -25,6 +25,11 @@ declare global {
       __dispatcherTurboWrite?: boolean;
       /** Verified test-secret request; skips normal auth/rate-limit gates. */
       __testBypass?: boolean;
+      /**
+       * `handle-api-requests` already evaluated the shared endpoint gate for
+       * this request; the dispatcher must not evaluate it a second time.
+       */
+      __endpointAuthorized?: boolean;
       /** Warm turbo-auth context was already validated for this request. */
       __turboAuth?: boolean;
       __flags?: import("@src/utils/hook-utils").RequestFlags;

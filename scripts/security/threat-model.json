@@ -18,11 +18,12 @@
         "src/hooks/handle-request-classifier.ts",
         "src/hooks/handle-turbo-get.ts",
         "src/hooks/handle-turbo-pipeline.server.ts",
-        "src/hooks/handle-compression.ts"
+        "src/hooks/handle-compression.ts",
+        "src/databases/auth/endpoint-authorization.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "46e0e8675d70d5249c5dc0b48e3b2859a0cf2a4439bd91c05e4306564b66c124",
+      "fingerprint": "c1a0c5235750b027661b5f5f96f2104cc778b140e54de3ed3727d51fbf606a22",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -30,9 +31,10 @@
         "src/routes/api/graphql/+server.ts",
         "src/hooks/handle-api-requests.ts",
         "src/hooks/handle-turbo-pipeline.server.ts",
-        "src/hooks/handle-request-classifier.ts"
+        "src/hooks/handle-request-classifier.ts",
+        "src/databases/auth/endpoint-authorization.ts"
       ],
-      "critical_fingerprint": "7e1abf758e2cd0efa107c1dbe7a77e2cec9d87ac936a605cf48845d423a457c7",
+      "critical_fingerprint": "be579dd934138182cf90846f19f70233299995e60ece44fce8ef16c4122e9805",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
@@ -56,7 +58,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "d79815fda9a4b979c2150962fbd24f4643c3fed446a15ba842c902e1e8efa5bf",
+      "fingerprint": "3a274b7397a4c485cfa4d7c467072c908122e059feea269463f488394d7d4fe7",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -211,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "156f4beb2e004992a3bd13071bfd1796e2e9b60536fa2f19669b5087ef371c21",
+      "fingerprint": "c0de7d5a99cc5037962fcb6dc9113889a3de61a6dc4065972a966fe60b1a0fa9",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -224,7 +226,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "fea7d48f70ac5008526b0c994d537affe531e78901d41459ddea06874af0c4da",
+      "critical_fingerprint": "8c2b3d0dae9e33ba59d72a304623fc16c0de710b87ab29fea07c2e380de3958d",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]

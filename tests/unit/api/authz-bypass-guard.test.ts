@@ -46,7 +46,9 @@ import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 
 const ROOT = process.cwd();
-const DISPATCHER_FILE = join(ROOT, "src/routes/api/[...path]/+server.ts");
+// The endpoint gate was extracted so the hook and dispatcher share it; the
+// action allowlist therefore lives in the shared module, not the route.
+const ENDPOINT_GATE_FILE = join(ROOT, "src/databases/auth/endpoint-authorization.ts");
 const HOOK_UTILS_FILE = join(ROOT, "src/utils/hook-utils.ts");
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -117,13 +119,13 @@ function functionLiterals(source: ts.SourceFile, fnName: string, prefix: string)
 
 /**
  * Action names the dispatcher allowlists by name: `action === "<name>"` and
- * `action.startsWith("<name>")` comparisons inside `_checkEndpointPermission`.
+ * `action.startsWith("<name>")` comparisons inside `checkEndpointPermission`.
  */
 function actionLiterals(source: ts.SourceFile): string[] {
-  const fn = findFunction(source, "_checkEndpointPermission");
+  const fn = findFunction(source, "checkEndpointPermission");
   if (!fn) {
     throw new Error(
-      "[authz-guard] _checkEndpointPermission() not found — the allowlist tripwire cannot observe its target.",
+      "[authz-guard] checkEndpointPermission() not found — the allowlist tripwire cannot observe its target.",
     );
   }
 
@@ -689,7 +691,7 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
         if (pathname.startsWith("/api/real")) return true;
         return pathname.includes("/not-api");
       }
-      function _checkEndpointPermission(user: unknown, segments: string[]): boolean {
+      function checkEndpointPermission(user: unknown, segments: string[]): boolean {
         const action = segments[1];
         if (action === "me" || action === "2fa") return true;
         if (action.startsWith("2fa")) return true;
@@ -720,7 +722,7 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
         /isPublicRouteRenamed\(\) not found/,
       );
       expect(() => actionLiterals(sourceOf("function other() {}"))).toThrow(
-        /_checkEndpointPermission\(\) not found/,
+        /checkEndpointPermission\(\) not found/,
       );
     });
   });
@@ -858,7 +860,7 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
 
   describe("auth/user action allowlist (_checkEndpointPermission)", () => {
     it("declares exactly the action names the source allowlists (drift tripwire)", () => {
-      const parsed = actionLiterals(readSource(DISPATCHER_FILE));
+      const parsed = actionLiterals(readSource(ENDPOINT_GATE_FILE));
       expect(parsed.length).toBeGreaterThanOrEqual(10); // self-check: parser found the allowlist
 
       const declared = [
@@ -866,7 +868,7 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
         ...Object.keys(NON_AUTH_ACTION_CONTRACT),
       ];
       reportDrift(
-        "_checkEndpointPermission compares action names that are not declared in AUTH_USER_ACTION_CONTRACT or NON_AUTH_ACTION_CONTRACT.",
+        "checkEndpointPermission compares action names that are not declared in AUTH_USER_ACTION_CONTRACT or NON_AUTH_ACTION_CONTRACT.",
         parsed.filter((action) => !declared.includes(action)),
         declared.filter((action) => !parsed.includes(action)),
       );
