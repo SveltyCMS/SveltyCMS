@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-237 files in the `utils` area.
+239 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -141,6 +141,7 @@ tags:
 | `src/utils/media/media-values.ts` | Runtime value maps, type guards &amp; normalisers for CMS media assets. |
 | `src/utils/media/media-versioning.server.ts` | File version lifecycle management and snapshotting for MediaService. |
 | `src/utils/media/share-link-hash.server.ts` | Server-only scrypt hashing for share-link passwords. |
+| `src/utils/media/share-link-public.ts` | Client-safe projection of 'media.metadata.sharedLinks'. |
 | `src/utils/media/sharing.ts` | Secure file sharing with expiring links &amp; access controls |
 | `src/utils/media/sharp-loader.server.ts` | Single shared lazy loader for the sharp image engine (libvips). |
 | `src/utils/media/signed-urls.ts` | HMAC-SHA256 signed (time-limited) media URLs for secure file serving. |
@@ -214,6 +215,7 @@ tags:
 | `src/utils/security/query-filter-guard.ts` | Query filter ReDoS and wildcard-density guard. |
 | `src/utils/security/safe-query.ts` | Tenant isolation helpers shared by Mongo and SQL adapters. |
 | `src/utils/security/safe-redirect.ts` | Safe redirect target validation utility preventing open redirects. |
+| `src/utils/security/sanitize-export.ts` | The single recursive sanitizer for data that leaves the system |
 | `src/utils/security/session-cookie.ts` | Dedicated, pure session cookie resolution and cleanup utilities. |
 | `src/utils/security/stream-redaction.ts` | Deterministic secret/PII redaction for complete strings and chunked streams. |
 | `src/utils/security/submission-guard.ts` | High-performance double-submit and replay protection guard for HTML forms. |

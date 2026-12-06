@@ -10,6 +10,7 @@
  */
 
 import { normalizeProcessingStatus } from "@utils/media/media-values";
+import { toPublicShareLinks } from "@utils/media/share-link-public";
 
 const META_KEEP = new Set([
   "focalPoint",
@@ -100,7 +101,9 @@ function slimMetadata(raw: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!META_KEEP.has(key) || value === undefined) continue;
-    out[key] = value;
+    // Share links are capabilities: the SSR list row keeps the non-secret
+    // summary (active/expiry/count) and never the token or its hash.
+    out[key] = key === "sharedLinks" ? toPublicShareLinks(value) : value;
   }
   return out;
 }

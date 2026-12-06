@@ -3,6 +3,7 @@
  * @description Unit tests for Media API security hardening (Tenant Isolation & IDOR protection).
  */
 
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { createMockSuperAdmin } from "../utils/mock-factories";
@@ -273,6 +274,14 @@ describe("Media API Security Unit Tests", () => {
       const body = (await response.json()) as { data?: { token?: string } };
       expect(body.data?.token).toBeTruthy();
       expect(metadata.sharedLinks).toHaveLength(1);
+
+      // The raw capability is returned once and never persisted; the stored row
+      // carries only its SHA-256 digest.
+      const stored = (metadata.sharedLinks as Array<Record<string, unknown>>)[0];
+      expect(stored).not.toHaveProperty("token");
+      expect(stored.tokenHash).toBe(
+        createHash("sha256").update(String(body.data?.token)).digest("hex"),
+      );
     });
   });
 

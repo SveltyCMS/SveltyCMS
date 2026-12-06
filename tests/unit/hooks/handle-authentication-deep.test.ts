@@ -100,6 +100,26 @@ vi.mock("@src/databases/cache/cache-service", () => ({
 
 vi.mock("@src/databases/auth/revocation-publish.server", () => ({
   getDistributedRevocationEpoch: mocks.getDistributedRevocationEpoch,
+  // Mirror the real predicate so the hook's scopes stay faithful to production.
+  isDistributedSessionRevoked: vi.fn(
+    async (
+      userId: string | null | undefined,
+      issuedAtMs: number | undefined,
+      tenantId?: string | null,
+    ) => {
+      if (!issuedAtMs) return false;
+      const [userEpoch, tenantEpoch, globalEpoch] = await Promise.all([
+        userId ? mocks.getDistributedRevocationEpoch("user", userId, tenantId) : 0,
+        tenantId ? mocks.getDistributedRevocationEpoch("tenant", tenantId) : 0,
+        mocks.getDistributedRevocationEpoch("global"),
+      ]);
+      return (
+        ((userEpoch as number) > 0 && issuedAtMs < (userEpoch as number)) ||
+        ((tenantEpoch as number) > 0 && issuedAtMs < (tenantEpoch as number)) ||
+        ((globalEpoch as number) > 0 && issuedAtMs < (globalEpoch as number))
+      );
+    },
+  ),
   isDistributedSessionRevokedSync: vi.fn(() => false),
   registerTurboCacheEvictHooks: vi.fn(),
 }));

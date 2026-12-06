@@ -996,7 +996,11 @@ async function resetPWInternal(event: RequestEvent, input: any) {
   }
 
   try {
-    await auth.invalidateAllUserSessions(user._id);
+    // The tenant must travel with the revocation: the distributed user marker is
+    // stored inside the tenant's cache namespace, and readers resolve
+    // `auth:revoke:user:<id>` there. Without it the marker landed in the default
+    // namespace and warm sessions on other workers stayed valid.
+    await auth.invalidateAllUserSessions(user._id, { tenantId: user.tenantId ?? undefined });
   } catch (err) {
     // The credential is already rotated — surface the failure in logs, but do
     // not report a failed reset that the user would have to repeat.

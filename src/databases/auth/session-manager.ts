@@ -27,7 +27,7 @@ import { logger } from "@utils/logger";
 import type { SessionStore, SessionMetadata, SessionData } from "./types";
 import { toSafeSessionUser } from "./session-user";
 import { isSessionRevoked } from "./revocation-epoch";
-import { getDistributedRevocationEpoch } from "./revocation-publish.server";
+import { isDistributedSessionRevoked as isRevokedDistributed } from "./revocation-publish.server";
 
 // Redis client interface to avoid direct dependency on a specific Redis library
 interface RedisLike {
@@ -40,28 +40,15 @@ interface RedisLike {
 
 /**
  * Cross-node revocation: the in-process epoch only knows about revokes THIS
- * process observed. A tenant lockout or a logout-everywhere published by another
- * worker lives in the shared cache (`auth:revoke:tenant:<id>` /
- * `auth:revoke:global`) and must be compared against the session's issued-at time
- * before the session is handed back.
+ * process observed. A user logout, a tenant lockout, or a logout-everywhere
+ * published by another worker lives in the shared cache and must be compared
+ * against the session's issued-at time before the session is handed back.
  *
- * Cost: one memoized cache read per scope per 5s window (`getDistributedRevocationEpoch`),
- * and no round-trip at all for the tenant scope when the session carries no
- * tenant id. A cache failure is fail-open (the read resolves to 0) — callers run
- * the in-process check first, which stays authoritative for local revokes.
+ * The predicate itself (`isDistributedSessionRevoked`) lives in
+ * `revocation-publish.server.ts`, shared with the request hook. This module used
+ * to carry its own tenant+global-only copy, which silently ignored user-scope
+ * revokes published by another worker.
  */
-async function isRevokedDistributed(
-  issuedAtMs: number,
-  tenantId?: string | null,
-): Promise<boolean> {
-  const [tenantEpoch, globalEpoch] = await Promise.all([
-    tenantId ? getDistributedRevocationEpoch("tenant", tenantId) : Promise.resolve(0),
-    getDistributedRevocationEpoch("global"),
-  ]);
-  return (
-    (tenantEpoch > 0 && issuedAtMs < tenantEpoch) || (globalEpoch > 0 && issuedAtMs < globalEpoch)
-  );
-}
 
 // In-memory session storage as fallback
 class InMemorySessionManager implements SessionStore {
@@ -93,7 +80,7 @@ class InMemorySessionManager implements SessionStore {
     const tenantId = session.user.tenantId ?? null;
     if (
       isSessionRevoked(session.issuedAtMs, session.user._id, tenantId) ||
-      (await isRevokedDistributed(session.issuedAtMs, tenantId))
+      (await isRevokedDistributed(session.user._id, session.issuedAtMs, tenantId))
     ) {
       this.sessions.delete(sessionId);
       return null;
@@ -116,7 +103,7 @@ class InMemorySessionManager implements SessionStore {
     const tenantId = session.user.tenantId ?? null;
     if (
       isSessionRevoked(session.issuedAtMs, session.user._id, tenantId) ||
-      (await isRevokedDistributed(session.issuedAtMs, tenantId))
+      (await isRevokedDistributed(session.user._id, session.issuedAtMs, tenantId))
     ) {
       this.sessions.delete(sessionId);
       return null;
@@ -293,7 +280,7 @@ class RedisSessionManager implements SessionStore {
           const tenantId = parsed.user?.tenantId ?? null;
           if (
             isSessionRevoked(issuedAtMs, parsed.user?._id, tenantId) ||
-            (await isRevokedDistributed(issuedAtMs, tenantId))
+            (await isRevokedDistributed(parsed.user?._id, issuedAtMs, tenantId))
           ) {
             await this.redisClient.del(sessionId);
             return null;
@@ -331,7 +318,7 @@ class RedisSessionManager implements SessionStore {
           const tenantId = parsed.user?.tenantId ?? null;
           if (
             isSessionRevoked(issuedAtMs, parsed.user?._id, tenantId) ||
-            (await isRevokedDistributed(issuedAtMs, tenantId))
+            (await isRevokedDistributed(parsed.user?._id, issuedAtMs, tenantId))
           ) {
             await this.redisClient.del(sessionId);
             return null;

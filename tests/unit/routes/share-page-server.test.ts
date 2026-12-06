@@ -28,7 +28,8 @@ interface SharedLinkFixture {
   expiresAt?: string;
   expiry?: string;
   passwordHash?: string;
-  token: string;
+  token?: string;
+  tokenHash?: string;
 }
 
 interface MediaFixture {
@@ -162,6 +163,20 @@ describe("share page server load", () => {
       data: mediaFixture([{ token: TOKEN }], { tenantId: "tenant_a" as DatabaseId }),
     });
     await expect(load(loadEvent(String(MEDIA_ID), null))).resolves.toMatchObject({ token: TOKEN });
+  });
+
+  it("resolves a hash-only link written after the migration", async () => {
+    const { createHash } = await import("node:crypto");
+    const digest = createHash("sha256").update(TOKEN).digest("hex");
+    findOne.mockResolvedValue({
+      success: true,
+      data: mediaFixture([{ tokenHash: digest, passwordHash: "scrypt$aa$bb" }]),
+    });
+
+    await expect(load(loadEvent(String(MEDIA_ID)))).resolves.toMatchObject({
+      token: TOKEN,
+      passwordRequired: true,
+    });
   });
 
   it("rejects revoked and unknown tokens", async () => {
