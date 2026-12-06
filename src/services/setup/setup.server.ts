@@ -891,6 +891,7 @@ async function completeSetupInternal(
         email: admin.email,
         password: admin.password,
         role: "admin",
+        isAdmin: true,
         isRegistered: true,
         ...(effectiveTenantId ? { tenantId: effectiveTenantId as DatabaseId } : {}),
       },

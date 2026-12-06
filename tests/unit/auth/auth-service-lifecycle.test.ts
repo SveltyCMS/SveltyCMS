@@ -609,6 +609,7 @@ describe("Auth service lifecycle & full method surface", () => {
         email: "admin@example.com",
         password: "ValidPass1!",
         role: "admin",
+        isAdmin: true,
       });
       expect(adminCreated._id).toBe("created-user-1");
 

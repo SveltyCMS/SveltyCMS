@@ -149,7 +149,7 @@ describe("isSimpleCollectionRead", () => {
 
 describe("isSimpleWriteLaneAuthorized", () => {
   const editor = { _id: "u-editor", email: "e@test.local", role: "editor" };
-  const admin = { _id: "u-admin", email: "a@test.local", role: "admin" };
+  const admin = { _id: "u-admin", email: "a@test.local", role: "admin", isAdmin: true };
 
   it("admits an admin even without a permission bit", () => {
     expect(isSimpleWriteLaneAuthorized({ user: admin })).toBe(true);
@@ -224,7 +224,7 @@ describe("warm collection write MFA", () => {
     mfaRequired: true,
     permissions: [],
   };
-  const mfaUser = { _id: "admin-mfa", email: "mfa@test.local", role: "admin" };
+  const mfaUser = { _id: "admin-mfa", email: "mfa@test.local", role: "admin", isAdmin: true };
 
   function warmMfaSession(sessionId: string, amr?: string[]) {
     clearTurboAuthCache();
@@ -380,7 +380,7 @@ describe("resolveWarmWriteSession", () => {
   it("resolves a warm session from the cookie", () => {
     clearTurboAuthCache();
     const sessionId = "warm-session-id";
-    setTurboAuthContext(sessionId, { _id: "u1", role: "admin" } as never, [], null);
+    setTurboAuthContext(sessionId, { _id: "u1", role: "admin", isAdmin: true } as never, [], null);
     const event = createMockEvent("/api/collections/Articles", {
       method: "POST",
       sessionCookie: sessionId,
@@ -407,7 +407,7 @@ describe("serveWarmCollectionWrite success and error paths", () => {
     const sessionId = "write-lane-success";
     setTurboAuthContext(
       sessionId,
-      { _id: "admin-1", email: "a@test.local", role: "admin" } as never,
+      { _id: "admin-1", email: "a@test.local", role: "admin", isAdmin: true } as never,
       [],
       null,
     );
@@ -436,7 +436,7 @@ describe("serveWarmCollectionWrite success and error paths", () => {
     const sessionId = "write-lane-error";
     setTurboAuthContext(
       sessionId,
-      { _id: "admin-2", email: "a2@test.local", role: "admin" } as never,
+      { _id: "admin-2", email: "a2@test.local", role: "admin", isAdmin: true } as never,
       [],
       null,
     );
@@ -523,7 +523,12 @@ describe("tryCollectionWriteLane", () => {
   it("serves an admin simple write without falling through", async () => {
     clearTurboAuthCache();
     const sessionId = "admin-write";
-    setTurboAuthContext(sessionId, { _id: "admin-3", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      sessionId,
+      { _id: "admin-3", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     wlMocks.create.mockResolvedValue({ success: true, data: { _id: "e1" } });
 
     const resolve = vi.fn();
@@ -587,7 +592,12 @@ describe("tryGraphqlWriteLane", () => {
   it("rejects a warm admin graphql write with session step-up", async () => {
     clearTurboAuthCache();
     const sessionId = "graphql-step-up";
-    setTurboAuthContext(sessionId, { _id: "admin-1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      sessionId,
+      { _id: "admin-1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     rememberTurboSessionSurface(sessionId, "127.0.0.1", "UA-Chrome/Stored");
 
     const resolve = vi.fn();

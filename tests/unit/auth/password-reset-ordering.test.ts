@@ -167,6 +167,24 @@ describe("resetPW — validate → claim → write → revoke", () => {
     expect(authMocks.invalidateAllUserSessions).not.toHaveBeenCalled();
   });
 
+  it("passes the user's tenant to the revocation (distributed marker namespace)", async () => {
+    authMocks.checkUser.mockResolvedValue({
+      _id: "user-1",
+      email: EMAIL,
+      blocked: false,
+      tenantId: "tenant-alpha",
+    });
+
+    const result = await callReset();
+
+    expect(result.success).toBe(true);
+    // Without the tenant the user marker was written to the default namespace
+    // while readers looked in the session's tenant namespace.
+    expect(authMocks.invalidateAllUserSessions).toHaveBeenCalledWith("user-1", {
+      tenantId: "tenant-alpha",
+    });
+  });
+
   it("runs validate → claim → write → revoke in that order", async () => {
     const result = await callReset();
 

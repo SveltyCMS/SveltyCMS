@@ -445,7 +445,8 @@ vi.mock("$app/server", () => ({
   getRequestEvent: vi.fn(() => ({
     locals: {
       cms: {},
-      user: { _id: "test-user-id", role: "admin", username: "admin" },
+      user: { _id: "test-user-id", role: "admin", isAdmin: true, username: "admin" },
+      isAdmin: true,
       tenantId: "test-tenant-id",
     },
     cookies: {
@@ -779,7 +780,8 @@ moduleMock("$app/server", () => ({
   getRequestEvent: mock(() => ({
     locals: {
       cms: {},
-      user: { _id: "test-user-id", role: "admin", username: "admin" },
+      user: { _id: "test-user-id", role: "admin", isAdmin: true, username: "admin" },
+      isAdmin: true,
       tenantId: "test-tenant-id",
     },
     cookies: {

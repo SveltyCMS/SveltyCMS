@@ -225,3 +225,34 @@ export async function getDistributedRevocationEpoch(
   distributedRevocationMemo.set(memoKey, { checkedAt: now, epoch });
   return epoch;
 }
+
+/**
+ * The one distributed revocation predicate: user + tenant + global markers are
+ * all compared against the session's issued-at time.
+ *
+ * Every session read path (hook cache, in-memory store, Redis store) must call
+ * this instead of re-deriving the scopes. The session-manager copy omitted the
+ * user scope, so a logout-everywhere/user revocation published on another
+ * worker was ignored by warm sessions that node held.
+ *
+ * Cost: one memoized cache read per scope per 5s window. A scope that needs an
+ * id the session does not carry costs no round-trip; a cache failure is
+ * fail-open (the in-process epoch and the session rows remain authoritative).
+ */
+export async function isDistributedSessionRevoked(
+  userId: string | null | undefined,
+  issuedAtMs: number | undefined,
+  tenantId?: string | null,
+): Promise<boolean> {
+  if (!issuedAtMs) return false;
+  const [userEpoch, tenantEpoch, globalEpoch] = await Promise.all([
+    userId ? getDistributedRevocationEpoch("user", userId, tenantId) : Promise.resolve(0),
+    tenantId ? getDistributedRevocationEpoch("tenant", tenantId) : Promise.resolve(0),
+    getDistributedRevocationEpoch("global"),
+  ]);
+  return (
+    (userEpoch > 0 && issuedAtMs < userEpoch) ||
+    (tenantEpoch > 0 && issuedAtMs < tenantEpoch) ||
+    (globalEpoch > 0 && issuedAtMs < globalEpoch)
+  );
+}

@@ -163,7 +163,7 @@ export async function handleUtilityRoutes(
       }
 
       if (request.method === "POST" && method === "install") {
-        if (!user?.isAdmin && user?.role !== "admin") {
+        if (!isAdminCaller(user)) {
           raise(403, "Admin access required to install marketplace items");
         }
         const body = await request.json().catch(() => ({}));
@@ -184,7 +184,7 @@ export async function handleUtilityRoutes(
       }
 
       if (request.method === "POST" && method === "license") {
-        if (!user?.isAdmin && user?.role !== "admin") {
+        if (!isAdminCaller(user)) {
           raise(403, "Admin access required to activate marketplace licenses");
         }
         const body = await request.json().catch(() => ({}));

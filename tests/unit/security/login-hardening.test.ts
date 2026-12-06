@@ -261,6 +261,7 @@ describe("GraphQL RBAC parity with REST (High #5 regression)", () => {
       _id: "gql-admin-read",
       email: "admin@test.com",
       role: "admin",
+      isAdmin: true,
       permissions: [],
     } as unknown as User;
 
@@ -293,6 +294,7 @@ describe("GraphQL RBAC parity with REST (High #5 regression)", () => {
       _id: "gql-admin-media",
       email: "admin-media@test.com",
       role: "admin",
+      isAdmin: true,
       permissions: [],
     } as unknown as User;
 

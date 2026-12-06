@@ -178,9 +178,7 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 				totalUsers <= 1 || (isSelfSelected && safeSelectedRows.length >= totalUsers);
 
 			// System protection: admins cannot be blocked or deleted via UI (safety first)
-			const adminsSelected = safeSelectedRows.some(
-				(r) => isUser(r) && (r.role === 'admin' || r.isAdmin)
-			);
+			const adminsSelected = safeSelectedRows.some((r) => isUser(r) && !!r.isAdmin);
 
 			map.delete = isLastUser || adminsSelected;
 

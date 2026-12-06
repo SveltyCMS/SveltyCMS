@@ -130,10 +130,10 @@ describe("user-attribute-policy — privilege escalation defense", () => {
     expect(admin).not.toHaveProperty("currentPassword");
   });
 
-  it("isAdminCaller recognizes admin and super-admin", () => {
+  it("isAdminCaller reads the server-owned flag, never a role string", () => {
     expect(isAdminCaller({ isAdmin: true })).toBe(true);
-    expect(isAdminCaller({ role: "admin" })).toBe(true);
-    expect(isAdminCaller({ role: "super-admin" })).toBe(true);
+    expect(isAdminCaller({ role: "admin" })).toBe(false);
+    expect(isAdminCaller({ role: "super-admin" })).toBe(false);
     expect(isAdminCaller({ role: "editor", isAdmin: false })).toBe(false);
     expect(isAdminCaller(null)).toBe(false);
   });

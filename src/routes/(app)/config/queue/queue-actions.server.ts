@@ -14,7 +14,7 @@ function requireAdminPermission() {
     const event = getRequestEvent();
     if (event) {
       if (!event.locals.user) throw error(401, "Unauthorized");
-      if (!event.locals.isAdmin && event.locals.user.role !== "admin") {
+      if (!event.locals.isAdmin) {
         throw error(403, "Admin privileges required");
       }
     }

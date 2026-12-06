@@ -149,6 +149,42 @@ export function isSystemAdmin(
   return evaluateSystemAdmin(user, roles).isSystemAdmin;
 }
 
+/**
+ * Role-row lookup for the per-tenant administrator flag.
+ *
+ * Resolves each assigned role reference against the installed role catalog and
+ * returns true only when a matched ROW carries `isAdmin: true` and is visible to
+ * the user's scope: a global row (tenantId null) or a row of the same tenant.
+ * An id/name that resolves to nothing grants nothing — no role, no authority.
+ */
+export function roleRowsGrantAdmin(
+  roleRefs: readonly unknown[],
+  roles: readonly Role[] | null | undefined,
+  tenantId?: string | null,
+): boolean {
+  if (!Array.isArray(roles) || roles.length === 0) return false;
+  const scope = tenantId === undefined || tenantId === null ? null : String(tenantId);
+  const wanted = roleRefs
+    .filter((ref) => ref !== undefined && ref !== null && String(ref).trim() !== "")
+    .map((ref) => String(ref));
+  if (wanted.length === 0) return false;
+
+  for (const role of roles) {
+    const matches = wanted.some(
+      (ref) => String(role._id) === ref || String((role as { name?: unknown }).name ?? "") === ref,
+    );
+    if (!matches) continue;
+    if (!flagIsTrue((role as { isAdmin?: unknown }).isAdmin)) continue;
+    const roleTenant = (role as { tenantId?: unknown }).tenantId;
+    const roleScope =
+      roleTenant === undefined || roleTenant === null || String(roleTenant).trim() === ""
+        ? null
+        : String(roleTenant);
+    if (roleScope === null || roleScope === scope) return true;
+  }
+  return false;
+}
+
 export interface SystemAdminAuditInput {
   /** `override` = cross-tenant action, `grant` = granting/reserving master authority. */
   action: "cross_tenant_access" | "grant_system_authority";

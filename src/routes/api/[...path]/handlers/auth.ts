@@ -35,6 +35,7 @@ import {
   evaluateSystemAdmin,
   isMasterOnlyRoleIdentifier,
   recordSystemAdminAudit,
+  roleRowsGrantAdmin,
 } from "@src/databases/auth/system-admin";
 import { readSessionCookie, clearAllSessionCookies } from "@utils/security/session-cookie";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
@@ -1238,6 +1239,13 @@ export async function handleCreateUser(event: RequestEvent, cms: LocalCMS, tenan
     }
   }
   const payload = isAdmin ? body : sanitizeClientUserAttributePatch(body, { isAdmin: false });
+  if (isAdmin) {
+    // The denormalised `isAdmin` flag is derived from the assigned role ROW
+    // (tenant-aware, fail closed on an unknown role). `role` is client-writable;
+    // a literal string never decides authority.
+    const assigned = [payload.role, ...(Array.isArray(payload.roleIds) ? payload.roleIds : [])];
+    payload.isAdmin = roleRowsGrantAdmin(assigned, event.locals.roles, tenantId);
+  }
   const result = await cms.auth.createUser(payload, { tenantId });
   if (!result.success) throw new AppError(result.message || "Failed to create user", 400);
   // Granting master authority is a high-severity event even when the caller is

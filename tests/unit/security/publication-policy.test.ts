@@ -33,17 +33,18 @@ describe("publication-policy — draft isolation & privilege gating", () => {
     expect(resolvePublicationFilter({ user: viewerUser }, "draft")).toBe("published");
   });
 
-  it("allows admin users to choose any publication filter and defaults to all", () => {
-    const adminRoleUser = { _id: "admin1", role: "admin" };
-    expect(resolvePublicationFilter({ user: adminRoleUser }, "all")).toBe("all");
-    expect(resolvePublicationFilter({ user: adminRoleUser }, "draft")).toBe("draft");
-    expect(resolvePublicationFilter({ user: adminRoleUser }, "published")).toBe("published");
-    expect(resolvePublicationFilter({ user: adminRoleUser }, undefined)).toBe("all");
-
+  it("allows admins (server-owned flag) to choose any publication filter and defaults to all", () => {
     const adminFlagUser = { _id: "admin2", isAdmin: true };
     expect(resolvePublicationFilter({ user: adminFlagUser }, "all")).toBe("all");
     expect(resolvePublicationFilter({ user: adminFlagUser }, "draft")).toBe("draft");
     expect(resolvePublicationFilter({ user: adminFlagUser }, undefined)).toBe("all");
+  });
+
+  it("does not treat a client-writable role string as admin authority", () => {
+    const roleOnly = { _id: "admin1", role: "admin" };
+    expect(resolvePublicationFilter({ user: roleOnly }, "all")).toBe("published");
+    expect(resolvePublicationFilter({ user: roleOnly }, "draft")).toBe("published");
+    expect(resolvePublicationFilter({ user: roleOnly }, undefined)).toBe("published");
   });
 
   it("forces editor role without draft permissions to published", () => {

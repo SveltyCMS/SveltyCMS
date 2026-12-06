@@ -840,7 +840,7 @@ export class CollectionsNamespace {
     const stream = modifyStream(streamResult.data as unknown as AsyncIterable<EntryData>, {
       collection: collectionModel,
       fields: schema.fields as FieldInstance[],
-      user: user || ({ _id: "system", role: "admin" } as any),
+      user: user || ({ _id: "system", role: "admin", isAdmin: true } as any),
       type: "GET",
       tenantId: tenantId as string,
       collectionName: schema.name,
@@ -1066,7 +1066,7 @@ export class CollectionsNamespace {
     if (isThenable(entryData)) entryData = await entryData;
     m1?.();
 
-    const effectiveUser = system ? { _id: "system", role: "admin" } : user;
+    const effectiveUser = system ? { _id: "system", role: "admin", isAdmin: true } : user;
 
     if (!system) {
       assertCreateAccessAllowed(schema.name || String(schema._id), entryData, {
@@ -1093,7 +1093,6 @@ export class CollectionsNamespace {
       // every normal collection. `workflowKnownAbsent` keeps the cheap path.
       if (
         !isAdmin(effectiveUser) &&
-        effectiveUser?.role !== "admin" &&
         !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
       ) {
         const workflowService = await getWorkflowServiceLazy();
@@ -1362,7 +1361,7 @@ export class CollectionsNamespace {
     if (isThenable(updateData)) updateData = await updateData;
     m1u?.();
 
-    const effectiveUser = system ? { _id: "system", role: "admin" } : user;
+    const effectiveUser = system ? { _id: "system", role: "admin", isAdmin: true } : user;
 
     // 🔒 OPTIMISTIC LOCKING: the caller tells us which version it loaded.
     // `casRowVersion` is the value the UPDATE must still match — the comparison
@@ -1403,7 +1402,6 @@ export class CollectionsNamespace {
       if (explicitPublish) {
         if (
           !isAdmin(effectiveUser) &&
-          effectiveUser?.role !== "admin" &&
           !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
         ) {
           const workflowService = await getWorkflowServiceLazy();
@@ -1513,7 +1511,6 @@ export class CollectionsNamespace {
     if (
       !system &&
       !isAdmin(effectiveUser) &&
-      effectiveUser?.role !== "admin" &&
       requestedStatus !== "unpublish" &&
       requestedStatus !== "draft" &&
       modifiesContentFields &&

@@ -56,7 +56,7 @@ describe("system-shared guards", () => {
   });
 
   it("returns the admin user", () => {
-    const user = { role: "admin", _id: "u1" };
+    const user = { role: "admin", _id: "u1", isAdmin: true };
     expect(requireAdminUser(eventFor("http://x/api/system", user))).toBe(user);
   });
 

@@ -41,6 +41,7 @@ import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import {
   createLink,
+  matchesShareToken,
   validateLink,
   createBulkArchive,
   streamArchive,
@@ -48,6 +49,7 @@ import {
   resolveMediaPathUnderRoot,
   type ShareLink,
 } from "@src/utils/media/sharing";
+import { redactShareLinksMetadata } from "@src/utils/media/share-link-public";
 import { hashSharePassword, verifySharePassword } from "@src/utils/media/share-link-hash.server";
 import {
   breakdownFromAggregates,
@@ -326,9 +328,11 @@ export async function handleMediaRoutes(
         // modal adopts this payload, and an envelope-only body used to blank it.
         return rawResponse(
           event,
-          await cms.media.update(method, sanitizeMediaUpdatePayload(await request.json()), {
-            tenantId,
-          }),
+          redactMediaPayload(
+            await cms.media.update(method, sanitizeMediaUpdatePayload(await request.json()), {
+              tenantId,
+            }),
+          ),
         );
       case "DELETE":
         return await handleDeleteRoutes(event, cms, tenantId, user, method, segments);
@@ -383,10 +387,12 @@ async function handleGetRoutes(
 
   return successResponse(
     event,
-    await cms.media.findById(method, {
-      tenantId,
-      prefix: url.searchParams.get("prefix") || undefined,
-    }),
+    redactMediaPayload(
+      await cms.media.findById(method, {
+        tenantId,
+        prefix: url.searchParams.get("prefix") || undefined,
+      }),
+    ),
   );
 }
 
@@ -508,7 +514,7 @@ export async function handleMediaBatchGet(
     throw new AppError(result.message || "Failed to load media documents", 500);
   }
 
-  return successResponse(event, result.data ?? []);
+  return successResponse(event, redactMediaPayload(result.data ?? []));
 }
 
 export async function handleMediaExists(event: RequestEvent, cms: LocalCMS, tenantId: DatabaseId) {
@@ -527,7 +533,7 @@ export async function handleMediaList(
 ) {
   const cacheKey = `media:list:${tenantId || "global"}:${url.search}`;
   const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantId as string);
-  if (cached) return rawResponse(event, cached);
+  if (cached) return rawResponse(event, redactMediaPayload(cached));
 
   const fetchList = () =>
     cms.media.find({
@@ -541,10 +547,13 @@ export async function handleMediaList(
     });
 
   const res = await cacheService.coalesceQuery(cacheKey, fetchList);
-  if (res && res.success) {
-    cacheService.set(cacheKey, res, 5000, tenantId as string);
+  // Cache the redacted projection: a cached row must never carry the token back
+  // out on a later request, and the raw token has no read-side use anyway.
+  const redacted = res ? redactMediaPayload(res) : res;
+  if (redacted && redacted.success) {
+    cacheService.set(cacheKey, redacted, 5000, tenantId as string);
   }
-  return rawResponse(event, res);
+  return rawResponse(event, redacted);
 }
 
 /**
@@ -1155,17 +1164,46 @@ export async function handleMediaVersionRestore(
 
 /**
  * A share entry as persisted under `media.metadata.sharedLinks`.
- * `expiry` is the legacy field name still written by older links/seeds.
+ *
+ * `tokenHash` is the only capability form: the SHA-256 digest of the raw token.
+ * The raw token is returned once at creation and never stored, so there is no
+ * second token field to read.
  */
 interface StoredShareLink {
   active?: boolean;
   createdAt?: string;
   downloadCount?: number;
   expiresAt?: string | null;
-  expiry?: string | null;
   passwordHash?: string;
-  token: string;
   tokenHash?: string;
+}
+
+/** Stable secret identity of a stored link, for read-back verification. */
+function shareLinkKey(link: StoredShareLink): string | undefined {
+  return link.tokenHash;
+}
+
+/**
+ * Removes share-link capabilities from a media payload before it leaves the
+ * API. The raw token is returned exactly once, at creation; list/get responses
+ * expose only non-secret metadata (`active`, `expiresAt`, `downloadCount`, …).
+ */
+function redactMediaPayload<T>(payload: T): T {
+  if (Array.isArray(payload)) {
+    return payload.map((item) => redactMediaPayload(item)) as T;
+  }
+  if (!payload || typeof payload !== "object") return payload;
+  const record = payload as Record<string, unknown>;
+  // `DatabaseResult` envelopes carry the row(s) under `data`.
+  const redactedData =
+    record.data && typeof record.data === "object" ? redactMediaPayload(record.data) : record.data;
+  const metadata = record.metadata;
+  const redactedMetadata =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? redactShareLinksMetadata(metadata as Record<string, unknown>)
+      : metadata;
+  if (redactedData === record.data && redactedMetadata === metadata) return payload;
+  return { ...record, data: redactedData, metadata: redactedMetadata } as T;
 }
 
 /** `null` = the row exists but carries no `sharedLinks` array yet. */
@@ -1209,12 +1247,22 @@ async function patchSharedLinks(
   // link that did not exist. Read back and refuse to answer 200 in that case.
   const verify = await cms.media.findById(mediaId, { tenantId });
   const stored = verify.success ? readStoredLinks(verify.data) : null;
-  const storedTokens = stored ? new Set(stored.map((candidate) => candidate.token)) : null;
+  const storedKeys = stored
+    ? new Set(
+        stored
+          .map((candidate) => shareLinkKey(candidate))
+          .filter((key): key is string => typeof key === "string"),
+      )
+    : null;
+  const expectedKeys = next
+    .map((link) => shareLinkKey(link))
+    .filter((key): key is string => typeof key === "string");
   const confirmed =
     stored !== null &&
-    storedTokens !== null &&
+    storedKeys !== null &&
     stored.length === next.length &&
-    next.every((link) => storedTokens.has(link.token));
+    expectedKeys.length === next.length &&
+    expectedKeys.every((key) => storedKeys.has(key));
   if (!confirmed) {
     logger.error("[Share] Link patch not visible after write", {
       mediaId,
@@ -1255,8 +1303,10 @@ export async function handleMediaShareCreate(
   await patchSharedLinks(cms, mediaId, tenantId, (links) => [
     ...links,
     {
-      token: link.rawToken,
-      tokenHash: link.token,
+      // Capability handling: persist only the digest. `link.tokenHash` is the
+      // SHA-256 hash produced by `createLink`; the raw token is returned to
+      // the caller below and is never stored.
+      tokenHash: link.tokenHash,
       expiresAt: link.expiresAt,
       passwordHash: link.passwordHash,
       downloadCount: 0,
@@ -1286,7 +1336,7 @@ export async function handleMediaShareRevoke(
   // `revoke()` is an immutable helper (returns a new link) — the previous
   // call discarded its return value, so revoking was a silent no-op.
   await patchSharedLinks(cms, mediaId, tenantId, (links) => {
-    const idx = links.findIndex((l) => l.token === token);
+    const idx = links.findIndex((l) => matchesShareToken(l, token));
     if (idx === -1) throw new AppError("Share link not found", 404);
     const next = [...links];
     next[idx] = { ...links[idx], active: false };
@@ -1318,7 +1368,7 @@ export async function handleMediaShareExtend(
   // `extend()` is immutable too — read the patched array back instead of the
   // stale `links[idx]` the helper never mutated.
   const links = await patchSharedLinks(cms, mediaId, tenantId, (current) => {
-    const idx = current.findIndex((l) => l.token === token);
+    const idx = current.findIndex((l) => matchesShareToken(l, token));
     if (idx === -1) throw new AppError("Share link not found", 404);
     const expiresAt = new Date(current[idx].expiresAt ?? Date.now());
     expiresAt.setHours(expiresAt.getHours() + hours);
@@ -1328,7 +1378,7 @@ export async function handleMediaShareExtend(
   });
 
   return successResponse(event, {
-    expiresAt: links.find((link) => link.token === token)?.expiresAt,
+    expiresAt: links.find((link) => matchesShareToken(link, token))?.expiresAt,
   });
 }
 
@@ -1360,15 +1410,17 @@ export async function handleMediaShareDownload(
     throw new AppError("Media document record unavailable", 404);
 
   const item = mediaRes.data as unknown as ShareableMediaItem;
-  const link = (item.metadata?.sharedLinks || []).find((l: StoredShareLink) => l.token === token);
+  const link = (item.metadata?.sharedLinks || []).find((l: StoredShareLink) =>
+    matchesShareToken(l, token),
+  );
   if (!link)
     throw new AppError("Target delivery link registration mismatch or signature expired", 404);
 
   const shareLink: ShareLink = {
     _id: id as DatabaseId,
-    token: link.tokenHash || link.token,
+    tokenHash: link.tokenHash ?? "",
     active: link.active !== false,
-    expiresAt: (link.expiresAt || link.expiry) as ShareLink["expiresAt"],
+    expiresAt: link.expiresAt as ShareLink["expiresAt"],
     downloadCount: link.downloadCount || 0,
     fileId: id as DatabaseId,
     createdBy: "system" as DatabaseId,
@@ -1408,7 +1460,7 @@ export async function handleMediaShareDownload(
   // Bump the counter through a partial patch: the whole-blob write also
   // rewrote every other metadata key from this request's snapshot.
   const downloadLinks = (item.metadata?.sharedLinks || []).map((candidate: StoredShareLink) =>
-    candidate.token === token
+    matchesShareToken(candidate, token)
       ? { ...candidate, downloadCount: (candidate.downloadCount || 0) + 1 }
       : candidate,
   );
@@ -1973,7 +2025,7 @@ export async function handleMediaSearch(
   }
 
   return successResponse(event, {
-    files: enrichedFiles,
+    files: redactMediaPayload(enrichedFiles),
     total: result.total,
     matched: result.matched,
   });

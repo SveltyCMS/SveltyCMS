@@ -755,7 +755,6 @@ async function signUpInternal(event: RequestEvent, input: any) {
       username: u,
       password: p,
       role,
-      isAdmin: role === "admin",
       tenantId: tid as DatabaseId,
       isRegistered: true,
       lastAuthMethod: "security",
@@ -797,7 +796,7 @@ async function signUpInternal(event: RequestEvent, input: any) {
   // instead of a 403 page right after the account was created.
   return {
     success: true,
-    redirectPath: resolveUserPostAuthLanding(ur.data?.user ?? { role, isAdmin: role === "admin" }, {
+    redirectPath: resolveUserPostAuthLanding(ur.data?.user ?? { role }, {
       roles: event.locals.roles,
       isAdmin: event.locals.isAdmin === true,
     }),
@@ -996,7 +995,11 @@ async function resetPWInternal(event: RequestEvent, input: any) {
   }
 
   try {
-    await auth.invalidateAllUserSessions(user._id);
+    // The tenant must travel with the revocation: the distributed user marker is
+    // stored inside the tenant's cache namespace, and readers resolve
+    // `auth:revoke:user:<id>` there. Without it the marker landed in the default
+    // namespace and warm sessions on other workers stayed valid.
+    await auth.invalidateAllUserSessions(user._id, { tenantId: user.tenantId ?? undefined });
   } catch (err) {
     // The credential is already rotated — surface the failure in logs, but do
     // not report a failed reset that the user would have to repeat.

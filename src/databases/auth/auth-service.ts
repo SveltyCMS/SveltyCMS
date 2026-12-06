@@ -221,7 +221,7 @@ export class Auth {
         throw error(400, "Email and password (or OAuth/SAML provider context) are required");
       }
 
-      if (isMultiTenantEnabled() && !tenantId && userData.role !== "admin") {
+      if (isMultiTenantEnabled() && !tenantId && !isAdmin(userData)) {
         throw error(400, "Tenant ID is required in multi-tenant mode");
       }
 

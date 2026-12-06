@@ -572,7 +572,6 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     if (
       WRITE_HTTP_METHODS.has(request.method) &&
       !isAdmin(locals.user) &&
-      locals.user?.role !== "admin" &&
       locals.user?._id !== "system"
     ) {
       const collection = getCollectionFromPath(url.pathname);

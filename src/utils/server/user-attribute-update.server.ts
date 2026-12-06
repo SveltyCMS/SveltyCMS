@@ -107,12 +107,9 @@ async function recordPrivilegeEscalation(
  * while a role row keeps its display name on `name`.
  */
 function roleGrantsAdmin(role: Role | null | undefined): boolean {
-  if (!role) return false;
-  if (role.isAdmin === true) return true;
-  const name = String(role.name ?? "")
-    .trim()
-    .toLowerCase();
-  return name === "admin" || name === "super-admin";
+  // The role ROW is the authority. A role whose display name is "admin" but
+  // whose row does not carry `isAdmin` grants nothing (fail closed).
+  return role?.isAdmin === true;
 }
 
 /**

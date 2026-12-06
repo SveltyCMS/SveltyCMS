@@ -3,6 +3,7 @@
  * @description Unit tests for Media API security hardening (Tenant Isolation & IDOR protection).
  */
 
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { createMockSuperAdmin } from "../utils/mock-factories";
@@ -273,13 +274,27 @@ describe("Media API Security Unit Tests", () => {
       const body = (await response.json()) as { data?: { token?: string } };
       expect(body.data?.token).toBeTruthy();
       expect(metadata.sharedLinks).toHaveLength(1);
+
+      // The raw capability is returned once and never persisted; the stored row
+      // carries only its SHA-256 digest.
+      const stored = (metadata.sharedLinks as Array<Record<string, unknown>>)[0];
+      expect(stored).not.toHaveProperty("token");
+      expect(stored.tokenHash).toBe(
+        createHash("sha256").update(String(body.data?.token)).digest("hex"),
+      );
     });
   });
 
   describe("DELETE /api/media/share/:id/:token", () => {
     it("persists the revoked state returned by the immutable helper", async () => {
       const metadata: Record<string, unknown> = {
-        sharedLinks: [{ token: "tok-1", active: true, expiresAt: "2099-01-01T00:00:00.000Z" }],
+        sharedLinks: [
+          {
+            tokenHash: createHash("sha256").update("tok-1").digest("hex"),
+            active: true,
+            expiresAt: "2099-01-01T00:00:00.000Z",
+          },
+        ],
       };
       (dbAdapter!.crud.findOne as any).mockResolvedValue({
         success: true,
@@ -312,7 +327,13 @@ describe("Media API Security Unit Tests", () => {
   describe("PATCH /api/media/share/:id/:token", () => {
     it("persists the extended expiry instead of the discarded helper return", async () => {
       const metadata: Record<string, unknown> = {
-        sharedLinks: [{ token: "tok-1", active: true, expiresAt: "2099-01-01T00:00:00.000Z" }],
+        sharedLinks: [
+          {
+            tokenHash: createHash("sha256").update("tok-1").digest("hex"),
+            active: true,
+            expiresAt: "2099-01-01T00:00:00.000Z",
+          },
+        ],
       };
       (dbAdapter!.crud.findOne as any).mockResolvedValue({
         success: true,

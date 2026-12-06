@@ -54,6 +54,7 @@ import {
   verifyChecksum as verifyChecksumWithProfile,
 } from "@utils/security/checksum";
 import { hybridOpen, hybridSeal, isMlKemAvailable } from "@utils/security/hybrid-kem";
+import { sanitizeExportRecord } from "@utils/security/sanitize-export";
 import {
   deriveKeyId,
   encodeBackupEnvelope,
@@ -150,20 +151,11 @@ const SENSITIVE_SETTING_PATTERNS = [
   "PAYPAL",
 ];
 
-/** Sensitive fields stripped from backed-up entries. */
-const SENSITIVE_FIELDS = new Set([
-  "password",
-  "passwordHash",
-  "hashedPassword",
-  "secret",
-  "token",
-  "apiKey",
-  "privateKey",
-  "encryptionKey",
-  "jwtSecret",
-  "refreshToken",
-  "accessToken",
-]);
+/**
+ * Sensitive fields are stripped by the shared `sanitizeExportRecord` helper —
+ * the same recursion (objects + arrays, depth-capped) used by the content
+ * package export. Never re-declare a local field list here.
+ */
 
 // ---------------------------------------------------------------------------
 // Encryption helpers
@@ -2158,16 +2150,7 @@ export class BackupService {
    * Strips sensitive fields from an entry before backup.
    */
   private sanitizeEntry(entry: Record<string, unknown>): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(entry)) {
-      if (SENSITIVE_FIELDS.has(key)) continue;
-      if (value && typeof value === "object" && !Array.isArray(value)) {
-        result[key] = this.sanitizeEntry(value as Record<string, unknown>);
-      } else {
-        result[key] = value;
-      }
-    }
-    return result;
+    return sanitizeExportRecord(entry);
   }
 
   /**

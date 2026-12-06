@@ -540,13 +540,11 @@ function svelteInspectorInjectPlugin(): Plugin {
       order: "pre",
       handler(code, id) {
         const norm = id.replace(/\\/g, "/");
-        if (
-          !(
-            norm.includes("vite-plugin-svelte") &&
-            norm.includes("inspector") &&
-            norm.includes("Inspector.svelte")
-          )
-        ) {
+        if (!(
+          norm.includes("vite-plugin-svelte") &&
+          norm.includes("inspector") &&
+          norm.includes("Inspector.svelte")
+        )) {
           return null;
         }
 

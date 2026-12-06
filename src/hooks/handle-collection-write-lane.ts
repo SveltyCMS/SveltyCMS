@@ -457,8 +457,7 @@ export function isSimpleWriteLaneAuthorized(args: {
   permRev?: number;
   isAdmin?: boolean;
 }): boolean {
-  const admin =
-    args.isAdmin !== undefined ? args.isAdmin : isAdmin(args.user) || args.user?.role === "admin";
+  const admin = args.isAdmin !== undefined ? args.isAdmin : isAdmin(args.user);
   if (!admin && !hasPermissionBitmask(args.permMask ?? 0n, "collections:write")) {
     return false;
   }

@@ -378,7 +378,7 @@ async function tryGraphqlFastPath(
   // projection decline, and anything unsafe falls through to the SDK path.
   const hot = ensureSchemaHotFlags(targetCollection);
   const role = (ctx.user as { role?: string } | null)?.role;
-  const admin = isAdmin(ctx.user) || role === "admin";
+  const admin = isAdmin(ctx.user);
   const rawHooks = (targetCollection as { hooks?: Record<string, unknown> }).hooks;
   const wireReadSafe =
     !hot._hasEncryptedFields &&

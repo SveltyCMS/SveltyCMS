@@ -745,12 +745,10 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         shouldEnforceCompletedSetupRedirect &&
         (isSystemOperationallyReady || IS_STRICT_SETUP_CHECK)
       ) {
-        if (
-          !(
-            event.request.method === "POST" &&
-            (event.url.pathname + event.url.search).includes("/completeSetup")
-          )
-        ) {
+        if (!(
+          event.request.method === "POST" &&
+          (event.url.pathname + event.url.search).includes("/completeSetup")
+        )) {
           logger.debug(`Blocked request to ${pathname} - setup already complete and system ready`);
           return new Response(null, {
             status: 302,
