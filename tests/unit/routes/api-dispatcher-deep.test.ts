@@ -933,3 +933,38 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
     }
   });
 });
+
+describe("Catch-all API Dispatcher (+server.ts) — boundaries", () => {
+  it("rejects an oversized declared body inside _handler before reading it", async () => {
+    const event = createMockRequestEvent({
+      path: "settings",
+      method: "POST",
+      headers: { "content-length": String(API_MAX_BODY_SIZE_BYTES + 1) },
+    });
+    // The shared mock omits body; a real POST always carries one, and the
+    // in-handler guard only runs when it does (the outer apiHandler guard is
+    // tested separately and would otherwise mask this branch).
+    Object.defineProperty(event.request, "body", { value: {}, configurable: true });
+
+    await expect(_handler(event)).rejects.toMatchObject({
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+  });
+
+  it("requires authentication for a capability-protected plugin on a public path", async () => {
+    const handler = vi.fn(async () => json({ plugin: "ok" }));
+    pluginRouteRegistry.register("capability-plugin", {
+      method: "GET",
+      path: "/api/preview",
+      requiredCapabilities: ["collections:read"],
+      handler,
+    });
+    dispMocks.pluginGetState.mockResolvedValueOnce({ enabled: true });
+
+    const res = await GET(createMockRequestEvent({ path: "preview", user: null, bypass: false }));
+
+    expect(res.status).toBe(401);
+    expect(handler).not.toHaveBeenCalled();
+  });
+});

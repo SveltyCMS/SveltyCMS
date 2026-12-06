@@ -25,7 +25,10 @@ import {
   isMasterOnlyRoleIdentifier,
   isReservedRoleIdentifier,
   isSystemAdmin,
+  recordSystemAdminAudit,
+  roleRowsGrantAdmin,
 } from "@src/databases/auth/system-admin";
+import { logger } from "@utils/logger";
 import { handleCreateUser } from "@src/routes/api/[...path]/handlers/auth";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
 import { AuthNamespace } from "@src/services/sdk/namespaces/auth-namespace";
@@ -405,5 +408,45 @@ describe("role catalog writes", () => {
 
     expect(result.success).toBe(false);
     expect(result).toMatchObject({ error: { code: "FORBIDDEN_SYSTEM_ROLE" } });
+  });
+});
+
+describe("system-admin decision edges", () => {
+  it("fails closed when there is no user", () => {
+    expect(evaluateSystemAdmin(null, roleSet)).toEqual({ isSystemAdmin: false, reason: "no-user" });
+    expect(evaluateSystemAdmin(undefined, roleSet)).toEqual({
+      isSystemAdmin: false,
+      reason: "no-user",
+    });
+  });
+
+  it("treats non-string, non-object role values as unmatched", () => {
+    expect(isReservedRoleIdentifier(42)).toBe(false);
+    expect(isReservedRoleIdentifier(null)).toBe(false);
+  });
+
+  it("grants no role-row admin when the catalog or the reference set is empty", () => {
+    expect(roleRowsGrantAdmin(["admin"], undefined)).toBe(false);
+    expect(roleRowsGrantAdmin([], roleSet)).toBe(false);
+    expect(roleRowsGrantAdmin(["   "], roleSet)).toBe(false);
+  });
+
+  it("never throws when the audit sink is unavailable", async () => {
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    vi.mocked(auditLogService.log).mockRejectedValueOnce(new Error("audit sink down"));
+    try {
+      await expect(
+        recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: "failure",
+          actor: masterAdmin,
+          targetTenantId: "tenant-b",
+          path: "/api/collections",
+        }),
+      ).resolves.toBeUndefined();
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
