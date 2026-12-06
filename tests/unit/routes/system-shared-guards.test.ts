@@ -22,8 +22,20 @@ import {
   resolveRequestTenant,
 } from "../../../src/routes/api/[...path]/handlers/system/system-shared";
 
-function eventFor(url: string, user: Record<string, unknown> | null): RequestEvent {
-  return { url: new URL(url), locals: { user, isAdmin: false } } as unknown as RequestEvent;
+const GLOBAL_ADMIN_ROLE = {
+  _id: "admin",
+  name: "Administrator",
+  isAdmin: true,
+  permissions: [],
+  tenantId: null,
+};
+
+function eventFor(
+  url: string,
+  user: Record<string, unknown> | null,
+  roles: Array<Record<string, unknown>> = [GLOBAL_ADMIN_ROLE],
+): RequestEvent {
+  return { url: new URL(url), locals: { user, roles, isAdmin: false } } as unknown as RequestEvent;
 }
 
 describe("system-shared guards", () => {
@@ -54,27 +66,77 @@ describe("system-shared guards", () => {
     expect(requireTenant("")).toBe("");
   });
 
-  it("lets a super-admin override the tenant", () => {
-    expect(
+  it("lets a master admin (tenantless, global admin role row) override the tenant", async () => {
+    await expect(
       resolveRequestTenant(
-        eventFor("http://x/api/automations?tenantId=t2", { role: "super-admin" }),
-        "t1",
-        {
-          role: "super-admin",
-        },
-      ),
-    ).toBe("t2");
-  });
-
-  it("blocks a tenant override for other admins", () => {
-    expect(() =>
-      resolveRequestTenant(
-        eventFor("http://x/api/automations?tenantId=t2", { role: "admin" }),
+        eventFor("http://x/api/automations?tenantId=t2", {
+          _id: "master",
+          role: "admin",
+          isAdmin: true,
+          tenantId: null,
+        }),
         "t1",
         {
           role: "admin",
+          isAdmin: true,
+          tenantId: null,
+          roleIds: ["admin"] as never,
         },
       ),
-    ).toThrow(expect.objectContaining({ status: 403 }));
+    ).resolves.toBe("t2");
+  });
+
+  it("blocks a tenant override for tenant-bound admins", async () => {
+    await expect(
+      resolveRequestTenant(
+        eventFor("http://x/api/automations?tenantId=t2", {
+          _id: "ta",
+          role: "admin",
+          isAdmin: true,
+          tenantId: "t1",
+        }),
+        "t1",
+        {
+          role: "admin",
+          isAdmin: true,
+          tenantId: "t1" as never,
+          roleIds: ["admin"] as never,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("blocks a tenant-bound principal whose role string is super-admin", async () => {
+    await expect(
+      resolveRequestTenant(
+        eventFor("http://x/api/automations?tenantId=t2", {
+          _id: "forged",
+          role: "super-admin",
+          isAdmin: true,
+          tenantId: "t1",
+        }),
+        "t1",
+        {
+          role: "super-admin",
+          isAdmin: true,
+          tenantId: "t1" as never,
+          roleIds: ["super-admin"] as never,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("blocks a tenantless admin whose role row cannot be resolved", async () => {
+    await expect(
+      resolveRequestTenant(
+        eventFor(
+          "http://x/api/automations?tenantId=t2",
+          { _id: "ghost", role: "admin", isAdmin: true, tenantId: null },
+          [],
+        ),
+        "t1",
+        { role: "admin", isAdmin: true, tenantId: null, roleIds: ["admin"] as never },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

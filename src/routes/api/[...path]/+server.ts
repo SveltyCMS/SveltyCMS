@@ -43,6 +43,7 @@ import {
   SYSTEM_DASHBOARD_PERMISSION,
 } from "@src/databases/auth/dashboard-access";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { pluginRouteRegistry } from "@src/plugins/plugin-route-registry";
 import {
@@ -492,17 +493,39 @@ export const _handler = async (event: RequestEvent) => {
     locals.tenantId = ownerTenantId;
   }
 
-  // Support tenantId override for super-admins
+  // RULE: cross-tenant override is master-only and server-owned. The decision
+  // is made once in `evaluateSystemAdmin` (admin flag + no tenant binding + a
+  // global admin role ROW) — never from the client-writable role string. Shared
+  // with GraphQL, so the two transports cannot drift.
   if (url.searchParams.has("tenantId")) {
     const candidateTenant = url.searchParams.get("tenantId")!;
-    if (user?.role !== "super-admin" || !/^[A-Za-z0-9_-]{1,64}$/.test(candidateTenant)) {
+    const decision = evaluateSystemAdmin(user, locals.roles);
+    const isCrossTenant = candidateTenant !== String(tenantId ?? "");
+    if (!decision.isSystemAdmin || !/^[A-Za-z0-9_-]{1,64}$/.test(candidateTenant)) {
+      if (isCrossTenant) {
+        await recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: "failure",
+          actor: user,
+          targetTenantId: candidateTenant,
+          path: url.pathname,
+          details: { reason: decision.reason, code: "FORBIDDEN_OR_INVALID_TENANT" },
+        });
+      }
       throw new AppError(
-        user?.role !== "super-admin"
-          ? "Forbidden: Cannot override tenantId"
-          : "Invalid tenantId format",
-        user?.role !== "super-admin" ? 403 : 400,
-        user?.role !== "super-admin" ? "FORBIDDEN" : "INVALID_TENANT_ID",
+        !decision.isSystemAdmin ? "Forbidden: Cannot override tenantId" : "Invalid tenantId format",
+        !decision.isSystemAdmin ? 403 : 400,
+        !decision.isSystemAdmin ? "FORBIDDEN" : "INVALID_TENANT_ID",
       );
+    }
+    if (isCrossTenant) {
+      await recordSystemAdminAudit({
+        action: "cross_tenant_access",
+        result: "success",
+        actor: user,
+        targetTenantId: candidateTenant,
+        path: url.pathname,
+      });
     }
     tenantId = candidateTenant as DatabaseId;
     locals.tenantId = candidateTenant as DatabaseId;

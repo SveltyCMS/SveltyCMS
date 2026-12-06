@@ -39,9 +39,34 @@ const cleanStatus = {
   unmetRequirements: [],
 };
 
-const adminCtx = { user: { _id: "u1", isAdmin: true, role: "admin" } };
-const superCtx = { user: { _id: "root", isAdmin: true, role: "super-admin" } };
-const editorCtx = { user: { _id: "u2", isAdmin: false, role: "editor" } };
+const GLOBAL_ADMIN_ROLE = {
+  _id: "admin",
+  name: "Administrator",
+  isAdmin: true,
+  permissions: [],
+  tenantId: null,
+};
+const EDITOR_ROLE = {
+  _id: "editor",
+  name: "Editor",
+  isAdmin: false,
+  permissions: [],
+  tenantId: null,
+};
+
+const adminCtx = {
+  user: { _id: "u1", isAdmin: true, role: "admin", tenantId: "tenant-a" },
+  roles: [GLOBAL_ADMIN_ROLE, EDITOR_ROLE],
+};
+// Master: server-owned claim — tenantless, global admin role row.
+const masterCtx = {
+  user: { _id: "root", isAdmin: true, role: "admin", tenantId: null },
+  roles: [GLOBAL_ADMIN_ROLE],
+};
+const editorCtx = {
+  user: { _id: "u2", isAdmin: false, role: "editor", tenantId: "tenant-a" },
+  roles: [EDITOR_ROLE],
+};
 
 beforeEach(() => {
   mocks.getStatus.mockReset().mockResolvedValue(cleanStatus);
@@ -82,10 +107,22 @@ describe("GraphQL data operations — tenant scope", () => {
     expect(mocks.runExport).not.toHaveBeenCalled();
   });
 
-  it("allows a foreign tenantId for a super-admin", async () => {
+  it("allows a foreign tenantId for a master admin", async () => {
     const q = dataOperationsQueryResolvers(adapter, "tenant-a");
-    await q.configStatus({}, { tenantId: "tenant-b" }, superCtx as never);
+    await q.configStatus({}, { tenantId: "tenant-b" }, masterCtx as never);
     expect(mocks.getStatus).toHaveBeenCalledWith("tenant-b");
+  });
+
+  it("rejects a tenant-bound principal whose role string is super-admin", async () => {
+    const q = dataOperationsQueryResolvers(adapter, "tenant-a");
+    const forgedCtx = {
+      user: { _id: "forged", isAdmin: true, role: "super-admin", tenantId: "tenant-a" },
+      roles: [GLOBAL_ADMIN_ROLE],
+    };
+    await expect(q.configStatus({}, { tenantId: "tenant-b" }, forgedCtx as never)).rejects.toThrow(
+      /Cannot access other tenants/,
+    );
+    expect(mocks.getStatus).not.toHaveBeenCalled();
   });
 
   it("falls back to the session tenant when no argument is given", async () => {

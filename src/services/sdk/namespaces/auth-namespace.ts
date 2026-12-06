@@ -32,6 +32,11 @@ import {
   isAcceptablePermissionId,
 } from "@src/databases/auth/permissions";
 import { sessionTtlMs, isAdmin } from "@src/databases/auth/constants";
+import {
+  evaluateSystemAdmin,
+  isReservedRoleIdentifier,
+  recordSystemAdminAudit,
+} from "@src/databases/auth/system-admin";
 import { invalidateRolesCache } from "@src/hooks/handle-authorization";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
@@ -841,6 +846,62 @@ export class AuthNamespace {
       }
       const existingRoleIds = new Set(existingRoleById.keys());
       const incomingRoleIds = new Set(roles.map((r: Role) => r._id));
+
+      // RULE: reserved role ids/names (admin, super-admin, owner, system,
+      // master — trimmed, case-insensitive) may only be minted by a master
+      // administrator. The decision comes from the single shared decision
+      // point, using the same role rows this save is about.
+      //
+      // The global built-ins are visible to every tenant's role list and are
+      // echoed back on save; that echo is not a new role. Only a *new* id/name,
+      // or a rename onto a reserved name, is refused — otherwise a normal
+      // tenant save (which includes the global `admin` row) would 403.
+      const roleDecision = evaluateSystemAdmin(user, existingRoles);
+      if (!roleDecision.isSystemAdmin) {
+        const reservedViolation = roles.find((role) => {
+          if (!isReservedRoleIdentifier(role)) return false;
+          const existing = existingRoleById.get(role._id);
+          if (!existing) return true;
+          return isReservedRoleIdentifier(role.name) && !isReservedRoleIdentifier(existing.name);
+        });
+        if (reservedViolation) {
+          await recordSystemAdminAudit({
+            action: "grant_system_authority",
+            result: "failure",
+            actor: user,
+            targetTenantId: tenantId,
+            path: "api/user/update-roles",
+            details: {
+              operation: "update_roles",
+              reason: roleDecision.reason,
+              requestedRole: String(reservedViolation._id),
+              requestedName: reservedViolation.name,
+            },
+          });
+          raise(
+            403,
+            "Only a master administrator can create a reserved role",
+            "FORBIDDEN_SYSTEM_ROLE",
+          );
+        }
+      } else {
+        const reservedCreated = roles.filter(
+          (role) => isReservedRoleIdentifier(role) && !existingRoleById.has(role._id),
+        );
+        if (reservedCreated.length > 0) {
+          await recordSystemAdminAudit({
+            action: "grant_system_authority",
+            result: "success",
+            actor: user,
+            targetTenantId: tenantId,
+            path: "api/user/update-roles",
+            details: {
+              operation: "update_roles",
+              createdRoles: reservedCreated.map((role) => String(role._id)),
+            },
+          });
+        }
+      }
 
       // A role that is still referenced cannot be deleted. Deleting it anyway
       // leaves every assignee resolving to a zero mask (403 on every request)

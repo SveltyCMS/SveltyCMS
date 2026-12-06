@@ -17,6 +17,8 @@
 
 import { GraphQLScalarType, Kind } from "graphql";
 import type { IDBAdapter } from "@databases/db-interface";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
+import type { Role } from "@src/databases/auth/types";
 import type { PublicationFilter } from "@src/utils/security/publication-policy";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { lazyModule } from "@utils/lazy-module";
@@ -294,7 +296,15 @@ export const dataOperationsMutationFields = `
 // ---------------------------------------------------------------------------
 
 interface GraphQLContext {
-  user?: { isAdmin?: boolean; _id?: string; role?: string };
+  user?: {
+    isAdmin?: boolean;
+    _id?: string;
+    role?: string;
+    roleIds?: string[];
+    tenantId?: string | null;
+  };
+  /** Hydrated role rows from locals — required to resolve master authority. */
+  roles?: Role[];
   tenantId?: string | null;
   /** Publication visibility of the request (resolved in +server.ts context). */
   publicationFilter?: PublicationFilter;
@@ -313,11 +323,11 @@ interface GraphQLContext {
  * Fails closed when a multi-tenant deployment has no session tenant, instead of
  * silently trusting the argument.
  */
-function resolveGraphQLTenant(
+async function resolveGraphQLTenant(
   argTenantId: string | undefined | null,
   sessionTenantId: string | undefined | null,
   ctx: GraphQLContext,
-): string | undefined {
+): Promise<string | undefined> {
   const session = sessionTenantId ?? "";
   const requested = argTenantId ?? "";
 
@@ -327,9 +337,20 @@ function resolveGraphQLTenant(
   }
 
   if (requested && requested !== session) {
-    // `toLowerCase()` only on the rare cross-tenant attempt, never on the hot
-    // same-tenant path (which returns the session tenant above).
-    if ((ctx.user?.role ?? "").toLowerCase() === "super-admin") return requested;
+    // RULE: the GraphQL tenant argument goes through the SAME decision point as
+    // the REST `?tenantId=` override (evaluateSystemAdmin): server-owned claim,
+    // global admin role row, no tenant binding. A role string cannot unlock a
+    // tenant on either transport.
+    const decision = evaluateSystemAdmin(ctx.user, ctx.roles);
+    await recordSystemAdminAudit({
+      action: "cross_tenant_access",
+      result: decision.isSystemAdmin ? "success" : "failure",
+      actor: ctx.user,
+      targetTenantId: requested,
+      path: "graphql",
+      details: { reason: decision.reason },
+    });
+    if (decision.isSystemAdmin) return requested;
     throw new Error("Forbidden: Cannot access other tenants");
   }
 
@@ -347,7 +368,9 @@ export function dataOperationsQueryResolvers(_dbAdapter: IDBAdapter, tenantId?: 
     configStatus: async (_: unknown, args: { tenantId?: string }, ctx: GraphQLContext) => {
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { configService } = await loadConfigServiceModule();
-      const status = await configService.getStatus(resolveGraphQLTenant(args.tenantId, tid, ctx));
+      const status = await configService.getStatus(
+        await resolveGraphQLTenant(args.tenantId, tid, ctx),
+      );
       return {
         status: status.status,
         changes: {
@@ -365,7 +388,9 @@ export function dataOperationsQueryResolvers(_dbAdapter: IDBAdapter, tenantId?: 
     backupList: async (_: unknown, args: { tenantId?: string }, ctx: GraphQLContext) => {
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { backupService } = await loadBackupServiceModule();
-      const result = await backupService.listBackups(resolveGraphQLTenant(args.tenantId, tid, ctx));
+      const result = await backupService.listBackups(
+        await resolveGraphQLTenant(args.tenantId, tid, ctx),
+      );
       return result.backups.map((b) => ({
         path: b.path,
         label: b.label,
@@ -385,7 +410,7 @@ export function dataOperationsQueryResolvers(_dbAdapter: IDBAdapter, tenantId?: 
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { contentSyncService } = await loadContentSyncServiceModule();
       const channels = await contentSyncService.listChannels(
-        resolveGraphQLTenant(args.tenantId, tid, ctx),
+        await resolveGraphQLTenant(args.tenantId, tid, ctx),
       );
       return channels.map((c) => ({
         channelId: c.channelId,
@@ -432,7 +457,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { configService } = await loadConfigServiceModule();
       const result = await configService.performExport({
-        tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+        tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
       });
       return {
         dirPath: result.dirPath,
@@ -447,7 +472,9 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
     ) => {
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { configService } = await loadConfigServiceModule();
-      const status = await configService.getStatus(resolveGraphQLTenant(args.tenantId, tid, ctx));
+      const status = await configService.getStatus(
+        await resolveGraphQLTenant(args.tenantId, tid, ctx),
+      );
 
       const allChanges = [
         ...status.changes.new.map((e) => ({ ...e, action: "create" })),
@@ -493,7 +520,9 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { configService } = await loadConfigServiceModule();
 
-      const status = await configService.getStatus(resolveGraphQLTenant(args.tenantId, tid, ctx));
+      const status = await configService.getStatus(
+        await resolveGraphQLTenant(args.tenantId, tid, ctx),
+      );
       const hasDestructive = status.changes.deleted.length > 0;
 
       if (hasDestructive && !args.confirmed) {
@@ -505,7 +534,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
 
       try {
         await configService.performImport({
-          tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+          tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
         });
         return {
           success: true,
@@ -530,7 +559,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       const { contentPackageService } = await loadContentPackageServiceModule();
       const result = await contentPackageService.validateExport({
         collections: args.collections,
-        tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+        tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
         userId: (ctx.user as any)?._id ?? ctx.user,
       });
       return {
@@ -550,7 +579,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       try {
         const pkg = await contentPackageService.runExport({
           collections: args.collections,
-          tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+          tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
           userId: (ctx.user as any)?._id ?? ctx.user,
         });
         return {
@@ -574,7 +603,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { contentPackageService } = await loadContentPackageServiceModule();
       const result = await contentPackageService.validateImport(args.package as any, {
-        tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+        tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
       });
       return {
         valid: result.valid,
@@ -593,7 +622,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { backupService } = await loadBackupServiceModule();
       const result = await backupService.createBackup({
-        tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+        tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
         userId: (ctx.user as any)?._id ?? ctx.user,
         includeMedia: args.includeMedia ?? false,
       });
@@ -614,7 +643,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       const { backupService } = await loadBackupServiceModule();
       const result = await backupService.restoreBackup(args.backupPath, {
         confirmed: args.confirmed,
-        tenantId: resolveGraphQLTenant(args.tenantId, tid, ctx),
+        tenantId: await resolveGraphQLTenant(args.tenantId, tid, ctx),
         userId: (ctx.user as any)?._id ?? ctx.user,
       });
       return {
@@ -638,7 +667,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
 
       const schema = contentStore.getCollection(
         args.collectionName,
-        resolveGraphQLTenant(args.tenantId, tid, ctx) ?? null,
+        (await resolveGraphQLTenant(args.tenantId, tid, ctx)) ?? null,
       );
       if (!schema) {
         throw new Error(`Collection not found: "${args.collectionName}"`);
@@ -688,7 +717,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
       if (!collectionId) {
         // The planId was generated by createPlan; try looking up all collections
         const allCollections = contentStore.getCollections(
-          resolveGraphQLTenant(args.tenantId, tid, ctx) ?? null,
+          (await resolveGraphQLTenant(args.tenantId, tid, ctx)) ?? null,
         );
         for (const col of allCollections) {
           const freshPlan = await MigrationEngine.createPlan(col as any);
@@ -708,7 +737,7 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
 
       const schema = contentStore.getCollection(
         collectionId,
-        resolveGraphQLTenant(args.tenantId, tid, ctx) ?? null,
+        (await resolveGraphQLTenant(args.tenantId, tid, ctx)) ?? null,
       );
       if (!schema) {
         throw new Error(`Collection not found: "${collectionId}"`);

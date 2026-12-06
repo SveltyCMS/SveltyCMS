@@ -170,3 +170,17 @@ export function isAdmin(user: any): boolean {
   const role = String(user.role ?? "").toLowerCase();
   return role === "admin" || role === "super-admin";
 }
+
+/**
+ * True when the principal is bound to a tenant.
+ *
+ * The tenant binding is written by the server at provisioning/session time and
+ * is on the client-write denylist (`PRIVILEGED_USER_FIELDS` contains `tenantId`),
+ * so it is the one placement signal a caller cannot forge in a request body.
+ * Master/system-admin authority is decided in `./system-admin.ts`, which is the
+ * single decision point shared by REST and GraphQL.
+ */
+export function isTenantScoped(user: any): boolean {
+  const tenantId = user?.tenantId;
+  return tenantId !== undefined && tenantId !== null && String(tenantId).trim() !== "";
+}

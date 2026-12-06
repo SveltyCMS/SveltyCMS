@@ -28,8 +28,14 @@ import {
   getSessionCookieName,
   isSecureCookieContext,
   isAdmin,
+  isTenantScoped,
   SESSION_COOKIE_NAME,
 } from "@src/databases/auth/constants";
+import {
+  evaluateSystemAdmin,
+  isMasterOnlyRoleIdentifier,
+  recordSystemAdminAudit,
+} from "@src/databases/auth/system-admin";
 import { readSessionCookie, clearAllSessionCookies } from "@utils/security/session-cookie";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
 const loadSamlAuthModule = /* @__PURE__ */ lazyModule(
@@ -1154,11 +1160,60 @@ export async function handleBackChannelLogoutRoute(event: RequestEvent) {
  * - Defense-in-depth: non-admin callers never keep privilege fields
  *   (`role`/`roles`/`isAdmin`/`roleIds`/`permissions`) — same strip semantics as
  *   `update-user-attributes` and `PUT /api/user/:id`.
+ * - RULE: only a master administrator (the server-owned claim evaluated by
+ *   `evaluateSystemAdmin`) may grant system authority. A tenant admin passes
+ *   the `isAdmin` gate but must not be able to mint a `"super-admin"`/master
+ *   account from a client-writable body field.
  */
 export async function handleCreateUser(event: RequestEvent, cms: LocalCMS, tenantId: DatabaseId) {
   const body = (await event.request.json()) as Record<string, unknown>;
   const caller = event.locals.user;
   const isAdmin = isAdminCaller(caller);
+  // RULE: master authority is the server-owned claim evaluated in
+  // `system-admin.ts` (admin flag + no tenant binding + a global admin role
+  // row). A client-writable role string never decides this.
+  const systemAdminDecision = evaluateSystemAdmin(caller, event.locals.roles);
+  const systemAdmin = systemAdminDecision.isSystemAdmin;
+
+  // Fail closed: an admin whose claim cannot be resolved (roles not hydrated)
+  // and who has no tenant binding must not create users — otherwise it could
+  // mint a tenantless account, which is exactly how a master is provisioned.
+  if (isAdmin && !systemAdmin && !isTenantScoped(caller)) {
+    raise(
+      403,
+      "Admin account is not a master administrator and has no tenant scope",
+      "FORBIDDEN_SYSTEM_SCOPE",
+    );
+  }
+
+  // The caller supplies role/roleIds verbatim here, so a tenant-scoped admin
+  // must be refused rather than silently stripped: the attempt is a privilege
+  // escalation and belongs in the audit trail.
+  const requestedRoles = [
+    body.role,
+    ...(Array.isArray(body.roleIds) ? body.roleIds : []),
+    ...(Array.isArray(body.roles) ? body.roles : []),
+  ];
+  if (isAdmin && !systemAdmin && requestedRoles.some(isMasterOnlyRoleIdentifier)) {
+    await recordSystemAdminAudit({
+      action: "grant_system_authority",
+      result: "failure",
+      actor: caller,
+      targetTenantId: tenantId,
+      path: event.url.pathname,
+      details: {
+        operation: "create_user",
+        reason: systemAdminDecision.reason,
+        requestedRoles: requestedRoles.filter((role) => isMasterOnlyRoleIdentifier(role)),
+      },
+    });
+    raise(
+      403,
+      "Only a master administrator can grant system administrator authority",
+      "FORBIDDEN_SYSTEM_ROLE",
+    );
+  }
+
   if (!isAdmin && hasPrivilegedUserFields(body)) {
     const strippedFields = PRIVILEGED_USER_FIELDS.filter((field) => Object.hasOwn(body, field));
     logger.warn(`[Auth] Stripped privileged fields from create-user (user=${caller?._id})`);
@@ -1185,6 +1240,23 @@ export async function handleCreateUser(event: RequestEvent, cms: LocalCMS, tenan
   const payload = isAdmin ? body : sanitizeClientUserAttributePatch(body, { isAdmin: false });
   const result = await cms.auth.createUser(payload, { tenantId });
   if (!result.success) throw new AppError(result.message || "Failed to create user", 400);
+  // Granting master authority is a high-severity event even when the caller is
+  // allowed to do it. Reserved-role assignment or a tenantless admin account is
+  // the provisioning path for another master.
+  const created = (result.data ?? {}) as { tenantId?: string | null; _id?: unknown };
+  if (
+    systemAdmin &&
+    (requestedRoles.some(isMasterOnlyRoleIdentifier) || !isTenantScoped(created))
+  ) {
+    await recordSystemAdminAudit({
+      action: "grant_system_authority",
+      result: "success",
+      actor: caller,
+      targetTenantId: created.tenantId ?? tenantId,
+      path: event.url.pathname,
+      details: { operation: "create_user", targetUserId: String(created._id ?? "") },
+    });
+  }
   // 🛡️ Strip the password hash (and other server-only fields) from the response
   // AND the locals.apiData stash — the raw adapter record must never leave the server.
   return successResponse(event, sanitizeUserForResponse(result.data), 201);
