@@ -99,9 +99,22 @@ function flagIsTrue(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
 }
 
+/**
+ * Global-scope test for a stored role row.
+ *
+ * SQL adapters persist a system row with tenantId null/absent; the MongoDB
+ * adapter stores the same row under the "global" sentinel (see its safeQuery
+ * filtering). Both mean the same scope, and a row stored under one convention
+ * must not stop being a global admin row when the platform changes.
+ */
+function isGlobalTenantValue(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  const normalized = String(value).trim().toLowerCase();
+  return normalized === "" || normalized === "global";
+}
+
 function roleIsGlobal(role: Role): boolean {
-  const tenantId = (role as { tenantId?: unknown }).tenantId;
-  return tenantId === undefined || tenantId === null || String(tenantId).trim() === "";
+  return isGlobalTenantValue((role as { tenantId?: unknown }).tenantId);
 }
 
 /**
@@ -176,10 +189,7 @@ export function roleRowsGrantAdmin(
     if (!matches) continue;
     if (!flagIsTrue((role as { isAdmin?: unknown }).isAdmin)) continue;
     const roleTenant = (role as { tenantId?: unknown }).tenantId;
-    const roleScope =
-      roleTenant === undefined || roleTenant === null || String(roleTenant).trim() === ""
-        ? null
-        : String(roleTenant);
+    const roleScope = isGlobalTenantValue(roleTenant) ? null : String(roleTenant);
     if (roleScope === null || roleScope === scope) return true;
   }
   return false;

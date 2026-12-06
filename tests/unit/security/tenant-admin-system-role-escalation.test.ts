@@ -284,8 +284,34 @@ describe("POST /api/user/create-user", () => {
     );
   });
 
+  it("resolves a missing role catalog from the DB for a tenantless admin", async () => {
+    const cms = makeCms();
+
+    const response = (await handleCreateUser(
+      makeEvent(
+        { email: "db-roles@example.com", password: "Str0ng!Passw0rd", role: "admin" },
+        masterAdmin,
+        { roles: [] },
+      ),
+      cms,
+      null as never,
+    )) as unknown as Response;
+
+    expect(response.status).toBe(201);
+    expect((cms as any).auth.createUser).toHaveBeenCalled();
+  });
+
   it("fails closed for a tenantless admin whose claim cannot be resolved", async () => {
     const cms = makeCms();
+    // The handler now resolves a missing catalog from the DB; make that read
+    // fail so the claim really is unresolvable.
+    const { getDb } = await import("@src/databases/db");
+    const db = getDb() as {
+      auth?: { getAllRoles?: (...args: never[]) => Promise<unknown> };
+    } | null;
+    if (db?.auth?.getAllRoles) {
+      vi.spyOn(db.auth, "getAllRoles").mockRejectedValueOnce(new Error("role catalog unavailable"));
+    }
 
     await expect(
       handleCreateUser(
@@ -448,5 +474,25 @@ describe("system-admin decision edges", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe("system-admin role-row scope portability", () => {
+  it("treats the MongoDB global tenant sentinel as global scope", () => {
+    // MongoDB persists system role rows with tenantId "global" while SQL
+    // adapters use null; both are the global layer.
+    const mongoGlobalAdmin = { ...globalAdminRole, tenantId: "global" } as Role;
+
+    expect(evaluateSystemAdmin(masterAdmin, [mongoGlobalAdmin])).toEqual({
+      isSystemAdmin: true,
+      reason: "master",
+    });
+    expect(roleRowsGrantAdmin(["admin"], [mongoGlobalAdmin], "tenant-a")).toBe(true);
+  });
+
+  it("still refuses a tenant-owned admin row", () => {
+    const tenantOwned = { ...globalAdminRole, tenantId: "tenant-b" } as Role;
+    expect(evaluateSystemAdmin(masterAdmin, [tenantOwned]).isSystemAdmin).toBe(false);
+    expect(roleRowsGrantAdmin(["admin"], [tenantOwned], "tenant-a")).toBe(false);
   });
 });

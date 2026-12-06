@@ -1173,7 +1173,31 @@ export async function handleCreateUser(event: RequestEvent, cms: LocalCMS, tenan
   // RULE: master authority is the server-owned claim evaluated in
   // `system-admin.ts` (admin flag + no tenant binding + a global admin role
   // row). A client-writable role string never decides this.
-  const systemAdminDecision = evaluateSystemAdmin(caller, event.locals.roles);
+  // The authorization hook deliberately skips the role fetch on the API admin
+  // path (hot path), so the catalog can be absent here. Resolve it for this
+  // cold write path before deciding authority: without the role ROW a
+  // tenantless admin claim is unresolvable and fails closed.
+  let callerRoles = event.locals.roles;
+  if ((!Array.isArray(callerRoles) || callerRoles.length === 0) && isAdmin) {
+    try {
+      const installedRoles = await (
+        await loadDbModule()
+      )
+        .getDb()
+        ?.auth?.getAllRoles?.(
+          isTenantScoped(caller)
+            ? ({ tenantId } as BaseQueryOptions)
+            : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+        );
+      if (Array.isArray(installedRoles) && installedRoles.length > 0) {
+        callerRoles = installedRoles;
+        event.locals.roles = installedRoles;
+      }
+    } catch {
+      /* fail closed on the decision below */
+    }
+  }
+  const systemAdminDecision = evaluateSystemAdmin(caller, callerRoles);
   const systemAdmin = systemAdminDecision.isSystemAdmin;
 
   // Fail closed: an admin whose claim cannot be resolved (roles not hydrated)

@@ -22,7 +22,7 @@
         "src/databases/auth/endpoint-authorization.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-06",
+      "reviewed_at": "2026-12-07",
       "fingerprint": "c1a0c5235750b027661b5f5f96f2104cc778b140e54de3ed3727d51fbf606a22",
       "owner": "platform",
       "review_interval_days": 90,
@@ -57,8 +57,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-12-06",
-      "fingerprint": "69b01fe3410b347b977b5c9d38acd979b62e76ba58b55a276c410ed509f0226f",
+      "reviewed_at": "2026-12-07",
+      "fingerprint": "1e2d59e633f5cfd9a3e6d0883abeb12d2b18a45be407ebc67626d09db231c52a",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -104,7 +104,7 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-12-06",
+      "reviewed_at": "2026-12-07",
       "fingerprint": "ca2301427faf23eb830a6ac6cdcf8e6c14b080f49c8d71f4d838b6b08f40093b",
       "owner": "content",
       "review_interval_days": 60,
@@ -130,7 +130,7 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-12-06",
+      "reviewed_at": "2026-12-07",
       "fingerprint": "89c108a8579ead35912c01aafc4349bc634c809c4c942f6d795d57826c5c5a60",
       "owner": "media",
       "review_interval_days": 90,
@@ -156,7 +156,7 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-12-06",
+      "reviewed_at": "2026-12-07",
       "fingerprint": "62114e9587e7d1d3e19038a12dccba577d88503d3a36373195cc28c0a16e3acf",
       "owner": "admin",
       "review_interval_days": 180,
@@ -212,7 +212,7 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-06",
+      "reviewed_at": "2026-12-07",
       "fingerprint": "c0de7d5a99cc5037962fcb6dc9113889a3de61a6dc4065972a966fe60b1a0fa9",
       "owner": "system",
       "review_interval_days": 180,
