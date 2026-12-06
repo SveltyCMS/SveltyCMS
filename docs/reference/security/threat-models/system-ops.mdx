@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-05"
+updated: "2026-12-07"
 tags:
   - "security"
   - "threat-model"
@@ -27,6 +27,13 @@ setup/test-isolation gates. **Related surfaces:** api-dispatch, auth-session,
 content-write. **Critical paths:** `hooks.server.ts`, the fast lane and state
 gate, security headers, test isolation, the setup handler and the test bypass —
 a change there fails the gate even when a supporting endpoint changes.
+
+> **Review 2026-12-07** — `handle-collection-read-lane.ts` builds the list body
+> with native `JSON.stringify` (byte-identical to the deleted hand-rolled
+> serializer) and keeps list bodies in their own response-cache key namespace
+> (`collectionListLaneCacheKey`), because they are built without the per-row
+> `_collection` meta. Cache scope, tenant keys, epoch/tag invalidation and the
+> Read-After-Write contract are unchanged.
 
 > **Review 2026-12-02** — the collection read lane forwards the caller's
 > tenant-scoped role rows into the SDK read path, so the publication clamp is

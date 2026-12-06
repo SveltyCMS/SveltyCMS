@@ -132,6 +132,84 @@ export function mapEntryValues<T extends Record<string, unknown>>(
   return mapped as T;
 }
 
+/**
+ * Pre-compiled translated-field plan for one (schema.fields, language, mode).
+ *
+ * `mapEntryValues` re-walks the schema for every row: it re-checks `translated`,
+ * re-derives the storage key and re-reads `options.language`. A list page pays
+ * that walk once per row for the same answer. The plan is the walk, done once;
+ * the per-row work is then a shallow copy plus one `resolveLocalizedValue` per
+ * translated key.
+ *
+ * Duplicate keys stay in schema order on purpose: the row-local walk resolved a
+ * duplicated field twice, and the plan must reproduce that exactly.
+ */
+export interface EntryValuePlan {
+  readonly language: string;
+  readonly mode: EntryValueMode;
+  /** Storage keys of the translated fields, in schema order. */
+  readonly keys: readonly string[];
+}
+
+/** Compile the translated-field walk for one schema/language/mode. */
+export function compileEntryValuePlan(
+  fields: readonly unknown[] | null | undefined,
+  options: MapEntryValuesOptions,
+): EntryValuePlan {
+  const keys: string[] = [];
+  if (Array.isArray(fields)) {
+    for (const rawField of fields) {
+      const field = rawField as MappableField | null;
+      if (!field || typeof field !== "object" || !field.translated) continue;
+      const key = fieldKey(field);
+      if (!key) continue;
+      keys.push(key);
+    }
+  }
+  return { language: options.language, mode: options.mode, keys };
+}
+
+/**
+ * `mapEntryValues` with the schema walk hoisted out (see `compileEntryValuePlan`).
+ * Behaviour is identical to `mapEntryValues` for every language and mode,
+ * including a schema with no translated fields.
+ */
+export function mapEntryValuesWithPlan<T extends Record<string, unknown>>(
+  entry: T,
+  plan: EntryValuePlan,
+): T {
+  const mapped: Record<string, unknown> = { ...entry };
+  const { language, mode, keys } = plan;
+
+  if (mode === "list") {
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const value = mapped[key];
+      // Project locale maps (and empty structured placeholders) to this
+      // language; plain values (legacy strings, numbers) are display-ready.
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        mapped[key] = resolveLocalizedValue(value, language);
+      }
+    }
+    return mapped as T;
+  }
+
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const value = mapped[key];
+    if (typeof value === "string") {
+      mapped[key] = { [language]: value };
+    } else if (value === null || value === undefined) {
+      mapped[key] = { [language]: "" };
+    } else if (typeof value === "object" && !Array.isArray(value)) {
+      // Keep every locale; the editor must be able to write them all back.
+      mapped[key] = deepClone(value);
+    }
+  }
+
+  return mapped as T;
+}
+
 /** Result shape of a point read (`GET /api/collections/:collection/:entry`). */
 export interface EntryReadResult {
   success: boolean;

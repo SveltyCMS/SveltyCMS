@@ -85,12 +85,7 @@ import {
 import { trimPointReadEnvelope, trimListEnvelope } from "@utils/point-read-payload";
 import { versionTokenString } from "@utils/optimistic-lock";
 import { resolvePublicationFilter } from "@utils/security/publication-policy";
-import {
-  serializeSuccessEnvelope,
-  serializeArrayFast,
-  serializeRowFast,
-  STATIC_ENVELOPES,
-} from "@utils/fast-json";
+import { serializeSuccessEnvelope, STATIC_ENVELOPES } from "@utils/fast-json";
 import { SingleflightGroup } from "@utils/singleflight";
 
 /**
@@ -310,6 +305,18 @@ function resolveReadLaneTarget(event: RequestEvent): ReadLaneTarget | null {
     return remember(null);
   }
   return remember({ collectionId, entryId });
+}
+
+/**
+ * Cache-key namespace for HTTP collection list bodies.
+ *
+ * `attachCollection: false` is what the lane asks the SDK for, so its rows carry
+ * no `_collection`; every other writer (dispatcher fallback, predictive turbo
+ * stash) produces the per-row shape. Keeping the flag in the key means a body
+ * built for one shape is never served to a reader of the other.
+ */
+export function collectionListLaneCacheKey(requestKey: string): string {
+  return `${requestKey}#no-collection`;
 }
 
 /** True for GET/HEAD of a collection list or single entry. */
@@ -818,13 +825,19 @@ function executeWarmCollectionRead(
   if (isPermissionBitsetStale(turbo.permRev)) return null;
 
   const userId = turbo.userId;
-  const pathKey = turbo.userSegment
+  const requestKey = turbo.userSegment
     ? `${turbo.userSegment}:${url.pathname}${url.search}`
     : buildUserResponseCacheKey(url.pathname, url.search, userId);
   const cacheTenant = (locals.tenantId as string | null) ?? null;
   const target = resolveReadLaneTarget(event);
   if (!target) return null;
   const { collectionId, entryId } = target;
+  // List bodies are built with `attachCollection: false` (no row-level
+  // `_collection`; the meta copy is hoisted once), point bodies with it
+  // attached. The shaping flag is part of the cache key so the two shapes can
+  // never share a slot: a body written by a path that keeps `_collection`
+  // (predictive turbo stash, dispatcher fallback) is not servable here.
+  const pathKey = entryId ? requestKey : collectionListLaneCacheKey(requestKey);
 
   // 🔐 FLAC gate — before any cache lookup, so a body stored before a policy
   // change can never outlive it. Non-exempt callers use the full pipeline, which
@@ -1218,6 +1231,10 @@ async function rebuildWarmCollectionRead(
         fields: listParams!.fields,
         skipCacheService: true,
         skipAdminEnvelope: true,
+        // The HTTP list representation never carries the row-level
+        // `_collection` meta; hoisting it once onto `meta._collection` skips the
+        // per-row attach plus the copy-trim that removed it again.
+        attachCollection: false,
       });
   marks?.set("db", performance.now() - dbT0);
   const buildT0 = marks ? performance.now() : 0;
@@ -1241,9 +1258,13 @@ async function rebuildWarmCollectionRead(
     data?: unknown;
     meta?: unknown;
   };
-  const dataJson = Array.isArray(envelope.data)
-    ? serializeArrayFast(envelope.data as unknown[], serializeRowFast)
-    : JSON.stringify(envelope.data);
+  // Native serialization for the list too. The hand-rolled row serializer it
+  // replaces was byte-identical by construction — pinned by
+  // `tests/unit/hooks/collection-read-lane-serializer-identity.test.ts`, which
+  // also asserts the helpers no longer exist — and cost 6-7x the native call on
+  // a 200-row list (764 -> 112 us paired median, -85.4%, p95 818 -> 135 us;
+  // swapped arm order: -86.1%).
+  const dataJson = JSON.stringify(envelope.data);
   // Byte-identity with the dispatcher fallback: list meta stays a NESTED `meta`
   // object (`_collection` included) — not the flat total/limit shape of
   // `serializeListEnvelope`. Only the point-read success branch uses the

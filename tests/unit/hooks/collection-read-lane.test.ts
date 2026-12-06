@@ -54,6 +54,7 @@ import {
   tryCollectionReadLane,
   isWirePlaneAdmissible,
   computeCollectionWireMeta,
+  collectionListLaneCacheKey,
 } from "@src/hooks/handle-collection-read-lane";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { contentStore } from "@src/stores/content-registry.svelte";
@@ -166,10 +167,8 @@ describe("collection read lane single-flight", () => {
     expect(first.headers.get("X-Cache")).toBe("MISS");
     expect(findMock).toHaveBeenCalledTimes(1);
 
-    const key = buildUserResponseCacheKey(
-      "/api/collections/BenchmarkStable",
-      "?limit=100",
-      user._id,
+    const key = collectionListLaneCacheKey(
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
     );
     expect(responseCache.get(key, null)?.body).toContain("cached");
 
@@ -177,6 +176,56 @@ describe("collection read lane single-flight", () => {
     expect(findMock).toHaveBeenCalledTimes(1);
     expect(second.headers.get("X-Cache")).toBe("TURBO-HIT");
     expect(await second.text()).toContain("cached");
+  });
+
+  it("asks the namespace for wire rows without per-row `_collection`", async () => {
+    const meta = { id: "BenchmarkStable", name: "BenchmarkStable", label: "BenchmarkStable" };
+    findMock.mockResolvedValue({
+      success: true,
+      data: [{ _id: "1", title: "wire-row" }],
+      meta: { total: 1, _collection: meta },
+    });
+    const resolve = vi.fn(async () => new Response("pipeline"));
+
+    const res = await tryCollectionReadLane({ event: listEvent(), resolve });
+    expect(findMock).toHaveBeenCalledWith(
+      "BenchmarkStable",
+      expect.objectContaining({ attachCollection: false }),
+    );
+    const body = JSON.parse(await res.text());
+    expect(body.data[0]._collection).toBeUndefined();
+    expect(body.meta._collection).toEqual(meta);
+  });
+
+  it("never serves a body cached under the collection-attached key", async () => {
+    const plainKey = buildUserResponseCacheKey(
+      "/api/collections/BenchmarkStable",
+      "?limit=100",
+      user._id,
+    );
+    responseCache.set(
+      plainKey,
+      {
+        body: '{"success":true,"data":[{"_id":"1","_collection":{"id":"BenchmarkStable"}}]}',
+        etag: '"attached"',
+        byteLength: 74,
+      },
+      300_000,
+      null,
+    );
+    findMock.mockResolvedValue({
+      success: true,
+      data: [{ _id: "1", title: "fresh" }],
+      meta: { total: 1, _collection: { id: "BenchmarkStable" } },
+    });
+    const resolve = vi.fn(async () => new Response("pipeline"));
+
+    const res = await tryCollectionReadLane({ event: listEvent(), resolve });
+    expect(findMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(await res.text());
+    expect(body.data[0]._collection).toBeUndefined();
+    expect(body.data[0].title).toBe("fresh");
+    expect(collectionListLaneCacheKey(plainKey)).not.toBe(plainKey);
   });
 
   it("rebuilds the list from the database after a write (retest M2 guard)", async () => {
@@ -188,10 +237,8 @@ describe("collection read lane single-flight", () => {
     await tryCollectionReadLane({ event: listEvent(), resolve });
     expect(findMock).toHaveBeenCalledTimes(1);
 
-    const key = buildUserResponseCacheKey(
-      "/api/collections/BenchmarkStable",
-      "?limit=100",
-      user._id,
+    const key = collectionListLaneCacheKey(
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
     );
 
     // A structural write (create / delete) evicts collection list bodies so newly created rows are visible.
@@ -411,10 +458,8 @@ describe("collection read lane single-flight", () => {
 
     await tryCollectionReadLane({ event, resolve });
 
-    const key = buildUserResponseCacheKey(
-      "/api/collections/BenchmarkStable",
-      "?limit=100",
-      user._id,
+    const key = collectionListLaneCacheKey(
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
     );
     expect(responseCache.get(key, "tenant-b")?.body).toContain("scoped");
     expect(responseCache.get(key, "tenant-a")).toBeNull();
