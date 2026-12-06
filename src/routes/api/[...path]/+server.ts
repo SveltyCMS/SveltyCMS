@@ -29,20 +29,9 @@ import {
   WRITE_HTTP_METHODS,
 } from "@src/utils/hook-utils";
 import { cacheService } from "@src/databases/cache/cache-service";
-import { hasPermissionWithRoles, isMfaRequiredForUser } from "@src/databases/auth/permissions";
-import {
-  getStaticPermissionBit,
-  hasPermissionBitmask,
-} from "@src/databases/auth/permission-bitmask";
-import {
-  AUTHENTICATED_ENDPOINT_PERMISSION,
-  resolvePermissionId,
-} from "@src/databases/auth/permission-catalog";
-import {
-  DASHBOARD_READ_PERMISSION,
-  SYSTEM_DASHBOARD_PERMISSION,
-} from "@src/databases/auth/dashboard-access";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
+import { checkEndpointPermission as _checkEndpointPermission } from "@src/databases/auth/endpoint-authorization";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { pluginRouteRegistry } from "@src/plugins/plugin-route-registry";
 import {
@@ -194,212 +183,11 @@ const NAMESPACE_MAP = new Map<string, { handler: string; fn: string }>(
   Object.entries(NAMESPACE_CONFIG),
 );
 
-// 🚀 Pre-compiled Sets for O(1) auth-path and self-service action checks
-const EXEMPT_AUTH_ACTIONS = new Set([
-  "me",
-  "login",
-  "logout",
-  "oidc-logout",
-  "oidc-login",
-  "oidc-callback",
-  "sso-providers",
-  "frontchannel-logout",
-  "backchannel-logout",
-  "saml",
-  "2fa",
-]);
-const EXEMPT_USER_MFA_ACTIONS = new Set(["me", "login", "logout", "2fa"]);
-const SELF_PROFILE_ACTIONS = new Set([
-  "update-user-attributes",
-  "save-avatar",
-  "delete-avatar",
-  "verify-password",
-]);
-
-/**
- * Checks authorization for endpoints in a fail-closed manner.
- * When the session carries a 64-bit `permMask` (Phase 2 bitmask engine),
- * the hot inner path is a single `(mask & bit) !== 0n` CPU register operation.
- * Falls back to `hasPermissionWithRoles` for unmapped/dynamic permissions.
- */
-// Exported with `_` prefix (SvelteKit route modules only allow `_`-prefixed
-// custom exports) so the security-audit benchmark can measure the REAL
-// dispatcher gate instead of a synthetic stand-in.
-export function _checkEndpointPermission(
-  user: any,
-  roles: any[],
-  method: string,
-  namespace: string,
-  segments: string[],
-  sessionAmr?: string[],
-  permMask?: bigint,
-): boolean {
-  // Check if endpoint is an exempt auth/2FA/logout path
-  const action = segments[1];
-  const isExemptAuthPath =
-    (namespace === "auth" &&
-      ((!action && method === "GET") ||
-        (action !== undefined && (EXEMPT_AUTH_ACTIONS.has(action) || action.startsWith("2fa"))))) ||
-    (namespace === "user" &&
-      action !== undefined &&
-      (EXEMPT_USER_MFA_ACTIONS.has(action) || action.startsWith("2fa")));
-
-  // 🛡️ ROLE-BASED MFA ENFORCEMENT (P0):
-  // If the user's role mandates MFA, verify that the session carries interactive MFA in AMR.
-  if (!isExemptAuthPath && isMfaRequiredForUser(user, roles)) {
-    const hasMfa = sessionAmr && (sessionAmr.includes("mfa") || sessionAmr.includes("webauthn"));
-    if (!hasMfa) {
-      throw new AppError(
-        "Multi-Factor Authentication is required for your role.",
-        403,
-        "MFA_REQUIRED",
-      );
-    }
-  }
-
-  // 🚀 ADMIN FAST-PATH: System and super admins have all access
-  if (isAdmin(user)) {
-    return true;
-  }
-
-  // SCIM is enterprise-only
-  if (namespace === "scim") {
-    return false;
-  }
-
-  // User management endpoints
-  // GDPR self-service: any authenticated user; handler enforces self-or-admin
-  if (namespace === "gdpr") {
-    return true;
-  }
-
-  // Forms public submission: POST /api/forms/:collection is unauthenticated (handler validates & rate-limits)
-  if (namespace === "forms" && method === "POST") {
-    return true;
-  }
-
-  if (namespace === "user" || namespace === "auth") {
-    // Public / self endpoints are allowed by NAME only — a bare namespace root
-    // (no action) is not public: POST /api/user creates accounts, so it must
-    // fall through to the user:write check below (same for GET /api/user).
-    if (action !== undefined && EXEMPT_AUTH_ACTIONS.has(action)) {
-      return true;
-    }
-    // Bare `GET /api/auth` is self-service (returns only the caller's own session user).
-    if (!action && namespace === "auth" && method === "GET") {
-      return true;
-    }
-    // Role-matrix writes are admin-only (handler also fail-closes).
-    if (action === "update-roles") {
-      return false;
-    }
-    // If updating user attributes, verifying own password, or managing own avatar/sessions:
-    if (action !== undefined && SELF_PROFILE_ACTIONS.has(action) && segments.length === 2) {
-      return true;
-    }
-    if (action === "sessions") {
-      return Boolean(user);
-    }
-    // Specific user routes: /api/user/[userId]
-    // If modifying or reading own profile:
-    if (segments.length >= 2 && segments[1] === user._id) {
-      return true;
-    }
-    // Other user management endpoints require admin or user permissions
-    const requiredPerm = method === "GET" ? "user:read" : "user:write";
-    return hasPermissionWithRoles(user, requiredPerm, roles);
-  }
-
-  // The action's own permission is enforced by runAction, not collections:write.
-  if (
-    namespace === "collections" &&
-    method === "POST" &&
-    segments.length === 4 &&
-    segments[2] === "actions" &&
-    segments[3]
-  ) {
-    return !!user;
-  }
-
-  // Read-only admin-shell bootstrap endpoints needed by every authenticated role
-  // (mutations on theme/widgets stay gated behind `system:settings` below).
-  if (
-    method === "GET" &&
-    ((namespace === "theme" && action === "get-current-theme") ||
-      (namespace === "widgets" && action === "active"))
-  ) {
-    return Boolean(user);
-  }
-
-  // Real-time content SSE stream: seeded editor/reviewer roles carry
-  // `collections:read` (plural) while legacy/custom roles may carry
-  // `collection:read` (singular). Per-event filtering in `sse-authorization.ts`
-  // still enforces per-collection read access on every emitted event.
-  if (method === "GET" && namespace === "content" && action === "events") {
-    if (!user) return false;
-    if (permMask !== undefined && permMask !== 0n) {
-      const sseBit =
-        getStaticPermissionBit("collections:read") | getStaticPermissionBit("collection:read");
-      if (sseBit !== 0n) {
-        return hasPermissionBitmask(permMask, sseBit);
-      }
-    }
-    return (
-      hasPermissionWithRoles(user, "collections:read", roles) ||
-      hasPermissionWithRoles(user, "collection:read", roles)
-    );
-  }
-
-  // Aborting one's own resumable upload is an upload capability, not a
-  // delete capability: the TUS handler enforces session ownership.
-  if (namespace === "media" && segments[1] === "tus" && method === "DELETE") {
-    return !!user && hasPermissionWithRoles(user, "media:write", roles);
-  }
-
-  const mapping = ENDPOINT_PERMISSIONS[namespace];
-  if (!mapping) {
-    // Fail-closed: unmapped namespace
-    return false;
-  }
-
-  const requiredPermission = resolvePermissionId(
-    typeof mapping === "function" ? mapping(method) : mapping,
-  );
-
-  // Wildcard semantics for `API_PERMISSIONS` entries declared as `["*"]`:
-  // authentication is required, no specific permission grant is.
-  if (requiredPermission === AUTHENTICATED_ENDPOINT_PERMISSION) {
-    return Boolean(user);
-  }
-
-  // A mapped permission is never satisfied by an anonymous caller, even when a
-  // stray permMask reaches this helper.
-  if (!user) return false;
-
-  // The dashboard surface is granted by EITHER catalog id: the widget permission
-  // the endpoint map names (`dashboard:read`) or the access grant every seeded
-  // non-admin role carries (`system:dashboard`). Without the second id the
-  // dashboard page loads for a seeded editor but every widget endpoint 403s —
-  // see databases/auth/dashboard-access.ts.
-  const dashboardAccess = requiredPermission === DASHBOARD_READ_PERMISSION;
-
-  // 🚀 64-bit bitmask fast-path: single CPU register instruction when permMask present.
-  // A ZERO mask is not authoritative: it is also what a session minted while the
-  // role rows were unreadable carries. Fall through to the role check — the same
-  // source the mask was derived from — which still denies a user with no grants.
-  if (permMask !== undefined && permMask !== 0n) {
-    const reqBit = dashboardAccess
-      ? getStaticPermissionBit(DASHBOARD_READ_PERMISSION) |
-        getStaticPermissionBit(SYSTEM_DASHBOARD_PERMISSION)
-      : getStaticPermissionBit(requiredPermission);
-    if (reqBit !== 0n) {
-      return hasPermissionBitmask(permMask, reqBit);
-    }
-  }
-
-  if (hasPermissionWithRoles(user, requiredPermission, roles)) return true;
-  return dashboardAccess && hasPermissionWithRoles(user, SYSTEM_DASHBOARD_PERMISSION, roles);
-}
+// The gate itself lives in `@src/databases/auth/endpoint-authorization` so this
+// dispatcher and the API hook share ONE implementation. Imported under its
+// historical `_`-prefixed name and re-exported for the security-audit benchmark
+// and unit tests; SvelteKit still accepts the export because of that prefix.
+export { _checkEndpointPermission };
 
 // ✨ CACHED SDK: Reusable instance to prevent object churn
 let sharedCMS: LocalCMS | null = null;
@@ -440,7 +228,7 @@ function warmDispatcherTurboCache(
   const { tags, skipSharedL1 } = collectionResponseCacheTags(colName, entityDocId);
 
   // Authenticated JSON GETs flow back through handleApiRequests, whose fire-and-forget
-  // task compresses this body once (br+gzip+zstd). The `compressed: {}` guard suppresses
+  // task compresses this body once (the negotiated encoding). The `compressed: {}` guard suppresses
   // duplicate internal compression; public routes skip it because dispatcher is their sole compressor.
   const needsVariantGuard =
     !isPublic && contentType.includes("application/json") && Buffer.byteLength(body, "utf8") > 1024;
@@ -616,11 +404,16 @@ export const _handler = async (event: RequestEvent) => {
   // Fail-closed authorization (core namespaces). Plugin `{ type: "route" }`
   // entries skip ENDPOINT_PERMISSIONS and use requiredCapabilities instead.
   if (
+    !(locals as { __endpointAuthorized?: boolean }).__endpointAuthorized &&
     !isPublic &&
     !pluginMatch &&
     !(locals as any).__testBypass &&
     request.method.toUpperCase() !== "OPTIONS"
   ) {
+    // Fallback for requests that did not pass `handle-api-requests` (fast
+    // lanes, plugin routes, test bypass, no hydrated roles). The hook evaluates
+    // this same shared gate once and sets `__endpointAuthorized`; when it did,
+    // this block is skipped — one evaluation per request, never two.
     const roles = locals.roles || [];
     if (
       !_checkEndpointPermission(
@@ -654,26 +447,29 @@ export const _handler = async (event: RequestEvent) => {
   const commerceMutation =
     namespace === "commerce" && MUTATION_HTTP_METHODS.has(request.method.toUpperCase());
   const stripeWebhook = namespace === "stripe" && segments[1] === "webhook";
-  const isVerifiedTestMode =
-    typeof process !== "undefined" &&
-    process.env?.TEST_MODE === "true" &&
-    (process.env?.NODE_ENV !== "production" ||
-      Boolean(process.env?.TEST_API_SECRET) ||
-      process.env?.ALLOW_TEST_MODE_IN_PROD === "true");
   if (
     (!isPublic || commerceMutation) &&
     !stripeWebhook &&
     !pluginRoutePublic &&
     !(locals as any).__testBypass &&
-    !isVerifiedTestMode &&
     !(user as any)?.isApiKey &&
     !(user as any)?.isApiToken &&
     MUTATION_HTTP_METHODS.has(request.method.toUpperCase())
   ) {
-    const isSecure = isSecureCookieContext(url.protocol, url.hostname);
-    const csrfResult = validateCsrfForRequest(cookies, request, isSecure);
-    if (!csrfResult.isValid)
-      throw new AppError(`Security violation: ${csrfResult.error}`, 403, "CSRF_VIOLATION");
+    // Only mutations reach this branch, so the env probe below (three
+    // `process.env` reads) is no longer paid by every read request.
+    const isVerifiedTestMode =
+      typeof process !== "undefined" &&
+      process.env?.TEST_MODE === "true" &&
+      (process.env?.NODE_ENV !== "production" ||
+        Boolean(process.env?.TEST_API_SECRET) ||
+        process.env?.ALLOW_TEST_MODE_IN_PROD === "true");
+    if (!isVerifiedTestMode) {
+      const isSecure = isSecureCookieContext(url.protocol, url.hostname);
+      const csrfResult = validateCsrfForRequest(cookies, request, isSecure);
+      if (!csrfResult.isValid)
+        throw new AppError(`Security violation: ${csrfResult.error}`, 403, "CSRF_VIOLATION");
+    }
   }
 
   // --- Body Size Limit (prevents memory exhaustion) ---

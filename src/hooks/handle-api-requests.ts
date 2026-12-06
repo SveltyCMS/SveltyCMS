@@ -13,11 +13,17 @@
 
 import { hasApiPermission } from "@src/databases/auth/api-permissions";
 import { hasPermissionWithRoles, resolveCallerRoles } from "@src/databases/auth/permissions";
+import {
+  checkEndpointPermission,
+  isMappedEndpointNamespace,
+  parseApiSegments,
+} from "@src/databases/auth/endpoint-authorization";
+import { pluginRouteRegistry } from "@src/plugins/plugin-route-registry";
 import { API_CACHE_TTL_S, cacheService } from "@src/databases/cache/cache-service";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { metricsService } from "@src/services/observability/metrics-service";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { AppError, getErrorMessage, handleApiError } from "@utils/error-handling";
+import { AppError, getErrorMessage, handleApiError, raise } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import {
   isAdmin,
@@ -96,6 +102,19 @@ function resolveApiRoleKeys(locals: App.Locals): string | string[] {
 // Only ONE request per cacheKey resolves upstream; concurrent identical GETs
 // await the leader's shared cache entry instead of re-entering resolve() → DB.
 // Bound the map so a burst of unique keys can never grow memory unboundedly.
+/**
+ * Shape of the shared L1/L2 API cache entry. Typed instead of `any` so the
+ * sync probe and the async read-through return the same value type.
+ */
+interface ApiCacheEntry {
+  data?: unknown;
+  body?: string;
+  headers?: Record<string, string>;
+  compressed?: Record<string, Uint8Array>;
+  collection?: string;
+  gen?: number;
+}
+
 interface CoalescedCacheEntry {
   data: unknown;
   body: string;
@@ -279,6 +298,44 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       }
     }
 
+    // 🚀 ONE ENDPOINT GATE: evaluate the dispatcher's fail-closed
+    // namespace → permission check here, once, and record the verdict. The
+    // dispatcher (`src/routes/api/[...path]/+server.ts`) skips its own
+    // evaluation when `__endpointAuthorized` is set, so the exact same
+    // predicate no longer runs in both places. Conditions mirror the
+    // dispatcher's block; without a hydrated role list the flag stays unset and
+    // the dispatcher's own gate decides — identical result, no early 403 on a
+    // context that is still warming.
+    if (
+      Array.isArray(locals.roles) &&
+      locals.roles.length > 0 &&
+      !testMode &&
+      !(locals as { __testBypass?: boolean }).__testBypass &&
+      request.method.toUpperCase() !== "OPTIONS" &&
+      !isPublicRoute(url.pathname, (locals as { __testBypass?: boolean }).__testBypass === true) &&
+      !pluginRouteRegistry.match(request.method, url.pathname)
+    ) {
+      const segments = parseApiSegments(url.pathname);
+      // Unmapped namespaces stay fail-closed in the dispatcher's own block —
+      // never pre-authorize one here.
+      if (segments[0] && isMappedEndpointNamespace(segments[0])) {
+        if (
+          !checkEndpointPermission(
+            locals.user,
+            locals.roles,
+            request.method,
+            segments[0],
+            segments,
+            locals.sessionAmr,
+            locals.permMask,
+          )
+        ) {
+          raise(403, "Forbidden: Insufficient permissions", "FORBIDDEN");
+        }
+        locals.__endpointAuthorized = true;
+      }
+    }
+
     const tenantIdString = locals.tenantId ? String(locals.tenantId) : null;
     const isGet = request.method === "GET";
     // 🚀 SINGLE canonical L2 cache key, shared with the dispatcher's sync L1
@@ -323,7 +380,16 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       }
       if (!bypassCache && locals.user?._id) {
         try {
-          const cached = await cacheService.get<any>(cacheKey, locals.tenantId);
+          // 🚀 ONE probe order, shared with the dispatcher: the synchronous L1
+          // lookup first, and only on a miss the async read-through (negative
+          // cache + single-flight + L2). Before, this awaited `get()` — which
+          // begins with the same L1 lookup — and then the dispatcher probed the
+          // identical key with `getSync`, so an L1 hit cost both calls.
+          const syncCached = cacheService.getSync
+            ? cacheService.getSync<ApiCacheEntry>(cacheKey, locals.tenantId)
+            : null;
+          const cached =
+            syncCached ?? (await cacheService.get<ApiCacheEntry>(cacheKey, locals.tenantId));
           if (cached) {
             if (isApiCacheEntryStale(cached, url.pathname, locals.tenantId)) {
               // Drop it before resolve() so the dispatcher's sync L1 probe
@@ -475,8 +541,9 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                   !url.searchParams.has("tenantId") && locals.__dispatcherTurboWrite === true;
                 if (!dispatcherTurboWritten) {
                   // No `compressed` field here: the fire-and-forget stash below is
-                  // the single compressor for this body (br+gzip+zstd) — the entry
-                  // simply serves raw until the variants land.
+                  // the single compressor for this body — it builds only the
+                  // variant this client negotiated, so the entry serves raw until
+                  // that variant lands.
                   responseCache.set(
                     turboKey,
                     { body: responseBody, etag },
@@ -495,7 +562,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                     if (!responseBody || bodyBytes <= 1024) return;
                     // 🚀 POINT-READ SKIP: single-doc fetches are high-cardinality
                     // cache keys — random per-id reads (the findByIdRandom shape)
-                    // would pay br+gzip+zstd for entries evicted long before any
+                    // would pay compression CPU for entries evicted long before any
                     // re-read. handleTurboGet serves the raw body on re-hits
                     // (no re-compression), so hot point-reads stay fast too.
                     const pathSegs = url.pathname.split("/").filter(Boolean);
@@ -504,12 +571,31 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                       (pathSegs[1] === "collections" || pathSegs[1] === "content") &&
                       pathSegs[3] !== "list" &&
                       pathSegs[3] !== "search";
-                    const compressedPayloads = skipCompression
-                      ? {}
-                      : // Shared builder with the collection read lane — one
-                        // implementation of the size/API guards
-                        // (see response-compression-stash.ts).
-                        await buildCompressionVariants(responseBody!, bodyBytes);
+                    // Build ONLY the variant this client negotiated. The
+                    // previous pass built br+gzip+zstd for every unique body
+                    // although a response is served with exactly one of them
+                    // (`serveCachedEntry` negotiates from the same
+                    // Accept-Encoding header). Other encodings are simply not
+                    // built; the read lane's lazy variant stash can still fill
+                    // a missing one when it serves this entry.
+                    const negotiated = negotiateEncoding(
+                      request.headers.get("accept-encoding") ?? "",
+                      hasNativeCompression(),
+                      { contentLength: bodyBytes },
+                    );
+                    const algorithms = negotiated && negotiated !== "deflate" ? [negotiated] : [];
+                    const compressedPayloads =
+                      skipCompression || algorithms.length === 0
+                        ? {}
+                        : // Shared builder with the collection read lane — one
+                          // implementation of the size/API guards
+                          // (see response-compression-stash.ts).
+                          await buildCompressionVariants(
+                            responseBody!,
+                            bodyBytes,
+                            undefined,
+                            algorithms,
+                          );
 
                     // 🚀 Stash the variants into the L1 turbo entry too —
                     // handleTurboGet previously re-compressed the cached body on

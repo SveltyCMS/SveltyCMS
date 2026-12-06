@@ -22,7 +22,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "3499385fcea088b3e8928c798c5fc3c728728fee3ea9856ec2c221d0c11f3a1f",
+      "fingerprint": "6a489517efb94e274cdabae70a7f716ac8d458da7f89ef7792cbbfeeaf9cdb82",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -32,7 +32,7 @@
         "src/hooks/handle-turbo-pipeline.server.ts",
         "src/hooks/handle-request-classifier.ts"
       ],
-      "critical_fingerprint": "6f7fff14368ec22efa195a1bd978f868cfa33d30a280011c8b487f3579c66e8c",
+      "critical_fingerprint": "58722f53d2bb5d94a5c8d964394eb49e5ff49bdf3443fc67df24f7e0434dda53",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
@@ -55,8 +55,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-12-05",
-      "fingerprint": "8c489307b25d81a1e8e19bf8b84cf1273068bf4d54a28ca1b6f127eefc4d5ac9",
+      "reviewed_at": "2026-12-06",
+      "fingerprint": "2e0e0a62e8b297ad63bfb643fe2181ab73d0f459e12e218ba6fea75982243af7",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -211,7 +211,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-06",
-      "fingerprint": "adcab9bbace962eb89797d9329613ef145bd07b6f08c18379c439693079eba2e",
+      "fingerprint": "01cbf1aeeb5bc503ae81f7f6ae38728ca2186ec53759ef4b57c0dc5de9534c11",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -224,7 +224,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "fea7d48f70ac5008526b0c994d537affe531e78901d41459ddea06874af0c4da",
+      "critical_fingerprint": "8c2b3d0dae9e33ba59d72a304623fc16c0de710b87ab29fea07c2e380de3958d",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]

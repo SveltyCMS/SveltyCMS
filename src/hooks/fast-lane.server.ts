@@ -698,8 +698,11 @@ const collectionReadLane: FastLane = (input) => {
   const request = { method: input.method, headers: reqHeaders } as unknown as Request;
   const event = { url, request, cookies, locals } as unknown as RequestEvent;
 
-  if (!isSimpleCollectionRead(event)) return null;
-
+  // The predicate above already answered `true` for this request and memoised
+  // its verdict on `locals` (keyed method+path+search by `resolveReadLaneTarget`).
+  // Both calls read the same `locals`, method and URL, so the second evaluation
+  // could only replay the identical `true` — dropped as pure duplicate work.
+  // `tryCollectionReadLane` still calls the predicate and hits the same memo.
   const out = tryCollectionReadLane({
     event,
     resolve: FALL_THROUGH_RESOLVE,
