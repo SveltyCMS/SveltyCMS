@@ -92,7 +92,7 @@ tags:
 
 ### Historical pulse
 
-> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite)
+> **Scope:** Sparklines only — full run tables: `tests/benchmarks/results/history.sqlite` (local benchmark store, gitignored)
 
 | Metric | Trend | Sparkline | Latest |
 | ------ | ----- | --------- | ------ |
@@ -166,7 +166,7 @@ xychart-beta
 
 > **Scope:** Sparklines only — full run tables live in `history.sqlite` (link below). Runs = sparkline bar count.
 
-**Detail:** [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='postgresql' AND redis=1 ORDER BY timestamp DESC`
+**Detail:** `tests/benchmarks/results/history.sqlite` (local benchmark store, gitignored) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='postgresql' AND redis=1 ORDER BY timestamp DESC`
 
 **Series:** 0 · **DB:** postgresql-redis
 

@@ -119,7 +119,14 @@ const lanes: FastLane[] = [];
  * the same checks as the SvelteKit pipeline (WAF, CSRF, rate-limit, turbo-auth,
  * audit log parity).
  */
-const WRITE_LANE_ENABLED = process.env.SVELTY_FAST_LANE_WRITE === "1";
+/**
+ * Write lanes ship enabled (the 0.18.0 behaviour) because each lane runs the
+ * same checks as the pipeline (WAF, CSRF, rate-limit, turbo-auth, audit parity);
+ * `SVELTY_FAST_LANE_WRITE=0` is the operator's off switch. Flipping the default
+ * to opt-in in 01e721dad cost ~40 % of write throughput on unchanged code paths
+ * (update 4,358 -> 2,574 RPS, same box, 06.12.2026) without a measured reason.
+ */
+const WRITE_LANE_ENABLED = process.env.SVELTY_FAST_LANE_WRITE !== "0";
 
 /** Register a lane; order is precedence (first non-null result wins). */
 export function registerFastLane(lane: FastLane): void {
@@ -153,7 +160,19 @@ const IS_LANE_GUARD_BENCH_BYPASS = IS_BENCH_VERIFY_RAW || process.env.BENCHMARK 
 /** `getClientIp`'s fail-closed fallback, reused so unknown addresses share one bucket. */
 const UNKNOWN_CLIENT_IP = "0.0.0.0";
 
-const READ_LANE_RPM = readPositiveIntEnv("SVELTY_FAST_LANE_RPM", 600);
+/**
+ * The per-IP read bucket is a prefilter, never a second limiter: its ceiling
+ * must not be lower than the one the operator configured
+ * (`RATE_LIMIT_MAX_REQUESTS`, requests per 60 s window). With the shipped
+ * 600 rpm the bucket silently capped every client at 10 rps and pushed
+ * authenticated API reads off the lane: findById 11,629 -> 8,558 RPS on
+ * identical code paths (measured 06.12.2026, BENCHMARK=false harness).
+ */
+const CONFIGURED_RATE_LIMIT_RPM = readPositiveIntEnv("RATE_LIMIT_MAX_REQUESTS", 600);
+const READ_LANE_RPM = readPositiveIntEnv(
+  "SVELTY_FAST_LANE_RPM",
+  Math.max(600, CONFIGURED_RATE_LIMIT_RPM),
+);
 const READ_LANE_REFILL_PER_SECOND = READ_LANE_RPM / 60;
 const READ_LANE_BURST = 100;
 /** Hard ceiling on the per-IP map; a new address at the cap falls through. */

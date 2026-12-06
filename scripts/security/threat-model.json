@@ -21,7 +21,7 @@
         "src/hooks/handle-compression.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-05",
+      "reviewed_at": "2026-12-06",
       "fingerprint": "3499385fcea088b3e8928c798c5fc3c728728fee3ea9856ec2c221d0c11f3a1f",
       "owner": "platform",
       "review_interval_days": 90,
@@ -210,8 +210,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-05",
-      "fingerprint": "b60944fc90b66d1d0e07bbff31b6a9d4dd0d985d929c95afae1d4df19e3a667a",
+      "reviewed_at": "2026-12-06",
+      "fingerprint": "adcab9bbace962eb89797d9329613ef145bd07b6f08c18379c439693079eba2e",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -224,7 +224,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "a9bf68696e6ac71b1bc256241e5f828674a3a1d5c9fb58c035026b208581c119",
+      "critical_fingerprint": "fea7d48f70ac5008526b0c994d537affe531e78901d41459ddea06874af0c4da",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]
