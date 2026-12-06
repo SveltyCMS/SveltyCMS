@@ -182,7 +182,7 @@ if (!building) void startCpuProfilerIfEnabled();
 
 // 🧪 FAST LANES: publish the lane registry for the server entry (`build/index.js`).
 // The collection READ lane is **on by default** (`SVELTY_FAST_LANE=0` opts out); the
-// collection WRITE lane is opt-in (`SVELTY_FAST_LANE_WRITE=1`) because it carries
+// collection WRITE lane is on by default (`SVELTY_FAST_LANE_WRITE=0` opts out) because it carries
 // mutation bodies. See `hooks/fast-lane.server.ts` for the bypass policy
 // (`LANE_BYPASSED_HOOKS`) and the guards that keep both lanes honest.
 installFastLanes();

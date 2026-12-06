@@ -15,7 +15,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { StatusTypes } from "@src/content/types";
 import type { DatabaseResult } from "@src/databases/db-interface";
-import { fastSuccessResponse } from "@src/routes/api/[...path]/handlers/base";
+import { fastSuccessResponse } from "@utils/http/bridge-helpers";
 import { fastEscapeString } from "@utils/fast-json";
 import { prefersMinimalReturn } from "@utils/http-preferences";
 
