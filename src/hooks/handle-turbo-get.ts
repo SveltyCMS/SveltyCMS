@@ -55,6 +55,8 @@ import {
   setCompressionHeaders,
 } from "./handle-compression";
 import { Policy } from "./policy";
+import { createFastHeaders } from "@utils/http/bridge-helpers";
+export { createFastHeaders };
 
 export interface TurboAuthContext {
   user: User;
@@ -490,96 +492,6 @@ function hitHeaderTemplate(
   if (HIT_HEADER_TEMPLATES.size >= HIT_HEADER_TEMPLATE_MAX) HIT_HEADER_TEMPLATES.clear();
   HIT_HEADER_TEMPLATES.set(key, entry);
   return entry;
-}
-
-/**
- * Minimal `Headers` implementation over a plain record for the fast-lane path.
- *
- * The raw transport bypasses `Response`, so the read lane builds a duck-typed
- * response object instead. That object is later consumed by
- * `responseToLaneResult()`, which merges the LIVE headers over the snapshot —
- * i.e. it calls `forEach`. A facade exposing only `get`/`set` made that merge
- * throw (`forEach is not a function`), and the registry swallowed the error and
- * served the request through the bridged pipeline: the read lane silently
- * degraded on every warm turbo hit. Implement the surface consumers actually
- * use, with WHATWG semantics (lower-cased names, per-name value join).
- */
-class FastHeaders {
-  public readonly __backingRecord: Record<string, string | string[]>;
-
-  constructor(record: Record<string, string | string[]>) {
-    this.__backingRecord = record;
-  }
-
-  private _value(key: string): string {
-    const v = this.__backingRecord[key];
-    return Array.isArray(v) ? v.join(", ") : (v ?? "");
-  }
-
-  get(name: string): string | null {
-    const rec = this.__backingRecord;
-    let v = rec[name];
-    if (v === undefined) v = rec[name.toLowerCase()];
-    return v === undefined ? null : Array.isArray(v) ? v.join(", ") : v;
-  }
-
-  set(name: string, v: string): void {
-    this.__backingRecord[name.toLowerCase()] = String(v);
-  }
-
-  append(name: string, v: string): void {
-    const rec = this.__backingRecord;
-    const key = name.toLowerCase();
-    const current = rec[key];
-    if (current === undefined) rec[key] = v;
-    else if (Array.isArray(current)) current.push(v);
-    else rec[key] = [current, v];
-  }
-
-  has(name: string): boolean {
-    const rec = this.__backingRecord;
-    return rec[name] !== undefined || rec[name.toLowerCase()] !== undefined;
-  }
-
-  delete(name: string): void {
-    delete this.__backingRecord[name.toLowerCase()];
-  }
-
-  forEach(callback: (v: string, k: string) => void): void {
-    const rec = this.__backingRecord;
-    for (const key in rec) {
-      if (Object.hasOwn(rec, key)) callback(this._value(key), key);
-    }
-  }
-
-  *entries(): IterableIterator<[string, string]> {
-    const rec = this.__backingRecord;
-    for (const key in rec) {
-      if (Object.hasOwn(rec, key)) yield [key, this._value(key)];
-    }
-  }
-
-  *keys(): IterableIterator<string> {
-    const rec = this.__backingRecord;
-    for (const key in rec) {
-      if (Object.hasOwn(rec, key)) yield key;
-    }
-  }
-
-  *values(): IterableIterator<string> {
-    const rec = this.__backingRecord;
-    for (const key in rec) {
-      if (Object.hasOwn(rec, key)) yield this._value(key);
-    }
-  }
-
-  [Symbol.iterator](): IterableIterator<[string, string]> {
-    return this.entries();
-  }
-}
-
-export function createFastHeaders(record: Record<string, string | string[]>): Headers {
-  return new FastHeaders(record) as unknown as Headers;
 }
 
 /**

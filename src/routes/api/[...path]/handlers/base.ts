@@ -10,83 +10,17 @@
  */
 
 import { AppError, type AppErrorCode } from "@utils/error-handling";
-import { createFastHeaders } from "@src/hooks/handle-turbo-get";
 import type { RequestEvent } from "@sveltejs/kit";
 import { safeParse, type GenericSchema, type InferOutput } from "valibot";
+import {
+  fastSuccessResponse,
+  FastLaneJsonResponse,
+  getFastByteLength,
+  STATIC_JSON_HEADERS,
+} from "@utils/http/bridge-helpers";
 
-const STATIC_JSON_HEADERS = { "content-type": "application/json" } as const;
-
-/**
- * Monomorphic prototype-based Response facade for fast-lane JSON responses.
- * Avoids allocating per-response `text`/`json` async closures on every hot
- * create, update, GraphQL, and collection read response.
- */
-export class FastLaneJsonResponse {
-  public readonly status: number;
-  public readonly ok: boolean;
-  public readonly headers: Headers;
-  public readonly __fastHeaders: Record<string, string>;
-  public readonly __fastBody: string | Uint8Array;
-  public readonly __securityHeadersApplied: boolean;
-  private readonly _rawText: string | undefined;
-
-  constructor(
-    status: number,
-    headers: Record<string, string>,
-    body: string | Uint8Array,
-    securityHeadersApplied = false,
-    rawText?: string,
-  ) {
-    this.status = status;
-    this.ok = status >= 200 && status < 300;
-    this.headers = createFastHeaders(headers);
-    this.__fastHeaders = headers;
-    this.__fastBody = body;
-    this.__securityHeadersApplied = securityHeadersApplied;
-    this._rawText = rawText;
-  }
-
-  text(): Promise<string> {
-    if (this._rawText !== undefined) return Promise.resolve(this._rawText);
-    const body = this.__fastBody;
-    return Promise.resolve(typeof body === "string" ? body : Buffer.from(body).toString("utf8"));
-  }
-
-  json(): Promise<unknown> {
-    const str =
-      this._rawText !== undefined
-        ? this._rawText
-        : typeof this.__fastBody === "string"
-          ? this.__fastBody
-          : Buffer.from(this.__fastBody).toString("utf8");
-    return Promise.resolve(JSON.parse(str));
-  }
-}
-
-export const STATIC_ENVELOPES = {
-  SUCCESS_NULL: '{"success":true,"data":null}',
-  SUCCESS_EMPTY_ARRAY: '{"success":true,"data":[]}',
-  SUCCESS_EMPTY_OBJECT: '{"success":true,"data":{}}',
-  SUCCESS_TRUE: '{"success":true,"data":true}',
-} as const;
-
-/**
- * Fast byte length calculator: avoids C++ Buffer.byteLength overhead
- * for small ASCII JSON strings, while using SIMD-accelerated Buffer.byteLength
- * for larger payloads (>= 1KB) to avoid JS loop overhead on huge data loads.
- */
-function getFastByteLength(str: string): number {
-  const len = str.length;
-  if (len >= 1024) {
-    return Buffer.byteLength(str, "utf8");
-  }
-  for (let i = 0; i < len; i++) {
-    if (str.charCodeAt(i) > 127) {
-      return Buffer.byteLength(str, "utf8");
-    }
-  }
-  return len;
-}
+export { STATIC_ENVELOPES } from "@utils/http/bridge-helpers";
+export { fastSuccessResponse, FastLaneJsonResponse };
 
 function sanitizePayloadData(data: any): any {
   if (!data || typeof data !== "object") return data;
@@ -185,60 +119,6 @@ export function successResponse(
 
   const body = { success: true, data: result };
   return buildJsonResponse(event, body, status, extraHeaders);
-}
-
-/**
- * High-performance JSON response builder for pre-serialized or schema-fast payloads.
- * Bypasses intermediate wrapping object allocations.
- */
-export function fastSuccessResponse(
-  event: RequestEvent,
-  serializedData: string,
-  rawData?: any,
-  status = 200,
-  extraHeaders?: Record<string, string>,
-): Response {
-  const serialized =
-    serializedData === "null"
-      ? STATIC_ENVELOPES.SUCCESS_NULL
-      : serializedData === "[]"
-        ? STATIC_ENVELOPES.SUCCESS_EMPTY_ARRAY
-        : serializedData === "{}"
-          ? STATIC_ENVELOPES.SUCCESS_EMPTY_OBJECT
-          : serializedData === "true"
-            ? STATIC_ENVELOPES.SUCCESS_TRUE
-            : `{"success":true,"data":${serializedData}}`;
-  if (event?.locals) {
-    // Same-response fast-path stash consumed by token-resolution/ETag middleware;
-    // locals is never serialized into responses or logs (handleApiError/handleError
-    // scrub in production).
-    // codeql[js/stack-trace-exposure]
-    (event.locals as any).apiData = rawData;
-    (event.locals as any).apiBody = serialized;
-  }
-  const byteLen = getFastByteLength(serialized);
-  const headers: Record<string, string> = extraHeaders
-    ? {
-        ...STATIC_JSON_HEADERS,
-        "content-length": String(byteLen),
-        ...extraHeaders,
-      }
-    : {
-        ...STATIC_JSON_HEADERS,
-        "content-length": String(byteLen),
-      };
-
-  if ((event?.locals as { __isFastLane?: boolean } | undefined)?.__isFastLane === true) {
-    return new FastLaneJsonResponse(status, headers, serialized) as unknown as Response;
-  }
-
-  const res = new Response(serialized, {
-    status,
-    headers,
-  });
-  (res as unknown as { __fastBody?: string }).__fastBody = serialized;
-  (res as unknown as { __fastHeaders?: Record<string, string> }).__fastHeaders = headers;
-  return res;
 }
 
 export function rawResponse(event: RequestEvent, data: any, status = 200) {

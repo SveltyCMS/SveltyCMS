@@ -23,7 +23,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-07",
-      "fingerprint": "ff90a46b6f76793eae4fe243956fde2c490f5ebed8f79da4d3e23ba5056fb847",
+      "fingerprint": "42fcdb3b24cf0d1bf83d2bb56a5c8420b4d2e181f0532957eb3e906bbc4071d9",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -105,7 +105,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-07",
-      "fingerprint": "031932dd7312e0595f062d82951ad16b5bc36eb25fe88a6cf952d599ac69fd3f",
+      "fingerprint": "f3bfda61bb359b5b2ef2af19b1b7f01953b6666ba42d778138db160dd27ad916",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -113,7 +113,7 @@
         "src/routes/api/[...path]/handlers/collections.ts",
         "src/services/sdk/namespaces/collections/**"
       ],
-      "critical_fingerprint": "e04c61643fb88c55afa6c562b7f5d34d42eea7f769a18af2038fde1e1c45f35d",
+      "critical_fingerprint": "ed08ddee52022ab68f75463983f2537aa5c16502c0434b3a44955718e69648c2",
       "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
     },
     {
@@ -213,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-07",
-      "fingerprint": "98c76c7010fb0e1d4ea6c4124fe49b3e3d24c2fbba8c2c768a1133d239d42691",
+      "fingerprint": "967968267ab004f897d8a45d1d02aa25b0bee5bac96f4c4ed2a08be8796d2278",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -226,7 +226,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "8c2b3d0dae9e33ba59d72a304623fc16c0de710b87ab29fea07c2e380de3958d",
+      "critical_fingerprint": "281be42d0adda794bc91284d8ab9583a8407d0db5b16542c84c5a1f65a367b5e",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]
