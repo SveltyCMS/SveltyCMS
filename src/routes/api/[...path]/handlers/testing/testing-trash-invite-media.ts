@@ -8,12 +8,27 @@ import { logger } from "@utils/logger";
 import { getSchemaPath } from "@src/content/first-collection";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { generateUUID } from "@utils/native-utils";
+import { hashShareToken } from "@utils/media/sharing";
 import {
   loadDbModule,
   loadEngineServerModule,
   rawResponse,
   type TestingContext,
 } from "./testing-shared";
+
+/**
+ * Share-link fixtures send a `rawToken`; the server-keyed HMAC is computed here
+ * so tests never need the instance secret. Only `tokenHash` is persisted.
+ */
+function withHashedShareTokens(metadata: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(metadata.sharedLinks)) return metadata;
+  const sharedLinks = metadata.sharedLinks.map((entry) => {
+    if (!entry || typeof entry !== "object") return entry;
+    const { rawToken, ...link } = entry as Record<string, unknown>;
+    return typeof rawToken === "string" ? { ...link, tokenHash: hashShareToken(rawToken) } : link;
+  });
+  return { ...metadata, sharedLinks };
+}
 
 export async function handleTestingTrashInviteMediaRoutes(
   ctx: TestingContext,
@@ -264,7 +279,7 @@ export async function handleTestingTrashInviteMediaRoutes(
         mimeType: String(item.mimeType || "image/png"),
         folderId: (item.folderId as string | null | undefined) ?? null,
         thumbnails: (item.thumbnails as Record<string, unknown>) || {},
-        metadata: (item.metadata as Record<string, unknown>) || {},
+        metadata: withHashedShareTokens((item.metadata as Record<string, unknown>) || {}),
         access: (item.access as string) || "public",
         createdBy: userId,
         updatedBy: userId,

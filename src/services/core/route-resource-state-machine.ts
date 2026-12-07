@@ -236,61 +236,87 @@ const ROUTE_SPECS: Record<RouteResourceLane, RouteResourceSpec> = {
   },
 };
 
-export class RouteResourceStateMachine {
-  private _cache = new Map<string, RouteResourceSpec>([
-    ["/login", ROUTE_SPECS.bootstrap],
-    ["/setup", ROUTE_SPECS.bootstrap],
-    ["/api/system/health", ROUTE_SPECS.api],
-    ["/api/graphql", ROUTE_SPECS.graphql],
-    ["/api/collections", ROUTE_SPECS.collection],
-    ["/api/content", ROUTE_SPECS.collection],
-    ["/api/media", ROUTE_SPECS.media],
-    ["/api/settings", ROUTE_SPECS.settings],
-    ["/api/config", ROUTE_SPECS.settings],
-    ["/", ROUTE_SPECS.dashboard],
-    ["/dashboard", ROUTE_SPECS.dashboard],
-    ["/mediagallery", ROUTE_SPECS.media],
-    ["/collections", ROUTE_SPECS.collection],
-    ["/settings", ROUTE_SPECS.settings],
-  ]);
+const STATIC_ROUTE_SPECS = new Map<string, RouteResourceSpec>([
+  ["/login", ROUTE_SPECS.bootstrap],
+  ["/setup", ROUTE_SPECS.bootstrap],
+  ["/api/system/health", ROUTE_SPECS.api],
+  ["/api/graphql", ROUTE_SPECS.graphql],
+  ["/api/collections", ROUTE_SPECS.collection],
+  ["/api/content", ROUTE_SPECS.collection],
+  ["/api/media", ROUTE_SPECS.media],
+  ["/api/settings", ROUTE_SPECS.settings],
+  ["/api/config", ROUTE_SPECS.settings],
+  ["/", ROUTE_SPECS.dashboard],
+  ["/dashboard", ROUTE_SPECS.dashboard],
+  ["/mediagallery", ROUTE_SPECS.media],
+  ["/collections", ROUTE_SPECS.collection],
+  ["/settings", ROUTE_SPECS.settings],
+]);
 
+const API_NAMESPACE_SPECS = new Map<string, RouteResourceSpec>([
+  ["graphql", ROUTE_SPECS.graphql],
+  ["collections", ROUTE_SPECS.collection],
+  ["content", ROUTE_SPECS.collection],
+  ["media", ROUTE_SPECS.media],
+  ["settings", ROUTE_SPECS.settings],
+  ["config", ROUTE_SPECS.settings],
+]);
+
+const ROOT_SEGMENT_SPECS = new Map<string, RouteResourceSpec>([
+  ["login", ROUTE_SPECS.bootstrap],
+  ["setup", ROUTE_SPECS.bootstrap],
+  ["auth", ROUTE_SPECS.bootstrap],
+  ["mediagallery", ROUTE_SPECS.media],
+  ["media", ROUTE_SPECS.media],
+  ["collections", ROUTE_SPECS.collection],
+  ["content", ROUTE_SPECS.collection],
+  ["settings", ROUTE_SPECS.settings],
+  ["config", ROUTE_SPECS.settings],
+]);
+
+export class RouteResourceStateMachine {
   /**
-   * Classifies URL into a precise RouteResourceSpec in < 10 microseconds.
+   * Classifies URL into a precise RouteResourceSpec in < 1 microsecond.
+   * Zero-eviction: static O(1) map + first/second segment O(1) lookup, so
+   * high-cardinality document IDs never thrash a bounded cache or evict
+   * pre-seeded routes. Handles `/api/v1/*` identically to `/api/*`.
    */
   public classifyRouteSpec(path: string): RouteResourceSpec {
-    let spec = this._cache.get(path);
-    if (spec !== undefined) return spec;
+    const exact = STATIC_ROUTE_SPECS.get(path);
+    if (exact !== undefined) return exact;
 
-    const p = path.toLowerCase();
+    const len = path.length;
+    if (len <= 1) return ROUTE_SPECS.dashboard;
 
-    if (p.startsWith("/api/graphql")) {
-      spec = ROUTE_SPECS.graphql;
-    } else if (p.startsWith("/api/collections") || p.startsWith("/api/content")) {
-      spec = ROUTE_SPECS.collection;
-    } else if (p.startsWith("/api/media")) {
-      spec = ROUTE_SPECS.media;
-    } else if (p.startsWith("/api/settings") || p.startsWith("/api/config")) {
-      spec = ROUTE_SPECS.settings;
-    } else if (p.startsWith("/api/")) {
-      spec = ROUTE_SPECS.api;
-    } else if (p === "/login" || p === "/setup" || p.startsWith("/auth")) {
-      spec = ROUTE_SPECS.bootstrap;
-    } else if (p.startsWith("/mediagallery") || p.startsWith("/media")) {
-      spec = ROUTE_SPECS.media;
-    } else if (p.startsWith("/collections") || p.startsWith("/content")) {
-      spec = ROUTE_SPECS.collection;
-    } else if (p.startsWith("/settings") || p.startsWith("/config")) {
-      spec = ROUTE_SPECS.settings;
-    } else {
-      spec = ROUTE_SPECS.dashboard;
+    // Extract first non-empty path segment (stop at '/' or '?').
+    let s1Start = 0;
+    while (s1Start < len && path.charCodeAt(s1Start) === 47) s1Start++;
+    let s1End = s1Start;
+    while (s1End < len && path.charCodeAt(s1End) !== 47 && path.charCodeAt(s1End) !== 63) s1End++;
+    if (s1Start === s1End) return ROUTE_SPECS.dashboard;
+
+    const seg1 = path.slice(s1Start, s1End).toLowerCase();
+    if (seg1 === "api") {
+      // Extract second segment (skip optional `v1` version prefix).
+      let s2Start = s1End;
+      while (s2Start < len && path.charCodeAt(s2Start) === 47) s2Start++;
+      let s2End = s2Start;
+      while (s2End < len && path.charCodeAt(s2End) !== 47 && path.charCodeAt(s2End) !== 63) s2End++;
+      if (s2Start === s2End) return ROUTE_SPECS.api;
+
+      let ns = path.slice(s2Start, s2End).toLowerCase();
+      if (ns === "v1" && s2End < len && path.charCodeAt(s2End) === 47) {
+        let s3Start = s2End + 1;
+        while (s3Start < len && path.charCodeAt(s3Start) === 47) s3Start++;
+        let s3End = s3Start;
+        while (s3End < len && path.charCodeAt(s3End) !== 47 && path.charCodeAt(s3End) !== 63)
+          s3End++;
+        if (s3Start < s3End) ns = path.slice(s3Start, s3End).toLowerCase();
+      }
+      return API_NAMESPACE_SPECS.get(ns) ?? ROUTE_SPECS.api;
     }
 
-    if (this._cache.size >= 1024) {
-      const oldest = this._cache.keys().next().value;
-      if (oldest !== undefined) this._cache.delete(oldest);
-    }
-    this._cache.set(path, spec);
-    return spec;
+    return ROOT_SEGMENT_SPECS.get(seg1) ?? ROUTE_SPECS.dashboard;
   }
 
   private _inflightPrewarms = new Map<string, Promise<void>>();

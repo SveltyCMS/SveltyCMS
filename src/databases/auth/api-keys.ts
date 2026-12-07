@@ -58,3 +58,16 @@ export function hashApiKey(key: string): string {
   const secret = getHmacSecret();
   return crypto.createHmac("sha256", secret).update(key).digest("base64url");
 }
+
+/**
+ * Domain-separated HMAC-SHA-256 for media share tokens (`sharing.ts`).
+ * Lives alongside `hashApiKey` so `JWT_SECRET_KEY` is never read outside
+ * `.server.ts` / `databases/auth/`.
+ */
+export function hashShareTokenHmac(raw: string): string {
+  const jwtSecret = getPrivateSettingSync("JWT_SECRET_KEY") as string | undefined;
+  if (!jwtSecret) {
+    throw new Error("Share-token HMAC secret unavailable: JWT_SECRET_KEY not configured");
+  }
+  return crypto.createHmac("sha256", `share-token-hmac:${jwtSecret}`).update(raw).digest("hex");
+}

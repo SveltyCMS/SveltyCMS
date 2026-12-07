@@ -131,14 +131,32 @@ function resolveBindingSecret(): string | null {
   return cachedBindingSecret;
 }
 
+const CSRF_BINDING_CACHE_MAX = 4096;
+let csrfBindingCacheSecret: string | null = null;
+const csrfBindingCache = new Map<string, string>();
+
 function computeBinding(
   token: string,
   sessionId: string | null | undefined,
   secret: string,
 ): string {
-  return createHmac("sha256", secret)
+  if (csrfBindingCacheSecret === null || !timingSafeStringEqual(csrfBindingCacheSecret, secret)) {
+    csrfBindingCache.clear();
+    csrfBindingCacheSecret = secret;
+  }
+  const cacheKey = `${token}\0${sessionId || CSRF_BINDING_ANONYMOUS}`;
+  const cached = csrfBindingCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const digest = createHmac("sha256", secret)
     .update(`v1:${token}:${sessionId || CSRF_BINDING_ANONYMOUS}`)
     .digest("base64url");
+  if (csrfBindingCache.size >= CSRF_BINDING_CACHE_MAX) {
+    const oldest = csrfBindingCache.keys().next().value;
+    if (oldest !== undefined) csrfBindingCache.delete(oldest);
+  }
+  csrfBindingCache.set(cacheKey, digest);
+  return digest;
 }
 
 function readBinding(cookies: CsrfCookieJar, isSecure: boolean): string | undefined {
@@ -230,7 +248,7 @@ export function bindCsrfToSession(
   cookies: CsrfCookieJar,
   isSecure: boolean,
   sessionId: string | null | undefined,
-  options: CsrfBindOptions = {},
+  options?: CsrfBindOptions,
 ): string | null {
   // Bind only an existing token: the auth middleware establishes it on the
   // request before login/rotation runs. Never mint one from a partial test jar.
@@ -244,7 +262,7 @@ export function bindCsrfToSession(
   const expected = computeBinding(token, sessionId, secret);
   if (existing && timingSafeStringEqual(existing, expected)) return token;
 
-  if (existing && !options.rebind) {
+  if (existing && !options?.rebind) {
     // Safe upgrade only: an anonymous binding may become session-bound, but a
     // different session's binding is left untouched (rotation owns replacement).
     const anonymous = computeBinding(token, null, secret);

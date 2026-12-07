@@ -10,7 +10,6 @@
  * provisioned via the testing API in beforeAll; seed success is asserted.
  */
 
-import { createHash } from "node:crypto";
 import { expect, test } from "../../fixtures";
 import { seedMediaWithMetadata } from "../../helpers/api";
 import { dismissCookieBannerIfPresent } from "../../helpers/stable";
@@ -18,9 +17,6 @@ import { dismissCookieBannerIfPresent } from "../../helpers/stable";
 const RUN_STAMP = Date.now().toString(36);
 const VALID_TOKEN = `e2e-share-${RUN_STAMP}`;
 const EXPIRED_TOKEN = `e2e-share-expired-${RUN_STAMP}`;
-
-/** Persisted share links carry only the SHA-256 digest of the capability token. */
-const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 test.describe("Public media share links", () => {
   // Guests must not inherit the admin storageState — blank context per test.
@@ -50,7 +46,7 @@ test.describe("Public media share links", () => {
             metadata: {
               sharedLinks: [
                 {
-                  tokenHash: tokenHash(VALID_TOKEN),
+                  rawToken: VALID_TOKEN,
                   expiresAt: new Date(Date.now() + 24 * 3600e3).toISOString(),
                 },
               ],
@@ -66,7 +62,7 @@ test.describe("Public media share links", () => {
             metadata: {
               sharedLinks: [
                 {
-                  tokenHash: tokenHash(EXPIRED_TOKEN),
+                  rawToken: EXPIRED_TOKEN,
                   expiresAt: new Date(Date.now() - 3600e3).toISOString(),
                 },
               ],

@@ -391,22 +391,39 @@ async function tryGraphqlFastPath(
         // Row-level access rules are applied by the SDK resolver, not by the
         // raw wire stream. Decline the fast path when this collection has one.
         getAccessRuleConfig()?.[String(targetCollection._id)] === undefined));
-  let isFilterEmpty = true;
+  // Admit empty filters and simple `{ status: "publish" | "published" }` filters
+  // onto the wire stream via `requirePublished: true` (matching REST read lane).
+  let wireFilterMode: "none" | "published" | "complex" = "none";
   if (matched.filter) {
-    for (const _ in matched.filter) {
-      if (matched.filter) {
-        isFilterEmpty = false;
+    let keyCount = 0;
+    for (const k in matched.filter) {
+      if (!Object.hasOwn(matched.filter, k)) continue;
+      keyCount++;
+      if (keyCount > 1 || k !== "status") {
+        wireFilterMode = "complex";
+        break;
+      }
+      const rawStatus = matched.filter.status;
+      const statusLower = typeof rawStatus === "string" ? rawStatus.toLowerCase() : "";
+      if (statusLower === "publish" || statusLower === "published") {
+        wireFilterMode = "published";
+      } else {
+        wireFilterMode = "complex";
         break;
       }
     }
   }
 
-  if (wireReadSafe && typeof adapter.crud?.findListWireStream === "function" && isFilterEmpty) {
+  if (
+    wireReadSafe &&
+    typeof adapter.crud?.findListWireStream === "function" &&
+    wireFilterMode !== "complex"
+  ) {
     const wireRes = await adapter.crud.findListWireStream(String(targetCollection._id), {
       tenantId: ctx.tenantId as DatabaseId,
       limit: matched.limit,
       offset: (matched.page - 1) * matched.limit,
-      requirePublished: ctx.publicationFilter === "published",
+      requirePublished: ctx.publicationFilter === "published" || wireFilterMode === "published",
       sortField: matched.sort,
       sortDirection: matched.sortDirection,
       fields,
@@ -426,6 +443,7 @@ async function tryGraphqlFastPath(
     user: ctx.user,
     fields,
     skipAdminEnvelope: true,
+    attachCollection: false,
   });
 
   const rows = (

@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { countCollectionEntries } from "../../../src/routes/api/[...path]/handlers/dashboard";
+import { countCollectionEntries } from "../../../src/routes/api/[...path]/handlers/dashboard/dashboard-content";
 
 describe("countCollectionEntries", () => {
   it("dispatches every count concurrently instead of awaiting one by one", async () => {

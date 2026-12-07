@@ -16,9 +16,8 @@ import { hasPermissionWithRoles, resolveCallerRoles } from "@src/databases/auth/
 import {
   checkEndpointPermission,
   isMappedEndpointNamespace,
-  parseApiSegments,
+  resolveApiRoute,
 } from "@src/databases/auth/endpoint-authorization";
-import { pluginRouteRegistry } from "@src/plugins/plugin-route-registry";
 import { API_CACHE_TTL_S, cacheService } from "@src/databases/cache/cache-service";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { metricsService } from "@src/services/observability/metrics-service";
@@ -62,21 +61,11 @@ import {
 
 function getApiPermissionPath(pathname: string | null): string | null {
   if (!pathname || pathname.length < 6 || !pathname.startsWith("/api/")) return null;
-  let path = pathname.substring(5);
-  if (path.startsWith("local/")) {
-    path = path.substring(6);
-  }
-  while (path.endsWith("/")) {
-    path = path.slice(0, -1);
-  }
-  return path.length > 0 ? path : null;
-}
-
-function getApiEndpoint(pathname: string | null): string | null {
-  const path = getApiPermissionPath(pathname);
-  if (!path) return null;
-  const nextSlash = path.indexOf("/");
-  return nextSlash === -1 ? path : path.substring(0, nextSlash);
+  let start = 5;
+  if (pathname.startsWith("local/", start)) start += 6;
+  let end = pathname.length;
+  while (end > start && pathname.charCodeAt(end - 1) === 47) end--;
+  return end > start ? pathname.slice(start, end) : null;
 }
 
 function resolveApiRoleKeys(locals: App.Locals): string | string[] {
@@ -256,10 +245,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     metricsService.incrementApiRequests();
 
     const apiPermissionPath = getApiPermissionPath(url.pathname);
-    const apiEndpoint = getApiEndpoint(url.pathname);
-    if (!apiEndpoint || !apiPermissionPath) {
+    if (!apiPermissionPath) {
       throw new AppError("Invalid API path", 400, "INVALID_PATH");
     }
+    const nextSlash = apiPermissionPath.indexOf("/");
+    const apiEndpoint =
+      nextSlash === -1 ? apiPermissionPath : apiPermissionPath.slice(0, nextSlash);
 
     if (url.pathname !== "/api/user/logout") {
       const isAnonymous = Boolean(
@@ -298,33 +289,32 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       }
     }
 
-    // 🚀 ONE ENDPOINT GATE: evaluate the dispatcher's fail-closed
-    // namespace → permission check here, once, and record the verdict. The
-    // dispatcher (`src/routes/api/[...path]/+server.ts`) skips its own
-    // evaluation when `__endpointAuthorized` is set, so the exact same
-    // predicate no longer runs in both places. Conditions mirror the
-    // dispatcher's block; without a hydrated role list the flag stays unset and
-    // the dispatcher's own gate decides — identical result, no early 403 on a
-    // context that is still warming.
+    // 🚀 ONE ENDPOINT GATE + ONE ROUTE PARSE: resolve segments/public/plugin
+    // once onto `locals.__apiRoute` (reused by the dispatcher) and evaluate
+    // the fail-closed namespace → permission check here once. Conditions mirror
+    // the dispatcher's block; without a hydrated role list the flag stays unset
+    // and the dispatcher's own gate decides — identical result, no early 403 on
+    // a context that is still warming.
+    const apiRoute = resolveApiRoute(locals, request.method, url.pathname);
     if (
       Array.isArray(locals.roles) &&
       locals.roles.length > 0 &&
       !testMode &&
-      !(locals as { __testBypass?: boolean }).__testBypass &&
-      request.method.toUpperCase() !== "OPTIONS" &&
-      !isPublicRoute(url.pathname, (locals as { __testBypass?: boolean }).__testBypass === true) &&
-      !pluginRouteRegistry.match(request.method, url.pathname)
+      !apiRoute.testBypass &&
+      apiRoute.method !== "OPTIONS" &&
+      !apiRoute.isPublic &&
+      !apiRoute.pluginMatch
     ) {
-      const segments = parseApiSegments(url.pathname);
+      const { segments, namespace } = apiRoute;
       // Unmapped namespaces stay fail-closed in the dispatcher's own block —
       // never pre-authorize one here.
-      if (segments[0] && isMappedEndpointNamespace(segments[0])) {
+      if (namespace && isMappedEndpointNamespace(namespace)) {
         if (
           !checkEndpointPermission(
             locals.user,
             locals.roles,
-            request.method,
-            segments[0],
+            apiRoute.method,
+            namespace,
             segments,
             locals.sessionAmr,
             locals.permMask,

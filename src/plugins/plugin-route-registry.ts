@@ -29,7 +29,9 @@ export interface RegisteredPluginRoute extends PluginRoute {
 }
 
 function normalizePath(path: string): string {
-  return path.replace(/\/+$/, "") || "/";
+  let end = path.length;
+  while (end > 0 && path.charCodeAt(end - 1) === 47) end--;
+  return end === 0 ? "/" : end === path.length ? path : path.slice(0, end);
 }
 
 function key(method: string, path: string): string {
@@ -53,12 +55,17 @@ class PluginRouteRegistry {
   }
 
   match(method: string, pathname: string): MatchedPluginRoute | undefined {
+    // Zero-allocation fast-out when no plugin routes are registered (common hot path).
+    if (this.exactRoutes.size === 0 && this.parameterizedRoutes.length === 0) return undefined;
+
     const normalized = normalizePath(pathname);
     const upperMethod = method.toUpperCase();
 
     // ⚡ Fast path: O(1) exact match
-    const exact = this.exactRoutes.get(`${upperMethod} ${normalized}`);
-    if (exact) return { ...exact, params: {} };
+    if (this.exactRoutes.size > 0) {
+      const exact = this.exactRoutes.get(`${upperMethod} ${normalized}`);
+      if (exact) return { ...exact, params: {} };
+    }
 
     if (this.parameterizedRoutes.length === 0) return undefined;
 

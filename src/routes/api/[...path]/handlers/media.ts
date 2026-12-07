@@ -309,14 +309,12 @@ export async function handleMediaRoutes(
       case "GET":
         return await handleGetRoutes(event, cms, tenantId, user, method, url, segments);
       case "HEAD":
-        if (method === "tus") return await handleMediaTus(event, cms, tenantId, user, segments);
         throw new AppError(
           "HEAD is only supported for resumable uploads",
           405,
           "METHOD_NOT_ALLOWED",
         );
       case "OPTIONS":
-        if (method === "tus") return await handleMediaTus(event, cms, tenantId, user, segments);
         return new Response(null, { status: 204 });
       case "POST":
         return await handlePostRoutes(event, cms, tenantId, user, method, segments);
@@ -348,7 +346,90 @@ export async function handleMediaRoutes(
   }
 }
 
-// ─── HTTP Method Routers ─────────────────────────────────────────────────────
+// ─── HTTP Method Routers (O(1) Map Dispatch) ─────────────────────────────────
+
+type MediaGetHandler = (
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  url: URL,
+  segments: string[],
+) => Promise<Response>;
+
+const MEDIA_GET_MAP = new Map<string, MediaGetHandler>([
+  ["exists", (event, cms, tenantId) => handleMediaExists(event, cms, tenantId)],
+  [
+    "references",
+    (event, cms, tenantId, _url, segments) => handleMediaReferences(event, cms, tenantId, segments),
+  ],
+  ["share", (event, cms, tenantId) => handleMediaShareDownload(event, cms, tenantId)],
+  ["analytics", (event, cms, tenantId) => handleMediaAnalytics(event, cms, tenantId)],
+  ["bulk-download", (event, cms, tenantId) => handleMediaBulkDownload(event, cms, tenantId)],
+  ["batch-get", (event, cms, tenantId, url) => handleMediaBatchGet(event, cms, tenantId, url)],
+  ["search", (event, cms, tenantId, url) => handleMediaSearch(event, cms, tenantId, url)],
+  ["list", (event, cms, tenantId, url) => handleMediaList(event, cms, tenantId, url)],
+]);
+
+type MediaPostHandler = (
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  user: MediaActor,
+  segments: string[],
+) => Promise<Response>;
+
+const MEDIA_POST_MAP = new Map<string, MediaPostHandler>([
+  ["upload", (event, cms, tenantId, user) => handleMediaUpload(event, cms, tenantId, user)],
+  ["process", (event, cms, tenantId, user) => handleMediaProcess(event, cms, tenantId, user)],
+  [
+    "batch-process",
+    (event, cms, tenantId, user) => handleMediaBatchProcess(event, cms, tenantId, user),
+  ],
+  ["transcode", (event, cms, tenantId, user) => handleMediaTranscode(event, cms, tenantId, user)],
+  ["remote", (event, cms, tenantId, user) => handleMediaRemote(event, cms, tenantId, user)],
+  ["trash", (event, cms, tenantId) => handleMediaPostDelete(event, cms, tenantId)],
+  ["delete", (event, cms, tenantId) => handleMediaPostDelete(event, cms, tenantId)],
+  [
+    "manipulate",
+    (event, cms, tenantId, user, segments) =>
+      handleMediaManipulate(event, cms, tenantId, user, segments),
+  ],
+  [
+    "edit",
+    (event, cms, tenantId, user, segments) =>
+      handleMediaManipulate(event, cms, tenantId, user, segments),
+  ],
+  ["bulk-download", (event, cms, tenantId) => handleMediaBulkDownload(event, cms, tenantId)],
+  [
+    "share",
+    (event, cms, tenantId, user, segments) =>
+      handleMediaShareCreate(event, cms, tenantId, user, segments),
+  ],
+  ["stream", (event, cms, tenantId, user) => handleMediaStreamUpload(event, cms, tenantId, user)],
+  ["move", (event, cms, tenantId, user) => handleMediaMove(event, cms, tenantId, user)],
+  ["tus", (event, _cms, tenantId, user) => handleMediaTusCreate(event, tenantId, user)],
+  [
+    "upload-instructions",
+    (event, _cms, tenantId, user) => handleMediaUploadInstructions(event, tenantId, user),
+  ],
+  ["cleanup", (event, cms, tenantId, user) => handleMediaCleanup(event, cms, tenantId, user)],
+  [
+    "sync-status",
+    (event, cms, tenantId, user) => handleMediaSyncStatus(event, cms, tenantId, user),
+  ],
+  [
+    "version",
+    (event, cms, tenantId, user, segments) => {
+      if (segments[3] === "restore") {
+        return handleMediaVersionRestore(event, cms, tenantId, user, segments);
+      }
+      if (segments[3] === "upload") {
+        return handleMediaVersionUpload(event, cms, tenantId, user, segments);
+      }
+      return handleMediaVersionCreate(event, cms, tenantId, user, segments);
+    },
+  ],
+]);
 
 async function handleGetRoutes(
   event: RequestEvent,
@@ -359,30 +440,18 @@ async function handleGetRoutes(
   url: URL,
   segments: string[],
 ) {
-  switch (method) {
-    case "exists":
-      return handleMediaExists(event, cms, tenantId);
-    case "references":
-      return handleMediaReferences(event, cms, tenantId, segments);
-    case "share":
-      return handleMediaShareDownload(event, cms, tenantId);
-    case "analytics":
-      return handleMediaAnalytics(event, cms, tenantId);
-    case "bulk-download":
-      return handleMediaBulkDownload(event, cms, tenantId);
-    case "batch-get":
-      return handleMediaBatchGet(event, cms, tenantId, url);
-    case "search":
-      return handleMediaSearch(event, cms, tenantId, url);
+  if (!method) {
+    return handleMediaList(event, cms, tenantId, url);
+  }
+
+  const handler = MEDIA_GET_MAP.get(method);
+  if (handler) {
+    return handler(event, cms, tenantId, url, segments);
   }
 
   if (method === "version" && segments[2]) {
     if (segments[3] === "list") return handleMediaVersionList(event, cms, tenantId, segments);
     if (segments[3] === "compare") return handleMediaVersionCompare(event, cms, tenantId, segments);
-  }
-
-  if (!method || method === "list") {
-    return handleMediaList(event, cms, tenantId, url);
   }
 
   return successResponse(
@@ -404,30 +473,11 @@ async function handlePostRoutes(
   method: string | undefined,
   segments: string[],
 ) {
-  if (!method || method === "upload") return handleMediaUpload(event, cms, tenantId, user);
-  if (method === "process") return handleMediaProcess(event, cms, tenantId, user);
-  if (method === "batch-process") return handleMediaBatchProcess(event, cms, tenantId, user);
-  if (method === "transcode") return handleMediaTranscode(event, cms, tenantId, user);
-  if (method === "remote") return handleMediaRemote(event, cms, tenantId, user);
-  if (method === "trash" || method === "delete") return handleMediaPostDelete(event, cms, tenantId);
-  if (method === "manipulate" || method === "edit")
-    return handleMediaManipulate(event, cms, tenantId, user, segments);
-  if (method === "bulk-download") return handleMediaBulkDownload(event, cms, tenantId);
-  if (method === "share") return handleMediaShareCreate(event, cms, tenantId, user, segments);
-  if (method === "stream") return handleMediaStreamUpload(event, cms, tenantId, user);
-  if (method === "move") return handleMediaMove(event, cms, tenantId, user);
-  if (method === "tus") return handleMediaTusCreate(event, tenantId, user);
-  if (method === "upload-instructions") return handleMediaUploadInstructions(event, tenantId, user);
-  if (method === "direct-upload" && segments[2] === "complete")
+  if (!method) return handleMediaUpload(event, cms, tenantId, user);
+  const handler = MEDIA_POST_MAP.get(method);
+  if (handler) return handler(event, cms, tenantId, user, segments);
+  if (method === "direct-upload" && segments[2] === "complete") {
     return handleMediaDirectUploadComplete(event, cms, tenantId, user);
-  if (method === "cleanup") return handleMediaCleanup(event, cms, tenantId, user);
-  if (method === "sync-status") return handleMediaSyncStatus(event, cms, tenantId, user);
-  if (method === "version") {
-    if (segments[3] === "restore")
-      return handleMediaVersionRestore(event, cms, tenantId, user, segments);
-    if (segments[3] === "upload")
-      return handleMediaVersionUpload(event, cms, tenantId, user, segments);
-    return handleMediaVersionCreate(event, cms, tenantId, user, segments);
   }
   throw new AppError(`Unknown POST target operation: ${method}`, 404);
 }
@@ -451,9 +501,6 @@ async function handleDeleteRoutes(
   if (method === "share") return handleMediaShareRevoke(event, cms, tenantId, user, segments);
   if (method === "delete" || method === "trash") return handleMediaPostDelete(event, cms, tenantId);
   if (method) {
-    if (!hasMediaPermission(event, user, "media:delete")) {
-      raise(403, "Insufficient access for asset deletion", "FORBIDDEN");
-    }
     // Fast 404 before expensive published-reference scan (integration OOM root cause)
     const existing = await cms.media.findById(method, { tenantId });
     if (!existing.success || !existing.data) {

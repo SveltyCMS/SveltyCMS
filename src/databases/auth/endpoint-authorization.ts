@@ -25,6 +25,8 @@ import {
 } from "@src/databases/auth/dashboard-access";
 import { isAdmin } from "@src/databases/auth/constants";
 import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permissions";
+import { isPublicRoute } from "@utils/hook-utils";
+import { pluginRouteRegistry, type MatchedPluginRoute } from "@src/plugins/plugin-route-registry";
 
 /**
  * Dispatcher-style path split: strips the `/api/` mount and the optional `/v1`
@@ -32,11 +34,70 @@ import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permiss
  * namespace/segments for the gate.
  */
 export function parseApiSegments(pathname: string): string[] {
-  return pathname
-    .replace(/^\/api\//, "")
-    .replace(/^v1\//, "")
-    .split("/")
-    .filter(Boolean);
+  let start = pathname.startsWith("/api/") ? 5 : 0;
+  if (pathname.startsWith("v1/", start)) start += 3;
+  const segments: string[] = [];
+  const len = pathname.length;
+  while (start < len) {
+    while (start < len && pathname.charCodeAt(start) === 47) start++;
+    if (start >= len) break;
+    const slash = pathname.indexOf("/", start);
+    if (slash === -1) {
+      segments.push(pathname.slice(start));
+      break;
+    }
+    segments.push(pathname.slice(start, slash));
+    start = slash + 1;
+  }
+  return segments;
+}
+
+/**
+ * Per-request API route facts shared by `handle-api-requests` and the
+ * dispatcher: parsed segments, public-route verdict and plugin match. Each was
+ * computed independently in both places (up to three `isPublicRoute` scans and
+ * two plugin lookups per request); now they are resolved once and memoised on
+ * `locals`. The memo key includes the test-bypass flag because the dispatcher
+ * may set it after the hook ran — a changed flag recomputes, never reuses.
+ */
+export interface ApiRouteContext {
+  readonly pathname: string;
+  readonly method: string;
+  readonly testBypass: boolean;
+  readonly segments: string[];
+  readonly namespace: string | undefined;
+  readonly isPublic: boolean;
+  readonly pluginMatch: MatchedPluginRoute | undefined;
+}
+
+export function resolveApiRoute(
+  locals: App.Locals,
+  method: string,
+  pathname: string,
+): ApiRouteContext {
+  const testBypass = locals.__testBypass === true;
+  const upperMethod = method.toUpperCase();
+  const cached = locals.__apiRoute;
+  if (
+    cached &&
+    cached.pathname === pathname &&
+    cached.method === upperMethod &&
+    cached.testBypass === testBypass
+  ) {
+    return cached;
+  }
+  const segments = parseApiSegments(pathname);
+  const route: ApiRouteContext = {
+    pathname,
+    method: upperMethod,
+    testBypass,
+    segments,
+    namespace: segments[0],
+    isPublic: isPublicRoute(pathname, testBypass),
+    pluginMatch: pluginRouteRegistry.match(upperMethod, pathname),
+  };
+  locals.__apiRoute = route;
+  return route;
 }
 
 /**

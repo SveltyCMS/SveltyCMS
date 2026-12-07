@@ -1,11 +1,13 @@
 /**
  * @file tests/unit/api/media-share-token.test.ts
- * @description Share links are capabilities: only the SHA-256 digest is
- * persisted, the raw token is returned once at creation, and read payloads
+ * @description Share links are capabilities: only the server-keyed HMAC digest
+ * is persisted, the raw token is returned once at creation, and read payloads
  * never echo either form back.
  *
- * Matching is hash-only against `tokenHash`. A row that still holds a raw
- * `token` does not match (fail closed) until the one-shot migration rewrites it.
+ * Features:
+ * - Matching is hash-only against `tokenHash` (constant time); raw-token rows
+ *   are never honoured — legacy storage is not supported.
+ * - The digest is keyed (HMAC), never a plain SHA-256 of the token.
  */
 
 import { createHash } from "node:crypto";
@@ -14,10 +16,6 @@ import type { DatabaseId } from "@src/databases/db-interface";
 import { createLink, hashShareToken, matchesShareToken } from "@src/utils/media/sharing";
 import { redactShareLinksMetadata, toPublicShareLinks } from "@src/utils/media/share-link-public";
 import { toGalleryListItem } from "@src/routes/(app)/mediagallery/gallery-list-item";
-import {
-  migrateShareLink,
-  migrateSharedLinks,
-} from "../../../scripts/migrations/2026-12-06-share-token-hash";
 
 vi.mock("@src/databases/cache/cache-service", () => ({
   cacheService: {
@@ -35,9 +33,15 @@ import {
 
 const TENANT = "tenant-A" as DatabaseId;
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+// Share-token digests are HMAC-keyed with the instance secret; the global
+// test setup clears privateEnv after each test, so set it per test too.
+function setShareSecret(): void {
+  (globalThis as { privateEnv?: Record<string, unknown> }).privateEnv = {
+    JWT_SECRET_KEY: "unit-test-share-token-secret-0123456789",
+  };
 }
+setShareSecret();
+beforeEach(setShareSecret);
 
 function makeLink() {
   return createLink("media-1" as DatabaseId, "user-1" as DatabaseId, { hours: 24 });
@@ -52,122 +56,78 @@ function requestEvent(pathname: string): Record<string, unknown> {
   };
 }
 
+function revokeCms(metadata: Record<string, unknown>) {
+  return {
+    media: {
+      findById: vi.fn(async () => ({ success: true, data: { _id: "media-x", metadata } })),
+      patchMetadata: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
+        Object.assign(metadata, patch);
+        return { success: true };
+      }),
+    },
+  } as unknown as Parameters<typeof handleMediaShareRevoke>[1] & {
+    media: { patchMetadata: ReturnType<typeof vi.fn> };
+  };
+}
+
+const ADMIN = { _id: "admin-1", isAdmin: true, permissions: ["media:delete"] } as never;
+const DELETE_EVENT = { request: { method: "DELETE" }, url: new URL("http://localhost") } as never;
+
 describe("share-link token storage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("creates a link whose persisted form is only the SHA-256 digest", () => {
+  it("persists only a keyed digest, never the raw token or a plain SHA-256", () => {
     const link = makeLink();
     expect(link.rawToken).toBeTruthy();
     expect(link.tokenHash).toBe(hashShareToken(link.rawToken));
     expect(link.tokenHash).not.toBe(link.rawToken);
+    expect(link.tokenHash).not.toBe(createHash("sha256").update(link.rawToken).digest("hex"));
+    expect(link).not.toHaveProperty("token");
   });
 
-  it("matches by tokenHash only — a raw token field is never honoured", () => {
+  it("matches by tokenHash only — a raw or digest `token` field is never honoured", () => {
     const link = makeLink();
     const digest = hashShareToken(link.rawToken);
 
     expect(matchesShareToken({ tokenHash: digest }, link.rawToken)).toBe(true);
 
-    // The removed fallbacks: a digest and a raw token stored in `token`.
     expect(matchesShareToken({ token: digest } as never, link.rawToken)).toBe(false);
     expect(matchesShareToken({ token: link.rawToken } as never, link.rawToken)).toBe(false);
+    // Presenting the stored digest itself must not unlock the link.
+    expect(matchesShareToken({ tokenHash: digest }, digest)).toBe(false);
 
     expect(matchesShareToken({ tokenHash: hashShareToken("other") }, link.rawToken)).toBe(false);
     expect(matchesShareToken({ tokenHash: digest }, "")).toBe(false);
     expect(matchesShareToken({}, link.rawToken)).toBe(false);
   });
 
-  it("migrates a raw-token row to the digest and then matches it", () => {
-    const raw = "legacy-raw-token";
-    const migrated = migrateShareLink({
-      token: raw,
-      active: true,
-      expiry: "2099-01-01T00:00:00.000Z",
-    });
-
-    expect(migrated.changed).toBe(true);
-    expect(migrated.link.token).toBeUndefined();
-    expect(migrated.link.expiry).toBeUndefined();
-    expect(migrated.link.tokenHash).toBe(sha256(raw));
-    expect(migrated.link.expiresAt).toBe("2099-01-01T00:00:00.000Z");
-
-    // The read path accepts the rewritten row for the same raw capability.
-    expect(matchesShareToken(migrated.link as { tokenHash?: string }, raw)).toBe(true);
-  });
-
-  it("keeps a digest that the transitional format stored in `token`", () => {
-    const digest = sha256("legacy-raw-token");
-    const migrated = migrateShareLink({ token: digest, active: true });
-
-    expect(migrated.changed).toBe(true);
-    expect(migrated.link.tokenHash).toBe(digest);
-    expect(migrated.link.token).toBeUndefined();
-  });
-
-  it("is idempotent and leaves clean rows untouched", () => {
-    const clean = { tokenHash: sha256("x"), active: true, expiresAt: "2099-01-01T00:00:00.000Z" };
-    const once = migrateShareLink(clean);
-    expect(once.changed).toBe(false);
-    expect(once.link).toEqual(clean);
-
-    const list = migrateSharedLinks([{ token: "raw-1" }, clean, null]);
-    expect(list.changed).toBe(true);
-    expect(matchesShareToken((list.links as Array<{ tokenHash?: string }>)[0], "raw-1")).toBe(true);
-    expect(migrateSharedLinks(list.links).changed).toBe(false);
-  });
-
-  it("does not honour — or revoke — an unmigrated raw-token row", async () => {
+  it("does not honour — or revoke — a raw-token row", async () => {
     const metadata: Record<string, unknown> = {
-      sharedLinks: [{ token: "legacy-raw-token", active: true, expiresAt: "2099-01-01T00:00:00Z" }],
+      sharedLinks: [{ token: "raw-token", active: true, expiresAt: "2099-01-01T00:00:00Z" }],
     };
-    const cms = {
-      media: {
-        findById: vi.fn(async () => ({ success: true, data: { _id: "media-legacy", metadata } })),
-        patchMetadata: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
-          Object.assign(metadata, patch);
-          return { success: true };
-        }),
-      },
-    } as unknown as Parameters<typeof handleMediaShareRevoke>[1];
-
-    const event = { request: { method: "DELETE" }, url: new URL("http://localhost") };
+    const cms = revokeCms(metadata);
     await expect(
-      handleMediaShareRevoke(
-        event as never,
-        cms,
-        TENANT,
-        { _id: "admin-1", isAdmin: true, permissions: ["media:delete"] } as never,
-        ["media", "share", "media-legacy", "legacy-raw-token"],
-      ),
+      handleMediaShareRevoke(DELETE_EVENT, cms, TENANT, ADMIN, [
+        "media",
+        "share",
+        "media-x",
+        "raw-token",
+      ]),
     ).rejects.toMatchObject({ status: 404 });
     expect(cms.media.patchMetadata).not.toHaveBeenCalled();
   });
 
-  it("revokes a migrated link by its digest", async () => {
-    const raw = "legacy-raw-token";
-    const { link } = migrateShareLink({ token: raw, active: true });
+  it("revokes a link by its raw token", async () => {
+    const { rawToken, ...link } = makeLink();
     const metadata: Record<string, unknown> = { sharedLinks: [link] };
-    const cms = {
-      media: {
-        findById: vi.fn(async () => ({ success: true, data: { _id: "media-legacy", metadata } })),
-        patchMetadata: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
-          Object.assign(metadata, patch);
-          return { success: true };
-        }),
-      },
-    } as unknown as Parameters<typeof handleMediaShareRevoke>[1];
-
-    const event = { request: { method: "DELETE" }, url: new URL("http://localhost") };
-    await handleMediaShareRevoke(
-      event as never,
-      cms,
-      TENANT,
-      { _id: "admin-1", isAdmin: true, permissions: ["media:delete"] } as never,
-      ["media", "share", "media-legacy", raw],
-    );
-
+    await handleMediaShareRevoke(DELETE_EVENT, revokeCms(metadata), TENANT, ADMIN, [
+      "media",
+      "share",
+      "media-x",
+      rawToken,
+    ]);
     const links = metadata.sharedLinks as Array<{ active?: boolean }>;
     expect(links[0]?.active).toBe(false);
   });

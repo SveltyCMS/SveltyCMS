@@ -22,7 +22,6 @@ import { getOverallState, isSystemReady } from "@src/stores/system/state.svelte.
 import { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import {
-  isPublicRoute,
   getUserCacheId,
   buildUserCacheKey,
   MUTATION_HTTP_METHODS,
@@ -31,10 +30,12 @@ import {
 import { cacheService } from "@src/databases/cache/cache-service";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
-import { checkEndpointPermission as _checkEndpointPermission } from "@src/databases/auth/endpoint-authorization";
+import {
+  checkEndpointPermission as _checkEndpointPermission,
+  resolveApiRoute,
+} from "@src/databases/auth/endpoint-authorization";
 import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
 import { readSessionCookie } from "@utils/security/session-cookie";
-import { pluginRouteRegistry } from "@src/plugins/plugin-route-registry";
 import {
   responseCache,
   buildUserResponseCacheKey,
@@ -257,13 +258,12 @@ export const _handler = async (event: RequestEvent) => {
   if (process.env.BENCHMARK_DEBUG === "true") logger.debug(`🔥 Dispatcher: ${event.url.pathname}`);
   const { request, url, locals, cookies } = event;
 
-  // 🚀 RESILIENCE: Always derive path from URL pathname to prevent route leakage/pollution in pooled servers
-  const rawPath = url.pathname.replace(/^\/api\//, "");
-
-  // 🚀 API VERSIONING: Strip /v1/ prefix for backward-compatible routing
-  const versionedPath = rawPath.replace(/^v1\//, "");
-  const segments = versionedPath.split("/").filter(Boolean);
-  const namespace = segments[0];
+  // 🚀 SINGLE ROUTE RESOLVE: reuse the memoised per-request parse/public/plugin
+  // facts computed by `handle-api-requests` (or compute once on direct calls).
+  // Re-derives automatically if `__testBypass` flips below.
+  let apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+  const segments = apiRoute.segments;
+  const namespace = apiRoute.namespace;
   let user = locals.user;
   let tenantId = (locals.tenantId as string) || null;
 
@@ -416,11 +416,14 @@ export const _handler = async (event: RequestEvent) => {
     }
   }
 
-  // Fail-closed authentication
-  const isPublic = isPublicRoute(url.pathname, (locals as any).__testBypass === true);
-  const pluginMatch = pluginRouteRegistry.match(request.method, url.pathname);
+  // Fail-closed authentication — refresh `apiRoute` only if `__testBypass` flipped above.
+  if (apiRoute.testBypass !== ((locals as { __testBypass?: boolean }).__testBypass === true)) {
+    apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+  }
+  const isPublic = apiRoute.isPublic;
+  const pluginMatch = apiRoute.pluginMatch;
   const pluginRoutePublic = pluginMatch?.requiredCapabilities === "public";
-  if (!user && !isPublic && !pluginRoutePublic && request.method.toUpperCase() !== "OPTIONS") {
+  if (!user && !isPublic && !pluginRoutePublic && apiRoute.method !== "OPTIONS") {
     throw new AppError("Authentication required", 401, "UNAUTHORIZED");
   }
 
@@ -593,7 +596,7 @@ export const _handler = async (event: RequestEvent) => {
 
   if (!(response instanceof Response)) {
     throw new AppError(
-      `API Error: Handler for "${rawPath}" did not return a valid Response.`,
+      `API Error: Handler for "${url.pathname}" did not return a valid Response.`,
       500,
       "INVALID_HANDLER_RESPONSE",
     );

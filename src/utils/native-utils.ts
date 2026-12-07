@@ -321,6 +321,8 @@ export class FastLRU<K, V> {
   private readonly _sizeCalc?: (value: V, key: K) => number;
   private readonly _map = new Map<K, FastLRUEntry<V>>();
   private _calculatedSize = 0;
+  private _mruKey: K | undefined = undefined;
+  private _hasMru = false;
 
   constructor(opts: number | FastLRUOptions<K, V>) {
     if (typeof opts === "number") {
@@ -351,20 +353,31 @@ export class FastLRU<K, V> {
   get(key: K, opts?: FastLRUGetOptions): V | undefined {
     const entry = this._map.get(key);
     if (!entry) return undefined;
-    const now = Date.now();
-    if (entry.exp > 0 && now > entry.exp) {
-      this.delete(key);
-      return undefined;
-    }
     const refreshAge = opts?.updateAgeOnGet === true;
-    // `lru-cache` always promotes on read; only an explicit
-    // `updateRecencyOnGet: false` keeps a "peek" from displacing the hot set.
-    if (opts?.updateRecencyOnGet !== false) {
+    // Lazy Date.now(): skip the clock read on TTL-free caches (`entry.exp === 0`)
+    // when age refresh isn't requested.
+    let now = 0;
+    if (entry.exp > 0) {
+      now = Date.now();
+      if (now > entry.exp) {
+        this.delete(key);
+        return undefined;
+      }
+    }
+    if (refreshAge && entry.ttl > 0) {
+      entry.exp = (now || Date.now()) + entry.ttl;
+    }
+    // `lru-cache` always promotes on read; skip delete+set when `key` is
+    // already the most-recently-used entry (strict LRU order preserved).
+    if (
+      opts?.updateRecencyOnGet !== false &&
+      this._map.size > 1 &&
+      !(this._hasMru && this._mruKey === key)
+    ) {
       this._map.delete(key);
-      if (refreshAge && entry.ttl > 0) entry.exp = now + entry.ttl;
       this._map.set(key, entry);
-    } else if (refreshAge && entry.ttl > 0) {
-      entry.exp = now + entry.ttl;
+      this._mruKey = key;
+      this._hasMru = true;
     }
     return entry.v;
   }
@@ -405,6 +418,8 @@ export class FastLRU<K, V> {
 
     this._map.set(key, { v: value, exp: ttl > 0 ? Date.now() + ttl : 0, size, ttl });
     this._calculatedSize += size;
+    this._mruKey = key;
+    this._hasMru = true;
     return this;
   }
 
@@ -422,6 +437,10 @@ export class FastLRU<K, V> {
     const entry = this._map.get(key);
     if (!entry) return false;
     this._map.delete(key);
+    if (this._hasMru && this._mruKey === key) {
+      this._mruKey = undefined;
+      this._hasMru = false;
+    }
     this._calculatedSize -= entry.size;
     this._dispose?.(entry.v, key);
     return true;
@@ -435,6 +454,8 @@ export class FastLRU<K, V> {
     }
     this._map.clear();
     this._calculatedSize = 0;
+    this._mruKey = undefined;
+    this._hasMru = false;
   }
 
   /** Number of entries currently held (TTL-expired entries purge on access). */

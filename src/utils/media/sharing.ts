@@ -12,7 +12,8 @@
  * - Stats & cleanup
  */
 
-import { randomBytes, createHash, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashShareTokenHmac } from "@src/databases/auth/api-keys";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { nowISODateString } from "@src/utils/date";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -27,12 +28,17 @@ import type { StoredMedia } from "./media-models";
 import { resolveConfiguredMediaFolder } from "./storage-adapters";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
 
+/**
+ * HMAC-SHA-256 keyed with a domain-separated server secret (AGENTS.md §2.9):
+ * a leaked `tokenHash` cannot be verified or brute-forced offline without the
+ * instance secret. Fails closed when the secret is not configured.
+ */
 function hashToken(raw: string): string {
-  return createHash("sha256").update(raw).digest("hex");
+  return hashShareTokenHmac(raw);
 }
 
 /**
- * SHA-256 of a raw share token, hex encoded. Persisted links store only this
+ * HMAC-SHA-256 of a raw share token, hex encoded. Persisted links store only this
  * digest; the raw token is returned once at creation and is unrecoverable.
  */
 export function hashShareToken(raw: string): string {
@@ -42,15 +48,13 @@ export function hashShareToken(raw: string): string {
 /**
  * Comparison of a presented raw token against a persisted link.
  *
- * Hash-only, single field: a link stores the SHA-256 digest in `tokenHash` and
- * nothing else. A row that still holds a raw token does not match here — it is
- * rewritten by `scripts/migrations/2026-12-06-share-token-hash.ts` before the
- * read path runs, and a missed row fails closed (no capability) rather than
- * being honoured from a plaintext secret.
+ * Hash-only, single field: a link stores the HMAC digest in `tokenHash` and
+ * nothing else. Rows without `tokenHash` never match (fail closed); legacy
+ * raw-token storage is not supported. Compared in constant time.
  */
 export function matchesShareToken(link: { tokenHash?: string | null }, rawToken: string): boolean {
-  if (!rawToken) return false;
-  return link.tokenHash === hashToken(rawToken);
+  if (!rawToken || typeof link.tokenHash !== "string") return false;
+  return constantTimeBufferEqual(Buffer.from(link.tokenHash), Buffer.from(hashToken(rawToken)));
 }
 
 export interface ShareLink {

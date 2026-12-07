@@ -111,6 +111,28 @@ function apiKeyActionForMethod(method: string): ApiKeyAction {
  * is granted when the key carries `admin`, `*`, the bare action, or a scoped
  * action (`<resource>:<action>` / `<resource>:*`).
  */
+function extractApiResourceLower(pathname?: string): string | undefined {
+  if (!pathname || pathname.length <= 5) return undefined;
+  // Fast case-insensitive `/api/` prefix check without regex allocation.
+  if (
+    pathname.charCodeAt(0) !== 47 ||
+    (pathname.charCodeAt(1) | 32) !== 97 /* a */ ||
+    (pathname.charCodeAt(2) | 32) !== 112 /* p */ ||
+    (pathname.charCodeAt(3) | 32) !== 105 /* i */ ||
+    pathname.charCodeAt(4) !== 47
+  ) {
+    return undefined;
+  }
+  let end = 5;
+  const len = pathname.length;
+  while (end < len) {
+    const c = pathname.charCodeAt(end);
+    if (c === 47 /* / */ || c === 63 /* ? */ || c === 35 /* # */) break;
+    end++;
+  }
+  return end > 5 ? pathname.slice(5, end).toLowerCase() : undefined;
+}
+
 export function isApiKeyScopeAllowed(
   scopes: unknown,
   method: string,
@@ -120,42 +142,47 @@ export function isApiKeyScopeAllowed(
 ): boolean {
   if (!Array.isArray(scopes) || scopes.length === 0) return true;
   const action = apiKeyActionForMethod(method);
-  const normalized = scopes
-    .filter((scope): scope is string => typeof scope === "string")
-    .map((scope) => scope.toLowerCase());
-  if (normalized.includes("admin") || normalized.includes("*") || normalized.includes(action)) {
-    return true;
-  }
 
-  const resource = pathname ? /^\/api\/([^/?#]+)/i.exec(pathname)?.[1]?.toLowerCase() : undefined;
+  // First pass: normalize strings once and short-circuit on global/bare grants.
+  const normalized: string[] = [];
+  for (let i = 0; i < scopes.length; i++) {
+    const raw = scopes[i];
+    if (typeof raw !== "string") continue;
+    const scope = raw.toLowerCase();
+    if (scope === "admin" || scope === "*" || scope === action) return true;
+    normalized.push(scope);
+  }
+  if (normalized.length === 0) return false;
+
+  const resource = extractApiResourceLower(pathname);
   if (!resource) {
     if (!allowUnboundResource) return false;
-    return normalized.some((scope) => {
+    for (let i = 0; i < normalized.length; i++) {
+      const scope = normalized[i];
       const colon = scope.indexOf(":");
-      if (colon <= 0) return false;
+      if (colon <= 0) continue;
       const scopeAction = scope.slice(colon + 1);
-      return scopeAction === action || scopeAction === "*";
-    });
+      if (scopeAction === action || scopeAction === "*") return true;
+    }
+    return false;
   }
   const singular = resource.endsWith("s") ? resource.slice(0, -1) : resource;
-  const resources = new Set([resource, singular]);
 
-  // `<resource>:<action>` / `<resource>:*` is bound to the request's namespace.
-  // A scope for one resource must never authorize another (the previous suffix
-  // check accepted every `*:read`/`*:write` pair globally).
-  for (const scope of normalized) {
+  // `<resource>:<action>` / `<resource>:*` + legacy resource-only scopes (`["graphql"]`).
+  for (let i = 0; i < normalized.length; i++) {
+    const scope = normalized[i];
+    if (scope === resource || scope === singular) return true;
     const colon = scope.indexOf(":");
     if (colon <= 0) continue;
-    const scopeResource = scope.slice(0, colon);
     const scopeAction = scope.slice(colon + 1);
     if (scopeAction !== action && scopeAction !== "*") continue;
-    if (scopeResource === "*" || resources.has(scopeResource)) return true;
+    const scopeResource = scope.slice(0, colon);
+    if (scopeResource === "*" || scopeResource === resource || scopeResource === singular) {
+      return true;
+    }
   }
 
-  // Legacy resource-only scopes (e.g. `["graphql"]`) predate the
-  // `<resource>:<action>` convention. Preserve their original meaning — full
-  // access to that resource — without silently granting every other resource.
-  return normalized.includes(resource) || normalized.includes(singular);
+  return false;
 }
 
 /** RFC 6750-style failure for a revoked/expired API key (never fall through). */

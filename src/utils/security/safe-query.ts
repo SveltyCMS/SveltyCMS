@@ -39,6 +39,8 @@ export interface TenantScopedOptions {
 }
 
 const PII_KEYS = new Set(["email", "security", "username", "name", "phone", "token", "secret"]);
+/** Shared frozen soft-delete predicate — avoids allocating `{ $ne: true }` on every query. */
+const NOT_DELETED_FILTER = Object.freeze({ $ne: true });
 
 /**
  * Reset MULTI_TENANT cache (unit tests / config reloads). Delegates to the shared
@@ -152,7 +154,7 @@ export function safeQuery<T extends Record<string, any>>(
       del !== null && typeof del === "object" && (del as Record<string, unknown>).$ne === true;
     if (!isAlreadyFiltered) {
       if (!hasChanges) secureQuery = { ...query };
-      secureQuery.isDeleted = { $ne: true };
+      secureQuery.isDeleted = NOT_DELETED_FILTER;
     }
   }
 

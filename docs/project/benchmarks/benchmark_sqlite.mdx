@@ -42,19 +42,18 @@ tags:
 
 <!-- EXECUTIVE_FIX_NOTES_END -->
 
-> [!NOTE]
-> **Partial update** — dimension rollups and issues reflect only tests invoked in this run.
+(07/12/2026, 10:19:58)
 
-**✅ PASS** _(partial invocation)_ · 1/62 tests · 61 skipped · **sqlite** · standalone run
+**✅ PASS** · 62/62 tests · **SQLITE** · Bun 1.4.2
 
 ### Dimension health
 
 | Dimension      | Tests | Status | Worst Δ | Issues |
 | -------------- | ----: | ------ | ------- | ------ |
-| **Core**       |     2 | 🟢     | -24%    | 0      |
-| **API**        |     0 | ⚪     | —       | 0      |
-| **Scale**      |     0 | ⚪     | —       | 0      |
-| **Resilience** |     0 | ⚪     | —       | 0      |
+| **Core**       |    22 | 🟢     | +253%   | 0      |
+| **API**        |    16 | 🟢     | +102%   | 0      |
+| **Scale**      |    19 | 🟢     | —       | 0      |
+| **Resilience** |     5 | 🟢     | —       | 0      |
 
 ### Issues (action required)
 
@@ -62,28 +61,28 @@ tags:
 
 ### Executive latency matrix
 
-| Scenario                     | Latency | Trend                                    | Budget | Result |
-| ---------------------------- | ------- | ---------------------------------------- | ------ | ------ |
-| **Virtual Query Federation** | 0.302ms | ⚪ stable at 0.399ms (±0.372ms) (7 runs) | < 5ms  | 🟢     |
-| **Virtual Query Federation** | 0.076ms | ⚪ stable at 0.084ms (±0.097ms) (7 runs) | < 5ms  | 🟢     |
+| Scenario               | Latency | Trend  | Budget   | Result |
+| ---------------------- | ------- | ------ | -------- | ------ |
+| **Cold Start**         | N/A     | ⚪ (—) | < 5000ms | ⚪ N/A |
+| **REST (Collections)** | N/A     | ⚪ (—) | < 5ms    | ⚪ N/A |
+| **Middleware Hooks**   | N/A     | ⚪     | < 2ms    | ⚪ N/A |
+| **GraphQL (Avg)**      | N/A     | ⚪ (—) | < 5ms    | ⚪ N/A |
+| **Million-Row Index**  | N/A     | ⚪     | < 250ms  | ⚪ N/A |
+| **DB Raw (p95)**       | N/A     | ⚪     | < 50ms   | ⚪ N/A |
 
 ### Historical pulse
 
-> **Scope:** Sparklines only — full run tables: `tests/benchmarks/results/history.sqlite` (local benchmark store, gitignored)
+> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite)
 
-| Metric                                                    | Trend | Sparkline      | Latest     |
-| --------------------------------------------------------- | ----- | -------------- | ---------- |
-| api latency (HTTP: findById @ 8c (Cold)) (warm)           | 🟢    | `▁`            | 0.389ms    |
-| auth performance (Auth (full chain) @ 1c) (warm)          | 🟢    | `▁█`           | 0.496ms    |
-| cold start phased (Cold Start (IDLE → HTTP READY)) (cold) | 🟢    | `▁▁█▃▃▁▁▁▃▃▁▁` | 1920.800ms |
-| database performance (FIND ONE) (warm)                    | 🟢    | `▂▁▂▇█▂▂▂▂▁▂▃` | 0.009ms    |
+| Metric | Trend | Sparkline | Latest |
+| ------ | ----- | --------- | ------ |
 
 <details>
 <summary>📈 Latency trend chart (last 10 runs)</summary>
 
 ```mermaid
 xychart-beta
-  title "sqlite REST p95 (last 10 runs)"
+  title "SQLITE REST p95 (last 10 runs)"
   x-axis ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]
   y-axis "Latency (ms)"
   line "p95" : [0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000]
@@ -102,59 +101,390 @@ quadrantChart
   quadrant-2 Investigate soon
   quadrant-3 Acceptable variance
   quadrant-4 Critical — fix first
-    Virtual Query Federation: [0.30, 0.95]
-    Virtual Query Federation: [0.08, 0.39]
+    SRE TRUTH AUDIT: [0.37, 0.22]
+    COMPETITIVE 9-WORKLOAD REPLI: [0.08, 0.10]
+    Middleware & Hooks Performan: [0.31, 0.95]
+    Database Adapter Raw CRUD: [0.05, 0.32]
+    ACID Transaction Overhead: [0.05, 0.05]
+    System Cache Efficiency: [0.11, 0.08]
+    REST API Performance: [0.24, 0.40]
 ```
 
 </details>
 
 <!-- EXECUTIVE_PARTIAL_WATERMARK -->
 
-<!-- EXECUTIVE_ALERTS_START -->
-<!-- EXECUTIVE_ALERTS_END -->
+> 📋 **Partial report** — run full matrix for complete cross-DB analysis.
 
-<!-- EXECUTIVE_END -->
+<!-- EXECUTIVE_ALERTS_START -->
+
+> 📋 **Partial report** — run full matrix for complete cross-DB analysis.
+
+### 🔴 Top Regressions
+
+> **🔴 database-performance [UPDATE (no-returning)]** (sqlite): +262% | 0.09ms vs 0.03ms baseline
+> **🔴 database-performance [UPDATE]** (sqlite): +254% | 0.10ms vs 0.03ms baseline
+> **🔴 hooks-performance [Full Security + Auth Pipeline]** (sqlite): +212% | 0.31ms vs 0.10ms baseline
+> **🔴 database-performance [DELETE (Active Rows)]** (sqlite): +163% | 0.10ms vs 0.04ms baseline
+> **🔴 truth-latency [HTTP End-to-End]** (sqlite): +143% | 0.31ms vs 0.13ms baseline
+
+### 🟢 Top Improvements
+
+> **competitive-workload-replica [listLarge (Warm Sequential)]** (sqlite): -28% | 0.27ms vs 0.37ms baseline
+> **rest-api-performance [System Health Check]** (sqlite): -22% | 0.42ms vs 0.54ms baseline
+> **transaction-acid [TX Commit]** (sqlite): -17% | 0.01ms vs 0.01ms baseline
+
+<!-- EXECUTIVE_ALERTS_END --><!-- EXECUTIVE_END -->
 
 <!-- SUMMARY_START -->
 <!-- SUMMARY_RUN_OVERLAY_START -->
 
-### Current Run Summary (2026-11-25)
+### Current Run Summary (2026-12-07)
 
 > **Scope:** Only tests that ran in THIS invocation.
 
-> ⚠️ Executive PASS/FAIL reflects the last full matrix run.
+**Run ID:** `f27675df-fedd-4371-ab75-f80101a77007` · **Tests invoked:** 56 · **Metrics:** 265 · **DB:** sqlite
 
-**Run ID:** `01a21209-9b74-7604-97b7-78d7feec5ab3` · **Tests invoked:** 1 · **Metrics:** 2 · **DB:** sqlite
-
-| Test                     | Metric                                         | Avg (ms) | p95 (ms) | RPS   | Trend | Detail                                   |
-| ------------------------ | ---------------------------------------------- | -------- | -------- | ----- | ----- | ---------------------------------------- |
-| Virtual Query Federation | Virtual Read Passthrough (live WordPress REST) | 0.302    | 0.400    | 3268  | 🟢    | ⚪ stable at 0.399ms (±0.372ms) (7 runs) |
-| Virtual Query Federation | Virtual Read Passthrough (mock REST)           | 0.076    | 0.077    | 12888 | 🟢    | ⚪ stable at 0.084ms (±0.097ms) (7 runs) |
+| Test                         | Metric                                                            | Avg (ms) | p95 (ms) | RPS     | Trend | Detail                                        |
+| ---------------------------- | ----------------------------------------------------------------- | -------- | -------- | ------- | ----- | --------------------------------------------- |
+| Admin Ux Vitality            | Schema Resolution (8f)                                            | 0.294    | 0.582    | 12199   | 🟢    | ⚪ established at 0.294ms (1 run)             |
+| Admin Ux Vitality            | Collection List (11 cols)                                         | 1.077    | 1.937    | 3311    | 🟢    | ⚪ established at 1.08ms (1 run)              |
+| Ai Performance               | AI Text Enrichment                                                | 0.000    | 0.001    | 708383  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Ai Performance               | AI Layout Spec Generation                                         | 0.000    | 0.001    | 754907  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Api Latency                  | HTTP: findById @ 8c (Cold)                                        | 0.918    | 1.969    | 7628    | 🟢    | ⚪ established at 0.918ms (1 run)             |
+| Api Latency                  | HTTP: findById TURBO-HIT @ 8c (Warm)                              | 0.555    | 0.970    | 13525   | 🟢    | ⚪ established at 0.555ms (1 run)             |
+| Api Latency                  | HTTP: zstd large GET (>64KiB, drained)                            | 7.650    | 9.681    | 261     | 🟢    | ⚪ established at 7.65ms (1 run)              |
+| Api Latency                  | HTTP: findById TURBO-HIT idle (Warm)                              | 0.332    | 0.681    | 2248    | 🟢    | ⚪ established at 0.332ms (1 run)             |
+| Api Latency                  | HTTP: findById TURBO-HIT during zstd (Warm)                       | 0.465    | 1.220    | 1699    | 🟢    | ⚪ established at 0.465ms (1 run)             |
+| Async Remote Baseline        | Remote Input: unchecked passthrough                               | 0.000    | 0.000    | 2289849 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Async Remote Baseline        | Remote Input: Valibot audit query                                 | 0.000    | 0.000    | 2273864 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Async Remote Baseline        | Remote Input: Valibot settings save                               | 0.000    | 0.000    | 2561344 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Async Remote Baseline        | Remote Input: Valibot reject invalid                              | 0.000    | 0.000    | 1721407 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Async Remote Baseline        | Async Widgets: Sequential waterfall (3x2ms)                       | 8.836    | 9.979    | 110     | 🟢    | ⚪ established at 8.84ms (1 run)              |
+| Async Remote Baseline        | Async Widgets: Parallel controlled (3x2ms)                        | 3.127    | 3.291    | 327     | 🟢    | ⚪ established at 3.13ms (1 run)              |
+| Async Remote Baseline        | Async SSR: Multi-tenant isolation (8x)                            | 0.006    | 0.016    | 127747  | 🟢    | ⚪ established at 0.006ms (1 run)             |
+| Async Remote Baseline        | State Machine: isSystemReady() hot-path                           | 0.000    | 0.000    | 2093259 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Async Remote Baseline        | Cold Start DAG: DBPluginRegistry.bootAll()                        | 8.448    | 9.403    | 118     | 🟢    | ⚪ established at 8.45ms (1 run)              |
+| Auth Performance             | Unauthenticated (401 reject)                                      | 0.986    | 1.268    | 958     | 🟢    | ⚪ established at 0.986ms (1 run)             |
+| Auth Performance             | Reject: unknown session cookie                                    | 0.790    | 1.012    | 1214    | 🟢    | ⚪ established at 0.790ms (1 run)             |
+| Auth Performance             | Reject: unknown API key (Bearer sck\_)                            | 0.828    | 1.069    | 1137    | 🟢    | ⚪ established at 0.828ms (1 run)             |
+| Auth Performance             | Auth Validation @ 1c                                              | 0.805    | 1.025    | 1194    | 🟢    | ⚪ established at 0.805ms (1 run)             |
+| Auth Performance             | HTTP Auth Pipeline @ 8c                                           | 1.254    | 1.762    | 6219    | 🟢    | ⚪ established at 1.25ms (1 run)              |
+| Auth Performance             | Auth (full chain) @ 1c                                            | 1.127    | 1.534    | 840     | 🟢    | ⚪ established at 1.13ms (1 run)              |
+| Auth Session Amr             | SESSION INSERT (plain)                                            | 0.041    | 0.085    | 23225   | 🟢    | ⚪ established at 0.041ms (1 run)             |
+| Auth Session Amr             | SESSION INSERT (amr + mfaVerifiedAt)                              | 0.051    | 0.105    | 16290   | 🟢    | ⚪ established at 0.051ms (1 run)             |
+| Auth Session Amr             | SESSION READ single (session columns)                             | 0.013    | 0.016    | 76736   | 🟢    | ⚪ established at 0.013ms (1 run)             |
+| Auth Session Amr             | SESSION VALIDATE (per-request JOIN)                               | 0.002    | 0.003    | 393024  | 🟢    | ⚪ established at 0.002ms (1 run)             |
+| Build Analysis               | Production Build                                                  | 0.000    | 0.000    | 0       | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Cache Hit Ratio              | Cache Cold Fill (Miss + Repopulate)                               | 0.433    | 0.504    | 2308    | 🟢    | ⚪ established at 0.433ms (1 run)             |
+| Cache Hit Ratio              | Cache Hit (Warm)                                                  | 0.201    | 0.327    | 4733    | 🟢    | ⚪ established at 0.201ms (1 run)             |
+| Cache Hit Ratio              | Bypass Cache (Direct DB)                                          | 0.261    | 0.345    | 3801    | 🟢    | ⚪ established at 0.261ms (1 run)             |
+| Cache Hit Ratio              | Cache Invalidation                                                | 1.087    | 1.348    | 900     | 🟢    | ⚪ established at 1.09ms (1 run)              |
+| Cache Performance            | Cache Hit (L1 Warm)                                               | 0.111    | 0.199    | 8304    | 🟢    | ⚪ stable at 0.092ms (±0.022ms) (2 runs)      |
+| Cache Service                | Cache L1 Hit                                                      | 0.000    | 0.000    | 1433579 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Cache Service                | Pattern Invalidation (1k items @ 25k noise)                       | 0.964    | 2.459    | 1037    | 🟢    | ⚪ established at 0.964ms (1 run)             |
+| Cache Service                | Pattern Invalidation (Namespaced 1k @ 50k noise)                  | 1.199    | 1.853    | 834     | 🟢    | ⚪ established at 1.20ms (1 run)              |
+| Client Journey               | Full Journey @ 1c                                                 | 4.137    | 6.271    | 241     | 🟢    | ⚪ established at 4.14ms (1 run)              |
+| Competitive Workload Replica | findById (Warm Sequential)                                        | 0.138    | 0.251    | 7176    | 🟢    | ⚪ stable at 0.131ms (±0.048ms) (7 runs)      |
+| Competitive Workload Replica | listFilterSort (Warm Sequential)                                  | 0.399    | 0.552    | 2496    | 🟢    | ⚪ stable at 0.278ms (±0.106ms) (7 runs)      |
+| Competitive Workload Replica | listFilterSort (Warm Concurrent 8c)                               | 0.750    | 1.071    | 10494   | 🟢    | ⚪ stable at 0.443ms (±0.213ms) (7 runs)      |
+| Competitive Workload Replica | listLarge (Warm Sequential)                                       | 0.268    | 0.322    | 3724    | 🟢    | ⚪ stable at 0.360ms (±0.146ms) (7 runs)      |
+| Competitive Workload Replica | listLarge (Warm Concurrent 8c)                                    | 1.060    | 1.789    | 7476    | 🟢    | ⚪ stable at 0.823ms (±0.240ms) (7 runs)      |
+| Competitive Workload Replica | listPlain (Warm Sequential)                                       | 0.316    | 0.485    | 3143    | 🟢    | ⚪ stable at 0.211ms (±0.090ms) (7 runs)      |
+| Competitive Workload Replica | listPopulated (Warm Sequential)                                   | 0.269    | 0.394    | 3697    | 🟢    | ⚪ stable at 0.236ms (±0.075ms) (7 runs)      |
+| Competitive Workload Replica | listPopulatedLarge (Warm Sequential)                              | 0.376    | 0.457    | 2652    | 🟢    | ⚪ stable at 0.221ms (±0.110ms) (7 runs)      |
+| Competitive Workload Replica | listPopulatedLarge (Warm Concurrent 8c)                           | 0.694    | 0.819    | 11174   | 🟢    | ⚪ stable at 0.456ms (±0.183ms) (7 runs)      |
+| Competitive Workload Replica | create (Warm Sequential)                                          | 0.725    | 0.904    | 1377    | 🟢    | ⚪ stable at 0.662ms (±0.130ms) (7 runs)      |
+| Competitive Workload Replica | update (Warm Sequential)                                          | 0.626    | 0.719    | 1594    | 🟢    | ⚪ stable at 0.554ms (±0.189ms) (7 runs)      |
+| Competitive Workload Replica | update (Warm Concurrent 8c)                                       | 2.120    | 2.610    | 3742    | 🟢    | ⚪ stable at 1.70ms (±0.328ms) (7 runs)       |
+| Competitive Workload Replica | graphql (Warm Sequential)                                         | 0.466    | 0.573    | 2139    | 🟢    | ⚪ stable at 0.326ms (±0.196ms) (7 runs)      |
+| Competitive Workload Replica | mixed (Warm Concurrent 8c)                                        | 3.309    | 5.081    | 2368    | 🟢    | ⚪ stable at 3.04ms (±1.48ms) (7 runs)        |
+| Competitive Workload Replica | Seed Burst (500 docs, HTTP)                                       | 0.081    | 0.081    | 12373   | 🟢    | ⚪ stable at 0.064ms (±0.042ms) (7 runs)      |
+| Concurrency Max              | Full Blast                                                        | 397.306  | 677.753  | 1400    | 🟢    | ⚪ established at 397.31ms (1 run)            |
+| Config Promotion             | Config Status Check                                               | 1.399    | 1.845    | 657     | 🟢    | ⚪ established at 1.40ms (1 run)              |
+| Config Promotion             | Config Export (10 collections)                                    | 4.018    | 5.020    | 248     | 🟢    | ⚪ established at 4.02ms (1 run)              |
+| Config Promotion             | Config Export (50 collections)                                    | 4.832    | 5.764    | 207     | 🟢    | ⚪ established at 4.83ms (1 run)              |
+| Config Promotion             | Config Export (100 collections)                                   | 3.763    | 3.998    | 265     | 🟢    | ⚪ established at 3.76ms (1 run)              |
+| Config Promotion             | Config Plan Generation (50 cols)                                  | 1.193    | 1.322    | 837     | 🟢    | ⚪ established at 1.19ms (1 run)              |
+| Config Promotion             | Config Import (10 cols)                                           | 1.806    | 1.895    | 553     | 🟢    | ⚪ established at 1.81ms (1 run)              |
+| Content Gui Save             | GUI syncContentState (gui-save)                                   | 1.165    | 2.033    | 855     | 🟢    | ⚪ established at 1.17ms (1 run)              |
+| Content Incremental Reload   | baseline (no-op async)                                            | 0.000    | 0.000    | 2072109 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Content Incremental Reload   | Incremental fullReload (1 file)                                   | 0.088    | 0.179    | 10081   | 🟢    | ⚪ established at 0.088ms (1 run)             |
+| Content Incremental Reload   | Full Reconciliation Reload                                        | 0.457    | 0.666    | 2026    | 🟢    | ⚪ established at 0.457ms (1 run)             |
+| Content Incremental Reload   | Sequential 10-File Reload                                         | 1.059    | 1.625    | 923     | 🟢    | ⚪ established at 1.06ms (1 run)              |
+| Content Incremental Reload   | Batched 10-File Reload                                            | 0.480    | 0.950    | 1934    | 🟢    | ⚪ established at 0.480ms (1 run)             |
+| Content Scale Stress         | Cold Stress Scan (1000 files)                                     | 13.440   | 75.692   | 74      | 🟢    | ⚪ established at 13.44ms (1 run)             |
+| Content Scale Stress         | Warm Stress Scan (1000 files)                                     | 0.104    | 0.247    | 7833    | 🟢    | ⚪ established at 0.104ms (1 run)             |
+| Content Scan                 | Cold Discovery (Filesystem I/O)                                   | 4.724    | 5.012    | 212     | 🟢    | ⚪ established at 4.72ms (1 run)              |
+| Content Scan                 | Warm Discovery (Mtime Tree Hit)                                   | 0.126    | 0.209    | 7375    | 🟢    | ⚪ established at 0.126ms (1 run)             |
+| Database Performance         | COUNT ESTIMATE                                                    | 0.657    | 0.837    | 1493    | 🟢    | ⚪ stable at 0.255ms (±0.409ms) (2 runs)      |
+| Database Performance         | COUNT CACHED                                                      | 0.001    | 0.003    | 491135  | 🟢    | ⚪ stable at 0.001ms (2 runs)                 |
+| Database Performance         | BULK UPDATE (100 homogeneous)                                     | 0.550    | 0.691    | 1745    | 🟢    | ⚪ stable at 0.522ms (±0.030ms) (2 runs)      |
+| Entry Edit Hydration         | 50-Field Loader Resolve                                           | 0.030    | 0.039    | 31191   | 🟢    | ⚪ established at 0.030ms (1 run)             |
+| Entry Edit Hydration         | Widget Prefetch (5 types)                                         | 0.034    | 0.175    | 29123   | 🟢    | ⚪ established at 0.034ms (1 run)             |
+| Entry Edit Hydration         | First Input (field patch)                                         | 0.000    | 0.001    | 701971  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Entry Edit Hydration         | First Input (JSON.stringify)                                      | 0.002    | 0.004    | 352555  | 🟢    | ⚪ established at 0.002ms (1 run)             |
+| Graphql Api Performance      | GQL: System Health [cold]                                         | 0.587    | 0.923    | 1653    | 🟢    | ⚪ established at 0.587ms (1 run)             |
+| Graphql Api Performance      | GQL: System Health [hot]                                          | 0.370    | 0.525    | 2599    | 🟢    | ⚪ established at 0.370ms (1 run)             |
+| Graphql Api Performance      | GQL: Collection List [cold]                                       | 2.306    | 3.054    | 2550    | 🟢    | ⚪ established at 2.31ms (1 run)              |
+| Graphql Api Performance      | GQL: Collection List [hot]                                        | 0.891    | 1.545    | 5316    | 🟢    | ⚪ established at 0.891ms (1 run)             |
+| Graphql Api Performance      | GQL: Parameterized Query [cold]                                   | 3.328    | 4.205    | 2320    | 🟢    | ⚪ established at 3.33ms (1 run)              |
+| Graphql Api Performance      | GQL: Parameterized Query [hot]                                    | 2.343    | 3.168    | 3244    | 🟢    | ⚪ established at 2.34ms (1 run)              |
+| Graphql Cache Hit            | Q1: Health (Cold Miss)                                            | 2.735    | 2.735    | 366     | 🟢    | ⚪ established at 2.73ms (1 run)              |
+| Graphql Cache Hit            | Q1: Health (L1 Hit)                                               | 0.773    | 1.195    | 1294    | 🟢    | ⚪ established at 0.773ms (1 run)             |
+| Graphql Cache Hit            | Q2: Collections (Cold Miss)                                       | 1.950    | 1.950    | 513     | 🟢    | ⚪ established at 1.95ms (1 run)              |
+| Graphql Cache Hit            | Q2: Collections (L1 Hit)                                          | 0.669    | 0.912    | 1495    | 🟢    | ⚪ established at 0.669ms (1 run)             |
+| Graphql Local Sdk            | Local SDK: getHealth()                                            | 0.006    | 0.011    | 134609  | 🟢    | ⚪ established at 0.006ms (1 run)             |
+| Graphql Local Sdk            | Local SDK: settings.getAll()                                      | 0.001    | 0.003    | 622278  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Graphql Stress               | GQL: 5c Warmup                                                    | 1.589    | 2.770    | 2877    | 🟢    | ⚪ established at 1.59ms (1 run)              |
+| Graphql Stress               | GQL: 10c Light                                                    | 2.987    | 4.600    | 3163    | 🟢    | ⚪ established at 2.99ms (1 run)              |
+| Graphql Stress               | GQL: 20c Moderate                                                 | 5.703    | 8.736    | 3449    | 🟢    | ⚪ established at 5.70ms (1 run)              |
+| Graphql Stress               | GQL: 40c Heavy                                                    | 11.603   | 19.216   | 3282    | 🟢    | ⚪ established at 11.60ms (1 run)             |
+| Graphql Stress               | GQL: 60c Stress                                                   | 14.152   | 23.000   | 4031    | 🟢    | ⚪ established at 14.15ms (1 run)             |
+| Graphql Stress               | GQL: 80c Extreme                                                  | 16.906   | 26.833   | 4638    | 🟢    | ⚪ established at 16.91ms (1 run)             |
+| Graphql Stress               | GQL: 100c Max                                                     | 23.390   | 34.598   | 4160    | 🟢    | ⚪ established at 23.39ms (1 run)             |
+| Hooks Performance            | Turbo Pipeline (Light)                                            | 0.227    | 0.338    | 4195    | 🟢    | ⚪ stable at 0.215ms (±0.025ms) (2 runs)      |
+| Index Pressure               | Sorted List (25k rows)                                            | 0.382    | 0.507    | 2590    | 🟢    | ⚪ established at 0.382ms (1 run)             |
+| Index Pressure               | Filtered Query (25k rows)                                         | 0.262    | 0.367    | 3771    | 🟢    | ⚪ established at 0.262ms (1 run)             |
+| Json Path Filter             | JSON Path (eq)                                                    | 0.694    | 0.783    | 1411    | 🟢    | ⚪ established at 0.694ms (1 run)             |
+| Json Path Filter             | JSON Path (range)                                                 | 0.555    | 0.618    | 1724    | 🟢    | ⚪ established at 0.555ms (1 run)             |
+| Json Path Filter             | JSON Path (contains)                                              | 0.829    | 0.887    | 1204    | 🟢    | ⚪ established at 0.829ms (1 run)             |
+| Large Payload Streaming      | Upload 0.5MB                                                      | 13.784   | 26.863   | 72      | 🟢    | ⚪ established at 13.78ms (1 run)             |
+| Large Payload Streaming      | Download 0.5MB                                                    | 7.119    | 10.708   | 502     | 🟢    | ⚪ established at 7.12ms (1 run)              |
+| Large Payload Streaming      | Upload 1MB                                                        | 12.573   | 15.502   | 79      | 🟢    | ⚪ established at 12.57ms (1 run)             |
+| Large Payload Streaming      | Download 1MB                                                      | 10.631   | 14.009   | 367     | 🟢    | ⚪ established at 10.63ms (1 run)             |
+| Local Api Performance        | Direct Adapter Call                                               | 0.017    | 0.029    | 52447   | 🟢    | ⚪ established at 0.017ms (1 run)             |
+| Local Api Performance        | LocalCMS Hoisted Call                                             | 0.017    | 0.030    | 51339   | 🟢    | ⚪ established at 0.017ms (1 run)             |
+| Local Api Performance        | LocalCMS Full Property Path                                       | 0.017    | 0.030    | 51499   | 🟢    | ⚪ established at 0.017ms (1 run)             |
+| Local Cms Crud               | Adapter FIND ONE                                                  | 0.010    | 0.017    | 79442   | 🟢    | ⚪ established at 0.010ms (1 run)             |
+| Local Cms Crud               | Direct-to-Wire Point Stream                                       | 0.011    | 0.018    | 72512   | 🟢    | ⚪ established at 0.011ms (1 run)             |
+| Local Cms Crud               | LocalCMS findById (Warm)                                          | 0.002    | 0.004    | 305904  | 🟢    | ⚪ established at 0.002ms (1 run)             |
+| Local Cms Crud               | LocalCMS findById (Cold)                                          | 0.010    | 0.017    | 82696   | 🟢    | ⚪ established at 0.010ms (1 run)             |
+| Local Cms Crud               | LocalCMS create                                                   | 0.305    | 1.191    | 2374    | 🟢    | ⚪ established at 0.305ms (1 run)             |
+| Local Cms Crud               | LocalCMS update                                                   | 0.168    | 0.360    | 5208    | 🟢    | ⚪ established at 0.168ms (1 run)             |
+| Local Cms Crud               | LocalCMS mixed C/U/R                                              | 0.642    | 1.928    | 1233    | 🟢    | ⚪ established at 0.642ms (1 run)             |
+| Media Performance            | SDK: Media Processing                                             | 102.671  | 108.519  | 20      | 🟢    | ⚪ established at 102.67ms (1 run)            |
+| Media Performance            | HTTP: Media Upload                                                | 81.696   | 111.323  | 24      | 🟢    | ⚪ established at 81.70ms (1 run)             |
+| Media Performance            | HTTP: On-Demand Transform (cached 320px WebP)                     | 4.425    | 6.480    | 831     | 🟢    | ⚪ established at 4.42ms (1 run)              |
+| Media Performance            | Media: Derivative Fan-Out (1920px source)                         | 55.106   | 68.525   | 18      | 🟢    | ⚪ established at 55.11ms (1 run)             |
+| Media Performance            | Media: Derivative Fan-Out (400px source)                          | 16.163   | 21.519   | 62      | 🟢    | ⚪ established at 16.16ms (1 run)             |
+| Media Performance            | Media: Duplicate Upload (identical bytes)                         | 2.967    | 3.338    | 337     | 🟢    | ⚪ established at 2.97ms (1 run)              |
+| Media Performance            | Gallery Query (4000 rows, tenant+folder, ORDER BY updatedAt DESC) | 0.440    | 0.592    | 2109    | 🟢    | ⚪ established at 0.440ms (1 run)             |
+| Media Upload Stress          | Single Upload (0.01MB)                                            | 4.877    | 7.571    | 190     | 🟢    | ⚪ established at 4.88ms (1 run)              |
+| Media Upload Stress          | Small Upload (0MB @ 4c)                                           | 6.607    | 9.160    | 561     | 🟢    | ⚪ established at 6.61ms (1 run)              |
+| Memory Counters              | Memory Counters                                                   | 0.000    | 0.000    | 3209    | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Middleware Flamegraph        | Stage 0: Raw Socket Baseline (Static Asset)                       | 1.433    | 3.295    | 2479    | 🟢    | ⚪ established at 1.43ms (1 run)              |
+| Middleware Flamegraph        | Stage 1: System State + Turbo Pipeline                            | 1.013    | 1.619    | 3879    | 🟢    | ⚪ established at 1.01ms (1 run)              |
+| Middleware Flamegraph        | Stage 2: WAF Security Inspection                                  | 0.394    | 0.758    | 9250    | 🟢    | ⚪ established at 0.394ms (1 run)             |
+| Middleware Flamegraph        | Stage 3: Token Auth Gating                                        | 1.465    | 2.234    | 2644    | 🟢    | ⚪ established at 1.47ms (1 run)              |
+| Middleware Flamegraph        | Stage 4: Collection Schema Resolution                             | 0.330    | 0.676    | 10300   | 🟢    | ⚪ established at 0.330ms (1 run)             |
+| Middleware Flamegraph        | Stage 5: Full REST Single Document                                | 0.313    | 0.507    | 11920   | 🟢    | ⚪ established at 0.313ms (1 run)             |
+| Middleware Flamegraph        | Stage 6: GraphQL Single Query (JIT)                               | 1.753    | 2.495    | 2202    | 🟢    | ⚪ established at 1.75ms (1 run)              |
+| Migration Scale              | Bulk Migration (10k docs)                                         | 12.070   | 30.487   | 32926   | 🟢    | ⚪ established at 12.07ms (1 run)             |
+| Migration Scale              | Random Point Lookup                                               | 0.815    | 1.213    | 7267    | 🟢    | ⚪ established at 0.815ms (1 run)             |
+| Migration Scale              | Range Scan & Pagination                                           | 0.715    | 1.251    | 7910    | 🟢    | ⚪ established at 0.715ms (1 run)             |
+| Mixed Workload               | Mixed Workload                                                    | 0.627    | 1.034    | 12128   | 🟢    | ⚪ established at 0.627ms (1 run)             |
+| Multi Tenant Performance     | Multi-Tenant Context Switching                                    | 0.554    | 1.073    | 13336   | 🟢    | ⚪ established at 0.554ms (1 run)             |
+| Negative Cache               | Direct DB Miss Baseline                                           | 0.010    | 0.016    | 82495   | 🟢    | ⚪ established at 0.010ms (1 run)             |
+| Negative Cache               | Cold Miss (Bypass Cache)                                          | 0.008    | 0.037    | 73483   | 🟢    | ⚪ established at 0.008ms (1 run)             |
+| Negative Cache               | Hot Miss (Negative Cache)                                         | 0.002    | 0.005    | 385327  | 🟢    | ⚪ established at 0.002ms (1 run)             |
+| Openapi Performance          | In-Process Spec Generation                                        | 1.025    | 1.420    | 856     | 🟢    | ⚪ established at 1.02ms (1 run)              |
+| Openapi Performance          | HTTP Cold Generation                                              | 44.410   | 157.232  | 23      | 🟢    | ⚪ established at 44.41ms (1 run)             |
+| Openapi Performance          | Warm OpenAPI Hit (Cached)                                         | 67.185   | 279.389  | 48      | 🟢    | ⚪ established at 67.19ms (1 run)             |
+| Production Day               | Production Day Composite                                          | 1.099    | 2.737    | 154     | 🟢    | ⚪ established at 1.10ms (1 run)              |
+| Realtime Performance         | EventBus Prefix Filter                                            | 0.000    | 0.000    | 1287847 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Realtime Performance         | Chat RPC Validation & Dispatch                                    | 0.000    | 0.000    | 844345  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Realtime Performance         | System Event Instantiation                                        | 0.000    | 0.000    | 1439532 | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Relational Performance       | Shallow Query (Collections)                                       | 1.086    | 1.407    | 5344    | 🟢    | ⚪ established at 1.09ms (1 run)              |
+| Relational Performance       | Deep Join (Cold DB)                                               | 3.465    | 4.893    | 1127    | 🟢    | ⚪ established at 3.46ms (1 run)              |
+| Relational Performance       | Deep Join (Warm Cached)                                           | 0.719    | 1.036    | 5296    | 🟢    | ⚪ established at 0.719ms (1 run)             |
+| Revision Stress              | Clean Document Read (Baseline)                                    | 0.366    | 0.682    | 9954    | 🟢    | ⚪ established at 0.366ms (1 run)             |
+| Revision Stress              | Latest Read (100 Revisions)                                       | 0.345    | 0.616    | 10382   | 🟢    | ⚪ established at 0.345ms (1 run)             |
+| Revision Stress              | History List Retrieval                                            | 2.156    | 2.877    | 866     | 🟢    | ⚪ established at 2.16ms (1 run)              |
+| Right To Be Forgotten Audit  | Deep Deletion Speed                                               | 3.660    | 4.859    | 261     | 🟢    | ⚪ established at 3.66ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 1                                                | 0.871    | 2.813    | 8429    | 🟢    | ⚪ established at 0.871ms (1 run)             |
+| Scale Spectrum               | listFilterSort @ 1                                                | 0.840    | 1.308    | 9157    | 🟢    | ⚪ established at 0.840ms (1 run)             |
+| Scale Spectrum               | graphql @ 1                                                       | 2.996    | 3.528    | 2551    | 🟢    | ⚪ established at 3.00ms (1 run)              |
+| Scale Spectrum               | create @ 1                                                        | 2.146    | 3.017    | 1824    | 🟢    | ⚪ established at 2.15ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 10                                               | 0.786    | 1.603    | 9769    | 🟢    | ⚪ established at 0.786ms (1 run)             |
+| Scale Spectrum               | listFilterSort @ 10                                               | 1.215    | 1.825    | 6313    | 🟢    | ⚪ established at 1.22ms (1 run)              |
+| Scale Spectrum               | graphql @ 10                                                      | 2.409    | 3.336    | 3199    | 🟢    | ⚪ established at 2.41ms (1 run)              |
+| Scale Spectrum               | create @ 10                                                       | 1.958    | 2.990    | 1980    | 🟢    | ⚪ established at 1.96ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 100                                              | 1.084    | 1.603    | 7119    | 🟢    | ⚪ established at 1.08ms (1 run)              |
+| Scale Spectrum               | listFilterSort @ 100                                              | 1.083    | 1.506    | 7143    | 🟢    | ⚪ established at 1.08ms (1 run)              |
+| Scale Spectrum               | graphql @ 100                                                     | 3.347    | 5.111    | 2264    | 🟢    | ⚪ established at 3.35ms (1 run)              |
+| Scale Spectrum               | create @ 100                                                      | 2.692    | 3.737    | 1457    | 🟢    | ⚪ established at 2.69ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 1000                                             | 1.275    | 1.688    | 6026    | 🟢    | ⚪ established at 1.27ms (1 run)              |
+| Scale Spectrum               | listFilterSort @ 1000                                             | 1.049    | 1.534    | 7387    | 🟢    | ⚪ established at 1.05ms (1 run)              |
+| Scale Spectrum               | graphql @ 1000                                                    | 3.525    | 4.738    | 2163    | 🟢    | ⚪ established at 3.52ms (1 run)              |
+| Scale Spectrum               | create @ 1000                                                     | 2.820    | 4.506    | 1380    | 🟢    | ⚪ established at 2.82ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 5000                                             | 1.332    | 1.793    | 5823    | 🟢    | ⚪ established at 1.33ms (1 run)              |
+| Scale Spectrum               | listFilterSort @ 5000                                             | 0.826    | 1.102    | 9271    | 🟢    | ⚪ established at 0.826ms (1 run)             |
+| Scale Spectrum               | graphql @ 5000                                                    | 2.932    | 3.345    | 2635    | 🟢    | ⚪ established at 2.93ms (1 run)              |
+| Scale Spectrum               | create @ 5000                                                     | 2.833    | 5.127    | 1383    | 🟢    | ⚪ established at 2.83ms (1 run)              |
+| Scale Spectrum               | findByIdRandom @ 10000                                            | 1.263    | 1.643    | 6108    | 🟢    | ⚪ established at 1.26ms (1 run)              |
+| Scale Spectrum               | listFilterSort @ 10000                                            | 0.956    | 1.909    | 7934    | 🟢    | ⚪ established at 0.956ms (1 run)             |
+| Scale Spectrum               | graphql @ 10000                                                   | 2.893    | 3.842    | 2681    | 🟢    | ⚪ established at 2.89ms (1 run)              |
+| Scale Spectrum               | create @ 10000                                                    | 3.255    | 4.059    | 1178    | 🟢    | ⚪ established at 3.25ms (1 run)              |
+| Security Audit               | WAF Deep Analysis (Clean)                                         | 0.001    | 0.006    | 357542  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Security Audit               | WAF Inspect (Clean Query)                                         | 0.000    | 0.001    | 935038  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Security Audit               | WAF Inspect (Malicious Probe)                                     | 0.001    | 0.003    | 463499  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Security Audit               | Audit Log Dispatch (Disabled Fast-Path)                           | 0.001    | 0.003    | 579878  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Security Audit               | Argon2id Password Hashing                                         | 1.222    | 1.598    | 816     | 🟢    | ⚪ established at 1.22ms (1 run)              |
+| Security Audit               | Dispatcher Permission Check                                       | 0.001    | 0.002    | 757160  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Security Audit               | Full Defense-in-Depth (Gate + Handler)                            | 0.001    | 0.002    | 627633  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Security Audit               | Admin Fast-Path Verification                                      | 0.000    | 0.001    | 731997  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Seo Performance              | Redirect Lookup (301)                                             | 2.205    | 3.079    | 3600    | 🟢    | ⚪ established at 2.21ms (1 run)              |
+| Seo Performance              | Dynamic Sitemap XML                                               | 3.147    | 5.575    | 2533    | 🟢    | ⚪ established at 3.15ms (1 run)              |
+| Seo Performance              | Robots.txt Generation                                             | 1.674    | 3.007    | 4728    | 🟢    | ⚪ established at 1.67ms (1 run)              |
+| Seo Performance              | Missing Path (404 Log)                                            | 11.938   | 15.600   | 665     | 🟢    | ⚪ established at 11.94ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Metadata (header-only)                                      | 0.296    | 0.423    | 3378    | 🟢    | ⚪ established at 0.296ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image Metadata (header-only)                                  | 0.006    | 0.008    | 180072  | 🟢    | ⚪ established at 0.006ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Thumbnail 320 webp q82                                      | 38.326   | 48.276   | 26      | 🟢    | ⚪ established at 38.33ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image Thumbnail 320 webp q82                                  | 30.926   | 43.375   | 32      | 🟢    | ⚪ established at 30.93ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Variant ladder x4 (fan-out)                                 | 92.470   | 115.913  | 11      | 🟢    | ⚪ established at 92.47ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image Variant ladder x4 (fan-out)                             | 69.144   | 86.574   | 14      | 🟢    | ⚪ established at 69.14ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Variant ladder x4 (shipped default: jpeg)                   | 103.944  | 113.100  | 10      | 🟢    | ⚪ established at 103.94ms (1 run)            |
+| Sharp Vs Bun Image           | Bun.Image Variant ladder x4 (shipped default: jpeg)               | 58.625   | 89.658   | 17      | 🟢    | ⚪ established at 58.63ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Ladder x4 decode-once (jpeg)                                | 105.693  | 132.621  | 9       | 🟢    | ⚪ established at 105.69ms (1 run)            |
+| Sharp Vs Bun Image           | Sharp Ladder x4 re-decode (png)                                   | 80.122   | 98.864   | 12      | 🟢    | ⚪ established at 80.12ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Ladder x4 decode-once (png)                                 | 76.076   | 113.835  | 13      | 🟢    | ⚪ established at 76.08ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Thumb 320 webp effort 0                                     | 33.686   | 41.526   | 30      | 🟢    | ⚪ established at 33.69ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp Thumb 320 webp effort 1                                     | 30.924   | 41.080   | 32      | 🟢    | ⚪ established at 30.92ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp JPEG 1920 (mozjpeg vs turbo)                                | 581.085  | 816.118  | 2       | 🟢    | ⚪ established at 581.09ms (1 run)            |
+| Sharp Vs Bun Image           | Bun.Image JPEG 1920 (mozjpeg vs turbo)                            | 68.434   | 83.303   | 15      | 🟢    | ⚪ established at 68.43ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp JPEG 1920 (sharp, mozjpeg OFF)                              | 77.530   | 92.167   | 13      | 🟢    | ⚪ established at 77.53ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp PNG 800                                                     | 64.307   | 76.963   | 16      | 🟢    | ⚪ established at 64.31ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image PNG 800                                                 | 73.378   | 99.201   | 14      | 🟢    | ⚪ established at 73.38ms (1 run)             |
+| Sharp Vs Bun Image           | Sharp AVIF 640 (Linux = bun ✗)                                    | 156.978  | 192.368  | 6       | 🟢    | ⚪ established at 156.98ms (1 run)            |
+| Sharp Vs Bun Image           | Sharp Parallel x8 thumbnails                                      | 61.545   | 78.757   | 16      | 🟢    | ⚪ established at 61.54ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image Parallel x8 thumbnails                                  | 33.607   | 51.182   | 30      | 🟢    | ⚪ established at 33.61ms (1 run)             |
+| Sharp Vs Bun Image           | Bun.Image Placeholder LQIP (ThumbHash)                            | 32.421   | 41.832   | 31      | 🟢    | ⚪ established at 32.42ms (1 run)             |
+| State Machine Transition     | State Transition (Transient)                                      | 27.353   | 32.535   | 36      | 🟢    | ⚪ established at 27.35ms (1 run)             |
+| State Machine Transition     | Self-Healing Full Convergence                                     | 25.329   | 29.572   | 40      | 🟢    | ⚪ established at 25.33ms (1 run)             |
+| Telemetry Performance        | Telemetry (Happy Path)                                            | 0.000    | 0.002    | 94220   | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Telemetry Performance        | Telemetry (Failure Path)                                          | 0.001    | 0.001    | 776699  | 🟢    | ⚪ established at 0.001ms (1 run)             |
+| Temporal Integrity           | Temporal Ingestion & Normalization                                | 2.118    | 3.429    | 1848    | 🟢    | ⚪ established at 2.12ms (1 run)              |
+| Transaction Acid             | TX Commit                                                         | 0.005    | 0.016    | 205184  | 🟢    | ⚪ stable at 0.005ms (±0.001ms) (2 runs)      |
+| Transaction Acid             | TX Rollback Integrity                                             | 0.014    | 0.026    | 68038   | 🟢    | ⚪ stable at 0.013ms (±0.002ms) (2 runs)      |
+| Truth Latency                | Logic Baseline                                                    | 0.000    | 0.000    | 475662  | 🟢    | ⚪ stable at 0ms (2 runs)                     |
+| Truth Latency                | Local SDK (Full)                                                  | 0.006    | 0.013    | 2078    | 🟢    | ⚪ stable at 0.006ms (2 runs)                 |
+| Virtual Query Federation     | Virtual Read Passthrough (mock REST)                              | 0.047    | 0.040    | 21062   | 🟢    | ⚪ stable at 0.045ms (±0.004ms) (2 runs)      |
+| Widget Performance           | DB Baseline (No Widgets)                                          | 0.012    | 0.020    | 71420   | 🟢    | ⚪ established at 0.012ms (1 run)             |
+| Widget Performance           | Widget Pipeline (Local SDK)                                       | 0.033    | 0.049    | 27984   | 🟢    | ⚪ established at 0.033ms (1 run)             |
+| Widget Performance           | Widget Matrix Dispatch (8 Core)                                   | 0.000    | 0.004    | 624785  | 🟢    | ⚪ established at 0ms (1 run)                 |
+| Cache Performance            | Cache Miss (Bypass)                                               | 0.320    | 0.429    | 3066    | ⚪    | 🔴 slower: 0.160ms → 0.320ms (+100%) (2 runs) |
+| Competitive Workload Replica | findById (Warm Concurrent 8c)                                     | 0.304    | 0.457    | 26004   | ⚪    | 🔴 slower: 0.228ms → 0.304ms (+33%) (7 runs)  |
+| Competitive Workload Replica | findByIdRandom (Warm Sequential)                                  | 0.232    | 0.344    | 4281    | ⚪    | 🔴 slower: 0.141ms → 0.232ms (+65%) (7 runs)  |
+| Competitive Workload Replica | findByIdRandom (Warm Concurrent 8c)                               | 0.318    | 0.493    | 24866   | ⚪    | 🔴 slower: 0.217ms → 0.318ms (+47%) (7 runs)  |
+| Competitive Workload Replica | listPlain (Warm Concurrent 8c)                                    | 0.590    | 0.910    | 13332   | ⚪    | 🔴 slower: 0.371ms → 0.590ms (+59%) (7 runs)  |
+| Competitive Workload Replica | listPopulated (Warm Concurrent 8c)                                | 0.645    | 0.939    | 12176   | ⚪    | 🔴 slower: 0.349ms → 0.645ms (+85%) (7 runs)  |
+| Competitive Workload Replica | findMissing (Warm Sequential)                                     | 0.231    | 0.331    | 4293    | ⚪    | 🔴 slower: 0.157ms → 0.231ms (+47%) (7 runs)  |
+| Competitive Workload Replica | findMissing (Warm Concurrent 8c)                                  | 0.497    | 0.855    | 15764   | ⚪    | 🔴 slower: 0.247ms → 0.497ms (+101%) (7 runs) |
+| Competitive Workload Replica | create (Warm Concurrent 8c)                                       | 2.601    | 4.446    | 3037    | ⚪    | 🔴 slower: 1.94ms → 2.60ms (+34%) (7 runs)    |
+| Competitive Workload Replica | graphql (Warm Concurrent 8c)                                      | 1.103    | 1.344    | 7112    | ⚪    | 🔴 slower: 0.833ms → 1.10ms (+32%) (7 runs)   |
+| Competitive Workload Replica | mixed (Warm Sequential)                                           | 0.979    | 1.882    | 1020    | ⚪    | 🔴 slower: 0.659ms → 0.979ms (+49%) (7 runs)  |
+| Database Performance         | INSERT                                                            | 0.148    | 0.335    | 6401    | ⚪    | ⚪ stable at 0.113ms (±0.010ms) (2 runs)      |
+| Database Performance         | FIND ONE                                                          | 0.009    | 0.015    | 90027   | ⚪    | ⚪ stable at 0.005ms (2 runs)                 |
+| Database Performance         | FIND MANY (limit 50)                                              | 0.125    | 0.162    | 7617    | ⚪    | 🔴 slower: 0.064ms → 0.125ms (+95%) (2 runs)  |
+| Database Performance         | FILTER (blob field, 1 match)                                      | 0.193    | 0.289    | 4756    | ⚪    | ⚪ stable at 0.202ms (±0.001ms) (2 runs)      |
+| Database Performance         | QUERY BUILDER LIST (50)                                           | 0.078    | 0.130    | 11872   | ⚪    | ⚪ stable at 0.065ms (2 runs)                 |
+| Database Performance         | FIND PAGE (50 hasMore)                                            | 0.083    | 0.110    | 11040   | ⚪    | ⚪ stable at 0.072ms (2 runs)                 |
+| Database Performance         | FIND PAGE keyset                                                  | 0.095    | 0.158    | 9318    | ⚪    | ⚪ stable at 0.053ms (2 runs)                 |
+| Database Performance         | FIND MANY offset 50                                               | 0.072    | 0.136    | 12328   | ⚪    | ⚪ stable at 0.036ms (±0.001ms) (2 runs)      |
+| Database Performance         | LIST+COUNT (legacy)                                               | 0.223    | 0.338    | 4256    | ⚪    | 🔴 slower: 0.153ms → 0.223ms (+46%) (2 runs)  |
+| Database Performance         | UPDATE                                                            | 0.099    | 0.241    | 9455    | ⚪    | 🔴 slower: 0.028ms → 0.099ms (+254%) (2 runs) |
+| Database Performance         | UPDATE (no-returning)                                             | 0.094    | 0.298    | 8657    | ⚪    | 🔴 slower: 0.026ms → 0.094ms (+269%) (2 runs) |
+| Database Performance         | NATIVE UPSERT                                                     | 0.087    | 0.184    | 9904    | ⚪    | ⚪ stable at 0.056ms (±0.008ms) (2 runs)      |
+| Database Performance         | COUNT                                                             | 0.747    | 0.977    | 1320    | ⚪    | 🔴 slower: 0.474ms → 0.747ms (+57%) (2 runs)  |
+| Database Performance         | DELETE (Active Rows)                                              | 0.100    | 0.211    | 8110    | ⚪    | 🔴 slower: 0.037ms → 0.100ms (+167%) (2 runs) |
+| Database Performance         | BULK INSERT (100)                                                 | 1.013    | 1.485    | 935     | ⚪    | 🔴 slower: 0.936ms → 1.01ms (+8%) (2 runs)    |
+| Database Performance         | BULK UPDATE (100 heterogeneous)                                   | 0.816    | 1.209    | 1128    | ⚪    | 🔴 slower: 0.744ms → 0.816ms (+10%) (2 runs)  |
+| Hooks Performance            | Static Asset (No Middleware)                                      | 0.689    | 1.084    | 1366    | ⚪    | 🔴 slower: 0.585ms → 0.689ms (+18%) (2 runs)  |
+| Hooks Performance            | Full Security + Auth Pipeline                                     | 0.312    | 0.434    | 3100    | ⚪    | 🔴 slower: 0.088ms → 0.312ms (+253%) (2 runs) |
+| Hooks Performance            | REST with API Caching                                             | 0.163    | 0.229    | 5995    | ⚪    | 🔴 slower: 0.097ms → 0.163ms (+68%) (2 runs)  |
+| Hooks Performance            | Mutation (audit logging disabled)                                 | 0.764    | 0.919    | 1285    | ⚪    | 🔴 slower: 0.568ms → 0.764ms (+35%) (2 runs)  |
+| Rest Api Performance         | System Health Check                                               | 0.425    | 0.734    | 8820    | ⚪    | 🟢 faster: 0.542ms → 0.425ms (-22%) (2 runs)  |
+| Rest Api Performance         | Collection Schema Metadata                                        | 0.266    | 0.512    | 13207   | ⚪    | 🔴 slower: 0.127ms → 0.266ms (+110%) (2 runs) |
+| Rest Api Performance         | Single Document Read                                              | 0.236    | 0.412    | 15302   | ⚪    | 🔴 slower: 0.117ms → 0.236ms (+102%) (2 runs) |
+| Rest Api Performance         | Collection Find (List Limit 20)                                   | 0.245    | 0.474    | 14481   | ⚪    | 🔴 slower: 0.126ms → 0.245ms (+95%) (2 runs)  |
+| Rest Api Performance         | Collection Search Query                                           | 0.293    | 0.646    | 11352   | ⚪    | 🔴 slower: 0.134ms → 0.293ms (+119%) (2 runs) |
+| Truth Latency                | HTTP End-to-End                                                   | 0.306    | 0.524    | 3238    | ⚪    | 🔴 slower: 0.126ms → 0.306ms (+144%) (2 runs) |
+| Truth Latency                | HTTP Cold (Cache-Busted)                                          | 0.373    | 0.723    | 2668    | ⚪    | 🔴 slower: 0.240ms → 0.373ms (+55%) (2 runs)  |
+| Virtual Query Federation     | Virtual Read Passthrough (live WordPress REST)                    | 0.409    | 0.572    | 2422    | ⚪    | 🔴 slower: 0.292ms → 0.409ms (+40%) (2 runs)  |
 
 <!-- SUMMARY_RUN_OVERLAY_END -->
 
 <!-- SUMMARY_HISTORY_START -->
 
-### Historical Trends (2026-11-25)
+### Historical Trends (2026-12-07)
 
 > **Mode:** production-parity matrix runs only (`run_mode='matrix'` + `server_mode='production'` — `NODE_ENV=production`, no `TEST_MODE`). Standalone/mode-variant samples are recorded but never trended here.
 
 > **Scope:** Sparklines only — full run tables live in `history.sqlite` (link below). Runs = sparkline bar count.
 
-**Detail:** `tests/benchmarks/results/history.sqlite` (local benchmark store, gitignored) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='sqlite' AND redis=0 ORDER BY timestamp DESC`
+**Detail:** [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='sqlite' AND redis=0 ORDER BY timestamp DESC`
 
-**Series:** 8 · **DB:** sqlite
+**Series:** 56 · **DB:** sqlite
 
-| Metric                              | Trend | Sparkline (last 7) | Latest  |
-| ----------------------------------- | ----- | ------------------ | ------- |
-| CACHE PERFORMANCE (warm)            | 🟢    | `▁█`               | 0.103ms |
-| COMPETITIVE WORKLOAD REPLICA (warm) | 🟢    | `▂▁▁█▂▆▂`          | 0.064ms |
-| DATABASE PERFORMANCE (warm)         | 🟢    | `▁▁`               | 0.005ms |
-| HOOKS PERFORMANCE (warm)            | 🟢    | `▁█`               | 0.100ms |
-| REST API PERFORMANCE (warm)         | 🟢    | `█▁`               | 0.114ms |
-| TRANSACTION ACID (warm)             | 🟢    | `█▁`               | 0.005ms |
-| TRUTH LATENCY (warm)                | 🟢    | `▁█`               | 0.248ms |
-| VIRTUAL QUERY FEDERATION (warm)     | 🟢    | `▁█`               | 0.319ms |
+| Metric                              | Trend | Sparkline (last 7) | Latest    |
+| ----------------------------------- | ----- | ------------------ | --------- |
+| ADMIN UX VITALITY (warm)            | 🟢    | `▁`                | 1.077ms   |
+| AI PERFORMANCE (warm)               | 🟢    | `▁`                | 0.000ms   |
+| API LATENCY (warm)                  | 🟢    | `▁`                | 0.918ms   |
+| ASYNC REMOTE BASELINE (warm)        | 🟢    | `▁`                | 0.006ms   |
+| AUTH PERFORMANCE (warm)             | 🟢    | `▁`                | 1.127ms   |
+| AUTH SESSION AMR (warm)             | 🟢    | `▁`                | 0.051ms   |
+| BUILD ANALYSIS (warm)               | 🟢    | `▁`                | 0.000ms   |
+| CACHE HIT RATIO (warm)              | 🟢    | `▁`                | 0.261ms   |
+| CACHE PERFORMANCE (warm)            | 🟢    | `▁▆█`              | 0.111ms   |
+| CACHE SERVICE (warm)                | 🟢    | `▁`                | 0.000ms   |
+| CLIENT JOURNEY (warm)               | 🟢    | `▁`                | 4.137ms   |
+| COMPETITIVE WORKLOAD REPLICA (warm) | 🟢    | `▆▂█▃▂▁▃`          | 0.081ms   |
+| CONCURRENCY MAX (warm)              | 🟢    | `▁`                | 397.306ms |
+| CONFIG PROMOTION (warm)             | 🟢    | `▁`                | 4.018ms   |
+| CONTENT GUI SAVE (warm)             | 🟢    | `▁`                | 1.165ms   |
+| CONTENT INCREMENTAL RELOAD (warm)   | 🟢    | `▁`                | 0.480ms   |
+| CONTENT SCALE STRESS (warm)         | 🟢    | `▁`                | 13.440ms  |
+| CONTENT SCAN (warm)                 | 🟢    | `▁`                | 4.724ms   |
+| ENTRY EDIT HYDRATION (warm)         | 🟢    | `▁`                | 0.030ms   |
+| GRAPHQL API PERFORMANCE (warm)      | 🟢    | `▁`                | 2.306ms   |
+| GRAPHQL CACHE HIT (warm)            | 🟢    | `▁`                | 2.735ms   |
+| GRAPHQL LOCAL SDK (warm)            | 🟢    | `▁`                | 0.006ms   |
+| GRAPHQL STRESS (warm)               | 🟢    | `▁`                | 23.390ms  |
+| INDEX PRESSURE (warm)               | 🟢    | `▁`                | 0.262ms   |
+| JSON PATH FILTER (warm)             | 🟢    | `▁`                | 0.829ms   |
+| LARGE PAYLOAD STREAMING (warm)      | 🟢    | `▁`                | 7.119ms   |
+| LOCAL API PERFORMANCE (warm)        | 🟢    | `▁`                | 0.017ms   |
+| LOCAL CMS CRUD (warm)               | 🟢    | `▁`                | 0.010ms   |
+| MEDIA PERFORMANCE (warm)            | 🟢    | `▁`                | 0.440ms   |
+| MEDIA UPLOAD STRESS (warm)          | 🟢    | `▁`                | 4.877ms   |
+| MEMORY COUNTERS (warm)              | 🟢    | `▁`                | 0.000ms   |
+| MIDDLEWARE FLAMEGRAPH (warm)        | 🟢    | `▁`                | 1.433ms   |
+| MIGRATION SCALE (warm)              | 🟢    | `▁`                | 12.070ms  |
+| MIXED WORKLOAD (warm)               | 🟢    | `▁`                | 0.627ms   |
+| MULTI TENANT PERFORMANCE (warm)     | 🟢    | `▁`                | 0.554ms   |
+| NEGATIVE CACHE (warm)               | 🟢    | `▁`                | 0.008ms   |
+| OPENAPI PERFORMANCE (warm)          | 🟢    | `▁`                | 44.410ms  |
+| PRODUCTION DAY (warm)               | 🟢    | `▁`                | 1.099ms   |
+| REALTIME PERFORMANCE (warm)         | 🟢    | `▁`                | 0.000ms   |
+| RELATIONAL PERFORMANCE (warm)       | 🟢    | `▁`                | 3.465ms   |
+| REVISION STRESS (warm)              | 🟢    | `▁`                | 0.366ms   |
+| RIGHT TO BE FORGOTTEN AUDIT (warm)  | 🟢    | `▁`                | 3.660ms   |
+| SCALE SPECTRUM (warm)               | 🟢    | `▁`                | 2.146ms   |
+| SECURITY AUDIT (warm)               | 🟢    | `▁`                | 0.000ms   |
+| SEO PERFORMANCE (warm)              | 🟢    | `▁`                | 3.147ms   |
+| SHARP VS BUN IMAGE (warm)           | 🟢    | `▁`                | 68.434ms  |
+| STATE MACHINE TRANSITION (warm)     | 🟢    | `▁`                | 25.329ms  |
+| TELEMETRY PERFORMANCE (warm)        | 🟢    | `▁`                | 0.001ms   |
+| TEMPORAL INTEGRITY (warm)           | 🟢    | `▁`                | 2.118ms   |
+| TRANSACTION ACID (warm)             | 🟢    | `█▁▁`              | 0.005ms   |
+| WIDGET PERFORMANCE (warm)           | 🟢    | `▁`                | 0.012ms   |
+| DATABASE PERFORMANCE (warm)         | ⚪    | `▁▁█`              | 0.009ms   |
+| HOOKS PERFORMANCE (warm)            | ⚪    | `▁▂█`              | 0.312ms   |
+| REST API PERFORMANCE (warm)         | ⚪    | `▁▁█`              | 0.236ms   |
+| TRUTH LATENCY (warm)                | ⚪    | `▁▂█`              | 0.373ms   |
+| VIRTUAL QUERY FEDERATION (warm)     | ⚪    | `▁▄█`              | 0.409ms   |
 
 <!-- SUMMARY_HISTORY_END --><!-- SUMMARY_END -->
 
@@ -165,53 +495,39 @@ quadrantChart
 
 <a id="mixedAvg"></a>
 ### 🏷️ Mixed Workload Performance {#mixedAvg}
-
 **Mixed p95:** — (not measured in this run) | **Trend:** ⚪ (—)
-
 > Production request mix: 60% Reads, 20% Writes, 15% GraphQL, 5% Media.
 
 <a id="dbRaw"></a>
 ### 🏷️ Database Adapter Performance {#dbRaw}
-
 **Raw Adapter p95:** — (not measured in this run) | **Target:** < 50ms | **Trend:** ⚪ (—)
-
 > Direct database access latency (bypass CMS logic).
 
 <a id="hooks"></a>
 ### 🏷️ Middleware & Hooks Audit {#hooks}
-
 **Middleware p95:** — (not measured in this run) | **Target:** < 2ms | **Trend:** ⚪ (—)
-
 > Total overhead of security, logging, and auth hooks.
 
 <a id="memGrowth"></a>
 ### 🏷️ Memory Stability Audit {#memGrowth}
-
 **Memory RSS Δ:** — (not measured in this run) | **Target:** < 60MB | **Trend:** ⚪ (—)
-
 > Peak memory growth during stress workload.
 
 ### Enterprise scale audit
 
 <a id="tenancyAvg"></a>
 ### 🏷️ Multi-Tenancy Performance {#tenancyAvg}
-
 **Tenancy p95:** — (not measured in this run) | **Trend:** ⚪ (—)
-
 > Measures latency across tenant isolation boundaries.
 
 <a id="relationalAvg"></a>
 ### 🏷️ Relational Resolver Latency {#relationalAvg}
-
 **Relational p95:** — (not measured in this run) | **Trend:** ⚪ (—)
-
 > Tests performance of complex JOINs and nested relationship population.
 
 <a id="telemetryAvg"></a>
 ### 🏷️ Telemetry & Update Performance {#telemetryAvg}
-
 **Telemetry p95:** — (not measured in this run) | **Trend:** ⚪ (—)
-
 > Measures overhead of telemetry collection and cryptographic signing.
 
 </details>
@@ -229,20 +545,20 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:API_LATENCY:START -->
 <details id="section-api_latency">
-<summary><strong>🏷️ API LAYER LATENCY</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ API LAYER LATENCY</strong> · ⚪ 0.918ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/api-latency.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                     SVELTYCMS — API LAYER LATENCY                                     ║
 ║                              File: tests/benchmarks/api-latency.test.ts                               ║
-║                                       Ran: 2026-10-21 16:58:17                                        ║
+║                                       Ran: 2026-12-07 09:12:12                                        ║
 ║              Cold full-pipeline findById + warm TURBO-HIT path after responseCache fill.              ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ HTTP: findById @ 8c (Cold)   │ Cold:     0.97 ms │ Warm:     0.599 ms │ p95:     0.809 ms │  12,680 RPS ║
-║ HTTP: findById TURBO-HIT @ 8c (Warm) │ Cold:     0.24 ms │ Warm:     0.245 ms │ p95:     0.297 ms │  31,342 RPS ║
-║ HTTP: zstd large GET (>64KiB, drained) │ Cold:     2.98 ms │ Warm:     3.177 ms │ p95:     5.046 ms │     570 RPS ║
-║ HTTP: findById TURBO-HIT idle (Warm) │        0.100 ms │ p95:        0.159 ms │ RPS:      9,720 ║
-║ HTTP: findById TURBO-HIT during zstd (Warm) │        0.203 ms │ p95:        0.307 ms │ RPS:      4,303 ║
+║ HTTP: findById @ 8c (Cold)   │ Cold:     1.49 ms │ Warm:     0.918 ms │ p95:     1.969 ms │   7,628 RPS ║
+║ HTTP: findById TURBO-HIT @ 8c (Warm) │ Cold:     0.66 ms │ Warm:     0.555 ms │ p95:     0.970 ms │  13,525 RPS ║
+║ HTTP: zstd large GET (>64KiB, drained) │ Cold:     5.39 ms │ Warm:     7.650 ms │ p95:     9.681 ms │     261 RPS ║
+║ HTTP: findById TURBO-HIT idle (Warm) │        0.332 ms │ p95:        0.681 ms │ RPS:      2,248 ║
+║ HTTP: findById TURBO-HIT during zstd (Warm) │        0.465 ms │ p95:        1.220 ms │ RPS:      1,699 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -252,17 +568,17 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:COLD_START:START -->
 <details id="section-cold_start">
-<summary><strong>🏷️ cold start phased</strong> · 🟢 1920.800ms · ➡️ ⚪ stable at 1960.70ms (±1980.64ms) (7 runs) (2026-11-25 09:27:32) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cold-start-phased.test.ts">source</a></summary>
+<summary><strong>🏷️ PHASED COLD START</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cold-start-phased.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — PHASED COLD START AUDIT                                  ║
 ║                           File: tests/benchmarks/cold-start-phased.test.ts                            ║
-║                                       Ran: 2026-11-25 09:27:32                                        ║
+║                                       Ran: 2026-11-29 15:23:47                                        ║
 ║            Measures process spawn, dependency hydration, and first-request TTFB readiness.            ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Initial Cold Boot (Fresh Process) │     2678.109 ms │ p95:     2678.109 ms │ RPS:          0 ║
-║ Steady-State Respawn (Average) │     1920.800 ms │ p95:     2678.109 ms │ RPS:          0 ║
+║ Initial Cold Boot (Fresh Process) │     4307.533 ms │ p95:     4307.533 ms │ RPS:          0 ║
+║ Steady-State Respawn (Average) │     2224.351 ms │ p95:     4307.533 ms │ RPS:          0 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -272,21 +588,30 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:TRUTH_AUDIT:START -->
 <details id="section-truth_audit">
-<summary><strong>🏷️ SRE TRUTH AUDIT</strong> · 🟢 0.010ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ SRE TRUTH AUDIT</strong> · ⚪ 0.373ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<!-- LEDGER_INSIGHT_START -->
+> [!NOTE]
+> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
+Throughput dropped 36% — check connection pool saturation or lock contention.  
+**Severe degradation** (+55%) — review recent commits immediately.
+<!-- LEDGER_INSIGHT_END -->
+
 <!-- LEDGER_TRUTH_START -->
+
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                      SVELTYCMS — SRE TRUTH AUDIT                                      ║
 ║                             File: tests/benchmarks/truth-latency.test.ts                              ║
-║                                       Ran: 2026-11-25 09:27:40                                        ║
+║                                       Ran: 2026-12-07 09:11:53                                        ║
 ║            Validates performance claims by comparing SDK, Middleware, and Real HTTP Stack             ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Logic Baseline               │ Cold:     0.01 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 508,302 RPS ║
-║ Local SDK (Full)             │ Cold:     4.11 ms │ Warm:     0.007 ms │ p95:     0.014 ms │ 126,130 RPS ║
-║ HTTP End-to-End              │ Cold:     3.31 ms │ Warm:     0.186 ms │ p95:     0.267 ms │   5,307 RPS ║
-║ HTTP Cold (Cache-Busted)     │ Cold:     2.96 ms │ Warm:     0.242 ms │ p95:     0.346 ms │   4,099 RPS ║
+║ Logic Baseline               │ Cold:     0.01 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 475,662 RPS ║
+║ Local SDK (Full)             │ Cold:    91.09 ms │ Warm:     0.006 ms │ p95:     0.013 ms │   2,078 RPS ║
+║ HTTP End-to-End              │ Cold:     2.81 ms │ Warm:     0.306 ms │ p95:     0.524 ms │   3,238 RPS ║
+║ HTTP Cold (Cache-Busted)     │ Cold:     2.46 ms │ Warm:     0.373 ms │ p95:     0.723 ms │   2,668 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
+
 <!-- LEDGER_TRUTH_END -->
 
 </details>
@@ -294,17 +619,17 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:SCAN:START -->
 <details id="section-scan">
-<summary><strong>🏷️ Self-Healing Content Scan</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scan.test.ts">source</a></summary>
+<summary><strong>🏷️ Self-Healing Content Scan</strong> · ⚪ 4.724ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scan.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                    SVELTYCMS — CONTENT SCAN AUDIT                                     ║
 ║                              File: tests/benchmarks/content-scan.test.ts                              ║
-║                                       Ran: 2026-10-06 17:52:06                                        ║
+║                                       Ran: 2026-12-07 09:15:20                                        ║
 ║          Measures filesystem + metadata processing and persistent Mtime dirty-bit discovery.          ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Cold Discovery (Filesystem I/O) │        1.205 ms │ p95:        0.857 ms │ RPS:        830 ║
-║ Warm Discovery (Mtime Tree Hit) │ Cold:     0.70 ms │ Warm:     0.611 ms │ p95:     0.784 ms │   1,597 RPS ║
+║ Cold Discovery (Filesystem I/O) │        4.724 ms │ p95:        5.012 ms │ RPS:        212 ║
+║ Warm Discovery (Mtime Tree Hit) │ Cold:     1.02 ms │ Warm:     0.126 ms │ p95:     0.209 ms │   7,375 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -314,20 +639,20 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:INCREMENTAL:START -->
 <details id="section-incremental">
-<summary><strong>🏷️ Incremental Content Reload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-incremental-reload.test.ts">source</a></summary>
+<summary><strong>🏷️ Incremental Content Reload</strong> · ⚪ 0.480ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-incremental-reload.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                             SVELTYCMS — INCREMENTAL CONTENT RELOAD AUDIT                              ║
 ║                       File: tests/benchmarks/content-incremental-reload.test.ts                       ║
-║                                       Ran: 2026-10-15 14:25:55                                        ║
+║                                       Ran: 2026-12-07 09:15:23                                        ║
 ║      Measures surgical single-file fullReload vs full reconciliation path and batch processing,       ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ baseline (no-op async)       │ Cold:     0.01 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,702,128 RPS ║
-║ Incremental fullReload (1 file) │ Cold:     4.34 ms │ Warm:     0.056 ms │ p95:     0.101 ms │  16,055 RPS ║
-║ Full Reconciliation Reload   │ Cold:     3.20 ms │ Warm:     0.153 ms │ p95:     0.251 ms │   6,330 RPS ║
-║ Sequential 10-File Reload    │ Cold:     4.05 ms │ Warm:     0.535 ms │ p95:     0.753 ms │   1,807 RPS ║
-║ Batched 10-File Reload       │ Cold:     0.83 ms │ Warm:     0.280 ms │ p95:     0.478 ms │   3,403 RPS ║
+║ baseline (no-op async)       │ Cold:     0.02 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,072,109 RPS ║
+║ Incremental fullReload (1 file) │ Cold:     4.77 ms │ Warm:     0.088 ms │ p95:     0.179 ms │  10,081 RPS ║
+║ Full Reconciliation Reload   │ Cold:     6.18 ms │ Warm:     0.457 ms │ p95:     0.666 ms │   2,026 RPS ║
+║ Sequential 10-File Reload    │ Cold:     6.29 ms │ Warm:     1.059 ms │ p95:     1.625 ms │     923 RPS ║
+║ Batched 10-File Reload       │ Cold:     1.74 ms │ Warm:     0.480 ms │ p95:     0.950 ms │   1,934 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -337,22 +662,31 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:HOOKS_TRACE:START -->
 <details id="section-hooks_trace">
-<summary><strong>🏷️ Middleware & Hooks Performance</strong> · 🟢 2.980ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/hooks-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Middleware & Hooks Performance</strong> · ⚪ 0.312ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/hooks-performance.test.ts">source</a></summary>
+<!-- LEDGER_INSIGHT_START -->
+> [!NOTE]
+> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
+Throughput dropped 72% — check connection pool saturation or lock contention.  
+**Severe degradation** (+253%) — review recent commits immediately.
+<!-- LEDGER_INSIGHT_END -->
+
 <!-- LEDGER_TRUTH_START -->
+
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — MIDDLEWARE & HOOKS AUDIT                                  ║
 ║                           File: tests/benchmarks/hooks-performance.test.ts                            ║
-║                                       Ran: 2026-11-25 09:28:51                                        ║
+║                                       Ran: 2026-12-07 09:14:06                                        ║
 ║Measures the cost of the full middleware chain including Turbo, Security, Auth, and Audit via HTTP E2E.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Static Asset (No Middleware) │ Cold:     2.98 ms │ Warm:     0.769 ms │ p95:     0.985 ms │   1,260 RPS ║
-║ Turbo Pipeline (Light)       │ Cold:     0.93 ms │ Warm:     0.346 ms │ p95:     0.490 ms │   2,796 RPS ║
-║ Full Security + Auth Pipeline │ Cold:     3.35 ms │ Warm:     0.175 ms │ p95:     0.264 ms │   5,604 RPS ║
-║ REST with API Caching        │ Cold:     1.84 ms │ Warm:     0.209 ms │ p95:     0.281 ms │   4,672 RPS ║
-║ Mutation (audit logging disabled) │ Cold:     2.80 ms │ Warm:     0.610 ms │ p95:     0.809 ms │   1,622 RPS ║
+║ Static Asset (No Middleware) │ Cold:     7.80 ms │ Warm:     0.689 ms │ p95:     1.084 ms │   1,366 RPS ║
+║ Turbo Pipeline (Light)       │ Cold:     0.45 ms │ Warm:     0.227 ms │ p95:     0.338 ms │   4,195 RPS ║
+║ Full Security + Auth Pipeline │ Cold:     4.74 ms │ Warm:     0.312 ms │ p95:     0.434 ms │   3,100 RPS ║
+║ REST with API Caching        │ Cold:     1.45 ms │ Warm:     0.163 ms │ p95:     0.229 ms │   5,995 RPS ║
+║ Mutation (audit logging disabled) │ Cold:     2.62 ms │ Warm:     0.764 ms │ p95:     0.919 ms │   1,285 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
+
 <!-- LEDGER_TRUTH_END -->
 
 </details>
@@ -379,21 +713,21 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:TELEMETRY:START -->
 <details id="section-telemetry">
-<summary><strong>🏷️ Telemetry Collection & Signing</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/telemetry-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Telemetry Collection & Signing</strong> · ⚪ 0.001ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/telemetry-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — AUTHENTICATION TELEMETRY                                  ║
 ║                            File: tests/benchmarks/auth-performance.test.ts                            ║
-║                                       Ran: 2026-11-07 13:06:52                                        ║
+║                                       Ran: 2026-12-07 09:12:21                                        ║
 ║           Evaluates authenticated session resolution, RBAC evaluation, and rejection paths.           ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Unauthenticated (401 reject) │ Cold:     1.11 ms │ Warm:     0.581 ms │ p95:     0.833 ms │   1,650 RPS ║
-║ Reject: unknown session cookie │ Cold:     2.52 ms │ Warm:     1.004 ms │ p95:     1.511 ms │     947 RPS ║
-║ Reject: unknown API key (Bearer sck_) │ Cold:     0.90 ms │ Warm:     0.539 ms │ p95:     0.777 ms │   1,807 RPS ║
-║ Auth Validation @ 1c         │ Cold:     1.71 ms │ Warm:     0.378 ms │ p95:     0.653 ms │   2,497 RPS ║
-║ HTTP Auth Pipeline @ 8c      │ Cold:     6.12 ms │ Warm:     1.951 ms │ p95:     4.824 ms │   3,448 RPS ║
-║ Auth (full chain) @ 1c       │ Cold:     2.41 ms │ Warm:     0.496 ms │ p95:     0.722 ms │   1,923 RPS ║
+║ Unauthenticated (401 reject) │ Cold:     2.99 ms │ Warm:     0.986 ms │ p95:     1.268 ms │     958 RPS ║
+║ Reject: unknown session cookie │ Cold:     1.12 ms │ Warm:     0.790 ms │ p95:     1.012 ms │   1,214 RPS ║
+║ Reject: unknown API key (Bearer sck_) │ Cold:     0.99 ms │ Warm:     0.828 ms │ p95:     1.069 ms │   1,137 RPS ║
+║ Auth Validation @ 1c         │ Cold:     3.83 ms │ Warm:     0.805 ms │ p95:     1.025 ms │   1,194 RPS ║
+║ HTTP Auth Pipeline @ 8c      │ Cold:     2.87 ms │ Warm:     1.254 ms │ p95:     1.762 ms │   6,219 RPS ║
+║ Auth (full chain) @ 1c       │ Cold:     4.81 ms │ Warm:     1.127 ms │ p95:     1.534 ms │     840 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -403,17 +737,17 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:STATE_MACHINE:START -->
 <details id="section-state_machine">
-<summary><strong>🏷️ State Machine Transitions</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
+<summary><strong>🏷️ State Machine Transitions</strong> · ⚪ 25.329ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/state-machine-transition.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — STATE MACHINE INTEGRITY                                  ║
 ║                        File: tests/benchmarks/state-machine-transition.test.ts                        ║
-║                                       Ran: 2026-10-06 19:15:54                                        ║
+║                                       Ran: 2026-12-07 09:15:30                                        ║
 ║Measures state machine self-healing transition latencies, convergence settling time, and health probe consistency under stress.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ State Transition (Transient) │ Cold:    13.43 ms │ Warm:     9.601 ms │ p95:    11.273 ms │     102 RPS ║
-║ Self-Healing Full Convergence │ Cold:    10.42 ms │ Warm:     9.599 ms │ p95:    12.461 ms │     103 RPS ║
+║ State Transition (Transient) │ Cold:    26.92 ms │ Warm:    27.353 ms │ p95:    32.535 ms │      36 RPS ║
+║ Self-Healing Full Convergence │ Cold:    32.50 ms │ Warm:    25.329 ms │ p95:    29.572 ms │      40 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -423,12 +757,12 @@ Expand dimension groups, then any row, for ASCII truth tables. Executive summary
 
 <!-- SECTION:DB_RAW_P95:START -->
 <details id="section-db_raw_p95">
-<summary><strong>🏷️ database performance</strong> · 🟢 0.830ms · ↗️ ⚪ stable at 0.670ms (±0.182ms) (7 runs) (2026-11-25 09:28:18) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/database-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Database Adapter Raw CRUD</strong> · ⚪ 0.009ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/database-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
-> **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
-Throughput dropped 10% — check connection pool saturation or lock contention.  
-**Severe degradation** (+24%) — review recent commits immediately.
+> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
+Throughput dropped 42% — check connection pool saturation or lock contention.  
+**Severe degradation** (+80%) — review recent commits immediately.
 <!-- LEDGER_INSIGHT_END -->
 
 <!-- LEDGER_TRUTH_START -->
@@ -437,28 +771,28 @@ Throughput dropped 10% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                           SVELTYCMS — DATABASE ADAPTER PERFORMANCE (SQLITE)                           ║
 ║                          File: tests/benchmarks/database-performance.test.ts                          ║
-║                                       Ran: 2026-11-25 09:28:18                                        ║
+║                                       Ran: 2026-12-07 09:15:04                                        ║
 ║          Measures raw CRUD performance, indexing efficiency, and connection pool resilience.          ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ INSERT                       │ Cold:     0.82 ms │ Warm:     0.150 ms │ p95:     0.259 ms │   6,188 RPS ║
-║ FIND ONE                     │ Cold:     0.39 ms │ Warm:     0.009 ms │ p95:     0.013 ms │  99,853 RPS ║
-║ FIND MANY (limit 50)         │ Cold:     0.84 ms │ Warm:     0.087 ms │ p95:     0.108 ms │  11,035 RPS ║
-║ FILTER (blob field, 1 match) │ Cold:     1.85 ms │ Warm:     0.280 ms │ p95:     0.329 ms │   3,465 RPS ║
-║ QUERY BUILDER LIST (50)      │ Cold:     2.50 ms │ Warm:     0.083 ms │ p95:     0.103 ms │  11,215 RPS ║
-║ FIND PAGE (50 hasMore)       │ Cold:     1.45 ms │ Warm:     0.096 ms │ p95:     0.114 ms │  10,130 RPS ║
-║ FIND PAGE keyset             │ Cold:     2.02 ms │ Warm:     0.077 ms │ p95:     0.093 ms │  12,640 RPS ║
-║ FIND MANY offset 50          │ Cold:     0.60 ms │ Warm:     0.050 ms │ p95:     0.064 ms │  19,004 RPS ║
-║ LIST+COUNT (legacy)          │ Cold:     0.99 ms │ Warm:     0.254 ms │ p95:     0.298 ms │   3,854 RPS ║
-║ UPDATE                       │ Cold:     1.04 ms │ Warm:     0.067 ms │ p95:     0.119 ms │  13,374 RPS ║
-║ UPDATE (no-returning)        │ Cold:     0.78 ms │ Warm:     0.058 ms │ p95:     0.104 ms │  16,275 RPS ║
-║ NATIVE UPSERT                │ Cold:     1.18 ms │ Warm:     0.103 ms │ p95:     0.165 ms │   8,934 RPS ║
-║ COUNT                        │ Cold:     1.20 ms │ Warm:     0.642 ms │ p95:     0.719 ms │   1,535 RPS ║
-║ COUNT ESTIMATE               │ Cold:     1.41 ms │ Warm:     0.630 ms │ p95:     0.696 ms │   1,566 RPS ║
-║ COUNT CACHED                 │ Cold:     1.35 ms │ Warm:     0.001 ms │ p95:     0.003 ms │ 584,624 RPS ║
-║ DELETE (Active Rows)         │ Cold:     4.80 ms │ Warm:     0.089 ms │ p95:     0.156 ms │   9,515 RPS ║
-║ BULK INSERT (100)            │ Cold:     2.25 ms │ Warm:     1.349 ms │ p95:     1.684 ms │     717 RPS ║
-║ BULK UPDATE (100 heterogeneous) │ Cold:     6.88 ms │ Warm:     1.120 ms │ p95:     1.321 ms │     849 RPS ║
-║ BULK UPDATE (100 homogeneous) │ Cold:     4.79 ms │ Warm:     0.830 ms │ p95:     0.973 ms │   1,162 RPS ║
+║ INSERT                       │ Cold:     0.59 ms │ Warm:     0.148 ms │ p95:     0.335 ms │   6,401 RPS ║
+║ FIND ONE                     │ Cold:     0.75 ms │ Warm:     0.009 ms │ p95:     0.015 ms │  90,027 RPS ║
+║ FIND MANY (limit 50)         │ Cold:     1.09 ms │ Warm:     0.125 ms │ p95:     0.162 ms │   7,617 RPS ║
+║ FILTER (blob field, 1 match) │ Cold:     2.34 ms │ Warm:     0.193 ms │ p95:     0.289 ms │   4,756 RPS ║
+║ QUERY BUILDER LIST (50)      │ Cold:     4.96 ms │ Warm:     0.078 ms │ p95:     0.130 ms │  11,872 RPS ║
+║ FIND PAGE (50 hasMore)       │ Cold:     2.14 ms │ Warm:     0.083 ms │ p95:     0.110 ms │  11,040 RPS ║
+║ FIND PAGE keyset             │ Cold:     3.77 ms │ Warm:     0.095 ms │ p95:     0.158 ms │   9,318 RPS ║
+║ FIND MANY offset 50          │ Cold:     0.69 ms │ Warm:     0.072 ms │ p95:     0.136 ms │  12,328 RPS ║
+║ LIST+COUNT (legacy)          │ Cold:     0.99 ms │ Warm:     0.223 ms │ p95:     0.338 ms │   4,256 RPS ║
+║ UPDATE                       │ Cold:     1.45 ms │ Warm:     0.099 ms │ p95:     0.241 ms │   9,455 RPS ║
+║ UPDATE (no-returning)        │ Cold:     1.58 ms │ Warm:     0.094 ms │ p95:     0.298 ms │   8,657 RPS ║
+║ NATIVE UPSERT                │ Cold:     3.35 ms │ Warm:     0.087 ms │ p95:     0.184 ms │   9,904 RPS ║
+║ COUNT                        │ Cold:     2.25 ms │ Warm:     0.747 ms │ p95:     0.977 ms │   1,320 RPS ║
+║ COUNT ESTIMATE               │ Cold:     2.41 ms │ Warm:     0.657 ms │ p95:     0.837 ms │   1,493 RPS ║
+║ COUNT CACHED                 │ Cold:     1.42 ms │ Warm:     0.001 ms │ p95:     0.003 ms │ 491,135 RPS ║
+║ DELETE (Active Rows)         │ Cold:     9.24 ms │ Warm:     0.100 ms │ p95:     0.211 ms │   8,110 RPS ║
+║ BULK INSERT (100)            │ Cold:     3.30 ms │ Warm:     1.013 ms │ p95:     1.485 ms │     935 RPS ║
+║ BULK UPDATE (100 heterogeneous) │ Cold:    12.63 ms │ Warm:     0.816 ms │ p95:     1.209 ms │   1,128 RPS ║
+║ BULK UPDATE (100 homogeneous) │ Cold:     6.97 ms │ Warm:     0.550 ms │ p95:     0.691 ms │   1,745 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -469,12 +803,10 @@ Throughput dropped 10% — check connection pool saturation or lock contention.
 
 <!-- SECTION:ACID:START -->
 <details id="section-acid">
-<summary><strong>🏷️ transaction acid</strong> · 🟢 0.023ms · ↗️ ⚪ stable at 0.017ms (±0.046ms) (7 runs) (2026-11-25 09:28:30) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/transaction-acid.test.ts">source</a></summary>
+<summary><strong>🏷️ ACID Transaction Overhead</strong> · ⚪ 0.005ms · ↘️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/transaction-acid.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
-> **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
-Throughput dropped 12% — check connection pool saturation or lock contention.  
-**Severe degradation** (+35%) — review recent commits immediately.
+> **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
 <!-- LEDGER_INSIGHT_END -->
 
 <!-- LEDGER_TRUTH_START -->
@@ -483,11 +815,11 @@ Throughput dropped 12% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — ACID INTEGRITY AUDIT                                    ║
 ║                            File: tests/benchmarks/transaction-acid.test.ts                            ║
-║                                       Ran: 2026-11-25 09:28:30                                        ║
+║                                       Ran: 2026-12-07 09:15:08                                        ║
 ║         Measures transaction commit latencies and rollback overhead across database adapters          ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ TX Commit                    │ Cold:     0.64 ms │ Warm:     0.007 ms │ p95:     0.025 ms │ 136,079 RPS ║
-║ TX Rollback Integrity        │ Cold:     1.70 ms │ Warm:     0.023 ms │ p95:     0.034 ms │  41,435 RPS ║
+║ TX Commit                    │ Cold:     0.41 ms │ Warm:     0.005 ms │ p95:     0.016 ms │ 205,184 RPS ║
+║ TX Rollback Integrity        │ Cold:     1.13 ms │ Warm:     0.014 ms │ p95:     0.026 ms │  68,038 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -498,11 +830,12 @@ Throughput dropped 12% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE:START -->
 <details id="section-cache">
-<summary><strong>🏷️ Cache</strong> · 🟢 0.169ms · ↗️ ⚪ stable at 0.147ms (±0.219ms) (7 runs) (2026-11-25 09:28:40) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ System Cache Efficiency</strong> · ⚪ 0.111ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
-> **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
-Throughput dropped 14% — check connection pool saturation or lock contention.
+> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
+Throughput dropped 18% — check connection pool saturation or lock contention.  
+**Severe degradation** (+21%) — review recent commits immediately.
 <!-- LEDGER_INSIGHT_END -->
 
 <!-- LEDGER_TRUTH_START -->
@@ -510,12 +843,14 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — CACHE EFFICIENCY AUDIT                                   ║
-║                           File: tests/benchmarks/cache-performance.test.ts                            ║
-║                                       Ran: 2026-11-25 09:28:40                                        ║
-║         Measures cache hit vs miss latency and efficiency via real HTTP end-to-end requests.          ║
+║                            File: tests/benchmarks/cache-hit-ratio.test.ts                             ║
+║                                       Ran: 2026-12-07 09:12:41                                        ║
+║           Measures true cold-fill, warm hit ratio, miss penalty, and invalidation latency.            ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Cache Miss (Bypass)          │ Cold:     3.15 ms │ Warm:     0.280 ms │ p95:     0.350 ms │   3,526 RPS ║
-║ Cache Hit (L1 Warm)          │ Cold:     1.17 ms │ Warm:     0.169 ms │ p95:     0.250 ms │   5,832 RPS ║
+║ Cache Cold Fill (Miss + Repopulate) │        0.433 ms │ p95:        0.504 ms │ RPS:      2,308 ║
+║ Cache Hit (Warm)             │ Cold:     0.56 ms │ Warm:     0.201 ms │ p95:     0.327 ms │   4,733 RPS ║
+║ Bypass Cache (Direct DB)     │ Cold:     0.66 ms │ Warm:     0.261 ms │ p95:     0.345 ms │   3,801 RPS ║
+║ Cache Invalidation           │ Cold:     2.49 ms │ Warm:     1.087 ms │ p95:     1.348 ms │     900 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -526,17 +861,19 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CACHE_EFFICIENCY:START -->
 <details id="section-cache_efficiency">
-<summary><strong>🏷️ Cache Hit/Miss Ratio & Efficiency</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
+<summary><strong>🏷️ Cache Hit/Miss Ratio & Efficiency</strong> · ⚪ 0.261ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/cache-hit-ratio.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — CACHE EFFICIENCY AUDIT                                   ║
-║                           File: tests/benchmarks/cache-performance.test.ts                            ║
-║                                       Ran: 2026-11-21 22:33:11                                        ║
-║         Measures cache hit vs miss latency and efficiency via real HTTP end-to-end requests.          ║
+║                            File: tests/benchmarks/cache-hit-ratio.test.ts                             ║
+║                                       Ran: 2026-12-07 09:12:41                                        ║
+║           Measures true cold-fill, warm hit ratio, miss penalty, and invalidation latency.            ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Cache Miss (Bypass)          │ Cold:     0.48 ms │ Warm:     0.163 ms │ p95:     0.281 ms │   5,830 RPS ║
-║ Cache Hit (L1 Warm)          │ Cold:     1.69 ms │ Warm:     0.103 ms │ p95:     0.199 ms │   9,185 RPS ║
+║ Cache Cold Fill (Miss + Repopulate) │        0.433 ms │ p95:        0.504 ms │ RPS:      2,308 ║
+║ Cache Hit (Warm)             │ Cold:     0.56 ms │ Warm:     0.201 ms │ p95:     0.327 ms │   4,733 RPS ║
+║ Bypass Cache (Direct DB)     │ Cold:     0.66 ms │ Warm:     0.261 ms │ p95:     0.345 ms │   3,801 RPS ║
+║ Cache Invalidation           │ Cold:     2.49 ms │ Warm:     1.087 ms │ p95:     1.348 ms │     900 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -552,7 +889,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — PRODUCTION BUILD ANALYSIS                                 ║
 ║                             File: tests/benchmarks/build-analysis.test.ts                             ║
-║                                       Ran: 2026-11-07 11:49:12                                        ║
+║                                       Ran: 2026-12-07 09:17:14                                        ║
 ║              Measures compilation speed, bundle size trends, and tree-shaking efficiency              ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
 ║ Production Build               │        0.000 ms │ p95:        0.000 ms │ RPS:          0 ║
@@ -571,12 +908,12 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                        DX Tooling Performance                                         ║
 ║                          File: tests/benchmarks/dev-dependency-load.test.ts                           ║
-║                                       Ran: 2026-10-21 17:28:21                                        ║
+║                                       Ran: 2026-12-07 09:17:07                                        ║
 ║         Measures type-check, format, and lint toolchain overhead for peak developer velocity.         ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Fast Format (oxfmt)            │     3677.745 ms │ p95:     3677.745 ms │ RPS:          0 ║
-║ Type Check (svelte-check)      │    71482.682 ms │ p95:    71482.682 ms │ RPS:          0 ║
-║ Fast Lint (oxlint)             │      129.903 ms │ p95:      129.903 ms │ RPS:          0 ║
+║ Fast Format (oxfmt)            │     3155.937 ms │ p95:     3155.937 ms │ RPS:          0 ║
+║ Type Check (svelte-check)      │    44610.283 ms │ p95:    44610.283 ms │ RPS:          0 ║
+║ Fast Lint (oxlint)             │      112.659 ms │ p95:      112.659 ms │ RPS:          0 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -592,12 +929,12 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — CACHE SERVICE TELEMETRY                                  ║
 ║                             File: tests/benchmarks/cache-service.test.ts                              ║
-║                                       Ran: 2026-10-06 17:42:11                                        ║
+║                                       Ran: 2026-12-07 09:15:17                                        ║
 ║               Measures L1 cache hit latency and pattern invalidation overhead at scale.               ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Cache L1 Hit                 │ Cold:     0.25 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,503,692 RPS ║
-║ Pattern Invalidation (1k items @ 25k noise) │        0.542 ms │ p95:        1.163 ms │ RPS:      1,845 ║
-║ Pattern Invalidation (Namespaced 1k @ 50k noise) │        0.668 ms │ p95:        1.128 ms │ RPS:      1,496 ║
+║ Cache L1 Hit                 │ Cold:     0.24 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,433,579 RPS ║
+║ Pattern Invalidation (1k items @ 25k noise) │        0.964 ms │ p95:        2.459 ms │ RPS:      1,037 ║
+║ Pattern Invalidation (Namespaced 1k @ 50k noise) │        1.199 ms │ p95:        1.853 ms │ RPS:        834 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -607,7 +944,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:LOCAL_API:START -->
 <details id="section-local_api">
-<summary><strong>🏷️ LocalCMS SDK Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/local-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ LocalCMS SDK Overhead</strong> · ⚪ 0.017ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/local-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -667,7 +1004,7 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SDK:START -->
 <details id="section-sdk">
-<summary><strong>🏷️ SDK</strong> · 🟢 0.007ms · ↗️ ⚪ stable at 0.006ms (±0.007ms) (7 runs) (2026-11-25 09:27:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
+<summary><strong>🏷️ SDK</strong> · 🟢 0.530ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/truth-latency.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.
@@ -679,16 +1016,16 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                SVELTYCMS — LOCALCMS CRUD TAX (SQLITE)                                 ║
 ║                             File: tests/benchmarks/local-cms-crud.test.ts                             ║
-║                                       Ran: 2026-11-07 12:54:37                                        ║
+║                                       Ran: 2026-12-07 09:18:42                                        ║
 ║Measures full CollectionsNamespace tax vs direct adapter baseline with isolated garbage collection and deterministic ID generation.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Adapter FIND ONE             │ Cold:     0.37 ms │ Warm:     0.006 ms │ p95:     0.010 ms │ 143,410 RPS ║
-║ Direct-to-Wire Point Stream  │ Cold:     0.84 ms │ Warm:     0.003 ms │ p95:     0.005 ms │ 241,313 RPS ║
-║ LocalCMS findById (Warm)     │ Cold:     0.20 ms │ Warm:     0.001 ms │ p95:     0.003 ms │ 493,157 RPS ║
-║ LocalCMS findById (Cold)     │ Cold:     0.78 ms │ Warm:     0.006 ms │ p95:     0.010 ms │ 135,854 RPS ║
-║ LocalCMS create              │ Cold:     1.16 ms │ Warm:     0.223 ms │ p95:     0.651 ms │   3,782 RPS ║
-║ LocalCMS update              │ Cold:     3.46 ms │ Warm:     0.117 ms │ p95:     0.301 ms │   6,789 RPS ║
-║ LocalCMS mixed C/U/R         │ Cold:     2.27 ms │ Warm:     0.400 ms │ p95:     1.183 ms │   2,103 RPS ║
+║ Adapter FIND ONE             │ Cold:     0.53 ms │ Warm:     0.010 ms │ p95:     0.017 ms │  79,442 RPS ║
+║ Direct-to-Wire Point Stream  │ Cold:     1.69 ms │ Warm:     0.011 ms │ p95:     0.018 ms │  72,512 RPS ║
+║ LocalCMS findById (Warm)     │ Cold:     0.23 ms │ Warm:     0.002 ms │ p95:     0.004 ms │ 305,904 RPS ║
+║ LocalCMS findById (Cold)     │ Cold:     0.76 ms │ Warm:     0.010 ms │ p95:     0.017 ms │  82,696 RPS ║
+║ LocalCMS create              │ Cold:     1.69 ms │ Warm:     0.305 ms │ p95:     1.191 ms │   2,374 RPS ║
+║ LocalCMS update              │ Cold:     5.79 ms │ Warm:     0.168 ms │ p95:     0.360 ms │   5,208 RPS ║
+║ LocalCMS mixed C/U/R         │ Cold:     1.76 ms │ Warm:     0.642 ms │ p95:     1.928 ms │   1,233 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -869,7 +1206,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STRESS:START -->
 <details id="section-stress">
-<summary><strong>🏷️ Stress</strong> · 🟢 1.450ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Stress</strong> · 🟢 2.280ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -881,12 +1218,12 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — REVISION STRESS AUDIT                                   ║
 ║                            File: tests/benchmarks/revision-stress.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:35                                        ║
+║                                       Ran: 2026-12-07 09:14:44                                        ║
 ║Measures latest read degradation, history retrieval speed, and storage footprint under heavy revision growth (100 revisions).║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Clean Document Read (Baseline) │ Cold:     1.45 ms │ Warm:     0.403 ms │ p95:     0.521 ms │   9,560 RPS ║
-║ Latest Read (100 Revisions)  │ Cold:     1.02 ms │ Warm:     0.370 ms │ p95:     0.457 ms │  10,567 RPS ║
-║ History List Retrieval       │ Cold:     5.47 ms │ Warm:     1.627 ms │ p95:     2.511 ms │   1,119 RPS ║
+║ Clean Document Read (Baseline) │ Cold:     2.28 ms │ Warm:     0.366 ms │ p95:     0.682 ms │   9,954 RPS ║
+║ Latest Read (100 Revisions)  │ Cold:     1.42 ms │ Warm:     0.345 ms │ p95:     0.616 ms │  10,382 RPS ║
+║ History List Retrieval       │ Cold:   110.51 ms │ Warm:     2.156 ms │ p95:     2.877 ms │     866 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -927,7 +1264,7 @@ Throughput dropped 21% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CONTENT:START -->
 <details id="section-content">
-<summary><strong>🏷️ Content</strong> · 🟢 78.390ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Content</strong> · 🟢 144.130ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -941,11 +1278,11 @@ Throughput dropped 53% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                    CONTENT PACKAGE AUDIT (SQLITE)                                     ║
 ║                            File: tests/benchmarks/content-package.test.ts                             ║
-║                                       Ran: 2026-10-06 17:53:57                                        ║
+║                                       Ran: 2026-12-07 09:18:24                                        ║
 ║                 Measures export/import throughput via ContentPackageService directly,                 ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Content Export (100 entries) │ Cold:    78.39 ms │ Warm:    71.237 ms │ p95:    75.765 ms │      14 RPS ║
-║ Content Import Plan (100 entries) │ Cold:   793.13 ms │ Warm:   788.213 ms │ p95:   791.364 ms │       1 RPS ║
+║ Content Export (100 entries) │ Cold:   144.13 ms │ Warm:   113.860 ms │ p95:   136.816 ms │       9 RPS ║
+║ Content Import Plan (100 entries) │ Cold:  1075.40 ms │ Warm:  1376.233 ms │ p95:  1413.865 ms │       1 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -1103,21 +1440,21 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUTH:START -->
 <details id="section-auth">
-<summary><strong>🏷️ Auth</strong> · 🟢 0.496ms · ➡️ ⚪ established at 0.496ms (1 run) (2026-11-07 13:06:52) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Auth</strong> · 🟢 2.990ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — AUTHENTICATION TELEMETRY                                  ║
 ║                            File: tests/benchmarks/auth-performance.test.ts                            ║
-║                                       Ran: 2026-11-07 13:06:52                                        ║
+║                                       Ran: 2026-12-07 09:12:21                                        ║
 ║           Evaluates authenticated session resolution, RBAC evaluation, and rejection paths.           ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Unauthenticated (401 reject) │ Cold:     1.11 ms │ Warm:     0.581 ms │ p95:     0.833 ms │   1,650 RPS ║
-║ Reject: unknown session cookie │ Cold:     2.52 ms │ Warm:     1.004 ms │ p95:     1.511 ms │     947 RPS ║
-║ Reject: unknown API key (Bearer sck_) │ Cold:     0.90 ms │ Warm:     0.539 ms │ p95:     0.777 ms │   1,807 RPS ║
-║ Auth Validation @ 1c         │ Cold:     1.71 ms │ Warm:     0.378 ms │ p95:     0.653 ms │   2,497 RPS ║
-║ HTTP Auth Pipeline @ 8c      │ Cold:     6.12 ms │ Warm:     1.951 ms │ p95:     4.824 ms │   3,448 RPS ║
-║ Auth (full chain) @ 1c       │ Cold:     2.41 ms │ Warm:     0.496 ms │ p95:     0.722 ms │   1,923 RPS ║
+║ Unauthenticated (401 reject) │ Cold:     2.99 ms │ Warm:     0.986 ms │ p95:     1.268 ms │     958 RPS ║
+║ Reject: unknown session cookie │ Cold:     1.12 ms │ Warm:     0.790 ms │ p95:     1.012 ms │   1,214 RPS ║
+║ Reject: unknown API key (Bearer sck_) │ Cold:     0.99 ms │ Warm:     0.828 ms │ p95:     1.069 ms │   1,137 RPS ║
+║ Auth Validation @ 1c         │ Cold:     3.83 ms │ Warm:     0.805 ms │ p95:     1.025 ms │   1,194 RPS ║
+║ HTTP Auth Pipeline @ 8c      │ Cold:     2.87 ms │ Warm:     1.254 ms │ p95:     1.762 ms │   6,219 RPS ║
+║ Auth (full chain) @ 1c       │ Cold:     4.81 ms │ Warm:     1.127 ms │ p95:     1.534 ms │     840 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1127,7 +1464,7 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- SECTION:BASELINE:START -->
 <details id="section-baseline">
-<summary><strong>🏷️ Baseline</strong> · 🟢 1.082ms · ↘️ ⚪ stable at 3.00ms (±2.71ms) (3 runs) (2026-08-29 16:18:26) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Baseline</strong> · 🟢 0.010ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
@@ -1135,7 +1472,24 @@ Throughput dropped 82% — check connection pool saturation or lock contention.
 
 <!-- LEDGER_TRUTH_START -->
 
-> ⏳ Pending
+```text
+╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║                        SVELTYCMS  —  ASYNC SVELTE & REMOTE HARDENING BASELINE                         ║
+║                         File: tests/benchmarks/async-remote-baseline.test.ts                          ║
+║                                       Ran: 2026-12-07 09:17:17                                        ║
+║                 Baseline benchmark for SvelteKit Remote Function hardening (Valibot)                  ║
+╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
+║ Remote Input: unchecked passthrough │ Cold:     0.01 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,289,849 RPS ║
+║ Remote Input: Valibot audit query │ Cold:     0.29 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,273,864 RPS ║
+║ Remote Input: Valibot settings save │ Cold:     0.28 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,561,344 RPS ║
+║ Remote Input: Valibot reject invalid │ Cold:     0.31 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,721,407 RPS ║
+║ Async Widgets: Sequential waterfall (3x2ms) │ Cold:     9.20 ms │ Warm:     8.836 ms │ p95:     9.979 ms │     110 RPS ║
+║ Async Widgets: Parallel controlled (3x2ms) │ Cold:     3.25 ms │ Warm:     3.127 ms │ p95:     3.291 ms │     327 RPS ║
+║ Async SSR: Multi-tenant isolation (8x) │ Cold:     0.73 ms │ Warm:     0.006 ms │ p95:     0.016 ms │ 127,747 RPS ║
+║ State Machine: isSystemReady() hot-path │ Cold:     0.09 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,093,259 RPS ║
+║ Cold Start DAG: DBPluginRegistry.bootAll() │ Cold:     8.48 ms │ Warm:     8.448 ms │ p95:     9.403 ms │     118 RPS ║
+╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
+```
 
 <!-- LEDGER_TRUTH_END -->
 
@@ -1618,16 +1972,16 @@ Throughput dropped 14% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUDIT:START -->
 <details id="section-audit">
-<summary><strong>🏷️ right to be forgotten audit</strong> · 🟢 30.850ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ right to be forgotten audit</strong> · 🟢 44.090ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — GDPR COMPLIANCE AUDIT                                   ║
 ║                      File: tests/benchmarks/right-to-be-forgotten-audit.test.ts                       ║
-║                                       Ran: 2026-10-06 17:51:29                                        ║
+║                                       Ran: 2026-12-07 09:14:37                                        ║
 ║Measures the latency, cascading relational integrity, and throughput of deep user erasure across all linked repositories.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Deep Deletion Speed          │ Cold:    30.85 ms │ Warm:     2.075 ms │ p95:     2.242 ms │     476 RPS ║
+║ Deep Deletion Speed          │ Cold:    44.09 ms │ Warm:     3.660 ms │ p95:     4.859 ms │     261 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1700,17 +2054,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AI:START -->
 <details id="section-ai">
-<summary><strong>🏷️ AI</strong> · 🟢 0.060ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/ai-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ AI</strong> · 🟢 0.140ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/ai-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — AI INFRASTRUCTURE AUDIT                                  ║
 ║                             File: tests/benchmarks/ai-performance.test.ts                             ║
-║                                       Ran: 2026-10-06 17:50:55                                        ║
+║                                       Ran: 2026-12-07 09:13:59                                        ║
 ║        Measures the latency tax of internal CMS logic for AI enrichment and layout generation.        ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ AI Text Enrichment           │ Cold:     0.06 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 1,233,553 RPS ║
-║ AI Layout Spec Generation    │ Cold:     0.03 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 1,320,423 RPS ║
+║ AI Text Enrichment           │ Cold:     0.14 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 708,383 RPS ║
+║ AI Layout Spec Generation    │ Cold:     0.06 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 754,907 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1737,8 +2091,16 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COMPETITIVE:START -->
 <details id="section-competitive">
-<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · ⚪ 0.064ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · ⚪ 0.081ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<!-- LEDGER_INSIGHT_START -->
+> [!NOTE]
+> **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.  
+Throughput dropped 11% — check connection pool saturation or lock contention.  
+**Severe degradation** (+26%) — review recent commits immediately.
+<!-- LEDGER_INSIGHT_END -->
+
 <!-- LEDGER_TRUTH_START -->
+
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                    COMPETITIVE HARNESS REPLICA (SQLITE — 20000 Docs, COLD vs WARM)                    ║
@@ -1796,6 +2158,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 ║ mixed (Warm Concurrent 8c)   │ Cold:     0.36 ms │ Warm:     5.106 ms │ p95:     9.299 ms │   1,537 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
+
 <!-- LEDGER_TRUTH_END -->
 
 </details>
@@ -1803,22 +2166,22 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:FLAMEGRAPH:START -->
 <details id="section-flamegraph">
-<summary><strong>🏷️ MIDDLEWARE FLAMEGRAPH PROFILER</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/middleware-flamegraph.test.ts">source</a></summary>
+<summary><strong>🏷️ MIDDLEWARE FLAMEGRAPH PROFILER</strong> · ⚪ 1.433ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/middleware-flamegraph.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                MIDDLEWARE FLAMEGRAPH PROFILER (SQLITE)                                ║
 ║                         File: tests/benchmarks/middleware-flamegraph.test.ts                          ║
-║                                       Ran: 2026-10-06 17:54:17                                        ║
+║                                       Ran: 2026-12-07 09:18:49                                        ║
 ║Measures isolated microsecond cost and incremental deltas of each middleware stage from edge to database.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Stage 0: Raw Socket Baseline (Static Asset) │ Cold:     1.83 ms │ Warm:     0.385 ms │ p95:     0.946 ms │   9,009 RPS ║
-║ Stage 1: System State + Turbo Pipeline │ Cold:     1.06 ms │ Warm:     0.666 ms │ p95:     1.006 ms │   5,660 RPS ║
-║ Stage 2: WAF Security Inspection │ Cold:     1.05 ms │ Warm:     0.577 ms │ p95:     0.963 ms │   6,499 RPS ║
-║ Stage 3: Token Auth Gating   │ Cold:     3.21 ms │ Warm:     1.296 ms │ p95:     1.703 ms │   3,028 RPS ║
-║ Stage 4: Collection Schema Resolution │ Cold:     1.89 ms │ Warm:     0.331 ms │ p95:     0.383 ms │  11,821 RPS ║
-║ Stage 5: Full REST Single Document │ Cold:     1.07 ms │ Warm:     0.342 ms │ p95:     0.609 ms │  10,358 RPS ║
-║ Stage 6: GraphQL Single Query (JIT) │ Cold:     3.38 ms │ Warm:     1.214 ms │ p95:     1.440 ms │   3,335 RPS ║
+║ Stage 0: Raw Socket Baseline (Static Asset) │ Cold:     3.73 ms │ Warm:     1.433 ms │ p95:     3.295 ms │   2,479 RPS ║
+║ Stage 1: System State + Turbo Pipeline │ Cold:     1.86 ms │ Warm:     1.013 ms │ p95:     1.619 ms │   3,879 RPS ║
+║ Stage 2: WAF Security Inspection │ Cold:     1.21 ms │ Warm:     0.394 ms │ p95:     0.758 ms │   9,250 RPS ║
+║ Stage 3: Token Auth Gating   │ Cold:     3.04 ms │ Warm:     1.465 ms │ p95:     2.234 ms │   2,644 RPS ║
+║ Stage 4: Collection Schema Resolution │ Cold:     1.88 ms │ Warm:     0.330 ms │ p95:     0.676 ms │  10,300 RPS ║
+║ Stage 5: Full REST Single Document │ Cold:     1.33 ms │ Warm:     0.313 ms │ p95:     0.507 ms │  11,920 RPS ║
+║ Stage 6: GraphQL Single Query (JIT) │ Cold:     2.06 ms │ Warm:     1.753 ms │ p95:     2.495 ms │   2,202 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1834,11 +2197,11 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 EVENT LOOP LAG & SATURATION (SQLITE)                                  ║
 ║                             File: tests/benchmarks/event-loop-lag.test.ts                             ║
-║                                       Ran: 2026-10-06 17:53:59                                        ║
+║                                       Ran: 2026-12-07 09:18:26                                        ║
 ║Measures event loop delay (p50, p95, p99, max) and microtask drain speed under concurrent write bursts.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Idle Baseline Lag              │        0.000 ms │ p95:        0.000 ms │ RPS:      1,220 ║
-║ Write Burst Lag (200 writes @ 16c) │        0.000 ms │ p95:        0.000 ms │ RPS:      1,667 ║
+║ Idle Baseline Lag              │        0.000 ms │ p95:        0.000 ms │ RPS:      1,287 ║
+║ Write Burst Lag (200 writes @ 16c) │        0.000 ms │ p95:        0.000 ms │ RPS:      1,580 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1912,18 +2275,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:JSON_PATH:START -->
 <details id="section-json_path">
-<summary><strong>🏷️ JSON Path Filter Matcher</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/json-path-filter.test.ts">source</a></summary>
+<summary><strong>🏷️ JSON Path Filter Matcher</strong> · ⚪ 0.829ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/json-path-filter.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                     SVELTYCMS — JSON PATH FILTER                                      ║
 ║                            File: tests/benchmarks/json-path-filter.test.ts                            ║
-║                                       Ran: 2026-11-08 16:38:55                                        ║
+║                                       Ran: 2026-12-07 09:15:18                                        ║
 ║                               JSON-path filter matcher micro-benchmark.                               ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ JSON Path (eq)               │ Cold:     5.31 ms │ Warm:     2.289 ms │ p95:     3.479 ms │     434 RPS ║
-║ JSON Path (range)            │ Cold:     3.39 ms │ Warm:     2.225 ms │ p95:     3.859 ms │     443 RPS ║
-║ JSON Path (contains)         │ Cold:     2.65 ms │ Warm:     2.792 ms │ p95:     4.349 ms │     356 RPS ║
+║ JSON Path (eq)               │ Cold:     4.08 ms │ Warm:     0.694 ms │ p95:     0.783 ms │   1,411 RPS ║
+║ JSON Path (range)            │ Cold:     2.01 ms │ Warm:     0.555 ms │ p95:     0.618 ms │   1,724 RPS ║
+║ JSON Path (contains)         │ Cold:     1.00 ms │ Warm:     0.829 ms │ p95:     0.887 ms │   1,204 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -1962,17 +2325,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:TEMPORAL:START -->
 <details id="section-temporal">
-<summary><strong>🏷️ Temporal Integrity Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/temporal-integrity.test.ts">source</a></summary>
+<summary><strong>🏷️ Temporal Integrity Audit</strong> · ⚪ 2.118ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/temporal-integrity.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
-╔═════════════════════════════════════════════════════════════════════════════════════════╗
-║                             SVELTYCMS — TEMPORAL INTEGRITY                              ║
-║                    File: tests/benchmarks/temporal-integrity.test.ts                    ║
-║                                Ran: 2026-08-23 22:48:41                                 ║
-║Validates deterministic UTC normalization of ISO date strings across timezone offsets for consistent persistence.║
-╠═════════════════════════════════════════════════════════════════════════════════════════╣
-║ Timezone Ingestion             │        2.777 ms │ p95:        2.777 ms │ RPS:        360 ║
-╚═════════════════════════════════════════════════════════════════════════════════════════╝
+╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║                                 SVELTYCMS — TEMPORAL INTEGRITY AUDIT                                  ║
+║                           File: tests/benchmarks/temporal-integrity.test.ts                           ║
+║                                       Ran: 2026-12-07 09:14:19                                        ║
+║Validates strict backend UTC normalization (ISO 8601 with trailing 'Z') across global timezone offsets, fractional timezones, and midnight transitions.║
+╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
+║ Temporal Ingestion & Normalization │ Cold:     2.44 ms │ Warm:     2.118 ms │ p95:     3.429 ms │   1,848 RPS ║
+╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
 
@@ -1981,18 +2344,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:WIDGETS:START -->
 <details id="section-widgets">
-<summary><strong>🏷️ Core Widgets Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/widget-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Core Widgets Overhead</strong> · ⚪ 0.012ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/widget-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — WIDGET PIPELINE AUDIT                                   ║
 ║                           File: tests/benchmarks/widget-performance.test.ts                           ║
-║                                       Ran: 2026-10-06 17:50:39                                        ║
+║                                       Ran: 2026-12-07 09:13:36                                        ║
 ║Measures the isolated middleware tax of widget transformations, lifecycle hooks, and validation pipelines across core widget types.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ DB Baseline (No Widgets)     │ Cold:     0.40 ms │ Warm:     0.009 ms │ p95:     0.012 ms │ 101,059 RPS ║
-║ Widget Pipeline (Local SDK)  │ Cold:     7.08 ms │ Warm:     0.016 ms │ p95:     0.022 ms │  56,877 RPS ║
-║ Widget Matrix Dispatch (8 Core) │ Cold:     0.17 ms │ Warm:     0.000 ms │ p95:     0.004 ms │ 944,343 RPS ║
+║ DB Baseline (No Widgets)     │ Cold:     0.60 ms │ Warm:     0.012 ms │ p95:     0.020 ms │  71,420 RPS ║
+║ Widget Pipeline (Local SDK)  │ Cold:    32.11 ms │ Warm:     0.033 ms │ p95:     0.049 ms │  27,984 RPS ║
+║ Widget Matrix Dispatch (8 Core) │ Cold:     0.27 ms │ Warm:     0.000 ms │ p95:     0.004 ms │ 624,785 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2002,17 +2365,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:UX_VITALITY:START -->
 <details id="section-ux_vitality">
-<summary><strong>🏷️ Simulated Admin UX Vitality</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/admin-ux-vitality.test.ts">source</a></summary>
+<summary><strong>🏷️ Simulated Admin UX Vitality</strong> · ⚪ 1.077ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/admin-ux-vitality.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS  —  ADMIN UX VITALITY AUDIT                                 ║
 ║                           File: tests/benchmarks/admin-ux-vitality.test.ts                            ║
-║                                       Ran: 2026-10-06 17:50:16                                        ║
+║                                       Ran: 2026-12-07 09:12:46                                        ║
 ║                    Forms and widget registry performance via real HTTP endpoints.                     ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Schema Resolution (8f)       │ Cold:     2.16 ms │ Warm:     0.273 ms │ p95:     0.430 ms │  13,089 RPS ║
-║ Collection List (11 cols)    │ Cold:     8.56 ms │ Warm:     1.204 ms │ p95:     1.553 ms │   3,226 RPS ║
+║ Schema Resolution (8f)       │ Cold:     3.00 ms │ Warm:     0.294 ms │ p95:     0.582 ms │  12,199 RPS ║
+║ Collection List (11 cols)    │ Cold:    12.53 ms │ Warm:     1.077 ms │ p95:     1.937 ms │   3,311 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2022,19 +2385,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:EDIT_HYDRATE:START -->
 <details id="section-edit_hydrate">
-<summary><strong>🏷️ Entry Edit Hydration</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
+<summary><strong>🏷️ Entry Edit Hydration</strong> · ⚪ 0.030ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/entry-edit-hydration.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                SVELTYCMS — ENTRY EDIT HYDRATION AUDIT                                 ║
 ║                          File: tests/benchmarks/entry-edit-hydration.test.ts                          ║
-║                                       Ran: 2026-10-06 17:50:38                                        ║
+║                                       Ran: 2026-12-07 09:13:34                                        ║
 ║     Measures 50-field form mount, dynamic widget prefetch, and reactive field-patch sync latency.     ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ 50-Field Loader Resolve      │ Cold:     0.29 ms │ Warm:     0.023 ms │ p95:     0.027 ms │  40,377 RPS ║
-║ Widget Prefetch (5 types)      │        0.015 ms │ p95:        0.029 ms │ RPS:     65,789 ║
-║ First Input (field patch)    │ Cold:     0.11 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,361,721 RPS ║
-║ First Input (JSON.stringify) │ Cold:     0.13 ms │ Warm:     0.001 ms │ p95:     0.002 ms │ 739,941 RPS ║
+║ 50-Field Loader Resolve      │ Cold:     0.64 ms │ Warm:     0.030 ms │ p95:     0.039 ms │  31,191 RPS ║
+║ Widget Prefetch (5 types)      │        0.034 ms │ p95:        0.175 ms │ RPS:     29,123 ║
+║ First Input (field patch)    │ Cold:     0.22 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 701,971 RPS ║
+║ First Input (JSON.stringify) │ Cold:     0.23 ms │ Warm:     0.002 ms │ p95:     0.004 ms │ 352,555 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2044,22 +2407,22 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MEDIA:START -->
 <details id="section-media">
-<summary><strong>🏷️ Media Engine & DAM Overhead</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Media Engine & DAM Overhead</strong> · ⚪ 0.440ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — MEDIA PIPELINE AUDIT                                    ║
 ║                           File: tests/benchmarks/media-performance.test.ts                            ║
-║                                       Ran: 2026-10-19 17:53:04                                        ║
+║                                       Ran: 2026-12-07 09:15:56                                        ║
 ║           Measures full upload, Sharp thumbnail processing, SDK vs HTTP latency, the cached           ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ SDK: Media Processing        │ Cold:    30.99 ms │ Warm:    87.847 ms │ p95:   105.652 ms │      23 RPS ║
-║ HTTP: Media Upload           │ Cold:    33.66 ms │ Warm:    54.696 ms │ p95:    68.044 ms │      36 RPS ║
-║ HTTP: On-Demand Transform (cached 320px WebP) │ Cold:    42.32 ms │ Warm:     1.959 ms │ p95:     2.332 ms │   2,013 RPS ║
-║ Media: Derivative Fan-Out (1920px source) │ Cold:    16.39 ms │ Warm:    34.221 ms │ p95:    36.691 ms │      29 RPS ║
-║ Media: Derivative Fan-Out (400px source) │ Cold:     6.24 ms │ Warm:     9.511 ms │ p95:    10.016 ms │     105 RPS ║
-║ Media: Duplicate Upload (identical bytes) │ Cold:     3.93 ms │ Warm:     1.614 ms │ p95:     1.876 ms │     619 RPS ║
-║ Gallery Query (1200 rows, tenant+folder, ORDER BY updatedAt DESC) │        0.227 ms │ p95:        0.316 ms │ RPS:      4,223 ║
+║ SDK: Media Processing        │ Cold:    86.48 ms │ Warm:   102.671 ms │ p95:   108.519 ms │      20 RPS ║
+║ HTTP: Media Upload           │ Cold:    70.07 ms │ Warm:    81.696 ms │ p95:   111.323 ms │      24 RPS ║
+║ HTTP: On-Demand Transform (cached 320px WebP) │ Cold:    18.49 ms │ Warm:     4.425 ms │ p95:     6.480 ms │     831 RPS ║
+║ Media: Derivative Fan-Out (1920px source) │ Cold:    21.24 ms │ Warm:    55.106 ms │ p95:    68.525 ms │      18 RPS ║
+║ Media: Derivative Fan-Out (400px source) │ Cold:    19.80 ms │ Warm:    16.163 ms │ p95:    21.519 ms │      62 RPS ║
+║ Media: Duplicate Upload (identical bytes) │ Cold:     5.91 ms │ Warm:     2.967 ms │ p95:     3.338 ms │     337 RPS ║
+║ Gallery Query (4000 rows, tenant+folder, ORDER BY updatedAt DESC) │        0.440 ms │ p95:        0.592 ms │ RPS:      2,109 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2069,18 +2432,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:RELATIONAL:START -->
 <details id="section-relational">
-<summary><strong>🏷️ Relational & Nested Queries</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Relational & Nested Queries</strong> · ⚪ 3.465ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/relational-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — RELATIONAL RESOLVER AUDIT                                 ║
 ║                         File: tests/benchmarks/relational-performance.test.ts                         ║
-║                                       Ran: 2026-10-06 17:50:27                                        ║
+║                                       Ran: 2026-12-07 09:13:27                                        ║
 ║Measures GraphQL resolver performance for shallow listings, deep relational joins, and nested author population across cold/hot execution paths.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Shallow Query (Collections)  │ Cold:     3.16 ms │ Warm:     1.416 ms │ p95:     1.860 ms │   4,084 RPS ║
-║ Deep Join (Cold DB)          │ Cold:     4.46 ms │ Warm:     2.385 ms │ p95:     2.767 ms │   1,632 RPS ║
-║ Deep Join (Warm Cached)      │ Cold:     2.61 ms │ Warm:     1.022 ms │ p95:     1.314 ms │   3,842 RPS ║
+║ Shallow Query (Collections)  │ Cold:     3.75 ms │ Warm:     1.086 ms │ p95:     1.407 ms │   5,344 RPS ║
+║ Deep Join (Cold DB)          │ Cold:     4.40 ms │ Warm:     3.465 ms │ p95:     4.893 ms │   1,127 RPS ║
+║ Deep Join (Warm Cached)      │ Cold:     0.99 ms │ Warm:     0.719 ms │ p95:     1.036 ms │   5,296 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2090,18 +2453,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:OPENAPI:START -->
 <details id="section-openapi">
-<summary><strong>🏷️ OpenAPI Specification Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ OpenAPI Specification Performance</strong> · ⚪ 44.410ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/openapi-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                               SVELTYCMS — OPENAPI SPEC GENERATION AUDIT                               ║
 ║                          File: tests/benchmarks/openapi-performance.test.ts                           ║
-║                                       Ran: 2026-10-06 17:50:23                                        ║
+║                                       Ran: 2026-12-07 09:13:16                                        ║
 ║Measures in-process dynamic OpenAPI spec generation, HTTP cold generation, and cached documentation endpoint performance.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ In-Process Spec Generation   │ Cold:     1.60 ms │ Warm:     0.258 ms │ p95:     0.356 ms │   3,625 RPS ║
-║ HTTP Cold Generation           │        1.465 ms │ p95:        3.279 ms │ RPS:        683 ║
-║ Warm OpenAPI Hit (Cached)    │ Cold:     3.29 ms │ Warm:     1.260 ms │ p95:     1.936 ms │   2,877 RPS ║
+║ In-Process Spec Generation   │ Cold:     7.06 ms │ Warm:     1.025 ms │ p95:     1.420 ms │     856 RPS ║
+║ HTTP Cold Generation           │       44.410 ms │ p95:      157.232 ms │ RPS:         23 ║
+║ Warm OpenAPI Hit (Cached)    │ Cold:    33.49 ms │ Warm:    67.185 ms │ p95:   279.389 ms │      48 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2111,7 +2474,7 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:AUTH_TRACE:START -->
 <details id="section-auth_trace">
-<summary><strong>🏷️ Auth & RBAC Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Auth & RBAC Performance</strong> · ⚪ 1.127ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/auth-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═════════════════════════════════════════════════════════════════════════════════════════╗
@@ -2138,17 +2501,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                               SVELTYCMS — SECURITY INFRASTRUCTURE AUDIT                               ║
 ║                             File: tests/benchmarks/security-audit.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:56                                        ║
+║                                       Ran: 2026-12-07 09:15:12                                        ║
 ║Measures overhead of WAF request analysis (clean & malicious), audit log persistence, Argon2id password hashing, and RBAC permission checks.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ WAF Deep Analysis (Clean)    │ Cold:     0.07 ms │ Warm:     0.001 ms │ p95:     0.005 ms │ 418,235 RPS ║
-║ WAF Inspect (Clean Query)    │ Cold:     0.29 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,901,593 RPS ║
-║ WAF Inspect (Malicious Probe) │ Cold:     0.14 ms │ Warm:     0.001 ms │ p95:     0.002 ms │ 933,990 RPS ║
-║ Audit Log Dispatch (Disabled Fast-Path) │ Cold:     0.26 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 1,552,795 RPS ║
-║ Argon2id Password Hashing    │ Cold:     4.32 ms │ Warm:     0.632 ms │ p95:     0.696 ms │   1,565 RPS ║
-║ Dispatcher Permission Check  │ Cold:     0.44 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 1,162,689 RPS ║
-║ Full Defense-in-Depth (Gate + Handler) │ Cold:     0.13 ms │ Warm:     0.001 ms │ p95:     0.002 ms │ 963,995 RPS ║
-║ Admin Fast-Path Verification │ Cold:     0.09 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,085,071 RPS ║
+║ WAF Deep Analysis (Clean)    │ Cold:     0.20 ms │ Warm:     0.001 ms │ p95:     0.006 ms │ 357,542 RPS ║
+║ WAF Inspect (Clean Query)    │ Cold:     0.72 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 935,038 RPS ║
+║ WAF Inspect (Malicious Probe) │ Cold:     0.26 ms │ Warm:     0.001 ms │ p95:     0.003 ms │ 463,499 RPS ║
+║ Audit Log Dispatch (Disabled Fast-Path) │ Cold:     0.50 ms │ Warm:     0.001 ms │ p95:     0.003 ms │ 579,878 RPS ║
+║ Argon2id Password Hashing    │ Cold:     8.21 ms │ Warm:     1.222 ms │ p95:     1.598 ms │     816 RPS ║
+║ Dispatcher Permission Check  │ Cold:     0.81 ms │ Warm:     0.001 ms │ p95:     0.002 ms │ 757,160 RPS ║
+║ Full Defense-in-Depth (Gate + Handler) │ Cold:     0.19 ms │ Warm:     0.001 ms │ p95:     0.002 ms │ 627,633 RPS ║
+║ Admin Fast-Path Verification │ Cold:     0.23 ms │ Warm:     0.000 ms │ p95:     0.001 ms │ 731,997 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2158,22 +2521,31 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:REST:START -->
 <details id="section-rest">
-<summary><strong>🏷️ REST API Performance</strong> · 🟢 1.560ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ REST API Performance</strong> · ⚪ 0.236ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/rest-api-performance.test.ts">source</a></summary>
+<!-- LEDGER_INSIGHT_START -->
+> [!NOTE]
+> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
+Throughput dropped 51% — check connection pool saturation or lock contention.  
+**Severe degradation** (+102%) — review recent commits immediately.
+<!-- LEDGER_INSIGHT_END -->
+
 <!-- LEDGER_TRUTH_START -->
+
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — ENTERPRISE REST API AUDIT                                 ║
 ║                          File: tests/benchmarks/rest-api-performance.test.ts                          ║
-║                                       Ran: 2026-11-25 09:29:03                                        ║
+║                                       Ran: 2026-12-07 09:12:08                                        ║
 ║Measures latency, throughput, and correctness of core REST endpoints: health check, schema, single read, list, and search.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ System Health Check          │ Cold:     1.56 ms │ Warm:     0.596 ms │ p95:     0.916 ms │   6,278 RPS ║
-║ Collection Schema Metadata   │ Cold:     3.60 ms │ Warm:     0.255 ms │ p95:     0.389 ms │  14,771 RPS ║
-║ Single Document Read         │ Cold:     1.00 ms │ Warm:     0.203 ms │ p95:     0.285 ms │  18,724 RPS ║
-║ Collection Find (List Limit 20) │ Cold:     2.46 ms │ Warm:     0.276 ms │ p95:     0.475 ms │  13,426 RPS ║
-║ Collection Search Query      │ Cold:     7.03 ms │ Warm:     0.312 ms │ p95:     0.518 ms │  11,967 RPS ║
+║ System Health Check          │ Cold:     1.50 ms │ Warm:     0.425 ms │ p95:     0.734 ms │   8,820 RPS ║
+║ Collection Schema Metadata   │ Cold:     1.61 ms │ Warm:     0.266 ms │ p95:     0.512 ms │  13,207 RPS ║
+║ Single Document Read         │ Cold:     1.19 ms │ Warm:     0.236 ms │ p95:     0.412 ms │  15,302 RPS ║
+║ Collection Find (List Limit 20) │ Cold:     3.71 ms │ Warm:     0.245 ms │ p95:     0.474 ms │  14,481 RPS ║
+║ Collection Search Query      │ Cold:     6.68 ms │ Warm:     0.293 ms │ p95:     0.646 ms │  11,352 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
+
 <!-- LEDGER_TRUTH_END -->
 
 </details>
@@ -2181,19 +2553,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GRAPHQL:START -->
 <details id="section-graphql">
-<summary><strong>🏷️ GraphQL API Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL API Performance</strong> · ⚪ 2.306ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-api-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — GRAPHQL CACHE HIT AUDIT                                  ║
 ║                           File: tests/benchmarks/graphql-cache-hit.test.ts                            ║
-║                                       Ran: 2026-10-06 17:54:01                                        ║
+║                                       Ran: 2026-12-07 09:18:28                                        ║
 ║        Validates sub-millisecond L1 response cache hits, cache key isolation, and hit headers.        ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Q1: Health (Cold Miss)         │        2.968 ms │ p95:        2.968 ms │ RPS:        337 ║
-║ Q1: Health (L1 Hit)            │        0.847 ms │ p95:        1.075 ms │ RPS:      1,181 ║
-║ Q2: Collections (Cold Miss)    │        2.334 ms │ p95:        2.334 ms │ RPS:        428 ║
-║ Q2: Collections (L1 Hit)       │        0.824 ms │ p95:        0.974 ms │ RPS:      1,213 ║
+║ Q1: Health (Cold Miss)         │        2.735 ms │ p95:        2.735 ms │ RPS:        366 ║
+║ Q1: Health (L1 Hit)            │        0.773 ms │ p95:        1.195 ms │ RPS:      1,294 ║
+║ Q2: Collections (Cold Miss)    │        1.950 ms │ p95:        1.950 ms │ RPS:        513 ║
+║ Q2: Collections (L1 Hit)       │        0.669 ms │ p95:        0.912 ms │ RPS:      1,495 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2203,19 +2575,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:SEO:START -->
 <details id="section-seo">
-<summary><strong>🏷️ Enterprise SEO Suite Audit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Enterprise SEO Suite Audit</strong> · ⚪ 3.147ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/seo-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — ENTERPRISE SEO AUDIT                                    ║
 ║                            File: tests/benchmarks/seo-performance.test.ts                             ║
-║                                       Ran: 2026-10-06 17:50:31                                        ║
+║                                       Ran: 2026-12-07 09:13:21                                        ║
 ║Measures redirect lookup latency, dynamic sitemap.xml generation, robots.txt serving, and 404 logging performance.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Redirect Lookup (301)        │ Cold:     1.52 ms │ Warm:     1.141 ms │ p95:     1.488 ms │   6,933 RPS ║
-║ Dynamic Sitemap XML          │ Cold:     3.47 ms │ Warm:     0.850 ms │ p95:     1.101 ms │   9,320 RPS ║
-║ Robots.txt Generation        │ Cold:     2.10 ms │ Warm:     1.691 ms │ p95:     2.742 ms │   4,687 RPS ║
-║ Missing Path (404 Log)       │ Cold:    60.33 ms │ Warm:    17.163 ms │ p95:    23.662 ms │     466 RPS ║
+║ Redirect Lookup (301)        │ Cold:     2.07 ms │ Warm:     2.205 ms │ p95:     3.079 ms │   3,600 RPS ║
+║ Dynamic Sitemap XML          │ Cold:    12.87 ms │ Warm:     3.147 ms │ p95:     5.575 ms │   2,533 RPS ║
+║ Robots.txt Generation        │ Cold:     2.29 ms │ Warm:     1.674 ms │ p95:     3.007 ms │   4,728 RPS ║
+║ Missing Path (404 Log)       │ Cold:    44.35 ms │ Warm:    11.938 ms │ p95:    15.600 ms │     665 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2251,12 +2623,12 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                SVELTYCMS — REALTIME PERFORMANCE AUDIT                                 ║
 ║                          File: tests/benchmarks/realtime-performance.test.ts                          ║
-║                                       Ran: 2026-10-06 17:50:35                                        ║
+║                                       Ran: 2026-12-07 09:13:22                                        ║
 ║Measures EventBus prefix filter throughput, sliding-window rate limiters, and real-time event frame generation.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ EventBus Prefix Filter       │ Cold:     0.04 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,447,681 RPS ║
-║ Chat RPC Validation & Dispatch │ Cold:     0.11 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,231,271 RPS ║
-║ System Event Instantiation   │ Cold:     0.11 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 2,708,706 RPS ║
+║ EventBus Prefix Filter       │ Cold:     0.09 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,287,847 RPS ║
+║ Chat RPC Validation & Dispatch │ Cold:     0.23 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 844,345 RPS ║
+║ System Event Instantiation   │ Cold:     0.17 ms │ Warm:     0.000 ms │ p95:     0.000 ms │ 1,439,532 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2266,19 +2638,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GQL_CACHE:START -->
 <details id="section-gql_cache">
-<summary><strong>🏷️ GraphQL Response Cache Hit</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL Response Cache Hit</strong> · ⚪ 2.735ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-cache-hit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — GRAPHQL CACHE HIT AUDIT                                  ║
 ║                           File: tests/benchmarks/graphql-cache-hit.test.ts                            ║
-║                                       Ran: 2026-10-06 17:54:01                                        ║
+║                                       Ran: 2026-12-07 09:18:28                                        ║
 ║        Validates sub-millisecond L1 response cache hits, cache key isolation, and hit headers.        ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Q1: Health (Cold Miss)         │        2.968 ms │ p95:        2.968 ms │ RPS:        337 ║
-║ Q1: Health (L1 Hit)            │        0.847 ms │ p95:        1.075 ms │ RPS:      1,181 ║
-║ Q2: Collections (Cold Miss)    │        2.334 ms │ p95:        2.334 ms │ RPS:        428 ║
-║ Q2: Collections (L1 Hit)       │        0.824 ms │ p95:        0.974 ms │ RPS:      1,213 ║
+║ Q1: Health (Cold Miss)         │        2.735 ms │ p95:        2.735 ms │ RPS:        366 ║
+║ Q1: Health (L1 Hit)            │        0.773 ms │ p95:        1.195 ms │ RPS:      1,294 ║
+║ Q2: Collections (Cold Miss)    │        1.950 ms │ p95:        1.950 ms │ RPS:        513 ║
+║ Q2: Collections (L1 Hit)       │        0.669 ms │ p95:        0.912 ms │ RPS:      1,495 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2297,18 +2669,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:NEGATIVE_CACHE:START -->
 <details id="section-negative_cache">
-<summary><strong>🏷️ Negative Cache Performance</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/negative-cache.test.ts">source</a></summary>
+<summary><strong>🏷️ Negative Cache Performance</strong> · ⚪ 0.008ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/negative-cache.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
-╔═════════════════════════════════════════════════════════════════════════════════════════╗
-║                            NEGATIVE CACHE PERFORMANCE AUDIT                             ║
-║                      File: tests/benchmarks/negative-cache.test.ts                      ║
-║                                Ran: 2026-08-24 13:05:48                                 ║
-║        Measures Bloom-filter style missing-key cache speedup for repeated misses        ║
-╠═════════════════════════════════════════════════════════════════════════════════════════╣
-║ First Miss (DB)                │        0.126 ms │ p95:        0.206 ms │ RPS:      7,727 ║
-║ Cached Miss (Negative Cache)   │        0.001 ms │ p95:        0.003 ms │ RPS:    659,800 ║
-╚═════════════════════════════════════════════════════════════════════════════════════════╝
+╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║                             SVELTYCMS — NEGATIVE CACHE PERFORMANCE AUDIT                              ║
+║                             File: tests/benchmarks/negative-cache.test.ts                             ║
+║                                       Ran: 2026-12-07 09:12:43                                        ║
+║Measures Bloom-filter style missing-key cache speedup for repeated misses against direct database miss baselines.║
+╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
+║ Direct DB Miss Baseline      │ Cold:     2.72 ms │ Warm:     0.010 ms │ p95:     0.016 ms │  82,495 RPS ║
+║ Cold Miss (Bypass Cache)     │ Cold:    31.81 ms │ Warm:     0.008 ms │ p95:     0.037 ms │  73,483 RPS ║
+║ Hot Miss (Negative Cache)    │ Cold:     0.39 ms │ Warm:     0.002 ms │ p95:     0.005 ms │ 385,327 RPS ║
+╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
 
@@ -2317,18 +2690,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:REVISION_STRESS:START -->
 <details id="section-revision_stress">
-<summary><strong>🏷️ Revision & History Growth</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Revision & History Growth</strong> · ⚪ 0.366ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/revision-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — REVISION STRESS AUDIT                                   ║
 ║                            File: tests/benchmarks/revision-stress.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:35                                        ║
+║                                       Ran: 2026-12-07 09:14:44                                        ║
 ║Measures latest read degradation, history retrieval speed, and storage footprint under heavy revision growth (100 revisions).║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Clean Document Read (Baseline) │ Cold:     1.45 ms │ Warm:     0.403 ms │ p95:     0.521 ms │   9,560 RPS ║
-║ Latest Read (100 Revisions)  │ Cold:     1.02 ms │ Warm:     0.370 ms │ p95:     0.457 ms │  10,567 RPS ║
-║ History List Retrieval       │ Cold:     5.47 ms │ Warm:     1.627 ms │ p95:     2.511 ms │   1,119 RPS ║
+║ Clean Document Read (Baseline) │ Cold:     2.28 ms │ Warm:     0.366 ms │ p95:     0.682 ms │   9,954 RPS ║
+║ Latest Read (100 Revisions)  │ Cold:     1.42 ms │ Warm:     0.345 ms │ p95:     0.616 ms │  10,382 RPS ║
+║ History List Retrieval       │ Cold:   110.51 ms │ Warm:     2.156 ms │ p95:     2.877 ms │     866 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2357,17 +2730,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:TENANCY:START -->
 <details id="section-tenancy">
-<summary><strong>🏷️ Multi-Tenant Performance & Isolation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/multi-tenant-performance.test.ts">source</a></summary>
+<summary><strong>🏷️ Multi-Tenant Performance & Isolation</strong> · ⚪ 0.554ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/multi-tenant-performance.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                              SVELTYCMS — MULTI-TENANCY PERFORMANCE AUDIT                              ║
 ║                        File: tests/benchmarks/multi-tenant-performance.test.ts                        ║
-║                                       Ran: 2026-10-06 17:50:19                                        ║
+║                                       Ran: 2026-12-07 09:12:49                                        ║
 ║Measures the overhead of tenant isolation, context switching, and data partitioning across many tenants.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Single Tenant Baseline       │ Cold:     1.80 ms │ Warm:     0.567 ms │ p95:     0.752 ms │  13,129 RPS ║
-║ Multi-Tenant Context Switching │ Cold:     0.85 ms │ Warm:     0.515 ms │ p95:     0.690 ms │  14,739 RPS ║
+║ Single Tenant Baseline       │ Cold:     3.48 ms │ Warm:     0.668 ms │ p95:     1.183 ms │  11,161 RPS ║
+║ Multi-Tenant Context Switching │ Cold:     1.60 ms │ Warm:     0.554 ms │ p95:     1.073 ms │  13,336 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2377,20 +2750,20 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MIXED:START -->
 <details id="section-mixed">
-<summary><strong>🏷️ Realistic Mixed Workload</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/mixed-workload.test.ts">source</a></summary>
+<summary><strong>🏷️ Realistic Mixed Workload</strong> · ⚪ 0.627ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/mixed-workload.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — MIXED WORKLOAD AUDIT                                    ║
 ║                             File: tests/benchmarks/mixed-workload.test.ts                             ║
-║                                       Ran: 2026-10-06 17:50:34                                        ║
+║                                       Ran: 2026-12-07 09:13:29                                        ║
 ║Simulates real-world traffic with a weighted mix of reads, searches, GraphQL queries, and metadata requests with per-operation telemetry.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Mixed Workload               │ Cold:     4.76 ms │ Warm:     0.605 ms │ p95:     1.950 ms │   9,961 RPS ║
-║ Mix: REST Read                 │        0.613 ms │ p95:        0.838 ms │ RPS:      2,530 ║
-║ Mix: REST Search               │        0.625 ms │ p95:        0.842 ms │ RPS:        866 ║
-║ Mix: GraphQL                   │        1.855 ms │ p95:        2.381 ms │ RPS:        609 ║
-║ Mix: Metadata                  │        0.705 ms │ p95:        1.003 ms │ RPS:        224 ║
+║ Mixed Workload               │ Cold:     2.12 ms │ Warm:     0.627 ms │ p95:     1.034 ms │  12,128 RPS ║
+║ Mix: REST Read                 │        0.812 ms │ p95:        1.714 ms │ RPS:      2,068 ║
+║ Mix: REST Search               │        0.803 ms │ p95:        1.750 ms │ RPS:        688 ║
+║ Mix: GraphQL                   │        0.932 ms │ p95:        1.934 ms │ RPS:        541 ║
+║ Mix: Metadata                  │        0.804 ms │ p95:        1.642 ms │ RPS:        186 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2400,22 +2773,22 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GQL_STRESS:START -->
 <details id="section-gql_stress">
-<summary><strong>🏷️ GraphQL Load Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ GraphQL Load Stress</strong> · ⚪ 23.390ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/graphql-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                SVELTYCMS — GRAPHQL CAPACITY DISCOVERY                                 ║
 ║                             File: tests/benchmarks/graphql-stress.test.ts                             ║
-║                                       Ran: 2026-10-06 17:50:06                                        ║
+║                                       Ran: 2026-12-07 09:12:33                                        ║
 ║                Discovers maximum sustainable GraphQL throughput by ramping concurrency                ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ GQL: 5c Warmup               │ Cold:     2.50 ms │ Warm:     1.175 ms │ p95:     1.504 ms │   4,075 RPS ║
-║ GQL: 10c Light               │ Cold:     2.57 ms │ Warm:     1.690 ms │ p95:     7.335 ms │   3,000 RPS ║
-║ GQL: 20c Moderate            │ Cold:     2.21 ms │ Warm:     2.926 ms │ p95:     5.837 ms │   6,326 RPS ║
-║ GQL: 40c Heavy               │ Cold:     2.75 ms │ Warm:     4.967 ms │ p95:     8.551 ms │   7,403 RPS ║
-║ GQL: 60c Stress              │ Cold:     2.73 ms │ Warm:     7.442 ms │ p95:    10.265 ms │   8,001 RPS ║
-║ GQL: 80c Extreme             │ Cold:     2.29 ms │ Warm:    10.169 ms │ p95:    14.377 ms │   7,708 RPS ║
-║ GQL: 100c Max                │ Cold:     2.65 ms │ Warm:    11.474 ms │ p95:    15.050 ms │   8,497 RPS ║
+║ GQL: 5c Warmup               │ Cold:     1.86 ms │ Warm:     1.589 ms │ p95:     2.770 ms │   2,877 RPS ║
+║ GQL: 10c Light               │ Cold:     1.92 ms │ Warm:     2.987 ms │ p95:     4.600 ms │   3,163 RPS ║
+║ GQL: 20c Moderate            │ Cold:     0.91 ms │ Warm:     5.703 ms │ p95:     8.736 ms │   3,449 RPS ║
+║ GQL: 40c Heavy               │ Cold:     1.61 ms │ Warm:    11.603 ms │ p95:    19.216 ms │   3,282 RPS ║
+║ GQL: 60c Stress              │ Cold:     1.00 ms │ Warm:    14.152 ms │ p95:    23.000 ms │   4,031 RPS ║
+║ GQL: 80c Extreme             │ Cold:     1.20 ms │ Warm:    16.906 ms │ p95:    26.833 ms │   4,638 RPS ║
+║ GQL: 100c Max                │ Cold:     1.80 ms │ Warm:    23.390 ms │ p95:    34.598 ms │   4,160 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2425,18 +2798,18 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MIGRATION:START -->
 <details id="section-migration">
-<summary><strong>🏷️ Bulk Migration & Scale</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/migration-scale.test.ts">source</a></summary>
+<summary><strong>🏷️ Bulk Migration & Scale</strong> · ⚪ 12.070ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/migration-scale.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — MIGRATION & SCALE AUDIT                                  ║
 ║                            File: tests/benchmarks/migration-scale.test.ts                             ║
-║                                       Ran: 2026-10-06 17:52:47                                        ║
+║                                       Ran: 2026-12-07 09:16:12                                        ║
 ║Measures bulk ingestion throughput for 10,000 entries, random point-lookups, and indexed range scans across large datasets.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Bulk Migration (10k docs)    │ Cold:    11.42 ms │ Warm:     7.777 ms │ p95:    10.118 ms │  61,352 RPS ║
-║ Random Point Lookup          │ Cold:     2.68 ms │ Warm:     0.791 ms │ p95:     1.048 ms │   7,163 RPS ║
-║ Range Scan & Pagination      │ Cold:     9.18 ms │ Warm:     0.710 ms │ p95:     0.919 ms │   8,174 RPS ║
+║ Bulk Migration (10k docs)    │ Cold:    31.42 ms │ Warm:    12.070 ms │ p95:    30.487 ms │  32,926 RPS ║
+║ Random Point Lookup          │ Cold:     6.75 ms │ Warm:     0.815 ms │ p95:     1.213 ms │   7,267 RPS ║
+║ Range Scan & Pagination      │ Cold:    24.61 ms │ Warm:     0.715 ms │ p95:     1.251 ms │   7,910 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2446,17 +2819,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:INDEX_PRESSURE:START -->
 <details id="section-index_pressure">
-<summary><strong>🏷️ Million-Row Index Pressure</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/index-pressure.test.ts">source</a></summary>
+<summary><strong>🏷️ Million-Row Index Pressure</strong> · ⚪ 0.262ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/index-pressure.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS  —  INDEX PRESSURE AUDIT                                   ║
 ║                             File: tests/benchmarks/index-pressure.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:26                                        ║
+║                                       Ran: 2026-12-07 09:14:33                                        ║
 ║           Measures read performance with sorting and filtering on a large entry collection.           ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Sorted List (25k rows)       │ Cold:    42.41 ms │ Warm:     0.335 ms │ p95:     0.434 ms │   2,964 RPS ║
-║ Filtered Query (25k rows)    │ Cold:     2.35 ms │ Warm:     0.342 ms │ p95:     0.436 ms │   2,913 RPS ║
+║ Sorted List (25k rows)       │ Cold:    35.41 ms │ Warm:     0.382 ms │ p95:     0.507 ms │   2,590 RPS ║
+║ Filtered Query (25k rows)    │ Cold:     3.79 ms │ Warm:     0.262 ms │ p95:     0.367 ms │   3,771 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2466,17 +2839,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:CONTENT_STRESS:START -->
 <details id="section-content_stress">
-<summary><strong>🏷️ Content Scale Stress</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scale-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Content Scale Stress</strong> · ⚪ 13.440ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/content-scale-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                SVELTYCMS — CONTENT SCALE STRESS AUDIT                                 ║
 ║                          File: tests/benchmarks/content-scale-stress.test.ts                          ║
-║                                       Ran: 2026-10-06 17:42:16                                        ║
+║                                       Ran: 2026-12-07 09:15:25                                        ║
 ║        Measures file-scanning and content discovery performance at scale (1,000+ collections).        ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Cold Stress Scan (1000 files)  │        0.725 ms │ p95:        0.802 ms │ RPS:      1,380 ║
-║ Warm Stress Scan (1000 files) │ Cold:     0.40 ms │ Warm:     0.054 ms │ p95:     0.099 ms │  15,981 RPS ║
+║ Cold Stress Scan (1000 files)  │       13.440 ms │ p95:       75.692 ms │ RPS:         74 ║
+║ Warm Stress Scan (1000 files) │ Cold:     0.46 ms │ Warm:     0.104 ms │ p95:     0.247 ms │   7,833 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2486,17 +2859,17 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MEDIA_UPLOAD:START -->
 <details id="section-media_upload">
-<summary><strong>🏷️ Media Upload Stress & Throughput</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
+<summary><strong>🏷️ Media Upload Stress & Throughput</strong> · ⚪ 4.877ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/media-upload-stress.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                 SVELTYCMS — MEDIA UPLOAD STRESS AUDIT                                 ║
 ║                          File: tests/benchmarks/media-upload-stress.test.ts                           ║
-║                                       Ran: 2026-10-06 17:52:36                                        ║
+║                                       Ran: 2026-12-07 09:16:00                                        ║
 ║Measures throughput for large file uploads, concurrent transfers, and streaming efficiency with valid media fixtures.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Single Upload (0.01MB)       │ Cold:    17.10 ms │ Warm:     3.824 ms │ p95:     4.544 ms │     258 RPS ║
-║ Small Upload (0MB @ 4c)      │ Cold:     7.82 ms │ Warm:     5.218 ms │ p95:     5.959 ms │     757 RPS ║
+║ Single Upload (0.01MB)       │ Cold:    20.33 ms │ Warm:     4.877 ms │ p95:     7.571 ms │     190 RPS ║
+║ Small Upload (0MB @ 4c)      │ Cold:    18.03 ms │ Warm:     6.607 ms │ p95:     9.160 ms │     561 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2506,16 +2879,16 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:JOURNEY:START -->
 <details id="section-journey">
-<summary><strong>🏷️ Full Client Journey Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/client-journey.test.ts">source</a></summary>
+<summary><strong>🏷️ Full Client Journey Simulation</strong> · ⚪ 4.137ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/client-journey.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                     SVELTYCMS  —  WORLD LIFE DATA                                     ║
 ║                             File: tests/benchmarks/client-journey.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:15                                        ║
+║                                       Ran: 2026-12-07 09:14:21                                        ║
 ║ Measures cumulative latency of a realistic editorial user workflow: Auth → List → View → Edit → Save. ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Full Journey @ 1c            │ Cold:     8.23 ms │ Warm:     2.430 ms │ p95:     3.008 ms │     410 RPS ║
+║ Full Journey @ 1c            │ Cold:    12.31 ms │ Warm:     4.137 ms │ p95:     6.271 ms │     241 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2531,10 +2904,10 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                     SVELTYCMS — CONCURRENCY AUDIT                                     ║
 ║                            File: tests/benchmarks/concurrency-race.test.ts                            ║
-║                                       Ran: 2026-10-06 17:52:49                                        ║
+║                                       Ran: 2026-12-07 09:16:15                                        ║
 ║          Simulates high-concurrency writes to a single document to prove atomic consistency.          ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Concurrent PATCH Bomb          │       15.817 ms │ p95:       20.751 ms │ RPS:      2,437 ║
+║ Concurrent PATCH Bomb          │       17.186 ms │ p95:       22.590 ms │ RPS:      2,262 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2548,13 +2921,12 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║                            SVELTYCMS — DIRECT ADAPTER THROUGHPUT (SQLITE)                             ║
-║                          File: tests/benchmarks/archive/local-api-throughput.test.ts                          ║
-║                                       Ran: 2026-10-06 17:51:37                                        ║
-║Measures direct adapter write throughput, read throughput, and percentile latencies with zero HTTP overhead.║
+║                                  SVELTYCMS — MAX THROUGHPUT (SQLITE)                                  ║
+║                            File: tests/benchmarks/concurrency-max.test.ts                             ║
+║                                       Ran: 2026-12-07 09:16:14                                        ║
+║           Eliminates wave synchronization barriers and measures exact per-request latency.            ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Writes (1000 atomic increments) │        0.327 ms │ p95:        0.480 ms │ RPS:     19,791 ║
-║ Reads (1000 point lookups)     │        0.337 ms │ p95:        0.987 ms │ RPS:    123,966 ║
+║ Full Blast                     │      397.306 ms │ p95:      677.753 ms │ RPS:      1,400 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2564,16 +2936,16 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:MAXRPS:START -->
 <details id="section-maxrps">
-<summary><strong>🏷️ Max Throughput — No Throttle</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/concurrency-max.test.ts">source</a></summary>
+<summary><strong>🏷️ Max Throughput — No Throttle</strong> · ⚪ 397.306ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/concurrency-max.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                  SVELTYCMS — MAX THROUGHPUT (SQLITE)                                  ║
 ║                            File: tests/benchmarks/concurrency-max.test.ts                             ║
-║                                       Ran: 2026-10-06 17:52:48                                        ║
+║                                       Ran: 2026-12-07 09:16:14                                        ║
 ║           Eliminates wave synchronization barriers and measures exact per-request latency.            ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Full Blast                     │      236.984 ms │ p95:      434.550 ms │ RPS:      2,167 ║
+║ Full Blast                     │      397.306 ms │ p95:      677.753 ms │ RPS:      1,400 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2623,21 +2995,21 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:PROD_DAY:START -->
 <details id="section-prod_day">
-<summary><strong>🏷️ Production Day Simulation</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/production-day.test.ts">source</a></summary>
+<summary><strong>🏷️ Production Day Simulation</strong> · ⚪ 1.099ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/production-day.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — PRODUCTION DAY AUDIT                                    ║
 ║                             File: tests/benchmarks/production-day.test.ts                             ║
-║                                       Ran: 2026-10-06 17:51:11                                        ║
+║                                       Ran: 2026-12-07 09:14:16                                        ║
 ║Simulates a realistic multi-user workload with a weighted mix of read, list, update, media, and GraphQL operations with per-tier latency telemetry.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Production Day Composite     │ Cold:     6.97 ms │ Warm:     1.014 ms │ p95:     2.239 ms │     157 RPS ║
-║ Day: READ_LIST                 │        0.608 ms │ p95:        1.118 ms │ RPS:        838 ║
-║ Day: READ_ENTRY                │        0.673 ms │ p95:        1.043 ms │ RPS:        443 ║
-║ Day: UPDATE                    │        1.550 ms │ p95:        2.108 ms │ RPS:        542 ║
-║ Day: MEDIA                     │        2.013 ms │ p95:        2.821 ms │ RPS:        204 ║
-║ Day: GQL                       │        2.064 ms │ p95:        3.075 ms │ RPS:        114 ║
+║ Production Day Composite     │ Cold:     0.98 ms │ Warm:     1.099 ms │ p95:     2.737 ms │     154 RPS ║
+║ Day: READ_LIST                 │        0.722 ms │ p95:        1.428 ms │ RPS:        803 ║
+║ Day: READ_ENTRY                │        0.666 ms │ p95:        1.515 ms │ RPS:        397 ║
+║ Day: UPDATE                    │        1.705 ms │ p95:        2.815 ms │ RPS:        481 ║
+║ Day: MEDIA                     │        2.482 ms │ p95:        4.403 ms │ RPS:        228 ║
+║ Day: GQL                       │        2.254 ms │ p95:        3.640 ms │ RPS:         91 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2666,19 +3038,19 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:STREAMING:START -->
 <details id="section-streaming">
-<summary><strong>🏷️ Large Payload Streaming</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
+<summary><strong>🏷️ Large Payload Streaming</strong> · ⚪ 7.119ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/large-payload-streaming.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                               SVELTYCMS — LARGE PAYLOAD STREAMING AUDIT                               ║
 ║                        File: tests/benchmarks/large-payload-streaming.test.ts                         ║
-║                                       Ran: 2026-10-06 17:52:40                                        ║
+║                                       Ran: 2026-12-07 09:16:04                                        ║
 ║Measures upload/download throughput, zero-buffer streaming, and memory efficiency under large payloads.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Upload 0.5MB                 │ Cold:     8.34 ms │ Warm:     5.563 ms │ p95:     6.000 ms │     178 RPS ║
-║ Download 0.5MB               │ Cold:     3.36 ms │ Warm:     3.607 ms │ p95:     7.266 ms │     934 RPS ║
-║ Upload 1MB                   │ Cold:    11.17 ms │ Warm:     8.490 ms │ p95:    11.411 ms │     118 RPS ║
-║ Download 1MB                 │ Cold:     3.16 ms │ Warm:     5.517 ms │ p95:     9.688 ms │     680 RPS ║
+║ Upload 0.5MB                 │ Cold:    16.50 ms │ Warm:    13.784 ms │ p95:    26.863 ms │      72 RPS ║
+║ Download 0.5MB               │ Cold:     6.57 ms │ Warm:     7.119 ms │ p95:    10.708 ms │     502 RPS ║
+║ Upload 1MB                   │ Cold:    24.00 ms │ Warm:    12.573 ms │ p95:    15.502 ms │      79 RPS ║
+║ Download 1MB                 │ Cold:     9.39 ms │ Warm:    10.631 ms │ p95:    14.009 ms │     367 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->
@@ -2735,16 +3107,16 @@ Throughput dropped 74% — check connection pool saturation or lock contention.
 
 <!-- SECTION:GDPR:START -->
 <details id="section-gdpr">
-<summary><strong>🏷️ GDPR Compliance Speed</strong> · ⚪ ⏳ pending · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
+<summary><strong>🏷️ GDPR Compliance Speed</strong> · ⚪ 3.660ms · ➡️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/right-to-be-forgotten-audit.test.ts">source</a></summary>
 <!-- LEDGER_TRUTH_START -->
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║                                   SVELTYCMS — GDPR COMPLIANCE AUDIT                                   ║
 ║                      File: tests/benchmarks/right-to-be-forgotten-audit.test.ts                       ║
-║                                       Ran: 2026-10-06 17:51:29                                        ║
+║                                       Ran: 2026-12-07 09:14:37                                        ║
 ║Measures the latency, cascading relational integrity, and throughput of deep user erasure across all linked repositories.║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ Deep Deletion Speed          │ Cold:    30.85 ms │ Warm:     2.075 ms │ p95:     2.242 ms │     476 RPS ║
+║ Deep Deletion Speed          │ Cold:    44.09 ms │ Warm:     3.660 ms │ p95:     4.859 ms │     261 RPS ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 <!-- LEDGER_TRUTH_END -->

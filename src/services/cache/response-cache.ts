@@ -1070,10 +1070,15 @@ class ResponseCacheService {
     void cacheService.delete(`res:${key}`, tenantId).catch(() => {});
   }
 
-  private indexKey(fullKey: string, userKey: string, tenantId?: string | null): void {
+  private indexKey(
+    fullKey: string,
+    userKey: string,
+    tenantId?: string | null,
+    precomputedSlot?: ReturnType<typeof classifyTurboKey>,
+  ): void {
     this.unindexKey(fullKey);
     const tenant = tenantId || "default";
-    const slot = classifyTurboKey(userKey);
+    const slot = precomputedSlot !== undefined ? precomputedSlot : classifyTurboKey(userKey);
     if (!slot) return;
     const meta = {
       tenant,
@@ -1302,7 +1307,10 @@ class ResponseCacheService {
     // Compression variants are resident copies too (the stash attaches up to
     // three) — not counting them let the L1 budget drift past its ceiling.
     if (entry.compressed) {
-      for (const variant of Object.values(entry.compressed)) bytes += variant?.byteLength ?? 0;
+      const compressed = entry.compressed;
+      for (const k in compressed) {
+        if (Object.hasOwn(compressed, k)) bytes += compressed[k]?.byteLength ?? 0;
+      }
     }
     return bytes;
   }
@@ -1443,9 +1451,31 @@ class ResponseCacheService {
     opts?: ResponseCacheGetOptions,
   ): CachedResponseEntry | null {
     const fullKey = this.buildKey(key, tenantId);
-    const point = isPoint !== undefined ? isPoint : classifyTurboKey(key)?.entryId != null;
-    const store = point ? this.pointL1 : this.localL1;
-    const local = store.get(fullKey);
+    // `localL1` and `pointL1` are strictly disjoint: when `isPoint` is omitted,
+    // probe both maps directly so warm L1 hits skip `classifyTurboKey(key)`.
+    let point: boolean;
+    let store: Map<string, CachedResponseEntry>;
+    let local: CachedResponseEntry | undefined;
+    if (isPoint !== undefined) {
+      point = isPoint;
+      store = point ? this.pointL1 : this.localL1;
+      local = store.get(fullKey);
+    } else {
+      local = this.localL1.get(fullKey);
+      if (local !== undefined) {
+        point = false;
+        store = this.localL1;
+      } else {
+        local = this.pointL1.get(fullKey);
+        if (local !== undefined) {
+          point = true;
+          store = this.pointL1;
+        } else {
+          point = classifyTurboKey(key)?.entryId != null;
+          store = point ? this.pointL1 : this.localL1;
+        }
+      }
+    }
     const stalePolicy = !point
       ? (opts?.stalePolicy ?? (opts?.allowStale ? DEFAULT_STALE_WINDOW_POLICY : null))
       : null;
@@ -1581,7 +1611,7 @@ class ResponseCacheService {
       }
       this.putEntry(store, fullKey, entry);
       this.enforceL1Capacity(store, max);
-      this.indexKey(fullKey, key, tenantId);
+      this.indexKey(fullKey, key, tenantId, slot ?? undefined);
     }
 
     // High-cardinality per-entry GETs stay in the bounded FIFO localL1 only —

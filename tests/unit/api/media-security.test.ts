@@ -3,7 +3,7 @@
  * @description Unit tests for Media API security hardening (Tenant Isolation & IDOR protection).
  */
 
-import { createHash } from "node:crypto";
+import { hashShareToken } from "@src/utils/media/sharing";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { createMockSuperAdmin } from "../utils/mock-factories";
@@ -228,6 +228,10 @@ describe("Media API Security Unit Tests", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Share-token digests are HMAC-keyed with the instance secret.
+    (globalThis as { privateEnv?: Record<string, unknown> }).privateEnv = {
+      JWT_SECRET_KEY: "unit-test-share-token-secret-0123456789",
+    };
   });
 
   describe("POST /api/media/share/:id", () => {
@@ -279,9 +283,7 @@ describe("Media API Security Unit Tests", () => {
       // carries only its SHA-256 digest.
       const stored = (metadata.sharedLinks as Array<Record<string, unknown>>)[0];
       expect(stored).not.toHaveProperty("token");
-      expect(stored.tokenHash).toBe(
-        createHash("sha256").update(String(body.data?.token)).digest("hex"),
-      );
+      expect(stored.tokenHash).toBe(hashShareToken(String(body.data?.token)));
     });
   });
 
@@ -290,7 +292,7 @@ describe("Media API Security Unit Tests", () => {
       const metadata: Record<string, unknown> = {
         sharedLinks: [
           {
-            tokenHash: createHash("sha256").update("tok-1").digest("hex"),
+            tokenHash: hashShareToken("tok-1"),
             active: true,
             expiresAt: "2099-01-01T00:00:00.000Z",
           },
@@ -329,7 +331,7 @@ describe("Media API Security Unit Tests", () => {
       const metadata: Record<string, unknown> = {
         sharedLinks: [
           {
-            tokenHash: createHash("sha256").update("tok-1").digest("hex"),
+            tokenHash: hashShareToken("tok-1"),
             active: true,
             expiresAt: "2099-01-01T00:00:00.000Z",
           },

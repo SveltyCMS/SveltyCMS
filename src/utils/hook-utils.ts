@@ -283,7 +283,10 @@ const DYNAMIC_DOCUMENT_EXACT = new Set([
 const DYNAMIC_SITEMAP_CHUNK_RE = /^\/sitemap-[a-z0-9][a-z0-9-]*-\d+\.xml$/i;
 
 export function isDynamicDocumentRoute(pathname: string): boolean {
-  return DYNAMIC_DOCUMENT_EXACT.has(pathname) || DYNAMIC_SITEMAP_CHUNK_RE.test(pathname);
+  return (
+    DYNAMIC_DOCUMENT_EXACT.has(pathname) ||
+    (pathname.startsWith("/sitemap-") && DYNAMIC_SITEMAP_CHUNK_RE.test(pathname))
+  );
 }
 
 export function isStaticOrInternalRequest(pathname: string): boolean {
@@ -732,29 +735,53 @@ export function isBootstrapRoute(pathname: string): boolean {
   return LOCALIZED_BOOTSTRAP_REGEX.test(pathname);
 }
 
+/**
+ * Module-load index of `/api/<ns>/...` entries in `PUBLIC_PREFIX_ROUTES` keyed
+ * by namespace `<ns>`. Single source of truth (`PUBLIC_PREFIX_ROUTES`) with
+ * O(1) namespace rejection for the 95% of API traffic that has no public prefix.
+ */
+const API_MOUNT_PREFIX = "/api/";
+const PUBLIC_API_PREFIXES_BY_NS: Record<string, string[]> = Object.create(null);
+const PUBLIC_NON_API_PREFIXES: string[] = [];
+for (const prefix of PUBLIC_PREFIX_ROUTES) {
+  if (prefix.startsWith(API_MOUNT_PREFIX)) {
+    const slash = prefix.indexOf("/", 5);
+    const ns = slash === -1 ? prefix.slice(5) : prefix.slice(5, slash);
+    (PUBLIC_API_PREFIXES_BY_NS[ns] ??= []).push(prefix);
+  } else {
+    PUBLIC_NON_API_PREFIXES.push(prefix);
+  }
+}
+
 export function isPublicRoute(pathname: string, testMode = false): boolean {
   // 1. O(1) Exact match
   if (PUBLIC_EXACT_ROUTES.has(pathname)) return true;
 
-  // 2. Prefix match
-  for (let i = 0; i < PUBLIC_PREFIX_ROUTES.length; i++) {
-    if (pathname.startsWith(PUBLIC_PREFIX_ROUTES[i])) return true;
+  // 2. Fast `/api/` dispatch: `/api/*` can never match site-starter, localized
+  //    auth pages, or non-API prefixes, so reject unmapped namespaces in O(1).
+  if (pathname.startsWith(API_MOUNT_PREFIX)) {
+    const slash = pathname.indexOf("/", 5);
+    const ns = slash === -1 ? pathname.slice(5) : pathname.slice(5, slash);
+    const prefixes = PUBLIC_API_PREFIXES_BY_NS[ns];
+    if (prefixes !== undefined) {
+      for (let i = 0; i < prefixes.length; i++) {
+        if (pathname.startsWith(prefixes[i])) return true;
+      }
+    }
+    if (testMode && pathname.startsWith("/api/testing")) return true;
+    // ONLY the read-only validation flow is public: GET /api/token/validate-token/:value.
+    if (pathname.startsWith("/api/token/")) {
+      return pathname.startsWith("/api/token/validate-token/");
+    }
+    return false;
+  }
+
+  // 3. Non-API public prefixes (`/sitemap-*`, `/share*`)
+  for (let i = 0; i < PUBLIC_NON_API_PREFIXES.length; i++) {
+    if (pathname.startsWith(PUBLIC_NON_API_PREFIXES[i])) return true;
   }
 
   if (isSiteStarterPublicPath(pathname)) return true;
-  if (testMode && pathname.startsWith("/api/testing")) return true;
-
-  // 3. Token access — explicit allowlist (zero allocation, no regex backtracking).
-  // ONLY the read-only validation flow is public: GET /api/token/validate-token/:value
-  // (the handler serves this action for GET only — see handlers/tokens.ts).
-  // The previous deny-list shape treated every other /api/token/* path as public,
-  // so PUT/DELETE /api/token/:id skipped the middleware gate AND the dispatcher's
-  // endpoint-permission map (`api:token`), letting any session mutate tokens
-  // (CWE-862 authorization bypass → account takeover via user_id re-pointing).
-  if (pathname.startsWith("/api/token/")) {
-    if (pathname.startsWith("/api/token/validate-token/")) return true;
-    return false;
-  }
 
   // 4. Localized routes + OAuth
   return (

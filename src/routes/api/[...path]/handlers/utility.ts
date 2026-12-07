@@ -72,172 +72,180 @@ async function getConfigService() {
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
+interface UtilityContext {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  method: string | undefined;
+}
+
+type UtilityNamespaceHandler = (ctx: UtilityContext) => Promise<Response | null>;
+
+async function handleConfigSyncUtility({ event, tenantId }: UtilityContext): Promise<Response> {
+  const { request } = event;
+  const service = await getConfigService();
+
+  if (request.method === "GET") {
+    const status = await service.getStatus(tenantId as string);
+    return successResponse(event, status);
+  }
+
+  if (request.method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    const action = typeof body?.action === "string" ? body.action : "";
+
+    if (action === "import") {
+      await service.performImport({ tenantId: tenantId as string });
+      return successResponse(event, {
+        success: true,
+        message: "Configuration imported successfully.",
+      });
+    }
+
+    throw new AppError(`Unknown config_sync action: "${action}". Valid actions: import.`, 400);
+  }
+
+  raise(405, "Method not allowed");
+}
+
+async function handleMarketplaceUtility({
+  event,
+  tenantId,
+  method,
+}: UtilityContext): Promise<Response | null> {
+  const { request, url, locals } = event;
+  const { user } = locals;
+  const service = await getMarketplaceService();
+
+  if (request.method === "GET") {
+    const type = url.searchParams.get("type") as
+      | import("@src/services/core/marketplace-service").MarketplaceItem["type"]
+      | null;
+    const result = await service.list({
+      type: type ?? undefined,
+      search: url.searchParams.get("search") || undefined,
+    });
+    // `limit` is a presentation hint (the collection-builder palette asks for
+    // 24); the catalog itself is always fetched whole so the server-side
+    // cache stays reusable across callers.
+    const limitParam = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+    const limited =
+      Number.isFinite(limitParam) && limitParam > 0
+        ? { ...result, items: result.items.slice(0, Math.min(limitParam, 200)) }
+        : result;
+    return successResponse(event, limited);
+  }
+
+  if (request.method === "POST" && method === "install") {
+    if (!isAdminCaller(user)) {
+      raise(403, "Admin access required to install marketplace items");
+    }
+    const body = await request.json().catch(() => ({}));
+    const itemId = typeof body?.itemId === "string" ? body.itemId : "";
+    if (!itemId) raise(400, "itemId is required");
+    const licenseKey = typeof body?.licenseKey === "string" ? body.licenseKey.trim() : "";
+    const checksum = typeof body?.checksum === "string" ? body.checksum.trim() : "";
+    const type = typeof body?.type === "string" ? body.type : undefined;
+
+    const installed = await service.install(itemId, {
+      type: type as
+        | import("@src/services/core/marketplace-service").MarketplaceItem["type"]
+        | undefined,
+      licenseKey: licenseKey || undefined,
+      checksum: checksum || undefined,
+    });
+    return successResponse(event, installed);
+  }
+
+  if (request.method === "POST" && method === "license") {
+    if (!isAdminCaller(user)) {
+      raise(403, "Admin access required to activate marketplace licenses");
+    }
+    const body = await request.json().catch(() => ({}));
+    const licenseKey = typeof body?.licenseKey === "string" ? body.licenseKey.trim() : "";
+    const pluginId = typeof body?.pluginId === "string" ? body.pluginId.trim() : "";
+    if (!licenseKey) raise(400, "licenseKey is required");
+    const { setLicenseKey, marketplace } =
+      await import("@src/services/intelligence/marketplace-client");
+    setLicenseKey(licenseKey);
+    try {
+      const { setPrivateSetting } = await import("@src/services/core/settings-service");
+      await setPrivateSetting("MARKETPLACE_LICENSE_KEY", licenseKey, tenantId || undefined);
+    } catch {
+      /* best effort persistence */
+    }
+    const check = pluginId
+      ? await marketplace.checkLicense(pluginId)
+      : { valid: true, tier: "pro" as const, pluginId: "" };
+    return successResponse(event, {
+      saved: true,
+      checkoutUrl: pluginId
+        ? `https://marketplace.sveltycms.com/checkout?package=${encodeURIComponent(pluginId)}`
+        : "https://marketplace.sveltycms.com/checkout",
+      license: check,
+    });
+  }
+
+  return null;
+}
+
+const handleRemoteVideoUtility: UtilityNamespaceHandler = async ({ event }) =>
+  event.request.method === "POST" ? handleRemoteVideo(event) : null;
+
+/** O(1) namespace dispatch table for utility endpoints. */
+const UTILITY_NAMESPACE_MAP = new Map<string, UtilityNamespaceHandler>([
+  [
+    "openapi.json",
+    async ({ event, tenantId }) =>
+      event.request.method === "GET" || event.request.method === "HEAD"
+        ? handleOpenApiSpec(event, tenantId, event.url)
+        : null,
+  ],
+  ["docs", async ({ event }) => (event.request.method === "GET" ? handleApiDocs() : null)],
+  ["cache", ({ event, tenantId, method }) => handleCacheRoutes(event, tenantId, method)],
+  [
+    "version-check",
+    async ({ event }) =>
+      event.request.method === "GET" ? rawResponse(event, await checkForUpdates()) : null,
+  ],
+  ["config_sync", handleConfigSyncUtility],
+  [
+    "send-mail",
+    async ({ event, cms, tenantId }) =>
+      event.request.method === "POST" ? handleSendMail(event, cms, tenantId) : null,
+  ],
+  ["marketplace", handleMarketplaceUtility],
+  [
+    "debug",
+    async ({ event, tenantId }) =>
+      event.request.method === "GET" ? handleDebug(event, tenantId, event.locals.user) : null,
+  ],
+  ["trash", ({ event, cms, tenantId, method }) => handleTrashRoutes(event, cms, tenantId, method)],
+  ["remote-video", handleRemoteVideoUtility],
+  ["remoteVideo", handleRemoteVideoUtility],
+  [
+    "seo",
+    async ({ event, cms, tenantId, method }) =>
+      event.request.method === "POST" && (method === "link-suggestions" || !method)
+        ? handleLinkSuggestions(event, cms, tenantId)
+        : null,
+  ],
+]);
+
 export async function handleUtilityRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  const { request, url, locals } = event;
-  const { user } = locals;
   const namespace = segments[0];
   const method = segments[1];
 
   try {
-    // ── OpenAPI 3.1.0 Specification ──
-    if (namespace === "openapi.json" && (request.method === "GET" || request.method === "HEAD")) {
-      return handleOpenApiSpec(event, tenantId, url);
-    }
-
-    // ── Swagger UI Documentation ──
-    if (namespace === "docs" && request.method === "GET") {
-      return handleApiDocs();
-    }
-
-    // ── Cache Management ──
-    if (namespace === "cache") {
-      return handleCacheRoutes(event, tenantId, method);
-    }
-
-    // ── Version Check ──
-    // Same service as /api/system/version/check — one implementation, one payload.
-    // The former `{ status, local, remote, version }` shape (and the `?checkUpdates=`
-    // opt-out it existed for) went away with `version-check-service.ts`.
-    if (namespace === "version-check" && request.method === "GET") {
-      return rawResponse(event, await checkForUpdates());
-    }
-
-    // ── Config Sync ──
-    if (namespace === "config_sync") {
-      const service = await getConfigService();
-
-      if (request.method === "GET") {
-        const status = await service.getStatus(tenantId as string);
-        return successResponse(event, status);
-      }
-
-      if (request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
-        const action = typeof body?.action === "string" ? body.action : "";
-
-        if (action === "import") {
-          await service.performImport({ tenantId: tenantId as string });
-          return successResponse(event, {
-            success: true,
-            message: "Configuration imported successfully.",
-          });
-        }
-
-        throw new AppError(`Unknown config_sync action: "${action}". Valid actions: import.`, 400);
-      }
-
-      raise(405, "Method not allowed");
-    }
-
-    // ── Email Service ──
-    if (namespace === "send-mail" && request.method === "POST") {
-      return handleSendMail(event, cms, tenantId);
-    }
-
-    // ── Marketplace (remote proxy + local /src/themes fallback) ──
-    if (namespace === "marketplace") {
-      const service = await getMarketplaceService();
-
-      if (request.method === "GET") {
-        const type = url.searchParams.get("type") as
-          | import("@src/services/core/marketplace-service").MarketplaceItem["type"]
-          | null;
-        const result = await service.list({
-          type: type ?? undefined,
-          search: url.searchParams.get("search") || undefined,
-        });
-        // `limit` is a presentation hint (the collection-builder palette asks for
-        // 24); the catalog itself is always fetched whole so the server-side
-        // cache stays reusable across callers.
-        const limitParam = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
-        const limited =
-          Number.isFinite(limitParam) && limitParam > 0
-            ? { ...result, items: result.items.slice(0, Math.min(limitParam, 200)) }
-            : result;
-        return successResponse(event, limited);
-      }
-
-      if (request.method === "POST" && method === "install") {
-        if (!isAdminCaller(user)) {
-          raise(403, "Admin access required to install marketplace items");
-        }
-        const body = await request.json().catch(() => ({}));
-        const itemId = typeof body?.itemId === "string" ? body.itemId : "";
-        if (!itemId) raise(400, "itemId is required");
-        const licenseKey = typeof body?.licenseKey === "string" ? body.licenseKey.trim() : "";
-        const checksum = typeof body?.checksum === "string" ? body.checksum.trim() : "";
-        const type = typeof body?.type === "string" ? body.type : undefined;
-
-        const installed = await service.install(itemId, {
-          type: type as
-            | import("@src/services/core/marketplace-service").MarketplaceItem["type"]
-            | undefined,
-          licenseKey: licenseKey || undefined,
-          checksum: checksum || undefined,
-        });
-        return successResponse(event, installed);
-      }
-
-      if (request.method === "POST" && method === "license") {
-        if (!isAdminCaller(user)) {
-          raise(403, "Admin access required to activate marketplace licenses");
-        }
-        const body = await request.json().catch(() => ({}));
-        const licenseKey = typeof body?.licenseKey === "string" ? body.licenseKey.trim() : "";
-        const pluginId = typeof body?.pluginId === "string" ? body.pluginId.trim() : "";
-        if (!licenseKey) raise(400, "licenseKey is required");
-        const { setLicenseKey, marketplace } =
-          await import("@src/services/intelligence/marketplace-client");
-        setLicenseKey(licenseKey);
-        try {
-          const { setPrivateSetting } = await import("@src/services/core/settings-service");
-          await setPrivateSetting("MARKETPLACE_LICENSE_KEY", licenseKey, tenantId || undefined);
-        } catch {
-          /* best effort persistence */
-        }
-        const check = pluginId
-          ? await marketplace.checkLicense(pluginId)
-          : { valid: true, tier: "pro" as const, pluginId: "" };
-        return successResponse(event, {
-          saved: true,
-          checkoutUrl: pluginId
-            ? `https://marketplace.sveltycms.com/checkout?package=${encodeURIComponent(pluginId)}`
-            : "https://marketplace.sveltycms.com/checkout",
-          license: check,
-        });
-      }
-    }
-
-    // ── Debug / Diagnostics (admin-only) ──
-    if (namespace === "debug" && request.method === "GET") {
-      return handleDebug(event, tenantId, user);
-    }
-
-    // ── Trash Management ──
-    if (namespace === "trash") {
-      return handleTrashRoutes(event, cms, tenantId, method);
-    }
-
-    // ── Remote Video Metadata ──
-    if (
-      (namespace === "remote-video" || namespace === "remoteVideo") &&
-      request.method === "POST"
-    ) {
-      return handleRemoteVideo(event);
-    }
-
-    // ── SEO Link Suggestions ──
-    if (
-      namespace === "seo" &&
-      (method === "link-suggestions" || !method) &&
-      request.method === "POST"
-    ) {
-      return handleLinkSuggestions(event, cms, tenantId);
+    const handler = UTILITY_NAMESPACE_MAP.get(namespace);
+    if (handler) {
+      const response = await handler({ event, cms, tenantId, method });
+      if (response) return response;
     }
 
     raise(404, `Utility endpoint /api/${namespace}${method ? "/" + method : ""} not implemented`);
@@ -295,9 +303,8 @@ async function handleCacheRoutes(
   tenantId: DatabaseId,
   method: string | undefined,
 ) {
-  const service = await getCacheService();
-
   if (event.request.method === "POST" && method === "clear") {
+    const service = await getCacheService();
     const body = await event.request.json().catch(() => ({}));
     await service.invalidateAll(tenantId);
     return successResponse(event, {
@@ -307,6 +314,7 @@ async function handleCacheRoutes(
   }
 
   if (event.request.method === "GET" && method === "stats") {
+    const service = await getCacheService();
     return successResponse(event, service.getStats());
   }
 

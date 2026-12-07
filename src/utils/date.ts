@@ -221,16 +221,27 @@ export function dateToISODateString(date: Date): ISODateString {
  * Handles Date objects, timestamps, and ISO strings from various databases.
  */
 export function toISOString(value: unknown): ISODateString {
+  if (typeof value === "string") {
+    // Zero-allocation fast-path for already-canonical `YYYY-MM-DDTHH:mm:ss.sssZ`
+    // strings (exact output of `Date.prototype.toISOString()`).
+    if (value.length === 24 && value.charCodeAt(23) === 90 /* 'Z' */ && isISODateString(value)) {
+      return value as ISODateString;
+    }
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return date.toISOString() as ISODateString;
+    return nowISODateString();
+  }
+
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString() as ISODateString;
   }
 
-  if (typeof value === "string" || typeof value === "number") {
+  if (typeof value === "number") {
     const date = new Date(value);
     if (!Number.isNaN(date.getTime())) return date.toISOString() as ISODateString;
   }
 
-  return new Date().toISOString() as ISODateString;
+  return nowISODateString();
 }
 
 // --- Display Formatting (Merged from date.ts & date-utils.ts) ---

@@ -296,6 +296,10 @@ export const handleTurboGet: Handle = async ({ event, resolve }) => {
   if (!isCacheableApiPath(url.pathname)) return resolve(event);
   if (
     url.search.length > 0 &&
+    (url.search.includes("refresh") ||
+      url.search.includes("nocache") ||
+      url.search.includes("bypassCache") ||
+      url.search.includes("%")) &&
     (url.searchParams.get("refresh") === "true" ||
       url.searchParams.get("nocache") === "true" ||
       url.searchParams.get("bypassCache") === "true")

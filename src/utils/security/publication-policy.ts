@@ -88,32 +88,43 @@ function roleLooksAdmin(role: ActorRole | null | undefined): boolean {
   return name === "admin" || name === "super-admin";
 }
 
-/** Role rows actually assigned to the actor (matched by id or display name). */
-function assignedRoles(actor: ActorContext): ActorRole[] {
-  const user = actor.user;
-  if (!user) return [];
-  const assigned = new Set<string>();
-  const add = (value: unknown) => {
-    if (typeof value === "string" && value.trim()) assigned.add(value.trim().toLowerCase());
-  };
-  add(user.role);
-  if (Array.isArray(user.roleIds)) {
-    for (const id of user.roleIds) add(id);
-  }
-  if (assigned.size === 0) return [];
+function normalizeRoleKey(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return trimmed ? trimmed.toLowerCase() : "";
+}
 
-  const rows: ActorRole[] = [];
-  const candidates = [
-    ...(Array.isArray(user.roles) ? user.roles : []),
-    ...(Array.isArray(actor.roles) ? (actor.roles as ActorRole[]) : []),
-  ];
-  for (const role of candidates) {
+function roleGrantsDraftAccess(role: ActorRole): boolean {
+  return roleLooksAdmin(role) || grantsDraftRead(role.permissions);
+}
+
+function listGrantsDraftForSingleRole(list: unknown, roleKey: string): boolean {
+  if (!Array.isArray(list)) return false;
+  for (let i = 0; i < list.length; i++) {
+    const role = list[i] as ActorRole | null | undefined;
     if (!role || typeof role !== "object") continue;
-    const id = typeof role._id === "string" ? role._id.trim().toLowerCase() : "";
-    const name = typeof role.name === "string" ? role.name.trim().toLowerCase() : "";
-    if (assigned.has(id) || assigned.has(name)) rows.push(role);
+    if (
+      (normalizeRoleKey(role._id) === roleKey || normalizeRoleKey(role.name) === roleKey) &&
+      roleGrantsDraftAccess(role)
+    ) {
+      return true;
+    }
   }
-  return rows;
+  return false;
+}
+
+function listGrantsDraftForRoleSet(list: unknown, assigned: ReadonlySet<string>): boolean {
+  if (!Array.isArray(list)) return false;
+  for (let i = 0; i < list.length; i++) {
+    const role = list[i] as ActorRole | null | undefined;
+    if (!role || typeof role !== "object") continue;
+    const id = normalizeRoleKey(role._id);
+    const name = normalizeRoleKey(role.name);
+    if ((assigned.has(id) || assigned.has(name)) && roleGrantsDraftAccess(role)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -123,6 +134,9 @@ function assignedRoles(actor: ActorContext): ActorRole[] {
  * roles hold `collections:read_drafts` on the role row. Consulting only
  * `user.permissions` therefore clamped editors exactly like guests, which is
  * how an editor ended up seeing the same list as an anonymous visitor.
+ *
+ * Hot path: single-role users (the common case) evaluate with zero array/Set/closure
+ * allocations across `user.roles` and `actor.roles`.
  */
 export function actorCanReadDrafts(actor?: ActorContext | null): boolean {
   if (!actor) return false;
@@ -131,10 +145,30 @@ export function actorCanReadDrafts(actor?: ActorContext | null): boolean {
   if (!user) return false;
   if (isAdmin(user)) return true;
   if (grantsDraftRead(user.permissions)) return true;
-  for (const role of assignedRoles(actor)) {
-    if (roleLooksAdmin(role) || grantsDraftRead(role.permissions)) return true;
+
+  const extraIds = Array.isArray(user.roleIds) && user.roleIds.length > 0 ? user.roleIds : null;
+  const primary = normalizeRoleKey(user.role);
+
+  if (!extraIds) {
+    if (!primary) return false;
+    return (
+      listGrantsDraftForSingleRole(user.roles, primary) ||
+      listGrantsDraftForSingleRole(actor.roles, primary)
+    );
   }
-  return false;
+
+  const assigned = new Set<string>();
+  if (primary) assigned.add(primary);
+  for (let i = 0; i < extraIds.length; i++) {
+    const key = normalizeRoleKey(extraIds[i]);
+    if (key) assigned.add(key);
+  }
+  if (assigned.size === 0) return false;
+
+  return (
+    listGrantsDraftForRoleSet(user.roles, assigned) ||
+    listGrantsDraftForRoleSet(actor.roles, assigned)
+  );
 }
 
 /**

@@ -210,20 +210,25 @@ export class CacheService {
     return String(tenantId);
   }
 
-  private scopeTag(tag: string, tenantId?: string | null): string {
-    return `${this.normalizeTenantId(tenantId)}:${tag}`;
-  }
-
   private registerTagsForKey(fullKey: string, tags: string[], tenantId?: string | null): void {
-    if (!tags.length) return;
-    const tagSet = this.keyToTags.get(fullKey) || new Set<string>();
-    for (const tag of tags) {
-      const scoped = this.scopeTag(tag, tenantId);
-      if (!this.tagMap.has(scoped)) this.tagMap.set(scoped, new Set());
-      this.tagMap.get(scoped)!.add(fullKey);
+    const len = tags.length;
+    if (len === 0) return;
+    let tagSet = this.keyToTags.get(fullKey);
+    if (!tagSet) {
+      tagSet = new Set<string>();
+      this.keyToTags.set(fullKey, tagSet);
+    }
+    const prefix = `${this.normalizeTenantId(tenantId)}:`;
+    for (let i = 0; i < len; i++) {
+      const scoped = `${prefix}${tags[i]}`;
+      let keys = this.tagMap.get(scoped);
+      if (!keys) {
+        keys = new Set<string>();
+        this.tagMap.set(scoped, keys);
+      }
+      keys.add(fullKey);
       tagSet.add(scoped);
     }
-    this.keyToTags.set(fullKey, tagSet);
   }
 
   /**
@@ -690,13 +695,11 @@ export class CacheService {
   getCollectionEpoch(collection: string, tenantId?: string | null): number {
     const key = `${this.normalizeTenantId(tenantId)}:${collection}`;
     const local = this.collectionEpochs.get(key);
-    if (local && local > 0) return local;
+    if (local !== undefined) return local;
     const persisted = this.getSync<number>(collectionEpochCacheKey(collection), tenantId);
-    if (typeof persisted === "number" && persisted > 0) {
-      this.collectionEpochs.set(key, persisted);
-      return persisted;
-    }
-    return 0;
+    const epoch = typeof persisted === "number" && persisted > 0 ? persisted : 0;
+    this.collectionEpochs.set(key, epoch);
+    return epoch;
   }
 
   bumpCollectionEpoch(collection: string, tenantId?: string | null): number {

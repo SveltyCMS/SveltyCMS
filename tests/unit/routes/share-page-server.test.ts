@@ -10,7 +10,6 @@
  * - a tenantless request (bare domain) may, because the token is the capability
  */
 
-import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { findOne } = vi.hoisted(() => ({ findOne: vi.fn() }));
@@ -21,10 +20,21 @@ vi.mock("@src/databases/db", () => ({
 
 import { load } from "../../../src/routes/share/[token]/+page.server";
 import type { DatabaseId, ISODateString } from "@src/content/types";
+import { hashShareToken } from "@src/utils/media/sharing";
+
+// Share-token digests are HMAC-keyed with the instance secret; the global
+// test setup clears privateEnv after each test, so set it per test too.
+function setShareSecret(): void {
+  (globalThis as { privateEnv?: Record<string, unknown> }).privateEnv = {
+    JWT_SECRET_KEY: "unit-test-share-token-secret-0123456789",
+  };
+}
+setShareSecret();
+beforeEach(setShareSecret);
 
 const MEDIA_ID = "media_share_1" as DatabaseId;
 const TOKEN = "share-token-abc";
-const TOKEN_HASH = createHash("sha256").update(TOKEN).digest("hex");
+const TOKEN_HASH = hashShareToken(TOKEN);
 
 interface SharedLinkFixture {
   active?: boolean;
@@ -190,9 +200,7 @@ describe("share page server load", () => {
 
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([
-        { tokenHash: createHash("sha256").update("some-other-token").digest("hex") },
-      ]),
+      data: mediaFixture([{ tokenHash: hashShareToken("some-other-token") }]),
     });
     await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 404 });
   });

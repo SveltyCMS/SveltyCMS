@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-332 files in the `routes` area.
+335 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -255,7 +255,10 @@ tags:
 | `src/routes/api/[...path]/handlers/content-sync.ts` | Content sync handler — handles '/api/content-sync/*' routes. |
 | `src/routes/api/[...path]/handlers/content-transfer.ts` | Content package import/export handler — handles '/api/content-export/*' |
 | `src/routes/api/[...path]/handlers/content.ts` | Content system, versioning, refresh, real-time events (SSE), search, and GraphQL proxy. |
-| `src/routes/api/[...path]/handlers/dashboard.ts` | Unified dashboard API handler for metrics, system info, and content insights. |
+| `src/routes/api/[...path]/handlers/dashboard.ts` | Unified dashboard API router for metrics, system info, content |
+| `src/routes/api/[...path]/handlers/dashboard/dashboard-analytics.ts` | Commerce snapshot ('commerce-orders', 'commerce-inventory') and |
+| `src/routes/api/[...path]/handlers/dashboard/dashboard-content.ts` | Dashboard stats, tenant analytics, SCIM status, recent content/media, |
+| `src/routes/api/[...path]/handlers/dashboard/dashboard-system.ts` | System health, unified metrics, OS/CPU/memory/disk info, cache |
 | `src/routes/api/[...path]/handlers/forms.ts` | First-party form ingestion handler for SveltyCMS. |
 | `src/routes/api/[...path]/handlers/media-permissions.ts` | Shared media permission check for the media route handlers. |
 | `src/routes/api/[...path]/handlers/media-transcode.ts` | Video transcoding ('POST /api/media/transcode'). |

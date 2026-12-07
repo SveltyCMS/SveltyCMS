@@ -30,6 +30,12 @@ declare global {
        * this request; the dispatcher must not evaluate it a second time.
        */
       __endpointAuthorized?: boolean;
+      /**
+       * Memoised per-request API route facts (parsed segments, public-route
+       * verdict, plugin match) shared by `handle-api-requests` and the
+       * dispatcher so path parsing and route classification run once.
+       */
+      __apiRoute?: import("@src/databases/auth/endpoint-authorization").ApiRouteContext;
       /** Warm turbo-auth context was already validated for this request. */
       __turboAuth?: boolean;
       __flags?: import("@src/utils/hook-utils").RequestFlags;

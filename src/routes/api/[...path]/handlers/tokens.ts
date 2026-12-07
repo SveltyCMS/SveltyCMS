@@ -37,6 +37,8 @@ const createApiKeySchema = v.object({
   expiresAt: v.optional(v.string()),
 });
 
+const KNOWN_TOKEN_ACTIONS = new Set(["list", "create-token", "validate-token", "batch", "resolve"]);
+
 export async function handleTokenRoutes(
   event: RequestEvent,
   cms: LocalCMS,
@@ -51,8 +53,7 @@ export async function handleTokenRoutes(
   let tokenId = segments[2];
 
   // If segments[1] is NOT a known action, and it exists, it might be the tokenId
-  const KNOWN_ACTIONS = ["list", "create-token", "validate-token", "batch", "resolve"];
-  if (action && !KNOWN_ACTIONS.includes(action)) {
+  if (action && !KNOWN_TOKEN_ACTIONS.has(action)) {
     tokenId = action;
     if (request.method === "DELETE") {
       action = "delete";
@@ -334,12 +335,14 @@ export async function handleTokenRoutes(
  */
 const TOKEN_UPDATE_LIFECYCLE_FIELDS = ["expires", "blocked", "consumed"] as const;
 const TOKEN_UPDATE_ADMIN_FIELDS = ["email", "role"] as const;
+const TOKEN_UPDATE_ALL_ADMIN_FIELDS = [
+  ...TOKEN_UPDATE_LIFECYCLE_FIELDS,
+  ...TOKEN_UPDATE_ADMIN_FIELDS,
+] as const;
 
 /** Exported for the allowlist unit test (tests/unit/api/token-update-allowlist.test.ts). */
 export function pickTokenUpdateFields(data: unknown, admin: boolean): Record<string, unknown> {
-  const allowed = admin
-    ? [...TOKEN_UPDATE_LIFECYCLE_FIELDS, ...TOKEN_UPDATE_ADMIN_FIELDS]
-    : TOKEN_UPDATE_LIFECYCLE_FIELDS;
+  const allowed = admin ? TOKEN_UPDATE_ALL_ADMIN_FIELDS : TOKEN_UPDATE_LIFECYCLE_FIELDS;
   const update: Record<string, unknown> = {};
   if (!data || typeof data !== "object" || Array.isArray(data)) return update;
 

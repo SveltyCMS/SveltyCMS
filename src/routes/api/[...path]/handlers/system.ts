@@ -45,6 +45,12 @@ function lazySystemHandler<TMod>(
 const loadAi = /* @__PURE__ */ lazyModule(() => import("./system/system-ai"));
 const loadWorkflows = /* @__PURE__ */ lazyModule(() => import("./system/system-workflows"));
 const loadTransfer = /* @__PURE__ */ lazyModule(() => import("./system/system-transfer"));
+const loadBehavioralLearner = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/intelligence/behavioral-learner"),
+);
+const loadRouteStateMachine = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/core/route-resource-state-machine"),
+);
 
 const handleWebhookRoutes = lazySystemHandler(
   () => import("./system/system-webhooks"),
@@ -113,90 +119,116 @@ export {
   handleSecurityRoutes,
 };
 
+const SYSTEM_ACTION_MAP = new Map<string, SystemHandlerFn>([
+  [
+    "ai",
+    (event, cms, tenantId, segments) => handleAiRoutes(event, cms, tenantId, segments.slice(1)),
+  ],
+  [
+    "health",
+    (event, cms, tenantId, segments) => handleHealthRoutes(event, cms, tenantId, segments),
+  ],
+  [
+    "version",
+    (event, cms, tenantId, segments) =>
+      handleVersionRoutes(event, cms, tenantId, segments.slice(1)),
+  ],
+  [
+    "hot-collections",
+    async (event, cms, tenantId, segments) => {
+      if (event.request.method !== "GET")
+        return handleSystemMgmtRoutes(event, cms, tenantId, segments);
+      const { getHotCollections } = await loadBehavioralLearner();
+      const hot = getHotCollections(tenantId ?? "global", 20);
+      return successResponse(
+        event,
+        hot.map((c) => c.id),
+      );
+    },
+  ],
+  [
+    "prewarm-route",
+    async (event, cms, tenantId, segments) => {
+      if (event.request.method !== "GET")
+        return handleSystemMgmtRoutes(event, cms, tenantId, segments);
+      const targetPath = event.url.searchParams.get("path") || "/dashboard";
+      const { routeResourceStateMachine } = await loadRouteStateMachine();
+      const rawUser =
+        (event.locals?.user as {
+          _id?: unknown;
+          id?: unknown;
+          role?: string;
+          isAdmin?: boolean;
+        } | null) ?? null;
+      if (!rawUser || (!rawUser._id && !rawUser.id)) {
+        throw new AppError("Authentication required", 401);
+      }
+      const prewarmUser = {
+        ...rawUser,
+        isAdmin: Boolean(event.locals?.isAdmin ?? rawUser.isAdmin),
+        roles: Array.isArray(event.locals?.roles) ? event.locals.roles : [],
+      };
+      routeResourceStateMachine
+        .prewarmRouteResources(targetPath, event.url.origin, tenantId ?? "global", prewarmUser)
+        .catch(() => {});
+      routeResourceStateMachine
+        .speculativePrewarm(targetPath, tenantId ?? "global", event.url.origin, prewarmUser)
+        .catch(() => {});
+      const spec = routeResourceStateMachine.classifyRouteSpec(targetPath);
+      return successResponse(event, {
+        path: targetPath,
+        lane: spec.lane,
+        requiredCacheCategories: spec.requiredCacheCategories,
+      });
+    },
+  ],
+  [
+    "penalize-bounce",
+    async (event, cms, tenantId, segments) => {
+      if (event.request.method !== "POST")
+        return handleSystemMgmtRoutes(event, cms, tenantId, segments);
+      const body = await event.request.json().catch(() => ({}));
+      const { fromPath, toPath } = body;
+      if (fromPath && toPath) {
+        const { penalizeTransition } = await loadBehavioralLearner();
+        penalizeTransition(tenantId ?? "global", fromPath, toPath);
+        return successResponse(event, { success: true });
+      }
+      return successResponse(event, { success: false, error: "Missing paths" }, 400);
+    },
+  ],
+]);
+
+const SYSTEM_NAMESPACE_MAP = new Map<string, SystemHandlerFn>([
+  ["widgets", handleWidgetRoutes],
+  [
+    "system",
+    (event, cms, tenantId, segments) => {
+      const action = segments[1] || event.url.searchParams.get("action");
+      const handler = action ? SYSTEM_ACTION_MAP.get(action) : undefined;
+      return handler
+        ? handler(event, cms, tenantId, segments)
+        : handleSystemMgmtRoutes(event, cms, tenantId, segments);
+    },
+  ],
+  [
+    "metrics",
+    async (event, cms, tenantId) =>
+      successResponse(event, await cms.telemetry.checkUpdateStatus({ tenantId: tenantId as any })),
+  ],
+  ["telemetry", handleTelemetryRoutes],
+  ["security", handleSecurityRoutes],
+]);
+
 export async function handleSystemRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  const namespace = segments[0];
-  switch (namespace) {
-    case "widgets":
-      return handleWidgetRoutes(event, cms, tenantId, segments);
-    case "system": {
-      const action = segments[1] || event.url.searchParams.get("action");
-      // `/api/system/ai/...` alias for the AI namespace (`/api/ai/...`).
-      if (action === "ai") {
-        return handleAiRoutes(event, cms, tenantId, segments.slice(1));
-      }
-      if (action === "health") {
-        return handleHealthRoutes(event, cms, tenantId, segments);
-      }
-      if (action === "version") {
-        return handleVersionRoutes(event, cms, tenantId, segments.slice(1));
-      }
-      if (action === "hot-collections" && event.request.method === "GET") {
-        const { getHotCollections } = await import("@src/services/intelligence/behavioral-learner");
-        const hot = getHotCollections(tenantId ?? "global", 20);
-        return successResponse(
-          event,
-          hot.map((c) => c.id),
-        );
-      }
-      if (action === "prewarm-route" && event.request.method === "GET") {
-        const targetPath = event.url.searchParams.get("path") || "/dashboard";
-        const { routeResourceStateMachine } =
-          await import("@src/services/core/route-resource-state-machine");
-        const rawUser =
-          (event.locals?.user as {
-            _id?: unknown;
-            id?: unknown;
-            role?: string;
-            isAdmin?: boolean;
-          } | null) ?? null;
-        if (!rawUser || (!rawUser._id && !rawUser.id)) {
-          throw new AppError("Authentication required", 401);
-        }
-        const prewarmUser = {
-          ...rawUser,
-          isAdmin: Boolean(event.locals?.isAdmin ?? rawUser.isAdmin),
-          roles: Array.isArray(event.locals?.roles) ? event.locals.roles : [],
-        };
-        routeResourceStateMachine
-          .prewarmRouteResources(targetPath, event.url.origin, tenantId ?? "global", prewarmUser)
-          .catch(() => {});
-        routeResourceStateMachine
-          .speculativePrewarm(targetPath, tenantId ?? "global", event.url.origin, prewarmUser)
-          .catch(() => {});
-        const spec = routeResourceStateMachine.classifyRouteSpec(targetPath);
-        return successResponse(event, {
-          path: targetPath,
-          lane: spec.lane,
-          requiredCacheCategories: spec.requiredCacheCategories,
-        });
-      }
-      if (action === "penalize-bounce" && event.request.method === "POST") {
-        const body = await event.request.json().catch(() => ({}));
-        const { fromPath, toPath } = body;
-        if (fromPath && toPath) {
-          const { penalizeTransition } =
-            await import("@src/services/intelligence/behavioral-learner");
-          penalizeTransition(tenantId ?? "global", fromPath, toPath);
-          return successResponse(event, { success: true });
-        }
-        return successResponse(event, { success: false, error: "Missing paths" }, 400);
-      }
-      return handleSystemMgmtRoutes(event, cms, tenantId, segments);
-    }
-    case "metrics":
-      return successResponse(
-        event,
-        await cms.telemetry.checkUpdateStatus({ tenantId: tenantId as any }),
-      );
-    case "telemetry":
-      return handleTelemetryRoutes(event, cms, tenantId, segments);
-    case "security":
-      return handleSecurityRoutes(event, cms, tenantId, segments);
+  const handler = SYSTEM_NAMESPACE_MAP.get(segments[0]);
+  if (handler) {
+    return handler(event, cms, tenantId, segments);
   }
 
   throw new AppError(`System endpoint /api/${segments.join("/")} not implemented`, 404);

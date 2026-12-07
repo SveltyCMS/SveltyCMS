@@ -173,122 +173,263 @@ interface CookieConfig {
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
+interface AuthDispatchContext {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  user: User | null | undefined;
+  namespace: string;
+  method: string;
+  reqMethod: string;
+  segments: string[];
+}
+
+interface AuthActionEntry {
+  methods?: string | ReadonlySet<string>;
+  handle: (ctx: AuthDispatchContext) => Promise<Response> | Response;
+}
+
+const GET_OR_POST_METHODS: ReadonlySet<string> = new Set(["GET", "POST"]);
+const USER_ATTRIBUTE_UPDATE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH"]);
+
+function isMethodAllowed(
+  allowed: string | ReadonlySet<string> | undefined,
+  reqMethod: string,
+): boolean {
+  if (!allowed) return true;
+  return typeof allowed === "string" ? reqMethod === allowed : allowed.has(reqMethod);
+}
+
+const AUTH_ROOT_NAMESPACE_MAP = new Map<
+  string,
+  (
+    event: RequestEvent,
+    cms: LocalCMS,
+    tenantId: DatabaseId,
+    reqMethod: string,
+    user: User | null | undefined,
+  ) => Promise<Response> | Response
+>([
+  [
+    "auth",
+    (event, _cms, _tenantId, reqMethod, user) =>
+      reqMethod === "GET" ? successResponse(event, user) : notAllowed(),
+  ],
+  [
+    "user",
+    (event, cms, tenantId, reqMethod) =>
+      reqMethod === "GET"
+        ? handleListUsers(event, cms, tenantId)
+        : reqMethod === "POST"
+          ? handleCreateUser(event, cms, tenantId)
+          : notAllowed(),
+  ],
+  [
+    "get-tokens-provided",
+    (event, _cms, _tenantId, reqMethod) =>
+      reqMethod === "GET"
+        ? rawResponse(event, {
+            google: !!getPrivateSettingSync("GOOGLE_CLIENT_ID"),
+            twitch: !!getPrivateSettingSync("TWITCH_CLIENT_ID"),
+            tiktok: !!getPrivateSettingSync("TIKTOK_TOKEN"),
+          })
+        : notAllowed(),
+  ],
+]);
+
+/** O(1) dispatch table for `/api/auth/<method>` and `/api/user/<method>` actions. */
+const AUTH_ACTION_MAP = new Map<string, AuthActionEntry>([
+  [
+    "login",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId }) => handleLogin(event, cms, tenantId, event.cookies),
+    },
+  ],
+  [
+    "logout",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId }) => handleLogout(event, cms, tenantId, event.cookies),
+    },
+  ],
+  [
+    "oidc-logout",
+    {
+      methods: GET_OR_POST_METHODS,
+      handle: ({ event, cms, tenantId }) => handleOidcLogout(event, cms, tenantId, event.cookies),
+    },
+  ],
+  [
+    "oidc-login",
+    { methods: "GET", handle: ({ event, tenantId }) => handleOidcLoginStart(event, tenantId) },
+  ],
+  [
+    "oidc-callback",
+    {
+      methods: "GET",
+      handle: ({ event, cms, tenantId }) =>
+        handleOidcLoginCallback(event, cms, tenantId, event.cookies),
+    },
+  ],
+  [
+    "sso-providers",
+    {
+      methods: GET_OR_POST_METHODS,
+      handle: ({ event, cms, tenantId, user }) =>
+        handleSsoProvidersRoute(event, cms, tenantId, user),
+    },
+  ],
+  [
+    "frontchannel-logout",
+    { methods: "GET", handle: ({ event }) => handleFrontChannelLogoutRoute(event) },
+  ],
+  [
+    "backchannel-logout",
+    { methods: "POST", handle: ({ event }) => handleBackChannelLogoutRoute(event) },
+  ],
+  [
+    "verify-password",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId, user }) => handleVerifyPassword(event, cms, tenantId, user),
+    },
+  ],
+  [
+    "create-user",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId }) => handleCreateUser(event, cms, tenantId),
+    },
+  ],
+  [
+    "update-user-attributes",
+    {
+      methods: USER_ATTRIBUTE_UPDATE_METHODS,
+      handle: ({ event, cms, tenantId }) => handleUpdateUserAttributesRoute(event, cms, tenantId),
+    },
+  ],
+  [
+    "save-avatar",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId }) => handleSaveAvatarRoute(event, cms, tenantId),
+    },
+  ],
+  [
+    "delete-avatar",
+    {
+      methods: "DELETE",
+      handle: async ({ event, cms, tenantId, user }) => {
+        if (!user?._id) throw new AppError("Unauthorized", 401);
+        return successResponse(event, await cms.auth.deleteAvatar({ userId: user._id, tenantId }));
+      },
+    },
+  ],
+  ["me", { methods: "GET", handle: ({ event, user }) => successResponse(event, user) }],
+  [
+    "update-roles",
+    {
+      methods: "POST",
+      handle: ({ event, cms, tenantId, user }) => handleUpdateRoles(event, cms, tenantId, user),
+    },
+  ],
+  [
+    "batch",
+    {
+      handle: ({ event, cms, tenantId, user, namespace, reqMethod, segments }) =>
+        namespace === "user" && reqMethod === "POST"
+          ? handleUserSpecificRoutes(event, cms, tenantId, user, "batch", segments)
+          : notAllowed(),
+    },
+  ],
+  [
+    "sessions",
+    {
+      handle: ({ event, cms, tenantId, user, segments }) =>
+        handleSessionsRoutes(event, cms, tenantId, user, segments),
+    },
+  ],
+  [
+    "2fa",
+    {
+      handle: ({ event, cms, tenantId, user, segments }) =>
+        handle2FARoutes(event, cms, tenantId, user, segments),
+    },
+  ],
+  [
+    "saml",
+    {
+      handle: ({ event, cms, tenantId, segments }) =>
+        handleSAMLRoutes(event, cms, tenantId, segments),
+    },
+  ],
+  [
+    "user",
+    {
+      handle: ({ event, cms, tenantId, user, method, segments }) =>
+        handleUserSpecificRoutes(event, cms, tenantId, user, method, segments),
+    },
+  ],
+  [
+    "permission",
+    {
+      handle: ({ event, cms, tenantId, segments }) =>
+        handlePermissionRoutes(event, cms, tenantId, segments),
+    },
+  ],
+]);
+
 export async function handleAuthUserRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  const { request, locals, cookies } = event;
+  const { request, locals } = event;
   const { user } = locals;
   const namespace = segments[0];
   const method = segments[1];
-  const reqMethod = request.method.toUpperCase();
-
-  // Note: CORS OPTIONS preflight is handled by the single canonical
-  // turbo-pipeline preflight exit — never in handlers.
+  const reqMethod =
+    request.method === "GET" || request.method === "POST" || request.method === "DELETE"
+      ? request.method
+      : request.method.toUpperCase();
 
   try {
-    // ── Root-level GET endpoints ──
     if (!method) {
-      switch (namespace) {
-        case "auth":
-          return reqMethod === "GET" ? successResponse(event, user) : notAllowed();
-        case "user":
-          return reqMethod === "GET"
-            ? handleListUsers(event, cms, tenantId)
-            : reqMethod === "POST"
-              ? handleCreateUser(event, cms, tenantId)
-              : notAllowed();
-        case "get-tokens-provided":
-          return reqMethod === "GET"
-            ? rawResponse(event, {
-                google: !!getPrivateSettingSync("GOOGLE_CLIENT_ID"),
-                twitch: !!getPrivateSettingSync("TWITCH_CLIENT_ID"),
-                tiktok: !!getPrivateSettingSync("TIKTOK_TOKEN"),
-              })
-            : notAllowed();
+      const rootHandler = AUTH_ROOT_NAMESPACE_MAP.get(namespace);
+      if (rootHandler) {
+        return await rootHandler(event, cms, tenantId, reqMethod, user);
       }
       throw new AppError(`Endpoint /api/${segments.join("/")} not found`, 404);
     }
 
-    // ── Action routes ──
-    switch (method) {
-      // Auth
-      case "login":
-        return reqMethod === "POST" ? handleLogin(event, cms, tenantId, cookies) : notAllowed();
-      case "logout":
-        return reqMethod === "POST" ? handleLogout(event, cms, tenantId, cookies) : notAllowed();
-      case "oidc-logout":
-        return reqMethod === "POST" || reqMethod === "GET"
-          ? handleOidcLogout(event, cms, tenantId, cookies)
-          : notAllowed();
-      case "oidc-login":
-        return reqMethod === "GET" ? handleOidcLoginStart(event, tenantId) : notAllowed();
-      case "oidc-callback":
-        return reqMethod === "GET"
-          ? handleOidcLoginCallback(event, cms, tenantId, cookies)
-          : notAllowed();
-      case "sso-providers":
-        return reqMethod === "GET" || reqMethod === "POST"
-          ? handleSsoProvidersRoute(event, cms, tenantId, user)
-          : notAllowed();
-      case "frontchannel-logout":
-        return reqMethod === "GET" ? handleFrontChannelLogoutRoute(event) : notAllowed();
-      case "backchannel-logout":
-        return reqMethod === "POST" ? handleBackChannelLogoutRoute(event) : notAllowed();
-
-      // Password verification (own profile only)
-      case "verify-password":
-        return reqMethod === "POST"
-          ? handleVerifyPassword(event, cms, tenantId, user)
-          : notAllowed();
-
-      // User Management
-      case "create-user":
-        return reqMethod === "POST" ? handleCreateUser(event, cms, tenantId) : notAllowed();
-      case "update-user-attributes":
-        return reqMethod === "POST" || reqMethod === "PUT" || reqMethod === "PATCH"
-          ? handleUpdateUserAttributesRoute(event, cms, tenantId)
-          : notAllowed();
-      case "save-avatar":
-        return reqMethod === "POST" ? handleSaveAvatarRoute(event, cms, tenantId) : notAllowed();
-      case "delete-avatar":
-        if (reqMethod !== "DELETE") return notAllowed();
-        if (!user?._id) throw new AppError("Unauthorized", 401);
-        return successResponse(event, await cms.auth.deleteAvatar({ userId: user._id, tenantId }));
-      case "me":
-        return reqMethod === "GET" ? successResponse(event, user) : notAllowed();
-      case "update-roles":
-        return reqMethod === "POST" ? handleUpdateRoles(event, cms, tenantId, user) : notAllowed();
-      case "batch":
-        return namespace === "user" && reqMethod === "POST"
-          ? handleUserSpecificRoutes(event, cms, tenantId, user, "batch", segments)
-          : notAllowed();
-
-      // Sub-routes
-      case "sessions":
-        return handleSessionsRoutes(event, cms, tenantId, user, segments);
-      case "2fa":
-        return handle2FARoutes(event, cms, tenantId, user, segments);
-      case "saml":
-        return handleSAMLRoutes(event, cms, tenantId, segments);
-      case "user":
-        return handleUserSpecificRoutes(event, cms, tenantId, user, method, segments);
-      case "permission":
-        return handlePermissionRoutes(event, cms, tenantId, segments);
-
-      default:
-        throw new AppError(`Auth endpoint /api/${segments.join("/")} not implemented`, 404);
+    const entry = AUTH_ACTION_MAP.get(method);
+    if (!entry) {
+      throw new AppError(`Auth endpoint /api/${segments.join("/")} not implemented`, 404);
     }
-  } catch (err: any) {
+    if (!isMethodAllowed(entry.methods, reqMethod)) {
+      return notAllowed();
+    }
+    return await entry.handle({
+      event,
+      cms,
+      tenantId,
+      user,
+      namespace,
+      method,
+      reqMethod,
+      segments,
+    });
+  } catch (err: unknown) {
     rethrow(err);
     // Expected AppErrors (validation, method not allowed) should not log noisy traces
     if (!isAppError(err)) {
       logger.error(`[AuthRoute Error] ${segments.join("/")}:`, err);
     }
     if (isAppError(err)) throw err;
-    throw new AppError(err.message || "Authentication operation failed", 500);
+    const msg = err instanceof Error ? err.message : "";
+    throw new AppError(msg || "Authentication operation failed", 500);
   }
 }
 
@@ -1541,6 +1682,17 @@ async function handleSessionReauth(
  * - DELETE /:id    → revoke; cross-session revokes require a fresh re-auth token
  *                    (admins may bypass via ?admin=1 for the console)
  */
+function resolveCurrentSessionId(event: RequestEvent): string {
+  return String(
+    event.locals.session_id ??
+      readSessionCookie(
+        event.cookies,
+        isSecureCookieContext(event.url.protocol, event.url.hostname),
+      ) ??
+      "",
+  );
+}
+
 export async function handleSessionsRoutes(
   event: RequestEvent,
   cms: LocalCMS,
@@ -1563,14 +1715,7 @@ export async function handleSessionsRoutes(
   const adminConsole = event.url.searchParams.get("admin") === "1";
 
   if (sessionId && event.request.method === "DELETE") {
-    const currentSessionId = String(
-      event.locals.session_id ??
-        readSessionCookie(
-          event.cookies,
-          isSecureCookieContext(event.url.protocol, event.url.hostname),
-        ) ??
-        "",
-    );
+    const currentSessionId = resolveCurrentSessionId(event);
     const isCurrent = currentSessionId.length > 0 && sessionId === currentSessionId;
     const adminBypass = adminConsole && isAdminUser;
 
@@ -1605,14 +1750,7 @@ export async function handleSessionsRoutes(
       throw new AppError(result.message || "Failed to retrieve sessions", 500);
     }
     // Cookie is the source of truth for "this request's" session (exactly one current)
-    const currentSessionId = String(
-      event.locals.session_id ??
-        readSessionCookie(
-          event.cookies,
-          isSecureCookieContext(event.url.protocol, event.url.hostname),
-        ) ??
-        "",
-    );
+    const currentSessionId = resolveCurrentSessionId(event);
     const sessions = (result.data || [])
       // Soft-rotated sessions are invalid; hide them from the account UI
       .filter((s: any) => !s.rotated)
@@ -1660,65 +1798,94 @@ export async function handleSessionsRoutes(
  * - status → returns current 2FA state
  * - backup-codes / regenerate-backup-codes → manages recovery codes
  */
-export async function handle2FARoutes(
-  event: RequestEvent,
-  cms: LocalCMS,
-  tenantId: DatabaseId,
-  user: any,
-  segments: string[],
-) {
-  const action = segments[2];
-  const twoFactorService = new TwoFactorAuthService(cms.db.auth);
+interface TwoFaUser {
+  _id: DatabaseId;
+  id?: DatabaseId;
+  email: string;
+}
 
-  // 🛡️ HARDENING: `verify` is the login-completion step — it runs BEFORE a
-  // session exists (the 2FA-gated API login deliberately sets no cookie). It is
-  // protected by the signed pending-2FA token (minted only after a successful
-  // password check) plus per-client rate limiting. Every other 2FA action still
-  // requires an authenticated session.
-  if (action !== "verify" && !user) {
-    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+interface TwoFaActionContext {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  user: TwoFaUser;
+  twoFactorService: TwoFactorAuthService;
+}
+
+type TwoFaActionHandler = (ctx: TwoFaActionContext) => Promise<Response>;
+
+const handleTwoFaEnable: TwoFaActionHandler = async ({
+  event,
+  tenantId,
+  user,
+  twoFactorService,
+}) => {
+  if (event.request.method !== "POST") throw notAllowed();
+  const { code, verificationCode, secret, backupCodes } = await event.request.json();
+
+  if (!secret || typeof secret !== "string") {
+    throw new AppError("TOTP secret is required", 400);
+  }
+  if (!code && !verificationCode) {
+    throw new AppError("Verification code is required", 400);
   }
 
-  switch (action) {
-    case "setup":
+  const result = await twoFactorService.complete2FASetup(
+    user._id,
+    secret,
+    code || verificationCode,
+    backupCodes || [],
+    tenantId,
+  );
+  if (!result) throw new AppError("Invalid verification code", 400);
+  return successResponse(event, { success: result });
+};
+
+const handleTwoFaBackupCodes: TwoFaActionHandler = async ({
+  event,
+  tenantId,
+  user,
+  twoFactorService,
+}) => {
+  if (event.request.method === "GET") {
+    return successResponse(event, await twoFactorService.get2FAStatus(user._id, tenantId));
+  }
+  if (event.request.method === "POST") {
+    try {
+      return successResponse(
+        event,
+        await twoFactorService.regenerateBackupCodes(user._id, tenantId),
+      );
+    } catch (err: unknown) {
+      throw new AppError(
+        err instanceof Error ? err.message : "Failed to regenerate backup codes",
+        400,
+      );
+    }
+  }
+  throw notAllowed();
+};
+
+const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
+  [
+    "setup",
+    async ({ event, tenantId, user, twoFactorService }) => {
       if (event.request.method !== "POST") throw notAllowed();
       return successResponse(
         event,
         await twoFactorService.initiate2FASetup(user._id, user.email, tenantId),
       );
-
-    case "enable":
-    case "verify-setup": {
-      if (event.request.method !== "POST") throw notAllowed();
-      const { code, verificationCode, secret, backupCodes } = await event.request.json();
-
-      // Validate input before calling service — avoids noisy ERROR logs from
-      // expected validation failures during testing with intentionally bad data
-      if (!secret || typeof secret !== "string") {
-        throw new AppError("TOTP secret is required", 400);
-      }
-      if (!code && !verificationCode) {
-        throw new AppError("Verification code is required", 400);
-      }
-
-      const result = await twoFactorService.complete2FASetup(
-        user._id,
-        secret,
-        code || verificationCode,
-        backupCodes || [],
-        tenantId,
-      );
-      if (!result) throw new AppError("Invalid verification code", 400);
-      return successResponse(event, { success: result });
-    }
-
-    case "verify": {
+    },
+  ],
+  ["enable", handleTwoFaEnable],
+  ["verify-setup", handleTwoFaEnable],
+  [
+    "verify",
+    async ({ event, cms, tenantId, twoFactorService }) => {
       if (event.request.method !== "POST") throw notAllowed();
 
       // 🛡️ HARDENING: a TOTP code alone must NOT mint a session. The pending-2FA
-      // token is only issued by handleLogin AFTER a successful password check,
-      // so a passwordless attacker (who knows a user id) cannot brute-force the
-      // 6-digit code. Rate limiting adds a second gate.
+      // token is only issued by handleLogin AFTER a successful password check.
       const { code, userId, pending2faToken, trustDevice } = await event.request
         .json()
         .catch(() => ({}));
@@ -1740,7 +1907,6 @@ export async function handle2FARoutes(
         throw new AppError("Tenant ID required", 400, "TENANT_REQUIRED");
       }
 
-      // Build device fingerprint for trusted-device support (parity with the form path).
       let deviceFingerprint: string | undefined;
       if (trustDevice) {
         const ip = getClientIp(event);
@@ -1756,7 +1922,6 @@ export async function handle2FARoutes(
       );
       if (!result.success) throw new AppError(result.message || "Invalid code", 400);
 
-      // ── Mint the session now that the full login chain is proven ──
       const userResult = await cms.auth.getUserById(userId, { tenantId });
       const freshUser = userResult?.success ? userResult.data : null;
       if (!freshUser) throw new AppError("User not found", 404);
@@ -1769,15 +1934,17 @@ export async function handle2FARoutes(
         amr: ["pwd", "mfa"],
         mfaVerifiedAt,
       });
-      const created = sessionResult?.success ? sessionResult.data : null;
-      const sessionId = (created as any)?._id ?? (created as any)?.id;
+      const created = (sessionResult?.success ? sessionResult.data : null) as {
+        _id?: string;
+        id?: string;
+      } | null;
+      const sessionId = created?._id ?? created?.id;
       if (!sessionId) throw new AppError("Failed to create session", 500);
 
       setSessionCookie(event, sessionId);
       generateCsrfToken(event.cookies, getCookieConfig(event).isSecure, sessionId);
       primeSessionMemoryCache(sessionId, freshUser, tenantId, ["pwd", "mfa"]);
 
-      // Set trusted-device cookie if the client opted in and a token was minted.
       if (trustDevice && result.trustedDeviceToken) {
         try {
           const { name, maxAge, httpOnly, secure, sameSite, path } = getTrustedDeviceCookieConfig();
@@ -1797,14 +1964,14 @@ export async function handle2FARoutes(
         success: true,
         user: sanitizeUserForResponse(freshUser),
       });
-    }
-
-    case "disable": {
+    },
+  ],
+  [
+    "disable",
+    async ({ event, cms, tenantId, user, twoFactorService }) => {
       if (event.request.method !== "POST") throw notAllowed();
       const { password } = await event.request.json().catch(() => ({}));
       if (!password) throw new AppError("Password required", 400);
-      // Session-cache snapshots are credential-free — verify against a fresh DB
-      // read so disabling 2FA still requires the real password.
       const freshResult = await cms.auth.getUserById(String(user._id ?? user.id ?? ""), {
         tenantId,
       });
@@ -1814,33 +1981,42 @@ export async function handle2FARoutes(
       const result = await twoFactorService.disable2FA(user._id, tenantId);
       if (!result) throw new AppError("Failed to disable 2FA", 400);
       return successResponse(event, { success: true });
-    }
-
-    case "status":
+    },
+  ],
+  [
+    "status",
+    async ({ event, tenantId, user, twoFactorService }) => {
       if (event.request.method !== "GET") throw notAllowed();
       return successResponse(event, await twoFactorService.get2FAStatus(user._id, tenantId));
+    },
+  ],
+  ["backup-codes", handleTwoFaBackupCodes],
+  ["regenerate-backup-codes", handleTwoFaBackupCodes],
+]);
 
-    case "backup-codes":
-    case "regenerate-backup-codes": {
-      if (event.request.method === "GET") {
-        return successResponse(event, await twoFactorService.get2FAStatus(user._id, tenantId));
-      }
-      if (event.request.method === "POST") {
-        try {
-          return successResponse(
-            event,
-            await twoFactorService.regenerateBackupCodes(user._id, tenantId),
-          );
-        } catch (err: any) {
-          throw new AppError(err.message, 400);
-        }
-      }
-      throw notAllowed();
-    }
+export async function handle2FARoutes(
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  user: User | null | undefined,
+  segments: string[],
+) {
+  const action = segments[2];
 
-    default:
-      throw new AppError(`2FA action '${action}' not found`, 404);
+  // 🛡️ HARDENING: `verify` runs BEFORE a session exists (protected by the signed
+  // pending-2FA token + per-client rate limiting). Every other 2FA action
+  // requires an authenticated session. Checked before instantiating TwoFactorAuthService.
+  if (action !== "verify" && !user) {
+    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
   }
+
+  const handler = action ? TWO_FA_ACTION_MAP.get(action) : undefined;
+  if (!handler) {
+    throw new AppError(`2FA action '${action}' not found`, 404);
+  }
+
+  const twoFactorService = new TwoFactorAuthService(cms.db.auth);
+  return handler({ event, cms, tenantId, user: user as TwoFaUser, twoFactorService });
 }
 
 // ─── SAML 2.0 / Enterprise SSO Handlers ──────────────────────────────────────

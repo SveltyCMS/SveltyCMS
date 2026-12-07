@@ -105,29 +105,70 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:get-tokens-provided": ["admin"], // Token information - admin only
 };
 
-// Pre-compiled Trie for O(L) lookups
-const PERMISSION_TRIE = new Trie<string[]>();
+interface CompiledApiPermission {
+  readonly wildcard: boolean;
+  readonly roles: readonly string[];
+  hasSubroutes: boolean;
+}
+
+// Pre-compiled Trie for O(L) fallback when sub-routes deeper than 2 segments exist
+const PERMISSION_TRIE = new Trie<CompiledApiPermission>();
 const TRIE_FALLBACK_OPTS = { fallback: true } as const;
 
 // Pre-compiled direct lookup Map for instantaneous O(1) checks without splitting or Trie traversal
-const DIRECT_PERMISSIONS = new Map<string, string[]>();
+const DIRECT_PERMISSIONS = new Map<string, CompiledApiPermission>();
+// Namespaces that have child rules (even if the parent itself wasn't declared)
+const SUBROUTE_NAMESPACES = new Set<string>();
+let hasDeepSubroutes = false;
 
-// Initialize the trie and direct map once at startup
+// Initialize the lookup structures once at startup
 for (const [endpoint, roles] of Object.entries(API_PERMISSIONS)) {
-  // Support both 'api:endpoint' and 'api:parent/child' formats
+  const compiled: CompiledApiPermission = {
+    wildcard: roles.includes("*"),
+    roles,
+    hasSubroutes: false,
+  };
   const path = endpoint.replace(":", "/").split("/");
-  PERMISSION_TRIE.insert(path, roles);
+  PERMISSION_TRIE.insert(path, compiled);
 
   if (endpoint.startsWith("api:")) {
-    DIRECT_PERMISSIONS.set(endpoint.slice(4), roles);
+    const rel = endpoint.slice(4);
+    DIRECT_PERMISSIONS.set(rel, compiled);
+    const firstSlash = rel.indexOf("/");
+    if (firstSlash !== -1) {
+      SUBROUTE_NAMESPACES.add(rel.slice(0, firstSlash));
+      if (rel.indexOf("/", firstSlash + 1) !== -1) {
+        hasDeepSubroutes = true;
+      }
+    }
   }
+}
+for (const ns of SUBROUTE_NAMESPACES) {
+  const parent = DIRECT_PERMISSIONS.get(ns);
+  if (parent) parent.hasSubroutes = true;
+}
+
+function matchesCompiledPermission(
+  entry: CompiledApiPermission | undefined | null,
+  userRoles: string | string[],
+): boolean {
+  if (!entry) return false;
+  if (entry.wildcard) return true;
+  const roles = entry.roles;
+  if (typeof userRoles === "string") {
+    return roles.includes(userRoles);
+  }
+  for (let i = 0; i < userRoles.length; i++) {
+    if (roles.includes(userRoles[i])) return true;
+  }
+  return false;
 }
 
 /**
  * Check if a user has permission to access an API endpoint.
  * Supports multiple roles — grants access if ANY role matches.
  * @param userRoles - The user's role(s) (single string or array)
- * @param apiEndpoint - The API endpoint (e.g., 'token', 'user', 'collections')
+ * @param apiEndpoint - The API endpoint (e.g., 'token', 'user/me', 'collections/posts/123')
  * @param isAdmin - Whether the user is an admin
  * @returns boolean - true if access is allowed
  */
@@ -136,60 +177,39 @@ export function hasApiPermission(
   apiEndpoint: string,
   isAdmin = false,
 ): boolean {
-  // Full access for administrators
-  if (isAdmin) {
-    return true;
-  }
+  if (isAdmin) return true;
 
   // Admin role fast-path without array wrapping
   if (typeof userRoles === "string") {
-    if (userRoles === "admin") {
-      return true;
-    }
+    if (userRoles === "admin") return true;
   } else if (Array.isArray(userRoles) && userRoles.includes("admin")) {
     return true;
   }
 
-  // Fast path: direct O(1) Map lookup for exact endpoints (>90% of requests)
-  const directRoles = DIRECT_PERMISSIONS.get(apiEndpoint);
-  if (directRoles !== undefined) {
-    if (directRoles.includes("*")) {
-      return true;
-    }
-    if (typeof userRoles === "string") {
-      return directRoles.includes(userRoles);
-    }
-    for (let i = 0; i < userRoles.length; i++) {
-      if (directRoles.includes(userRoles[i])) {
-        return true;
-      }
-    }
+  const firstSlash = apiEndpoint.indexOf("/");
+  if (firstSlash === -1) {
+    return matchesCompiledPermission(DIRECT_PERMISSIONS.get(apiEndpoint), userRoles);
+  }
+
+  // Sub-path request (e.g. `collections/posts/123`, `user/me`, `system/health`):
+  // Single Map lookup on root `ns` handles every namespace without child overrides (>95% of traffic).
+  const ns = apiEndpoint.slice(0, firstSlash);
+  const rootEntry = DIRECT_PERMISSIONS.get(ns);
+  if (rootEntry !== undefined && !rootEntry.hasSubroutes) {
+    return matchesCompiledPermission(rootEntry, userRoles);
+  }
+  if (rootEntry === undefined && !SUBROUTE_NAMESPACES.has(ns)) {
     return false;
   }
 
-  // Fallback: O(L) Trie Lookup for nested/hierarchical endpoints
+  // 2-segment O(1) lookup (`user/me`, `system/health`, `settings/public`) with parent fallback.
+  if (!hasDeepSubroutes) {
+    const secondSlash = apiEndpoint.indexOf("/", firstSlash + 1);
+    const twoSeg = secondSlash === -1 ? apiEndpoint : apiEndpoint.slice(0, secondSlash);
+    return matchesCompiledPermission(DIRECT_PERMISSIONS.get(twoSeg) ?? rootEntry, userRoles);
+  }
+
+  // Fallback for >2-segment hierarchical rules
   const path = ["api", ...apiEndpoint.split("/")];
-  const allowedRoles = PERMISSION_TRIE.find(path, TRIE_FALLBACK_OPTS);
-
-  if (!allowedRoles) {
-    // If endpoint is not defined, deny access by default (secure by default)
-    return false;
-  }
-
-  // Check for wildcard (all authenticated users)
-  if (allowedRoles.includes("*")) {
-    return true;
-  }
-
-  // Check if ANY of the user's roles is in the allowed roles
-  if (typeof userRoles === "string") {
-    return allowedRoles.includes(userRoles);
-  }
-  for (let i = 0; i < userRoles.length; i++) {
-    if (allowedRoles.includes(userRoles[i])) {
-      return true;
-    }
-  }
-
-  return false;
+  return matchesCompiledPermission(PERMISSION_TRIE.find(path, TRIE_FALLBACK_OPTS), userRoles);
 }

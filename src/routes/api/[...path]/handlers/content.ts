@@ -40,71 +40,84 @@ const loadSemanticIndexModule = /* @__PURE__ */ lazyModule(
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
+interface ContentRouteContext {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  method: string | undefined;
+}
+
+type ContentActionHandler = (ctx: ContentRouteContext) => Promise<Response | undefined>;
+
+const CONTENT_ACTION_MAP = new Map<string, ContentActionHandler>([
+  ["version", ({ event }) => handleContentVersion(event)],
+  ["refresh", ({ event, cms, tenantId }) => handleContentRefresh(event, cms, tenantId)],
+  ["collections", ({ event, cms, tenantId }) => handleCollectionsRefresh(event, cms, tenantId)],
+  ["events", ({ event, tenantId }) => handleContentEventsStream(event, tenantId)],
+  [
+    "recompile",
+    async ({ event, cms, tenantId }) => {
+      if (event.request.method !== "POST") return undefined;
+      await cms.collections.refresh(tenantId);
+      return successResponse(event, {
+        success: true,
+        message: "Content system refreshed",
+      });
+    },
+  ],
+]);
+
+const CONTENT_NAMESPACE_MAP = new Map<string, ContentActionHandler>([
+  [
+    "content",
+    ({ event, cms, tenantId, method }) => {
+      if (!method) return Promise.resolve(undefined);
+      const actionHandler = CONTENT_ACTION_MAP.get(method);
+      return actionHandler
+        ? actionHandler({ event, cms, tenantId, method })
+        : Promise.resolve(undefined);
+    },
+  ],
+  [
+    "content-structure",
+    ({ event, cms, tenantId }) => {
+      if (event.request.method === "GET") {
+        return handleGetContentStructure(event, cms, tenantId, event.url);
+      }
+      if (event.request.method === "POST") {
+        return handleContentStructureAction(event, cms, tenantId);
+      }
+      throw new AppError("Method not allowed", 405);
+    },
+  ],
+  ["events", ({ event, tenantId }) => handleContentEventsStream(event, tenantId)],
+  [
+    "search",
+    ({ event, cms, tenantId }) => {
+      if (event.request.method !== "GET") return Promise.resolve(undefined);
+      const mode = event.url.searchParams.get("mode");
+      return mode === "semantic"
+        ? handleSemanticSearch(event, event.url)
+        : handleGlobalSearch(event, cms, tenantId, event.url);
+    },
+  ],
+  ["graphql", ({ event }) => handleGraphqlRoutes(event)],
+]);
+
 export async function handleContentRoutes(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  const { request, url } = event;
   const namespace = segments[0];
   const method = segments[1];
 
   try {
-    // ── Content System Management ──
-    if (namespace === "content") {
-      switch (method) {
-        case "version":
-          return handleContentVersion(event);
-
-        case "refresh":
-          return handleContentRefresh(event, cms, tenantId);
-
-        case "collections":
-          return handleCollectionsRefresh(event, cms, tenantId);
-
-        case "events":
-          return handleContentEventsStream(event, tenantId);
-      }
-
-      // POST /api/content/recompile (alternative to /api/content-structure)
-      if (request.method === "POST" && method === "recompile") {
-        await cms.collections.refresh(tenantId);
-        return successResponse(event, {
-          success: true,
-          message: "Content system refreshed",
-        });
-      }
-    }
-
-    // ── Content Structure ──
-    if (namespace === "content-structure") {
-      switch (request.method) {
-        case "GET":
-          return handleGetContentStructure(event, cms, tenantId, url);
-        case "POST":
-          return handleContentStructureAction(event, cms, tenantId);
-      }
-      throw new AppError("Method not allowed", 405);
-    }
-
-    // ── Real-time Events (SSE) ──
-    if (namespace === "events") {
-      return handleContentEventsStream(event, tenantId);
-    }
-
-    // ── Global Search ──
-    if (namespace === "search" && request.method === "GET") {
-      const mode = url.searchParams.get("mode");
-      if (mode === "semantic") {
-        return handleSemanticSearch(event, url);
-      }
-      return handleGlobalSearch(event, cms, tenantId, url);
-    }
-
-    // ── GraphQL Proxy ──
-    if (namespace === "graphql") {
-      return handleGraphqlRoutes(event);
+    const nsHandler = CONTENT_NAMESPACE_MAP.get(namespace);
+    if (nsHandler) {
+      const response = await nsHandler({ event, cms, tenantId, method });
+      if (response) return response;
     }
 
     raise(404, `Content endpoint /api/${segments.join("/")} not implemented`);
