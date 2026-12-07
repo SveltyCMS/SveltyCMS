@@ -236,6 +236,7 @@ stateDiagram-v2
 - Email (valid email format)
 - Password (12+ chars recommended; 8 is the compatibility floor, with complexity requirements)
 - Confirm Password (must match)
+- The password must not start or end with whitespace — leading or trailing spaces are rejected rather than silently trimmed, so a pasted value cannot create an account nobody can log into.
 
 **Features**:
 
