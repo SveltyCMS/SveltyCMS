@@ -326,7 +326,23 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
 
   if (locals.__testBypass) {
     locals.isAdmin = isAdmin(user) || user?.isAdmin === true;
-    if (!pathname.startsWith("/api/") && user) {
+    // API requests reach this branch from the terminal turbo test-bypass, which
+    // skips the normal authorization path. Server-owned authority decisions
+    // (`evaluateSystemAdmin`) resolve the caller's role ROW, so hydrate the
+    // role catalog for API calls too; without it a tenantless admin's claim is
+    // unresolvable and every create-user call fails closed.
+    // `/api/testing` stays zero-cost: it never evaluates authority.
+    if (pathname.startsWith("/api/")) {
+      if (user && !pathname.startsWith("/api/testing")) {
+        const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
+        if (roles.length > 0) {
+          event.locals.roles = roles;
+          event.locals.callerRoles = getCallerRoles(user, roles);
+        }
+      }
+      return resolve(event);
+    }
+    if (user) {
       const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
       if (roles.length > 0) event.locals.roles = roles;
       else if (locals.__setupConfigExists !== false) {

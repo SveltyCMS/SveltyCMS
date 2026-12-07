@@ -281,31 +281,33 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
     expect(await down.json()).toMatchObject({ database: false });
   });
 
-  it("enforces super-admin tenantId query override validation (403 non-super-admin, 400 invalid, 200 valid)", async () => {
-    // Non-super-admin rejected with 403
+  it("enforces master-only tenantId query override validation (403 non-master, 400 invalid, 200 master)", async () => {
+    // Non-super-admin rejected with 403. The fixture is tenant-bound on purpose:
+    // global authority is admin + no tenant binding, never a role string.
     const forbidden = await GET(
       createMockRequestEvent({
         url: "http://localhost/api/settings?tenantId=acme",
-        user: { _id: "u1", role: "admin", isAdmin: true },
+        user: { _id: "u1", role: "admin", isAdmin: true, tenantId: "t1" },
       }),
     );
     expect(forbidden.status).toBe(403);
     expect(await forbidden.json()).toMatchObject({ code: "FORBIDDEN" });
 
-    // Super-admin with invalid characters rejected with 400
+    // Master admin (tenantless + global admin role row) with invalid characters
+    // is rejected with 400 — the claim is valid, the tenant string is not.
     const badFormat = await GET(
       createMockRequestEvent({
         url: "http://localhost/api/settings?tenantId=../evil",
-        user: { _id: "sa1", role: "super-admin", isAdmin: true },
+        user: { _id: "sa1", role: "admin", isAdmin: true, tenantId: null },
       }),
     );
     expect(badFormat.status).toBe(400);
     expect(await badFormat.json()).toMatchObject({ code: "INVALID_TENANT_ID" });
 
-    // Super-admin with valid tenantId overrides locals.tenantId
+    // Master admin with a valid tenantId overrides locals.tenantId
     const okEvent = createMockRequestEvent({
       url: "http://localhost/api/settings?tenantId=tenant_acme-2",
-      user: { _id: "sa1", role: "super-admin", isAdmin: true },
+      user: { _id: "sa1", role: "admin", isAdmin: true, tenantId: null },
       tenantId: "t1",
     });
     const okRes = await GET(okEvent);
@@ -317,6 +319,60 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
       "tenant_acme-2",
       ["settings"],
     );
+  });
+
+  it("rejects the tenantId override for a tenant-bound principal whose role string is super-admin", async () => {
+    // Regression: the override used to key off the literal role string, which a
+    // tenant admin could write through POST /api/user/create-user. Scope, not
+    // the string, is the authority now.
+    const res = await GET(
+      createMockRequestEvent({
+        url: "http://localhost/api/settings?tenantId=tenant_other",
+        user: { _id: "ta1", role: "super-admin", isAdmin: true, tenantId: "tenant-a" },
+        tenantId: "tenant-a",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects a tenant admin on a state-changing request with ?tenantId=<other>", async () => {
+    const res = await POST(
+      createMockRequestEvent({
+        method: "POST",
+        url: "http://localhost/api/settings?tenantId=tenant_other",
+        user: { _id: "ta1", role: "admin", isAdmin: true, tenantId: "tenant-a" },
+        tenantId: "tenant-a",
+        body: { any: "thing" },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("keeps tenant isolation symmetric: a tenant-B admin cannot reach tenant A", async () => {
+    const res = await GET(
+      createMockRequestEvent({
+        url: "http://localhost/api/settings?tenantId=tenant-a",
+        user: { _id: "tb1", role: "admin", isAdmin: true, tenantId: "tenant-b" },
+        tenantId: "tenant-b",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects a tenantless admin whose role row cannot be resolved (fail closed)", async () => {
+    const res = await GET(
+      createMockRequestEvent({
+        url: "http://localhost/api/settings?tenantId=tenant_other",
+        user: { _id: "ghost", role: "admin", isAdmin: true, tenantId: null },
+        tenantId: "t1",
+        roles: [],
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("reacquires disconnected DB adapter, returns 503 if unavailable, and hydrates session cookies", async () => {
@@ -875,5 +931,40 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
     } finally {
       setSpy.mockRestore();
     }
+  });
+});
+
+describe("Catch-all API Dispatcher (+server.ts) — boundaries", () => {
+  it("rejects an oversized declared body inside _handler before reading it", async () => {
+    const event = createMockRequestEvent({
+      path: "settings",
+      method: "POST",
+      headers: { "content-length": String(API_MAX_BODY_SIZE_BYTES + 1) },
+    });
+    // The shared mock omits body; a real POST always carries one, and the
+    // in-handler guard only runs when it does (the outer apiHandler guard is
+    // tested separately and would otherwise mask this branch).
+    Object.defineProperty(event.request, "body", { value: {}, configurable: true });
+
+    await expect(_handler(event)).rejects.toMatchObject({
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+  });
+
+  it("requires authentication for a capability-protected plugin on a public path", async () => {
+    const handler = vi.fn(async () => json({ plugin: "ok" }));
+    pluginRouteRegistry.register("capability-plugin", {
+      method: "GET",
+      path: "/api/preview",
+      requiredCapabilities: ["collections:read"],
+      handler,
+    });
+    dispMocks.pluginGetState.mockResolvedValueOnce({ enabled: true });
+
+    const res = await GET(createMockRequestEvent({ path: "preview", user: null, bypass: false }));
+
+    expect(res.status).toBe(401);
+    expect(handler).not.toHaveBeenCalled();
   });
 });

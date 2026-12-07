@@ -20,7 +20,7 @@ import { scheduleRelationWarmup } from "@src/services/sdk/namespaces/populate-re
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
 
-const ADMIN = { _id: "admin-1", role: "admin" };
+const ADMIN = { _id: "admin-1", role: "admin", isAdmin: true };
 const EDITOR = { _id: "editor-1", role: "editor" };
 const identityName = (id: string) => id;
 

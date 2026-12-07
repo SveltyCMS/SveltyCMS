@@ -681,17 +681,21 @@ describe("constants.ts deep coverage", () => {
     expect(sessionTtlMs("0.5")).toBe(1_800_000);
   });
 
-  it("evaluates isAdmin across all database dialects (boolean, SQLite 1/'1', role names, falsy inputs)", () => {
+  it("reads only the server-owned flag (boolean, SQLite 1/'1') and never a role name", () => {
     expect(isAdmin(null)).toBe(false);
     expect(isAdmin(undefined)).toBe(false);
     expect(isAdmin({ isAdmin: true })).toBe(true);
     expect(isAdmin({ isAdmin: 1 })).toBe(true);
     expect(isAdmin({ isAdmin: "1" })).toBe(true);
-    expect(isAdmin({ isAdmin: false, role: "ADMIN" })).toBe(true);
-    expect(isAdmin({ isAdmin: 0, role: "Super-Admin" })).toBe(true);
+    expect(isAdmin({ isAdmin: false, role: "editor" })).toBe(false);
     expect(isAdmin({ isAdmin: "0", role: "editor" })).toBe(false);
     expect(isAdmin({ isAdmin: "true", role: "editor" })).toBe(false);
     expect(isAdmin({})).toBe(false);
+    // `role` is client-writable: a literal name is never authority.
+    expect(isAdmin({ isAdmin: false, role: "ADMIN" })).toBe(false);
+    expect(isAdmin({ isAdmin: 0, role: "Super-Admin" })).toBe(false);
+    expect(isAdmin({ role: "admin" })).toBe(false);
+    expect(isAdmin({ role: "super-admin" })).toBe(false);
   });
 
   it("covers cookie context edge cases, variants, cookie header boundary parsing, and clearAllSessionCookies", () => {

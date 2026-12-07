@@ -396,7 +396,7 @@ export async function executeBulkCreate(
   const hot = ensureSchemaHotFlags(schema);
   assertBulkSupportsJunctionFields(schema, data, "create");
 
-  const effectiveUser = system ? { _id: "system", role: "admin" } : user;
+  const effectiveUser = system ? { _id: "system", role: "admin", isAdmin: true } : user;
 
   // Bulk CREATE publishing used to insert `status: "publish"` rows with no
   // approval check at all — the same gate as a single create applies here, and
@@ -408,7 +408,6 @@ export async function executeBulkCreate(
   if (
     publishesInBatch &&
     !isAdmin(user) &&
-    (user as { role?: string } | undefined)?.role !== "admin" &&
     !workflowKnownAbsent(String(schema._id ?? collectionId), tenantId as string | undefined)
   ) {
     const workflowService = await getWorkflowServiceLazy();

@@ -17,6 +17,7 @@
 
 import { getDbSafe } from "@src/databases/db";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { matchesShareToken } from "@src/utils/media/sharing";
 import { isAppError, raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import type { DatabaseId } from "@src/content/types";
@@ -25,14 +26,14 @@ import type { PageServerLoad } from "./$types";
 
 /**
  * A share entry as persisted under `media.metadata.sharedLinks`.
- * `expiry` is the legacy field name still written by older links/seeds.
+ * `tokenHash` is the SHA-256 digest of the capability token — the only token
+ * form a row may carry.
  */
 interface SharedLink {
   active?: boolean;
   expiresAt?: string | null;
-  expiry?: string | null;
   passwordHash?: string;
-  token: string;
+  tokenHash?: string;
 }
 
 /** Only the media fields this page renders — the adapter row is wider. */
@@ -46,11 +47,9 @@ interface SharedMediaRecord extends BaseEntity {
 }
 
 function isSharedLink(value: unknown): value is SharedLink {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { token?: unknown }).token === "string"
-  );
+  if (typeof value !== "object" || value === null) return false;
+  const link = value as { tokenHash?: unknown };
+  return typeof link.tokenHash === "string";
 }
 
 function readSharedLinks(metadata: CmsMediaMetadata | undefined): SharedLink[] {
@@ -94,7 +93,9 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
       raise(404, "Shared asset not found.");
     }
 
-    const link = readSharedLinks(mediaItem.metadata).find((candidate) => candidate.token === token);
+    const link = readSharedLinks(mediaItem.metadata).find((candidate) =>
+      matchesShareToken(candidate, token),
+    );
     if (!link) {
       raise(404, "This share link does not exist.");
     }
@@ -102,10 +103,10 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
       raise(404, "This share link has been revoked.");
     }
 
-    // Links created through `POST /api/media/share` store `expiresAt`; older
-    // seeds/links used `expiry`. A missing/unparseable value is treated as
-    // "no expiry", matching `validateLink` on the download endpoint.
-    const expiresAt = link.expiresAt ?? link.expiry;
+    // A link created through `POST /api/media/share` always carries
+    // `expiresAt`; a missing/unparseable value is treated as "no expiry",
+    // matching `validateLink` on the download endpoint.
+    const expiresAt = link.expiresAt;
     const expiryMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
     if (Number.isFinite(expiryMs) && Date.now() > expiryMs) {
       raise(410, "This share link has expired.");

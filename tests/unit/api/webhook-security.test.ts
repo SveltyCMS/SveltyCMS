@@ -10,7 +10,8 @@ import {
   DELETE as dispatcherDELETE,
 } from "@src/routes/api/[...path]/+server";
 import { webhookService } from "@src/services/background/webhook-service";
-import { createMockUser, createMockSuperAdmin } from "../utils/mock-factories";
+import { createMockUser } from "../utils/mock-factories";
+import { SYSTEM_ADMIN_ROLES, createMockMasterAdmin } from "../utils/mock-factories/system-admin";
 
 // Mock webhook service
 vi.mock("@src/services/background/webhook-service", () => ({
@@ -25,10 +26,8 @@ vi.mock("@src/services/background/webhook-service", () => ({
 
 describe("Webhook API Security - IDOR and Tenant Isolation", () => {
   const mockUser = createMockUser({ _id: "user1", role: "admin" });
-  const mockSuperAdmin = createMockSuperAdmin({
+  const mockMasterAdmin = createMockMasterAdmin({
     _id: "admin1",
-    role: "super-admin",
-    email: "super@example.com",
   });
   const myTenant = "tenant-1";
   const otherTenant = "tenant-2";
@@ -50,10 +49,11 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
       expect(webhookService.getWebhooks).toHaveBeenCalledWith(myTenant);
     });
 
-    it("should allow super-admin to override tenantId via query parameter", async () => {
+    it("should allow a master/system admin to override tenantId via query parameter", async () => {
       const event = {
         locals: {
-          user: mockSuperAdmin,
+          user: mockMasterAdmin,
+          roles: SYSTEM_ADMIN_ROLES,
           tenantId: myTenant,
           __testBypass: true,
         },
@@ -228,7 +228,7 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
       expect(webhookService.testWebhook).not.toHaveBeenCalled();
     });
 
-    it("should allow super-admin to test webhooks", async () => {
+    it("should allow a master/system admin to test webhooks", async () => {
       (webhookService.getWebhooks as any).mockResolvedValue([
         { id: webhookId, tenantId: myTenant } as any,
       ]);
@@ -236,7 +236,8 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
       const event = {
         params: { path: `webhooks/${webhookId}/test` },
         locals: {
-          user: mockSuperAdmin,
+          user: mockMasterAdmin,
+          roles: SYSTEM_ADMIN_ROLES,
           tenantId: myTenant,
           __testBypass: true,
         },

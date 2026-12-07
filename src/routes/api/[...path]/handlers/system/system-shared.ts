@@ -12,6 +12,7 @@
 import { AppError } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import { isAdmin } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 
 export type AuthenticatedUser = NonNullable<RequestEvent["locals"]["user"]>;
@@ -61,18 +62,30 @@ export function requireTenant(tenantId: string | null | undefined): string {
 
 /**
  * Resolves the effective request tenant:
- * `?tenantId=` may only differ from the session tenant for super-admins.
+ * `?tenantId=` may only differ from the session tenant for a master admin.
+ * The decision is delegated to the single decision point
+ * (`evaluateSystemAdmin`) shared with the dispatcher and GraphQL; a role string
+ * in the user document is never accepted as authority.
  */
-export function resolveRequestTenant(
+export async function resolveRequestTenant(
   event: RequestEvent,
   tenantId: string | null | undefined,
-  user: Pick<AuthenticatedUser, "role"> | null | undefined,
-): string {
+  user: Pick<AuthenticatedUser, "role" | "isAdmin" | "tenantId" | "roleIds"> | null | undefined,
+): Promise<string> {
   let effective = tenantId ? String(tenantId) : "";
   const queryTenantId = event.url.searchParams.get("tenantId");
 
   if (queryTenantId && queryTenantId !== effective) {
-    if (String(user?.role ?? "").toLowerCase() === "super-admin") {
+    const decision = evaluateSystemAdmin(user, event.locals.roles);
+    await recordSystemAdminAudit({
+      action: "cross_tenant_access",
+      result: decision.isSystemAdmin ? "success" : "failure",
+      actor: user,
+      targetTenantId: queryTenantId,
+      path: event.url.pathname,
+      details: { reason: decision.reason },
+    });
+    if (decision.isSystemAdmin) {
       effective = queryTenantId;
     } else {
       throw new AppError("Forbidden: Cannot access other tenants", 403, "FORBIDDEN");

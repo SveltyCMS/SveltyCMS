@@ -26,6 +26,7 @@ import type { ContentPackage } from "@src/services/core/content-package-service"
 import type { LocalCMS } from "@src/services/sdk";
 import { generateUUID } from "@utils/native-utils";
 import { isAdmin } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
 
 /** Cached lazy handle to the content package service — one module-registry lookup instead of one per call. */
 let contentPackageServiceModulePromise:
@@ -296,12 +297,27 @@ export async function handleContentImportRoutes(
       const body = await request.json().catch(() => ({}));
       const { contentPackageService } = await loadContentPackageServiceModule();
 
-      // The body IS the ContentPackage. Client tenantId is ignored unless super-admin.
+      // The body IS the ContentPackage. Client tenantId is ignored unless the
+      // caller is a system admin (see isSystemAdmin).
       const { tenantId: bodyTenantId, ...pkg } = body as ContentPackage & { tenantId?: string };
+      // RULE: honour a client tenant only for a master admin (server-owned
+      // claim, global admin role row, no tenant binding) — decided in the one
+      // shared decision point. A role string cannot grant this.
+      const requestedTenant = typeof bodyTenantId === "string" ? bodyTenantId : "";
+      const crossTenant = Boolean(requestedTenant) && requestedTenant !== String(tenantId ?? "");
+      const decision = evaluateSystemAdmin(user, locals.roles);
+      if (crossTenant) {
+        await recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: decision.isSystemAdmin ? "success" : "failure",
+          actor: user,
+          targetTenantId: requestedTenant,
+          path: event.url.pathname,
+          details: { reason: decision.reason, operation: "content_import" },
+        });
+      }
       const effectiveTenant =
-        user?.role === "super-admin" && typeof bodyTenantId === "string" && bodyTenantId
-          ? bodyTenantId
-          : (tenantId as string);
+        crossTenant && decision.isSystemAdmin ? requestedTenant : (tenantId as string);
 
       const result = await contentPackageService.validateImport(pkg as ContentPackage, {
         tenantId: effectiveTenant,
@@ -330,10 +346,24 @@ export async function handleContentImportRoutes(
         tenantId?: string;
       };
 
+      // RULE: honour a client tenant only for a master admin (server-owned
+      // claim, global admin role row, no tenant binding) — decided in the one
+      // shared decision point. A role string cannot grant this.
+      const requestedTenant = typeof bodyTenantId === "string" ? bodyTenantId : "";
+      const crossTenant = Boolean(requestedTenant) && requestedTenant !== String(tenantId ?? "");
+      const decision = evaluateSystemAdmin(user, locals.roles);
+      if (crossTenant) {
+        await recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: decision.isSystemAdmin ? "success" : "failure",
+          actor: user,
+          targetTenantId: requestedTenant,
+          path: event.url.pathname,
+          details: { reason: decision.reason, operation: "content_import" },
+        });
+      }
       const effectiveTenant =
-        user?.role === "super-admin" && typeof bodyTenantId === "string" && bodyTenantId
-          ? bodyTenantId
-          : (tenantId as string);
+        crossTenant && decision.isSystemAdmin ? requestedTenant : (tenantId as string);
 
       const result = await contentPackageService.planImport(pkg as ContentPackage, {
         duplicateStrategy: duplicateStrategy as any,

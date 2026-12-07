@@ -16,13 +16,19 @@ export function createMockUser(
     roleIds?: string[];
   } = {},
 ): User {
+  const role = (overrides.role as string | undefined) ?? "user";
   return {
     _id: "mock-user-id",
     email: "test@example.com",
-    role: "user",
+    role,
     status: "active",
     firstName: "Test",
     lastName: "User",
+    // Production authority is the server-owned `isAdmin` flag, not the role
+    // string. Fixtures that describe an administrator say so by role, so the
+    // flag is mirrored here — an explicit `isAdmin` override still wins. A
+    // non-admin fixture keeps the key absent (some callers default it).
+    ...(role === "admin" ? { isAdmin: true } : {}),
     ...overrides,
   } as unknown as User;
 }

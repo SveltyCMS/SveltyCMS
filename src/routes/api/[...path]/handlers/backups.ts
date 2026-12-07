@@ -19,6 +19,7 @@ import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadBackupServiceModule = /* @__PURE__ */ lazyModule(
@@ -38,7 +39,10 @@ export async function handleBackupRoutes(
   const action = segments[1];
   const user = event.locals.user as Record<string, any> | undefined;
   const userId = (user?._id ?? user?.id ?? "system") as string;
-  const isGlobalSuperAdmin = event.locals.isAdmin === true && (!tenantId || tenantId === "global");
+  // RULE: cross-tenant restore authority is the shared master-admin claim
+  // (admin flag + no tenant binding + a global admin role row), not
+  // `locals.isAdmin` on its own and never a role string.
+  const isMasterAdmin = evaluateSystemAdmin(event.locals.user, event.locals.roles).isSystemAdmin;
 
   // ── GET /api/backups ────────────────────────────────────────────────────
   if (!action && request.method === "GET") {
@@ -87,7 +91,7 @@ export async function handleBackupRoutes(
 
     const result = await backupService.validateBackup(body.backupPath);
     if (
-      !isGlobalSuperAdmin &&
+      !isMasterAdmin &&
       result.manifest?.tenantId &&
       result.manifest.tenantId !== (tenantId as string) &&
       result.manifest.tenantId !== "global"
@@ -147,7 +151,7 @@ export async function handleBackupRoutes(
       confirmed: true,
       tenantId: tenantId as string,
       userId,
-      superAdminOverride: Boolean(body.superAdminOverride) && isGlobalSuperAdmin,
+      superAdminOverride: Boolean(body.superAdminOverride) && isMasterAdmin,
       decryptionKey: body.decryptionKey,
       collections: body.collections,
       background: body.background,
@@ -174,7 +178,7 @@ export async function handleBackupRoutes(
 
     const result = await backupService.getJobStatus(
       jobId,
-      isGlobalSuperAdmin ? undefined : (tenantId as string),
+      isMasterAdmin ? undefined : (tenantId as string),
     );
 
     if (!result) {

@@ -162,7 +162,7 @@ export function setTurboAuthContext(
 
   const userId = user?._id || (user as unknown as { id?: string })?.id || null;
   const userSegment = userId ? `u:${String(userId)}` : "anon";
-  const userAdmin = isAdmin(user) || user?.role === "admin";
+  const userAdmin = isAdmin(user);
   const role =
     typeof (user as { role?: unknown })?.role === "string"
       ? (user as { role: string }).role

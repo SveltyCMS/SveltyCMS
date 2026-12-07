@@ -174,7 +174,7 @@ tab and re-checks once when the tab becomes visible.
 	const isAdminUser = $derived(
 		Boolean(
 			(page.data?.user as { isAdmin?: boolean; role?: string } | undefined)?.isAdmin ||
-			(page.data?.user as { role?: string } | undefined)?.role === 'admin'
+			!!(page.data?.user as { isAdmin?: boolean } | undefined)?.isAdmin
 		)
 	);
 	const skipRemoteCheck = $derived(isSetupRoute || isLoginRoute || !isAdminUser);

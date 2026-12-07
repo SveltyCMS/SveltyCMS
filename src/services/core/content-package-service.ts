@@ -40,6 +40,7 @@ import type { User } from "@src/databases/auth/types";
 import type { Schema } from "@src/content/types";
 import { contentStore } from "@stores/content-registry.svelte";
 import { createChecksum } from "@utils/security/checksum";
+import { sanitizeExportRecord } from "@utils/security/sanitize-export";
 import { generateUUID } from "@utils/native-utils";
 import { jobQueue } from "@src/services/background/jobs/job-queue-service";
 import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
@@ -85,18 +86,10 @@ const SENSITIVE_COLLECTIONS = new Set([
   "audit_logs",
 ]);
 
-/** Fields stripped from exported entries for security. */
-const SENSITIVE_FIELDS = new Set([
-  "password",
-  "passwordHash",
-  "hashedPassword",
-  "secret",
-  "token",
-  "apiKey",
-  "privateKey",
-  "encryptionKey",
-  "jwtSecret",
-]);
+/**
+ * Sensitive fields are stripped by the shared `sanitizeExportRecord` helper —
+ * one recursive, depth-capped field list shared with the backup export.
+ */
 
 // ---------------------------------------------------------------------------
 // Interfaces
@@ -1111,26 +1104,7 @@ export class ContentPackageService {
    * Strips sensitive fields from an entry before export.
    */
   private sanitizeEntry(entry: Record<string, unknown>): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(entry)) {
-      if (SENSITIVE_FIELDS.has(key)) continue;
-      // Recursively sanitize nested objects AND array elements so sensitive
-      // fields (password/token/apiKey) don't leak inside arrays.
-      if (value && typeof value === "object") {
-        if (Array.isArray(value)) {
-          result[key] = value.map((item) =>
-            item && typeof item === "object" && !Array.isArray(item)
-              ? this.sanitizeEntry(item as Record<string, unknown>)
-              : item,
-          );
-        } else {
-          result[key] = this.sanitizeEntry(value as Record<string, unknown>);
-        }
-      } else {
-        result[key] = value;
-      }
-    }
-    return result;
+    return sanitizeExportRecord(entry);
   }
 
   /**

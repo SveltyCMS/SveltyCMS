@@ -124,7 +124,7 @@ async function loadOneById(
       const payload = [{ ...item }];
       await applyWidgetPipeline(schema, payload, {
         dbAdapter: ctx._dbAdapter,
-        user: options.user || { _id: "system", role: "admin" },
+        user: options.user || { _id: "system", role: "admin", isAdmin: true },
         type: "GET",
         tenantId,
         collectionName: schema.name,

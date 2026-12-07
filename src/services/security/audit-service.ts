@@ -110,6 +110,10 @@ export enum AuditEventType {
   MAGIC_LINK_SUCCESS = "magic_link_success",
   ROLE_MUTATED = "role_mutated",
   ROLE_DELETED = "role_deleted",
+  /** A cross-tenant action authorized by the master-admin claim (or refused). */
+  SYSTEM_ADMIN_OVERRIDE = "system_admin_override",
+  /** Master/system-administrator authority granted (or refused). */
+  SYSTEM_ADMIN_GRANT = "system_admin_grant",
   MEDIA_UPLOADED = "media_uploaded",
   MEDIA_DELETED = "media_deleted",
   SETTINGS_UPDATED = "settings_updated",

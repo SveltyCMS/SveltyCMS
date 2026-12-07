@@ -123,6 +123,32 @@ describe("Distributed revocation markers", () => {
     ).toBe(epoch);
   });
 
+  it("honours a user-scope marker through the shared predicate", async () => {
+    const nodeA = await loadNode();
+    const epoch = await nodeA.publish.publishUserRevocation("user-1", "tenant-alpha");
+    expect(epoch).toBeGreaterThan(0);
+
+    const nodeB = await loadNode();
+    // Node B's in-process epoch is empty: only the distributed read applies.
+    expect(nodeB.epoch.isSessionRevoked(epoch - 1_000, "user-1", "tenant-alpha")).toBe(false);
+
+    expect(
+      await nodeB.publish.isDistributedSessionRevoked("user-1", epoch - 1_000, "tenant-alpha"),
+    ).toBe(true);
+    // A session issued after the marker survives.
+    expect(
+      await nodeB.publish.isDistributedSessionRevoked("user-1", epoch + 1_000, "tenant-alpha"),
+    ).toBe(false);
+    // Scopes stay isolated: another user, or the same id without its tenant
+    // namespace, is untouched.
+    expect(
+      await nodeB.publish.isDistributedSessionRevoked("user-2", epoch - 1_000, "tenant-alpha"),
+    ).toBe(false);
+    expect(await nodeB.publish.isDistributedSessionRevoked("user-1", epoch - 1_000, null)).toBe(
+      false,
+    );
+  });
+
   it("bounds every marker TTL to the longest session lifetime", async () => {
     const node = await loadNode();
     await node.publish.publishGlobalRevocation();

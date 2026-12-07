@@ -31,6 +31,28 @@ function hashToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
 }
 
+/**
+ * SHA-256 of a raw share token, hex encoded. Persisted links store only this
+ * digest; the raw token is returned once at creation and is unrecoverable.
+ */
+export function hashShareToken(raw: string): string {
+  return hashToken(raw);
+}
+
+/**
+ * Comparison of a presented raw token against a persisted link.
+ *
+ * Hash-only, single field: a link stores the SHA-256 digest in `tokenHash` and
+ * nothing else. A row that still holds a raw token does not match here — it is
+ * rewritten by `scripts/migrations/2026-12-06-share-token-hash.ts` before the
+ * read path runs, and a missed row fails closed (no capability) rather than
+ * being honoured from a plaintext secret.
+ */
+export function matchesShareToken(link: { tokenHash?: string | null }, rawToken: string): boolean {
+  if (!rawToken) return false;
+  return link.tokenHash === hashToken(rawToken);
+}
+
 export interface ShareLink {
   _id?: DatabaseId;
   active: boolean;
@@ -48,7 +70,8 @@ export interface ShareLink {
     notify?: boolean;
   };
   passwordHash?: string; // Store hashed
-  token: string;
+  /** SHA-256 of the capability token. The raw token is never persisted. */
+  tokenHash: string;
 }
 
 export interface ShareLog {
@@ -88,7 +111,7 @@ export function createLink(
 
   const rawToken = newToken();
   return {
-    token: hashToken(rawToken),
+    tokenHash: hashToken(rawToken),
     rawToken,
     fileId,
     createdBy: userId,

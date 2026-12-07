@@ -810,7 +810,7 @@ export async function executeFind(
           const payload = [row];
           await applyWidgetPipeline(schema, payload, {
             dbAdapter: ctx._dbAdapter,
-            user: options.user || { _id: "system", role: "admin" },
+            user: options.user || { _id: "system", role: "admin", isAdmin: true },
             type: "GET",
             tenantId,
             collectionName: schema.name,
@@ -998,7 +998,7 @@ export async function executeFind(
       if (hot._hasActiveWidgets) {
         await applyWidgetPipeline(schema, data as EntryData[], {
           dbAdapter: ctx._dbAdapter,
-          user: options.user || { _id: "system", role: "admin" },
+          user: options.user || { _id: "system", role: "admin", isAdmin: true },
           type: "GET",
           tenantId,
           collectionName: schema.name,

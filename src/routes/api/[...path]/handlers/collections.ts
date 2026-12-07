@@ -1771,7 +1771,7 @@ export async function handleCollectionIncrement(
       entryId,
       { [field]: currentVal + amount },
       {
-        user: user || { _id: "system", role: "admin" },
+        user: user || { _id: "system", role: "admin", isAdmin: true },
         tenantId,
         ...(minimal ? { skipReturning: true } : {}),
       },

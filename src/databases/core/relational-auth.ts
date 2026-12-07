@@ -208,7 +208,7 @@ export class RelationalAuthModule implements IAuthAdapter {
       role: activeRole,
       isRegistered: !!dbUser.isRegistered,
       blocked: !!dbUser.blocked,
-      isAdmin: !!dbUser.isAdmin || activeRole === "admin",
+      isAdmin: !!dbUser.isAdmin,
       emailVerified: !!dbUser.emailVerified,
       permissions: (converted as any).permissions || [],
       tenantId: converted.tenantId as DatabaseId | null,
@@ -305,11 +305,6 @@ export class RelationalAuthModule implements IAuthAdapter {
           createdAt: now,
           updatedAt: now,
         };
-
-        // 🚀  Ensure admin role always gets admin flag
-        if (values.role === "admin") {
-          values.isAdmin = true;
-        }
 
         // Diagnostic Logging removed to clean up noisy logs
 
@@ -418,10 +413,6 @@ export class RelationalAuthModule implements IAuthAdapter {
         if (options?.allowPrivilegeEscalation && userData.role) {
           updateData.role = userData.role;
           if (!updateData.roleIds) updateData.roleIds = [userData.role as DatabaseId];
-          // 🚀  If role is admin, ensure isAdmin is true
-          if (userData.role === "admin") {
-            updateData.isAdmin = true;
-          }
         }
 
         const db = this.getDb(options);

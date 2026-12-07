@@ -265,7 +265,7 @@ export class WorkflowService {
     const dbAdapter = await getDbAdapter();
 
     // Ensure only admins can manage workflows
-    if (!user.isAdmin && user.role !== "admin" && user.role !== "super-admin") {
+    if (!isAdmin(user)) {
       deny("Only admins can manage workflows", 403, "FORBIDDEN");
     }
 
@@ -471,7 +471,7 @@ export class WorkflowService {
     options?: { force?: boolean },
   ): Promise<{ flagged: number; enrolled: number }> {
     const dbAdapter = await getDbAdapter();
-    if (!user.isAdmin && user.role !== "admin" && user.role !== "super-admin") {
+    if (!isAdmin(user)) {
       deny("Only admins can delete workflows", 403, "FORBIDDEN");
     }
 

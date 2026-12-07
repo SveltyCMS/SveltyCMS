@@ -43,7 +43,7 @@ describe("sharing — createLink", () => {
   it("generates a valid share link with defaults", () => {
     const link = createLink("file_1" as any, "user_1" as any);
 
-    expect(link.token).toBeTruthy();
+    expect(link.tokenHash).toBeTruthy();
     expect(link.rawToken).toBeTruthy();
     expect(link.rawToken.length).toBeGreaterThan(32);
     expect(link.fileId).toBe("file_1");

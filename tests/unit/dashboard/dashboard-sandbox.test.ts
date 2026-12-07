@@ -62,9 +62,10 @@ describe("isValidDashboardEndpoint", () => {
 });
 
 describe("checkWidgetAccess", () => {
-  it("grants access to admin users unconditionally", () => {
+  it("grants access to admin users unconditionally and never from a role string", () => {
     expect(checkWidgetAccess({ isAdmin: true }, "system:monitoring", true)).toBe(true);
-    expect(checkWidgetAccess({ role: "admin" }, "system:monitoring", true)).toBe(true);
+    // `role` is client-writable — only the server-owned flag is authority.
+    expect(checkWidgetAccess({ role: "admin" }, "system:monitoring", true)).toBe(false);
   });
 
   it("blocks non-admin users from admin-only widgets", () => {

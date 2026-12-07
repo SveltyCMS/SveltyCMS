@@ -453,7 +453,7 @@ async function triggerLifecycleHookAsync(
   }
 
   const { tenantId, user, system } = options;
-  const effectiveUser = system ? { _id: "system", role: "admin" } : user;
+  const effectiveUser = system ? { _id: "system", role: "admin", isAdmin: true } : user;
   const activeTenantId = (tenantId || "default") as string;
 
   let settings: any = {};

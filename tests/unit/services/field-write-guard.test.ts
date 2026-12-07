@@ -83,7 +83,9 @@ describe("hasGuardedFields", () => {
     ] as any;
     expect(hasGuardedFields(fields)).toBe(true);
     expect(canAccessField(fields[0], editor, "read")).toBe(false);
-    expect(canAccessField(fields[0], { _id: "admin", role: "admin" }, "read")).toBe(true);
+    expect(canAccessField(fields[0], { _id: "admin", role: "admin", isAdmin: true }, "read")).toBe(
+      true,
+    );
     expect(
       canAccessField(
         { ...fields[0], permissions: { visibility: "private", readRoles: ["editor"] } },
@@ -118,7 +120,7 @@ describe("assertWriteAllowed", () => {
       assertWriteAllowed(
         guardedFields,
         { title: "x", internal_notes: "secret" },
-        { _id: "admin", role: "admin" },
+        { _id: "admin", role: "admin", isAdmin: true },
       ),
     ).resolves.toBeUndefined();
   });
@@ -179,7 +181,11 @@ describe("read redaction for private visibility", () => {
 
   it("keeps the private field for an admin without copying the envelope", () => {
     const envelope = { success: true, data: { _id: "1", title: "Hello", secretNotes: "payroll" } };
-    const redacted = redactReadEnvelope(envelope, fields, { _id: "admin", role: "admin" });
+    const redacted = redactReadEnvelope(envelope, fields, {
+      _id: "admin",
+      role: "admin",
+      isAdmin: true,
+    });
     expect(redacted).toBe(envelope);
   });
 

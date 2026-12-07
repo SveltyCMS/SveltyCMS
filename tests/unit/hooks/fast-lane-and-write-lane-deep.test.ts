@@ -211,7 +211,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("resolves warm session from locals.turboSessionId fast path (both hit and explicit null)", () => {
-    setTurboAuthContext("stuffed-sess", { _id: "u1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "stuffed-sess",
+      { _id: "u1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
 
     const hitEvent = makeWriteEvent("/api/collections/posts", { sessionCookie: null });
     (hitEvent.locals as unknown as { turboSessionId?: string | null }).turboSessionId =
@@ -224,7 +229,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("blocks WAF violations with 400 (with explicit and default reason)", async () => {
-    setTurboAuthContext("sess-waf", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext("sess-waf", { _id: "a1", role: "admin", isAdmin: true } as never, [], null);
     const turbo = getTurboAuthContext("sess-waf")!;
 
     mocks.wafInspect.mockReturnValueOnce({ blocked: true, reason: "SQLi detected" });
@@ -249,7 +254,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("rejects oversized Content-Length with 413 PAYLOAD_TOO_LARGE", async () => {
-    setTurboAuthContext("sess-413", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext("sess-413", { _id: "a1", role: "admin", isAdmin: true } as never, [], null);
     const turbo = getTurboAuthContext("sess-413")!;
 
     const event = makeWriteEvent("/api/collections/posts", {
@@ -264,7 +269,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("rejects CSRF mismatch with 403 CSRF_VIOLATION and marks __laneCsrfChecked on valid token", async () => {
-    setTurboAuthContext("sess-csrf", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "sess-csrf",
+      { _id: "a1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     const turbo = getTurboAuthContext("sess-csrf")!;
 
     const badEvent = makeWriteEvent("/api/collections/posts", {
@@ -315,7 +325,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("rejects prototype-pollution JSON payload with 400 JsonGuardError", async () => {
-    setTurboAuthContext("sess-guard", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "sess-guard",
+      { _id: "a1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     const turbo = getTurboAuthContext("sess-guard")!;
 
     const event = makeWriteEvent("/api/collections/posts", {
@@ -329,7 +344,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("handles PATCH with projection, expectedVersion, Prefer: return=minimal, and meta envelope", async () => {
-    setTurboAuthContext("sess-patch", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "sess-patch",
+      { _id: "a1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     const turbo = getTurboAuthContext("sess-patch")!;
 
     // 1. Standard PATCH with fields projection and expectedVersion via If-Match
@@ -414,7 +434,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("dispatches all 5 extended collection write routes for warm admins", async () => {
-    setTurboAuthContext("sess-ext", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext("sess-ext", { _id: "a1", role: "admin", isAdmin: true } as never, [], null);
     const resolve = vi.fn();
 
     mocks.handleCollectionBulkCreate.mockResolvedValueOnce(
@@ -513,7 +533,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("handles Idempotency-Key deduplication and replays with security + lane headers", async () => {
-    setTurboAuthContext("sess-idem", { _id: "a-idem", role: "admin" } as never, [], "t1" as never);
+    setTurboAuthContext(
+      "sess-idem",
+      { _id: "a-idem", role: "admin", isAdmin: true } as never,
+      [],
+      "t1" as never,
+    );
     const turbo = getTurboAuthContext("sess-idem")!;
     mocks.create.mockResolvedValueOnce({ success: true, data: { _id: "idem-created" } });
 
@@ -561,7 +586,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("returns 503 WRITE_LANE_UNAVAILABLE when serveWarmCollectionWrite cannot serve, and rethrows non-api errors", async () => {
-    setTurboAuthContext("sess-503", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext("sess-503", { _id: "a1", role: "admin", isAdmin: true } as never, [], null);
     const turbo = getTurboAuthContext("sess-503")!;
 
     // Non-collection path passed directly to serveWarmCollectionWrite -> executeWarmCollectionWrite returns null -> 503
@@ -592,7 +617,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
 
     // Multi-tenant enabled + null tenant on both collection & graphql lanes -> falls through
     mocks.multiTenant = true;
-    setTurboAuthContext("sess-mt-null", { _id: "a1", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "sess-mt-null",
+      { _id: "a1", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
 
     await tryCollectionWriteLane({
       event: makeWriteEvent("/api/collections/posts", {
@@ -637,7 +667,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
   });
 
   it("executes tryGraphqlWriteLane success, __graphqlIsRead audit skip, error envelope, and header template cache eviction", async () => {
-    setTurboAuthContext("sess-gql", { _id: "a-gql", role: "admin" } as never, [], null);
+    setTurboAuthContext(
+      "sess-gql",
+      { _id: "a-gql", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
     const resolve = vi.fn();
 
     // 1. Mutation success -> records audit entry
@@ -726,7 +761,12 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
 
     freshState.setSystemState("READY");
     freshTurbo.clearTurboAuthCache();
-    freshTurbo.setTurboAuthContext("sess-timing", { _id: "a-t", role: "admin" } as never, [], null);
+    freshTurbo.setTurboAuthContext(
+      "sess-timing",
+      { _id: "a-t", role: "admin", isAdmin: true } as never,
+      [],
+      null,
+    );
 
     mocks.create.mockResolvedValueOnce({ success: true, data: { _id: "timed-1" } });
     const resolve = vi.fn();

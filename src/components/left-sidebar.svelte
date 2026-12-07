@@ -135,7 +135,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 	const pluginNavItems = $derived.by(() => {
 		void pluginPageRegistry.version;
 		const u = (page.data.layoutUser ?? page.data.user) as any;
-		const isAdmin = !!u?.isAdmin || u?.role === 'admin' || u?.role === 'super-admin';
+		const isAdmin = !!u?.isAdmin;
 		return pluginPageRegistry
 			.getNavItems()
 			.filter((item) => item.requiredCapabilities.length === 0 || isAdmin);

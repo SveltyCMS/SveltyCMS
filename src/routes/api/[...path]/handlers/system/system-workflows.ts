@@ -199,7 +199,7 @@ export async function handleAutomationRoutes(
     );
   }
 
-  const effectiveTenantId = resolveRequestTenant(event, tenantId, event.locals.user);
+  const effectiveTenantId = await resolveRequestTenant(event, tenantId, event.locals.user);
   const id = segments[1]; // Corrected index: namespace is [0], id is [1]
 
   const { automationService: service } =

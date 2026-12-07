@@ -42,7 +42,7 @@ import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator
 import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
-import { getDistributedRevocationEpoch } from "@src/databases/auth/revocation-publish.server";
+import { isDistributedSessionRevoked as isRevokedDistributed } from "@src/databases/auth/revocation-publish.server";
 import {
   getApiKeyAuthCacheSync,
   getWebsiteTokenAuthCacheSync,
@@ -357,38 +357,6 @@ function deleteSessionEntries<T>(
 const sessionCache = new Map<string, SessionCacheEntry>();
 const lastRefreshAttempt = new Map<string, number>();
 const lastRotationAttempt = new Map<string, number>();
-
-/**
- * Distributed revocation markers: the in-process epoch only covers sessions
- * handled by THIS process. A user logout, a tenant lockout, or a
- * logout-everywhere published on worker A lands in the shared cache
- * (`revocation-publish.server.ts`), so a warm LRU snapshot on worker B cannot
- * outlive the change either.
- *
- * All three scopes are compared against the session's issued-at time. The read
- * memo now lives inside `getDistributedRevocationEpoch()` (one cache read per
- * scope per 5s window) — this module keeps no memo of its own. A scope that
- * needs an id the session does not carry costs no round-trip; a cache failure
- * is fail-open (the in-process epoch and the session rows still apply), but a
- * positive marker is never ignored.
- */
-async function isRevokedDistributed(
-  userId: string | null | undefined,
-  issuedAtMs: number | undefined,
-  tenantId?: string | null,
-): Promise<boolean> {
-  if (!issuedAtMs) return false;
-  const [userEpoch, tenantEpoch, globalEpoch] = await Promise.all([
-    userId ? getDistributedRevocationEpoch("user", userId, tenantId) : Promise.resolve(0),
-    tenantId ? getDistributedRevocationEpoch("tenant", tenantId) : Promise.resolve(0),
-    getDistributedRevocationEpoch("global"),
-  ]);
-  return (
-    (userEpoch > 0 && issuedAtMs < userEpoch) ||
-    (tenantEpoch > 0 && issuedAtMs < tenantEpoch) ||
-    (globalEpoch > 0 && issuedAtMs < globalEpoch)
-  );
-}
 
 /**
  * The one revocation gate every session read path shares (warm LRU snapshot,
@@ -1942,10 +1910,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
                     mfaVerifiedAt: resolution.mfaVerifiedAt,
                     // The session branch has not loaded the full role list yet;
                     // handleAuthorization flips this to true on the same request.
-                    mfaPolicyKnown:
-                      ((locals as any).roles?.length ?? 0) > 0 ||
-                      isAdmin(user) ||
-                      (user as { role?: string }).role === "admin",
+                    mfaPolicyKnown: ((locals as any).roles?.length ?? 0) > 0 || isAdmin(user),
                   }
                 : undefined,
             );
@@ -2483,7 +2448,7 @@ export function primeSessionMemoryCache(
   };
   setSessionInCache(sessionId, entry, resolvedTenant);
   const safeRoles = roles ?? [];
-  const userAdmin = isAdmin(safeUser) || (safeUser as { role?: string }).role === "admin";
+  const userAdmin = isAdmin(safeUser);
   setTurboAuthContext(sessionId, safeUser, safeRoles, resolvedTenant, undefined, undefined, {
     amr,
     mfaVerifiedAt,

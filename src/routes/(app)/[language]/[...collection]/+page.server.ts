@@ -180,7 +180,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     // with no content permissions could otherwise browse every collection. Gate
     // the page on the same capability the REST API requires, and require write
     // capability for the editor/create surface.
-    if (locals.isAdmin !== true && typedUser?.role !== "admin") {
+    if (locals.isAdmin !== true) {
       const roles = locals.roles ?? [];
       const canRead =
         hasPermissionWithRoles(typedUser, "collections:read", roles) ||

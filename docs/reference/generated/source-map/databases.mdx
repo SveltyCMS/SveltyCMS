@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-05"
+updated: "2026-12-07"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-153 files in the `databases` area.
+155 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -34,6 +34,7 @@ tags:
 | `src/databases/auth/credential-auth-cache.ts` | Bearer credential auth cache helpers aligned with the dual-layer cache system. |
 | `src/databases/auth/dashboard-access.ts` | Which permission opens the dashboard page and its endpoints. |
 | `src/databases/auth/default-roles.ts` | Default roles for CMS initialization and fallback |
+| `src/databases/auth/endpoint-authorization.ts` | Fail-closed endpoint authorization shared by the API request hook |
 | `src/databases/auth/google-auth.ts` | Utility functions for Google and GitHub OAuth. |
 | `src/databases/auth/index.ts` | Barrel entry point for the authentication and authorization subsystem. |
 | `src/databases/auth/magic-link.ts` | Passwordless magic-link token creation and email delivery. |
@@ -51,6 +52,7 @@ tags:
 | `src/databases/auth/session-permissions.ts` | Keeps a live session's permission mask in step with the current |
 | `src/databases/auth/session-user.ts` | Credential-free session user snapshots and session anomaly evaluation. |
 | `src/databases/auth/sso-session.ts` | SSO/OIDC session metadata management for RP-Initiated Logout support. |
+| `src/databases/auth/system-admin.ts` | Single decision point for master (system) administrator authority. |
 | `src/databases/auth/totp-replay-registry.ts` | TOTP Replay Attack Prevention Registry |
 | `src/databases/auth/totp.ts` | Time-based One-Time Password (TOTP) implementation for two-factor authentication |
 | `src/databases/auth/two-factor-auth.ts` | Two-Factor Authentication service layer |

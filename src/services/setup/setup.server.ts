@@ -880,12 +880,18 @@ async function completeSetupInternal(
       withSystemScope("bootstrap"),
     );
   } else {
+    // RULE: setup mints the first administrator. With no resolved tenant this
+    // is the MASTER administrator (tenantless + the global "admin" role row);
+    // when a multi-tenant preset resolved `effectiveTenantId`, the account is
+    // tenant-scoped by construction and therefore a tenant admin, not a master
+    // (see src/databases/auth/system-admin.ts).
     const r = await auth.createUserAndSession(
       {
         username: admin.username,
         email: admin.email,
         password: admin.password,
         role: "admin",
+        isAdmin: true,
         isRegistered: true,
         ...(effectiveTenantId ? { tenantId: effectiveTenantId as DatabaseId } : {}),
       },

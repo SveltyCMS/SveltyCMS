@@ -11,7 +11,8 @@ import {
   DELETE as dispatcherDELETE,
 } from "@src/routes/api/[...path]/+server";
 import { automationService } from "@src/services/background/automation/automation-service";
-import { createMockUser, createMockSuperAdmin } from "../utils/mock-factories";
+import { createMockUser } from "../utils/mock-factories";
+import { SYSTEM_ADMIN_ROLES, createMockMasterAdmin } from "../utils/mock-factories/system-admin";
 
 // Mock automation service
 vi.mock("@src/services/background/automation/automation-service", () => ({
@@ -33,9 +34,8 @@ vi.mock("@src/services/core/settings-service", () => ({
 
 describe("Automation API Security - IDOR and Tenant Isolation", () => {
   const mockUser = createMockUser({ _id: "user1", role: "admin" });
-  const mockSuperAdmin = createMockSuperAdmin({
+  const mockMasterAdmin = createMockMasterAdmin({
     _id: "admin1",
-    role: "super-admin",
   });
   const myTenant = "tenant-1";
   const otherTenant = "tenant-2";
@@ -58,10 +58,11 @@ describe("Automation API Security - IDOR and Tenant Isolation", () => {
       expect(automationService.getFlow).toHaveBeenCalledWith(undefined, myTenant);
     });
 
-    it("should allow super-admin to override tenantId via query parameter", async () => {
+    it("should allow a master/system admin to override tenantId via query parameter", async () => {
       const event = {
         locals: {
-          user: mockSuperAdmin,
+          user: mockMasterAdmin,
+          roles: SYSTEM_ADMIN_ROLES,
           tenantId: myTenant,
           __testBypass: true,
         },

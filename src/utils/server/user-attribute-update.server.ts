@@ -16,6 +16,11 @@ import {
   sanitizeClientUserAttributePatch,
 } from "@utils/security/user-attribute-policy";
 import { verifyPassword } from "@src/databases/auth";
+import {
+  evaluateSystemAdmin,
+  isMasterOnlyRoleIdentifier,
+  recordSystemAdminAudit,
+} from "@src/databases/auth/system-admin";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { verifyReauthToken, verifyUserReauthToken } from "@utils/server/session-reauth.server";
 import { AppError, raise, rethrow } from "@utils/error-handling";
@@ -102,12 +107,9 @@ async function recordPrivilegeEscalation(
  * while a role row keeps its display name on `name`.
  */
 function roleGrantsAdmin(role: Role | null | undefined): boolean {
-  if (!role) return false;
-  if (role.isAdmin === true) return true;
-  const name = String(role.name ?? "")
-    .trim()
-    .toLowerCase();
-  return name === "admin" || name === "super-admin";
+  // The role ROW is the authority. A role whose display name is "admin" but
+  // whose row does not carry `isAdmin` grants nothing (fail closed).
+  return role?.isAdmin === true;
 }
 
 /**
@@ -165,11 +167,17 @@ function matchRole(roles: readonly Role[], value: unknown): Role | null {
  * - `roleIds` is kept in step with `role`: the relational mapper prefers
  *   `roleIds[0]` as the active role, and a stale `["admin"]` entry would
  *   otherwise outvote the demotion.
+ * - RULE: master-only role markers (`super-admin`, `owner`, `system`, `master`)
+ *   may only be assigned by a principal the shared decision point accepts as a
+ *   master administrator. `role` is a client-writable field; a tenant admin
+ *   must not be able to promote anyone — including themselves — into a marker
+ *   the tenant override used to trust.
  */
 async function reconcileRoleAssignment(
   event: RequestEvent,
   cms: LocalCMS,
   tenantId: DatabaseId,
+  targetId: string,
   updates: Record<string, unknown>,
 ): Promise<void> {
   const roleValue = updates.role;
@@ -198,6 +206,52 @@ async function reconcileRoleAssignment(
   }
   if (resolved.length === 0) {
     raise(400, "At least one valid role id is required", "UNKNOWN_ROLE");
+  }
+
+  // RULE: granting master authority is decided by the same server-owned claim
+  // as the tenant override (evaluateSystemAdmin). The check runs on the
+  // *resolved* rows, so a client cannot dodge it by sending a display name
+  // instead of an id. A tenant admin keeps full power over tenant-scoped roles.
+  const assignmentDecision = evaluateSystemAdmin(event.locals.user, roles);
+  const masterOnlyRoles = resolved.filter((role) => isMasterOnlyRoleIdentifier(role));
+  if (!assignmentDecision.isSystemAdmin && masterOnlyRoles.length > 0) {
+    logger.warn(
+      `[Auth] Blocked master-role assignment (user=${event.locals.user?._id}, roles=${masterOnlyRoles
+        .map((role) => role._id)
+        .join(",")})`,
+    );
+    await recordSystemAdminAudit({
+      action: "grant_system_authority",
+      result: "failure",
+      actor: event.locals.user,
+      targetTenantId: tenantId,
+      path: event.url.pathname,
+      details: {
+        operation: "update_user_role",
+        targetUserId: targetId,
+        reason: assignmentDecision.reason,
+        requestedRoles: masterOnlyRoles.map((role) => String(role._id)),
+      },
+    });
+    raise(
+      403,
+      "Only a master administrator can grant system administrator authority",
+      "FORBIDDEN_SYSTEM_ROLE",
+    );
+  }
+  if (assignmentDecision.isSystemAdmin && masterOnlyRoles.length > 0) {
+    await recordSystemAdminAudit({
+      action: "grant_system_authority",
+      result: "success",
+      actor: event.locals.user,
+      targetTenantId: tenantId,
+      path: event.url.pathname,
+      details: {
+        operation: "update_user_role",
+        targetUserId: targetId,
+        grantedRoles: masterOnlyRoles.map((role) => String(role._id)),
+      },
+    });
   }
 
   const primary = resolved[0];
@@ -276,8 +330,10 @@ export async function applyUserAttributeUpdate(
   // Only an admin can reach a role/isAdmin write here (the denylist stripped it
   // for everyone else). Validate the assignment against this tenant's roles and
   // recompute `isAdmin` before the row — and every session snapshot — is written.
+  // A tenant admin may pick tenant roles, never a master-only marker; the
+  // decision is delegated to the shared system-admin module.
   if (isAdmin) {
-    await reconcileRoleAssignment(event, cms, tenantId, updates);
+    await reconcileRoleAssignment(event, cms, tenantId, targetIdStr, updates);
   }
 
   // A real password change invalidates every trusted 2FA device: a browser

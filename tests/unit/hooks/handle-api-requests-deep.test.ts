@@ -17,6 +17,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 
 const mocks = vi.hoisted(() => ({
   cacheGet: vi.fn(),
+  cacheGetSync: vi.fn(),
   cacheSet: vi.fn(),
   cacheDelete: vi.fn(),
   cacheClearByPattern: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   API_CACHE_TTL_S: 300,
   cacheService: {
     get: mocks.cacheGet,
+    getSync: mocks.cacheGetSync,
     set: mocks.cacheSet,
     delete: mocks.cacheDelete,
     clearByPattern: mocks.cacheClearByPattern,
@@ -290,7 +292,9 @@ describe("handleApiRequests — GET caching, nocache, refresh, ETag 304, and bac
     const largeBody = JSON.stringify(largeData);
     expect(Buffer.byteLength(largeBody, "utf8")).toBeGreaterThan(1024);
 
-    const event = createApiEvent("/api/collections/posts/list?refresh=true");
+    const event = createApiEvent("/api/collections/posts/list?refresh=true", {
+      headers: { "accept-encoding": "gzip" },
+    });
     const res = await handleApiRequests({
       event,
       resolve: vi.fn().mockResolvedValue(
@@ -311,6 +315,8 @@ describe("handleApiRequests — GET caching, nocache, refresh, ETag 304, and bac
     expect(mocks.buildCompressionVariants).toHaveBeenCalledWith(
       largeBody,
       Buffer.byteLength(largeBody, "utf8"),
+      undefined,
+      ["gzip"],
     );
     // L1 updated with compressed variants + L2 written with collection & gen
     expect(mocks.responseCacheSet).toHaveBeenCalledWith(
@@ -418,7 +424,9 @@ describe("handleApiRequests — GET caching, nocache, refresh, ETag 304, and bac
     // Background compression failure is caught and logged
     mocks.buildCompressionVariants.mockRejectedValueOnce(new Error("zstd exploded"));
     const largeBody = JSON.stringify({ items: "z".repeat(1500) });
-    const bgFailEvent = createApiEvent("/api/collections/posts/search");
+    const bgFailEvent = createApiEvent("/api/collections/posts/search", {
+      headers: { "accept-encoding": "gzip" },
+    });
     const bgFailRes = await handleApiRequests({
       event: bgFailEvent,
       resolve: vi.fn().mockResolvedValue(
@@ -824,5 +832,156 @@ describe("handleApiRequests — mutation invalidation and debounced schedulePatt
     expect(mocks.incrementApiErrors).toHaveBeenCalledTimes(1);
     const json = (await res.json()) as Record<string, unknown>;
     expect(json.success).toBe(false);
+  });
+});
+
+describe("handleApiRequests — one evaluation per per-request concern", () => {
+  const REVIEWER_ROLE = {
+    _id: "reviewer",
+    name: "Reviewer",
+    permissions: ["collections:read", "api:collections"],
+    isAdmin: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.cacheGet.mockResolvedValue(null);
+    mocks.cacheGetSync.mockReturnValue(null);
+    mocks.cacheSet.mockResolvedValue(undefined);
+    mocks.cacheDelete.mockResolvedValue(true);
+    mocks.tryCollectionNotModified.mockReturnValue(null);
+    mocks.buildCompressionVariants.mockResolvedValue({ gzip: Buffer.from("gz") });
+    mocks.getCollectionFields.mockResolvedValue([]);
+    mocks.hasGuardedFields.mockReturnValue(false);
+    mocks.getCollectionEpoch.mockReturnValue(0);
+  });
+
+  // ── Item 1: exactly the encoding the caller negotiated ────────────────────
+  it("builds only the negotiated compression variant", async () => {
+    const body = JSON.stringify({
+      items: Array.from({ length: 40 }, (_, i) => ({ id: i, title: `Post ${i}` })),
+    });
+    const size = Buffer.byteLength(body, "utf8");
+    expect(size).toBeGreaterThan(1024);
+
+    const run = async (acceptEncoding?: string) => {
+      mocks.buildCompressionVariants.mockClear();
+      const event = createApiEvent("/api/collections/posts/list?refresh=true", {
+        headers: acceptEncoding ? { "accept-encoding": acceptEncoding } : {},
+      });
+      await handleApiRequests({
+        event,
+        resolve: vi.fn().mockResolvedValue(
+          new Response(body, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      });
+      await flushMicrotasks();
+      return mocks.buildCompressionVariants;
+    };
+
+    expect(await run("gzip")).toHaveBeenCalledWith(body, size, undefined, ["gzip"]);
+    expect(await run("br")).toHaveBeenCalledWith(body, size, undefined, ["br"]);
+    // Identity clients negotiate nothing — no compressor runs at all.
+    expect(await run()).not.toHaveBeenCalled();
+  });
+
+  // ── Item 2: L1 sync probe first, async read-through only on a miss ────────
+  it("serves an L1 hit from getSync without awaiting cacheService.get", async () => {
+    mocks.cacheGetSync.mockReturnValueOnce({
+      data: { ok: true },
+      body: '{"ok":true}',
+      headers: { "content-type": "application/json" },
+    });
+    const resolve = vi.fn();
+    const res = await handleApiRequests({
+      event: createApiEvent("/api/collections/posts"),
+      resolve,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Cache")).toBe("HIT");
+    expect(resolve).not.toHaveBeenCalled();
+    expect(mocks.cacheGet).not.toHaveBeenCalled();
+  });
+
+  it("awaits the async read-through when the sync probe misses", async () => {
+    mocks.cacheGetSync.mockReturnValueOnce(null);
+    mocks.cacheGet.mockResolvedValueOnce({
+      data: { ok: true },
+      body: '{"ok":true}',
+      headers: { "content-type": "application/json" },
+    });
+    const resolve = vi.fn();
+    const res = await handleApiRequests({
+      event: createApiEvent("/api/collections/posts"),
+      resolve,
+    });
+
+    expect(res.headers.get("X-Cache")).toBe("HIT");
+    expect(mocks.cacheGet).toHaveBeenCalledWith(
+      expect.stringContaining("/api/collections/posts"),
+      "tenant-a",
+    );
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  // ── Item 3: the dispatcher's gate is evaluated once, in the hook ──────────
+  it("records the endpoint decision for the dispatcher when the gate passes", async () => {
+    const event = createApiEvent("/api/collections/posts", {
+      localsExtra: {
+        roles: [{ _id: "admin", name: "Admin", permissions: ["collections:write"], isAdmin: true }],
+      },
+    });
+    const resolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    const res = await handleApiRequests({ event, resolve });
+
+    expect(res.status).toBe(200);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(
+      (event.locals as unknown as { __endpointAuthorized?: boolean }).__endpointAuthorized,
+    ).toBe(true);
+  });
+
+  it("leaves unmapped legacy namespaces to the dispatcher's own fail-closed gate", async () => {
+    // `/api/local/*` is a legacy alias: the hook's coarse gate resolves it to
+    // `collections`, but the dispatcher's map has no `local` namespace and must
+    // keep denying it. The hook must therefore not pre-authorize the request.
+    const event = createApiEvent("/api/local/collections/posts", {
+      localsExtra: {
+        roles: [{ _id: "admin", name: "Admin", permissions: [], isAdmin: true }],
+      },
+    });
+    const res = await handleApiRequests({
+      event,
+      resolve: vi.fn().mockResolvedValue(new Response("ok", { status: 200 })),
+    });
+
+    expect(res.status).toBe(200);
+    expect(
+      (event.locals as unknown as { __endpointAuthorized?: boolean }).__endpointAuthorized,
+    ).toBeUndefined();
+  });
+
+  it("applies the dispatcher's granular gate: a reviewer may not write collections", async () => {
+    // `api:collections` lets the reviewer past the coarse role gate; only
+    // `collections:write` (the dispatcher's gate) stops the write. Skipping
+    // that gate instead of evaluating it here would be a privilege escalation.
+    const event = createApiEvent("/api/collections/posts", {
+      method: "POST",
+      user: { _id: "rev-1", role: "reviewer", isAdmin: false },
+      localsExtra: { roles: [REVIEWER_ROLE] },
+    });
+    const resolve = vi.fn();
+    const res = await handleApiRequests({ event, resolve });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(
+      (event.locals as unknown as { __endpointAuthorized?: boolean }).__endpointAuthorized,
+    ).toBeUndefined();
   });
 });

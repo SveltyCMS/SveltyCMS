@@ -304,7 +304,9 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       expect(mocks.getDefaultRoles).toHaveBeenCalledTimes(1);
       expect(fallbackEv.locals.roles).toEqual(ROLES_FIXTURE);
 
-      // API bypass skips role hydration
+      // API bypass hydrates the role catalog too: server-owned authority
+      // decisions (evaluateSystemAdmin) resolve the caller role ROW, and the
+      // terminal turbo test-bypass otherwise leaves the claim unresolvable.
       mocks.authGetAllRoles.mockClear();
       const apiEv = createAuthzEvent("/api/collections/posts", {
         user: { _id: "u3", role: "editor" },
@@ -312,6 +314,18 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
         localsExtra: { __testBypass: true },
       });
       await handleAuthorization({ event: apiEv, resolve });
+      expect(mocks.authGetAllRoles).toHaveBeenCalledTimes(1);
+      expect(apiEv.locals.roles).toEqual(ROLES_FIXTURE);
+      expect(apiEv.locals.callerRoles).toBeDefined();
+
+      // /api/testing never evaluates authority, so it stays zero-cost.
+      mocks.authGetAllRoles.mockClear();
+      const testingEv = createAuthzEvent("/api/testing", {
+        user: { _id: "u4", role: "editor" },
+        tenantId: "tenant-api-bypass",
+        localsExtra: { __testBypass: true },
+      });
+      await handleAuthorization({ event: testingEv, resolve });
       expect(mocks.authGetAllRoles).not.toHaveBeenCalled();
     });
 

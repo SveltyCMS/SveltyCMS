@@ -28,12 +28,12 @@ import type { DatabaseId, User } from "@src/databases/db-interface";
 const cache = vi.hoisted(() => {
   const store = new Map<string, { value: unknown; ttl: number }>();
   const key = (name: string, tenantId?: string | null) => `${tenantId ?? "default"}:${name}`;
+  const readMarker = async (name: string, tenantId?: string | null) =>
+    store.get(key(name, tenantId))?.value ?? null;
   return {
     store,
-    get: vi.fn(
-      async (name: string, tenantId?: string | null) =>
-        store.get(key(name, tenantId))?.value ?? null,
-    ),
+    readMarker,
+    get: vi.fn(readMarker),
     set: vi.fn(async (name: string, value: unknown, ttl: number, tenantId?: string | null) => {
       store.set(key(name, tenantId), { value, ttl });
     }),
@@ -137,6 +137,9 @@ describe("session store honours distributed revocation markers (node B)", () => 
   beforeEach(() => {
     cache.store.clear();
     vi.clearAllMocks();
+    // `clearAllMocks` keeps implementations; restore the healthy reader in case
+    // a fail-open test overrode it.
+    cache.get.mockImplementation(cache.readMarker);
     vi.resetModules();
     vi.doUnmock("@src/databases/auth/session-manager");
   });
@@ -201,9 +204,13 @@ describe("session store honours distributed revocation markers (node B)", () => 
     await nodeA.publish.publishTenantRevocation("tenant-alpha");
 
     const nodeB = await loadNode();
-    // First read (the tenant scope) fails; the local epoch is empty, so the
-    // session must survive instead of logging every user out.
-    cache.get.mockRejectedValueOnce(new Error("cache down"));
+    // The tenant-scope read fails; the local epoch is empty, so the session must
+    // survive instead of logging every user out. (User/global reads stay healthy:
+    // the predicate now asks all three scopes, so the failure must be targeted.)
+    cache.get.mockImplementation(async (name: string, tenantId?: string | null) => {
+      if (name.startsWith("auth:revoke:tenant:")) throw new Error("cache down");
+      return cache.readMarker(name, tenantId);
+    });
 
     const manager = new nodeB.sessions.InMemorySessionManager();
     const issuedBefore = Date.now() - 60_000;
@@ -211,6 +218,7 @@ describe("session store honours distributed revocation markers (node B)", () => 
     expect(await manager.get("session-cache-down")).not.toBeNull();
 
     // A positive marker on a healthy read is always honoured (no fail-open).
+    cache.get.mockImplementation(cache.readMarker);
     const nodeC = await loadNode();
     const managerC = new nodeC.sessions.InMemorySessionManager();
     await managerC.set("session-healthy", makeUser(), inOneHour(), { issuedAtMs: issuedBefore });

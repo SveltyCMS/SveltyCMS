@@ -157,16 +157,37 @@ export function generateTokenWithExpiry(expirationMinutes = 60): {
 }
 
 /**
- * Canonical administrator check across all database dialects and role formats.
+ * Canonical administrator check.
  *
- * Handles:
- * - SQLite numeric booleans (`isAdmin: 1` or `"1"`)
- * - Native boolean (`isAdmin: true`)
- * - Role names (`role: "admin"` or `role: "super-admin"`)
+ * Authority is the server-owned `isAdmin` flag on the user row — never a role
+ * name. `role` is a client-writable field (the user create/update APIs accept
+ * it), so treating the literal strings `admin`/`super-admin` as authority was
+ * an escalation: a tenant administrator could write one and be trusted by every
+ * caller of this helper.
+ *
+ * The flag is derived from the assigned role ROW
+ * (`reconcileRoleAssignment` in `user-attribute-update.server.ts`, which reads
+ * `role.isAdmin`), and the cross-tenant decision is made by the single resolver
+ * in `./system-admin.ts`. A missing role row therefore grants nothing.
+ *
+ * SQLite returns the flag as `1`/`"1"`; that dialect tolerance is the only
+ * accepted non-boolean form.
  */
 export function isAdmin(user: any): boolean {
   if (!user) return false;
-  if (user.isAdmin === true || user.isAdmin === 1 || user.isAdmin === "1") return true;
-  const role = String(user.role ?? "").toLowerCase();
-  return role === "admin" || role === "super-admin";
+  return user.isAdmin === true || user.isAdmin === 1 || user.isAdmin === "1";
+}
+
+/**
+ * True when the principal is bound to a tenant.
+ *
+ * The tenant binding is written by the server at provisioning/session time and
+ * is on the client-write denylist (`PRIVILEGED_USER_FIELDS` contains `tenantId`),
+ * so it is the one placement signal a caller cannot forge in a request body.
+ * Master/system-admin authority is decided in `./system-admin.ts`, which is the
+ * single decision point shared by REST and GraphQL.
+ */
+export function isTenantScoped(user: any): boolean {
+  const tenantId = user?.tenantId;
+  return tenantId !== undefined && tenantId !== null && String(tenantId).trim() !== "";
 }

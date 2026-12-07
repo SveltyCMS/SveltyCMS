@@ -4,11 +4,13 @@
  *
  * Covers the capability model of `/share/[token]?id=…`:
  * - a password-protected link is flagged for the landing page (`passwordRequired`)
- * - both the API field (`expiresAt`) and the legacy field (`expiry`) expire a link
+ * - only the hashed capability (`tokenHash`) resolves a link; a raw `token`
+ *   row fails closed until the migration rewrites it
  * - a request that resolves a tenant cannot open another tenant's media
  * - a tenantless request (bare domain) may, because the token is the capability
  */
 
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { findOne } = vi.hoisted(() => ({ findOne: vi.fn() }));
@@ -22,13 +24,15 @@ import type { DatabaseId, ISODateString } from "@src/content/types";
 
 const MEDIA_ID = "media_share_1" as DatabaseId;
 const TOKEN = "share-token-abc";
+const TOKEN_HASH = createHash("sha256").update(TOKEN).digest("hex");
 
 interface SharedLinkFixture {
   active?: boolean;
   expiresAt?: string;
   expiry?: string;
   passwordHash?: string;
-  token: string;
+  token?: string;
+  tokenHash?: string;
 }
 
 interface MediaFixture {
@@ -81,7 +85,7 @@ describe("share page server load", () => {
     findOne.mockResolvedValue({
       success: true,
       data: mediaFixture([
-        { token: TOKEN, passwordHash: "scrypt$00112233445566778899aabbccddeeff$deadbeef" },
+        { tokenHash: TOKEN_HASH, passwordHash: "scrypt$00112233445566778899aabbccddeeff$deadbeef" },
       ]),
     });
 
@@ -109,37 +113,50 @@ describe("share page server load", () => {
   });
 
   it("leaves links without a password hash downloadable", async () => {
-    findOne.mockResolvedValue({ success: true, data: mediaFixture([{ token: TOKEN }]) });
+    findOne.mockResolvedValue({
+      success: true,
+      data: mediaFixture([{ tokenHash: TOKEN_HASH }]),
+    });
 
     const data = await load(loadEvent(String(MEDIA_ID)));
 
     expect(data).toMatchObject({ passwordRequired: false });
   });
 
-  it("expires a link that stores the API field `expiresAt`", async () => {
+  it("expires a link that stores `expiresAt`", async () => {
     findOne.mockResolvedValue({
       success: true,
       data: mediaFixture([
-        { token: TOKEN, expiresAt: new Date(Date.now() - 60_000).toISOString() },
+        { tokenHash: TOKEN_HASH, expiresAt: new Date(Date.now() - 60_000).toISOString() },
       ]),
     });
 
     await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 410 });
   });
 
-  it("expires a link that stores the legacy field `expiry`", async () => {
+  it("does not honour a raw token, and ignores the removed legacy expiry field", async () => {
+    // Pre-migration row: the capability sits in plaintext in `token`.
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: TOKEN, expiry: new Date(Date.now() - 60_000).toISOString() }]),
+      data: mediaFixture([{ token: TOKEN } as never]),
     });
+    await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 404 });
 
-    await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 410 });
+    // `expiry` is no longer read: the migrated row carries `expiresAt`, and a
+    // stale `expiry` cannot expire a link that has none.
+    findOne.mockResolvedValue({
+      success: true,
+      data: mediaFixture([
+        { tokenHash: TOKEN_HASH, expiry: new Date(Date.now() - 60_000).toISOString() } as never,
+      ]),
+    });
+    await expect(load(loadEvent(String(MEDIA_ID)))).resolves.toMatchObject({ token: TOKEN });
   });
 
   it("rejects a cross-tenant media id when the request resolves a tenant", async () => {
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: TOKEN }], { tenantId: "tenant_b" as DatabaseId }),
+      data: mediaFixture([{ tokenHash: TOKEN_HASH }], { tenantId: "tenant_b" as DatabaseId }),
     });
 
     await expect(load(loadEvent(String(MEDIA_ID), "tenant_a" as DatabaseId))).rejects.toMatchObject(
@@ -150,7 +167,7 @@ describe("share page server load", () => {
   it("allows the same tenant and tenantless (bare-domain) requests", async () => {
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: TOKEN }], { tenantId: "tenant_a" as DatabaseId }),
+      data: mediaFixture([{ tokenHash: TOKEN_HASH }], { tenantId: "tenant_a" as DatabaseId }),
     });
 
     await expect(
@@ -159,7 +176,7 @@ describe("share page server load", () => {
 
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: TOKEN }], { tenantId: "tenant_a" as DatabaseId }),
+      data: mediaFixture([{ tokenHash: TOKEN_HASH }], { tenantId: "tenant_a" as DatabaseId }),
     });
     await expect(load(loadEvent(String(MEDIA_ID), null))).resolves.toMatchObject({ token: TOKEN });
   });
@@ -167,13 +184,15 @@ describe("share page server load", () => {
   it("rejects revoked and unknown tokens", async () => {
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: TOKEN, active: false }]),
+      data: mediaFixture([{ tokenHash: TOKEN_HASH, active: false }]),
     });
     await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 404 });
 
     findOne.mockResolvedValue({
       success: true,
-      data: mediaFixture([{ token: "some-other-token" }]),
+      data: mediaFixture([
+        { tokenHash: createHash("sha256").update("some-other-token").digest("hex") },
+      ]),
     });
     await expect(load(loadEvent(String(MEDIA_ID)))).rejects.toMatchObject({ status: 404 });
   });

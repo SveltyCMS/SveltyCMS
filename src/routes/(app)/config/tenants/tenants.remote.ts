@@ -10,6 +10,7 @@
 import { command, getRequestEvent } from "$app/server";
 import { raise } from "@utils/error-handling";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import * as v from "valibot";
 
 const tenantIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
@@ -54,7 +55,9 @@ const guardAdmin = () => {
     raise(401, "Unauthorized", "UNAUTHORIZED");
   }
 
-  if (!event.locals.isAdmin || event.locals.user.tenantId) {
+  // RULE: tenant lifecycle is master-only — the same server-owned claim used
+  // by the REST dispatcher and GraphQL tenant resolver.
+  if (!evaluateSystemAdmin(event.locals.user, event.locals.roles).isSystemAdmin) {
     raise(403, "Forbidden", "FORBIDDEN");
   }
 

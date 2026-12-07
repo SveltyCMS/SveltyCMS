@@ -379,6 +379,7 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
         _id: "u-turbo-1",
         email: "turbo@test.com",
         role: "admin",
+        isAdmin: true,
         tenantId: "t-origin",
       } as unknown as User;
       const roles = [

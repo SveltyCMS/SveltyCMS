@@ -124,7 +124,7 @@ describe("Forms API Handler", () => {
   it("returns submissions for authenticated users on GET", async () => {
     const cms = createMockCms();
     const event = createMockEvent("GET");
-    (event.locals as any).user = { _id: "admin_1", role: "admin" };
+    (event.locals as any).user = { _id: "admin_1", role: "admin", isAdmin: true };
 
     const res = await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
     expect(res.status).toBe(200);

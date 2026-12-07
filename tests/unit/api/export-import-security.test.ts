@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { createMockUser, createMockSuperAdmin, createDbAdapterStub } from "../utils/mock-factories";
+import { createMockUser, createDbAdapterStub } from "../utils/mock-factories";
+import { SYSTEM_ADMIN_ROLES, createMockMasterAdmin } from "../utils/mock-factories/system-admin";
 
 let dispatcherPOST: any;
 beforeAll(async () => {
@@ -78,9 +79,8 @@ describe("Export/Import API Security - Tenant Isolation", () => {
     _id: "admin1",
     role: "admin",
   });
-  const mockSuperAdmin = createMockSuperAdmin({
+  const mockMasterAdmin = createMockMasterAdmin({
     _id: "super1",
-    role: "super-admin",
   });
   const myTenant = "tenant-1";
   const otherTenant = "tenant-2";
@@ -112,11 +112,12 @@ describe("Export/Import API Security - Tenant Isolation", () => {
       );
     });
 
-    it("should allow super-admin to override tenantId", async () => {
+    it("should allow a master/system admin to override tenantId", async () => {
       const event = {
         params: { path: "export" },
         locals: {
-          user: mockSuperAdmin,
+          user: mockMasterAdmin,
+          roles: SYSTEM_ADMIN_ROLES,
           tenantId: myTenant,
           __testBypass: true,
         },

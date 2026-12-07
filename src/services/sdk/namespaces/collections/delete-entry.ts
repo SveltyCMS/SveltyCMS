@@ -57,7 +57,7 @@ export async function executeDelete(
     if (ownP) await ownP;
   }
 
-  const effectiveUser = system ? { _id: "system", role: "admin" } : user;
+  const effectiveUser = system ? { _id: "system", role: "admin", isAdmin: true } : user;
   const transaction = (options as { transaction?: unknown }).transaction;
 
   const inboundRules = await enforceOnDeleteBeforeDelete({

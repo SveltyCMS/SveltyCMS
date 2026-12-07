@@ -17,6 +17,7 @@ function adminUser(id: string, tenantId: string | null, blocked = false): User {
     _id: id as DatabaseId,
     email: `${id}@test.de`,
     role: "admin",
+    isAdmin: true,
     blocked,
     tenantId: tenantId as DatabaseId | null,
   } as User;
