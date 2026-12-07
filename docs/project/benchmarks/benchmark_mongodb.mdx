@@ -72,7 +72,7 @@ tags:
 
 ### Historical pulse
 
-> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite)
+> **Scope:** Sparklines only — full run tables: `tests/benchmarks/results/history.sqlite`
 
 | Metric | Trend | Sparkline | Latest |
 | ------ | ----- | --------- | ------ |
@@ -428,7 +428,7 @@ quadrantChart
 
 > **Scope:** Sparklines only — full run tables live in `history.sqlite` (link below). Runs = sparkline bar count.
 
-**Detail:** [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='mongodb' AND redis=0 ORDER BY timestamp DESC`
+**Detail:** `tests/benchmarks/results/history.sqlite` · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='mongodb' AND redis=0 ORDER BY timestamp DESC`
 
 **Series:** 54 · **DB:** mongodb
 

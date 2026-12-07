@@ -181,6 +181,20 @@ if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
   OK=$((OK + 1))
 fi
 
+# Step 1a2 — Environment preflight.
+#
+# Every step below assumes services outside the repository: a real Redis for the
+# L2 contract suite, an installed dependency tree, a build that matches the
+# manifests. When one is missing the gate does not say so — it runs the build,
+# the suite and the integration harness, then fails ten-plus minutes later with
+# a stack trace from inside a test. Measured on 2026-12-07: two pushes burned
+# 13m10s each on a Redis that answered NOAUTH. This check costs <2s and prints
+# the command that fixes the environment.
+TOTAL=$((TOTAL + 1))
+if run "🚦  Gate preflight (environment)" bun run scripts/dev/preflight-gate.ts; then
+  OK=$((OK + 1))
+fi
+
 # Step 1b — Workflow YAML & action pinning whenever .github/ files changed
 if has_push_changes '^\.github/'; then
   if run "🧩  Workflow YAML" bun run scripts/check/check-workflow-yaml.ts && run "📌  Pinned actions" bun run scripts/check/check-pinned-actions.ts; then
@@ -273,13 +287,37 @@ elif run "✅  Quality Gate (check)" pm_run check; then
   record_gate check
 fi
 
-# Step 4a — Full unit test suite (pre-commit runs --changed; pre-push verifies the full suite)
+# Step 4a — Unit tests, scoped by what the push actually touches.
+#
+# CI runs the complete suite on every PR (unit job, coverage job, kernel and
+# extension jobs). Running the same 10k tests again on the developer's machine
+# before every push cost a measured 13m10s per branch for a gate that CI
+# re-runs anyway, which is how a gate gets bypassed with --no-verify.
+#
+# So: changed paths run their related tests (`test:unit:changed`, the same
+# mapping pre-commit uses). A push that reaches into a kernel surface — auth,
+# databases, hooks, security utilities, the test harness or the dependency
+# manifest — still runs the full suite, and `FULL_GATE=1` forces it for a
+# release push. The full-suite result is cached under its own gate name so a
+# scoped run can never satisfy it.
+UNIT_CORE_PATHS='^(src/databases/|src/hooks/|src/utils/security/|src/services/core/|scripts/test/|tests/config/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)'
 if gate_cached unit; then
   info "Full unit tests already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🧪  Unit tests (full suite)" pm_run test:unit; then
+elif ! has_push_changes '^(src/|tests/|vitest|package\.json|bun\.lock)'; then
+  info "No source or test changes — skipping unit tests"
   OK=$((OK + 1))
-  record_gate unit
+elif [ "${FULL_GATE:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
+  if run "🧪  Unit tests (full suite)" pm_run test:unit; then
+    OK=$((OK + 1))
+    record_gate unit
+  fi
+elif gate_cached unit-scoped; then
+  info "Changed-path unit tests already passed for this tree — skipping"
+  OK=$((OK + 1))
+elif run "🧪  Unit tests (changed paths)" pm_run test:unit:changed; then
+  OK=$((OK + 1))
+  record_gate unit-scoped
 fi
 
 # Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
@@ -348,8 +386,10 @@ fi
 # afterwards as a second line of defence.
 
 # Step 5 — CVE audit (info only — cookie low vuln blocked on SvelteKit upstream)
-# bun audit --severity=high exits 1 even for low severity (bun bug), so we show output but don't block.
-"$PM_BIN" audit --severity=high 2>&1 || true
+# `bun audit` takes --audit-level, not --severity: the old flag was rejected by
+# the CLI, so this check failed instantly and never reported anything. Still
+# informational — the audit must not block a push on an advisory we cannot fix.
+"$PM_BIN" audit --audit-level=high 2>&1 || true
 OK=$((OK + 1))
 
 # Secret misuse, hardware tiers, tenant isolation and the deploy-backdoor probe
