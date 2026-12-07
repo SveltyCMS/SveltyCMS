@@ -421,18 +421,8 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     id: "auth-api-permission-fail-open",
     file: "src/databases/auth/api-permissions.ts",
     description: "hasApiPermission: an endpoint absent from the map/trie is allowed",
-    find: [
-      "  if (!allowedRoles) {",
-      "    // If endpoint is not defined, deny access by default (secure by default)",
-      "    return false;",
-      "  }",
-    ].join("\n"),
-    replace: [
-      "  if (!allowedRoles) {",
-      "    // If endpoint is not defined, deny access by default (secure by default)",
-      "    return true;",
-      "  }",
-    ].join("\n"),
+    find: "  if (!entry) return false;",
+    replace: "  if (!entry) return true;",
     tests: ["tests/unit/auth/api-permissions.test.ts"],
   },
   {
