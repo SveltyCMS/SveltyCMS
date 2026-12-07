@@ -99,6 +99,41 @@ interface CommerceContext {
 
 type CommerceActionHandler = (ctx: CommerceContext) => Promise<Response>;
 
+const str = (v: unknown): string => String(v || "").trim();
+const optStr = (v: unknown): string | undefined => (v ? String(v) : undefined);
+const itemsOf = (order: Record<string, unknown>): CartView["items"] =>
+  Array.isArray(order.items) ? (order.items as CartView["items"]) : [];
+const cartKey = (ctx: Pick<CommerceContext, "sessionId" | "customerId" | "currency">) => ({
+  sessionId: ctx.sessionId,
+  customerId: ctx.customerId,
+  currency: ctx.currency,
+});
+
+async function loadOwnedOrder(
+  store: CommerceStore,
+  orderId: string,
+  owns: (order: Record<string, unknown>) => boolean,
+): Promise<Record<string, unknown>> {
+  const order = await store.findOne("orders", { _id: orderId });
+  if (!order || !owns(order)) raise(404, "Order not found.", "ORDER_NOT_FOUND");
+  return order;
+}
+
+async function withRouteErrors(
+  label: string,
+  fallbackMsg: string,
+  fn: () => Promise<Response>,
+): Promise<Response> {
+  try {
+    return await fn();
+  } catch (err: unknown) {
+    rethrow(err);
+    if (!isAppError(err)) logger.error(`[${label}] route failed`, err);
+    if (isAppError(err)) throw err;
+    throw new AppError((err as Error).message || fallbackMsg, 500);
+  }
+}
+
 async function readJson(event: RequestEvent): Promise<Record<string, unknown>> {
   try {
     const body = await event.request.json();
@@ -109,29 +144,21 @@ async function readJson(event: RequestEvent): Promise<Record<string, unknown>> {
   }
 }
 
-async function handleCommerceCart({
-  event,
-  store,
-  sessionId,
-  customerId,
-  currency,
-}: CommerceContext): Promise<Response> {
+async function handleCommerceCart(ctx: CommerceContext): Promise<Response> {
+  const { event, store, customerId } = ctx;
+  const key = cartKey(ctx);
   if (event.request.method === "GET") {
     if (customerId) {
-      const merged = await mergeCartOnLogin(store, { sessionId, customerId, currency });
-      return successResponse(event, merged);
+      return successResponse(event, await mergeCartOnLogin(store, { ...key, customerId }));
     }
-    const cart = await getOrCreateCart(store, { sessionId, customerId, currency });
-    return successResponse(event, cart);
+    return successResponse(event, await getOrCreateCart(store, key));
   }
   if (event.request.method === "POST") {
     const [body, allowBundles] = await Promise.all([readJson(event), isCommercePro()]);
     const cart = await addCartItem(store, {
-      sessionId,
-      customerId,
-      currency,
+      ...key,
       productId: String(body.productId || ""),
-      variantSku: body.variantSku ? String(body.variantSku) : undefined,
+      variantSku: optStr(body.variantSku),
       qty: Number(body.qty ?? 1),
       allowBundles,
     });
@@ -140,11 +167,9 @@ async function handleCommerceCart({
   const body = await readJson(event);
   if (event.request.method === "PATCH" || event.request.method === "DELETE") {
     const cart = await updateCartItem(store, {
-      sessionId,
-      customerId,
-      currency,
+      ...key,
       productId: String(body.productId || ""),
-      variantSku: body.variantSku ? String(body.variantSku) : undefined,
+      variantSku: optStr(body.variantSku),
       qty: event.request.method === "DELETE" ? 0 : Number(body.qty ?? 0),
     });
     return successResponse(event, cart);
@@ -152,17 +177,11 @@ async function handleCommerceCart({
   raise(405, "Method not allowed.", "METHOD_NOT_ALLOWED");
 }
 
-async function handleCommerceQuote({
-  event,
-  store,
-  sessionId,
-  customerId,
-  currency,
-  pluginSettings,
-}: CommerceContext): Promise<Response> {
+async function handleCommerceQuote(ctx: CommerceContext): Promise<Response> {
+  const { event, store, pluginSettings } = ctx;
   const [body, cart, allowGiftCards] = await Promise.all([
     readJson(event),
-    getOrCreateCart(store, { sessionId, customerId, currency }),
+    getOrCreateCart(store, cartKey(ctx)),
     isCommercePro(),
   ]);
   const digitalOnly = cartIsDigitalOnly(cart);
@@ -171,9 +190,9 @@ async function handleCommerceQuote({
     store,
     cart,
     {
-      country: body.country ? String(body.country) : undefined,
-      state: body.state ? String(body.state) : undefined,
-      giftCardCode: body.giftCardCode ? String(body.giftCardCode) : undefined,
+      country: optStr(body.country),
+      state: optStr(body.state),
+      giftCardCode: optStr(body.giftCardCode),
     },
     { allowGiftCards, pricesIncludeTax: legal.pricesIncludeTax },
   );
@@ -184,22 +203,17 @@ async function handleCommerceQuote({
   });
 }
 
-async function handleCommerceCoupon({
-  event,
-  store,
-  sessionId,
-  customerId,
-  currency,
-}: CommerceContext): Promise<Response> {
+async function handleCommerceCoupon(ctx: CommerceContext): Promise<Response> {
+  const { event, store } = ctx;
+  const key = cartKey(ctx);
   const body = await readJson(event);
   const code = body.code == null || body.code === "" ? null : String(body.code);
   if (code) {
-    const withCode = await setCartCoupon(store, { sessionId, customerId, currency, code });
+    const withCode = await setCartCoupon(store, { ...key, code });
     await quoteCart(store, withCode, {}, { allowGiftCards: false });
     return successResponse(event, withCode);
   }
-  const cleared = await setCartCoupon(store, { sessionId, customerId, currency, code: null });
-  return successResponse(event, cleared);
+  return successResponse(event, await setCartCoupon(store, { ...key, code: null }));
 }
 
 async function handleCommerceWithdraw({
@@ -223,7 +237,7 @@ async function handleCommerceWithdraw({
     email: String(order.customerEmail || body.email || ""),
     total: `${order.total ?? ""} ${order.currency ?? currency}`,
     status: String(order.status || ""),
-    items: formatOrderItems((order.items as CartView["items"]) || []),
+    items: formatOrderItems(itemsOf(order)),
     withdrawalAt: String(order.withdrawalAt || ""),
     legalName: legal.legalName,
   });
@@ -497,95 +511,101 @@ interface OrderSubContext {
   owns: (order: Record<string, unknown>) => boolean;
 }
 
-type OrderSubActionHandler = (subCtx: OrderSubContext) => Promise<Response | null>;
+type OrderSubActionHandler = {
+  mutating?: boolean;
+  handle: (subCtx: OrderSubContext) => Promise<Response>;
+};
 
 const ORDER_SUB_ACTION_MAP = new Map<string, OrderSubActionHandler>([
   [
     "refund",
-    async ({ ctx: { event, store }, orderId, isAdmin }) => {
-      if (event.request.method === "GET") return null;
-      if (!isAdmin) raise(403, "Only store staff can refund.", "FORBIDDEN");
-      const refunded = await refundOrder(store, orderId);
-      await sendOrderRefunded({
-        orderNumber: String(refunded.orderNumber),
-        email: String(refunded.customerEmail),
-        total: String(refunded.total ?? ""),
-        status: "refunded",
-        items: formatOrderItems((refunded.items as CartView["items"]) || []),
-      });
-      return successResponse(event, refunded);
+    {
+      mutating: true,
+      handle: async ({ ctx: { event, store }, orderId, isAdmin }) => {
+        if (!isAdmin) raise(403, "Only store staff can refund.", "FORBIDDEN");
+        const refunded = await refundOrder(store, orderId);
+        await sendOrderRefunded({
+          orderNumber: String(refunded.orderNumber),
+          email: String(refunded.customerEmail),
+          total: String(refunded.total ?? ""),
+          status: "refunded",
+          items: formatOrderItems(itemsOf(refunded)),
+        });
+        return successResponse(event, refunded);
+      },
     },
   ],
   [
     "cancel",
-    async ({ ctx: { event, store }, orderId, owns }) => {
-      if (event.request.method === "GET") return null;
-      const order = await store.findOne("orders", { _id: orderId });
-      if (!order || !owns(order)) raise(404, "Order not found.", "ORDER_NOT_FOUND");
-      const cancelled = await cancelOrder(store, orderId);
-      return successResponse(event, cancelled);
+    {
+      mutating: true,
+      handle: async ({ ctx: { event, store }, orderId, owns }) => {
+        await loadOwnedOrder(store, orderId, owns);
+        return successResponse(event, await cancelOrder(store, orderId));
+      },
     },
   ],
   [
     "reorder",
-    async ({ ctx: { event, store, sessionId, customerId, currency }, orderId, owns }) => {
-      if (event.request.method === "GET") return null;
-      const order = await store.findOne("orders", { _id: orderId });
-      if (!order || !owns(order)) raise(404, "Order not found.", "ORDER_NOT_FOUND");
-      const items = Array.isArray(order.items) ? (order.items as CartView["items"]) : [];
-      let cart = await getOrCreateCart(store, { sessionId, customerId, currency });
-      for (const line of items) {
-        cart = await addCartItem(store, {
-          sessionId,
-          customerId,
-          currency,
-          productId: line.productId,
-          variantSku: line.variantSku,
-          qty: line.qty,
-        });
-      }
-      return successResponse(event, cart);
+    {
+      mutating: true,
+      handle: async ({ ctx, orderId, owns }) => {
+        const order = await loadOwnedOrder(ctx.store, orderId, owns);
+        const key = cartKey(ctx);
+        let cart = await getOrCreateCart(ctx.store, key);
+        for (const line of itemsOf(order)) {
+          cart = await addCartItem(ctx.store, {
+            ...key,
+            productId: line.productId,
+            variantSku: line.variantSku,
+            qty: line.qty,
+          });
+        }
+        return successResponse(ctx.event, cart);
+      },
     },
   ],
   [
     "ship",
-    async ({ ctx: { event, store }, orderId, isAdmin }) => {
-      if (event.request.method === "GET") return null;
-      if (!isAdmin) raise(403, "Only store staff can mark shipped.", "FORBIDDEN");
-      const body = await readJson(event);
-      const shipped = await transitionOrder(store, orderId, "shipped");
-      const trackingUrl = body.trackingUrl ? String(body.trackingUrl).trim() : "";
-      const safeTrackingUrl = /^https?:\/\//i.test(trackingUrl) ? trackingUrl : "";
-      await Promise.all([
-        ...(safeTrackingUrl
-          ? [store.update("orders", orderId, { trackingUrl: safeTrackingUrl })]
-          : []),
-        sendOrderShipped({
-          orderNumber: String(shipped.orderNumber),
-          email: String(shipped.customerEmail),
-          total: String(shipped.total ?? ""),
-          status: "shipped",
-          items: formatOrderItems((shipped.items as CartView["items"]) || []),
-          trackingUrl: safeTrackingUrl || String(shipped.trackingUrl || ""),
-        }),
-      ]);
-      return successResponse(event, shipped);
+    {
+      mutating: true,
+      handle: async ({ ctx: { event, store }, orderId, isAdmin }) => {
+        if (!isAdmin) raise(403, "Only store staff can mark shipped.", "FORBIDDEN");
+        const body = await readJson(event);
+        const shipped = await transitionOrder(store, orderId, "shipped");
+        const trackingUrl = str(body.trackingUrl);
+        const safeTrackingUrl = /^https?:\/\//i.test(trackingUrl) ? trackingUrl : "";
+        await Promise.all([
+          ...(safeTrackingUrl
+            ? [store.update("orders", orderId, { trackingUrl: safeTrackingUrl })]
+            : []),
+          sendOrderShipped({
+            orderNumber: String(shipped.orderNumber),
+            email: String(shipped.customerEmail),
+            total: String(shipped.total ?? ""),
+            status: "shipped",
+            items: formatOrderItems(itemsOf(shipped)),
+            trackingUrl: safeTrackingUrl || String(shipped.trackingUrl || ""),
+          }),
+        ]);
+        return successResponse(event, shipped);
+      },
     },
   ],
   [
     "downloads",
-    async ({ ctx: { event, store, scoped }, orderId, owns }) => {
-      const order = await store.findOne("orders", { _id: orderId });
-      if (!order || !owns(order)) raise(404, "Order not found.", "ORDER_NOT_FOUND");
-      if (!paidStatuses().has(String(order.status))) {
-        raise(403, "Downloads are available after payment.", "NOT_PAID");
-      }
-      const items = Array.isArray(order.items) ? (order.items as CartView["items"]) : [];
-      const files = await resolveDownloadFiles(store, items, {
-        tenantId: String(scoped),
-        orderId,
-      });
-      return successResponse(event, files);
+    {
+      handle: async ({ ctx: { event, store, scoped }, orderId, owns }) => {
+        const order = await loadOwnedOrder(store, orderId, owns);
+        if (!paidStatuses().has(String(order.status))) {
+          raise(403, "Downloads are available after payment.", "NOT_PAID");
+        }
+        const files = await resolveDownloadFiles(store, itemsOf(order), {
+          tenantId: String(scoped),
+          orderId,
+        });
+        return successResponse(event, files);
+      },
     },
   ],
 ]);
@@ -604,13 +624,11 @@ async function handleCommerceOrders(ctx: CommerceContext): Promise<Response> {
     String(order.customerEmail || "") === String(user.email || "");
 
   if (orderId) {
-    const subHandler = sub ? ORDER_SUB_ACTION_MAP.get(sub) : undefined;
-    if (subHandler) {
-      const subRes = await subHandler({ ctx, orderId, isAdmin, owns });
-      if (subRes) return subRes;
+    const subEntry = sub ? ORDER_SUB_ACTION_MAP.get(sub) : undefined;
+    if (subEntry && (!subEntry.mutating || event.request.method !== "GET")) {
+      return await subEntry.handle({ ctx, orderId, isAdmin, owns });
     }
-    const order = await store.findOne("orders", { _id: orderId });
-    if (!order || !owns(order)) raise(404, "Order not found.", "ORDER_NOT_FOUND");
+    const order = await loadOwnedOrder(store, orderId, owns);
     return successResponse(event, { ...order, canCancel: canCancelOrder(order) });
   }
 
@@ -748,7 +766,7 @@ export async function handleCommerceRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  try {
+  return withRouteErrors("Commerce", "Commerce operation failed", async () => {
     const scoped = requireCommerceTenantId(tenantId);
     const tenantKey = String(scoped);
     const store = createCommerceStore(cms, scoped);
@@ -798,14 +816,7 @@ export async function handleCommerceRoutes(
       sessionId,
       segments,
     });
-  } catch (err: unknown) {
-    rethrow(err);
-    if (!isAppError(err)) {
-      logger.error("[Commerce] route failed", err);
-    }
-    if (isAppError(err)) throw err;
-    throw new AppError((err as Error).message || "Commerce operation failed", 500);
-  }
+  });
 }
 
 /**
@@ -817,7 +828,7 @@ export async function handleStripeRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
-  try {
+  return withRouteErrors("Stripe", "Stripe operation failed", async () => {
     const action = (segments[1] || "").toLowerCase();
     const scoped = requireCommerceTenantId(tenantId);
 
@@ -843,10 +854,5 @@ export async function handleStripeRoutes(
     }
 
     raise(404, `Unknown stripe action '${action}'.`, "NOT_FOUND");
-  } catch (err: unknown) {
-    rethrow(err);
-    if (!isAppError(err)) logger.error("[Stripe] route failed", err);
-    if (isAppError(err)) throw err;
-    throw new AppError((err as Error).message || "Stripe operation failed", 500);
-  }
+  });
 }
