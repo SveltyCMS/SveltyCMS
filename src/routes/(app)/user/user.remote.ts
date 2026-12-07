@@ -19,7 +19,12 @@ import { invalidateSessionCache } from "@src/hooks/handle-authentication";
 import type { User } from "@src/databases/auth/types";
 
 const updateProfileSchema = v.record(v.string(), v.unknown());
-const passwordSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
+const passwordSchema = v.pipe(
+  v.string(),
+  v.trimmed("Password must not start or end with whitespace."),
+  v.minLength(1),
+  v.maxLength(1024),
+);
 const deleteUserSchema = v.pipe(
   v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
   v.minLength(1),

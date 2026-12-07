@@ -92,6 +92,19 @@ describe("setup.remote registration kinds", () => {
     }
   });
 
+  it("completeSetup rejects a password with surrounding whitespace", () => {
+    const schema = registrationFor("completeSetup")?.schema;
+    const parsed = safeParse(schema as Parameters<typeof safeParse>[0], {
+      ...validCompletePayload,
+      admin: {
+        ...validCompletePayload.admin,
+        password: " Password123!",
+        confirmPassword: " Password123!",
+      },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
   it("completeSetup rejects mismatched passwords before reaching setup.server", () => {
     const schema = registrationFor("completeSetup")?.schema;
     const parsed = safeParse(schema as Parameters<typeof safeParse>[0], {

@@ -34,10 +34,20 @@ const adminUserSchema = v.pipe(
   v.object({
     username: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
     email: v.pipe(v.string(), v.minLength(3), v.maxLength(254)),
-    password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+    password: v.pipe(
+      v.string(),
+      v.trimmed("Password must not start or end with whitespace."),
+      v.minLength(1),
+      v.maxLength(1024),
+    ),
     // `setup.server.ts` validates the wizard payload with `setupAdminSchema`
     // (strictObject) — the confirmation field must survive this boundary.
-    confirmPassword: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+    confirmPassword: v.pipe(
+      v.string(),
+      v.trimmed("Password must not start or end with whitespace."),
+      v.minLength(1),
+      v.maxLength(1024),
+    ),
   }),
   v.check((input) => input.password === input.confirmPassword, "The passwords do not match."),
 );
