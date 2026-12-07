@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-05"
+updated: "2026-12-07"
 tags:
   - "security"
   - "threat-model"
@@ -31,6 +31,14 @@ change there fails the gate even when the rest of the surface is unchanged.
 > assigned role grants as well as direct user permissions. An Editor/Reviewer
 > role holding `collections:read_drafts` receives unpublished rows; a caller
 > without that grant stays clamped to published, tenant-scoped.
+
+> **Review 2026-12-07** — list-read projection only. `find-many.ts` compiles the
+> translated-field plan once per page instead of once per row, and HTTP callers
+> ask for `attachCollection: false`, which hoists the SDK `_collection` meta once
+> onto `meta._collection` instead of writing it onto every row. The read
+> projection, field guards, tenant scope and publication clamp are unchanged;
+> `_collection` is SDK display meta, never a security decision, and the write
+> paths in this surface are untouched.
 
 ## STRIDE
 

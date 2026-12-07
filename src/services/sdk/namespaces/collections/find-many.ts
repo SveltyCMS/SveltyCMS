@@ -66,7 +66,7 @@ import {
   getSearchableFieldNames,
   rejectedFilterKeys,
 } from "@utils/collection-query-filters.server";
-import { mapEntryValues } from "@utils/entry-values";
+import { compileEntryValuePlan, mapEntryValuesWithPlan } from "@utils/entry-values";
 import {
   countStatusFacets,
   type StatusFacetCounts,
@@ -158,6 +158,14 @@ export interface FindOptions extends LocalApiOptions {
   skipCacheService?: boolean;
   /** Skip cloning/attaching `collectionSchema` onto the envelope for wire-only REST/GraphQL callers. */
   skipAdminEnvelope?: boolean;
+  /**
+   * Attach the SDK-injected `_collection` meta to every list row (default).
+   * Server-side consumers (admin SSR, dashboard search, sitemap) read it off the
+   * row. The HTTP read lane passes `false`: the meta is hoisted once onto
+   * `meta._collection`, which skips the per-row assignment and the copy-trim
+   * that removed it again.
+   */
+  attachCollection?: boolean;
 }
 
 /** Options accepted by `search()`. */
@@ -1014,11 +1022,24 @@ export async function executeFind(
           label: schema.label,
         };
         (schema as { _collectionMeta?: unknown })._collectionMeta = collectionMeta;
-        const rows = data as Array<Record<string, unknown>>;
-        for (let i = 0; i < rows.length; i++) {
-          const item = rows[i];
-          if (item) {
-            item._collection = collectionMeta;
+        if (options.attachCollection === false) {
+          // Wire-only caller: one meta on the envelope instead of the same
+          // object on N rows. Key order matches the trim's hoist (existing meta
+          // keys first, `_collection` last) so the body stays byte-identical.
+          const wireMeta: Record<string, unknown> =
+            res.meta && typeof res.meta === "object"
+              ? { ...(res.meta as Record<string, unknown>) }
+              : {};
+          // `_collection` last: same key order the trim's hoist produced.
+          wireMeta._collection = collectionMeta;
+          (res as { meta?: unknown }).meta = wireMeta;
+        } else {
+          const rows = data as Array<Record<string, unknown>>;
+          for (let i = 0; i < rows.length; i++) {
+            const item = rows[i];
+            if (item) {
+              item._collection = collectionMeta;
+            }
           }
         }
       }
@@ -1042,11 +1063,12 @@ export async function executeFind(
     }
 
     if (language && !editEntryId && res.success && data.length > 0) {
+      // One translated-field plan for the whole page: the schema walk and the
+      // storage-key derivation happen once, not once per row.
+      // `valuePlan` — not `plan`: the projection plan below carries `hasRelations`.
+      const valuePlan = compileEntryValuePlan(schema.fields, { language, mode: "list" });
       data = (data as Array<Record<string, unknown>>).map((entry) =>
-        mapEntryValues(entry, schema.fields, {
-          language,
-          mode: "list",
-        }),
+        mapEntryValuesWithPlan(entry, valuePlan),
       );
       if (Array.isArray(sort) && sort.length > 0) {
         (data as Array<Record<string, unknown>>).sort((a, b) => {

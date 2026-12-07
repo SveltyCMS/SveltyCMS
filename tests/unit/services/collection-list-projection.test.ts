@@ -165,6 +165,49 @@ describe("CollectionService list projection (B2)", () => {
     expect(result.entries[0]).not.toBe(rows[0]);
   });
 
+  it("attaches `_collection` to every row for server-side readers (default)", async () => {
+    installRows(storedRows());
+
+    const result = await cms.collections.find(COLLECTION._id as string, {
+      collection: COLLECTION,
+      user: USER,
+      page: 1,
+      pageSize: 10,
+      bypassCache: true,
+    });
+
+    // SSR, dashboard search and sitemap read the SDK row, not the HTTP body.
+    for (const row of result.entries as Array<Record<string, unknown>>) {
+      expect(row._collection).toEqual({
+        id: COLLECTION._id,
+        name: COLLECTION.name,
+        label: COLLECTION.label,
+      });
+    }
+  });
+
+  it("hoists `_collection` onto meta once when the HTTP lane opts out", async () => {
+    installRows(storedRows());
+
+    const result = await cms.collections.find(COLLECTION._id as string, {
+      collection: COLLECTION,
+      user: USER,
+      page: 1,
+      pageSize: 10,
+      bypassCache: true,
+      attachCollection: false,
+    });
+
+    for (const row of result.entries as Array<Record<string, unknown>>) {
+      expect(row._collection).toBeUndefined();
+    }
+    expect((result.meta as Record<string, unknown>)._collection).toEqual({
+      id: COLLECTION._id,
+      name: COLLECTION.name,
+      label: COLLECTION.label,
+    });
+  });
+
   it("keeps every locale when loading one entry for the editor (edit mode)", async () => {
     installRows(storedRows());
 

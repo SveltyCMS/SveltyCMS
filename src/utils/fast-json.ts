@@ -107,87 +107,6 @@ export function serializeContentNodeSafe(n: Record<string, any>): string {
 }
 
 /**
- * Zero-intermediate-array joining for item lists.
- *
- * Uses a pre-allocated string array + single Array.join() instead of O(N²)
- * string concatenation. V8 optimizes Array.join to a single-pass rope concat,
- * eliminating N intermediate string allocations on the hot serialization path
- * (critical for listLarge at 100 items × ~5 KB each = 500 KB per response).
- */
-export function serializeArrayFast<T>(items: T[], serializer: (item: T) => string): string {
-  if (!Array.isArray(items) || items.length === 0) return "[]";
-  const parts: string[] = Array.from({ length: items.length });
-  for (let i = 0; i < items.length; i++) {
-    parts[i] = serializer(items[i]);
-  }
-  return `[${parts.join(",")}]`;
-}
-
-/** JSON-spec integer-like object keys reorder to the front (ascending) — a generic
- * hand-rolled serializer cannot cheaply replicate that, so such rows take the
- * `JSON.stringify` fallback (content rows never carry numeric keys). */
-const INTEGER_KEY_RE = /^(0|[1-9]\d*)$/;
-
-/** Lone surrogates must be escaped by JSON.stringify — detect and fall back. */
-const LONE_SURROGATE_RE = /[\uD800-\uDFFF]/;
-
-/**
- * Generic, byte-identical `JSON.stringify` replacement for one flat row.
- *
- * Fast-paths the shapes database rows actually carry (string / finite number /
- * boolean / null / nested JSON via per-value `JSON.stringify`) and falls back to
- * `JSON.stringify(row)` for anything exotic — integer-like keys (spec key
- * reordering), lone surrogates, functions, symbols, BigInt — so the output is
- * byte-for-byte the serialization the Domain Plane would produce.
- *
- * JSON.stringify semantics preserved:
- * - `undefined`-valued object keys are DROPPED
- * - `NaN`/`±Infinity` serialize as `null`
- * - key order = insertion order (integer-like keys excluded via fallback)
- */
-export function serializeRowFast(row: unknown): string {
-  if (!row || typeof row !== "object" || Array.isArray(row)) {
-    return JSON.stringify(row) ?? "null";
-  }
-  const record = row as Record<string, unknown>;
-  const keys = Object.keys(record);
-  let out = "{";
-  let first = true;
-  for (const k of keys) {
-    const k0 = k.charCodeAt(0);
-    if (k0 >= 48 && k0 <= 57 && INTEGER_KEY_RE.test(k)) return JSON.stringify(row);
-    const v = record[k];
-    let s: string | undefined;
-    switch (typeof v) {
-      case "string":
-        if (LONE_SURROGATE_RE.test(v)) {
-          s = JSON.stringify(v);
-        } else {
-          s = `"${fastEscapeString(v)}"`;
-        }
-        break;
-      case "number":
-        s = Number.isFinite(v) ? String(v) : "null";
-        break;
-      case "boolean":
-        s = v ? "true" : "false";
-        break;
-      case "undefined":
-        continue; // JSON.stringify drops undefined-valued object keys
-      case "object":
-        s = v === null ? "null" : JSON.stringify(v);
-        break;
-      default:
-        // function / symbol / bigint — keep exact JSON.stringify semantics.
-        return JSON.stringify(row);
-    }
-    out += `${first ? "" : ","}"${fastEscapeString(k)}":${s}`;
-    first = false;
-  }
-  return out + "}";
-}
-
-/**
  * Deterministic, O(1) query shape serializer for cache key hashing.
  * Replaces JSON.stringify({ query, limit, offset, sort, fields, populate }).
  */
@@ -286,17 +205,4 @@ export function serializeErrorEnvelope(message: string, code?: string, status?: 
   if (typeof status === "number") out += `,"status":${status}`;
   out += "}";
   return out;
-}
-
-/**
- * High-performance combined list serializer: transforms items via schema serializer
- * and embeds directly into a list envelope without intermediate object allocations.
- */
-export function serializeItemsEnvelopeSafe<T>(
-  items: T[],
-  serializer: (item: T) => string,
-  meta?: { total?: number; limit?: number; offset?: number; page?: number },
-): string {
-  const itemsJson = serializeArrayFast(items, serializer);
-  return serializeListEnvelope(itemsJson, meta);
 }

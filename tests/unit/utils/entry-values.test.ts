@@ -10,8 +10,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  compileEntryValuePlan,
   loadEntryFormValues,
   mapEntryValues,
+  mapEntryValuesWithPlan,
   resolveLocalizedValue,
   type EntryReader,
 } from "@utils/entry-values";
@@ -200,5 +202,52 @@ describe("loadEntryFormValues (list row → editor handoff)", () => {
 
     expect(result.ok).toBe(false);
     expect(readEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe("mapEntryValuesWithPlan (C5 hoist)", () => {
+  it("is identical to mapEntryValues for every language, both modes", () => {
+    for (const language of ["en", "de", "fr", ""]) {
+      for (const mode of ["list", "form"] as const) {
+        const plan = compileEntryValuePlan(FIELDS, { language, mode });
+        expect(mapEntryValuesWithPlan(STORED_DOCUMENT, plan)).toEqual(
+          mapEntryValues(STORED_DOCUMENT, FIELDS, { language, mode }),
+        );
+      }
+    }
+  });
+
+  it("is identical for a schema with no translated fields", () => {
+    const fields = [{ db_fieldName: "slug", label: "Slug", translated: false }];
+    const plan = compileEntryValuePlan(fields, { language: "en", mode: "list" });
+    expect(plan.keys).toEqual([]);
+    expect(mapEntryValuesWithPlan(STORED_DOCUMENT, plan)).toEqual(
+      mapEntryValues(STORED_DOCUMENT, fields, { language: "en", mode: "list" }),
+    );
+    // No translated field: the row is still a copy, never an alias.
+    expect(mapEntryValuesWithPlan(STORED_DOCUMENT, plan)).not.toBe(STORED_DOCUMENT);
+  });
+
+  it("re-resolves a duplicated field key exactly like the row-local walk", () => {
+    // The plan keeps duplicates on purpose: `{en:{en:"x"}}` is peeled twice by
+    // the row-local walk, and deduplicating the plan would change that answer.
+    const fields = [
+      { db_fieldName: "title", label: "Title", translated: true },
+      { db_fieldName: "title", label: "Title again", translated: true },
+    ];
+    const row = { _id: "d", title: { en: { en: "deep" }, de: "tief" } };
+    const plan = compileEntryValuePlan(fields, { language: "en", mode: "list" });
+    expect(plan.keys).toEqual(["title", "title"]);
+    expect(mapEntryValuesWithPlan(row, plan)).toEqual(
+      mapEntryValues(row, fields, { language: "en", mode: "list" }),
+    );
+  });
+
+  it("never mutates the stored row", () => {
+    const source = { _id: "s", title: { en: "T", de: "D" }, body: { en: "B" } };
+    const before = JSON.stringify(source);
+    const plan = compileEntryValuePlan(FIELDS, { language: "en", mode: "list" });
+    mapEntryValuesWithPlan(source, plan);
+    expect(JSON.stringify(source)).toBe(before);
   });
 });

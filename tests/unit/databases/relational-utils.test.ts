@@ -240,6 +240,75 @@ describe("relational-utils unit tests", () => {
       expect(converted[1].createdAt).toBe("2026-02-01T00:00:00.000Z");
       expect(converted[1].isActive).toBe(false);
     });
+
+    it("re-registering a table invalidates the compiled converter plan", () => {
+      const table = "test_compiled_plan_invalidation";
+      const epoch = 1774000000000;
+      registerTableSchema(table, ["_id", "createdAt"]);
+
+      const first = convertDatesToISO(
+        { _id: "1", createdAt: epoch, updatedAt: epoch },
+        { table, inPlace: true },
+      ) as Record<string, unknown>;
+      expect(first.createdAt).toBe(new Date(epoch).toISOString());
+      // Not a known date column yet: the compiled plan must not touch it.
+      expect(first.updatedAt).toBe(epoch);
+
+      // The plan built above is keyed to the old column list; a second
+      // registration must retire it (schema version, not just meta cache).
+      registerTableSchema(table, ["_id", "createdAt", "updatedAt"]);
+      const second = convertDatesToISO(
+        { _id: "2", createdAt: epoch, updatedAt: epoch },
+        { table, inPlace: true },
+      ) as Record<string, unknown>;
+      expect(second.updatedAt).toBe(new Date(epoch).toISOString());
+    });
+
+    it("in-place and copy paths of a registered table agree on every column shape", () => {
+      const table = "test_compiled_path_parity";
+      registerTableSchema(
+        table,
+        [
+          "_id",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "deletedAt",
+          "data",
+          "metadata",
+          "isActive",
+        ],
+        ["isActive"],
+      );
+
+      const make = () => ({
+        _id: "doc_parity",
+        createdAt: 1774000000000, // epoch ms
+        updatedAt: "2026-05-10T12:00:00.000Z", // already ISO
+        publishedAt: "2026-05-10 12:00:00+00", // postgres.js text
+        deletedAt: "2026-05-10 12:00:00.250", // MariaDB datetime
+        data: JSON.stringify({ title: "Blob title", custom: "kept" }),
+        metadata: "[]",
+        isActive: 1,
+      });
+
+      const inPlace = convertArrayDatesToISO([make()], { table, inPlace: true });
+      const copied = convertArrayDatesToISO([make()], { table });
+      expect(inPlace).toEqual(copied);
+
+      // `skipJson` is the "exclude data" path: JSON columns stay exactly as the
+      // driver returned them (TEXT) while dates are still normalized. The copy
+      // path drops them from its result (pre-existing behaviour, pinned by the
+      // C3 byte-identity hashes), so only the in-place shape is asserted here.
+      const inPlaceSkipJson = convertArrayDatesToISO([make()], {
+        table,
+        inPlace: true,
+        skipJson: true,
+      }) as Array<Record<string, unknown>>;
+      expect(inPlaceSkipJson[0].data).toBe('{"title":"Blob title","custom":"kept"}');
+      expect(inPlaceSkipJson[0].publishedAt).toBe("2026-05-10T12:00:00.000Z");
+      expect(inPlaceSkipJson[0].deletedAt).toBe("2026-05-10T12:00:00.250Z");
+    });
   });
 
   describe("tenant resolution and filter utilities", () => {
