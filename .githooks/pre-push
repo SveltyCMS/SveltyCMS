@@ -273,13 +273,37 @@ elif run "✅  Quality Gate (check)" pm_run check; then
   record_gate check
 fi
 
-# Step 4a — Full unit test suite (pre-commit runs --changed; pre-push verifies the full suite)
+# Step 4a — Unit tests, scoped by what the push actually touches.
+#
+# CI runs the complete suite on every PR (unit job, coverage job, kernel and
+# extension jobs). Running the same 10k tests again on the developer's machine
+# before every push cost a measured 13m10s per branch for a gate that CI
+# re-runs anyway, which is how a gate gets bypassed with --no-verify.
+#
+# So: changed paths run their related tests (`test:unit:changed`, the same
+# mapping pre-commit uses). A push that reaches into a kernel surface — auth,
+# databases, hooks, security utilities, the test harness or the dependency
+# manifest — still runs the full suite, and `FULL_GATE=1` forces it for a
+# release push. The full-suite result is cached under its own gate name so a
+# scoped run can never satisfy it.
+UNIT_CORE_PATHS='^(src/databases/|src/hooks/|src/utils/security/|src/services/core/|scripts/test/|tests/config/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)'
 if gate_cached unit; then
   info "Full unit tests already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🧪  Unit tests (full suite)" pm_run test:unit; then
+elif ! has_push_changes '^(src/|tests/|vitest|package\.json|bun\.lock)'; then
+  info "No source or test changes — skipping unit tests"
   OK=$((OK + 1))
-  record_gate unit
+elif [ "${FULL_GATE:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
+  if run "🧪  Unit tests (full suite)" pm_run test:unit; then
+    OK=$((OK + 1))
+    record_gate unit
+  fi
+elif gate_cached unit-scoped; then
+  info "Changed-path unit tests already passed for this tree — skipping"
+  OK=$((OK + 1))
+elif run "🧪  Unit tests (changed paths)" pm_run test:unit:changed; then
+  OK=$((OK + 1))
+  record_gate unit-scoped
 fi
 
 # Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
