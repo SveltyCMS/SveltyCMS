@@ -978,7 +978,7 @@ async function run() {
     const startTime = Date.now();
 
     // ETA tracking
-    let totalElapsedTime = 0;
+    let _totalElapsedTime = 0;
     let completedTests = 0;
 
     // Load historic weights
@@ -1105,7 +1105,7 @@ async function run() {
                 runningTests.delete(file);
                 activeTestDurations.delete(file);
                 completedTests++;
-                totalElapsedTime += elapsedSum;
+                _totalElapsedTime += elapsedSum;
 
                 process.stdout.write("\r\x1B[K\n\x1B[K\x1B[1A");
 

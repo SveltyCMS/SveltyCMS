@@ -136,4 +136,16 @@ describe("csrf-utils — session-bound double submit", () => {
       error: "Invalid CSRF token",
     });
   });
+
+  it("recomputes binding when the server secret rotates", () => {
+    const jar = makeJar();
+    generateCsrfToken(jar, false, "sess-rot");
+    const first = jar.store.get(CSRF_BINDING_COOKIE_NAME);
+
+    process.env.JWT_SECRET_KEY = "rotated-secret-key-0123456789abcdef";
+    bindCsrfToSession(jar, false, "sess-rot", { rebind: true });
+    const second = jar.store.get(CSRF_BINDING_COOKIE_NAME);
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+  });
 });

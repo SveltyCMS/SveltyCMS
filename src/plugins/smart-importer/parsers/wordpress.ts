@@ -443,8 +443,8 @@ function parsePHPArray(serialized: string): unknown[] {
   while (serialized[i] !== ":") i++;
   i++; // Skip colon
   // Parse array size
-  let sizeStr = "";
-  while (serialized[i] !== ":") sizeStr += serialized[i++];
+  let _sizeStr = "";
+  while (serialized[i] !== ":") _sizeStr += serialized[i++];
   i++; // Skip colon
   // Skip opening brace
   if (serialized[i] === "{") i++;

@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  actorCanReadDrafts,
   applyPublicationToQuery,
   publicationCacheSuffix,
   resolvePublicationFilter,
@@ -100,5 +101,31 @@ describe("publicationCacheSuffix — privileged keys stay unfragmented", () => {
   it("keeps published/draft distinct so an all-cached row cannot leak to clamped callers", () => {
     expect(publicationCacheSuffix("published")).toBe(":published");
     expect(publicationCacheSuffix("draft")).toBe(":draft");
+  });
+});
+
+describe("actorCanReadDrafts — multi-role roleIds path", () => {
+  it("grants draft access when a secondary roleId carries collections:read_drafts", () => {
+    expect(
+      actorCanReadDrafts({
+        user: { _id: "u1", role: "author", roleIds: ["reviewer"], permissions: [] },
+        roles: [
+          { _id: "author", name: "Author", permissions: ["collections:read"] },
+          { _id: "reviewer", name: "Reviewer", permissions: ["collections:read_drafts"] },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it("denies draft access when no assigned roleId grants drafts", () => {
+    expect(
+      actorCanReadDrafts({
+        user: { _id: "u1", role: "author", roleIds: ["guest"], permissions: [] },
+        roles: [
+          { _id: "author", name: "Author", permissions: ["collections:read"] },
+          { _id: "reviewer", name: "Reviewer", permissions: ["collections:read_drafts"] },
+        ],
+      }),
+    ).toBe(false);
   });
 });

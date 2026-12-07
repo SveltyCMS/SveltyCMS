@@ -160,7 +160,7 @@ const REQUIRED_QUALIFIERS = [
 // --- Helpers ---
 let totalFiles = 0,
   competitorDocs = 0,
-  totalWordCount = 0;
+  _totalWordCount = 0;
 const errorsByCategory: Record<string, number> = {};
 const warningsByCategory: Record<string, number> = {};
 const headingAnchorCache = new Map<string, Set<string>>();
@@ -1165,7 +1165,7 @@ async function lintSingleFile(fp: string) {
     addError("tags", relPath, "Missing <!-- BENCHMARK_END -->");
 
   // --- Complexity ---
-  totalWordCount += getWordCount(updatedBody);
+  _totalWordCount += getWordCount(updatedBody);
   const hCount = (stripCodeBlocks(updatedBody).match(/^#{1,6}\s+/gm) || []).length;
   const hasHeadingDensitySuppress = /<!--\s*lint:disable\s+heading-density\s*-->/.test(raw);
   if (hCount > 65 && !hasHeadingDensitySuppress)

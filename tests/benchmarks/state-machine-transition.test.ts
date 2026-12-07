@@ -226,7 +226,7 @@ async function runStateMachineAudit() {
     await stabilize(200);
 
     console.log("   → 2. Measuring Full Self-Healing Convergence Time (Settling to READY)...");
-    let settledCycles = 0;
+    let _settledCycles = 0;
 
     const settlingResult = await runBenchmark({
       name: "Self-Healing Full Convergence",
@@ -268,7 +268,7 @@ async function runStateMachineAudit() {
             ).toLowerCase();
             if (currentStatus === "ready" || currentStatus === "operational") {
               isSettled = true;
-              settledCycles++;
+              _settledCycles++;
               break;
             }
           }
