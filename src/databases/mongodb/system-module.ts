@@ -30,7 +30,6 @@ import { MongoCrudMethods } from "./crud-methods";
 import { createDatabaseError } from "./mongodb-utils";
 import {
   systemSettingSchema,
-  SystemSettingModel,
   type SystemSetting,
   systemVirtualFolderSchema,
   websiteTokenSchema,
@@ -41,8 +40,6 @@ import { MongoSystemVirtualFolderMethods } from "./system-virtual-folder";
 import { MongoWidgetMethods } from "./widget";
 import { MongoWebsiteTokenMethods } from "./website-token";
 import { nowISODateString } from "@utils/date";
-
-export { systemSettingSchema, SystemSettingModel, type SystemSetting };
 
 /** Dual-shape tenant parameter accepted by legacy and options-bag callers. */
 type TenantScopeInput = BaseQueryOptions | DatabaseId | string | null;

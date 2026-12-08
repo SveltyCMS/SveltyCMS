@@ -122,16 +122,6 @@ export function postDetectAction(formData: FormData) {
   }>("detect", formData);
 }
 
-export function postScaffoldAction(formData: FormData) {
-  return postPluginPageAction<{
-    success?: boolean;
-    collectionId?: string;
-    schemaDiff?: unknown;
-    message?: string;
-    error?: string;
-  }>("scaffoldCollection", formData);
-}
-
 export function postDryRunAction(formData: FormData) {
   return postPluginPageAction<{
     success?: boolean;

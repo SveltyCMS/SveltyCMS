@@ -344,7 +344,10 @@ function openWarmMutation(
   const { request, url, cookies, locals } = event;
   // The lane skips `handleSecurity`; check the firewall blocklist here (L1,
   // synchronous) so a blocked IP cannot mutate through the warm path.
-  if (securityStore.isBlockedSync(getClientIp(event))) {
+  if (
+    securityStore.hasBlockedIpsSync?.() !== false &&
+    securityStore.isBlockedSync(getClientIp(event))
+  ) {
     raise(403, "IP is blocked", "FORBIDDEN");
   }
   // 🛡️ Role-level MFA: reject before the body is read so the request can still

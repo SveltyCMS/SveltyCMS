@@ -751,6 +751,11 @@ async function getUserFromSession(
     }
     // Slide the clock — the entry object is shared with the Map.
     memCached.timestamp = now;
+    if (memCached.user?.blocked) {
+      invalidateSessionCache(sessionId, tenantId);
+      addNegativeSessionHit(sessionId, tenantId);
+      return { status: "invalid" };
+    }
     // A warm snapshot must respect revocation: a logout-everywhere, tenant
     // lockout, or privilege change after this session was issued invalidates it
     // even when the store/DB layers are not consulted on this request. The
@@ -1126,6 +1131,27 @@ export async function resolveSessionForWebSocket(
  * tenant-isolation checks. Non-browser upgrades without an Origin must authenticate
  * through this path instead of cookies.
  */
+function isBearerRecordValid(
+  record:
+    | { revoked?: boolean; expiresAt?: string | Date | null; tenantId?: unknown }
+    | null
+    | undefined,
+  scopedTenant?: string | DatabaseId | null,
+): boolean {
+  if (!record || record.revoked === true) return false;
+  if (record.expiresAt) {
+    const exp =
+      typeof record.expiresAt === "string"
+        ? Date.parse(record.expiresAt)
+        : record.expiresAt.getTime();
+    if (exp <= Date.now()) return false;
+  }
+  if (scopedTenant && record.tenantId && String(record.tenantId) !== String(scopedTenant)) {
+    return false;
+  }
+  return true;
+}
+
 export async function resolveBearerTokenForWebSocket(
   tokenValue: string,
   opts: { tenantId?: DatabaseId | null; clientIp?: string | null } = {},
@@ -1149,13 +1175,7 @@ export async function resolveBearerTokenForWebSocket(
 
     const cached = getApiKeyAuthCacheSync(hash, scopedTenant);
     if (cached) {
-      if (cached.revoked) return { ok: false };
-      if (cached.expiresAt && new Date(cached.expiresAt).getTime() <= Date.now()) {
-        return { ok: false };
-      }
-      if (scopedTenant && cached.tenantId && cached.tenantId !== scopedTenant) {
-        return { ok: false };
-      }
+      if (!isBearerRecordValid(cached, scopedTenant)) return { ok: false };
       const cachedUser = cached.user as unknown as User & { scopes?: unknown };
       if (!isApiKeyScopeAllowed(cachedUser.scopes, "GET", "/ws", true)) {
         return { ok: false };
@@ -1181,13 +1201,7 @@ export async function resolveBearerTokenForWebSocket(
     }
 
     const apiKey = res.data;
-    if (apiKey.revoked) return { ok: false };
-    if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() <= Date.now()) {
-      return { ok: false };
-    }
-    if (scopedTenant && apiKey.tenantId && apiKey.tenantId !== scopedTenant) {
-      return { ok: false };
-    }
+    if (!isBearerRecordValid(apiKey, scopedTenant)) return { ok: false };
     if (!isApiKeyScopeAllowed(apiKey.scopes, "GET", "/ws", true)) {
       return { ok: false };
     }
@@ -1233,13 +1247,7 @@ export async function resolveBearerTokenForWebSocket(
 
   const cachedToken = getWebsiteTokenAuthCacheSync(tokenHash, scopedTenant);
   if (cachedToken) {
-    if (cachedToken.revoked) return { ok: false };
-    if (cachedToken.expiresAt && new Date(cachedToken.expiresAt).getTime() <= Date.now()) {
-      return { ok: false };
-    }
-    if (scopedTenant && cachedToken.tenantId && cachedToken.tenantId !== scopedTenant) {
-      return { ok: false };
-    }
+    if (!isBearerRecordValid(cachedToken, scopedTenant)) return { ok: false };
     return {
       ok: true,
       user: cachedToken.user as unknown as User,
@@ -1261,12 +1269,7 @@ export async function resolveBearerTokenForWebSocket(
   }
 
   const wt = res.data;
-  if (wt.expiresAt && new Date(wt.expiresAt).getTime() <= Date.now()) {
-    return { ok: false };
-  }
-  if (scopedTenant && wt.tenantId && wt.tenantId !== scopedTenant) {
-    return { ok: false };
-  }
+  if (!isBearerRecordValid(wt, scopedTenant)) return { ok: false };
 
   const resolvedTenant = (wt.tenantId ?? scopedTenant ?? null) as string | null;
   const tokenType = wt.type === "admin-api" ? "admin-api" : "content-api";
@@ -1433,7 +1436,7 @@ function readDemoTenantCookie(cookies: RequestEvent["cookies"], isSecure: boolea
  */
 async function handleDemoTenantAssignment(event: RequestEvent, isUserPresent: boolean) {
   const { cookies, url, locals } = event;
-  const isSecure = url.protocol === "https:";
+  const isSecure = isSecureCookieContext(url.protocol, url.hostname);
   const cookieName = getDemoTenantCookieName(isSecure);
   const tenantIdFromCookie = readDemoTenantCookie(cookies, isSecure);
 
@@ -1585,19 +1588,10 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   };
 
-  const stripCookies = hasPolicy((locals as { policy?: number }).policy ?? 0, Policy.STRIP_COOKIES);
-  const turboSessionId = stripCookies ? null : readSessionCookie(cookies, isSecure);
-  // 🛡️ Turbo-auth only for safe methods — mutations must go through CSRF
-  const method = event.request.method;
-  if (turboSessionId && (method === "GET" || method === "HEAD" || method === "OPTIONS")) {
-    // Use the checked accessor: it re-verifies max lifetime, security stamp,
-    // local revocation and the distributed revocation marker. The raw cache read
-    // let a logged-out/revoked session keep authorizing for the TTL.
-    const turboCtx = getTurboAuthContext(turboSessionId);
-    // 🛡️ Absolute expiry — never slides on access. Prevents timing attacks
-    // that infer session liveness from TTL reset patterns. Reuse the MFA verdict
-    // computed when the context was primed; only fall back to a role scan for
-    // contexts minted before `mfaSatisfied` existed.
+  const resolveWarmTurboContext = (
+    sessionId: string,
+  ): NonNullable<ReturnType<typeof getTurboAuthContext>> | null => {
+    const turboCtx = getTurboAuthContext(sessionId);
     if (
       turboCtx &&
       Date.now() < turboCtx.expiresAt &&
@@ -1606,6 +1600,22 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr)) &&
       !isSurfaceStepUp(event.request.headers.get("user-agent"), turboCtx.boundUserAgent)
     ) {
+      return turboCtx;
+    }
+    return null;
+  };
+
+  const stripCookies = hasPolicy((locals as { policy?: number }).policy ?? 0, Policy.STRIP_COOKIES);
+  const turboSessionId = stripCookies ? null : readSessionCookie(cookies, isSecure);
+  // 🛡️ Turbo-auth only for safe methods — mutations must go through CSRF
+  const method = event.request.method;
+  const isSafeMethod = method === "GET" || method === "HEAD" || method === "OPTIONS";
+  if (turboSessionId && isSafeMethod) {
+    // Use the checked accessor: it re-verifies max lifetime, security stamp,
+    // local revocation and the distributed revocation marker. The raw cache read
+    // let a logged-out/revoked session keep authorizing for the TTL.
+    const turboCtx = resolveWarmTurboContext(turboSessionId);
+    if (turboCtx) {
       return await applyWarmTurboSession(turboCtx, turboSessionId);
     }
   }
@@ -1630,17 +1640,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     ensureCsrfToken(cookies, isSecure);
   }
 
-  // 🚀 UNIVERSAL TURBO AUTH: After CSRF establishment on mutations, check if session is warm
-  if (turboSessionId) {
-    const turboCtx = getTurboAuthContext(turboSessionId);
-    if (
-      turboCtx &&
-      Date.now() < turboCtx.expiresAt &&
-      turboCtx.mfaPolicyKnown === true &&
-      (turboCtx.mfaSatisfied ??
-        validateSessionMfaRequirement(turboCtx.user, turboCtx.roles, turboCtx.amr)) &&
-      !isSurfaceStepUp(event.request.headers.get("user-agent"), turboCtx.boundUserAgent)
-    ) {
+  // 🚀 UNIVERSAL TURBO AUTH: After CSRF establishment on mutations, check if session is warm.
+  // Safe methods already probed resolveWarmTurboContext above — skip redundant lookup on cold reads.
+  if (turboSessionId && !isSafeMethod) {
+    const turboCtx = resolveWarmTurboContext(turboSessionId);
+    if (turboCtx) {
       return await applyWarmTurboSession(turboCtx, turboSessionId);
     }
   }
@@ -2213,11 +2217,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             locals.tenantId as DatabaseId,
           );
 
-          const cachedTokenUsable =
-            cachedToken &&
-            cachedToken.revoked !== true &&
-            !(cachedToken.expiresAt && new Date(cachedToken.expiresAt).getTime() <= Date.now());
-          if (cachedTokenUsable) {
+          if (cachedToken && isBearerRecordValid(cachedToken, locals.tenantId)) {
             locals.user = cachedToken.user as unknown as User;
             locals.permissions = cachedToken.user.permissions as string[];
             locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
@@ -2459,6 +2459,7 @@ export function primeSessionMemoryCache(
   mfaVerifiedAt?: string,
   roles?: Role[],
 ): void {
+  if (user.blocked) return;
   const resolvedTenant = tenantId ?? (user as User).tenantId ?? null;
   // Targeted negative-entry removal (the session is now known-valid) — never
   // clear the whole negative cache for one session.

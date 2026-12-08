@@ -244,6 +244,24 @@ async function handleCommerceWithdraw({
   return successResponse(event, order);
 }
 
+function ownsCheckoutOrder(
+  order: Record<string, unknown>,
+  { sessionId, customerId, user }: Pick<CommerceContext, "sessionId" | "customerId" | "user">,
+): boolean {
+  if (user?.isAdmin) return true;
+  if (customerId && order.customer && String(order.customer) === customerId) return true;
+  if (
+    customerId &&
+    user?.email &&
+    order.customerEmail &&
+    String(order.customerEmail).toLowerCase() === String(user.email).toLowerCase()
+  ) {
+    return true;
+  }
+  if (sessionId && order.sessionId && String(order.sessionId) === sessionId) return true;
+  return false;
+}
+
 async function handleCommerceCheckout({
   event,
   store,
@@ -337,12 +355,14 @@ async function handleCommerceCheckout({
   const acceptedAt = nowISODateString();
   const bank = (pluginSettings as { bankTransferInstructions?: string } | undefined)
     ?.bankTransferInstructions;
-  const idemKey = normalizeIdempotencyKey(event.request.headers.get("idempotency-key"));
+  const rawIdemKey = normalizeIdempotencyKey(event.request.headers.get("idempotency-key"));
+  const ownerScope = customerId || sessionId;
+  const scopedIdemKey = rawIdemKey ? `${ownerScope}:${rawIdemKey}` : undefined;
   const payload = await withIdempotency(
-    idemKey,
+    scopedIdemKey,
     async () => {
-      if (!idemKey) return null;
-      const prior = await store.findOne("orders", { idempotencyKey: idemKey });
+      if (!scopedIdemKey) return null;
+      const prior = await store.findOne("orders", { idempotencyKey: scopedIdemKey });
       const snap = (prior as Record<string, unknown> | null)?.idempotencyResponse;
       return typeof snap === "string" && snap
         ? (JSON.parse(snap) as Record<string, unknown>)
@@ -402,10 +422,10 @@ async function handleCommerceCheckout({
       await Promise.all([
         sendOrderReceived(tenantKey, mailPayload),
         ...lowStockAlerts.map((alert) => sendLowStock(tenantKey, alert)),
-        ...(idemKey
+        ...(scopedIdemKey
           ? [
               store.update("orders", String(order._id ?? ""), {
-                idempotencyKey: idemKey,
+                idempotencyKey: scopedIdemKey,
                 idempotencyResponse: JSON.stringify(built),
               }),
             ]
@@ -422,6 +442,9 @@ async function handleCommercePay({
   scoped,
   store,
   currency,
+  sessionId,
+  customerId,
+  user,
 }: CommerceContext): Promise<Response> {
   const body = await readJson(event);
   if (body.amount != null) {
@@ -436,7 +459,9 @@ async function handleCommercePay({
       store.findOne("orders", { _id: orderId }),
       loadStripeGateway(),
     ]);
-    if (!order) raise(404, "Order not found.", "ORDER_NOT_FOUND");
+    if (!order || !ownsCheckoutOrder(order, { sessionId, customerId, user })) {
+      raise(404, "Order not found.", "ORDER_NOT_FOUND");
+    }
     const amount = Number(order.totalCents);
     if (!Number.isInteger(amount) || amount < 0) {
       raise(400, "Order total is not payable.", "INVALID_TOTAL");
@@ -475,6 +500,9 @@ async function handleCommerceConfirm({
   event,
   tenantKey,
   store,
+  sessionId,
+  customerId,
+  user,
 }: CommerceContext): Promise<Response> {
   const body = await readJson(event);
   const intentId = String(body.intentId || "");
@@ -486,7 +514,9 @@ async function handleCommerceConfirm({
     store.findOne("orders", { _id: orderId }),
     loadStripeGateway(),
   ]);
-  if (!order) raise(404, "Order not found.", "ORDER_NOT_FOUND");
+  if (!order || !ownsCheckoutOrder(order, { sessionId, customerId, user })) {
+    raise(404, "Order not found.", "ORDER_NOT_FOUND");
+  }
   if (order.stripePaymentIntentId && order.stripePaymentIntentId !== intentId) {
     raise(409, "PaymentIntent does not belong to this order.", "INTENT_MISMATCH");
   }

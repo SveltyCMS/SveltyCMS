@@ -31,12 +31,12 @@ import { contentStructureSchema, draftSchema, revisionSchema } from "./schema";
 import { nowISODateString } from "@utils/date";
 
 /** Autosave history kept per (contentId, authorId); older versions are pruned. */
-export const DRAFT_RETENTION_LIMIT = 20;
+const DRAFT_RETENTION_LIMIT = 20;
 
 /**
  * Converts a flat array of content nodes into a nested tree.
  */
-export function buildTree(nodes: ContentNode[]): ContentNode[] {
+function buildTree(nodes: ContentNode[]): ContentNode[] {
   const nodeMap = new Map<string, ContentNode>();
   const roots: ContentNode[] = [];
 

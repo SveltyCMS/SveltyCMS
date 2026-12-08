@@ -26,7 +26,7 @@ import mongoose, { Schema } from "mongoose";
 import { assertTenantContext } from "@src/utils/security/safe-query";
 
 // Theme schema
-export const themeSchema = new Schema<Theme>(
+const themeSchema = new Schema<Theme>(
   {
     _id: { type: String, required: true }, // UUID
     name: { type: String, required: true },
@@ -143,10 +143,10 @@ themeSchema.statics = {
   },
 };
 
-// Create and export the Theme model
-export const ThemeModel =
-  (mongoose.models?.Theme as Model<Theme> | undefined) ||
+// Register the Theme model
+if (!mongoose.models?.Theme) {
   mongoose.model<Theme>("Theme", themeSchema);
+}
 
 // --- Merged schema from deleted theme.ts ---
 

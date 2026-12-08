@@ -11,8 +11,8 @@ import {
   SESSION_COOKIE_NAME,
   isSecureCookieContext,
   getSessionCookieName,
-  readSessionCookie,
 } from "@src/databases/auth/constants";
+import { readSessionCookie } from "@src/utils/security/session-cookie";
 
 /**
  * Env helpers — prefer structured save/restore (Bun test does not implement vi.stubEnv).

@@ -753,9 +753,21 @@ for (const prefix of PUBLIC_PREFIX_ROUTES) {
   }
 }
 
-export function isPublicRoute(pathname: string, testMode = false): boolean {
-  // 1. O(1) Exact match
-  if (PUBLIC_EXACT_ROUTES.has(pathname)) return true;
+const PUBLIC_READ_ONLY_EXACT_ROUTES = new Set(["/api/auth/sso-providers"]);
+
+export function isPublicRoute(pathname: string, testMode = false, method?: string): boolean {
+  // 1. O(1) Exact match (read-only exact routes reject mutations when method is provided)
+  if (PUBLIC_EXACT_ROUTES.has(pathname)) {
+    if (
+      method &&
+      method !== "GET" &&
+      method !== "HEAD" &&
+      PUBLIC_READ_ONLY_EXACT_ROUTES.has(pathname)
+    ) {
+      return false;
+    }
+    return true;
+  }
 
   // 2. Fast `/api/` dispatch: `/api/*` can never match site-starter, localized
   //    auth pages, or non-API prefixes, so reject unmapped namespaces in O(1).

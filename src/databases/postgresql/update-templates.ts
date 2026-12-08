@@ -23,9 +23,8 @@ import { RAW_DECLINED, type RawFindResult } from "../core/drizzle-sql-helpers";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
 import type { BaseEntity, BaseQueryOptions, DatabaseId } from "../db-interface";
 
-export const UPDATE_BATCH_SIZE_BUCKETS = [2, 4, 8, 16];
-export const MAX_UPDATE_BATCH_SIZE =
-  UPDATE_BATCH_SIZE_BUCKETS[UPDATE_BATCH_SIZE_BUCKETS.length - 1];
+const UPDATE_BATCH_SIZE_BUCKETS = [2, 4, 8, 16];
+const MAX_UPDATE_BATCH_SIZE = UPDATE_BATCH_SIZE_BUCKETS[UPDATE_BATCH_SIZE_BUCKETS.length - 1];
 const IMPOSSIBLE_ID = "__svelty_sentinel_never_matches__";
 
 export type PgColumnType = "jsonb" | "timestamptz" | "boolean" | "numeric" | "text";
@@ -91,7 +90,7 @@ export function bindPgParam(v: unknown, asJson: boolean): unknown {
   return v;
 }
 
-export function pgUpdateCastExpr(plan: PgColumnTypePlan, i: number): string {
+function pgUpdateCastExpr(plan: PgColumnTypePlan, i: number): string {
   return plan.pgType === "text" ? `u.c${i}` : `u.c${i}::${plan.pgType}`;
 }
 

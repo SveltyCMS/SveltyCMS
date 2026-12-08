@@ -57,13 +57,7 @@ function decision(isSystemAdmin: boolean, reason: SystemAdminReason): SystemAdmi
  * client-writable string into something role resolution appears to recognise.
  * Matching is trimmed + case-insensitive.
  */
-export const RESERVED_ROLE_IDENTIFIERS = [
-  "admin",
-  "super-admin",
-  "owner",
-  "system",
-  "master",
-] as const;
+const RESERVED_ROLE_IDENTIFIERS = ["admin", "super-admin", "owner", "system", "master"] as const;
 
 /**
  * Reserved markers that are never legitimate user-assignment targets. `admin`
@@ -71,7 +65,7 @@ export const RESERVED_ROLE_IDENTIFIERS = [
  * administrator delegates admin power INSIDE its tenant (the tenant binding is
  * what keeps that from becoming global).
  */
-export const MASTER_ONLY_ROLE_IDENTIFIERS = ["super-admin", "owner", "system", "master"] as const;
+const MASTER_ONLY_ROLE_IDENTIFIERS = ["super-admin", "owner", "system", "master"] as const;
 
 const RESERVED_ROLE_SET = new Set<string>(RESERVED_ROLE_IDENTIFIERS);
 const MASTER_ONLY_ROLE_SET = new Set<string>(MASTER_ONLY_ROLE_IDENTIFIERS);

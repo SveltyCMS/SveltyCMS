@@ -984,4 +984,72 @@ describe("handleApiRequests — one evaluation per per-request concern", () => {
       (event.locals as unknown as { __endpointAuthorized?: boolean }).__endpointAuthorized,
     ).toBeUndefined();
   });
+
+  it("defers JSON.parse on GET responses: zero calls for nocache/anonymous, exactly once when cached", async () => {
+    const payload = JSON.stringify({ items: ["a".repeat(1200)] });
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      // 1. nocache=true -> must not parse responseBody
+      const nocacheEvent = createApiEvent("/api/collections/posts?nocache=true");
+      const nocacheRes = await handleApiRequests({
+        event: nocacheEvent,
+        resolve: vi.fn().mockResolvedValue(
+          new Response(payload, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      });
+      expect(nocacheRes.status).toBe(200);
+      expect(nocacheRes.headers.get("X-Cache")).toBe("NOCACHE");
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // 2. anonymous public GET + principal without _id -> must not parse responseBody
+      const anonEvent = createApiEvent("/api/system/health", { user: null });
+      const anonRes = await handleApiRequests({
+        event: anonEvent,
+        resolve: vi.fn().mockResolvedValue(
+          new Response(payload, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      });
+      expect(anonRes.status).toBe(200);
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      const idlessEvent = createApiEvent("/api/collections/posts", {
+        user: { role: "admin", isAdmin: true },
+      });
+      const idlessRes = await handleApiRequests({
+        event: idlessEvent,
+        resolve: vi.fn().mockResolvedValue(
+          new Response(payload, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      });
+      expect(idlessRes.status).toBe(200);
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // 3. cacheable authenticated GET (>1 KiB so background L2 cacheEntry also reads getResponseData()) -> parsed once
+      const cachedEvent = createApiEvent("/api/collections/posts/list");
+      const cachedRes = await handleApiRequests({
+        event: cachedEvent,
+        resolve: vi.fn().mockResolvedValue(
+          new Response(payload, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      });
+      expect(cachedRes.status).toBe(200);
+      expect(cachedRes.headers.get("X-Cache")).toBe("MISS");
+      await flushMicrotasks();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
 });

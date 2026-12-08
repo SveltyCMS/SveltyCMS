@@ -91,6 +91,7 @@ export async function placeOrder(
   const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}-${generateUUID().slice(0, 4).toUpperCase()}`;
   const created = await store.create("orders", {
     orderNumber,
+    sessionId: cart.sessionId,
     customer: cart.customer,
     customerEmail: email,
     items: cart.items,

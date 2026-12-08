@@ -237,7 +237,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
   // Runtime env read: harnesses toggle TEST_MODE without a module reload. The
   // process flag alone is not enough — the request must also carry the secret.
   const testMode = isTestBypassRequest(event);
-  if (isPublicRoute(url.pathname, testMode) || isBootstrapRoute(url.pathname))
+  if (isPublicRoute(url.pathname, testMode, request.method) || isBootstrapRoute(url.pathname))
     return resolve(event);
 
   try {
@@ -468,19 +468,27 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
               });
             }
 
+            let parsedResponseData = apiData !== undefined;
+            const getResponseData = (): unknown => {
+              if (!parsedResponseData) {
+                parsedResponseData = true;
+                if (responseBody && contentType?.includes("application/json")) {
+                  try {
+                    responseData = JSON.parse(responseBody);
+                  } catch (error) {
+                    logger.debug("[api] non-JSON response body skipped parse", error);
+                  }
+                }
+              }
+              return responseData;
+            };
+
             if (!responseBody) {
               if (apiData !== undefined) {
                 responseBody = typeof apiData === "string" ? apiData : JSON.stringify(apiData);
               } else {
                 const clone = response.clone();
                 responseBody = await clone.text();
-                if (contentType?.includes("application/json")) {
-                  try {
-                    responseData = JSON.parse(responseBody);
-                  } catch {
-                    /* non-JSON body */
-                  }
-                }
               }
             }
 
@@ -505,14 +513,14 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                 headers.set("X-Cache", cacheStatus);
               });
 
-              if (!nocache && responseData && locals.user?._id) {
+              if (!nocache && locals.user?._id && getResponseData()) {
                 // 🚀 COALESCING: publish the leader's resolved entry so waiters
                 // can serve it without re-entering resolve(). Guarded by the SAME
                 // condition as the cache write — a non-cacheable payload (missing
                 // responseData / nocache) must NOT be published to waiters.
                 if (releaseFlight && responseBody) {
                   flightEntry = {
-                    data: responseData,
+                    data: getResponseData(),
                     body: responseBody,
                     headers: Object.fromEntries(finalResponse.headers),
                   };
@@ -606,7 +614,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                     // duplicate `api:{tenant}:…` write was removed — one body,
                     // one L2 entry.
                     const cacheEntry = {
-                      data: responseData,
+                      data: getResponseData(),
                       body: responseBody,
                       ...(apiCacheCollection !== null && apiCacheGeneration !== undefined
                         ? { collection: apiCacheCollection, gen: apiCacheGeneration }

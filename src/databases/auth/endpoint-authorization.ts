@@ -33,7 +33,7 @@ import { pluginRouteRegistry, type MatchedPluginRoute } from "@src/plugins/plugi
  * version prefix. Shared so the hook and the dispatcher derive the same
  * namespace/segments for the gate.
  */
-export function parseApiSegments(pathname: string): string[] {
+function parseApiSegments(pathname: string): string[] {
   let start = pathname.startsWith("/api/") ? 5 : 0;
   if (pathname.startsWith("v1/", start)) start += 3;
   const segments: string[] = [];
@@ -93,7 +93,7 @@ export function resolveApiRoute(
     testBypass,
     segments,
     namespace: segments[0],
-    isPublic: isPublicRoute(pathname, testBypass),
+    isPublic: isPublicRoute(pathname, testBypass, method),
     pluginMatch: pluginRouteRegistry.match(upperMethod, pathname),
   };
   locals.__apiRoute = route;
@@ -117,7 +117,6 @@ const EXEMPT_AUTH_ACTIONS = new Set([
   "oidc-logout",
   "oidc-login",
   "oidc-callback",
-  "sso-providers",
   "frontchannel-logout",
   "backchannel-logout",
   "saml",
@@ -153,6 +152,7 @@ export function checkEndpointPermission(
   const isExemptAuthPath =
     (namespace === "auth" &&
       ((!action && method === "GET") ||
+        (action === "sso-providers" && (method === "GET" || method === "HEAD")) ||
         (action !== undefined && (EXEMPT_AUTH_ACTIONS.has(action) || action.startsWith("2fa"))))) ||
     (namespace === "user" &&
       action !== undefined &&
@@ -196,7 +196,11 @@ export function checkEndpointPermission(
     // Public / self endpoints are allowed by NAME only — a bare namespace root
     // (no action) is not public: POST /api/user creates accounts, so it must
     // fall through to the user:write check below (same for GET /api/user).
-    if (action !== undefined && EXEMPT_AUTH_ACTIONS.has(action)) {
+    if (
+      action !== undefined &&
+      (EXEMPT_AUTH_ACTIONS.has(action) ||
+        (action === "sso-providers" && (method === "GET" || method === "HEAD")))
+    ) {
       return true;
     }
     // Bare `GET /api/auth` is self-service (returns only the caller's own session user).

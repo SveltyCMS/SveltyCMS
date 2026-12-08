@@ -66,7 +66,7 @@ export function getSchemaPath(
   return pathValue.startsWith("/") ? pathValue : `/${pathValue}`;
 }
 
-export function getNodePath(node: ContentNode): string {
+function getNodePath(node: ContentNode): string {
   const pathValue =
     node.path ||
     node.collectionDef?.path ||

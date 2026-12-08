@@ -219,7 +219,7 @@ function compileEntry(entry: RoutePolicyEntry): CompiledRouteEntry {
 /**
  * Compiles route policy entries into O(1) exact and first-segment prefix lookup tables.
  */
-export function compileRouteTable(
+function compileRouteTable(
   entries: readonly RoutePolicyEntry[] = DEFAULT_ROUTE_ENTRIES,
 ): CompiledRouteTable {
   const exact = new Map<string, CompiledRouteEntry>();

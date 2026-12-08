@@ -166,7 +166,7 @@ export function hasEmptyConfigFields(
 /**
  * Deep-equality via JSON for unsaved-change detection (same approach as the form).
  */
-export function settingValuesEqual(a: unknown, b: unknown): boolean {
+function settingValuesEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

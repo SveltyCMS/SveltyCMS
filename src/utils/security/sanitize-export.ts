@@ -36,7 +36,7 @@ export const SENSITIVE_EXPORT_FIELDS: ReadonlySet<string> = new Set([
  * are truncated to `null`: dropping data is always safer than emitting an
  * unvisited subtree that may hold a secret.
  */
-export const SENSITIVE_EXPORT_MAX_DEPTH = 32;
+const SENSITIVE_EXPORT_MAX_DEPTH = 32;
 
 function isLeafObject(value: object): boolean {
   if (value instanceof Date) return true;
@@ -72,7 +72,7 @@ function sanitizeValue(value: unknown, depth: number, maxDepth: number): unknown
  * Returns a sanitized deep copy of `value`. Safe for whole documents, nested
  * objects, arrays and primitives; never mutates the input.
  */
-export function sanitizeExportValue<T>(value: T, maxDepth = SENSITIVE_EXPORT_MAX_DEPTH): T {
+function sanitizeExportValue<T>(value: T, maxDepth = SENSITIVE_EXPORT_MAX_DEPTH): T {
   return sanitizeValue(value, 0, maxDepth) as T;
 }
 

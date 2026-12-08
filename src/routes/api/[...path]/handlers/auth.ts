@@ -46,6 +46,7 @@ import {
   getAllPermissions,
   hasPermissionWithRoles,
   invalidatePermissionCache,
+  isMfaRequiredForUser,
 } from "@src/databases/auth/permissions";
 import type { User } from "@src/databases/auth/types";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
@@ -84,6 +85,7 @@ import {
   signPending2faToken,
   verifyPending2faToken,
 } from "@src/utils/server/pending-2fa-token.server";
+import { signHmacToken, verifyHmacToken } from "@utils/server/hmac-token.server";
 import {
   applyUserAttributeUpdate,
   assertNonAdminTargetsForCaller,
@@ -127,25 +129,47 @@ const apiCredentialLimiter = new RateLimiter({
   IPUA: [10, "m"],
 });
 
-async function enforcePasswordProofLimit(event: RequestEvent): Promise<void> {
+async function enforceRateLimit(
+  event: RequestEvent,
+  limiter: RateLimiter,
+  message: string,
+): Promise<void> {
   if (isTestBypassRequest(event)) return;
-  if (await apiCredentialLimiter.isLimited(event)) {
+  if (await limiter.isLimited(event)) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {
       logger.debug("[auth] suppressed rate-limit header error", error);
     }
-    raise(
-      429,
-      "Too many password verification attempts. Please try again later.",
-      "RATE_LIMIT_EXCEEDED",
-    );
+    raise(429, message, "RATE_LIMIT_EXCEEDED");
   }
 }
 
-/** Strip all credential material and lockout fields before sending a user to the client. */
-function sanitizeUserForResponse(user: any) {
-  return sanitizeUserForClient(user);
+async function enforcePasswordProofLimit(event: RequestEvent): Promise<void> {
+  await enforceRateLimit(
+    event,
+    apiCredentialLimiter,
+    "Too many password verification attempts. Please try again later.",
+  );
+}
+
+async function verifyCurrentUserPassword(
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  user: { _id?: unknown; id?: unknown } | null | undefined,
+  password: unknown,
+): Promise<boolean> {
+  if (!password || typeof password !== "string") return false;
+  const userId = String(user?._id ?? user?.id ?? "");
+  if (!userId) return false;
+  const freshResult = await cms.auth.getUserById(userId, { tenantId });
+  const hash = freshResult?.success ? freshResult.data?.password : null;
+  if (!hash) return false;
+  try {
+    return await verifyPassword(hash, password);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -461,6 +485,21 @@ function clearSessionCookies(event: RequestEvent) {
   clearAllSessionCookies(event.cookies, "/");
 }
 
+/** Destroys session in DB + memory caches, clears cookies, and rotates the CSRF cookie. */
+async function terminateLocalSession(
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  cookies: RequestEvent["cookies"],
+  sessionId: string,
+  isSecure: boolean,
+): Promise<void> {
+  await cms.auth.logout(sessionId);
+  invalidateSessionCache(sessionId, tenantId);
+  clearSessionCookies(event);
+  generateCsrfToken(cookies, isSecure);
+}
+
 // ─── Core Handlers ───────────────────────────────────────────────────────────
 
 /**
@@ -521,7 +560,7 @@ export async function handleListUsers(event: RequestEvent, cms: LocalCMS, tenant
     Boolean(caller) &&
     (isAdmin(caller) || hasPermissionWithRoles(caller as User, "user:manage", roles));
   const safe = items.map((u) => {
-    const sanitized = sanitizeUserForResponse(u);
+    const sanitized = sanitizeUserForClient(u);
     return canManageUsers ? sanitized : toRestrictedUserListRow(sanitized);
   });
 
@@ -583,18 +622,11 @@ export async function handleLogin(
     result = await handleTestLoginBypass(cms, email || "admin@example.com", tenantId);
   } else {
     // 🛡️ HARDENING: Rate limit password verification attempts
-    if (!isTestBypassRequest(event) && (await apiLoginLimiter.isLimited(event))) {
-      try {
-        event.setHeaders({ "Retry-After": "60" });
-      } catch (error) {
-        logger.debug("[auth] suppressed error", error);
-      }
-      throw new AppError(
-        "Too many login attempts. Please try again later.",
-        429,
-        "RATE_LIMIT_EXCEEDED",
-      );
-    }
+    await enforceRateLimit(
+      event,
+      apiLoginLimiter,
+      "Too many login attempts. Please try again later.",
+    );
 
     const userAgent = event.request.headers.get("user-agent") || undefined;
     const ipAddress = event.getClientAddress?.() || undefined;
@@ -641,7 +673,7 @@ export async function handleLogin(
   primeSessionMemoryCache(result.session._id, result.user, tenantId);
 
   return successResponse(event, {
-    user: sanitizeUserForResponse(result.user),
+    user: sanitizeUserForClient(result.user),
     // The session id is HttpOnly on purpose. Returning it in the JSON body let
     // any script (XSS, malicious extension) read and replay the session, which
     // defeats the cookie flag. Test harnesses get the id through /api/testing.
@@ -701,14 +733,11 @@ export async function handleLogout(
   tenantId: DatabaseId,
   cookies: any,
 ) {
-  const isSecure = event.url.protocol === "https:";
+  const { isSecure } = getCookieConfig(event);
   const sessionId = readSessionCookie(cookies, isSecure);
 
   if (sessionId) {
-    await cms.auth.logout(sessionId);
-    invalidateSessionCache(sessionId, tenantId);
-    clearSessionCookies(event);
-    generateCsrfToken(cookies, isSecure);
+    await terminateLocalSession(event, cms, tenantId, cookies, sessionId, isSecure);
   }
 
   return successResponse(event, { message: "Logged out successfully" });
@@ -730,7 +759,7 @@ export async function handleOidcLogout(
   tenantId: DatabaseId,
   cookies: any,
 ) {
-  const isSecure = event.url.protocol === "https:";
+  const { isSecure } = getCookieConfig(event);
   const sessionId = readSessionCookie(cookies, isSecure);
 
   // Parse OIDC params from query (GET) or body (POST)
@@ -762,10 +791,7 @@ export async function handleOidcLogout(
         tenantId,
       });
 
-      await cms.auth.logout(sessionId);
-      invalidateSessionCache(sessionId, tenantId);
-      clearSessionCookies(event);
-      generateCsrfToken(cookies, isSecure);
+      await terminateLocalSession(event, cms, tenantId, cookies, sessionId, isSecure);
 
       // If OP has end_session_endpoint, redirect browser there
       if (result.endSessionUrl) {
@@ -784,10 +810,7 @@ export async function handleOidcLogout(
 
   // Non-SSO or fallback: standard logout
   if (sessionId) {
-    await cms.auth.logout(sessionId);
-    invalidateSessionCache(sessionId, tenantId);
-    clearSessionCookies(event);
-    generateCsrfToken(cookies, isSecure);
+    await terminateLocalSession(event, cms, tenantId, cookies, sessionId, isSecure);
   }
 
   // If post_logout_redirect_uri is present and valid, redirect there
@@ -808,6 +831,47 @@ export async function handleOidcLogout(
   }
 
   return successResponse(event, { message: "Logged out successfully" });
+}
+
+const OIDC_STATE_TTL_MS = 600_000;
+
+interface OidcLoginStatePayload {
+  state: string;
+  nonce: string;
+  providerId: string;
+  redirectUri: string;
+  codeVerifier?: string;
+}
+
+function oidcStateSecret(): string {
+  return String(getPrivateSettingSync("JWT_SECRET_KEY") || process.env.JWT_SECRET_KEY || "");
+}
+
+function signOidcLoginState(payload: OidcLoginStatePayload): string {
+  const secret = oidcStateSecret();
+  if (!secret) {
+    raise(500, "Server signing secret unavailable", "SECRET_UNAVAILABLE");
+  }
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = signHmacToken("oidc-state", [encoded], Date.now() + OIDC_STATE_TTL_MS, secret);
+  return `${encoded}.${sig}`;
+}
+
+function verifyOidcLoginState(raw: string | undefined): OidcLoginStatePayload | null {
+  if (!raw || typeof raw !== "string") return null;
+  const dot = raw.indexOf(".");
+  if (dot <= 0) return null;
+  const encoded = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  if (!verifyHmacToken(sig, "oidc-state", [encoded], OIDC_STATE_TTL_MS, oidcStateSecret())) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    return parsed && typeof parsed === "object" ? (parsed as OidcLoginStatePayload) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -848,15 +912,15 @@ export async function handleOidcLoginStart(event: RequestEvent, tenantId?: Datab
   const nonce = generateSecureToken(16);
   const { codeVerifier, codeChallenge } = generatePkce();
 
-  // Short-lived cookie for CSRF state and PKCE (HttpOnly)
+  // Short-lived HMAC-signed cookie for CSRF state and PKCE (HttpOnly)
   event.cookies.set(
     "oidc_login_state",
-    JSON.stringify({ state, nonce, providerId, redirectUri, codeVerifier }),
+    signOidcLoginState({ state, nonce, providerId, redirectUri, codeVerifier }),
     {
       path: "/",
       httpOnly: true,
       sameSite: "lax",
-      secure: event.url.protocol === "https:",
+      secure: getCookieConfig(event).isSecure,
       maxAge: 600,
     },
   );
@@ -895,20 +959,9 @@ export async function handleOidcLoginCallback(
   if (err) throw new AppError(`OIDC error: ${err}`, 400);
   if (!code || !state) throw new AppError("code and state are required", 400);
 
-  let stored: {
-    state: string;
-    nonce: string;
-    providerId: string;
-    redirectUri: string;
-    codeVerifier?: string;
-  };
-  try {
-    stored = JSON.parse(cookies.get("oidc_login_state") || "{}");
-  } catch {
-    throw new AppError("Missing OIDC login state", 400);
-  }
+  const stored = verifyOidcLoginState(cookies.get("oidc_login_state"));
   cookies.delete("oidc_login_state", { path: "/" });
-  if (!stored.state || stored.state !== state) {
+  if (!stored || !stored.state || stored.state !== state) {
     throw new AppError("OIDC state mismatch", 400);
   }
 
@@ -943,8 +996,8 @@ export async function handleOidcLoginCallback(
     throw new AppError("OIDC nonce mismatch", 400);
   }
 
-  const email =
-    (exchanged.payload?.email as string) || (exchanged.payload?.preferred_username as string) || "";
+  const rawEmail = exchanged.payload?.email;
+  const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
   if (!email) {
     return successResponse(event, {
       message: "OIDC login succeeded but no email claim — link account manually",
@@ -952,6 +1005,11 @@ export async function handleOidcLoginCallback(
       claims: exchanged.payload,
     });
   }
+  if (exchanged.payload?.email_verified !== true) {
+    throw new AppError("OIDC email claim is not verified", 403, "EMAIL_NOT_VERIFIED");
+  }
+  const { assertEmailDomainAllowed } = await loadSamlAuthModule();
+  assertEmailDomainAllowed(email, tenantId ? String(tenantId) : null, "OIDC");
 
   const provider = getSsoProvider(stored.providerId, tenantId as string);
   const requestedRole = provider ? resolveJitRole(exchanged.payload || {}, provider) : "user";
@@ -1056,6 +1114,10 @@ export async function handleOidcLoginCallback(
     }
   }
 
+  if (user.blocked) {
+    throw new AppError("Account is blocked", 403, "ACCOUNT_BLOCKED");
+  }
+
   // Create session via adapter Auth (user_id contract used by relational/mongo auth).
   // One session per user per device: reuse an existing non-rotated session from
   // this device (exact user-agent match), mirroring AuthNamespace.login dedup.
@@ -1136,8 +1198,8 @@ export async function handleOidcLoginCallback(
   }
 
   {
-    const isSecure = event.url.protocol === "https:";
-    const name = getSessionCookieName(isSecure) || SESSION_COOKIE_NAME;
+    const { isSecure, name: resolvedName } = getCookieConfig(event);
+    const name = resolvedName || SESSION_COOKIE_NAME;
     cookies.set(name, sessionId, {
       path: "/",
       httpOnly: true,
@@ -1192,6 +1254,17 @@ export async function handleSsoProvidersRoute(
   if (reqMethod === "POST") {
     if (!isAdmin(user)) {
       throw new AppError("Forbidden: Admin access required to manage SSO providers", 403);
+    }
+    const roles = (event.locals?.roles ?? []) as Parameters<typeof isMfaRequiredForUser>[1];
+    if (isMfaRequiredForUser(user, roles)) {
+      const amr = event.locals?.sessionAmr;
+      if (!amr || (!amr.includes("mfa") && !amr.includes("webauthn"))) {
+        throw new AppError(
+          "Multi-Factor Authentication is required for your role.",
+          403,
+          "MFA_REQUIRED",
+        );
+      }
     }
 
     const body = await event.request.json().catch(() => null);
@@ -1432,7 +1505,7 @@ export async function handleCreateUser(event: RequestEvent, cms: LocalCMS, tenan
   }
   // 🛡️ Strip the password hash (and other server-only fields) from the response
   // AND the locals.apiData stash — the raw adapter record must never leave the server.
-  return successResponse(event, sanitizeUserForResponse(result.data), 201);
+  return successResponse(event, sanitizeUserForClient(result.data), 201);
 }
 
 /**
@@ -1453,28 +1526,8 @@ export async function handleVerifyPassword(
 
   await enforcePasswordProofLimit(event);
 
-  if (!password || typeof password !== "string") {
-    return successResponse(event, { valid: false });
-  }
-
-  // The session-cache user snapshot is credential-free by design — fetch the
-  // fresh user (with the argon2id hash) from the DB for verification.
-  const freshResult = await cms.auth.getUserById(String(user._id ?? user.id ?? ""), {
-    tenantId,
-  });
-  const freshUser = freshResult?.success ? freshResult.data : null;
-
-  // Must be authenticated with a real user (not API key / token virtual user)
-  if (!freshUser?.password) {
-    return successResponse(event, { valid: false });
-  }
-
-  try {
-    const valid = await verifyPassword(freshUser.password, password);
-    return successResponse(event, { valid });
-  } catch {
-    return successResponse(event, { valid: false });
-  }
+  const valid = await verifyCurrentUserPassword(cms, tenantId, user, password);
+  return successResponse(event, { valid });
 }
 
 /**
@@ -1644,12 +1697,8 @@ async function handleSessionReauth(
 
   // Session-cache snapshots are credential-free — verify against a fresh DB
   // read so the re-auth proof still works after the credential stripping.
-  const freshResult = await cms.auth.getUserById(String(user._id ?? user.id ?? ""), {
-    tenantId,
-  });
-  const hash = freshResult?.success ? freshResult.data?.password : null;
-  if (!hash || !(await verifyPassword(hash, password))) {
-    throw new AppError("Invalid password", 403, "INVALID_PASSWORD");
+  if (!(await verifyCurrentUserPassword(cms, tenantId, user, password))) {
+    raise(403, "Invalid password", "INVALID_PASSWORD");
   }
 
   const sessionId = String(event.locals.session_id ?? "");
@@ -1895,14 +1944,7 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       if (!verifyPending2faToken(pending2faToken, userId)) {
         throw new AppError("Session expired. Please sign in again.", 401);
       }
-      if (!isTestBypassRequest(event) && (await twoFaLimiter.isLimited(event))) {
-        try {
-          event.setHeaders({ "Retry-After": "60" });
-        } catch (error) {
-          logger.debug("[auth] suppressed error", error);
-        }
-        throw new AppError("Too many requests. Try again in a minute.", 429);
-      }
+      await enforceRateLimit(event, twoFaLimiter, "Too many requests. Try again in a minute.");
       if (isMultiTenantEnabled() && !tenantId) {
         throw new AppError("Tenant ID required", 400, "TENANT_REQUIRED");
       }
@@ -1962,7 +2004,7 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
 
       return successResponse(event, {
         success: true,
-        user: sanitizeUserForResponse(freshUser),
+        user: sanitizeUserForClient(freshUser),
       });
     },
   ],
@@ -1971,13 +2013,10 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
     async ({ event, cms, tenantId, user, twoFactorService }) => {
       if (event.request.method !== "POST") throw notAllowed();
       const { password } = await event.request.json().catch(() => ({}));
-      if (!password) throw new AppError("Password required", 400);
-      const freshResult = await cms.auth.getUserById(String(user._id ?? user.id ?? ""), {
-        tenantId,
-      });
-      const freshHash = freshResult?.success ? freshResult.data?.password : null;
-      const isValid = freshHash ? await verifyPassword(freshHash, password) : false;
-      if (!isValid) throw new AppError("Invalid password", 401);
+      if (!password) raise(400, "Password required");
+      if (!(await verifyCurrentUserPassword(cms, tenantId, user, password))) {
+        raise(401, "Invalid password");
+      }
       const result = await twoFactorService.disable2FA(user._id, tenantId);
       if (!result) throw new AppError("Failed to disable 2FA", 400);
       return successResponse(event, { success: true });
@@ -2058,7 +2097,7 @@ export async function handleSAMLRoutes(
     // the ordinary local logout for sessions SAML did not create.
     case "logout": {
       if (event.request.method !== "GET" && event.request.method !== "POST") throw notAllowed();
-      const isSecureRequest = event.url.protocol === "https:";
+      const { isSecure: isSecureRequest } = getCookieConfig(event);
       const sessionId = readSessionCookie(event.cookies, isSecureRequest);
 
       if (sessionId) {

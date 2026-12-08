@@ -21,7 +21,7 @@ import type { DatabaseId, DatabaseResult, QueryFilter } from "../db-interface";
 import { MongoCrudMethods } from "./crud-methods";
 import { createDatabaseError } from "./mongodb-utils";
 
-export const websiteTokenSchema = new Schema<WebsiteToken>(
+const websiteTokenSchema = new Schema<WebsiteToken>(
   {
     _id: { type: String, required: true, default: () => generateId() },
     name: { type: String, required: true },
@@ -44,9 +44,9 @@ websiteTokenSchema.index({ createdBy: 1 });
 websiteTokenSchema.index({ tenantId: 1, name: 1 });
 websiteTokenSchema.index({ token: 1, tenantId: 1 });
 
-export const WebsiteTokenModel =
-  (mongoose.models?.WebsiteToken as Model<WebsiteToken> | undefined) ||
+if (!mongoose.models?.WebsiteToken) {
   mongoose.model<WebsiteToken>("WebsiteToken", websiteTokenSchema);
+}
 
 export class MongoWebsiteTokenMethods {
   private readonly crud: MongoCrudMethods<WebsiteToken>;

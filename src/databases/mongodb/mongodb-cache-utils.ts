@@ -124,38 +124,6 @@ export async function withCache<T>(
 }
 
 /**
- * Generates a consistent cache key from query parameters
- */
-export function generateCacheKey(
-  collection: string,
-  operation: string,
-  params: Record<string, unknown> = {},
-): string {
-  const paramsHash = hashObject(params);
-  return `collection:${collection}:${operation}:${paramsHash}`;
-}
-
-/**
- * Hashes an object for use in cache keys
- */
-function hashObject(obj: Record<string, unknown>): string {
-  const str = JSON.stringify(obj, Object.keys(obj).sort());
-  return hashString(str);
-}
-
-/**
- * Fast FNV-1a string hashing for cache keys
- */
-function hashString(str: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
-}
-
-/**
  * Invalidates cache for a specific collection using tag-based O(1) invalidation
  */
 export async function invalidateCollectionCache(

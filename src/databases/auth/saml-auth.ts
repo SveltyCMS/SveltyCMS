@@ -24,6 +24,7 @@ import type { BaseQueryOptions, DatabaseId } from "@src/databases/db-interface";
 import { json } from "@sveltejs/kit";
 import { dateToISODateString, nowISODateString } from "@utils/date";
 import { getSessionCookieName, isSecureCookieContext } from "./constants";
+import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
@@ -597,7 +598,11 @@ function extractSAMLProfileEmail(profile: {
  * Enforces the optional per-tenant `SAML_EMAIL_DOMAINS` allowlist.
  * Absent/empty keeps the default behaviour: any domain the IdP asserts.
  */
-function assertEmailDomainAllowed(email: string, tenant?: string | null): void {
+export function assertEmailDomainAllowed(
+  email: string,
+  tenant?: string | null,
+  providerLabel = "SAML",
+): void {
   const configured = readPrivateSetting("SAML_EMAIL_DOMAINS", tenant);
   if (!configured) return;
 
@@ -607,10 +612,10 @@ function assertEmailDomainAllowed(email: string, tenant?: string | null): void {
     .filter(Boolean);
   if (allowedDomains.length === 0) return;
 
-  const domain = email.slice(email.lastIndexOf("@") + 1);
+  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
   if (!allowedDomains.includes(domain)) {
-    logger.error("SAML Authentication Failed: email domain is not allowlisted");
-    raise(403, "SAML email domain is not allowed", "SAML_EMAIL_DOMAIN_NOT_ALLOWED");
+    logger.error(`${providerLabel} Authentication Failed: email domain is not allowlisted`);
+    raise(403, `${providerLabel} email domain is not allowed`, "SAML_EMAIL_DOMAIN_NOT_ALLOWED");
   }
 }
 
@@ -750,6 +755,9 @@ export async function processSAMLResponse(
   if (!user) {
     throw new Error("Access denied: User not found and JIT provisioning disabled.");
   }
+  if (user.blocked) {
+    raise(403, "Access denied: User account is blocked.", "ACCOUNT_BLOCKED");
+  }
 
   // Create Session
   const sessionResult = await authAdapter.createSession({
@@ -857,7 +865,7 @@ export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: 
       // Malformed/missing request URL (e.g. unit-test mocks) — plain cookie name
     }
     const cookieName = getSessionCookieName(isSecure);
-    const response = json({ success: true, user });
+    const response = json({ success: true, user: sanitizeUserForClient(user) });
     response.headers.append(
       "Set-Cookie",
       `${cookieName}=${session._id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400${isSecure ? "; Secure" : ""}`,

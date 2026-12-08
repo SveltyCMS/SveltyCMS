@@ -39,9 +39,3 @@ export function ensureCartSessionId(cookies: Cookies, url: URL): string {
   });
   return sessionId;
 }
-
-export function clearCartSessionId(cookies: Cookies, url: URL): void {
-  const isSecure = isSecureCookieContext(url.protocol, url.hostname);
-  cookies.delete(cartCookieName(isSecure), { path: "/" });
-  cookies.delete(CART_COOKIE, { path: "/" });
-}

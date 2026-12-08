@@ -5,6 +5,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { handleSsoProvidersRoute } from "@src/routes/api/[...path]/handlers/auth";
+import { isPublicRoute } from "@utils/hook-utils";
 import type { DatabaseId } from "@src/content/types";
 import {
   clearSsoProviders,
@@ -223,6 +224,30 @@ describe("handleSsoProvidersRoute", () => {
       expect(internal[0].name).toBe("Google Workspace Updated");
       expect(internal[0].defaultRole).toBe("admin");
       expect(internal[0].clientSecret).toBe("top-secret-google-key");
+    });
+
+    it("enforces method-scoped public routing and role-based MFA on POST", async () => {
+      expect(isPublicRoute("/api/auth/sso-providers", false, "GET")).toBe(true);
+      expect(isPublicRoute("/api/auth/sso-providers", false, "POST")).toBe(false);
+
+      const event = {
+        request: {
+          method: "POST",
+          json: async () => [{ id: "okta", issuer: "https://idp.example.com" }],
+        },
+        url: new URL("http://localhost/api/auth/sso-providers"),
+        locals: {
+          roles: [{ _id: "admin", mfaRequired: true, permissions: [] }],
+          sessionAmr: ["pwd"],
+        },
+      } as any;
+
+      await expect(
+        handleSsoProvidersRoute(event, mockCms, tenantId, adminUser),
+      ).rejects.toMatchObject({
+        status: 403,
+        code: "MFA_REQUIRED",
+      });
     });
   });
 });

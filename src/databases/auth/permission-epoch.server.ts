@@ -33,9 +33,9 @@ import {
  * read per session tenant on the hot path — not worth it for a value that
  * changes on admin actions only.
  */
-export const PERMISSION_EPOCH_CACHE_KEY = "auth:perm:epoch";
+const PERMISSION_EPOCH_CACHE_KEY = "auth:perm:epoch";
 /** Longest possible session lifetime (30 days) — the marker must outlive every session. */
-export const PERMISSION_EPOCH_TTL_SECONDS = 30 * 24 * 60 * 60;
+const PERMISSION_EPOCH_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** One shared-cache read per process per window (mirrors the revocation memo). */
 const DISTRIBUTED_EPOCH_MEMO_MS = 5_000;

@@ -130,7 +130,7 @@ export function extractEntryTitle(row: Record<string, unknown> | null, fallback:
 }
 
 /** Compute the newest activity timestamp (ms) for a workflow instance row. */
-export function instanceActivityTimestamp(row: WorkflowInstance): number {
+function instanceActivityTimestamp(row: WorkflowInstance): number {
   const updated = versionKey((row as unknown as { updatedAt?: unknown }).updatedAt);
   if (updated !== null) return updated;
   const last = row.history[row.history.length - 1];
@@ -265,7 +265,7 @@ export async function findLatestWorkflowInstance(
  * Load a collection row best-effort (fails open to `null` when the collection
  * table is absent, e.g. unit-test stubs).
  */
-export async function loadWorkflowEntryRow(
+async function loadWorkflowEntryRow(
   dbAdapter: IDBAdapter,
   collectionId: string,
   entryId: string,

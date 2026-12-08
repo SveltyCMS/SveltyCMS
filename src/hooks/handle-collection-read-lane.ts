@@ -353,7 +353,7 @@ const wireMetaMap = new Map<string, CollectionWireMeta | null>();
  * Fast-path wire metadata lookup keyed by `${tenantId}:${collectionId}`.
  * Invalidated automatically when `contentStore.contentVersion` increments.
  */
-export function getCollectionWireMeta(
+function getCollectionWireMeta(
   collectionId: string,
   tenantId: string | null,
 ): CollectionWireMeta | null {
@@ -1374,7 +1374,10 @@ function laneThreatResponse(event: RequestEvent): Response | null {
   // firewall blocklist must be consulted here or a blocked IP can still read
   // collections through the warm path. L1 is synchronous; the full pipeline
   // performs the distributed Redis confirmation on cold requests.
-  if (securityStore.isBlockedSync(getClientIp(event))) {
+  if (
+    securityStore.hasBlockedIpsSync?.() !== false &&
+    securityStore.isBlockedSync(getClientIp(event))
+  ) {
     return new Response(null, {
       status: 403,
       headers: { "Cache-Control": "no-store" },

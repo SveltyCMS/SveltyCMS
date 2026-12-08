@@ -243,10 +243,10 @@ widgetSchema.statics = {
   },
 };
 
-// Create and export the Widget model
-export const WidgetModel =
-  (mongoose.models?.Widget as Model<Widget> | undefined) ||
+// Register the Widget model
+if (!mongoose.models?.Widget) {
   mongoose.model<Widget>("Widget", widgetSchema);
+}
 
 // --- Merged from widget.ts (model + statics) into methods for file reduction pilot ---
 

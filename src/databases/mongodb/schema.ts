@@ -157,7 +157,9 @@ const tenantSchema = new Schema<Tenant>(
 tenantSchema.index({ "usage.storageBytes": 1 });
 tenantSchema.index({ "usage.lastUpdated": 1 });
 
-export const TenantModel = mongoose.models.Tenant || mongoose.model<Tenant>("Tenant", tenantSchema);
+if (!mongoose.models.Tenant) {
+  mongoose.model<Tenant>("Tenant", tenantSchema);
+}
 
 // ============================================================================
 // 4. Content Drafts Schema
@@ -409,9 +411,9 @@ export const themeSchema = new Schema<Theme>(
 themeSchema.index({ isActive: 1 });
 themeSchema.index({ name: 1 }, { unique: true });
 
-export const ThemeModel =
-  (mongoose.models?.system_theme as Model<Theme> | undefined) ||
+if (!mongoose.models?.system_theme) {
   mongoose.model<Theme>("system_theme", themeSchema);
+}
 
 // ============================================================================
 // 7. System Setting Schema
@@ -631,12 +633,12 @@ systemPreferencesSchema.statics = {
   },
 };
 
-export const SystemPreferencesModel =
-  (mongoose.models?.SystemPreferences as unknown as SystemPreferencesModelType | undefined) ||
-  (mongoose.model<SystemPreferencesDocument>(
+if (!mongoose.models?.SystemPreferences) {
+  void (mongoose.model<SystemPreferencesDocument>(
     "SystemPreferences",
     systemPreferencesSchema,
   ) as unknown as SystemPreferencesModelType);
+}
 
 // ============================================================================
 // 9. Content Structure Schema & Discriminators
@@ -853,9 +855,9 @@ websiteTokenSchema.index({ createdBy: 1 });
 websiteTokenSchema.index({ tenantId: 1, name: 1 });
 websiteTokenSchema.index({ token: 1, tenantId: 1 });
 
-export const WebsiteTokenModel =
-  (mongoose.models?.WebsiteToken as Model<WebsiteToken> | undefined) ||
+if (!mongoose.models?.WebsiteToken) {
   mongoose.model<WebsiteToken>("WebsiteToken", websiteTokenSchema);
+}
 
 // ============================================================================
 // 11. System Virtual Folder Schema
@@ -887,4 +889,4 @@ export const systemVirtualFolderSchema = new Schema<SystemVirtualFolder>(
 // 12. Media Item Schema
 // ============================================================================
 
-export { mediaSchema, MediaModel, type IMedia } from "./media";
+export { mediaSchema, type IMedia } from "./media";

@@ -40,16 +40,18 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_VARIANTS,
   SESSION_TTL_DEFAULT_HOURS,
-  clearAllSessionCookies,
   generateRandomToken,
   generateTokenWithExpiry,
   getSessionCookieName,
   isAdmin,
   isSecureCookieContext,
-  readSessionCookie,
-  readSessionIdFromCookieHeader,
   sessionTtlMs,
 } from "@src/databases/auth/constants";
+import {
+  clearAllSessionCookies,
+  readSessionCookie,
+  readSessionIdFromCookieHeader,
+} from "@src/utils/security/session-cookie";
 import { PermissionAction, PermissionType, type Role, type User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { nowISODateString } from "@utils/date";

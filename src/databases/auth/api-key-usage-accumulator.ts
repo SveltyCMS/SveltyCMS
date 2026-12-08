@@ -24,7 +24,7 @@ import type { DatabaseId } from "@src/databases/db-interface";
 import { logger } from "@src/utils/logger";
 
 /** How often accumulated usage records are flushed to the database. */
-export const API_KEY_USAGE_FLUSH_INTERVAL_MS = 10_000;
+const API_KEY_USAGE_FLUSH_INTERVAL_MS = 10_000;
 
 interface ApiKeyUsageEntry {
   /** The raw API key ID */

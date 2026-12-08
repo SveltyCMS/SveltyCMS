@@ -20,14 +20,11 @@ export interface PublicShareLinkSummary {
   passwordProtected: boolean;
 }
 
-/** Fields that identify a usable capability or its verifier. */
-const SECRET_SHARE_LINK_KEYS = new Set(["tokenHash", "passwordHash"]);
-
 /**
  * Maps one stored link to its public summary. Returns `null` for values that
  * are not objects so a malformed row cannot leak through a spread.
  */
-export function toPublicShareLink(link: unknown): PublicShareLinkSummary | null {
+function toPublicShareLink(link: unknown): PublicShareLinkSummary | null {
   if (!link || typeof link !== "object" || Array.isArray(link)) return null;
   const source = link as Record<string, unknown>;
   return {
@@ -59,12 +56,4 @@ export function redactShareLinksMetadata(
   const rest = { ...metadata };
   delete rest.sharedLinks;
   return { ...rest, sharedLinks: toPublicShareLinks(metadata.sharedLinks) };
-}
-
-/** True when a stored link still carries any secret-shaped key. */
-export function hasShareLinkSecrets(link: unknown): boolean {
-  if (!link || typeof link !== "object" || Array.isArray(link)) return false;
-  return Object.keys(link as Record<string, unknown>).some((key) =>
-    SECRET_SHARE_LINK_KEYS.has(key),
-  );
 }

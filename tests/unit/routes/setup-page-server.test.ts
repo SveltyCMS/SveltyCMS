@@ -38,9 +38,12 @@ vi.mock("@src/services/setup/setup.server", () => ({
   testRedisConnection: (...args: unknown[]) => h.testRedisConnection(...args),
 }));
 
-vi.mock("@src/databases/auth/constants", () => ({
+vi.mock("@utils/security/session-cookie", () => ({
   clearAllSessionCookies: (cookies: unknown, path?: string) =>
     h.clearAllSessionCookies(cookies, path),
+}));
+
+vi.mock("@src/databases/auth/constants", () => ({
   getSessionCookieName: (isSecure: boolean) =>
     isSecure ? "__Host-auth_sessions" : "auth_sessions",
   isSecureCookieContext: (protocol: string, hostname: string) =>

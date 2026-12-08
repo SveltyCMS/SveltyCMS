@@ -18,7 +18,7 @@ import mongoose, { type Model, Schema } from "mongoose";
 import { MediaModel } from "./media";
 import { createDatabaseError } from "./mongodb-utils";
 
-export const systemVirtualFolderSchema = new Schema<SystemVirtualFolder>(
+const systemVirtualFolderSchema = new Schema<SystemVirtualFolder>(
   {
     _id: { type: String, required: true, default: () => generateId() },
     name: { type: String, required: true },

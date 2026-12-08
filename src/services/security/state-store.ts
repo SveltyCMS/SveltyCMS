@@ -33,6 +33,13 @@ function l2IsOpen(): boolean {
 }
 
 class PersistentSecurityStore {
+  private _localBlockedIps = new Set<string>();
+
+  /** O(1) zero-allocation check: true only when at least one IP is locally blocked. */
+  hasBlockedIpsSync(): boolean {
+    return this._localBlockedIps.size > 0;
+  }
+
   /**
    * Checks if an IP is blocked.
    * L1 is the source of truth when Redis is down (set() always writes L1).
@@ -60,12 +67,14 @@ class PersistentSecurityStore {
   /** Blocks an IP address with TTL (seconds). */
   async blockIp(ip: string, reason: string, ttlSeconds: number): Promise<void> {
     if (dev && isLoopback(ip)) return;
+    this._localBlockedIps.add(ip);
     await cacheService.set(`${PREFIX}block:${ip}`, reason, ttlSeconds);
     logger.warn(`Security Store: IP Blocked: ${ip} | Reason: ${reason} | TTL: ${ttlSeconds}s`);
   }
 
   /** Unblocks an IP. */
   async unblockIp(ip: string): Promise<void> {
+    this._localBlockedIps.delete(ip);
     await cacheService.delete(`${PREFIX}block:${ip}`);
   }
 

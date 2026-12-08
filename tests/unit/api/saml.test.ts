@@ -273,4 +273,72 @@ describe("SAML API Unit Tests", () => {
     expect(result.success).toBe(false);
     expect(result.message).toContain("InResponseTo");
   });
+
+  it("strips sensitive credentials from the SAML ACS response and blocks blocked users", async () => {
+    const validState = "valid-state-token";
+    const requestId = "request-sec-1";
+    const db = (globalThis as any).mockDbAdapter;
+
+    // 1. Returned user must have password/totpSecret/backupCodes/resetToken/lockout stripped
+    db.auth.getUserByEmail.mockResolvedValue({
+      success: true,
+      data: {
+        _id: "user123",
+        email: "user@test.com",
+        password: "$argon2id$secret-hash",
+        totpSecret: "JBSWY3DPEHPK3PXP",
+        backupCodes: ["code-1"],
+        resetToken: "reset-secret",
+        googleRefreshToken: "refresh-secret",
+        failedAttempts: 3,
+        lockoutUntil: "2026-12-08T12:00:00.000Z",
+      },
+    });
+    db.auth.createSession.mockResolvedValue({
+      success: true,
+      data: { _id: "session123" },
+    });
+
+    const okEvent = createAcsEvent(validState, encodeSAMLResponse(requestId));
+    (okEvent as any).cookies = {
+      get: vi.fn((name) => {
+        if (name === "saml_state") return validState;
+        if (name === "saml_request_id") return requestId;
+        return null;
+      }),
+      delete: vi.fn(),
+    };
+
+    const okRes = await dispatcherPOST(okEvent as any);
+    const okJson = await okRes!.json();
+    expect(okRes!.status).toBe(200);
+    expect(okJson.user.email).toBe("user@test.com");
+    expect(okJson.user.password).toBeUndefined();
+    expect(okJson.user.totpSecret).toBeUndefined();
+    expect(okJson.user.backupCodes).toBeUndefined();
+    expect(okJson.user.resetToken).toBeUndefined();
+    expect(okJson.user.googleRefreshToken).toBeUndefined();
+    expect(okJson.user.failedAttempts).toBeUndefined();
+    expect(okJson.user.lockoutUntil).toBeUndefined();
+
+    // 2. Blocked user must be denied 403 before createSession is called
+    db.auth.createSession.mockClear();
+    db.auth.getUserByEmail.mockResolvedValue({
+      success: true,
+      data: { _id: "user-blocked", email: "user@test.com", blocked: true },
+    });
+    const blockedReqId = "request-sec-2";
+    const blockedEvent = createAcsEvent(validState, encodeSAMLResponse(blockedReqId));
+    (blockedEvent as any).cookies = {
+      get: vi.fn((name) => {
+        if (name === "saml_state") return validState;
+        if (name === "saml_request_id") return blockedReqId;
+        return null;
+      }),
+      delete: vi.fn(),
+    };
+    const blockedRes = await dispatcherPOST(blockedEvent as any);
+    expect(blockedRes!.status).toBe(403);
+    expect(db.auth.createSession).not.toHaveBeenCalled();
+  });
 });

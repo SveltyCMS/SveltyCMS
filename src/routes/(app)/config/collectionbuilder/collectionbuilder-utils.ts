@@ -14,8 +14,8 @@ import type { ContentNodeInput, ContentNodeOperation } from "@src/content/types"
 
 const NODE_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const OP_TYPES = new Set(["create", "delete", "move", "rename", "update"]);
-export const MAX_COLLECTION_BUILDER_IDS = 200;
-export const MAX_COLLECTION_BUILDER_OPS = 500;
+const MAX_COLLECTION_BUILDER_IDS = 200;
+const MAX_COLLECTION_BUILDER_OPS = 500;
 
 /** Parse a JSON array from a form field. Returns null on missing/invalid JSON. */
 export function parseJsonArray(raw: FormDataEntryValue | null): unknown[] | null {

@@ -24,10 +24,7 @@ export async function createWebhook(body: Partial<Webhook>): Promise<ApiResponse
   });
 }
 
-export async function updateWebhook(
-  id: string,
-  body: Partial<Webhook>,
-): Promise<ApiResponse<Webhook>> {
+async function updateWebhook(id: string, body: Partial<Webhook>): Promise<ApiResponse<Webhook>> {
   return fetchApi<Webhook>(`/api/webhooks/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ ...body, id }),

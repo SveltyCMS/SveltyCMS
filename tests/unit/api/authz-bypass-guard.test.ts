@@ -259,14 +259,17 @@ const ROOT_GATE_EXEMPTIONS: Record<string, { methods: readonly string[]; reason:
  *   deeper paths fall through to the permission check, so no id can be targeted.
  * - `deny`: never allowed by name (falls through to the permission map).
  */
-const AUTH_USER_ACTION_CONTRACT: Record<string, "public-exempt" | "self-service" | "deny"> = {
+const AUTH_USER_ACTION_CONTRACT: Record<
+  string,
+  "public-exempt" | "read-only-exempt" | "self-service" | "deny"
+> = {
   me: "public-exempt",
   login: "public-exempt",
   logout: "public-exempt",
   "oidc-login": "public-exempt",
   "oidc-callback": "public-exempt",
   "oidc-logout": "public-exempt",
-  "sso-providers": "public-exempt",
+  "sso-providers": "read-only-exempt",
   "frontchannel-logout": "public-exempt",
   "backchannel-logout": "public-exempt",
   saml: "public-exempt",
@@ -959,6 +962,25 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
           }
           if (kind === "deny" && allowed) {
             mismatches.push(`POST /api/${namespace}/${action} → allowed (declared: deny)`);
+          }
+          if (kind === "read-only-exempt") {
+            const getAllowed = _checkEndpointPermission(
+              noPermissionUser,
+              noPermissionRoles,
+              "GET",
+              namespace,
+              [namespace, action],
+            );
+            if (!getAllowed) {
+              mismatches.push(
+                `GET /api/${namespace}/${action} → denied (declared: read-only-exempt)`,
+              );
+            }
+            if (allowed) {
+              mismatches.push(
+                `POST /api/${namespace}/${action} → allowed (declared: read-only-exempt)`,
+              );
+            }
           }
           if (kind === "self-service") {
             if (!allowed) {

@@ -1505,17 +1505,24 @@ export class CollectionsNamespace {
     // state (or already has a staged review draft pending re-approval), stage the
     // unreviewed changes into `content_drafts` so the live published row stays
     // untouched, and reopen the workflow for re-review.
-    const rawKeys =
-      data !== null && typeof data === "object" ? Object.keys(data as Record<string, unknown>) : [];
-    const modifiesContentFields = rawKeys.some((key) => !NON_CONTENT_UPDATE_KEYS.has(key));
+    let modifiesContentFields = false;
     if (
       !system &&
       !isAdmin(effectiveUser) &&
       requestedStatus !== "unpublish" &&
       requestedStatus !== "draft" &&
-      modifiesContentFields &&
-      !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
+      !workflowKnownAbsent(schema._id as string, tenantId as string | undefined) &&
+      data !== null &&
+      typeof data === "object"
     ) {
+      for (const key in data as Record<string, unknown>) {
+        if (!NON_CONTENT_UPDATE_KEYS.has(key)) {
+          modifiesContentFields = true;
+          break;
+        }
+      }
+    }
+    if (modifiesContentFields) {
       let wfService: Awaited<ReturnType<typeof getWorkflowServiceLazy>> | null = null;
       let gatedWorkflow: Awaited<
         ReturnType<Awaited<ReturnType<typeof getWorkflowServiceLazy>>["getWorkflowForCollection"]>

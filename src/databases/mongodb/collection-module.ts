@@ -23,7 +23,7 @@ import { CacheCategory, invalidateCollectionCache, withCache } from "./mongodb-c
 
 type MongoQueryFilter<T> = mongoose.QueryFilter<T>;
 
-export class MongoCollectionMethods {
+class MongoCollectionMethods {
   private readonly connection: mongoose.Connection;
   /**
    * Tenant-scoped CRUD entry point (the adapter's guarded namespace). Used by the

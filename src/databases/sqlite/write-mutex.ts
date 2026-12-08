@@ -22,7 +22,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * - Direct O(1) waiter hand-off without deep microtask latency.
  * - Full re-entrancy support via AsyncLocalStorage.
  */
-export class Mutex {
+class Mutex {
   private _locked = false;
   private _waiting: Array<() => void> = [];
   private storage = new AsyncLocalStorage<boolean>();

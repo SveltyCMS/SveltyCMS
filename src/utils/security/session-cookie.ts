@@ -8,9 +8,11 @@
  * - Multi-variant cookie deletion to prevent zombie session cookies
  */
 
-export const SESSION_COOKIE_NAME = "auth_sessions";
-export const HOST_SESSION_COOKIE_NAME = `__Host-${SESSION_COOKIE_NAME}`;
-export const SECURE_SESSION_COOKIE_NAME = `__Secure-${SESSION_COOKIE_NAME}`;
+import {
+  HOST_SESSION_COOKIE_NAME,
+  SECURE_SESSION_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from "@src/databases/auth/constants";
 
 // Needle order mirrors readSessionCookie precedence:
 // secure: __Host- only; insecure: plain → __Host- → __Secure-.

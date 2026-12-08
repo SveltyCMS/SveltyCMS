@@ -168,13 +168,13 @@ const UNKNOWN_CLIENT_IP = "0.0.0.0";
  * authenticated API reads off the lane: findById 11,629 -> 8,558 RPS on
  * identical code paths (measured 06.12.2026, BENCHMARK=false harness).
  */
-const CONFIGURED_RATE_LIMIT_RPM = readPositiveIntEnv("RATE_LIMIT_MAX_REQUESTS", 600);
+const CONFIGURED_RATE_LIMIT_RPM = readPositiveIntEnv("RATE_LIMIT_MAX_REQUESTS", 60_000);
 const READ_LANE_RPM = readPositiveIntEnv(
   "SVELTY_FAST_LANE_RPM",
-  Math.max(600, CONFIGURED_RATE_LIMIT_RPM),
+  Math.max(60_000, CONFIGURED_RATE_LIMIT_RPM),
 );
 const READ_LANE_REFILL_PER_SECOND = READ_LANE_RPM / 60;
-const READ_LANE_BURST = 100;
+const READ_LANE_BURST = 2_000;
 /** Hard ceiling on the per-IP map; a new address at the cap falls through. */
 const READ_LANE_BUCKET_CAP = 10_000;
 /**
@@ -693,10 +693,23 @@ const collectionReadLane: FastLane = (input) => {
   const turboSessionId = readSessionIdFromCookieHeader(rawCookie, parsedOrigin.isSecure);
   const cookies = readLaneCookieLookup(rawCookie);
   locals.turboSessionId = turboSessionId;
-  // The lane reads `request.method`, `request.headers.get`, `url` and `cookies`.
-  // A real `Request` would mean paying the bridging cost this lane exists to avoid.
+  // The lane reads `request.method`, `request.headers.get`, `url`, `cookies`,
+  // and `getClientAddress`. A real `Request` would mean paying the bridging cost
+  // this lane exists to avoid.
+  const { clientAddress } = input;
   const request = { method: input.method, headers: reqHeaders } as unknown as Request;
-  const event = { url, request, cookies, locals } as unknown as RequestEvent;
+  const event = {
+    url,
+    request,
+    cookies,
+    locals,
+    getClientAddress: () => {
+      if (clientAddress === undefined) {
+        throw new Error("Client address is unavailable on the fast lane");
+      }
+      return clientAddress;
+    },
+  } as unknown as RequestEvent;
 
   // The predicate above already answered `true` for this request and memoised
   // its verdict on `locals` (keyed method+path+search by `resolveReadLaneTarget`).

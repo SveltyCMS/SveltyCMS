@@ -173,7 +173,7 @@ export function normalizeCollectionName(collection: string): string {
 /**
  * Checks if a value is a Date-like object (i.e., has a .toISOString method).
  */
-export function isDateLike(val: unknown): val is { toISOString: () => string } {
+function isDateLike(val: unknown): val is { toISOString: () => string } {
   // Using `!!val` handles null/undefined, and checking for the function is more robust
   // than `instanceof Date` as it supports date-like objects from other libraries.
   // We also ensure val is an object to avoid runtime errors on primitives.

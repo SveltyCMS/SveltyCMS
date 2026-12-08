@@ -32,6 +32,7 @@ import {
   verifySetupToken,
 } from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
+import { clearAllSessionCookies } from "@utils/security/session-cookie";
 
 // Database driver mapping
 const DRIVER_PACKAGES = {
@@ -55,7 +56,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url, getClientAddr
   // keeps the existing gate (the token exchange below is still authoritative).
   assertSetupAccessAllowed(resolveSetupClientAddress(() => getClientAddress()));
 
-  const { clearAllSessionCookies, isSecureCookieContext } = await loadAuthConstantsModule();
+  const { isSecureCookieContext } = await loadAuthConstantsModule();
   clearAllSessionCookies(cookies, "/");
 
   const setupTokenRequired = isSetupTokenRequired();

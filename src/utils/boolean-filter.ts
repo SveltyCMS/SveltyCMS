@@ -12,7 +12,6 @@
  */
 
 import type { CollectionFilterMap } from "./collection-query-filter-meta";
-import { raise } from "./error-handling";
 
 export type BooleanFilterOperator =
   | "equals"
@@ -84,6 +83,19 @@ function sanitizeRule(raw: unknown): BooleanFilterRule | null {
   return { field, operator: operator as BooleanFilterOperator, value };
 }
 
+function raiseUnsupportedOperator(rawOperator: string): never {
+  const err = new Error(`Unsupported filter operator "${rawOperator}"`) as Error & {
+    status: number;
+    code: string;
+    details: { operator: string };
+  };
+  err.name = "AppError";
+  err.status = 400;
+  err.code = "FILTER_UNSUPPORTED_OPERATOR";
+  err.details = { operator: rawOperator };
+  throw err;
+}
+
 /**
  * Validate and clamp an untrusted filter group (URL / client body).
  */
@@ -101,9 +113,7 @@ export function parseBooleanFilterGroup(raw: unknown): BooleanFilterGroup | null
         ? ((item as Record<string, unknown>).operator as string)
         : "";
     if (FORBIDDEN_OPERATORS.has(rawOperator)) {
-      raise(400, `Unsupported filter operator "${rawOperator}"`, "FILTER_UNSUPPORTED_OPERATOR", {
-        operator: rawOperator,
-      });
+      raiseUnsupportedOperator(rawOperator);
     }
     const rule = sanitizeRule(item);
     if (rule) rules.push(rule);

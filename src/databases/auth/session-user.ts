@@ -18,7 +18,7 @@
  */
 
 /** Credential / secret fields that must never ride in session caches or stores. */
-export const SESSION_USER_SENSITIVE_FIELDS = [
+const SESSION_USER_SENSITIVE_FIELDS = [
   "password", // argon2id hash
   "passwordHash", // alias if returned by any adapter
   "totpSecret", // TOTP seed (encrypted at rest, but never cached)

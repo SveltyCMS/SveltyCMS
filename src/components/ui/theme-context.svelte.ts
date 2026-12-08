@@ -27,15 +27,6 @@ export interface LayoutState {
   footer: "full" | "hidden";
 }
 
-export const DEFAULT_LAYOUT_STATE: LayoutState = {
-  leftSidebar: "full",
-  rightSidebar: "hidden",
-  pageheader: "hidden",
-  pagefooter: "hidden",
-  header: "hidden",
-  footer: "hidden",
-};
-
 export type LayoutRegionPosition = "left" | "right" | "both" | "floating" | "hidden";
 
 export interface ThemeConfig {

@@ -306,7 +306,6 @@ describe("RBAC Endpoint Pipeline Integration", () => {
         "oidc-logout",
         "oidc-login",
         "oidc-callback",
-        "sso-providers",
         "frontchannel-logout",
         "backchannel-logout",
         "saml",
@@ -318,6 +317,18 @@ describe("RBAC Endpoint Pipeline Integration", () => {
           `expected /api/auth/${action} to stay exempt`,
         ).toBe(true);
       }
+      expect(
+        _checkEndpointPermission(regularUser, regularRoles, "GET", "auth", [
+          "auth",
+          "sso-providers",
+        ]),
+      ).toBe(true);
+      expect(
+        _checkEndpointPermission(regularUser, regularRoles, "POST", "auth", [
+          "auth",
+          "sso-providers",
+        ]),
+      ).toBe(false);
     });
 
     it("keeps bare GET /api/auth self-read while bare POST /api/auth stays gated", () => {

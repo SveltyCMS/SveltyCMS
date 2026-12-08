@@ -6,28 +6,11 @@
  * and can be safely imported in client-side code.
  */
 
-import {
-  HOST_SESSION_COOKIE_NAME,
-  SECURE_SESSION_COOKIE_NAME,
-  SESSION_COOKIE_NAME,
-  readSessionCookie,
-  readSessionIdFromCookieHeader,
-  clearAllSessionCookies,
-  type CookieReader,
-  type CookieDeleter,
-} from "@src/utils/security/session-cookie";
 import { resolveTestMode } from "@utils/security/test-mode";
 
-export {
-  SESSION_COOKIE_NAME,
-  HOST_SESSION_COOKIE_NAME,
-  SECURE_SESSION_COOKIE_NAME,
-  readSessionCookie,
-  readSessionIdFromCookieHeader,
-  clearAllSessionCookies,
-  type CookieReader,
-  type CookieDeleter,
-};
+export const SESSION_COOKIE_NAME = "auth_sessions";
+export const HOST_SESSION_COOKIE_NAME = `__Host-${SESSION_COOKIE_NAME}`;
+export const SECURE_SESSION_COOKIE_NAME = `__Secure-${SESSION_COOKIE_NAME}`;
 
 /**
  * Whether the request should use Secure / __Host- session cookies.

@@ -39,7 +39,7 @@ export const INDEX_PROVENANCES = [
 ] as const satisfies readonly IndexProvenance[];
 
 /** Provenances the opt-in pruner may drop: only the lazy scheduler's trees. */
-export const PRUNABLE_PROVENANCES: ReadonlySet<IndexProvenance> = new Set([
+const PRUNABLE_PROVENANCES: ReadonlySet<IndexProvenance> = new Set([
   "lazy-sort",
   "lazy-published-list",
 ]);

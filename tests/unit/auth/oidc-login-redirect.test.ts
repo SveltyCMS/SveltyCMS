@@ -6,7 +6,7 @@
  * to the OP. Any allowed value turns the login start into an open redirect; where the OP
  * accepts it, the authorization code is delivered to that host.
  */
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 vi.mock("@src/databases/auth/sso-session", () => ({
   loadSsoProvidersFromSettings: vi.fn(async () => undefined),
@@ -30,6 +30,16 @@ function mkEvent(search: string) {
 }
 
 describe("OIDC login start redirect_uri", () => {
+  const prevJwtSecret = process.env.JWT_SECRET_KEY;
+
+  beforeEach(() => {
+    process.env.JWT_SECRET_KEY = "test-oidc-state-signing-secret-0123456789";
+  });
+
+  afterEach(() => {
+    if (prevJwtSecret === undefined) delete process.env.JWT_SECRET_KEY;
+    else process.env.JWT_SECRET_KEY = prevJwtSecret;
+  });
   it("rejects a foreign origin", async () => {
     await expect(
       handleOidcLoginStart(mkEvent("?provider=okta&redirect_uri=https://evil.example/cb")),
