@@ -1206,6 +1206,26 @@ test("Competitive 11-Workload Replica Benchmark", async () => {
       }
     }
 
+    // Baseline regression guard (opt-in, used by .githooks/pre-push).
+    // Fails when a workload's warm RPS drops more than BENCH_GUARD_MAX_DROP_PCT
+    // below the machine-local baseline (gitignored, hardware specific). The
+    // first run on a machine only records the baseline. Re-record after an
+    // intentional change with BENCH_SAVE_BASELINE=1.
+    const guardMaxDropPct = Number(process.env.BENCH_GUARD_MAX_DROP_PCT) || 0;
+    if (guardMaxDropPct > 0 && baseEntry?.workloads) {
+      const regressions = comparisonRows
+        .filter((row) => row.rpsGainPct < -guardMaxDropPct)
+        .map(
+          (row) =>
+            `${row.name}: ${Math.round(row.baseRps)} → ${Math.round(row.currRps)} RPS (${formatSignedPct(row.rpsGainPct)})`,
+        );
+      if (regressions.length > 0) {
+        throw new Error(
+          `Performance regression (> ${guardMaxDropPct}% RPS drop vs baseline ${baseEntry.recordedAt}):\n  ${regressions.join("\n  ")}`,
+        );
+      }
+    }
+
     // Scale Guard Validation
     //
     // 🎯 CALIBRATION (2026-10-04): the denominator is listLarge (warm 8c) — the

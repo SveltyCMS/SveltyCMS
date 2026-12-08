@@ -261,6 +261,23 @@ if run "📦  Bundle size gate" pm_run scripts/check/check-bundle-size.ts; then
   OK=$((OK + 1))
 fi
 
+# Step 2b2 — Performance regression guard (competitive workload replica).
+# Same protocol as the external harness at a smaller scale. Compares warm RPS
+# per workload with the machine-local baseline and fails on a drop above
+# PERF_GUARD_MAX_DROP_PCT (default 20%). Runs only when performance-sensitive
+# paths changed. The first run on a machine records the baseline; re-record
+# after an intentional change with BENCH_SAVE_BASELINE=1.
+if has_push_changes '^(src/(databases|hooks|routes/api|services|utils|stores)/|src/hooks\.server\.ts|tests/benchmarks/(competitive-workload-replica|modules)/?)'; then
+  TOTAL=$((TOTAL + 1))
+  if run "⚡  Perf guard (competitive replica)" env \
+    CI=false BENCHMARK_RECORD=0 \
+    BENCH_DOCS="${PERF_GUARD_DOCS:-1000}" BENCH_ROUNDS="${PERF_GUARD_ROUNDS:-3}" \
+    BENCH_GUARD_MAX_DROP_PCT="${PERF_GUARD_MAX_DROP_PCT:-20}" BENCH_SCALE_GUARD=1 \
+    bun test tests/benchmarks/competitive-workload-replica.test.ts; then
+    OK=$((OK + 1))
+  fi
+fi
+
 # Step 2c — Independent read-only probes, run concurrently.
 #
 # prod-backdoor, secret-misuse, hardware-tiers and tenant-isolation share

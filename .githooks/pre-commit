@@ -116,6 +116,19 @@ else
   fi
 fi
 
+# Step 5b — Performance pre-check (~3 s): in-process :memory: SQLite hot paths
+# (create / findById / update / findPage through the LocalCMS SDK), median of 3
+# rounds, CPU-normalised, vs the machine-local baseline. Fails above
+# PRECHECK_MAX_SLOWDOWN_PCT (default 30%). First run records the baseline;
+# re-record after an intentional change with PRECHECK_SAVE_BASELINE=1.
+# The heavier HTTP-level guard lives in pre-push (competitive replica).
+if has_staged_changes '^src/(databases|services/sdk|hooks|utils)/|^src/hooks\.server\.ts|^tests/(benchmarks/precheck-hot-path|kernel/kernel-harness)'; then
+  TOTAL=$((TOTAL + 1))
+  if run "⚡  Perf pre-check (hot paths)" pm_run perf:precheck; then
+    OK=$((OK + 1))
+  fi
+fi
+
 # Step 6 — Component interaction tests (real DOM mount; runs when UI/Svelte/component/store files are staged)
 if ! has_staged_changes '\.svelte$|^(src/(components|routes|widgets|stores)/|tests/unit/components/|tests/config/vitest\.dom\.config\.ts|vitest\.dom\.config\.ts)'; then
   info "No UI/component changes staged — skipping DOM component tests"
