@@ -667,6 +667,9 @@ export async function handleLogin(
     );
   }
 
+  if (result.user.blocked) {
+    throw new AppError("Account is blocked", 403);
+  }
   setSessionCookie(event, result.session._id);
   generateCsrfToken(cookies, getCookieConfig(event).isSecure, result.session._id);
   // Warm turbo-auth at login so the first collection write hits the write lane.
@@ -700,6 +703,9 @@ async function handleTestLoginBypass(cms: LocalCMS, requestedEmail: string, tena
 
   if (userResult?.success && userResult.data?._id) {
     const user = userResult.data;
+    if (user.blocked) {
+      throw new AppError("Account is blocked", 403);
+    }
     const { getDefaultSessionStore } = await import("@src/databases/auth/session-manager");
     const highLevelAuth = new Auth(cms.db, getDefaultSessionStore());
     const session = await highLevelAuth.createSession({
@@ -1967,6 +1973,7 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       const userResult = await cms.auth.getUserById(userId, { tenantId });
       const freshUser = userResult?.success ? userResult.data : null;
       if (!freshUser) throw new AppError("User not found", 404);
+      if (freshUser.blocked) throw new AppError("Account is blocked", 403);
 
       const mfaVerifiedAt = nowISODateString() as ISODateString;
       const sessionResult = await cms.db.auth.createSession({

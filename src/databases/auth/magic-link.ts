@@ -173,6 +173,12 @@ export async function verifyMagicLink({
         message: "No account found with that email address.",
       };
     }
+    if (user.blocked) {
+      return {
+        success: false,
+        message: "Your account has been suspended. Please contact an administrator.",
+      };
+    }
 
     const consumeResult = await auth.consumeToken(token, user._id, "magic_link");
     if (!consumeResult.status) {

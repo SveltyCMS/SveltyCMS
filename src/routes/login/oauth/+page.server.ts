@@ -361,6 +361,9 @@ async function handleGoogleUser(
   if (!user?._id) {
     throw new Error("User ID is missing after creation or retrieval");
   }
+  if (user.blocked) {
+    throw error(403, "Your account has been suspended. Please contact an administrator.");
+  }
   // Create User Session and set cookie
   if (!auth) {
     throw new Error("Auth system not initialized");

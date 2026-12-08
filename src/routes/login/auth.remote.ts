@@ -223,6 +223,12 @@ export const verify2FA = command(
 
     const user = await auth.getUserById(userId);
     if (!user) return { success: false, message: "User not found." };
+    if (user.blocked) {
+      return {
+        success: false,
+        message: "Your account has been suspended. Please contact an administrator.",
+      };
+    }
 
     const ip = getClientIp(event);
     const ua = event.request.headers.get("user-agent") || "";
@@ -1127,6 +1133,12 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       .toLowerCase();
     const user = await auth.checkUser({ email });
     if (!user?._id) return { success: false, message: "Invalid passkey authentication." };
+    if (user.blocked) {
+      return {
+        success: false,
+        message: "Your account has been suspended. Please contact an administrator.",
+      };
+    }
 
     const clientData = JSON.parse(
       Buffer.from(data.assertion.response.clientDataJSON, "base64url").toString("utf8"),

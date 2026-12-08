@@ -428,6 +428,12 @@ export const load: PageServerLoad = async ({
         }
 
         if (existingUser) {
+          if (existingUser.blocked) {
+            return {
+              success: false,
+              message: "Your account has been suspended. Please contact an administrator.",
+            };
+          }
           const session = await auth.createSession({
             user_id: existingUser._id as DatabaseId,
             expires: new Date(Date.now() + SESSION_DURATION_MS).toISOString() as ISODateString,

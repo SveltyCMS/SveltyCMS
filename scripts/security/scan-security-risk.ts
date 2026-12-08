@@ -151,6 +151,11 @@ const RULE_IDS = new Set([
   "insecure-randomness",
   "open-redirect",
   "missing-auth-guard",
+  "unsigned-cookie-json",
+  "session-without-blocked-check",
+  "raw-user-response",
+  "unscoped-order-idempotency-lookup",
+  "public-route-method-exemption",
 ]);
 
 /** Request input accessors — the taint sources of a SvelteKit request. */
@@ -1157,7 +1162,72 @@ export function scanAstRisk(relPath: string, content: string): RiskViolation[] {
     /\bsafeRedirect\b|\bisSafeRedirect\b|\bsanitizeRedirect\b|\.origin\s*===|\bstartsWith\s*\(\s*["']\/[^"']*["']\s*\)/.test(
       content,
     );
-  const isSecurityPath = /(?:auth|security|token|session|csrf|otp|password|reset)/i.test(normPath);
+  const isSecurityPath =
+    /(?:auth|security|token|session|csrf|otp|password|reset|sso|oauth|oidc|saml)/i.test(normPath);
+  const hasCookieHmacGuard =
+    /\b(?:verifyHmacToken|verifySigned\w*|createHmac|timingSafeEqual)\b/.test(content);
+
+  // Collect identifiers directly assigned from `cookies.get(...)` / `*.cookies.get(...)`.
+  const cookieDerived = new Set<string>();
+  const collectCookieDerived = (node: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      /\bcookies\.get\s*\(/.test(node.initializer.getText(sourceFile))
+    ) {
+      cookieDerived.add(node.name.text);
+    }
+    ts.forEachChild(node, collectCookieDerived);
+  };
+  collectCookieDerived(sourceFile);
+
+  const unwrapExpr = (node: ts.Expression): ts.Expression => {
+    let cur = node;
+    while (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isTypeAssertionExpression(cur)
+    ) {
+      cur = cur.expression;
+    }
+    return cur;
+  };
+
+  const getEnclosingFunction = (node: ts.Node): ts.FunctionLikeDeclaration | null => {
+    let cur: ts.Node | undefined = node.parent;
+    while (cur) {
+      if (ts.isFunctionLike(cur)) return cur as ts.FunctionLikeDeclaration;
+      cur = cur.parent;
+    }
+    return null;
+  };
+
+  // ── Rule: public-route-method-exemption (PUBLIC_EXACT_ROUTES / EXEMPT_AUTH_ACTIONS).
+  if (/\b(?:PUBLIC_EXACT_ROUTES|EXEMPT_AUTH_ACTIONS)\b/.test(content)) {
+    const checkPublicRouteDef = (node: ts.Node) => {
+      if (
+        (ts.isFunctionDeclaration(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isFunctionExpression(node)) &&
+        ((ts.isFunctionDeclaration(node) && node.name?.text === "isPublicRoute") ||
+          (ts.isVariableDeclaration(node.parent) &&
+            ts.isIdentifier(node.parent.name) &&
+            node.parent.name.text === "isPublicRoute"))
+      ) {
+        if (node.parameters.length < 2) {
+          pushAst(
+            node,
+            "public-route-method-exemption",
+            "isPublicRoute() must accept an HTTP method parameter so GET-public endpoints (e.g. /api/auth/sso-providers) cannot bypass auth/CSRF on POST/PUT/DELETE",
+          );
+        }
+      }
+      ts.forEachChild(node, checkPublicRouteDef);
+    };
+    checkPublicRouteDef(sourceFile);
+  }
 
   /** Unwrap wrappers and decide whether a node's value came from the request. */
   const fromRequest = (node: ts.Node): boolean => {
@@ -1243,6 +1313,138 @@ export function scanAstRisk(relPath: string, content: string): RiskViolation[] {
               node,
               "timing-unsafe-comparison",
               `${method[1]}.${callee.split(".").pop()}(...) compares a secret — use timingSafeEqual (node:crypto) to avoid a byte-by-byte timing oracle`,
+            );
+          }
+        }
+      }
+
+      // ── Rule: unsigned-cookie-json (JSON.parse on raw cookies.get() on auth/api paths).
+      if (
+        callee === "JSON.parse" &&
+        node.arguments.length >= 1 &&
+        (isSecurityPath || /\/(?:api|login|oauth|oidc|saml|commerce)\//i.test(normPath)) &&
+        !hasCookieHmacGuard
+      ) {
+        const arg = unwrapExpr(node.arguments[0]);
+        const isCookieCall = /\bcookies\.get\s*\(/.test(arg.getText(sourceFile));
+        const isCookieVar = ts.isIdentifier(arg) && cookieDerived.has(arg.text);
+        if (isCookieCall || isCookieVar) {
+          pushAst(
+            node,
+            "unsigned-cookie-json",
+            "JSON.parse() on an unsigned cookies.get() value — verify HMAC/signature (e.g. verifyHmacToken) or bind state server-side before trusting cookie JSON",
+          );
+        }
+      }
+
+      // ── Rule: session-without-blocked-check (minting/priming sessions without checking user.blocked).
+      const isSessionMintCall =
+        callee === "primeSessionMemoryCache" ||
+        callee === "createSession" ||
+        callee.endsWith(".createSession");
+      const isSessionInfraFile =
+        /\/databases\/(?:core|mongodb|sqlite|postgresql|mariadb)\//.test(normPath) ||
+        /(?:db-interface|auth-service|setup\.server|tus-upload-client|user-attribute-update\.server)\.ts$/.test(
+          normPath,
+        );
+      if (
+        isSessionMintCall &&
+        !isSessionInfraFile &&
+        /(?:^|\/)(?:routes|databases\/auth|services\/sdk\/namespaces)\//.test(normPath)
+      ) {
+        const callText = node.getText(sourceFile);
+        const fn = getEnclosingFunction(node);
+        const fnText = fn ? fn.getText(sourceFile) : content;
+        const isRotation = /\bisRotation\s*:\s*true\b/.test(callText);
+        const hasBlockedGuard =
+          /\.blocked\b|\bisUserBlocked\b|\bassertUserNotBlocked\b|\bauth\.authenticate\s*\(|\bverifyPassword\s*\(|\bverifyUserPassword\s*\(|\baccount_blocked\b/i.test(
+            fnText,
+          );
+        if (!isRotation && !hasBlockedGuard) {
+          pushAst(
+            node,
+            "session-without-blocked-check",
+            `${callee}() creates or caches a session without checking user.blocked in the enclosing function`,
+          );
+        }
+      }
+
+      // ── Rule: raw-user-response (returning unsanitized user object in json({ user })).
+      if (
+        (callee === "json" || callee === "Response.json") &&
+        /(?:^|\/)(?:routes|databases\/auth)\//.test(normPath) &&
+        node.arguments.length >= 1
+      ) {
+        const inspectUserProp = (obj: ts.ObjectLiteralExpression, depth = 0) => {
+          for (const prop of obj.properties) {
+            if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "user") {
+              pushAst(
+                prop,
+                "raw-user-response",
+                "Returning raw `user` in JSON response — wrap with sanitizeUserForClient(user) so password hashes and 2FA/reset secrets are never serialized",
+              );
+            } else if (ts.isPropertyAssignment(prop)) {
+              const keyName = ts.isIdentifier(prop.name)
+                ? prop.name.text
+                : ts.isStringLiteral(prop.name)
+                  ? prop.name.text
+                  : "";
+              const val = unwrapExpr(prop.initializer);
+              if (
+                keyName === "user" &&
+                ts.isIdentifier(val) &&
+                /^(?:user|foundUser|dbUser|existingUser|targetUser|authUser)$/i.test(val.text)
+              ) {
+                pushAst(
+                  prop,
+                  "raw-user-response",
+                  `Returning raw \`${val.text}\` in JSON response — wrap with sanitizeUserForClient(${val.text})`,
+                );
+              } else if (depth === 0 && ts.isObjectLiteralExpression(val)) {
+                inspectUserProp(val, 1);
+              }
+            }
+          }
+        };
+        const firstArg = unwrapExpr(node.arguments[0]);
+        if (ts.isObjectLiteralExpression(firstArg)) {
+          inspectUserProp(firstArg);
+        }
+      }
+
+      // ── Rule: unscoped-order-idempotency-lookup (commerce/checkout findOne without caller ownership).
+      if (
+        (callee.endsWith(".findOne") || callee.endsWith(".findMany")) &&
+        /(?:commerce|checkout|order-service)/i.test(normPath) &&
+        node.arguments.length >= 1
+      ) {
+        const filterArg = unwrapExpr(node.arguments[0]);
+        if (ts.isObjectLiteralExpression(filterArg)) {
+          const propNames = new Set(
+            filterArg.properties
+              .map((p) => {
+                if (ts.isShorthandPropertyAssignment(p)) return p.name.text;
+                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name)) return p.name.text;
+                return "";
+              })
+              .filter(Boolean),
+          );
+          const isSensitiveOrderLookup =
+            propNames.has("idempotencyKey") ||
+            (propNames.has("_id") &&
+              /checkout|pay|confirm/i.test(getEnclosingFunction(node)?.getText(sourceFile) || ""));
+          const hasFilterOwnership =
+            propNames.has("sessionId") || propNames.has("customerId") || propNames.has("userId");
+          const fnText = getEnclosingFunction(node)?.getText(sourceFile) || "";
+          const hasOwnershipGuard =
+            /\b(?:ownsCheckoutOrder|assertOrderOwnership|verifyOrderOwner|hasOrderAccess)\b/.test(
+              fnText,
+            );
+          if (isSensitiveOrderLookup && !hasFilterOwnership && !hasOwnershipGuard) {
+            pushAst(
+              node,
+              "unscoped-order-idempotency-lookup",
+              "Order/idempotency lookup lacks sessionId/customerId/userId scoping or an explicit ownership guard (IDOR risk)",
             );
           }
         }
