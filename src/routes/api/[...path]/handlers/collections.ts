@@ -28,6 +28,7 @@ import { getAllowedFieldSet } from "@src/services/security/field-permission-serv
 import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";
+import { safeContentDispositionFilename } from "@utils/security/constants";
 import { successResponse, fastSuccessResponse, rawResponse } from "./base";
 import { prefersMinimalReturn } from "@utils/http-preferences";
 import {
@@ -684,7 +685,10 @@ export async function handleCollectionExport(
   if (format === "json") {
     const iterator = await streamPromise;
     const res = streamingJsonResponse(iterator, undefined, { maxItems: limit });
-    res.headers.set("Content-Disposition", `attachment; filename="${filename}"`);
+    res.headers.set(
+      "Content-Disposition",
+      `attachment; filename="${safeContentDispositionFilename(filename)}"`,
+    );
     res.headers.set("Cache-Control", "no-store");
     res.headers.set("X-Export-Format", "json");
     return res;

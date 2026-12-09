@@ -53,7 +53,11 @@ export async function handleStripeWebhook(
     const event = stripe.webhooks.constructEvent(payload, signature, webhookSecret) as WebhookEvent;
 
     const intent = event.data.object;
-    const scopedTenant = String(intent.metadata?.tenantId || tenantId);
+    const metaTenant = intent.metadata?.tenantId ? String(intent.metadata.tenantId) : "";
+    if (metaTenant && metaTenant !== String(tenantId)) {
+      return { received: false, error: "Webhook tenant mismatch" };
+    }
+    const scopedTenant = String(tenantId);
     const status =
       event.type === "payment_intent.succeeded" || event.type === "invoice.paid"
         ? "succeeded"

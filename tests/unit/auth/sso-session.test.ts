@@ -1063,5 +1063,10 @@ describe("handleBackChannelLogout", () => {
 
     const accepted = await handleBackChannelLogout(sign());
     expect(accepted.success).toBe(true);
+
+    // Replaying the same jti must be rejected (OIDC Back-Channel Logout 1.0 §2.7).
+    const replayed = await handleBackChannelLogout(sign());
+    expect(replayed.success).toBe(false);
+    expect(replayed.message).toContain("jti");
   });
 });

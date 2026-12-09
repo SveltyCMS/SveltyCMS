@@ -1270,6 +1270,25 @@ export async function handleFrontChannelLogout(
 
 /** Accepted iat skew / maximum age for a back-channel logout token (spec §2.6). */
 const LOGOUT_TOKEN_MAX_AGE_S = 300;
+const MAX_TRACKED_LOGOUT_JTIS = 4096;
+const consumedLogoutJtis = new Map<string, number>();
+
+function consumeLogoutTokenJti(issuer: string, jti: string, nowEpochSec: number): boolean {
+  for (const [k, exp] of consumedLogoutJtis) {
+    if (exp <= nowEpochSec) consumedLogoutJtis.delete(k);
+  }
+  const replayKey = `${issuer}|${jti}`;
+  const existingExp = consumedLogoutJtis.get(replayKey);
+  if (existingExp !== undefined && existingExp > nowEpochSec) {
+    return false;
+  }
+  if (consumedLogoutJtis.size >= MAX_TRACKED_LOGOUT_JTIS) {
+    const oldest = consumedLogoutJtis.keys().next().value;
+    if (oldest !== undefined) consumedLogoutJtis.delete(oldest);
+  }
+  consumedLogoutJtis.set(replayKey, nowEpochSec + LOGOUT_TOKEN_MAX_AGE_S * 2);
+  return true;
+}
 
 interface LogoutTokenClaims {
   iss: string;
@@ -1380,6 +1399,17 @@ export async function handleBackChannelLogout(
         success: false,
         message: `Invalid logout token: ${rejectionReason ?? "verification failed"}`,
       };
+    }
+
+    // Spec §2.4 / §2.7: require non-empty `jti` on verified tokens and reject replays
+    // within the accepted clock-skew window (recorded only AFTER JWKS verification so
+    // unauthenticated callers cannot exhaust or poison the replay cache).
+    if (typeof payload.jti !== "string" || payload.jti.trim().length === 0) {
+      return { success: false, message: "Missing jti claim" };
+    }
+    if (!consumeLogoutTokenJti(matchedProvider.issuer, payload.jti, now)) {
+      logger.warn(`[SSO] Replayed back-channel logout token jti rejected`);
+      return { success: false, message: "Replayed logout token (jti already used)" };
     }
 
     // A logout token names one login session (`sid`) or, when the OP does not

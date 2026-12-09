@@ -264,6 +264,7 @@ function ownsCheckoutOrder(
 
 async function handleCommerceCheckout({
   event,
+  scoped,
   store,
   tenantKey,
   user,
@@ -358,81 +359,83 @@ async function handleCommerceCheckout({
   const rawIdemKey = normalizeIdempotencyKey(event.request.headers.get("idempotency-key"));
   const ownerScope = customerId || sessionId;
   const scopedIdemKey = rawIdemKey ? `${ownerScope}:${rawIdemKey}` : undefined;
-  const payload = await withIdempotency(
-    scopedIdemKey,
-    async () => {
-      if (!scopedIdemKey) return null;
-      const prior = await store.findOne("orders", { idempotencyKey: scopedIdemKey });
-      const snap = (prior as Record<string, unknown> | null)?.idempotencyResponse;
-      return typeof snap === "string" && snap
-        ? (JSON.parse(snap) as Record<string, unknown>)
-        : null;
-    },
-    async () => {
-      const order = await placeOrder(store, cart, breakdown, {
-        email: String(body.email || user?.email || ""),
-        customerName,
-        country,
-        state: body.state ? String(body.state) : undefined,
-        shippingAddress: shippingBlock,
-        billingAddress: billingBlock,
-        shipLine1: line1,
-        shipPostal: postal,
-        shipCity: city,
-        shipCountry: country,
-        notes: body.notes ? String(body.notes) : undefined,
-        paymentMethod: method,
-        invoiceNumber: `RE-${new Date().getUTCFullYear()}-${Date.now().toString(36).toUpperCase()}`,
-        netTotal: totals.net,
-        taxRate: primaryRate,
-        vatId,
-        vatNote,
-        termsAcceptedAt: acceptedAt,
-        withdrawalInfoProvided: true,
-        digitalWaiverAt: digitalOnly ? acceptedAt : "",
-      });
-      const mailPayload = {
-        orderNumber: String(order.orderNumber),
-        email: String(order.customerEmail),
-        total: `${totals.grandTotal} ${currency}`,
-        net: `${totals.net} ${currency}`,
-        tax: `${totals.tax} ${currency}`,
-        status: String(order.status),
-        items: formatOrderItems((order.items as CartView["items"]) || cart.items),
-        hostLink: "/account/orders",
-        legalName: legal.legalName,
-        legalAddress: legal.legalAddress,
-        vatId: legal.vatId,
-        withdrawalUrl: `${event.url.origin}/widerruf`,
-      };
-      const built = {
-        order,
-        totals,
-        skipShipping: digitalOnly,
-        instructions:
-          method === "bank_transfer" ? bank : method === "cod" ? "Pay on delivery." : undefined,
-      };
-      const lowStockAlerts =
-        (order.lowStock as Array<{
-          sku: string;
-          title: string;
-          qty: number;
-          threshold: number;
-        }>) || [];
-      await Promise.all([
-        sendOrderReceived(tenantKey, mailPayload),
-        ...lowStockAlerts.map((alert) => sendLowStock(tenantKey, alert)),
-        ...(scopedIdemKey
-          ? [
-              store.update("orders", String(order._id ?? ""), {
-                idempotencyKey: scopedIdemKey,
-                idempotencyResponse: JSON.stringify(built),
-              }),
-            ]
-          : []),
-      ]);
-      return built;
-    },
+  const payload = await withKeyLock(`checkout:${scoped}:${ownerScope}`, () =>
+    withIdempotency(
+      scopedIdemKey,
+      async () => {
+        if (!scopedIdemKey) return null;
+        const prior = await store.findOne("orders", { idempotencyKey: scopedIdemKey });
+        const snap = (prior as Record<string, unknown> | null)?.idempotencyResponse;
+        return typeof snap === "string" && snap
+          ? (JSON.parse(snap) as Record<string, unknown>)
+          : null;
+      },
+      async () => {
+        const order = await placeOrder(store, cart, breakdown, {
+          email: String(body.email || user?.email || ""),
+          customerName,
+          country,
+          state: body.state ? String(body.state) : undefined,
+          shippingAddress: shippingBlock,
+          billingAddress: billingBlock,
+          shipLine1: line1,
+          shipPostal: postal,
+          shipCity: city,
+          shipCountry: country,
+          notes: body.notes ? String(body.notes) : undefined,
+          paymentMethod: method,
+          invoiceNumber: `RE-${new Date().getUTCFullYear()}-${Date.now().toString(36).toUpperCase()}`,
+          netTotal: totals.net,
+          taxRate: primaryRate,
+          vatId,
+          vatNote,
+          termsAcceptedAt: acceptedAt,
+          withdrawalInfoProvided: true,
+          digitalWaiverAt: digitalOnly ? acceptedAt : "",
+        });
+        const mailPayload = {
+          orderNumber: String(order.orderNumber),
+          email: String(order.customerEmail),
+          total: `${totals.grandTotal} ${currency}`,
+          net: `${totals.net} ${currency}`,
+          tax: `${totals.tax} ${currency}`,
+          status: String(order.status),
+          items: formatOrderItems((order.items as CartView["items"]) || cart.items),
+          hostLink: "/account/orders",
+          legalName: legal.legalName,
+          legalAddress: legal.legalAddress,
+          vatId: legal.vatId,
+          withdrawalUrl: `${event.url.origin}/widerruf`,
+        };
+        const built = {
+          order,
+          totals,
+          skipShipping: digitalOnly,
+          instructions:
+            method === "bank_transfer" ? bank : method === "cod" ? "Pay on delivery." : undefined,
+        };
+        const lowStockAlerts =
+          (order.lowStock as Array<{
+            sku: string;
+            title: string;
+            qty: number;
+            threshold: number;
+          }>) || [];
+        await Promise.all([
+          sendOrderReceived(tenantKey, mailPayload),
+          ...lowStockAlerts.map((alert) => sendLowStock(tenantKey, alert)),
+          ...(scopedIdemKey
+            ? [
+                store.update("orders", String(order._id ?? ""), {
+                  idempotencyKey: scopedIdemKey,
+                  idempotencyResponse: JSON.stringify(built),
+                }),
+              ]
+            : []),
+        ]);
+        return built;
+      },
+    ),
   );
   return createdResponse(event, payload);
 }
@@ -498,6 +501,7 @@ async function handleCommercePay({
 
 async function handleCommerceConfirm({
   event,
+  scoped,
   tenantKey,
   store,
   sessionId,
@@ -510,27 +514,36 @@ async function handleCommerceConfirm({
   if (!intentId || !orderId) {
     raise(400, "intentId and orderId are required.", "CONFIRM_REQUIRED");
   }
-  const [order, { stripePaymentGateway }] = await Promise.all([
-    store.findOne("orders", { _id: orderId }),
-    loadStripeGateway(),
-  ]);
-  if (!order || !ownsCheckoutOrder(order, { sessionId, customerId, user })) {
-    raise(404, "Order not found.", "ORDER_NOT_FOUND");
-  }
-  if (order.stripePaymentIntentId && order.stripePaymentIntentId !== intentId) {
-    raise(409, "PaymentIntent does not belong to this order.", "INTENT_MISMATCH");
-  }
-  if (!order.stripePaymentIntentId) {
-    raise(409, "No PaymentIntent was created for this order.", "INTENT_MISSING");
-  }
-  const intent = await stripePaymentGateway.retrieveIntent(intentId, tenantKey);
-  if (intent.amount !== Number(order.totalCents)) {
-    raise(409, "Paid amount does not match order grandTotal.", "AMOUNT_MISMATCH");
-  }
-  if (intent.status !== "succeeded") {
-    raise(409, `Payment not completed (${intent.status}).`, "PAYMENT_INCOMPLETE");
-  }
-  const updated = await transitionOrder(store, orderId, "processing");
+  const updated = await withKeyLock(`confirm:${scoped}:${orderId}`, async () => {
+    const [order, { stripePaymentGateway }] = await Promise.all([
+      store.findOne("orders", { _id: orderId }),
+      loadStripeGateway(),
+    ]);
+    if (!order || !ownsCheckoutOrder(order, { sessionId, customerId, user })) {
+      raise(404, "Order not found.", "ORDER_NOT_FOUND");
+    }
+    if (order.stripePaymentIntentId && order.stripePaymentIntentId !== intentId) {
+      raise(409, "PaymentIntent does not belong to this order.", "INTENT_MISMATCH");
+    }
+    if (!order.stripePaymentIntentId) {
+      raise(409, "No PaymentIntent was created for this order.", "INTENT_MISSING");
+    }
+    const intent = await stripePaymentGateway.retrieveIntent(intentId, tenantKey);
+    if (intent.amount !== Number(order.totalCents)) {
+      raise(409, "Paid amount does not match order grandTotal.", "AMOUNT_MISMATCH");
+    }
+    if (
+      order.currency &&
+      intent.currency &&
+      String(intent.currency).toLowerCase() !== String(order.currency).toLowerCase()
+    ) {
+      raise(409, "Paid currency does not match order currency.", "CURRENCY_MISMATCH");
+    }
+    if (intent.status !== "succeeded") {
+      raise(409, `Payment not completed (${intent.status}).`, "PAYMENT_INCOMPLETE");
+    }
+    return transitionOrder(store, orderId, "processing");
+  });
   return successResponse(event, updated);
 }
 

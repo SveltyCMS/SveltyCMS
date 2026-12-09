@@ -156,6 +156,12 @@ const RULE_IDS = new Set([
   "raw-user-response",
   "unscoped-order-idempotency-lookup",
   "public-route-method-exemption",
+  "tls-verification-disabled",
+  "stack-trace-response-leak",
+  "crlf-content-disposition",
+  "csv-formula-injection",
+  "zip-slip-archive-extraction",
+  "webhook-tenant-override",
 ]);
 
 /** Request input accessors — the taint sources of a SvelteKit request. */
@@ -1167,20 +1173,42 @@ export function scanAstRisk(relPath: string, content: string): RiskViolation[] {
   const hasCookieHmacGuard =
     /\b(?:verifyHmacToken|verifySigned\w*|createHmac|timingSafeEqual)\b/.test(content);
 
-  // Collect identifiers directly assigned from `cookies.get(...)` / `*.cookies.get(...)`.
+  // Collect identifiers directly assigned from `cookies.get(...)` / `*.cookies.get(...)`
+  // and filenames pre-sanitized via `safeContentDispositionFilename(...)`.
   const cookieDerived = new Set<string>();
+  const safeDispositionVars = new Set<string>();
   const collectCookieDerived = (node: ts.Node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      /\bcookies\.get\s*\(/.test(node.initializer.getText(sourceFile))
-    ) {
-      cookieDerived.add(node.name.text);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const initText = node.initializer.getText(sourceFile);
+      if (/\bcookies\.get\s*\(/.test(initText)) {
+        cookieDerived.add(node.name.text);
+      }
+      if (/\b(?:safeContentDispositionFilename|encodeURIComponent)\s*\(/.test(initText)) {
+        safeDispositionVars.add(node.name.text);
+      }
     }
     ts.forEachChild(node, collectCookieDerived);
   };
   collectCookieDerived(sourceFile);
+
+  // ── Rule: csv-formula-injection (CSV serializer lacking `=`, `+`, `-`, `@` neutralization).
+  const isCsvEncoder =
+    /text\/csv/.test(content) &&
+    /(?:replace\s*\(\s*\/"\/g\s*,\s*['"]""['"]\)|encodeCsvRow|new\s+Blob\s*\([^)]*text\/csv)/.test(
+      content,
+    );
+  const hasCsvFormulaGuard =
+    /\bneutralizeCsvFormula\b|\^[\\[]?[=+\-@]|charCodeAt\s*\(\s*0\s*\)\s*===\s*61/.test(content);
+  if (isCsvEncoder && !hasCsvFormulaGuard) {
+    violations.push({
+      path: relPath,
+      line: 1,
+      category: "csv-formula-injection",
+      message:
+        "CSV export builder lacks spreadsheet formula neutralization (prefix leading `=`, `+`, `-`, `@`, `\\t`, `\\r` cells with `'`)",
+      severity: "error",
+    });
+  }
 
   const unwrapExpr = (node: ts.Expression): ts.Expression => {
     let cur = node;
@@ -1476,6 +1504,132 @@ export function scanAstRisk(relPath: string, content: string): RiskViolation[] {
             'Response.redirect request-derived target without a same-origin check — validate with safeRedirect or `target.startsWith("/")`',
           );
         }
+      }
+
+      // ── Rule: stack-trace-response-leak (exposing err.stack in HTTP responses).
+      if (
+        (callee === "json" || callee === "Response.json") &&
+        /(?:^|\/)(?:routes|hooks)\//.test(normPath) &&
+        node.arguments.length >= 1
+      ) {
+        const argText = node.arguments[0].getText(sourceFile);
+        const fnText = getEnclosingFunction(node)?.getText(sourceFile) || "";
+        const isDevGuarded =
+          /\bdev\b|NODE_ENV\s*===\s*["']development["']/.test(argText) ||
+          /if\s*\([^)]*(?:\bdev\b|NODE_ENV\s*===\s*["']development["'])/.test(fnText);
+        if (/\b\w+\??\.stack\b/.test(argText) && !isDevGuarded) {
+          pushAst(
+            node,
+            "stack-trace-response-leak",
+            "HTTP JSON response serializes `.stack` without a development-only guard — never leak server stack traces to clients",
+          );
+        }
+      }
+
+      // ── Rule: zip-slip-archive-extraction (archive extraction without path containment).
+      if (
+        /(?:^|\.)(?:extractAllTo|extractEntryTo)$|^tar\.(?:x|extract)$|^unzipper\.Extract$/.test(
+          callee,
+        )
+      ) {
+        const fnText = getEnclosingFunction(node)?.getText(sourceFile) || content;
+        const hasPathContainment =
+          /\b(?:resolve|normalize)\s*\(/.test(fnText) && /\.startsWith\s*\(/.test(fnText);
+        if (!hasPathContainment) {
+          pushAst(
+            node,
+            "zip-slip-archive-extraction",
+            `${callee}() extracts archive entries without canonical path containment (resolve + startsWith) — vulnerable to Zip-Slip path traversal`,
+          );
+        }
+      }
+    }
+
+    // ── Rule: stack-trace-response-leak on `new Response(err.stack)`.
+    if (
+      ts.isNewExpression(node) &&
+      node.expression.getText(sourceFile) === "Response" &&
+      /(?:^|\/)(?:routes|hooks)\//.test(normPath) &&
+      node.arguments &&
+      node.arguments.length >= 1
+    ) {
+      const argText = node.arguments[0].getText(sourceFile);
+      const fnText = getEnclosingFunction(node)?.getText(sourceFile) || "";
+      const isDevGuarded =
+        /\bdev\b|NODE_ENV\s*===\s*["']development["']/.test(argText) ||
+        /if\s*\([^)]*(?:\bdev\b|NODE_ENV\s*===\s*["']development["'])/.test(fnText);
+      if (/\b\w+\??\.stack\b/.test(argText) && !isDevGuarded) {
+        pushAst(
+          node,
+          "stack-trace-response-leak",
+          "new Response() returns `.stack` without a development-only guard — never leak server stack traces to clients",
+        );
+      }
+    }
+
+    // ── Rule: tls-verification-disabled (`rejectUnauthorized: false` or `NODE_TLS_REJECT_UNAUTHORIZED = "0"`).
+    if (
+      ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+      node.name.text === "rejectUnauthorized" &&
+      node.initializer.kind === ts.SyntaxKind.FalseKeyword
+    ) {
+      pushAst(
+        node,
+        "tls-verification-disabled",
+        "`rejectUnauthorized: false` disables TLS certificate verification (MITM risk) — require CA verification in production",
+      );
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      /NODE_TLS_REJECT_UNAUTHORIZED/.test(node.left.getText(sourceFile)) &&
+      /^["']?0["']?$/.test(node.right.getText(sourceFile).trim())
+    ) {
+      pushAst(
+        node,
+        "tls-verification-disabled",
+        'Setting NODE_TLS_REJECT_UNAUTHORIZED = "0" disables TLS verification process-wide',
+      );
+    }
+
+    // ── Rule: crlf-content-disposition (unsanitized filename interpolated into Content-Disposition).
+    if (
+      ts.isTemplateExpression(node) &&
+      /(?:attachment|inline)\s*;\s*filename=/i.test(node.head.text)
+    ) {
+      for (const span of node.templateSpans) {
+        const expr = unwrapExpr(span.expression);
+        const exprText = expr.getText(sourceFile);
+        const isSafeCall = /\b(?:safeContentDispositionFilename|encodeURIComponent)\s*\(/.test(
+          exprText,
+        );
+        const isSafeVar = ts.isIdentifier(expr) && safeDispositionVars.has(expr.text);
+        if (!isSafeCall && !isSafeVar) {
+          pushAst(
+            span.expression,
+            "crlf-content-disposition",
+            "Unsanitized filename interpolated into Content-Disposition header — wrap with safeContentDispositionFilename() to prevent CRLF / quote header injection",
+          );
+        }
+      }
+    }
+
+    // ── Rule: webhook-tenant-override (`metadata?.tenantId || tenantId` cross-tenant spoofing).
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) &&
+      /webhook/i.test(normPath + " " + (getEnclosingFunction(node)?.getText(sourceFile) || ""))
+    ) {
+      const leftText = node.left.getText(sourceFile);
+      const rightText = node.right.getText(sourceFile);
+      if (/metadata\??\.tenantId\b/.test(leftText) && /\btenantId\b/.test(rightText)) {
+        pushAst(
+          node,
+          "webhook-tenant-override",
+          "Webhook payload `metadata.tenantId` overrides verified request `tenantId` — reject mismatches (`metadata.tenantId !== tenantId`) to prevent cross-tenant spoofing",
+        );
       }
     }
 

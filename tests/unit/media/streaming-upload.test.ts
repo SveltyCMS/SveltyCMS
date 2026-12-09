@@ -233,7 +233,7 @@ describe("handleMediaStreamUpload — incremental cap", () => {
       event,
       { media: { upload } } as unknown as LocalCMS,
       "t1" as DatabaseId,
-      { _id: "u1" },
+      { _id: "u1" as DatabaseId },
     ).catch((err: unknown) => err);
 
     expect(error).toBeInstanceOf(AppError);
@@ -265,7 +265,7 @@ describe("handleMediaStreamUpload — incremental cap", () => {
       event,
       { media: { upload } } as unknown as LocalCMS,
       "t1" as DatabaseId,
-      { _id: "u1" },
+      { _id: "u1" as DatabaseId },
     );
 
     expect(response.status).toBe(200);

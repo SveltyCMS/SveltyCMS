@@ -6,7 +6,7 @@ order: 9
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-08"
+updated: "2026-12-09"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-335 files in the `routes` area.
+339 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -263,6 +263,10 @@ tags:
 | `src/routes/api/[...path]/handlers/media-permissions.ts` | Shared media permission check for the media route handlers. |
 | `src/routes/api/[...path]/handlers/media-transcode.ts` | Video transcoding ('POST /api/media/transcode'). |
 | `src/routes/api/[...path]/handlers/media.ts` | High-performance, stream-isolated Enterprise Media Management API endpoint routing. |
+| `src/routes/api/[...path]/handlers/media/admin.ts` | Administrative media endpoints: bulk download, cleanup, sync status, analytics, and versions. |
+| `src/routes/api/[...path]/handlers/media/search.ts` | Media search endpoint with DB pushdown and in-memory fallback. |
+| `src/routes/api/[...path]/handlers/media/shared.ts` | Shared helpers for media handler submodules. |
+| `src/routes/api/[...path]/handlers/media/upload.ts` | Streaming, TUS resumable, and direct-to-storage media upload handlers. |
 | `src/routes/api/[...path]/handlers/migrations.ts` | Data migration handler — handles '/api/migrations/*' routes. |
 | `src/routes/api/[...path]/handlers/scim.ts` | SCIM 2.0 (RFC 7644) compliant identity management — Users, Groups, Bulk, Schemas, ServiceProviderConfig. |
 | `src/routes/api/[...path]/handlers/setup.ts` | First-time setup and initialization — database testing, seeding, admin creation, and reinitialization. |

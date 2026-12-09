@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04",
+  "generatedAt": "2026-12-09",
   "note": "Two-level ratchet: per-file caps for files with >= 3 occurrences plus the rule total. A new file is allowed 2. Run --update after lowering a count.",
   "rules": {
     "any": {
@@ -10,14 +10,14 @@
         "components": 119,
         "content": 84,
         "databases": 1097,
-        "hooks": 112,
+        "hooks": 108,
         "paraglide": 3,
         "plugins": 327,
         "root": 39,
-        "routes": 637,
+        "routes": 602,
         "services": 597,
         "stores": 31,
-        "utils": 130,
+        "utils": 131,
         "widgets": 272
       },
       "files": {
@@ -45,7 +45,7 @@
         "src/content/index.ts": 4,
         "src/content/loader.server.ts": 8,
         "src/databases/auth/auth-service.ts": 16,
-        "src/databases/auth/magic-link.ts": 8,
+        "src/databases/auth/magic-link.ts": 5,
         "src/databases/auth/saml-auth.ts": 8,
         "src/databases/auth/session-manager.ts": 10,
         "src/databases/auth/sso-session.ts": 7,
@@ -124,7 +124,7 @@
         "src/hooks/handle-redirects.ts": 29,
         "src/hooks/handle-security.ts": 4,
         "src/hooks/handle-test-isolation.ts": 3,
-        "src/hooks/handle-turbo-pipeline.server.ts": 14,
+        "src/hooks/handle-turbo-pipeline.server.ts": 11,
         "src/paraglide/runtime.d.ts": 3,
         "src/plugins/index.ts": 5,
         "src/plugins/pagespeed/service.ts": 4,
@@ -184,12 +184,11 @@
         "src/routes/(app)/user/components/multibutton.svelte": 9,
         "src/routes/(app)/user/components/user-management.svelte": 6,
         "src/routes/(app)/user/user.remote.ts": 3,
-        "src/routes/api/[...path]/+server.ts": 17,
-        "src/routes/api/[...path]/handlers/auth.ts": 38,
-        "src/routes/api/[...path]/handlers/base.ts": 17,
+        "src/routes/api/[...path]/+server.ts": 14,
+        "src/routes/api/[...path]/handlers/auth.ts": 32,
+        "src/routes/api/[...path]/handlers/base.ts": 14,
         "src/routes/api/[...path]/handlers/content-transfer.ts": 3,
         "src/routes/api/[...path]/handlers/content.ts": 4,
-        "src/routes/api/[...path]/handlers/dashboard.ts": 23,
         "src/routes/api/[...path]/handlers/migrations.ts": 5,
         "src/routes/api/[...path]/handlers/scim.ts": 16,
         "src/routes/api/[...path]/handlers/setup.ts": 4,
@@ -320,16 +319,16 @@
         "src/widgets/scanner.ts": 7,
         "src/widgets/types.ts": 3
       },
-      "total": 3448
+      "total": 3410
     },
     "appError": {
       "label": "throw new AppError()",
       "pattern": "throw\\s+new\\s+AppError\\(",
       "fileThreshold": 3,
       "areas": {
-        "databases": 5,
+        "databases": 6,
         "hooks": 24,
-        "routes": 469,
+        "routes": 460,
         "services": 124,
         "utils": 54
       },
@@ -340,16 +339,17 @@
         "src/hooks/handle-collection-write-lane.ts": 7,
         "src/hooks/handle-system-state.ts": 5,
         "src/routes/(app)/user/user.remote.ts": 6,
-        "src/routes/api/[...path]/+server.ts": 12,
+        "src/routes/api/[...path]/+server.ts": 11,
         "src/routes/api/[...path]/handlers/auth.ts": 77,
         "src/routes/api/[...path]/handlers/base.ts": 3,
         "src/routes/api/[...path]/handlers/collections.ts": 35,
         "src/routes/api/[...path]/handlers/content-transfer.ts": 6,
         "src/routes/api/[...path]/handlers/content.ts": 4,
-        "src/routes/api/[...path]/handlers/dashboard.ts": 7,
         "src/routes/api/[...path]/handlers/forms.ts": 8,
         "src/routes/api/[...path]/handlers/media-transcode.ts": 8,
-        "src/routes/api/[...path]/handlers/media.ts": 93,
+        "src/routes/api/[...path]/handlers/media.ts": 67,
+        "src/routes/api/[...path]/handlers/media/admin.ts": 10,
+        "src/routes/api/[...path]/handlers/media/upload.ts": 16,
         "src/routes/api/[...path]/handlers/migrations.ts": 6,
         "src/routes/api/[...path]/handlers/scim.ts": 9,
         "src/routes/api/[...path]/handlers/setup.ts": 10,
@@ -391,7 +391,7 @@
         "src/utils/security/field-encryption.ts": 3,
         "src/utils/server/user-attribute-update.server.ts": 5
       },
-      "total": 676
+      "total": 668
     }
   }
 }

@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-05"
+updated: "2026-12-09"
 tags:
   - "security"
   - "threat-model"
@@ -32,6 +32,11 @@ when the rest of the surface is unchanged.
 > the same session), the assigned `roleIds` stay in step with `role`, and role
 > ids submitted on the user-update path are validated against the tenant's
 > installed roles (`400 UNKNOWN_ROLE`).
+
+> **Review 2026-12-09** — `handle-authorization.ts` forwards `event.request.method`
+> into `isPublicRoute()` so method-scoped public exemptions stay consistent across
+> all hook layers, and `sso-session.ts` enforces non-empty `jti` plus post-JWKS
+> single-use `jti` replay rejection on OIDC Back-Channel Logout tokens.
 
 ## STRIDE
 

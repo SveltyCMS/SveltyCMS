@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-07"
+updated: "2026-12-09"
 tags:
   - "security"
   - "threat-model"
@@ -39,6 +39,11 @@ change there fails the gate even when the rest of the surface is unchanged.
 > projection, field guards, tenant scope and publication clamp are unchanged;
 > `_collection` is SDK display meta, never a security decision, and the write
 > paths in this surface are untouched.
+
+> **Review 2026-12-09** — `collections.ts` wraps the streamed JSON export
+> `Content-Disposition` filename in `safeContentDispositionFilename()`, and
+> `commerce.ts` serializes per-owner `checkout` and per-order `confirm` via
+> `withKeyLock` while verifying `intent.currency` matches `order.currency`.
 
 ## STRIDE
 

@@ -412,7 +412,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
 
   const isPublic = (locals as any).__flags
     ? flags.isPublic
-    : isPublicRoute(pathname, isTestBypassRequest(event));
+    : isPublicRoute(pathname, isTestBypassRequest(event), event.request.method);
   const multiTenant = getCachedMultiTenant();
   if (locals.isFirstUser === undefined) {
     locals.isFirstUser =

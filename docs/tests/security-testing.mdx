@@ -4,7 +4,7 @@ title: "Security Testing"
 description: "Comprehensive security testing for SveltyCMS including encryption, XSS prevention, Fail-Closed API, and defense-in-depth verification."
 author: "SveltyCMS Team"
 created: "2026-03-13"
-updated: "2026-07-29"
+updated: "2026-12-09"
 tags:
   - "testing"
   - "security"
@@ -17,7 +17,7 @@ icon: "mdi:test-tube"
 
 # Security Testing
 
-**Last Updated:** July 29, 2026
+**Last Updated:** December 9, 2026
 **Total Security Tests:** 212+ (Unit + Contract + Slop + Secret Scan + Mutation + Cache Integrity + Audit Chain)  
 **Pass Rate:** 100%
 
@@ -125,9 +125,29 @@ bun run slop --strict          # CI mode (fail on findings)
 | Fast hash for secrets | `createHash("sha256")` used on API keys/tokens instead of HMAC     |
 | System user backdoor  | `user._id === "system" && password === "hardcoded"` patterns       |
 
-### 8. Global Security Risk & Tenant Isolation Scanners — 20+ rules ✅
+### 8. Global Security Risk & Tenant Isolation Scanners — 30+ rules ✅
 
-Executed in parallel via `bun run risk:audit` (`scripts/security/scan-security-risk.ts --strict` + `scripts/lint/lint-tenant-api.ts`). Enforces SQL/NoSQL injection guards (line-scoped `assertSafeSqlIdentifier`), loopback hostname prefix boundaries (`.startsWith("localhost:")`), centralized `resolveRequestTenant()` header gating, `TEST_MODE` vs bare `NODE_ENV === "test"` separation, `getClientIp()` proxy spoofing defense, AST batch-size bounds, and `systemScope` tenant brands.
+Executed in parallel via `bun run risk:audit` (`scripts/security/scan-security-risk.ts --strict` + `scripts/lint/lint-tenant-api.ts`). Enforces:
+
+- **Injection & Execution (OWASP A03):** SQL/NoSQL injection guards (line-scoped and multi-line AST `assertSafeSqlIdentifier`), MongoDB `$where`/`$function`/`$accumulator` blocks, `eval`/`new Function` blocks, shell interpolation, and unescaped regex interpolation.
+- **Access Control, Auth & Sessions (OWASP A01 / A07):** Missing route auth guards, privilege-field write guards (`sanitizeClientUserAttributePatch`), method-scoped public route exemptions (`public-route-method-exemption`), HMAC-signed cookie JSON verification (`unsigned-cookie-json`), mandatory `user.blocked` session checks (`session-without-blocked-check`), sanitized user serialization (`raw-user-response`), and OIDC Back-Channel Logout `jti` replay rejection.
+- **Commerce, Webhooks & TOCTOU:** Scoped checkout idempotency & order ownership guards (`unscoped-order-idempotency-lookup`), per-order/cart `withKeyLock` TOCTOU serialization, amount + currency verification on payment confirmation, and cross-tenant webhook metadata spoofing prevention (`webhook-tenant-override`).
+- **XSS, SSRF, CRLF, CSV & Archives (OWASP A10):** Validated egress (`validateEgressUrl` / `safeFetch`), SVG buffering + sanitization (`svg-stream-bypass`), prototype-pollution merge guards, safe redirects, `Content-Disposition` filename sanitization (`crlf-content-disposition`), spreadsheet formula neutralization (`csv-formula-injection`), and Zip-Slip path-containment enforcement (`zip-slip-archive-extraction`).
+- **Cryptography, TLS & Leak Prevention (OWASP A02):** CSPRNG-only randomness (`insecure-randomness`), `timingSafeEqual` secret comparison (`timing-unsafe-comparison`), strict TLS verification (`tls-verification-disabled` + `resolvePostgresSslMode` preventing `sslmode=verify-full` downgrade), stack-trace response leak blocks (`stack-trace-response-leak`), loopback prefix boundaries, `getClientIp()` proxy spoofing defense, and `systemScope` tenant brands (verified by `tests/unit/security/security-scanner-rules.test.ts`).
+
+### 9. External Security Reviews & Responsible Disclosure ✅
+
+SveltyCMS strives to keep the codebase as safe as possible by pairing our built-in pre-commit/CI scanners (`bun run risk:audit`) with coordinated external security reviews:
+
+- **External static analysis verification (`v0.20.1`, December 2026):** An independent TypeScript static security review by [Qedix](https://qedix.qohere.ai) audited SveltyCMS and confirmed that all reported SSO (HMAC-signed OIDC state, `user.blocked` enforcement, `sanitizeUserForClient` on SAML), commerce checkout ownership/idempotency, and method-scoped public routing findings were cleanly remediated in `v0.20.1` (`cc43eff0`). Each of these classes is now enforced permanently by our own in-repo AST scanner and regression test suite.
+- **Responsible disclosure & safe testing principles:** Both our own automated test harness and external security researchers follow strict safe-harbor rules:
+  1. **Authorized scope only:** Test only accounts, repositories, and isolated test databases you own or are explicitly authorized to access (our test harness enforces read-only live config and isolated `TEST_MODE` paths).
+  2. **Minimum necessary impact:** Use the minimum number of requests and least-invasive method needed to verify an issue.
+  3. **Protect others' data:** Never access, retain, alter, destroy, or disclose another tenant's or user's data (enforced by `bun run test:tenant`).
+  4. **No disruptive testing:** No social engineering, phishing, credential theft, physical intrusion, denial of service, or high-volume automated scanning against live/external targets.
+  5. **No persistence or backdoors:** Never establish persistence, deploy malware, exfiltrate source code, or leave test backdoors (our `/api/testing` route is fail-closed and stripped from production bundles).
+  6. **Immediate stop on sensitive data:** Stop testing immediately if unauthorized credentials, secrets, or personal data are encountered (enforced in code via `scan-secret-misuse.ts` and `raw-user-response` / `sanitizeUserForClient`).
+  7. **Coordinated disclosure:** Report findings privately and allow a reasonable remediation window before public disclosure.
 
 ---
 
@@ -152,7 +172,7 @@ bun run test:smart                 # Smart orchestrator
 | Defense-in-Depth               | 51                 | 100%       | Unit tests                                                |
 | Endpoint Audit                 | 6 categories       | Active     | `bun run security`                                        |
 | Session Persistence            | 22                 | 100%       | Unit tests                                                |
-| **Global Security Risk Scan**  | **20+ rules**      | **Active** | `bun run scripts/security/scan-security-risk.ts --strict` |
+| **Global Security Risk Scan**  | **30+ rules**      | **Active** | `bun run scripts/security/scan-security-risk.ts --strict` |
 | **Tenant API Hygiene**         | **4 AST rules**    | **Active** | `bun run scripts/lint/lint-tenant-api.ts --full`          |
 | **Secret Misuse Scan**         | **6 rules**        | **Active** | `bun run scripts/security/scan-secret-misuse.ts --strict` |
 | **Security Architecture Scan** | **5 rules**        | **Active** | `bun run slop --strict`                                   |

@@ -144,6 +144,24 @@ interface PostgresConnectionConfigObject extends ConnectionPoolOptions {
   work_mem?: string;
 }
 
+/**
+ * Map libpq `sslmode` query values to postgres.js `ssl` options without
+ * silently downgrading `verify-full` / `verify-ca` to plaintext TCP.
+ */
+export function resolvePostgresSslMode(
+  sslmode: string | null | undefined,
+): boolean | "require" | "allow" | "prefer" | "verify-full" {
+  const mode = (sslmode ?? "").trim().toLowerCase();
+  if (!mode || mode === "disable" || mode === "false" || mode === "0") return false;
+  if (mode === "verify-full" || mode === "verify-ca" || mode === "true" || mode === "1") {
+    return "verify-full";
+  }
+  if (mode === "require" || mode === "prefer" || mode === "allow") {
+    return mode;
+  }
+  return "verify-full";
+}
+
 export abstract class PostgresAdapterCore extends SqlAdapterCore {
   public type = "postgresql";
   public capabilities: DatabaseCapabilities = {
@@ -1696,8 +1714,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
           user: decodeURIComponent(url.username),
           password: decodeURIComponent(url.password),
           database: url.pathname.slice(1),
-          ssl:
-            url.searchParams.get("sslmode") === "require" ? { rejectUnauthorized: false } : false,
+          ssl: resolvePostgresSslMode(url.searchParams.get("sslmode")),
           onnotice: () => {},
           onclose,
           transform: { undefined: null },

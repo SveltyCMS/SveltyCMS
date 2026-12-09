@@ -131,4 +131,171 @@ describe("scanAstRisk contract security rules", () => {
       ),
     ).toBe(false);
   });
+
+  it("flags disabled TLS certificate verification and verifies resolvePostgresSslMode", async () => {
+    const vulnerableObj = `
+      const pool = connect({ ssl: { rejectUnauthorized: false } });
+    `;
+    expect(
+      scanAstRisk("src/databases/postgresql/adapter-core.ts", vulnerableObj).some(
+        (f) => f.category === "tls-verification-disabled",
+      ),
+    ).toBe(true);
+
+    const vulnerableEnv = `
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    `;
+    expect(
+      scanAstRisk("src/utils/network.ts", vulnerableEnv).some(
+        (f) => f.category === "tls-verification-disabled",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      const opts = { tls: { rejectUnauthorized: process.env.NODE_ENV !== "development" } };
+    `;
+    expect(
+      scanAstRisk("src/utils/email.server.ts", hardened).some(
+        (f) => f.category === "tls-verification-disabled",
+      ),
+    ).toBe(false);
+
+    const { resolvePostgresSslMode } = await import("@src/databases/postgresql/adapter-core");
+    expect(resolvePostgresSslMode(null)).toBe(false);
+    expect(resolvePostgresSslMode("disable")).toBe(false);
+    expect(resolvePostgresSslMode("require")).toBe("require");
+    expect(resolvePostgresSslMode("prefer")).toBe("prefer");
+    expect(resolvePostgresSslMode("verify-ca")).toBe("verify-full");
+    expect(resolvePostgresSslMode("verify-full")).toBe("verify-full");
+  });
+
+  it("flags stack trace exposure in HTTP responses unless guarded for development", () => {
+    const vulnerable = `
+      export function GET(err: Error) {
+        return json({ error: err.message, stack: err.stack }, { status: 500 });
+      }
+    `;
+    expect(
+      scanAstRisk("src/routes/api/health/+server.ts", vulnerable).some(
+        (f) => f.category === "stack-trace-response-leak",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      export function GET(err: Error, dev: boolean) {
+        return json({ error: err.message, stack: dev ? err.stack : undefined }, { status: 500 });
+      }
+    `;
+    expect(
+      scanAstRisk("src/routes/api/health/+server.ts", hardened).some(
+        (f) => f.category === "stack-trace-response-leak",
+      ),
+    ).toBe(false);
+  });
+
+  it("flags unsanitized Content-Disposition filename interpolation (CRLF / header injection)", () => {
+    const vulnerable = `
+      export function download(headers: Headers, filename: string) {
+        headers.set("Content-Disposition", \`attachment; filename="\${filename}"\`);
+      }
+    `;
+    expect(
+      scanAstRisk("src/routes/api/[...path]/handlers/collections.ts", vulnerable).some(
+        (f) => f.category === "crlf-content-disposition",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      export function download(headers: Headers, filename: string) {
+        const safe = safeContentDispositionFilename(filename);
+        headers.set("Content-Disposition", \`attachment; filename="\${safe}"\`);
+      }
+    `;
+    expect(
+      scanAstRisk("src/routes/api/[...path]/handlers/collections.ts", hardened).some(
+        (f) => f.category === "crlf-content-disposition",
+      ),
+    ).toBe(false);
+  });
+
+  it("flags CSV serializers missing formula injection neutralization", () => {
+    const vulnerable = `
+      export function toCsv(rows: string[][]) {
+        const csv = rows.map((r) => r.map((c) => \`"\${c.replace(/"/g, '""')}"\`).join(",")).join("\\n");
+        return new Blob([csv], { type: "text/csv;charset=utf-8" });
+      }
+    `;
+    expect(
+      scanAstRisk("src/utils/bad-csv.ts", vulnerable).some(
+        (f) => f.category === "csv-formula-injection",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      export function toCsv(rows: string[][]) {
+        const esc = (c: string) => (/^[=+\\-@\\t\\r]/.test(c) ? \`"'\${c.replace(/"/g, '""')}"\` : \`"\${c.replace(/"/g, '""')}"\`);
+        const csv = rows.map((r) => r.map(esc).join(",")).join("\\n");
+        return new Blob([csv], { type: "text/csv;charset=utf-8" });
+      }
+    `;
+    expect(
+      scanAstRisk("src/utils/good-csv.ts", hardened).some(
+        (f) => f.category === "csv-formula-injection",
+      ),
+    ).toBe(false);
+  });
+
+  it("flags Zip-Slip archive extraction without canonical path containment", () => {
+    const vulnerable = `
+      export function unpack(zip: any, targetDir: string) {
+        zip.extractAllTo(targetDir, true);
+      }
+    `;
+    expect(
+      scanAstRisk("src/services/archive.ts", vulnerable).some(
+        (f) => f.category === "zip-slip-archive-extraction",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      export function unpack(zip: any, entryPath: string, targetDir: string) {
+        const resolved = path.resolve(targetDir, entryPath);
+        if (!resolved.startsWith(path.resolve(targetDir) + path.sep)) throw new Error("zip-slip");
+        zip.extractEntryTo(entryPath, targetDir, false, true);
+      }
+    `;
+    expect(
+      scanAstRisk("src/services/archive.ts", hardened).some(
+        (f) => f.category === "zip-slip-archive-extraction",
+      ),
+    ).toBe(false);
+  });
+
+  it("flags cross-tenant webhook metadata.tenantId override", () => {
+    const vulnerable = `
+      export async function handleStripeWebhook(intent: any, tenantId: string) {
+        const scopedTenant = String(intent.metadata?.tenantId || tenantId);
+        return scopedTenant;
+      }
+    `;
+    expect(
+      scanAstRisk("src/plugins/stripe/server/webhooks.ts", vulnerable).some(
+        (f) => f.category === "webhook-tenant-override",
+      ),
+    ).toBe(true);
+
+    const hardened = `
+      export async function handleStripeWebhook(intent: any, tenantId: string) {
+        if (intent.metadata?.tenantId && String(intent.metadata.tenantId) !== String(tenantId)) {
+          throw new Error("Webhook tenant mismatch");
+        }
+        return String(tenantId);
+      }
+    `;
+    expect(
+      scanAstRisk("src/plugins/stripe/server/webhooks.ts", hardened).some(
+        (f) => f.category === "webhook-tenant-override",
+      ),
+    ).toBe(false);
+  });
 });
