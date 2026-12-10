@@ -1089,10 +1089,7 @@ export class CollectionsNamespace {
       // `schema.workflow|reviewWorkflow|hasWorkflow|plugins` and nothing in the
       // product ever writes it, so the whole approval gate was unreachable for
       // every normal collection. `workflowKnownAbsent` keeps the cheap path.
-      if (
-        !isAdmin(effectiveUser) &&
-        !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
-      ) {
+      if (!workflowKnownAbsent(schema._id as string, tenantId as string | undefined)) {
         const workflowService = await getWorkflowServiceLazy();
         await workflowService.assertPublishAllowed(
           schema._id as string,
@@ -1398,10 +1395,7 @@ export class CollectionsNamespace {
       // Same reason as the create path: a saved definition gates publishing on
       // its own; the schema flag `plan.hasWorkflows` is never written by us.
       if (explicitPublish) {
-        if (
-          !isAdmin(effectiveUser) &&
-          !workflowKnownAbsent(schema._id as string, tenantId as string | undefined)
-        ) {
+        if (!workflowKnownAbsent(schema._id as string, tenantId as string | undefined)) {
           const workflowService = await getWorkflowServiceLazy();
           await workflowService.assertPublishAllowed(
             schema._id as string,

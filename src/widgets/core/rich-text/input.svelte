@@ -65,7 +65,7 @@
 	// Removed static createEditor import for lazy-loading
 
 	import type { MediaFile } from '../media-upload/types';
-	import { isSameHtml } from './normalize-html';
+	import { isSameHtml, normalizeRichTextValue } from './normalize-html';
 	import type { FieldType } from './';
 	import type { RichTextData } from './types';
 
@@ -94,11 +94,16 @@
 			} else {
 				value = { title: '', content: '' };
 			}
-		} else if (field.translated && !(value as Record<string, RichTextData>)[lang]) {
-			value = {
-				...(value as Record<string, RichTextData>),
-				[lang]: { title: '', content: '' }
-			};
+		} else if (!field.translated && typeof value === 'string') {
+			value = normalizeRichTextValue(value);
+		} else if (field.translated) {
+			const current = (value as Record<string, unknown>)[lang];
+			if (!current || typeof current === 'string') {
+				value = {
+					...(value as Record<string, RichTextData>),
+					[lang]: normalizeRichTextValue(current)
+				};
+			}
 		}
 	});
 
@@ -191,7 +196,11 @@
 				if (files && files.length > 0) {
 					// Insert the first selected image
 					const file = files[0];
-					editor?.chain().focus().setImage({ src: file.url, alt: file.name }).run();
+					const storedAlt =
+						(file as unknown as { alt?: string; metadata?: { alt?: string } }).alt ||
+						(file as unknown as { metadata?: { alt?: string } }).metadata?.alt ||
+						file.name;
+					editor?.chain().focus().setImage({ src: file.url, alt: storedAlt }).run();
 				}
 			}
 		});
@@ -523,12 +532,9 @@
 			const module = await import('./tiptap');
 			createEditor = module.createEditor;
 
-			let initialContent = '';
-			if (field.translated) {
-				initialContent = (value as Record<string, RichTextData>)?.[lang]?.content || '';
-			} else {
-				initialContent = (value as RichTextData)?.content || '';
-			}
+			const initialContent = normalizeRichTextValue(
+				field.translated ? (value as Record<string, unknown>)?.[lang] : value
+			).content;
 
 			editor = createEditor(element, initialContent, lang, {
 				aiEnabled: !!field.aiEnabled

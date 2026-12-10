@@ -17,11 +17,11 @@ interface AggregationField {
 
 // ParaglideJS
 import { widget_checkbox_description } from "@src/paraglide/messages";
-import { boolean, type InferInput as ValibotInput } from "valibot";
+import { boolean, nullish, type InferInput as ValibotInput } from "valibot";
 import type { CheckboxProps } from "./types";
 
 // Define the validation schema for the data this widget stores.
-const CHECKBOX_VALIDATION_SCHEMA = boolean("Must be a boolean.");
+const CHECKBOX_VALIDATION_SCHEMA = nullish(boolean("Must be a boolean."));
 
 // Create the widget definition using the factory.
 const CheckboxWidget = createWidget<CheckboxProps>({

@@ -100,17 +100,95 @@ export function normalizeCollectionFieldsPayload(parsed: unknown): OrderedWidget
  * `{"0":"a","1":"b","2":"c"}` — so anything that is not a plain object is dropped
  * instead of being re-keyed.
  */
+const ZERO_MEANS_UNSET_KEYS = new Set([
+  "minLength",
+  "maxLength",
+  "step",
+  "rows",
+  "cols",
+  "maxFiles",
+  "maxSize",
+]);
+
+/**
+ * Strip transient UI bookkeeping and unset optional settings (`''`, `null`, `undefined`,
+ * and `0` for length/step/limit settings where `0` represents "unset") from a field schema.
+ */
+export function sanitizeFieldSchemaSettings(
+  field: Record<string, unknown>,
+): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(field)) {
+    if (TRANSIENT_WIDGET_KEYS.has(key)) continue;
+    if (value === undefined || value === null || value === "") continue;
+    if (ZERO_MEANS_UNSET_KEYS.has(key) && value === 0) continue;
+
+    if (key === "validation" && typeof value === "object" && !Array.isArray(value)) {
+      const nextValidation: Record<string, unknown> = {};
+      for (const [vKey, vVal] of Object.entries(value as Record<string, unknown>)) {
+        if (vVal === undefined || vVal === null || vVal === "") continue;
+        if (ZERO_MEANS_UNSET_KEYS.has(vKey) && vVal === 0) continue;
+        nextValidation[vKey] = vVal;
+      }
+      if (Object.keys(nextValidation).length > 0) {
+        cleaned.validation = nextValidation;
+      }
+      continue;
+    }
+
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
+/**
+ * Validate a field schema before saving in Collection Builder.
+ */
+export function validateFieldSchema(field: Record<string, unknown>): {
+  ok: boolean;
+  errors: Record<string, string>;
+} {
+  const errors: Record<string, string> = {};
+  const label = typeof field.label === "string" ? field.label.trim() : "";
+  const dbFieldName = typeof field.db_fieldName === "string" ? field.db_fieldName.trim() : "";
+
+  if (!label) {
+    errors.label = "Field label is required";
+  }
+  if (!dbFieldName) {
+    errors.db_fieldName = "Database field name is required";
+  } else if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(dbFieldName)) {
+    errors.db_fieldName = "Database field name must be a valid identifier";
+  }
+
+  const minLength = typeof field.minLength === "number" ? field.minLength : undefined;
+  const maxLength = typeof field.maxLength === "number" ? field.maxLength : undefined;
+  if (minLength !== undefined && maxLength !== undefined && minLength > maxLength) {
+    errors.minLength = "Minimum length cannot exceed maximum length";
+  }
+
+  const min = typeof field.min === "number" ? field.min : undefined;
+  const max = typeof field.max === "number" ? field.max : undefined;
+  if (min !== undefined && max !== undefined && min > max) {
+    errors.min = "Minimum value cannot exceed maximum value";
+  }
+
+  if (typeof field.pattern === "string" && field.pattern.trim()) {
+    try {
+      new RegExp(field.pattern);
+    } catch {
+      errors.pattern = "Invalid regular expression pattern";
+    }
+  }
+
+  return { ok: Object.keys(errors).length === 0, errors };
+}
+
 export function serializeCollectionFieldsPayload(fields: readonly unknown[]): string {
   return JSON.stringify(
     fields
       .filter((field) => !!field && typeof field === "object" && !Array.isArray(field))
-      .map((field) =>
-        Object.fromEntries(
-          Object.entries(field as Record<string, unknown>).filter(
-            ([key]) => !TRANSIENT_WIDGET_KEYS.has(key),
-          ),
-        ),
-      ),
+      .map((field) => sanitizeFieldSchemaSettings(field as Record<string, unknown>)),
   );
 }
 

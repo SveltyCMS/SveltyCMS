@@ -490,4 +490,56 @@ describe("Collections API Unit Tests", () => {
       expect(findMany.mock.calls[0][2]).toMatchObject({ limit: 50 });
     });
   });
+
+  describe("PATCH /api/collections/[collectionId]/[entryId]/status - Unpublish permission (API-04)", () => {
+    it("rejects unpublish when user lacks content:publish permission", async () => {
+      const { handleCollectionStatusUpdate } = await import(
+        "@src/routes/api/[...path]/handlers/collections"
+      );
+      const editorEvent = {
+        ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublish" }),
+        locals: {
+          user: { _id: "editor-1", role: "editor", isAdmin: false, permissions: ["collections:write"] },
+          isAdmin: false,
+          roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
+          tenantId: "default",
+        },
+      };
+      await expect(
+        handleCollectionStatusUpdate(
+          editorEvent as any,
+          {} as any,
+          "default" as unknown as Parameters<typeof handleCollectionStatusUpdate>[2],
+          editorEvent.locals.user as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("rejects unpublished when user lacks content:publish permission", async () => {
+      const { handleCollectionStatusUpdate } = await import(
+        "@src/routes/api/[...path]/handlers/collections"
+      );
+      const editorEvent = {
+        ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublished" }),
+        locals: {
+          user: { _id: "editor-1", role: "editor", isAdmin: false, permissions: ["collections:write"] },
+          isAdmin: false,
+          roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
+          tenantId: "default",
+        },
+      };
+      await expect(
+        handleCollectionStatusUpdate(
+          editorEvent as any,
+          {} as any,
+          "default" as unknown as Parameters<typeof handleCollectionStatusUpdate>[2],
+          editorEvent.locals.user as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+    });
+  });
 });

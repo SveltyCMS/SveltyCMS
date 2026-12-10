@@ -124,6 +124,27 @@ describe("POST /api/preview/authorize", () => {
     );
   });
 
+  it("accepts lean { collectionId, entryId, language } payload without full schema", async () => {
+    const response = await POST(
+      makeEvent({ collectionId: "col-1", entryId: "entry-1", language: "de" }),
+    );
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body.previewUrl).toBe("https://example.test/posts/draft?preview_token=signed-token");
+    expect(mockFindById).toHaveBeenCalledWith("col-1", "entry-1", expect.any(Object));
+    expect(mockGetSchema).toHaveBeenCalledWith("col-1", "t1");
+    expect(mockGenerate).toHaveBeenCalledWith(
+      schema,
+      entry,
+      "de",
+      "t1",
+      "u1",
+      undefined,
+      "http://localhost",
+    );
+  });
+
   it("rejects a failed CSRF check before authenticating", async () => {
     mockCsrf.mockReturnValue({ isValid: false, error: "bad token" } as ReturnType<
       typeof validateCsrfForRequest

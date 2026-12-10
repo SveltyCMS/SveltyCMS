@@ -304,7 +304,7 @@
 				{/if}
 
 				<div class="flex flex-wrap gap-2">
-					{#each availableTransitions as trans (trans.id)}
+					{#each availableTransitions.filter((t) => t.allowed) as trans (trans.id)}
 						<Button
 							variant={trans.allowed ? 'primary' : 'ghost'}
 							onclick={() => {

@@ -1462,6 +1462,13 @@ export async function handleCollectionBatchAction(
   throw new AppError(`Unsupported batch action: ${action}`, 400);
 }
 
+const UNPUBLISH_STATUSES = new Set(["unpublish", "unpublished"]);
+
+function requiresPublishPermission(status: string): boolean {
+  const normalized = status.toLowerCase();
+  return PUBLISH_STATUSES.has(normalized) || UNPUBLISH_STATUSES.has(normalized);
+}
+
 /** PATCH /api/collections/:id/:entryId/status — single or `{ entries: ids[] }` bulk. */
 export async function handleCollectionStatusUpdate(
   event: RequestEvent,
@@ -1476,7 +1483,7 @@ export async function handleCollectionStatusUpdate(
   if (typeof status !== "string" || !status) {
     throw new AppError("status is required", 400);
   }
-  if (PUBLISH_STATUSES.has(status.toLowerCase())) assertContentPublishAllowed(event, user);
+  if (requiresPublishPermission(status)) assertContentPublishAllowed(event, user);
 
   const ids = extractEntryIds(body);
   if (ids.length > 0) {
@@ -1592,7 +1599,7 @@ async function runBulkStatusUpdate(
     );
   }
 
-  if (PUBLISH_STATUSES.has(status.toLowerCase())) assertContentPublishAllowed(event, user);
+  if (requiresPublishPermission(status)) assertContentPublishAllowed(event, user);
 
   const extra = extraStatusFields(body);
   const lowerStatus = status.toLowerCase();

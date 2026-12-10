@@ -66,6 +66,11 @@
 	// --- Derived from page & stores ---
 	let user = $derived(page.data.layoutUser ?? page.data.user);
 	let isAdmin = $derived(page.data.isAdmin === true);
+	let isReadOnly = $derived(
+		Boolean(page.data?.readOnly) ||
+			Boolean(page.data?.lockedUnderReview) ||
+			page.url.searchParams.get('review') === 'true'
+	);
 
 	let currentMode = $derived(collections.mode);
 	let currentCollection = $derived(collections.active);
@@ -435,8 +440,9 @@
 					{button_next()}
 				</Button>
 			{:else}
-				<!-- Primary action + status -->
-				<section
+				{#if !isReadOnly}
+					<!-- Primary action + status -->
+					<section
 					class="shrink-0 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
 				>
 					<div class="mb-3 flex items-center justify-between gap-2">
@@ -586,6 +592,7 @@
 						</Button>
 					{/if}
 				</section>
+				{/if}
 
 				<!-- Authorship -->
 				<section class="shrink-0 space-y-2">

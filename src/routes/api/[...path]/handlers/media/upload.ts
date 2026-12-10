@@ -235,7 +235,8 @@ export async function handleMediaTusCreate(
     const token = signTusToken(session.id, session.tenantId, session.userId);
 
     return tusResponse(201, {
-      Location: `/api/media/tus/${session.id}?token=${encodeURIComponent(token)}`,
+      Location: `/api/media/tus/${session.id}`,
+      "X-Upload-Token": token,
       "Upload-Offset": "0",
       "Upload-Length": String(session.size),
     });
@@ -258,7 +259,8 @@ export async function handleMediaTus(
   segments: string[],
 ): Promise<Response> {
   const id = segments[2] || "";
-  const token = event.url.searchParams.get("token");
+  const token =
+    event.request.headers.get("x-upload-token") ?? event.url.searchParams.get("token");
 
   if (event.request.method === "OPTIONS") {
     return tusResponse(204, {

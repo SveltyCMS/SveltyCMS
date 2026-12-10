@@ -76,8 +76,13 @@ function queuePubSubEntryUpdated(event: PendingPubSubEvent): void {
 
       try {
         const pubSub = _pubSubRef ?? (_pubSubRef = await getPubSubLazy());
+        const { eventBus } = await import("@src/services/background/automation/event-bus");
         for (let i = 0; i < batch.length; i++) {
           pubSub.publish("entryUpdated", batch[i]);
+          eventBus.emit(
+            `entry:${batch[i].action}` as Parameters<typeof eventBus.emit>[0],
+            { ...batch[i], tenantId: batch[i].tenantId ?? "default" },
+          );
         }
       } catch {
         /* best-effort */
@@ -684,7 +689,7 @@ export async function persistWithOutbox(
   writeMark?.();
   if (result?.success) {
     const id = getId(result);
-    if (id && !options?.skipSideEffects && !options?.skipReturning && !isOutboxDisabledEnv()) {
+    if (id && !options?.skipSideEffects && !isOutboxDisabledEnv()) {
       const outboxMark = PROFILE_WRITE_ENABLED ? profileMark("ns:persist:outbox") : null;
       const emit = () =>
         scheduleOutboxEvent({

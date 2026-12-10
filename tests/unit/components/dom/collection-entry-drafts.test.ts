@@ -19,7 +19,7 @@ import { __navigateForTest, __resetNavigationForTest } from "../../mocks/$app/na
 import { collections } from "@src/stores/collection-store.svelte";
 import { validationStore } from "@src/stores/validation-store.svelte";
 import type { Schema } from "@src/content/types";
-import CollectionPage from "@src/routes/(app)/[language]/[...collection]/+page.svelte";
+import CollectionPage from "@src/routes/(app)/[language=language]/[...collection]/+page.svelte";
 import { click, renderPage, settle, type RenderedComponent } from "./render";
 
 const COLLECTION = "posts-collection-id";

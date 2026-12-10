@@ -194,4 +194,22 @@ describe("collections write-pipeline observable contracts", () => {
       ),
     ).rejects.toBe(failure);
   });
+
+  it("persistWithOutbox still schedules outbox events when skipReturning is true (Prefer: return=minimal)", async () => {
+    vi.stubEnv("DISABLE_OUTBOX", "");
+    const afterCommit: Array<() => void> = [];
+    const write = vi.fn().mockResolvedValue({ success: true, data: { _id: "e-min", title: "Min" } });
+    await persistWithOutbox(
+      "create",
+      write,
+      plainSchema,
+      "tenant-a" as never,
+      { _id: "u1" },
+      (res) => String(res.data?._id ?? ""),
+      (res) => res.data,
+      { skipReturning: true, transaction: {}, afterCommit },
+    );
+
+    expect(afterCommit).toHaveLength(1);
+  });
 });

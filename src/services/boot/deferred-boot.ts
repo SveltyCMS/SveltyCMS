@@ -22,11 +22,11 @@ import { logger } from "@utils/logger";
 
 /** Latches across HMR re-evaluations of both the caller and this module. */
 type BootGlobal = typeof globalThis & {
-  __SVELTY_BACKGROUND_BOOT_SCHEDULED__?: boolean;
+  __SVELTY_BACKGROUND_BOOT_SCHEDULED__?: Set<string>;
 };
 
 /**
- * Run `start` one macrotask after the current turn, exactly once per process.
+ * Run `start` one macrotask after the current turn, exactly once per process per label.
  *
  * The start may be async (WAL housekeeping is awaited by its caller); a rejected
  * promise is caught here because nothing awaits the timer callback.
@@ -36,12 +36,13 @@ export function scheduleBackgroundBoot(
   label = "Background",
 ): void {
   const bootGlobal = globalThis as BootGlobal;
+  const scheduled = (bootGlobal.__SVELTY_BACKGROUND_BOOT_SCHEDULED__ ??= new Set<string>());
 
-  if (bootGlobal.__SVELTY_BACKGROUND_BOOT_SCHEDULED__) {
+  if (scheduled.has(label)) {
     logger.debug(`[${label}] Deferred background boot already scheduled — ignoring duplicate`);
     return;
   }
-  bootGlobal.__SVELTY_BACKGROUND_BOOT_SCHEDULED__ = true;
+  scheduled.add(label);
 
   setTimeout(() => {
     const onError = (err: unknown) => {

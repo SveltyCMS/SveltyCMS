@@ -11,6 +11,11 @@
 -->
 <script lang="ts">
 	import Tabs from '@components/ui/tabs.svelte';
+	import {
+		sanitizeFieldSchemaSettings,
+		validateFieldSchema
+	} from '@src/routes/(app)/config/collectionbuilder/collectionbuilder-utils';
+	import { toast } from '@src/stores/toast.svelte';
 	import Button from '@components/ui/button.svelte';
 	import { TAB_RULE } from '@components/ui/tabs/chrome';
 	import Input from '@components/ui/input.svelte';
@@ -547,7 +552,14 @@
 		} else {
 			delete local.validation;
 		}
-		setTargetWidget(local);
+		const sanitized = sanitizeFieldSchemaSettings(local as Record<string, unknown>);
+		const validation = validateFieldSchema(sanitized);
+		if (!validation.ok) {
+			const firstError = Object.values(validation.errors)[0];
+			toast.error(firstError || 'Invalid field schema');
+			return;
+		}
+		setTargetWidget(sanitized as any);
 		resolve(local);
 	}
 

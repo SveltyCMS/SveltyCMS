@@ -205,11 +205,9 @@
 				method: 'POST',
 				headers: clientJsonHeaders(),
 				body: JSON.stringify({
-					schema: resolvedSchema,
-					entry: currentCollectionValue,
-					contentLanguage,
-					tenantId,
-					previewTargetUrl: livePreviewPattern
+					collectionId: resolvedSchema?._id,
+					entryId: currentCollectionValue?._id,
+					language: contentLanguage
 				})
 			});
 

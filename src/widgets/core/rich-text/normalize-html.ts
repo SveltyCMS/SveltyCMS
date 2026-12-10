@@ -82,10 +82,30 @@ export function normalizeHtml(html: string): string {
   });
 }
 
+import type { RichTextData } from "./types";
+
 /**
  * Whether two HTML strings describe the same editor document, ignoring TipTap's
  * default LTR alignment markup and empty-document serialization differences.
  */
 export function isSameHtml(a: string, b: string): boolean {
   return normalizeHtml(a) === normalizeHtml(b);
+}
+
+/**
+ * Normalizes a plain HTML string (e.g. from Smart Importer or REST imports)
+ * into the `{ title, content }` shape expected by the RichText editor.
+ */
+export function normalizeRichTextValue(raw: unknown): RichTextData {
+  if (typeof raw === "string") {
+    return { title: "", content: raw };
+  }
+  if (raw && typeof raw === "object" && "content" in raw) {
+    const obj = raw as { content?: unknown; title?: unknown };
+    return {
+      title: typeof obj.title === "string" ? obj.title : "",
+      content: typeof obj.content === "string" ? obj.content : "",
+    };
+  }
+  return { title: "", content: "" };
 }

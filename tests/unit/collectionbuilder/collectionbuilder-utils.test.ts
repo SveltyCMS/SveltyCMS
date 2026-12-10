@@ -13,7 +13,10 @@ import {
   parseIdList,
   parseJsonArray,
   parseOperations,
+  sanitizeFieldSchemaSettings,
+  serializeCollectionFieldsPayload,
   uniquePathForCategory,
+  validateFieldSchema,
   validateMinimumCollectionFields,
   validateStructureOperation,
 } from "@src/routes/(app)/config/collectionbuilder/collectionbuilder-utils";
@@ -266,6 +269,100 @@ describe("Collection Builder Utilities", () => {
       expect(
         validateStructureOperation(nodeOp("create", { name: "Blog", nodeType: "category" })),
       ).toBeNull();
+    });
+  });
+
+  describe("sanitizeFieldSchemaSettings & serializeCollectionFieldsPayload (ENTRY-01)", () => {
+    it("strips empty strings, null, undefined, and 0 for unset optional settings", () => {
+      const cleaned = sanitizeFieldSchemaSettings({
+        label: "Title",
+        db_fieldName: "title",
+        widget: { Name: "Input", key: "Input" },
+        required: false,
+        placeholder: "",
+        helper: null,
+        default: undefined,
+        minLength: 0,
+        maxLength: 0,
+        min: null,
+        max: "",
+        validation: {
+          minLength: 0,
+          maxLength: null,
+          pattern: "",
+        },
+      });
+      expect(cleaned.label).toBe("Title");
+      expect(cleaned.db_fieldName).toBe("title");
+      expect(cleaned.required).toBe(false);
+      expect("placeholder" in cleaned).toBe(false);
+      expect("helper" in cleaned).toBe(false);
+      expect("default" in cleaned).toBe(false);
+      expect("minLength" in cleaned).toBe(false);
+      expect("maxLength" in cleaned).toBe(false);
+      expect("min" in cleaned).toBe(false);
+      expect("max" in cleaned).toBe(false);
+      expect("validation" in cleaned).toBe(false);
+    });
+
+    it("preserves non-zero numeric settings and valid validation rules", () => {
+      const cleaned = sanitizeFieldSchemaSettings({
+        label: "Count",
+        db_fieldName: "count",
+        min: 0,
+        max: 10,
+        minLength: 3,
+        validation: { minLength: 3, pattern: "^[0-9]+$" },
+      });
+      expect(cleaned.min).toBe(0);
+      expect(cleaned.max).toBe(10);
+      expect(cleaned.minLength).toBe(3);
+      expect(cleaned.validation).toEqual({ minLength: 3, pattern: "^[0-9]+$" });
+    });
+
+    it("serializes fields with unset optional settings stripped", () => {
+      const json = serializeCollectionFieldsPayload([
+        field({ placeholder: "", minLength: 0, helper: null }),
+      ]);
+      const parsed = JSON.parse(json) as Array<Record<string, unknown>>;
+      expect(parsed).toHaveLength(1);
+      expect("placeholder" in parsed[0]).toBe(false);
+      expect("minLength" in parsed[0]).toBe(false);
+      expect("helper" in parsed[0]).toBe(false);
+    });
+  });
+
+  describe("validateFieldSchema (ENTRY-01)", () => {
+    it("rejects missing label or db_fieldName", () => {
+      const res = validateFieldSchema({ label: "  ", db_fieldName: "" });
+      expect(res.ok).toBe(false);
+      expect(res.errors.label).toBeDefined();
+      expect(res.errors.db_fieldName).toBeDefined();
+    });
+
+    it("rejects minLength > maxLength and invalid regex pattern", () => {
+      const res = validateFieldSchema({
+        label: "Slug",
+        db_fieldName: "slug",
+        minLength: 10,
+        maxLength: 5,
+        pattern: "[unclosed",
+      });
+      expect(res.ok).toBe(false);
+      expect(res.errors.minLength).toBeDefined();
+      expect(res.errors.pattern).toBeDefined();
+    });
+
+    it("accepts a valid field schema", () => {
+      const res = validateFieldSchema({
+        label: "Title",
+        db_fieldName: "title",
+        minLength: 2,
+        maxLength: 100,
+        pattern: "^[a-z]+$",
+      });
+      expect(res.ok).toBe(true);
+      expect(res.errors).toEqual({});
     });
   });
 });

@@ -75,6 +75,9 @@ export const POST: RequestHandler = async (event) => {
     await requireEditableWebsiteLicense();
 
     let body: {
+      collectionId?: string;
+      entryId?: string;
+      language?: string;
       schema?: Schema;
       entry?: CollectionEntry;
       contentLanguage?: string;
@@ -88,9 +91,21 @@ export const POST: RequestHandler = async (event) => {
       raise(400, "Invalid JSON body");
     }
 
-    const { schema, entry, contentLanguage = "en", tenantId, previewTargetUrl } = body;
-    if (!schema || !entry) {
-      raise(400, "schema and entry are required");
+    const {
+      collectionId: rawCollectionId,
+      entryId: rawEntryId,
+      language,
+      schema,
+      entry,
+      contentLanguage = "en",
+      tenantId,
+      previewTargetUrl,
+    } = body;
+    const collectionId = String(rawCollectionId ?? (schema as { _id?: unknown } | undefined)?._id ?? "");
+    const entryId = String(rawEntryId ?? (entry as { _id?: unknown } | undefined)?._id ?? "");
+    const effectiveLanguage = language ?? contentLanguage;
+    if (!collectionId || !entryId) {
+      raise(400, "collectionId and entryId are required");
     }
 
     // Never allow a tenant-scoped caller to forge preview tokens for another tenant.
@@ -104,15 +119,6 @@ export const POST: RequestHandler = async (event) => {
     }
     const effectiveTenantId = locals.tenantId ?? null;
     const safeTargetUrl = validatePreviewTargetOrigin(previewTargetUrl, url.origin);
-
-    // Do not sign client-supplied row data: load the row through the SDK so the
-    // caller's read/publication/access rules are enforced. The body only names
-    // the schema and entry to preview.
-    const collectionId = String((schema as { _id?: unknown })._id ?? "");
-    const entryId = String((entry as { _id?: unknown })._id ?? "");
-    if (!collectionId || !entryId) {
-      raise(400, "schema._id and entry._id are required");
-    }
     const cms = locals.cms;
     if (!cms) raise(503, "Content service unavailable");
 
@@ -130,7 +136,7 @@ export const POST: RequestHandler = async (event) => {
     const previewUrl = previewService.generatePreviewUrl(
       verifiedSchema,
       loaded.data as CollectionEntry,
-      contentLanguage,
+      effectiveLanguage,
       effectiveTenantId,
       String(user._id),
       safeTargetUrl,

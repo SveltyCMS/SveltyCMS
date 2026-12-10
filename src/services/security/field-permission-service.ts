@@ -483,9 +483,29 @@ export async function assertWriteAllowed(
   fields: FieldInstance[],
   body: Record<string, unknown>,
   user: User | { _id: string; role: string } | null | undefined,
-  context?: { collectionName?: string; entryId?: string; tenantId?: string },
+  context?: {
+    collectionName?: string;
+    entryId?: string;
+    tenantId?: string;
+    existingEntry?: Record<string, unknown>;
+  },
 ): Promise<void> {
   if (!fields || fields.length === 0) return;
   if (!hasGuardedFields(fields)) return;
-  await enforceFieldAccess(fields, body, user, "write", context);
+
+  // On PATCH/update, only enforce write permission on fields whose value actually changed.
+  let payloadToCheck = body;
+  if (context?.existingEntry) {
+    const existing = context.existingEntry;
+    const changed: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(body)) {
+      if (!Object.hasOwn(existing, key) || JSON.stringify(val) !== JSON.stringify(existing[key])) {
+        changed[key] = val;
+      }
+    }
+    if (Object.keys(changed).length === 0) return;
+    payloadToCheck = changed;
+  }
+
+  await enforceFieldAccess(fields, payloadToCheck, user, "write", context);
 }

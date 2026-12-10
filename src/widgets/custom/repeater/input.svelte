@@ -109,12 +109,17 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		const newItemId = uuidv4();
 		const newItemData: Record<string, any> = { _dndId: newItemId };
 
-		// Initialize fields with defaults if possible
-		if ((field as any).fields) {
-			(field as any).fields.forEach((f: any) => {
-				const name = f.db_fieldName || getFieldName(f);
-				newItemData[name] = f.default !== undefined ? f.default : null;
-			});
+		// Initialize fields with defaults if possible, safely skipping malformed sub-fields
+		const subFields = Array.isArray((field as any).fields)
+			? (field as any).fields
+			: (field as any).fields && typeof (field as any).fields === 'object'
+				? Object.values((field as any).fields)
+				: [];
+		for (const f of subFields) {
+			if (!f || typeof f !== 'object') continue;
+			const name = f.db_fieldName || getFieldName(f);
+			if (!name) continue;
+			newItemData[name] = f.default !== undefined ? f.default : null;
 		}
 
 		items = [...items, { id: newItemId, data: newItemData }];
@@ -138,17 +143,20 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 
 	// Helper specific to formatting labels for collapsed items (e.g. show first field)
 	function getItemLabel(itemData: Record<string, any>, index: number) {
-		const fields = (field as any).fields;
-		if (fields && fields.length > 0) {
+		const rawFields = (field as any).fields;
+		const fields = Array.isArray(rawFields)
+			? rawFields.filter((f: any) => f && typeof f === 'object')
+			: [];
+		if (fields.length > 0) {
 			// Try to find a title/name field
 			const titleField = fields.find(
 				(f: any) =>
-					f.label.toLowerCase().includes('title') || f.label.toLowerCase().includes('name')
+					typeof f.label === 'string' &&
+					(f.label.toLowerCase().includes('title') || f.label.toLowerCase().includes('name'))
 			);
-			const fieldName = titleField
-				? titleField.db_fieldName || getFieldName(titleField)
-				: fields[0].db_fieldName || getFieldName(fields[0]);
-			const val = itemData[fieldName];
+			const targetField = titleField || fields[0];
+			const fieldName = targetField?.db_fieldName || getFieldName(targetField);
+			const val = fieldName ? itemData[fieldName] : undefined;
 			if (val && typeof val === 'string') {
 				return val;
 			}
@@ -258,7 +266,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 				{#if !collapsedItems[item.id]}
 					<div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
 						{#if (field as any).fields}
-							{#each (field as any).fields as subField (subField.db_fieldName ?? subField.label)}
+							{#each (Array.isArray((field as any).fields) ? (field as any).fields : Object.values((field as any).fields)).filter((sf: any) => sf && typeof sf === 'object') as subField (subField.db_fieldName ?? subField.label)}
 								{@const subFieldName = subField.db_fieldName || getFieldName(subField)}
 								{@const widgetName = subField.widget?.Name || subField.type || 'Input'}
 								{@const widgetLoader = getWidgetLoader(widgetName)}

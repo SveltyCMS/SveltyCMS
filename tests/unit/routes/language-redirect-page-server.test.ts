@@ -27,7 +27,7 @@ vi.mock("@utils/page-guards.server", () => ({
   getAuthenticatedUser: vi.fn(),
 }));
 
-import { load } from "../../../src/routes/(app)/[language]/+page.server";
+import { load } from "../../../src/routes/(app)/[language=language]/+page.server";
 import { contentSystem } from "@src/content/index.server";
 import { isSystemReady } from "@src/stores/system/state.svelte";
 import { getPublicSettingSync } from "@src/services/core/settings-service";

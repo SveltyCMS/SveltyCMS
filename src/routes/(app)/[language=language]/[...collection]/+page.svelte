@@ -647,6 +647,7 @@ This page dynamically switches between List views and Field editors based on the
 	// `_id` onto the form: the live row is Save's job, which is what keeps Reload on
 	// an untouched Create form from producing a ghost entry.
 	async function autoSaveDraft(draftData: Record<string, unknown>): Promise<boolean> {
+		if (isReadOnly || isLockedUnderReview) return false;
 		if (isSavingDraft) {
 			return false;
 		}
@@ -751,8 +752,13 @@ This page dynamically switches between List views and Field editors based on the
 			return;
 		}
 
-		// Only check if we're in edit/create mode and have unsaved changes
-		if (!['edit', 'create'].includes(collections.mode) || !collections.activeValue) {
+		// Only check if we're in edit/create mode, not read-only/locked, and have unsaved changes
+		if (
+			isReadOnly ||
+			isLockedUnderReview ||
+			!['edit', 'create'].includes(collections.mode) ||
+			!collections.activeValue
+		) {
 			return;
 		}
 

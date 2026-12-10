@@ -164,7 +164,12 @@
 		{#if field.translated}
 			<Textarea
 				id={inputId}
-				bind:value={value[contentLanguage]}
+				value={value && typeof value === 'object' ? (value[contentLanguage] ?? '') : ''}
+				oninput={(e) => {
+					const next = (e.currentTarget as HTMLTextAreaElement).value;
+					const base = value && typeof value === 'object' ? value : {};
+					value = { ...base, [contentLanguage]: next };
+				}}
 				class="w-full space-y-0"
 				textareaClass="w-full p-2"
 				placeholder={widget_ai_placeholder()}
@@ -176,7 +181,10 @@
 		{:else}
 			<Textarea
 				id={inputId}
-				bind:value
+				value={typeof value === 'string' ? value : ''}
+				oninput={(e) => {
+					value = (e.currentTarget as HTMLTextAreaElement).value;
+				}}
 				class="w-full space-y-0"
 				textareaClass="w-full p-2"
 				placeholder={widget_ai_placeholder()}
@@ -191,7 +199,7 @@
 			class="absolute bottom-2 inset-e-2 flex items-center gap-1 text-[10px] text-surface-400 select-none pointer-events-none"
 		>
 			<iconify-icon icon="mdi:robot"></iconify-icon>
-			{field.action.toUpperCase()}
+			{(field.action ?? 'enrich').toUpperCase()}
 		</div>
 	</div>
 

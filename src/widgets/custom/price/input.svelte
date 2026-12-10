@@ -101,13 +101,17 @@ Renders a currency selector and a number input side-by-side.
 		>
 			<Select
 				id="{fieldName}-currency"
-				bind:value={value!.currency}
+				value={value?.currency ?? defaultCurrency}
+				onchange={(val) => {
+					const nextCurrency = typeof val === 'string' ? val : defaultCurrency;
+					value = { amount: value?.amount ?? null, currency: nextCurrency };
+					handleUpdate();
+				}}
 				options={currencyOptions}
 				allowEmptySelection
 				size="sm"
 				disabled={(field as any).readonly}
 				class="w-auto [&_select]:border-0 [&_select]:bg-transparent [&_select]:py-2 [&_select]:ps-3 [&_select]:pe-8 [&_select]:text-sm [&_select]:font-medium [&_select]:shadow-none [&_select]:focus:ring-0"
-				onchange={handleUpdate}
 			/>
 		</div>
 
@@ -119,10 +123,11 @@ Renders a currency selector and a number input side-by-side.
 			<Input
 				id="{fieldName}-amount"
 				type="number"
-				value={value!.amount ?? ''}
+				value={value?.amount ?? ''}
 				oninput={(e) => {
 					const raw = (e.currentTarget as HTMLInputElement).value;
-					value!.amount = raw === '' ? null : Number(raw);
+					const nextAmount = raw === '' ? null : Number(raw);
+					value = { amount: nextAmount, currency: value?.currency ?? defaultCurrency };
 					handleUpdate();
 				}}
 				min={(field as any).min}

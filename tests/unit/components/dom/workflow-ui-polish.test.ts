@@ -340,4 +340,62 @@ describe("A11 — Clickable transition label pills and responsive toolbar", () =
       cleanup();
     }
   });
+
+  it("hides Submit for Review when user lacks write/submit permission (allowed: false)", async () => {
+    const definition: WorkflowDefinition = {
+      _id: "wf-1",
+      collectionId: "posts",
+      name: "Editorial",
+      states: [
+        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
+        { id: "review", label: "In Review", color: "#fbbf24" },
+      ],
+      transitions: [{ id: "t1", from: "draft", to: "review", label: "Submit for Review" }],
+    };
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/workflow/instances/")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            instance: {
+              _id: "inst-1",
+              workflowId: "wf-1",
+              collectionId: "posts",
+              entryId: "e-1",
+              currentState: "draft",
+              history: [],
+            },
+            allowedTransitions: [
+              {
+                id: "t1",
+                from: "draft",
+                to: "review",
+                label: "Submit for Review",
+                allowed: false,
+                reason: "Missing write permission",
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ success: true, data: definition });
+    });
+
+    const { target, cleanup } = renderComponent(WorkflowActions, {
+      collectionId: "posts",
+      entryId: "e-1",
+    });
+
+    try {
+      await vi.waitFor(() => {
+        expect(target.textContent).toContain("Workflow Status");
+      });
+      expect(target.querySelector("[data-testid=workflow-transition-review]")).toBeNull();
+      expect(target.textContent).not.toContain("Submit for Review");
+    } finally {
+      cleanup();
+    }
+  });
 });
