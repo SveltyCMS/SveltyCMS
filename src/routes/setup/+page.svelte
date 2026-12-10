@@ -342,6 +342,7 @@
 	const legendItems = [
 		{ key: 'completed', label: setup_legend_completed(), content: '✓' },
 		{ key: 'current', label: setup_legend_current(), content: '●' },
+		{ key: 'skipped', label: 'Skipped', content: '–' },
 		{ key: 'pending', label: setup_legend_pending(), content: '•' }
 	];
 
@@ -351,12 +352,22 @@
 	 * step must stay pending (SV-017), so it only counts once the operator actually
 	 * configured it — a successful SMTP test or a host they entered.
 	 */
+	const emailTouched = $derived(
+		wizard.emailSettings.smtpConfigured || wizard.emailSettings.host.trim() !== ''
+	);
+
 	const stepperCompleted = $derived.by<boolean[]>(() => {
 		const completed = [...setupStore.stepCompleted];
-		const emailTouched =
-			wizard.emailSettings.smtpConfigured || wizard.emailSettings.host.trim() !== '';
 		completed[4] = completed[4] && emailTouched;
 		return completed;
+	});
+
+	const stepperSkipped = $derived.by<boolean[]>(() => {
+		const skipped = setupStore.stepCompleted.map(() => false);
+		if (wizard.highestStepReached > 4 && wizard.currentStep !== 4 && !emailTouched) {
+			skipped[4] = true;
+		}
+		return skipped;
 	});
 
 	// --- 6. CORE LOGIC & API CALLS (Now delegated to store) ---
@@ -525,6 +536,7 @@
 						{steps}
 						currentStep={wizard.currentStep}
 						completedSteps={stepperCompleted}
+						skippedSteps={stepperSkipped}
 						stepClickable={setupStore.stepClickable}
 						orientation="vertical"
 						variant="setup"
@@ -545,7 +557,9 @@
 											? ' bg-tertiary-500 dark:bg-primary-500 text-white'
 											: item.key === 'current'
 												? ` ${STEPPER_SETUP_CURRENT_MARKER}`
-												: 'bg-(--admin-border-subtle) text-(--admin-text-muted) ring-1 ring-(--admin-border-default)'}"
+												: item.key === 'skipped'
+													? 'bg-surface-500/10 text-(--admin-text-muted) ring-1 ring-dashed ring-surface-400 dark:ring-surface-600'
+													: 'bg-(--admin-border-subtle) text-(--admin-text-muted) ring-1 ring-(--admin-border-default)'}"
 									>
 										<span class="text-[0.65rem]">{item.content}</span>
 									</div>
@@ -572,6 +586,7 @@
 					{steps}
 					currentStep={wizard.currentStep}
 					completedSteps={stepperCompleted}
+					skippedSteps={stepperSkipped}
 					stepClickable={setupStore.stepClickable}
 					orientation="horizontal"
 					variant="setup"

@@ -72,6 +72,7 @@
 	// --- Props ---
 	interface Props {
 		bulkEdit?: () => Promise<void> | void;
+		canCreate?: boolean;
 		clone: () => Promise<void> | void;
 		create: () => void;
 		delete: (permanent: boolean) => Promise<void> | void;
@@ -98,6 +99,7 @@
 		delete: deleteAction,
 		clone,
 		create,
+		canCreate = true,
 		bulkEdit,
 		exportSelection
 	}: Props = $props();
@@ -518,29 +520,31 @@
 		class="relative flex items-center shadow-lg rounded-xl overflow-visible transition-all duration-200"
 	>
 		{#if !hasSelections}
-			<!-- Single Action Button (e.g. Create New) when no entries are selected -->
-			<Button
-				variant="ghost"
-				data-testid="entry-list-action-{currentAction}"
-				onclick={handleMainButtonClick}
-				disabled={isProcessing}
-				class="h-10 px-5 rounded-xl font-semibold text-sm transition-all duration-200
-					active:scale-95 shadow-md hover:shadow-lg
-					{currentConfig.gradient} {currentConfig.textColor}
-					flex items-center gap-2 border border-white/20
-					disabled:opacity-50 disabled:cursor-not-allowed"
-				aria-label={dynamicLabel}
-				aria-busy={isProcessing}
-			>
-				{#if isProcessing}
-					<div
-						class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
-					></div>
-				{:else}
-					<iconify-icon icon={currentConfig.icon} width="20"></iconify-icon>
-				{/if}
-				<span>{dynamicLabel}</span>
-			</Button>
+			{#if canCreate}
+				<!-- Single Action Button (e.g. Create New) when no entries are selected -->
+				<Button
+					variant="ghost"
+					data-testid="entry-list-action-{currentAction}"
+					onclick={handleMainButtonClick}
+					disabled={isProcessing}
+					class="h-10 px-5 rounded-xl font-semibold text-sm transition-all duration-200
+						active:scale-95 shadow-md hover:shadow-lg
+						{currentConfig.gradient} {currentConfig.textColor}
+						flex items-center gap-2 border border-white/20
+						disabled:opacity-50 disabled:cursor-not-allowed"
+					aria-label={dynamicLabel}
+					aria-busy={isProcessing}
+				>
+					{#if isProcessing}
+						<div
+							class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+						></div>
+					{:else}
+						<iconify-icon icon={currentConfig.icon} width="20"></iconify-icon>
+					{/if}
+					<span>{dynamicLabel}</span>
+				</Button>
+			{/if}
 		{:else}
 			<!-- Split Action Button + dropdown: one gradient surface, split by a white
 			     divider on the chevron's start edge. The chevron segment is black with

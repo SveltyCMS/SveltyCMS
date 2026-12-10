@@ -482,11 +482,21 @@ async function signInInternal(event: RequestEvent, input: any) {
         : undefined) ||
       event.request.headers.get("x-device-id") ||
       undefined;
-    const ar = await auth.authenticate(e, p, undefined, withSystemScope("bootstrap"), {
-      userAgent: ua,
-      deviceId,
-      ipAddress: ip,
-    });
+    let ar: Awaited<ReturnType<typeof auth.authenticate>> = null;
+    try {
+      ar = await auth.authenticate(e, p, undefined, withSystemScope("bootstrap"), {
+        userAgent: ua,
+        deviceId,
+        ipAddress: ip,
+      });
+    } catch (authErr) {
+      const bodyMsg = (authErr as { body?: { message?: string } } | null)?.body?.message ?? "";
+      const msg = authErr instanceof Error ? authErr.message : bodyMsg;
+      if (/account is (disabled|blocked)/i.test(msg)) {
+        return { success: false, message: "Your account is disabled. Contact an administrator." };
+      }
+      throw authErr;
+    }
     if (ar?.user) {
       user = ar.user;
 

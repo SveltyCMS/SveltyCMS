@@ -44,7 +44,7 @@ import {
 import { isAdmin } from "@src/databases/auth/constants";
 import { eventBus } from "./automation/event-bus";
 import { forgetWorkflowPresence, noteWorkflowPresence } from "./workflow-presence";
-import { deliver } from "@src/services/messaging/deliver";
+import { deliver, resolvePendingReviewNotifications } from "@src/services/messaging/deliver";
 import { lazyModule } from "@utils/lazy-module";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { versionKey } from "@utils/optimistic-lock";
@@ -420,6 +420,13 @@ export class WorkflowService {
       }
       if (plan.kind === "mapped") report.migrated += 1;
       else report.flagged += 1;
+      await this.resolvePendingReviews(
+        instance.collectionId,
+        instance.entryId,
+        instance.tenantId ?? tenantId,
+        target,
+        actorId,
+      );
       report.details.push({
         entryId: instance.entryId,
         collectionId: instance.collectionId,
@@ -554,7 +561,16 @@ export class WorkflowService {
         { currentState: WORKFLOW_NEEDS_MIGRATION, history, assigneeId: null },
         instance.tenantId ?? tenantId,
       );
-      if (won) flagged += 1;
+      if (won) {
+        flagged += 1;
+        await this.resolvePendingReviews(
+          instance.collectionId,
+          instance.entryId,
+          instance.tenantId ?? tenantId,
+          WORKFLOW_NEEDS_MIGRATION,
+          actorId,
+        );
+      }
     }
     return flagged;
   }
@@ -662,7 +678,17 @@ export class WorkflowService {
         },
         instance.tenantId ?? tenantId,
       );
-      if (!won) report.conflicts += 1;
+      if (!won) {
+        report.conflicts += 1;
+        continue;
+      }
+      await this.resolvePendingReviews(
+        instance.collectionId,
+        instance.entryId,
+        instance.tenantId ?? tenantId,
+        target,
+        actorId,
+      );
     }
     return report;
   }
@@ -843,6 +869,16 @@ export class WorkflowService {
                 allowed = false;
                 reason =
                   "You cannot approve your own content or content you moved into this step; another reviewer has to sign it off";
+              } else if ((transition.requiredApprovals ?? 1) > 1 && instance) {
+                const approvers = this.getRoundApprovers(
+                  workflow,
+                  instance.history ?? [],
+                  transition,
+                );
+                if (approvers.has(String(user._id))) {
+                  allowed = false;
+                  reason = "You have already approved this transition in the current review round";
+                }
               }
             }
           }
@@ -858,6 +894,35 @@ export class WorkflowService {
           reason,
         } satisfies WorkflowTransitionOption;
       });
+  }
+
+  /**
+   * Resolve any open `"Review required:"` inbox notifications for an entry when
+   * it transitions out of a workflow stage (or is approved/rejected/published).
+   * Failure is logged, never thrown, so a notification issue cannot abort a commit.
+   */
+  private async resolvePendingReviews(
+    collectionId: string,
+    entryId: string,
+    tenantId: string | undefined,
+    resolvedToState?: string,
+    resolvedByUserId?: string,
+  ): Promise<void> {
+    if (typeof resolvePendingReviewNotifications !== "function") return;
+    try {
+      await resolvePendingReviewNotifications({
+        tenantId: tenantId ?? null,
+        collectionId,
+        entryId,
+        resolvedToState,
+        resolvedByUserId,
+      });
+    } catch (error) {
+      logger.warn(
+        `[Workflow] could not resolve pending review notifications for ${entryId}:`,
+        error,
+      );
+    }
   }
 
   /**
@@ -893,7 +958,7 @@ export class WorkflowService {
 
     const stateLabel = stateDef?.label ?? stateId;
     const tenantKey = tenantId && String(tenantId).length > 0 ? String(tenantId) : "global";
-    const editUrl = `/en/collection/${workflow.collectionId}?edit=${encodeURIComponent(entryId)}`;
+    const editUrl = `/en/collection/${workflow.collectionId}?edit=${encodeURIComponent(entryId)}&review=true`;
 
     for (const roleId of roleIds) {
       try {
@@ -1011,6 +1076,49 @@ export class WorkflowService {
    * - the actor who submitted the entry from the initial stage, or
    * - the actor who made the immediately preceding move.
    */
+  /**
+   * Slice `instance.history` to the current review round: all entries after the
+   * most recent transition *into* the workflow's initial/draft state.
+   */
+  private getCurrentRoundHistory(
+    workflow: WorkflowDefinition,
+    history: WorkflowHistoryEntry[],
+  ): WorkflowHistoryEntry[] {
+    if (history.length === 0) return history;
+    const initialStateId =
+      workflow.states.find((state) => state.isInitial)?.id ?? workflow.states[0]?.id;
+    if (!initialStateId) return history;
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (history[i].toState === initialStateId) {
+        return history.slice(i + 1);
+      }
+    }
+    return history;
+  }
+
+  /**
+   * Distinct user IDs that have already recorded a partial approval for
+   * `transition` in the current review round.
+   */
+  private getRoundApprovers(
+    workflow: WorkflowDefinition,
+    history: WorkflowHistoryEntry[],
+    transition: WorkflowTransition,
+  ): Set<string> {
+    const roundHistory = this.getCurrentRoundHistory(workflow, history);
+    const approvers = new Set<string>();
+    for (const entry of roundHistory) {
+      if (
+        entry.partialApproval === true &&
+        entry.fromState === transition.from &&
+        (entry.transitionId === transition.id || entry.toState === transition.to)
+      ) {
+        approvers.add(String(entry.userId));
+      }
+    }
+    return approvers;
+  }
+
   private isSelfApproval(
     workflow: WorkflowDefinition,
     instance: WorkflowInstance | null,
@@ -1022,14 +1130,16 @@ export class WorkflowService {
     if (entryAuthorId && String(entryAuthorId) === actor) return true;
     const instanceCreator = (instance as { createdBy?: unknown }).createdBy;
     if (instanceCreator && String(instanceCreator) === actor) return true;
-    const history = instance.history ?? [];
-    const previousActor = history[history.length - 1]?.userId;
+    const roundHistory = this.getCurrentRoundHistory(workflow, instance.history ?? []);
+    const previousActor = roundHistory[roundHistory.length - 1]?.userId;
     if (previousActor && String(previousActor) === actor) return true;
     const initialStateId =
       workflow.states.find((state) => state.isInitial)?.id ?? workflow.states[0]?.id;
     if (
       initialStateId &&
-      history.some((entry) => entry.fromState === initialStateId && String(entry.userId) === actor)
+      roundHistory.some(
+        (entry) => entry.fromState === initialStateId && String(entry.userId) === actor,
+      )
     ) {
       return true;
     }
@@ -1207,6 +1317,14 @@ export class WorkflowService {
       user: { _id: actorId, email: actorEmail },
       data: { fromState, toState: targetState.id },
     });
+
+    await this.resolvePendingReviews(
+      instance.collectionId,
+      entryId,
+      tenantId,
+      targetState.id,
+      actorId,
+    );
 
     await this.notifyPendingTransitions(
       workflow,
@@ -1534,6 +1652,13 @@ export class WorkflowService {
         user: { _id: user._id, email: user.email },
         data: { fromState: strandedFrom, toState: initialDef.id },
       });
+      await this.resolvePendingReviews(
+        instance!.collectionId,
+        entryId,
+        tenantId,
+        initialDef.id,
+        String(user._id),
+      );
       await this.notifyPendingTransitions(
         workflow,
         entryId,
@@ -1650,6 +1775,20 @@ export class WorkflowService {
         }
       }
 
+      // 4b-quorum. Reject duplicate sign-off by the same approver in the current round.
+      const requiredApprovals = Math.max(1, Math.floor(transition.requiredApprovals ?? 1));
+      const existingApprovers =
+        requiredApprovals > 1
+          ? this.getRoundApprovers(workflow, instance!.history ?? [], transition)
+          : new Set<string>();
+      if (requiredApprovals > 1 && existingApprovers.has(String(user._id))) {
+        deny(
+          "You have already approved this transition in the current review round",
+          409,
+          "DUPLICATE_APPROVAL",
+        );
+      }
+
       // 4c. No self-approval: neither the entry's author, nor the actor who
       // submitted it from the initial stage, nor the actor who moved it into
       // the current step can sign off a final or role-gated forward step
@@ -1686,9 +1825,13 @@ export class WorkflowService {
         delete instance!.assigneeId;
       }
 
+      const isPartialApproval =
+        requiredApprovals > 1 && existingApprovers.size + 1 < requiredApprovals;
+
       // 5. Compare-and-swap: state AND trail travel in ONE statement, gated on
       // the version/state the decision was read from, so a lost update can never
       // separate the new state from its history entry.
+      const nextState = isPartialApproval ? fromState : targetStateId;
       const nextHistory: WorkflowHistoryEntry[] = [
         ...instance!.history,
         {
@@ -1697,13 +1840,15 @@ export class WorkflowService {
           userId: user._id,
           timestamp: Date.now(),
           comment,
+          ...(requiredApprovals > 1 ? { transitionId: transition.id } : {}),
+          ...(isPartialApproval ? { partialApproval: true } : {}),
         },
       ];
       const won = await this.casInstanceWrite(
         instance!,
         fromState,
         {
-          currentState: targetStateId,
+          currentState: nextState,
           // `undefined` keys are skipped by the SQL binders, so an explicit null
           // is the only way to clear a stale assignee lock.
           assigneeId: instance!.assigneeId ?? null,
@@ -1712,8 +1857,32 @@ export class WorkflowService {
         tenantId,
       );
       if (won) {
-        instance!.currentState = targetStateId;
+        instance!.currentState = nextState;
         instance!.history = nextHistory;
+        if (isPartialApproval) {
+          await auditLogService.logEvent({
+            eventType: AuditEventType.WORKFLOW_TRANSITION,
+            action: `Workflow partial approval (${existingApprovers.size + 1}/${requiredApprovals}): ${fromState} → ${targetStateId}`,
+            actorId: user._id as DatabaseId,
+            actorEmail: user.email,
+            severity: "low",
+            result: "success",
+            details: {
+              from: fromState,
+              to: targetStateId,
+              transitionId,
+              collectionId: instance!.collectionId,
+              entryId,
+              partialApproval: true,
+              approvals: existingApprovers.size + 1,
+              requiredApprovals,
+            },
+            targetType: "workflow_instance",
+            targetId: entryId as DatabaseId,
+            tenantId: tenantId as DatabaseId,
+          });
+          return instance!;
+        }
         break;
       }
       if (attempt >= TRANSITION_MAX_ATTEMPTS) {
@@ -1814,7 +1983,14 @@ export class WorkflowService {
       data: { fromState: oldState, toState: targetStateId },
     });
 
-    // 8. Inbox: announce that the new state is waiting for its required role(s).
+    // 8. Inbox: resolve prior pending review notices first, then announce the new state.
+    await this.resolvePendingReviews(
+      instance!.collectionId,
+      entryId,
+      tenantId,
+      targetStateId,
+      String(user._id),
+    );
     await this.notifyPendingTransitions(
       workflow,
       entryId,
@@ -1967,7 +2143,50 @@ export class WorkflowService {
     user: User,
     entryId?: string,
   ): Promise<void> {
-    if (isAdminActor(user)) return;
+    if (isAdminActor(user)) {
+      if (entryId) {
+        const workflow = await this.getWorkflowForCollection(collectionId, tenantId);
+        if (workflow) {
+          const instance = await this.getWorkflowInstance(entryId, tenantId, collectionId);
+          const currentStateDef = instance
+            ? workflow.states.find((s) => s.id === instance.currentState)
+            : undefined;
+          const finalState = workflow.states.find((s) => s.isFinal);
+          if (instance && finalState && !currentStateDef?.isFinal) {
+            const nextHistory: WorkflowHistoryEntry[] = [
+              ...instance.history,
+              {
+                fromState: instance.currentState,
+                toState: finalState.id,
+                userId: String(user._id ?? user.id ?? "admin"),
+                timestamp: Date.now(),
+                comment: "Admin override — published directly",
+              },
+            ];
+            const won = await this.casInstanceWrite(
+              instance,
+              instance.currentState,
+              {
+                currentState: finalState.id,
+                assigneeId: null,
+                history: nextHistory,
+              },
+              tenantId,
+            );
+            if (won) {
+              await this.resolvePendingReviews(
+                instance.collectionId,
+                entryId,
+                tenantId,
+                finalState.id,
+                String(user._id ?? user.id ?? "admin"),
+              );
+            }
+          }
+        }
+      }
+      return;
+    }
 
     const workflow = await this.getWorkflowForCollection(collectionId, tenantId);
     if (!workflow || workflow.gatePublication !== true) return;

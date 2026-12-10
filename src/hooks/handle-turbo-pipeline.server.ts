@@ -707,12 +707,37 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         // Re-check the full setup state so black-box tests still see /setup gating.
         setupState = await getSetupState();
       } else {
-        // 🚀 CRITICAL: If config exists, we are NOT in MISSING_CONFIG.
-        // We might be MISSING_ADMIN, but we should NOT redirect back to /setup
-        // if the database is simply initializing/busy.
-        // We assume COMPLETE for the sake of the Turbo Gate, and let the
-        // handleSystemState hook handle the "INITIALIZING" wait.
-        setupState = SetupState.COMPLETE;
+        // Config is present, but system is not operationally ready yet:
+        // check deep setup state so "config present, no admin/roles" (MISSING_ADMIN)
+        // is treated as setup-in-progress and redirects to /setup.
+        setupState = await getSetupState();
+        if (
+          setupState === SetupState.MISSING_ADMIN &&
+          !isSetupRoute &&
+          !isApiRoute &&
+          !isStaticOrInternalRequest(pathname) &&
+          !pathname.startsWith("/_app/remote/")
+        ) {
+          const returnTo =
+            pathname === "/"
+              ? ""
+              : `?from=${encodeURIComponent(event.url.pathname + event.url.search)}`;
+          logger.info(
+            `[Turbo] Setup incomplete (MISSING_ADMIN), redirecting to /setup from ${pathname}`,
+          );
+          const response = new Response(null, {
+            status: 302,
+            headers: {
+              ...baseHeaderMap,
+              Location: `/setup${returnTo}`,
+              "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+              Pragma: "no-cache",
+              Expires: "0",
+            },
+          });
+          if (dev) logRequest(event, performance.now() - requestStart, 302);
+          return response;
+        }
       }
     }
 

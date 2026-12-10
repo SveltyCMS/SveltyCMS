@@ -25,7 +25,7 @@ import type {
 import { executeWrite } from "./drizzle-sql-helpers";
 import {
   convertArrayDatesToISO,
-  convertISOToDates,
+  convertIsoDatesForDrizzleWrite,
   getTenantCondition,
   assertSafeSqlIdentifier,
 } from "./relational-utils";
@@ -179,10 +179,7 @@ async function executeUpsertById<T extends BaseEntity>(
   }
   if (!ctx.persistTimestampsAsDate) {
     for (let i = 0; i < len; i++) {
-      batchValues[i] = convertISOToDates(batchValues[i], {
-        ...ctx.convertDatesOptions,
-        table: collection,
-      });
+      batchValues[i] = convertIsoDatesForDrizzleWrite(batchValues[i], collection);
     }
   }
 

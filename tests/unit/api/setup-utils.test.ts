@@ -303,3 +303,20 @@ describe("Connection String Validation", () => {
     expect(connectionString).toContain("cluster.mongodb.net");
   });
 });
+
+describe("Database Error Classification", () => {
+  it("surfaces the exact PostgreSQL 18+ version error instead of generic server log hint", () => {
+    const wrapped = new Error(
+      "Module initialization failed: Database connection failed: Unsupported PostgreSQL version (16): SveltyCMS requires PostgreSQL 18.0+ (18–19).",
+    );
+
+    const result = classifyDatabaseError(wrapped, "postgres");
+
+    expect(result.classification).toBe("UNSUPPORTED_VERSION");
+    expect(result.userFriendly).toBe(
+      "Unsupported PostgreSQL version (16): SveltyCMS requires PostgreSQL 18.0+ (18–19).",
+    );
+    expect(result.hint).toContain("18.0");
+    expect(result.hint?.toLowerCase()).not.toContain("server logs");
+  });
+});

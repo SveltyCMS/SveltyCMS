@@ -27,7 +27,7 @@ import {
   applyTenantFilter,
   convertArrayDatesToISO,
   convertDatesToISO,
-  convertISOToDates,
+  convertIsoDatesForDrizzleWrite,
   convertSessionToISO,
   convertUserToISO,
   generateId,
@@ -338,7 +338,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           }
         }
 
-        const preparedValues = convertISOToDates(values);
+        const preparedValues = convertIsoDatesForDrizzleWrite({ ...values });
 
         await db.insert(this.schema.authUsers).values(preparedValues);
         const [result] = await db
@@ -417,7 +417,7 @@ export class RelationalAuthModule implements IAuthAdapter {
 
         const db = this.getDb(options);
 
-        const preparedUpdate = convertISOToDates(updateData);
+        const preparedUpdate = convertIsoDatesForDrizzleWrite({ ...updateData });
         await db
           .update(this.schema.authUsers)
           .set(preparedUpdate)
@@ -835,7 +835,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const db = this.getDb();
-        const preparedUpdate = convertISOToDates({
+        const preparedUpdate = convertIsoDatesForDrizzleWrite({
           expires: new Date(newExpiry),
           updatedAt: nowISODateString(),
         } as any);
@@ -1041,7 +1041,7 @@ export class RelationalAuthModule implements IAuthAdapter {
               : eq(this.schema.authTokens.tenantId, options.tenantId as string),
           );
         const db = this.getDb(options);
-        const preparedUpdate = convertISOToDates(tokenData);
+        const preparedUpdate = convertIsoDatesForDrizzleWrite({ ...tokenData });
         await db
           .update(this.schema.authTokens)
           .set(preparedUpdate)
@@ -1262,19 +1262,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           createdAt: roleData.createdAt || now,
           updatedAt: roleData.updatedAt || now,
         };
-        const preparedValues = convertISOToDates(values);
-
-        // drizzle json-mode columns must receive the raw array: convertISOToDates
-        // pre-stringifies JSON_FIELDS (permissions), and json mode would then
-        // stringify the string AGAIN → double-encoded rows that read back as
-        // strings and render as empty permission matrices.
-        if (typeof preparedValues.permissions === "string") {
-          try {
-            preparedValues.permissions = JSON.parse(preparedValues.permissions);
-          } catch {
-            /* keep as-is */
-          }
-        }
+        const preparedValues = convertIsoDatesForDrizzleWrite({ ...values });
 
         const db = this.getDb(options);
 
@@ -1318,15 +1306,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           ...roleData,
           updatedAt: new Date(),
         };
-        const preparedUpdate = convertISOToDates(updateData);
-        // Same un-stringify as createRole — keep drizzle json-mode arrays raw.
-        if (typeof preparedUpdate.permissions === "string") {
-          try {
-            preparedUpdate.permissions = JSON.parse(preparedUpdate.permissions);
-          } catch {
-            /* keep as-is */
-          }
-        }
+        const preparedUpdate = convertIsoDatesForDrizzleWrite({ ...updateData });
         await db
           .update(this.schema.roles)
           .set(preparedUpdate)
@@ -1741,7 +1721,7 @@ export class RelationalAuthModule implements IAuthAdapter {
         };
 
         const db = this.getDb(options);
-        const preparedValues = convertISOToDates(values);
+        const preparedValues = convertIsoDatesForDrizzleWrite({ ...values });
         await db.insert(this.schema.authApiKeys).values(preparedValues);
 
         const [result] = await db

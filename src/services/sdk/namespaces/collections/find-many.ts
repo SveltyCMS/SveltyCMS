@@ -24,12 +24,13 @@
 import {
   applyPublicationToQuery,
   resolvePublicationFilter,
+  type PublicationFilter,
 } from "@utils/security/publication-policy";
+import { serializeQueryShape } from "@utils/fast-json";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
 import { logger } from "@utils/logger";
 import { AppError, raise } from "@utils/error-handling";
-import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import type {
   BaseEntity,
   CountOptions,
@@ -87,6 +88,7 @@ import {
   readEncryptionContext,
   readThroughCache,
   NO_ENCRYPTION_CONTEXT,
+  syncQueryHash,
   COLLECTION_QUERY_HOT_STALE_MS,
   COLLECTION_QUERY_STALE_MS,
   COLLECTION_QUERY_TTL_MS,
@@ -391,22 +393,107 @@ async function countScopedQuery(
   });
 }
 
+export interface StatusFacetOptions {
+  tenantId?: string | DatabaseId | null;
+  totalItems?: number;
+  filter?: Record<string, unknown>;
+  search?: string;
+  orGroups?: unknown[];
+  user?: LocalApiOptions["user"];
+  roles?: LocalApiOptions["roles"];
+  system?: boolean;
+  publicationFilter?: string;
+  bypassCache?: boolean;
+  /** Pre-resolved base query without caller `status` filter (internal `executeFind` fast path). */
+  baseQuery?: Record<string, unknown>;
+  effectivePublicationFilter?: PublicationFilter;
+  hasStatusFilter?: boolean;
+}
+
+const ALL_FACET_STATUSES = ["publish", "draft", "unpublish", "schedule", "archive"] as const;
+
+function zeroStatusFacets(): StatusFacetCounts {
+  return { publish: 0, draft: 0, unpublish: 0, schedule: 0, archive: 0 };
+}
+
+function stripStatusFilter(filter: Record<string, unknown> | undefined): {
+  hadStatus: boolean;
+  withoutStatus: Record<string, unknown>;
+} {
+  if (!filter || typeof filter !== "object" || !Object.hasOwn(filter, "status")) {
+    return { hadStatus: false, withoutStatus: filter ? { ...filter } : {} };
+  }
+  const copy: Record<string, unknown> = {};
+  for (const key in filter) {
+    if (Object.hasOwn(filter, key) && key !== "status") {
+      copy[key] = filter[key];
+    }
+  }
+  return { hadStatus: true, withoutStatus: copy };
+}
+
+function applySearchAndOrGroups(
+  targetFilter: Record<string, unknown>,
+  schema: Schema,
+  search: unknown,
+  orGroups: unknown[] | undefined,
+): void {
+  if (typeof search === "string" && search.trim()) {
+    const searchStr = search.trim();
+    const searchableFields = getSearchableFieldNames(schema);
+    if (searchableFields.length > 0) {
+      const searchConditions = searchableFields.map((field) => ({
+        [field]: { $contains: searchStr },
+      }));
+      if (targetFilter.$or && Array.isArray(targetFilter.$or)) {
+        targetFilter.$and = [
+          ...(targetFilter.$and && Array.isArray(targetFilter.$and) ? targetFilter.$and : []),
+          { $or: targetFilter.$or },
+          { $or: searchConditions },
+        ];
+        delete targetFilter.$or;
+      } else {
+        targetFilter.$or = searchConditions;
+      }
+    }
+  }
+
+  if (Array.isArray(orGroups) && orGroups.length > 0) {
+    if (targetFilter.$or && Array.isArray(targetFilter.$or)) {
+      targetFilter.$or = [...targetFilter.$or, ...orGroups];
+    } else {
+      targetFilter.$or = orGroups;
+    }
+  }
+}
+
+function isUnconstrainedTenantWhere(baseWhere: Record<string, unknown>): boolean {
+  let count = 0;
+  for (const key in baseWhere) {
+    if (!Object.hasOwn(baseWhere, key)) continue;
+    if (key !== "tenantId") return false;
+    count++;
+  }
+  return count <= 1;
+}
+
 /**
- * Status facet counts for filter chips (P1). Tenant-scoped.
+ * Status facet counts for filter chips (P1). Tenant-, filter-, and access-scoped.
  *
- * SWR-cached under `collection:{id}:facets:{tenant}` with the list's tag
- * contract, so `cacheService.invalidateCollection(id)` also drops the counts.
+ * Strips any active `status` filter so switching status chips keeps the sibling
+ * counts accurate, while still honoring active search, non-status column filters,
+ * ownership rules, read constraints, and publication clamping so `All` always agrees
+ * with `Published + Draft + Unpublished + Scheduled + Archived`.
  */
 export async function getStatusFacets(
   ctx: CollectionsReadContext,
   collectionIdOrSchema: string | Schema,
-  input: {
-    tenantId?: string | DatabaseId | null;
-    totalItems?: number;
-  } = {},
+  input: StatusFacetOptions = {},
 ): Promise<StatusFacetCounts> {
-  if (input.totalItems === 0) {
-    return { publish: 0, draft: 0, unpublish: 0, schedule: 0, archive: 0 };
+  const hasCallerStatusFilter =
+    input.hasStatusFilter ?? (Boolean(input.filter) && Object.hasOwn(input.filter!, "status"));
+  if (input.totalItems === 0 && !hasCallerStatusFilter) {
+    return zeroStatusFacets();
   }
 
   const schema =
@@ -415,34 +502,101 @@ export async function getStatusFacets(
       : collectionIdOrSchema;
   const collectionId = String(schema._id ?? schema.name ?? "unknown");
   const tenantKey = input.tenantId ? String(input.tenantId) : "global";
-  const cacheKey = `collection:${collectionId}:facets:${tenantKey}`;
-  const tags = ["collection", `collection:${collectionId}`];
+
+  let baseWhere: Record<string, unknown>;
+  let effectivePubFilter: PublicationFilter;
+
+  if (input.baseQuery) {
+    baseWhere = input.baseQuery;
+    effectivePubFilter = input.effectivePublicationFilter ?? "all";
+  } else {
+    const plan = getCollectionExecutionPlan(schema);
+    const { withoutStatus } = stripStatusFilter(input.filter);
+    const normalizedFilter = stripGuardedFilter(
+      normalizeRelationshipFilter(normalizeFilterOperators(withoutStatus)),
+      blockedGuardedNames(schema, input.user, input.system),
+    ) as Record<string, unknown>;
+    const ownership = ownershipFilter(schema, input.user, input.system);
+    if (ownership === null) return zeroStatusFacets();
+
+    const accessConstraint = getReadConstraint(schema.name || String(schema._id), {
+      user: input.user as { _id?: unknown; role?: unknown } | null | undefined,
+      role: (input.user as { role?: string } | undefined)?.role,
+      tenantId: input.tenantId ? String(input.tenantId) : null,
+    });
+
+    applySearchAndOrGroups(normalizedFilter, schema, input.search, input.orGroups);
+
+    const resolvedFilter = plan.hasRelations
+      ? ((await compileRelationFilters(normalizedFilter, schema, {
+          dbAdapter: ctx._dbAdapter.crud,
+          getCollectionName: (id) => ctx.getCollectionName(id),
+          resolveTargetSchema: (id) =>
+            ctx.schemaOf(id, input.tenantId as DatabaseId | null | undefined),
+          tenantId: input.tenantId as DatabaseId | null | undefined,
+          user: input.user as
+            | { _id?: unknown; role?: unknown; isAdmin?: unknown }
+            | null
+            | undefined,
+          system: input.system,
+        })) as Record<string, unknown>)
+      : normalizedFilter;
+
+    const scopedQuery = mergeAccessConstraint(
+      ownership ? { ...resolvedFilter, ...ownership } : resolvedFilter,
+      accessConstraint,
+    );
+
+    effectivePubFilter = resolvePublicationFilter(
+      { user: input.user, roles: input.roles, system: input.system },
+      input.publicationFilter ?? null,
+    );
+    baseWhere = input.tenantId ? { ...scopedQuery, tenantId: input.tenantId } : scopedQuery;
+  }
+
+  const visibleStatuses: string[] =
+    effectivePubFilter === "published"
+      ? ["publish"]
+      : effectivePubFilter === "draft"
+        ? ["draft", "unpublish"]
+        : [...ALL_FACET_STATUSES];
+
+  const computeFacets = async (): Promise<StatusFacetCounts> => {
+    const counted = await countStatusFacets({
+      queryBuilder: (table) =>
+        ctx._dbAdapter.queryBuilder(table) as QueryBuilder<Record<string, unknown>>,
+      collectionTableName: collectionTableName(collectionId),
+      baseWhere,
+      statuses: visibleStatuses,
+      tenantId: input.tenantId,
+      crudCount: (table, filter, opts) =>
+        ctx._dbAdapter.crud.count(
+          table,
+          filter as QueryFilter<BaseEntity>,
+          opts as CountOptions,
+        ) as Promise<{
+          success: boolean;
+          data?: number;
+        }>,
+    });
+    return { ...zeroStatusFacets(), ...counted };
+  };
+
+  if (input.bypassCache) {
+    return computeFacets();
+  }
+
+  const tags = ["collection", ...buildCollectionCacheTags(collectionId)];
+  const isUnconstrained = effectivePubFilter === "all" && isUnconstrainedTenantWhere(baseWhere);
+  const cacheKey = isUnconstrained
+    ? `collection:${collectionId}:facets:${tenantKey}`
+    : `collection:${collectionId}:facets:${tenantKey}:${syncQueryHash(
+        serializeQueryShape(baseWhere, 0, 0, effectivePubFilter, "", ""),
+      )}`;
 
   return cacheService.getOrSetSWR<StatusFacetCounts>(
     cacheKey,
-    async () => {
-      const baseWhere: Record<string, unknown> = {};
-      if (isMultiTenantEnabled() && input.tenantId != null) {
-        baseWhere.tenantId = input.tenantId;
-      }
-
-      return countStatusFacets({
-        queryBuilder: (table) =>
-          ctx._dbAdapter.queryBuilder(table) as QueryBuilder<Record<string, unknown>>,
-        collectionTableName: collectionTableName(collectionId),
-        baseWhere,
-        tenantId: input.tenantId,
-        crudCount: (table, filter, opts) =>
-          ctx._dbAdapter.crud.count(
-            table,
-            filter as QueryFilter<BaseEntity>,
-            opts as CountOptions,
-          ) as Promise<{
-            success: boolean;
-            data?: number;
-          }>,
-      });
-    },
+    computeFacets,
     COLLECTION_QUERY_TTL_MS,
     COLLECTION_QUERY_STALE_MS,
     input.tenantId,
@@ -694,34 +848,8 @@ export async function executeFind(
   }
   const keysetMode = decodedCursor !== null || options.keyset === true;
 
-  if (typeof search === "string" && search.trim() && !editEntryId) {
-    const searchStr = search.trim();
-    const searchableFields = getSearchableFieldNames(schema);
-    if (searchableFields.length > 0) {
-      const searchConditions = searchableFields.map((field) => ({
-        [field]: { $contains: searchStr },
-      }));
-      if (normalizedFilter.$or && Array.isArray(normalizedFilter.$or)) {
-        normalizedFilter.$and = [
-          ...(normalizedFilter.$and && Array.isArray(normalizedFilter.$and)
-            ? normalizedFilter.$and
-            : []),
-          { $or: normalizedFilter.$or },
-          { $or: searchConditions },
-        ];
-        delete normalizedFilter.$or;
-      } else {
-        normalizedFilter.$or = searchConditions;
-      }
-    }
-  }
-
-  if (Array.isArray(orGroups) && orGroups.length > 0 && !editEntryId) {
-    if (normalizedFilter.$or && Array.isArray(normalizedFilter.$or)) {
-      normalizedFilter.$or = [...normalizedFilter.$or, ...orGroups];
-    } else {
-      normalizedFilter.$or = orGroups;
-    }
+  if (!editEntryId) {
+    applySearchAndOrGroups(normalizedFilter as Record<string, unknown>, schema, search, orGroups);
   }
 
   const resolvedFilter = plan.hasRelations
@@ -1153,9 +1281,24 @@ export async function executeFind(
     let facets: StatusFacetCounts | undefined;
     if (includeFacets) {
       try {
+        const callerHasStatusFilter = Object.hasOwn(inputFilter, "status");
+        const resolvedObj = (resolvedFilter ?? {}) as Record<string, unknown>;
+        const { withoutStatus: resolvedWithoutStatus } = stripStatusFilter(resolvedObj);
+        const facetScopedQuery = mergeAccessConstraint(
+          ownership ? { ...resolvedWithoutStatus, ...ownership } : resolvedWithoutStatus,
+          accessConstraint,
+        );
+        const facetBaseWhere = tenantId ? { ...facetScopedQuery, tenantId } : facetScopedQuery;
+
         facets = await getStatusFacets(ctx, schema, {
           tenantId,
           totalItems,
+          hasStatusFilter: callerHasStatusFilter,
+          baseQuery: facetBaseWhere,
+          effectivePublicationFilter,
+          // loadFullData already owns list cache freshness; bypass separate SWR
+          // facet read so stale facet counts cannot be baked into a fresh list.
+          bypassCache: true,
         });
       } catch (err) {
         logger.debug("[CollectionsNamespace] Status facets failed", { error: err });

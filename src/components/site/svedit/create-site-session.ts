@@ -15,13 +15,19 @@ import {
   AddNewLineCommand,
   BreakTextNodeCommand,
   define_keymap,
+  escape_html,
+  export_text_html,
   fill_document_defaults,
   InsertDefaultNodeCommand,
   RedoCommand,
+  safe_html_href,
   SelectAllCommand,
   SelectParentCommand,
   Session,
   UndoCommand,
+  type DocumentNode,
+  type HtmlPasteConfig,
+  type NodeHtmlExporter,
 } from "svedit";
 
 function generateSveditNodeId(length = 16): string {
@@ -44,8 +50,33 @@ function generateSveditNodeId(length = 16): string {
   return id.slice(0, length + 1);
 }
 
+const htmlPasteConfig: HtmlPasteConfig = {
+  blocks: {
+    p: { type: "paragraph", text_property: "content" },
+  },
+};
+
+const htmlExporters: Record<string, NodeHtmlExporter<typeof sitePageDocumentSchema>> = {
+  paragraph: (node, session) => `<p>${export_text_html(node.content, session)}</p>`,
+  hero: (node, session) =>
+    `<section><h1>${export_text_html(node.heading, session)}</h1><p>${export_text_html(node.subheading, session)}</p></section>`,
+  cta: (node, session) => {
+    const href = safe_html_href(String(node.href || ""));
+    const label = export_text_html(node.label, session);
+    return href ? `<a href="${escape_html(href)}">${label}</a>` : `<span>${label}</span>`;
+  },
+  image: (node: DocumentNode) => {
+    const src = safe_html_href(String(node.src || ""));
+    if (!src) return "";
+    const altText = typeof node.alt?.content === "string" ? node.alt.content : "";
+    return `<img src="${escape_html(src)}" alt="${escape_html(altText)}" />`;
+  },
+};
+
 const sessionConfig = {
   generate_id: generateSveditNodeId,
+  html_paste: htmlPasteConfig,
+  html_exporters: htmlExporters,
   system_components: {
     overlays: Overlays,
   },

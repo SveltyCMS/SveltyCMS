@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Snapshot",
   "sync_col_adapter": "Adapter",
   "sync_col_resources": "Ressourcen",
-  "sync_col_created": "Erstellt"
+  "sync_col_created": "Erstellt",
+  "mediagallery_upload_forbidden_title": "Upload-Berechtigung erforderlich",
+  "mediagallery_upload_forbidden_desc": "Ihre Rolle kann Medien durchsuchen, aber zum Hochladen ist die Berechtigung media:write erforderlich. Wenden Sie sich an einen Administrator, wenn Sie Schreibzugriff benötigen.",
+  "mediagallery_back_to_gallery": "Zurück zur Mediengalerie"
 }

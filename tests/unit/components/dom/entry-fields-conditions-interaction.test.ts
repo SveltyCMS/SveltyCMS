@@ -378,6 +378,7 @@ describe("entry fields showIf and requiredIf DOM interactions", () => {
     expect(confirmInsertBtn).toBeDefined();
     await click(confirmInsertBtn);
     await settle();
+    await settle();
 
     // TokenPicker closes and field + store receive the token syntax
     expect(document.querySelector(".token-window")).toBeNull();

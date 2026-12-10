@@ -20,7 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { workflowService } from "@src/services/background/workflow-service";
 import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
 import { eventBus } from "@src/services/background/automation/event-bus";
-import { deliver } from "@src/services/messaging/deliver";
+import { deliver, resolvePendingReviewNotifications } from "@src/services/messaging/deliver";
 import type { DatabaseId, Schema } from "@src/content/types";
 import { nowISODateString } from "@utils/date";
 import type { Role, User } from "@src/databases/auth/types";
@@ -39,6 +39,7 @@ vi.mock("@src/services/security/audit-service", () => ({
 
 vi.mock("@src/services/messaging/deliver", () => ({
   deliver: vi.fn().mockResolvedValue(undefined),
+  resolvePendingReviewNotifications: vi.fn().mockResolvedValue(0),
 }));
 
 // ── In-memory adapter fake (hoisted: referenced by the db mock factory) ──
@@ -1025,5 +1026,235 @@ describe("workflow actor name resolution (A10: resolveActorNames)", () => {
     });
     // Distinct IDs only: u-alice, u-bob, u-missing (3 lookups, not 5).
     expect(getUserByIdSpy).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("pending review notification resolution on state exit (F-014)", () => {
+  const REVIEWER_ROLE: Role = {
+    _id: "reviewer" as DatabaseId,
+    name: "reviewer",
+    permissions: ["workflow:transition"],
+  };
+
+  beforeEach(() => {
+    store.workflow_definitions.length = 0;
+    store.workflow_instances.length = 0;
+    store.collection_posts = [{ _id: "entry-f014", status: "draft", createdBy: "u-author" }];
+    vi.mocked(deliver).mockClear();
+    vi.mocked(resolvePendingReviewNotifications).mockClear();
+  });
+
+  function seedDef(gatePublication = true) {
+    store.workflow_definitions.push({
+      _id: "wf-f014",
+      tenantId: TENANT,
+      collectionId: "posts",
+      name: "Editorial",
+      gatePublication,
+      states: [
+        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
+        { id: "review", label: "Review", color: "#fbbf24" },
+        { id: "approved", label: "Approved", color: "#22c55e", isFinal: true },
+      ],
+      transitions: [
+        { id: "t1", from: "draft", to: "review", label: "Submit", requiredRole: "editor" },
+        { id: "t2", from: "review", to: "approved", label: "Approve", requiredRole: "reviewer" },
+        { id: "t3", from: "review", to: "draft", label: "Send back", requiredRole: "reviewer" },
+      ],
+    });
+  }
+
+  it("resolves pending review notifications before notifying next stage on transition / approval", async () => {
+    seedDef();
+    store.workflow_instances.push({
+      _id: "inst-f014",
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-f014",
+      currentState: "review",
+      history: [{ fromState: "draft", toState: "review", userId: "u-author", timestamp: 1 }],
+    });
+
+    await workflowService.transition("entry-f014", "approved", REVIEWER, [REVIEWER_ROLE], TENANT);
+
+    expect(resolvePendingReviewNotifications).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-f014",
+      resolvedToState: "approved",
+      resolvedByUserId: String(REVIEWER._id),
+    });
+  });
+
+  it("resolves pending review notifications when an admin overrides publication directly", async () => {
+    seedDef(true);
+    store.workflow_instances.push({
+      _id: "inst-f014-override",
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-f014",
+      currentState: "review",
+      history: [{ fromState: "draft", toState: "review", userId: "u-author", timestamp: 1 }],
+    });
+
+    await workflowService.assertPublishAllowed("posts", TENANT, ADMIN, "entry-f014");
+
+    expect(resolvePendingReviewNotifications).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-f014",
+      resolvedToState: "approved",
+      resolvedByUserId: String(ADMIN._id),
+    });
+  });
+});
+
+describe("per-round self-approval & multi-approver quorum", () => {
+  const TENANT = "tenant-round";
+  const REVIEWER_ROLE = {
+    _id: "reviewer",
+    name: "reviewer",
+    permissions: ["workflow:transition"],
+  } as unknown as Role;
+  const REVIEWER = {
+    _id: "u-reviewer-1" as DatabaseId,
+    email: "reviewer1@test.local",
+    role: "reviewer",
+    isAdmin: false,
+  } as unknown as User;
+  const REVIEWER_2 = {
+    _id: "u-reviewer-2" as DatabaseId,
+    email: "reviewer2@test.local",
+    role: "reviewer",
+    isAdmin: false,
+  } as unknown as User;
+
+  const seedRoundDef = () => {
+    store.workflow_definitions.push({
+      _id: "wf-round",
+      tenantId: TENANT,
+      collectionId: "posts",
+      name: "Round Workflow",
+      gatePublication: true,
+      states: [
+        { id: "draft", label: "Draft", color: "#888", isInitial: true },
+        { id: "review", label: "In Review", color: "#00f" },
+        { id: "approved", label: "Approved", color: "#0a0", isFinal: true },
+      ],
+      transitions: [
+        { id: "t-submit", from: "draft", to: "review", label: "Submit" },
+        { id: "t-reject", from: "review", to: "draft", label: "Reject" },
+        {
+          id: "t-approve",
+          from: "review",
+          to: "approved",
+          label: "Approve",
+          requiredRole: "reviewer",
+        },
+      ],
+    });
+  };
+
+  it("allows an actor who submitted in round 1 to approve in round 2 after a reset to draft", async () => {
+    seedRoundDef();
+    store.workflow_instances.push({
+      _id: "inst-round-2",
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-round-2",
+      currentState: "review",
+      history: [
+        { fromState: "draft", toState: "review", userId: String(REVIEWER._id), timestamp: 1 },
+        { fromState: "review", toState: "draft", userId: String(REVIEWER_2._id), timestamp: 2 },
+        { fromState: "draft", toState: "review", userId: String(REVIEWER_2._id), timestamp: 3 },
+      ],
+    });
+
+    const updated = await workflowService.transition(
+      "entry-round-2",
+      "approved",
+      REVIEWER,
+      [REVIEWER_ROLE],
+      TENANT,
+    );
+    expect(updated.currentState).toBe("approved");
+  });
+
+  it("still blocks the actor who submitted in the current round with SELF_APPROVAL", async () => {
+    seedRoundDef();
+    store.workflow_instances.push({
+      _id: "inst-round-curr",
+      tenantId: TENANT,
+      collectionId: "posts",
+      entryId: "entry-round-curr",
+      currentState: "review",
+      history: [
+        { fromState: "draft", toState: "review", userId: String(REVIEWER_2._id), timestamp: 1 },
+        { fromState: "review", toState: "draft", userId: String(REVIEWER._id), timestamp: 2 },
+        { fromState: "draft", toState: "review", userId: String(REVIEWER._id), timestamp: 3 },
+      ],
+    });
+
+    await expect(
+      workflowService.transition("entry-round-curr", "approved", REVIEWER, [REVIEWER_ROLE], TENANT),
+    ).rejects.toMatchObject({ status: 403, code: "SELF_APPROVAL" });
+  });
+
+  it("requires N distinct non-self approvers when requiredApprovals > 1 and rejects duplicate sign-off", async () => {
+    store.workflow_definitions.push({
+      _id: "wf-quorum",
+      tenantId: TENANT,
+      collectionId: "quorum-posts",
+      name: "Quorum Workflow",
+      gatePublication: true,
+      states: [
+        { id: "draft", label: "Draft", color: "#888", isInitial: true },
+        { id: "review", label: "In Review", color: "#00f" },
+        { id: "approved", label: "Approved", color: "#0a0", isFinal: true },
+      ],
+      transitions: [
+        { id: "t-submit", from: "draft", to: "review", label: "Submit" },
+        {
+          id: "t-approve",
+          from: "review",
+          to: "approved",
+          label: "Approve",
+          requiredRole: "reviewer",
+          requiredApprovals: 2,
+        },
+      ],
+    });
+    store.workflow_instances.push({
+      _id: "inst-quorum",
+      tenantId: TENANT,
+      collectionId: "quorum-posts",
+      entryId: "entry-quorum",
+      currentState: "review",
+      history: [{ fromState: "draft", toState: "review", userId: "u-author", timestamp: 1 }],
+    });
+
+    const afterFirst = await workflowService.transition(
+      "entry-quorum",
+      "approved",
+      REVIEWER,
+      [REVIEWER_ROLE],
+      TENANT,
+    );
+    expect(afterFirst.currentState).toBe("review");
+    expect(afterFirst.history.at(-1)?.partialApproval).toBe(true);
+
+    await expect(
+      workflowService.transition("entry-quorum", "approved", REVIEWER, [REVIEWER_ROLE], TENANT),
+    ).rejects.toMatchObject({ status: 409, code: "DUPLICATE_APPROVAL" });
+
+    const afterSecond = await workflowService.transition(
+      "entry-quorum",
+      "approved",
+      REVIEWER_2,
+      [REVIEWER_ROLE],
+      TENANT,
+    );
+    expect(afterSecond.currentState).toBe("approved");
+    expect(afterSecond.history.at(-1)?.partialApproval).toBeUndefined();
   });
 });

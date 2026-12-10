@@ -926,9 +926,8 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				</svg>
 				<div class="flex-1">
 					{#if wizard.errorMessage}
-						<span class="font-bold">Connection Failed</span>{#if wizard.showDbDetails}: <span
-								class="font-normal">{wizard.errorMessage}</span
-							>{/if}
+						<span class="font-bold">Connection Failed:</span>
+						<span class="font-normal">{wizard.errorMessage}</span>
 					{:else}
 						{wizard.successMessage}
 					{/if}

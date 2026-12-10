@@ -70,6 +70,9 @@
 		if (/404|not found/i.test(message)) {
 			return 'Remote file was not found (404). Verify the URL and try again.';
 		}
+		if (/insufficient permissions|permission.*upload|do not have permission/i.test(message)) {
+			return 'You do not have permission to upload media here. Contact an administrator if you need media write access.';
+		}
 		if (/401|403|unauthorized|forbidden/i.test(message)) {
 			return 'Remote server denied access (401/403). Make sure the URL is publicly readable.';
 		}

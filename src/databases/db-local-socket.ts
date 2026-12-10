@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-const PG_SOCKET_NAME = ".s.PGSQL.5432";
+const DEFAULT_PG_PORT = 5432;
 const PG_SOCKET_DIRS = ["/var/run/postgresql", "/run/postgresql", "/tmp", "/tmp/svelty-pg-run"];
 const MYSQL_SOCKETS = [
   "/var/run/mysqld/mysqld.sock",
@@ -32,15 +32,21 @@ function unixPlatform(): boolean {
   return process.platform !== "win32";
 }
 
-/** Directory containing `.s.PGSQL.5432`, or undefined. */
-export function detectPostgresSocketDir(host?: string | null): string | undefined {
+/** Directory containing `.s.PGSQL.<port>`, or undefined. */
+export function detectPostgresSocketDir(
+  host?: string | null,
+  port?: number | null,
+): string | undefined {
   if (!unixPlatform()) return undefined;
+  const resolvedPort =
+    typeof port === "number" && Number.isFinite(port) && port > 0 ? port : DEFAULT_PG_PORT;
+  const socketName = `.s.PGSQL.${resolvedPort}`;
   const env = process.env.DATABASE_SOCKET || process.env.PGHOST;
-  if (env && env.startsWith("/") && existsSync(join(env, PG_SOCKET_NAME))) return env;
+  if (env && env.startsWith("/") && existsSync(join(env, socketName))) return env;
   if (host && !isLoopbackHost(host) && !host.startsWith("/")) return undefined;
-  if (host && host.startsWith("/") && existsSync(join(host, PG_SOCKET_NAME))) return host;
+  if (host && host.startsWith("/") && existsSync(join(host, socketName))) return host;
   for (const dir of PG_SOCKET_DIRS) {
-    if (existsSync(join(dir, PG_SOCKET_NAME))) return dir;
+    if (existsSync(join(dir, socketName))) return dir;
   }
   return undefined;
 }

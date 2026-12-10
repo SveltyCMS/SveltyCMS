@@ -30,6 +30,11 @@ export interface WorkflowTransition {
   requiredRole?: string | string[];
   /** When true, the transition only runs with a non-empty comment (e.g. rejections). */
   requireComment?: boolean;
+  /**
+   * Minimum number of distinct non-self approvers required to complete this
+   * transition in the current review round. Defaults to `1`.
+   */
+  requiredApprovals?: number;
 }
 
 export interface WorkflowDefinition {
@@ -53,6 +58,10 @@ export interface WorkflowHistoryEntry {
   userId: string;
   timestamp: number;
   comment?: string;
+  /** Transition ID for tracking partial/quorum approvals within a round. */
+  transitionId?: string;
+  /** True when this entry records a partial approval toward a multi-approver quorum. */
+  partialApproval?: boolean;
 }
 
 export interface WorkflowInstance {

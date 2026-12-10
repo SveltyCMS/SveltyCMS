@@ -9,6 +9,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 - `steps` (Step[]): `{ label, description?, shortDesc?, icon? }`
 - `currentStep` (number): Zero-based active step index
 - `completedSteps` (Set<number> | boolean[]): completed indices (Set or parallel flags)
+- `skippedSteps` (Set<number> | boolean[]): optional skipped indices (Set or parallel flags)
 - `stepClickable` (boolean[]): optional per-step clickability (Setup); else completed + next
 - `orientation` ('horizontal' | 'vertical')
 - `variant` ('default' | 'setup'): setup keeps Setup Wizard colors (surface = current, tertiary = done)
@@ -49,6 +50,8 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 		currentStep?: number;
 		/** Preferred: Set of completed indices. Also accepts boolean[] from Setup. */
 		completedSteps?: Set<number> | boolean[];
+		/** Optional: Set or flags of explicitly skipped step indices (shown as Skipped, not Pending). */
+		skippedSteps?: Set<number> | boolean[];
 		/** When set, overrides default click rules (Setup wizard). */
 		stepClickable?: boolean[];
 		orientation?: 'horizontal' | 'vertical';
@@ -68,6 +71,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 		steps = [],
 		currentStep = 0,
 		completedSteps = new Set<number>(),
+		skippedSteps = new Set<number>(),
 		stepClickable,
 		orientation = 'vertical',
 		variant = 'default',
@@ -82,6 +86,11 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 	function isCompleted(index: number): boolean {
 		if (Array.isArray(completedSteps)) return !!completedSteps[index];
 		return completedSteps.has(index);
+	}
+
+	function isSkipped(index: number): boolean {
+		if (Array.isArray(skippedSteps)) return !!skippedSteps[index];
+		return skippedSteps.has(index);
 	}
 
 	function isClickable(index: number): boolean {
@@ -102,17 +111,22 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 
 	function indicatorClass(index: number): string {
 		const done = isCompleted(index);
-		// Current wins over completed: a revisited step shows ●, never ✓ (SV-017).
+		const skipped = isSkipped(index);
+		// Current wins over completed/skipped: a revisited step shows ●, never ✓/– (SV-017).
 		const current = index === currentStep;
 		if (variant === 'setup') {
 			if (current) return STEPPER_SETUP_CURRENT_MARKER;
 			if (done) return 'bg-tertiary-500 dark:bg-primary-500 text-white';
+			if (skipped) {
+				return 'bg-surface-500/10 text-(--admin-text-muted) ring-1 ring-dashed ring-surface-400 dark:ring-surface-600';
+			}
 			return orientation === 'vertical'
 				? 'bg-surface-200 text-surface-600 ring-1 ring-surface-300 dark:bg-surface-700 dark:text-surface-300 dark:ring-surface-600'
 				: 'bg-surface-200 text-surface-500 dark:bg-surface-500/10 dark:text-surface-50';
 		}
 		if (current) return 'bg-tertiary-500 dark:bg-primary-500 text-white shadow-lg scale-110';
 		if (done) return 'bg-success-500 text-white';
+		if (skipped) return 'bg-(--admin-bg-chip) text-(--admin-text-muted)';
 		return 'bg-(--admin-bg-chip) text-surface-500';
 	}
 
@@ -157,6 +171,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 	{#each steps as step, i (step.id ?? i)}
 		{@const clickable = isClickable(i)}
 		{@const done = isCompleted(i)}
+		{@const skipped = isSkipped(i)}
 		{@const current = i === currentStep}
 		{@const description = desc(step)}
 
@@ -181,7 +196,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 				onclick={() => clickable && onStepClick(i)}
 				disabled={!clickable}
 				aria-current={current ? 'step' : undefined}
-				aria-label={`${step.label} – ${current ? 'Current step' : done ? 'Completed' : 'Pending step'}`}
+				aria-label={`${step.label} – ${current ? 'Current step' : done ? 'Completed' : skipped ? 'Skipped' : 'Pending step'}`}
 				tabindex={clickable ? 0 : -1}
 			>
 				<!-- Indicator. The white halo separates the dot from the connector line;
@@ -198,7 +213,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 						{indicatorClass(i)}"
 				>
 					{#if variant === 'setup'}
-						<span class="text-[0.65rem]">{current ? '●' : done ? '✓' : '•'}</span>
+						<span class="text-[0.65rem]">{current ? '●' : done ? '✓' : skipped ? '–' : '•'}</span>
 					{:else if done}
 						<iconify-icon icon="mdi:check" width="18" aria-hidden="true"></iconify-icon>
 					{:else if step.icon}

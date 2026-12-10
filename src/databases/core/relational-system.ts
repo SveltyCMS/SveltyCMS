@@ -666,7 +666,9 @@ export class RelationalSystemModule implements ISystemAdapter {
           createdAt: now,
           updatedAt: now,
         };
-        await this.db.insert(this.schema.tenants).values(convertISOToDates(values) as any);
+        await this.db
+          .insert(this.schema.tenants)
+          .values(convertIsoDatesForDrizzleWrite({ ...values }) as any);
         const [created] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.tenants))
           .from(this.schema.tenants)
@@ -694,7 +696,7 @@ export class RelationalSystemModule implements ISystemAdapter {
         await this.db
           .update(this.schema.tenants)
           .set(
-            convertISOToDates({
+            convertIsoDatesForDrizzleWrite({
               ...data,
               updatedAt: isoDateStringToDate(nowISODateString()),
             }) as any,
@@ -782,7 +784,9 @@ export class RelationalSystemModule implements ISystemAdapter {
           createdAt: now,
           updatedAt: now,
         };
-        await this.db.insert(this.schema.themes).values(convertISOToDates(values) as any);
+        await this.db
+          .insert(this.schema.themes)
+          .values(convertIsoDatesForDrizzleWrite({ ...values }) as any);
         const [inserted] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.themes))
           .from(this.schema.themes)
@@ -805,7 +809,7 @@ export class RelationalSystemModule implements ISystemAdapter {
         await this.db
           .update(this.schema.themes)
           .set(
-            convertISOToDates({
+            convertIsoDatesForDrizzleWrite({
               ...theme,
               updatedAt: isoDateStringToDate(nowISODateString()),
             }) as any,
@@ -841,7 +845,7 @@ export class RelationalSystemModule implements ISystemAdapter {
     storeThemes: async (themes: Theme[], options?: BaseQueryOptions): Promise<void> => {
       const now = isoDateStringToDate(nowISODateString());
       for (const theme of themes) {
-        const values = convertISOToDates({
+        const values = convertIsoDatesForDrizzleWrite({
           ...theme,
           updatedAt: now,
         }) as any;
@@ -917,7 +921,7 @@ export class RelationalSystemModule implements ISystemAdapter {
     register: async (widget: EntityCreate<Widget>): Promise<DatabaseResult<Widget>> => {
       return this.adapter.wrap(async () => {
         const now = isoDateStringToDate(nowISODateString());
-        const values = convertISOToDates({
+        const values = convertIsoDatesForDrizzleWrite({
           ...widget,
           updatedAt: now,
         }) as any;
@@ -999,7 +1003,7 @@ export class RelationalSystemModule implements ISystemAdapter {
         await this.db
           .update(this.schema.widgets)
           .set(
-            convertISOToDates({
+            convertIsoDatesForDrizzleWrite({
               ...widget,
               updatedAt: isoDateStringToDate(nowISODateString()),
             }) as any,
@@ -1043,7 +1047,9 @@ export class RelationalSystemModule implements ISystemAdapter {
           updatedAt: now,
           ...(tenantId !== undefined && tenantId !== null ? { tenantId } : {}),
         };
-        await this.db.insert(this.schema.websiteTokens).values(convertISOToDates(values) as any);
+        await this.db
+          .insert(this.schema.websiteTokens)
+          .values(convertIsoDatesForDrizzleWrite({ ...values }) as any);
         const [result] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.websiteTokens))
           .from(this.schema.websiteTokens)

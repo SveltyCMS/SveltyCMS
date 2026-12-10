@@ -92,7 +92,13 @@ Professional free-form canvas with:
 			],
 			transitions: [
 				{ id: 't1', from: 'draft', to: 'review', label: 'Submit for Review' },
-				{ id: 't2', from: 'review', to: 'published', label: 'Approve & Publish' },
+				{
+					id: 't2',
+					from: 'review',
+					to: 'published',
+					label: 'Approve & Publish',
+					requiredRole: ['reviewer']
+				},
 				{ id: 't3', from: 'review', to: 'draft', label: 'Reject' }
 			]
 		};

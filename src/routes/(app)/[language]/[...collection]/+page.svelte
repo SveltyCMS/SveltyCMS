@@ -63,6 +63,9 @@ This page dynamically switches between List views and Field editors based on the
 	const loadWorkflowActions = memoizeLazyLoader(
 		() => import('@src/components/collection-display/workflow-actions.svelte')
 	);
+	const loadReviewDiffPanel = memoizeLazyLoader(
+		() => import('@src/components/collection-display/review-diff-panel.svelte')
+	);
 	import { beforeNavigate, refreshAll, goto } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -83,6 +86,10 @@ This page dynamically switches between List views and Field editors based on the
 		 * mounted yet) — the editor then behaves exactly as before.
 		 */
 		draftResume?: DraftResume | null;
+		readOnly?: boolean;
+		lockedUnderReview?: boolean;
+		reviewStateLabel?: string | null;
+		canCreate?: boolean;
 		/** Streamed by the loader: resolves to {} on failure, never rejects. */
 		statusFacets?: Promise<Partial<Record<string, number>>>;
 		listMetrics?: Record<string, unknown> | null;
@@ -92,6 +99,10 @@ This page dynamically switches between List views and Field editors based on the
 
 	// Use $derived for reactivity from server-loaded data
 	const collectionSchema = $derived(data?.collectionSchema);
+	const isReadOnly = $derived(Boolean(data?.readOnly));
+	const isLockedUnderReview = $derived(Boolean(data?.lockedUnderReview));
+	const reviewStateLabel = $derived(data?.reviewStateLabel ?? null);
+	const isReviewMode = $derived(page.url.searchParams.get('review') === 'true');
 	const activeCollection = $derived(collectionSchema ?? collections.active);
 	const entries = $derived(data?.entries || []);
 	const pagination = $derived(
@@ -113,6 +124,7 @@ This page dynamically switches between List views and Field editors based on the
 	// Track initial collectionValue to detect changes
 	let initialCollectionValue = $state('');
 	let userClickedCancel = $state(false);
+	let skipNavigationGuard = $state(false);
 	let isSavingDraft = $state(false);
 
 	// ── Draft/live separation ─────────────────────────────────────────────────
@@ -692,6 +704,7 @@ This page dynamically switches between List views and Field editors based on the
 		};
 
 		const handleEntrySaved = (e: Event) => {
+			skipNavigationGuard = true;
 			// Update baseline to match current value, preventing unsaved changes detection
 			if (collections.activeValue) {
 				initialCollectionValue = JSON.stringify(collections.activeValue);
@@ -708,6 +721,7 @@ This page dynamically switches between List views and Field editors based on the
 		};
 
 		const handleEntryDeleted = (e: Event) => {
+			skipNavigationGuard = true;
 			const detail = (e as CustomEvent<{ collectionId?: string; entryId?: string } | undefined>)
 				.detail;
 			if (!eventTargetsThisCollection(detail)) return;
@@ -747,12 +761,16 @@ This page dynamically switches between List views and Field editors based on the
 		// required-field gate: a form the gate rejects is never written, and it
 		// keeps the user on the form (`cancel()`) instead of letting the router
 		// navigate away and drop the edits they already typed.
+		const shouldSkipGuard = skipNavigationGuard;
+		skipNavigationGuard = false;
+
 		const outcome = await guardNavigationAutosave({
 			entryData: collections.activeValue as Record<string, unknown>,
 			initialSnapshot: initialCollectionValue,
 			fields: (collectionSchema ?? collections.active)?.fields,
 			now: nowISODateString(),
 			isSaving: isSavingDraft,
+			skipGuard: shouldSkipGuard,
 			cancel,
 			saveDraft: autoSaveDraft,
 			notify: (level, message) => {
@@ -833,6 +851,7 @@ This page dynamically switches between List views and Field editors based on the
 			contentLanguage={serverContentLanguage}
 			{statusFacets}
 			{listMetrics}
+			canCreate={data.canCreate ?? false}
 		/>
 	{:else if ['edit', 'create'].includes(effectiveMode)}
 		{@const activeEntryId = String(collections.activeValue?._id || urlEditParam || '')}
@@ -851,6 +870,29 @@ This page dynamically switches between List views and Field editors based on the
 					/>
 				</div>
 			{/if}
+			{#if isLockedUnderReview && effectiveMode === 'edit'}
+				<div
+					role="status"
+					class="mb-3 shrink-0 rounded-lg border border-warning-500/30 bg-warning-500/10 px-4 py-2.5 text-sm text-warning-500 dark:text-warning-400"
+				>
+					<!-- copy:ignore -->
+					Content is locked for editing while under review{reviewStateLabel
+						? ` (${reviewStateLabel})`
+						: ''}.
+				</div>
+			{/if}
+			{#if isReadOnly && isReviewMode && effectiveMode === 'edit' && activeEntryId}
+				{#await loadReviewDiffPanel() then { default: ReviewDiffPanel }}
+					<div class="mb-3 shrink-0">
+						<ReviewDiffPanel
+							fields={activeCollection.fields}
+							currentEntry={entries.find((e) => e._id === activeEntryId) ?? entries[0] ?? null}
+							previousRevision={revisions[0] ?? null}
+							contentLanguage={serverContentLanguage}
+						/>
+					</div>
+				{/await}
+			{/if}
 			{#if effectiveMode === 'edit' && activeEntryId}
 				{#await loadWorkflowActions() then { default: WorkflowActions }}
 					<div class="mb-3 shrink-0">
@@ -860,12 +902,23 @@ This page dynamically switches between List views and Field editors based on the
 			{/if}
 			<!-- Pass the server-loaded data directly as props -->
 			{#await loadFieldsEditor() then { default: Fields }}
-				<Fields
-					collection={activeCollection}
-					fields={activeCollection.fields}
-					{revisions}
-					contentLanguage={serverContentLanguage}
-				/>
+				{#if isReadOnly}
+					<fieldset disabled class="contents">
+						<Fields
+							collection={activeCollection}
+							fields={activeCollection.fields}
+							{revisions}
+							contentLanguage={serverContentLanguage}
+						/>
+					</fieldset>
+				{:else}
+					<Fields
+						collection={activeCollection}
+						fields={activeCollection.fields}
+						{revisions}
+						contentLanguage={serverContentLanguage}
+					/>
+				{/if}
 			{/await}
 		</div>
 	{/if}

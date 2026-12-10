@@ -87,6 +87,7 @@
 	const brandedVariant = $derived(branding?.variant ?? 'bordered');
 
 	const pageData = $derived(page.data as PageData);
+	const isInviteEmailBound = $derived(isInviteFlow && Boolean(invitedEmail.trim()));
 	const hasAdminUser = $derived(pageData?.hasAdminUser ?? false);
 	const showGoogleOAuth = $derived(pageData?.showGoogleOAuth ?? false);
 	const showGithubOAuth = $derived(pageData?.showGithubOAuth ?? false);
@@ -407,20 +408,15 @@
 						icon="mdi:email"
 						iconColor="white"
 						textColor="white"
-						inputClass="text-white {isInviteFlow ? 'opacity-70' : ''}"
-						disabled={isInviteFlow}
+						inputClass="text-white {isInviteEmailBound ? 'opacity-70' : ''}"
+						readonly={isInviteEmailBound}
 						invalid={!!signUpForm.errors.email}
 						errorMessage={signUpForm.errors.email?.[0] || ''}
 					/>
-					{#if isInviteFlow}
+					{#if isInviteEmailBound}
 						<span class="text-xs text-tertiary-500 dark:text-primary-500"
 							>? Email pre-filled from invitation</span
 						>
-					{/if}
-
-					<!-- Hidden email input to ensure form submission when disabled -->
-					{#if isInviteFlow}
-						<input type="hidden" name="email" value={signUpForm.data.email} />
 					{/if}
 
 					<!-- Password field -->

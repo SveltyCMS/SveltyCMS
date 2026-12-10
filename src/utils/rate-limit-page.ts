@@ -15,6 +15,8 @@
  * - Respects prefers-reduced-motion and prefers-contrast
  */
 
+import { generateSecureToken } from "@utils/native-utils";
+
 interface RateLimitPageOptions {
   /** Human-readable retry duration (e.g. "60 seconds") */
   retryAfter: string;
@@ -26,6 +28,8 @@ interface RateLimitPageOptions {
   reason?: string;
   /** Site name for the title */
   siteName?: string;
+  /** Optional CSP nonce for the inline countdown and navigation script */
+  nonce?: string;
 }
 
 /**
@@ -52,8 +56,11 @@ export function renderRateLimitPage(options: RateLimitPageOptions): string {
     pathname = "/",
     reason = "Too Many Requests",
     siteName = "SveltyCMS",
+    nonce,
   } = options;
 
+  const safeRetrySeconds = Math.max(0, Math.floor(Number(retryAfterSeconds) || 0));
+  const scriptNonce = nonce || generateSecureToken(16);
   const displayPath = pathname.length > 60 ? pathname.slice(0, 57) + "..." : pathname;
 
   return `<!DOCTYPE html>
@@ -61,7 +68,7 @@ export function renderRateLimitPage(options: RateLimitPageOptions): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="refresh" content="${retryAfterSeconds}" />
+<meta http-equiv="refresh" content="${safeRetrySeconds}" />
 <title>429 — ${escapeHtml(reason)} | ${escapeHtml(siteName)}</title>
 <style>
   :root { --bg: #0f172a; --text: #fff; --accent: #fbbf24; --err: #dc2626; }
@@ -183,7 +190,7 @@ export function renderRateLimitPage(options: RateLimitPageOptions): string {
       <span>${escapeHtml(reason)}</span>
     </div>
     <p class="message">Slow down — you&rsquo;re sending requests too quickly.</p>
-    <p class="hint">Retrying in <span id="timer">${retryAfterSeconds}</span> seconds&hellip;</p>
+    <p class="hint">Retrying in <span id="timer">${safeRetrySeconds}</span> seconds&hellip;</p>
     <div class="countdown">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -199,7 +206,7 @@ export function renderRateLimitPage(options: RateLimitPageOptions): string {
         </svg>
         Go Home
       </a>
-      <button onclick="window.history.back()" class="btn btn-outline">
+      <button type="button" id="rate-limit-back" class="btn btn-outline">
         <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
         </svg>
@@ -207,14 +214,18 @@ export function renderRateLimitPage(options: RateLimitPageOptions): string {
       </button>
     </div>
   </main>
-  <script>
-    let remaining = ${retryAfterSeconds};
+  <script nonce="${escapeHtml(scriptNonce)}">
+    const backBtn = document.getElementById('rate-limit-back');
+    if (backBtn) {
+      backBtn.addEventListener('click', function() { window.history.back(); });
+    }
+    let remaining = ${safeRetrySeconds};
     const timerEl = document.getElementById('timer');
     if (timerEl) {
       const interval = setInterval(function() {
         remaining--;
         if (remaining <= 0) { clearInterval(interval); window.location.reload(); }
-        else { timerEl.textContent = remaining; }
+        else { timerEl.textContent = String(remaining); }
       }, 1000);
     }
   </script>

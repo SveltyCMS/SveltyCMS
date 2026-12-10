@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Instantané",
   "sync_col_adapter": "Adaptateur",
   "sync_col_resources": "Ressources",
-  "sync_col_created": "Créé"
+  "sync_col_created": "Créé",
+  "mediagallery_upload_forbidden_title": "Autorisation de téléversement requise",
+  "mediagallery_upload_forbidden_desc": "Votre rôle permet de parcourir les médias, mais le téléversement nécessite l’autorisation media:write. Contactez un administrateur si vous avez besoin d’un accès en écriture.",
+  "mediagallery_back_to_gallery": "Retour à la galerie média"
 }

@@ -614,3 +614,48 @@ describe("mediagallery +page.server actions.upload & remoteUpload hardening", ()
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe("mediagallery +page.server load — canWriteMedia capability (F-007)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns canWriteMedia=false when role only grants media:read", async () => {
+    const data = (await load(
+      makeEvent({
+        user: { _id: "u-read", email: "r@b.co", role: "viewer" },
+        isAdmin: false,
+        roles: [{ _id: "viewer", permissions: ["media:read"] }],
+        tenantId: "t1",
+      }),
+    )) as { canWriteMedia: boolean };
+
+    expect(data.canWriteMedia).toBe(false);
+  });
+
+  it("returns canWriteMedia=true when role grants media:write", async () => {
+    const data = (await load(
+      makeEvent({
+        user: { _id: "u-write", email: "w@b.co", role: "editor" },
+        isAdmin: false,
+        roles: [{ _id: "editor", permissions: ["media:read", "media:write"] }],
+        tenantId: "t1",
+      }),
+    )) as { canWriteMedia: boolean };
+
+    expect(data.canWriteMedia).toBe(true);
+  });
+
+  it("returns canWriteMedia=true for admins", async () => {
+    const data = (await load(
+      makeEvent({
+        user: { _id: "u-admin", email: "a@b.co" },
+        isAdmin: true,
+        roles: [],
+        tenantId: "t1",
+      }),
+    )) as { canWriteMedia: boolean };
+
+    expect(data.canWriteMedia).toBe(true);
+  });
+});

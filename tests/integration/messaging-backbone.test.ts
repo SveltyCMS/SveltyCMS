@@ -367,6 +367,43 @@ describe("workflow transitions", () => {
       roleIds: ["reviewer"],
     });
     expect(reviewerInbox.filter((row) => row.threadId === entryId)).toHaveLength(1);
+
+    // Transitioning out of "review" -> "approved" resolves "Review required: In review",
+    // then announces the next non-final gate ("Review required: Approved").
+    await workflowService.transition(entryId, "approved", REVIEWER, [ROLE_REVIEWER], TENANT_A);
+    const afterApproveUnread = await listInbox({
+      tenantId: TENANT_A,
+      userId: "u-reviewer-b",
+      roleIds: ["reviewer"],
+      unreadOnly: true,
+    });
+    expect(
+      afterApproveUnread.some(
+        (row) => row.threadId === entryId && row.subject === "Review required: In review",
+      ),
+    ).toBe(false);
+
+    // A second reviewer transitioning to the final state ("published") resolves "Review required: Approved",
+    // leaving zero unread review notices for any reviewer.
+    const SECOND_REVIEWER = actor("u-reviewer-b", ROLE_REVIEWER);
+    await workflowService.transition(
+      entryId,
+      "published",
+      SECOND_REVIEWER,
+      [ROLE_REVIEWER],
+      TENANT_A,
+    );
+    const afterPublishUnread = await listInbox({
+      tenantId: TENANT_A,
+      userId: "u-reviewer-b",
+      roleIds: ["reviewer"],
+      unreadOnly: true,
+    });
+    expect(
+      afterPublishUnread.some(
+        (row) => row.threadId === entryId && String(row.subject).startsWith("Review required:"),
+      ),
+    ).toBe(false);
   });
 });
 

@@ -67,10 +67,10 @@ export const load: PageServerLoad = async ({ locals }) => {
     const localsIsAdmin = !!(locals.isAdmin || isAdmin(user));
 
     if (!localsIsAdmin) {
-      logger.warn(`User ${user._id} does not have permission to access access management`, {
+      logger.warn(`User ${user._id} does not have permission to open access management`, {
         tenantId,
       });
-      throw error(403, "Insufficient permissions to access access management");
+      throw error(403, "Insufficient permissions to open Access Management");
     }
 
     const permissions = getAllPermissions().map(slimPermission);

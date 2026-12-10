@@ -47,7 +47,11 @@
 	import MediaGridActionTooltip from './media-grid-action-tooltip.svelte';
 	import MediaTableRowMenu from './media-table-row-menu.svelte';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
-	import { mediaDisplayUrl, mediaPreviewCandidates } from '@utils/media/media-utils';
+	import {
+		attachImageEvents,
+		mediaDisplayUrl,
+		mediaPreviewCandidates
+	} from '@utils/media/media-utils';
 	import type {
 		MediaBase,
 		MediaImage,
@@ -105,6 +109,8 @@
 		onOpenFileDetails?: (file: MediaBase | MediaImage) => void;
 		/** True when a search/filter is narrowing the folder — drives the filtered-empty state. */
 		hasActiveFilters?: boolean;
+		/** Whether the caller has `media:write` permission to upload files here. */
+		canUpload?: boolean;
 		onClearFilters?: () => void;
 		onCreateFolder?: () => void;
 	}
@@ -129,6 +135,7 @@
 		onUpdateImage = () => {},
 		onOpenFileDetails = () => {},
 		hasActiveFilters = false,
+		canUpload = true,
 		onClearFilters = () => {},
 		onCreateFolder = undefined
 	}: Props = $props();
@@ -520,14 +527,14 @@
 	}
 
 	function handleOsDragEnter(event: DragEvent) {
-		if (dndState.isDragging || !isFileDrag(event)) return;
+		if (!canUpload || dndState.isDragging || !isFileDrag(event)) return;
 		event.preventDefault();
 		osDragDepth++;
 		osDragOver = true;
 	}
 
 	function handleOsDragOver(event: DragEvent) {
-		if (dndState.isDragging || !isFileDrag(event)) return;
+		if (!canUpload || dndState.isDragging || !isFileDrag(event)) return;
 		event.preventDefault();
 	}
 
@@ -537,7 +544,7 @@
 	}
 
 	function handleOsDrop(event: DragEvent) {
-		if (dndState.isDragging) return;
+		if (!canUpload || dndState.isDragging) return;
 		event.preventDefault();
 		osDragDepth = 0;
 		osDragOver = false;
@@ -702,46 +709,54 @@
 						</Button>
 					{:else}
 						<iconify-icon
-							icon="mdi:cloud-upload-outline"
+							icon={canUpload ? 'mdi:cloud-upload-outline' : 'mdi:image-multiple-outline'}
 							width="48"
 							class="text-(--admin-text-muted)"
 						></iconify-icon>
 						<div class="space-y-1">
 							<h3 class="text-base font-semibold">{mediagallery_no_media()}</h3>
-							<p class="max-w-xs text-sm text-(--admin-text-muted)">
-								{mediagallery_drop_files()}
-							</p>
-						</div>
-
-						<div class="flex flex-wrap items-center justify-center gap-2">
-							<Button variant="primary" onclick={() => fileUploadInput?.click()}>
-								<iconify-icon icon="mdi:plus" width="18"></iconify-icon>
-								<span>{mediagallery_upload_first()}</span>
-							</Button>
-							{#if onCreateFolder}
-								<Button variant="secondary" onclick={onCreateFolder}>
-									<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
-									<span>Create folder</span>
-								</Button>
+							{#if canUpload}
+								<p class="max-w-xs text-sm text-(--admin-text-muted)">
+									{mediagallery_drop_files()}
+								</p>
 							{/if}
 						</div>
-						<input
-							aria-label={mediagallery_filter_media_aria()}
-							type="file"
-							multiple
-							class="hidden"
-							bind:this={fileUploadInput}
-							onchange={(e) => {
-								const input = e.currentTarget;
-								if (input.files?.length) {
-									const event = new CustomEvent('externalUpload', {
-										detail: { files: input.files }
-									});
-									document.dispatchEvent(event);
-								}
-							}}
-							accept="image/*,video/*,audio/*,application/pdf"
-						/>
+
+						{#if canUpload || onCreateFolder}
+							<div class="flex flex-wrap items-center justify-center gap-2">
+								{#if canUpload}
+									<Button variant="primary" onclick={() => fileUploadInput?.click()}>
+										<iconify-icon icon="mdi:plus" width="18"></iconify-icon>
+										<span>{mediagallery_upload_first()}</span>
+									</Button>
+								{/if}
+								{#if onCreateFolder}
+									<Button variant="secondary" onclick={onCreateFolder}>
+										<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
+										<span>Create folder</span>
+									</Button>
+								{/if}
+							</div>
+						{/if}
+						{#if canUpload}
+							<input
+								aria-label={mediagallery_filter_media_aria()}
+								type="file"
+								multiple
+								class="hidden"
+								bind:this={fileUploadInput}
+								onchange={(e) => {
+									const input = e.currentTarget;
+									if (input.files?.length) {
+										const event = new CustomEvent('externalUpload', {
+											detail: { files: input.files }
+										});
+										document.dispatchEvent(event);
+									}
+								}}
+								accept="image/*,video/*,audio/*,application/pdf"
+							/>
+						{/if}
 					{/if}
 				</div>
 			{/if}
@@ -888,8 +903,10 @@
 											decoding="async"
 											draggable="false"
 											crossorigin="anonymous"
-											onerror={() => handlePreviewError(candidateUrls, previewKey, previewIndex)}
-											onload={(e) => e.currentTarget.classList.add('opacity-100')}
+											{@attach attachImageEvents(() => ({
+												onError: () => handlePreviewError(candidateUrls, previewKey, previewIndex),
+												onLoad: (e) => e.currentTarget.classList.add('opacity-100')
+											}))}
 										/>
 									</div>
 								{:else}

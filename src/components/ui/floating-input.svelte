@@ -34,6 +34,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 		value?: string;
 		showPassword?: boolean;
 		disabled?: boolean;
+		readonly?: boolean;
 		icon?: string;
 		iconColor?: string;
 		inputClass?: string;
@@ -70,6 +71,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 		value = $bindable(''),
 		showPassword = $bindable(false),
 		disabled = false,
+		readonly = false,
 		icon = '',
 		iconColor = 'gray',
 		inputClass = '',
@@ -194,6 +196,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 	 */
 	function handlePaste(e: ClipboardEvent) {
 		e.preventDefault();
+		if (disabled || readonly) return;
 
 		const pastedText = e.clipboardData?.getData('text/plain');
 		if (!pastedText) return;
@@ -243,6 +246,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 			{minlength}
 			{maxlength}
 			{disabled}
+			{readonly}
 			{tabindex}
 			autocomplete={autocomplete ?? undefined}
 			{autocapitalize}
@@ -298,7 +302,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 			></iconify-icon>
 		{/if}
 
-		{#if clearable && value && !disabled}
+		{#if clearable && value && !disabled && !readonly}
 			<button
 				type="button"
 				tabindex={0}

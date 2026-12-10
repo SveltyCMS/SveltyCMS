@@ -39,6 +39,7 @@ import {
   getLayoutPluginStates,
   layoutUserCountKey,
 } from "@utils/server/layout-caches.server";
+import { hasPagePermission } from "@utils/page-guards.server";
 import { routeResourceStateMachine } from "@src/services/core/route-resource-state-machine";
 import type { LayoutServerLoad } from "./$types";
 
@@ -175,10 +176,12 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         }
       : null;
 
+    const canWriteMedia = hasPagePermission(locals, "media:write");
     return {
       theme: safeTheme,
       tenantId,
       isAdmin: !!locals.isAdmin,
+      canWriteMedia,
 
       user: safeUser,
       // Layout-owned copy of the same snapshot. Page loads may legitimately return
@@ -220,6 +223,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       theme: DEFAULT_THEME,
       tenantId,
       isAdmin: !!locals.isAdmin,
+      canWriteMedia: !!locals.isAdmin,
       user: fallbackUser,
       layoutUser: fallbackUser,
       totalUsers: 1,

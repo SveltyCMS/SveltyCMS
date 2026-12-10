@@ -171,6 +171,8 @@ export interface NavigationAutosaveDeps {
   now: string;
   /** True while another draft write is in flight. */
   isSaving?: boolean;
+  /** True right after an explicit save or delete so navigation is never blocked. */
+  skipGuard?: boolean;
   /** Abort the pending navigation — SvelteKit's `beforeNavigate` → `cancel`. */
   cancel: () => void;
   /** Persist the payload; resolves `true` once the draft row landed. */
@@ -210,6 +212,7 @@ export async function guardNavigationAutosave(
   const notify = deps.notify ?? (() => {});
   const entryData = deps.entryData;
   if (!entryData) return { action: "skipped", reason: "no-entry" };
+  if (deps.skipGuard) return { action: "skipped", reason: "clean" };
 
   // The editor normalizes the field skeleton on mount (a translated `null`
   // becomes `{ en: "" }`), so the serialized form can differ from the page's

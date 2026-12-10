@@ -66,4 +66,59 @@ describe("SmartTableStatusFacets", () => {
       cleanup();
     }
   });
+
+  it("keeps All equal to the sum of status buckets even when a status filter reduces totalItems", () => {
+    const { target, cleanup } = renderComponent(SmartTableStatusFacets, {
+      facets: { publish: 2, draft: 0, unpublish: 1, schedule: 0, archive: 0 },
+      total: 2,
+      active: "publish",
+      onSelect: () => {},
+    });
+    try {
+      const all = target.querySelector<HTMLButtonElement>('button[aria-label="All statuses"]');
+      expect(all?.textContent?.replace(/\s+/g, " ").trim()).toBe("All(3)");
+      expect(target.textContent).toMatch(/Published.*\(2\)/);
+      expect(target.textContent).toMatch(/Unpublished.*\(1\)/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("falls back to total only while facets are empty and no status filter is active", () => {
+    const { target: loadingTarget, cleanup: cleanupLoading } = renderComponent(
+      SmartTableStatusFacets,
+      {
+        facets: {},
+        total: 4,
+        active: "",
+        onSelect: () => {},
+      },
+    );
+    try {
+      const all = loadingTarget.querySelector<HTMLButtonElement>(
+        'button[aria-label="All statuses"]',
+      );
+      expect(all?.textContent?.replace(/\s+/g, " ").trim()).toBe("All(4)");
+    } finally {
+      cleanupLoading();
+    }
+
+    const { target: filteredLoading, cleanup: cleanupFiltered } = renderComponent(
+      SmartTableStatusFacets,
+      {
+        facets: {},
+        total: 1,
+        active: "publish",
+        onSelect: () => {},
+      },
+    );
+    try {
+      const all = filteredLoading.querySelector<HTMLButtonElement>(
+        'button[aria-label="All statuses"]',
+      );
+      expect(all?.textContent?.replace(/\s+/g, " ").trim()).toBe("All");
+    } finally {
+      cleanupFiltered();
+    }
+  });
 });

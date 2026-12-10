@@ -167,8 +167,10 @@ bulk actions, and predictive preloading.
 		breadcrumb = [],
 		collectionStats = null,
 		statusFacets = Promise.resolve<Partial<Record<string, number>>>({}),
-		listMetrics = null
+		listMetrics = null,
+		canCreate = true
 	}: EntryListProps & {
+		canCreate?: boolean;
 		breadcrumb?: Array<{ name: string; path: string }>;
 		collectionStats?: { _id: string; name: string; count: number; lastModified: string } | null;
 		statusFacets?: Promise<Partial<Record<string, number>>>;
@@ -558,7 +560,8 @@ bulk actions, and predictive preloading.
 		getCollectionId: () => (currentCollection?._id ? String(currentCollection._id) : null),
 		getTableData: () => tableData,
 		getMode: () => currentMode,
-		getPathname: () => page.url.pathname
+		getPathname: () => page.url.pathname,
+		getCanWarmCache: () => canCreate
 	});
 
 	function handleHeadersChange(newHeaders: TableHeader[]) {
@@ -1551,6 +1554,7 @@ bulk actions, and predictive preloading.
 				bulkEdit={onBulkEdit}
 				exportSelection={exportData}
 				create={onCreate}
+				{canCreate}
 			/>
 		</div>
 	</div>
@@ -1589,21 +1593,21 @@ bulk actions, and predictive preloading.
 			{#await statusFacets}
 				<SmartTableStatusFacets
 					facets={{}}
-					total={totalItems}
+					total={activeStatusFacet ? undefined : totalItems}
 					active={activeStatusFacet}
 					onSelect={onStatusFacetSelect}
 				/>
 			{:then facets}
 				<SmartTableStatusFacets
 					{facets}
-					total={totalItems}
+					total={activeStatusFacet ? undefined : totalItems}
 					active={activeStatusFacet}
 					onSelect={onStatusFacetSelect}
 				/>
 			{:catch}
 				<SmartTableStatusFacets
 					facets={{}}
-					total={totalItems}
+					total={activeStatusFacet ? undefined : totalItems}
 					active={activeStatusFacet}
 					onSelect={onStatusFacetSelect}
 				/>

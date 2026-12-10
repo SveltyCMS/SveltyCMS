@@ -1033,31 +1033,25 @@ export class Auth {
         return null;
       }
 
-      // 🛡️ HARDENING: reject blocked accounts at the form-login path too.
-      // AuthNamespace.login already checked `user.blocked`; Auth.authenticate
-      // (used by /login and signInInternal) did NOT — a blocked user could
-      // still get a fresh session from the UI.
-      if (user.blocked) {
+      hashPerformed = true;
+      const isValid = await cryptoVerifyPassword(user.password, password);
+
+      logger.debug("Password verification result", { email, isValid });
+
+      if (isValid && user.blocked) {
         logger.warn("Login rejected: account is blocked", {
           email,
           tenantId,
           userId: user._id,
         });
-        hashPerformed = true;
-        await cryptoVerifyDummyPassword(password);
         await recordLoginFailure({
           email,
           reason: "account_blocked",
           tenantId,
           ip: sessionMeta?.ipAddress,
         });
-        return null;
+        throw error(403, "Account is disabled");
       }
-
-      hashPerformed = true;
-      const isValid = await cryptoVerifyPassword(user.password, password);
-
-      logger.debug("Password verification result", { email, isValid });
 
       if (!isValid) {
         // --- FAILED ATTEMPT TRACKING ---
@@ -1125,6 +1119,16 @@ export class Auth {
         } catch {
           // catch-allow: timing normalization must never mask the original error
         }
+      }
+      // Explicit blocked-account rejection after a valid password check (F-022)
+      // must propagate to login callers rather than collapsing into null ("Invalid credentials").
+      if (
+        typeof (err as { status?: number; body?: { message?: string } } | null)?.status ===
+          "number" &&
+        (err as { status: number }).status === 403 &&
+        /account is disabled/i.test((err as { body?: { message?: string } }).body?.message ?? "")
+      ) {
+        throw err;
       }
       // Vite 8 dev-mode HMR cycle — non-fatal, retry will succeed
       if (err.message?.includes("module runner has been closed")) {

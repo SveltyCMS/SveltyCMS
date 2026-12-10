@@ -4,7 +4,7 @@ title: "Competitive Security Overview"
 description: "An EU-compliant, documentation-based comparison of security and compliance controls across SveltyCMS, Payload CMS, Strapi, and Directus."
 author: "SveltyCMS Team"
 created: "2026-08-25"
-updated: "2026-11-08"
+updated: "2026-12-09"
 tags:
   - "security"
   - "compliance"
@@ -78,6 +78,7 @@ with? How fast do permission changes propagate?_
   and automatically require step-up authentication (`STEP_UP_MFA_REQUIRED`) for high-privilege
   administrative operations, lifting device trust directly to the session MFA level.
 - **Distributed Token-Bucket rate limiting & adaptive throttling** — continuous token replenishment with Redis L2 primary via atomic Lua script (15ms timeout), automatic instantaneous circuit-breaker fallback to local memory (< 2 µs), adaptive user quotas, process+host pressure EWMA (`cpuUsage` delta and `os.loadavg` when reported), 24h predictive histogram, and per-endpoint token costs. Admin tier is never scaled down. Self-described, September 2026. See [API Security](../reference/security/api-security.mdx).
+- **Automated security assurance & open-source disclosure (`v0.21.0`, December 2026)** — every commit and push runs `bun run risk:audit` (`30+` custom TypeScript AST rules in `scan-security-risk.ts`, `6` secret-misuse rules, `5` slop/XSS rules, `4` tenant-isolation AST rules, `bun audit`, and `OSV.dev` lockfile scanning), paired with a fail-closed `ENDPOINT_PERMISSIONS` parity gate, `230+` security tests, and an automated `threat-model.json` drift gate. As an unfunded open-source project, SveltyCMS does not offer paid bug bounties and instead relies on automated in-repo enforcement plus coordinated responsible disclosure (see [Security Testing](../tests/security-testing.mdx)).
 - **Streamed collection export** — `GET /api/collections/{id}/export` streams
   NDJSON, CSV, or chunked JSON from database cursors / paged SQL reads so the
   process does not hold the full export in memory. Self-described, September 2026.

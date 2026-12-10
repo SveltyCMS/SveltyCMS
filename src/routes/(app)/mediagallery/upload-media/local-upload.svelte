@@ -97,8 +97,11 @@
 		if (/415|unsupported|not an allowed|invalid file type|mime/i.test(message)) {
 			return 'Unsupported file type. Allowed formats include images, video, audio, PDF, CSV, and archives.';
 		}
-		if (/401|403|permission|unauthorized|forbidden/i.test(message)) {
-			return 'You do not have permission to upload media here. Sign in again or contact an administrator.';
+		if (/\b403\b|permission|forbidden/i.test(message)) {
+			return 'You do not have permission to upload media here. Contact an administrator if you need media write access.';
+		}
+		if (/\b401\b|unauthorized|session expired/i.test(message)) {
+			return 'Your session has expired. Sign in again and retry the upload.';
 		}
 		if (/duplicate|already exists/i.test(message)) {
 			return 'A file with this name or content already exists in the media library.';
@@ -326,25 +329,29 @@
 		// --- CLIENT-SIDE OPTIMIZATION STEP (Canvas 2D: downscale + WebP) ---
 		let filesToUpload = [...sourceFiles];
 		if (optimizeBeforeUpload) {
-			toast.info('Optimizing images before upload…');
-			const optimized: File[] = [];
-			for (const [index, file] of sourceFiles.entries()) {
-				if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
-					// A long preprocess must not look stuck at 0% — name the file being
-					// optimized in the same label the progress panel uses.
-					uploadFileLabel = `Optimizing ${index + 1}/${sourceFiles.length}: ${file.name}`;
-					try {
-						const result = await optimizeImage(file);
-						optimized.push(result.file);
-					} catch (err) {
-						logger.warn(`Optimization failed for ${file.name}, using original.`, err);
+			const optimizingToastId = toast.info('Optimizing images before upload…');
+			try {
+				const optimized: File[] = [];
+				for (const [index, file] of sourceFiles.entries()) {
+					if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
+						// A long preprocess must not look stuck at 0% — name the file being
+						// optimized in the same label the progress panel uses.
+						uploadFileLabel = `Optimizing ${index + 1}/${sourceFiles.length}: ${file.name}`;
+						try {
+							const result = await optimizeImage(file);
+							optimized.push(result.file);
+						} catch (err) {
+							logger.warn(`Optimization failed for ${file.name}, using original.`, err);
+							optimized.push(file);
+						}
+					} else {
 						optimized.push(file);
 					}
-				} else {
-					optimized.push(file);
 				}
+				filesToUpload = optimized;
+			} finally {
+				toast.close(optimizingToastId);
 			}
-			filesToUpload = optimized;
 		}
 
 		const controller = new AbortController();

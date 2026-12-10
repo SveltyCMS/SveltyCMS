@@ -79,7 +79,6 @@
 		adminarea_activesession,
 		adminarea_consumed,
 		adminarea_createat,
-		adminarea_emailtoken,
 		adminarea_expiresin,
 		adminarea_lastaccess,
 		adminarea_notoken,
@@ -942,7 +941,6 @@
 			variant="surface"
 			size="sm"
 			onclick={modalTokenUser}
-			aria-label={adminarea_emailtoken()}
 			data-testid="email-registration-token-btn"
 			leadingIcon="material-symbols:mail"
 		>

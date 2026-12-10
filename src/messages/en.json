@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Snapshot",
   "sync_col_adapter": "Adapter",
   "sync_col_resources": "Resources",
-  "sync_col_created": "Created"
+  "sync_col_created": "Created",
+  "mediagallery_upload_forbidden_title": "Upload access required",
+  "mediagallery_upload_forbidden_desc": "Your role can browse media, but uploading requires the media:write permission. Contact an administrator if you need write access.",
+  "mediagallery_back_to_gallery": "Back to media gallery"
 }

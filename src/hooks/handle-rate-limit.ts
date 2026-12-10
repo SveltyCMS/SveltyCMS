@@ -33,6 +33,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { logger } from "@utils/logger";
 import { renderRateLimitPage } from "@utils/rate-limit-page";
+import { generateSecureToken } from "@utils/native-utils";
 import {
   getClientIp,
   getRequestFlags,
@@ -321,18 +322,21 @@ function buildRateLimitResponse(
     );
   }
 
+  const nonce = generateSecureToken(16);
   return new Response(
     renderRateLimitPage({
       retryAfter: `${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"}`,
       retryAfterSeconds,
       pathname: event.url.pathname,
       reason,
+      nonce,
     }),
     {
       status: 429,
       headers: {
         ...headers,
         "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       },
     },
   );

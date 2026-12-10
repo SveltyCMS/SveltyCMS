@@ -117,7 +117,7 @@ describe("USER_LOGIN_FAILED audit coverage", () => {
   it("emits one row for a blocked account", async () => {
     const { auth } = harness(buildUser({ password: passwordHash, blocked: true }));
 
-    expect(await auth.authenticate(EMAIL, PASSWORD)).toBeNull();
+    await expect(auth.authenticate(EMAIL, PASSWORD)).rejects.toThrow(/Account is disabled/i);
     const rows = failureRows(logSpy);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.[5]).toMatchObject({ reason: "account_blocked" });

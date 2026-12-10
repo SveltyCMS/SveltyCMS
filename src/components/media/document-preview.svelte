@@ -21,6 +21,7 @@
 
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
+	import { attachImageEvents } from '@utils/media/media-utils';
 	import { logger } from '@utils/logger';
 
 	interface Props {
@@ -458,7 +459,9 @@
 					loading="lazy"
 					class="max-h-full max-w-full object-contain"
 					data-testid="media-document-thumbnail"
-					onerror={() => (failedThumbnailKey = thumbnailKey)}
+					{@attach attachImageEvents(() => ({
+						onError: () => (failedThumbnailKey = thumbnailKey)
+					}))}
 				/>
 			</div>
 		{:else}

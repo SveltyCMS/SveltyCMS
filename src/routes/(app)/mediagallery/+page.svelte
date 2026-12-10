@@ -139,6 +139,7 @@
 	);
 
 	let { data }: { data: PageData } = $props();
+	const canWriteMedia = $derived((data as { canWriteMedia?: boolean }).canWriteMedia === true);
 
 	// State
 	//
@@ -914,6 +915,7 @@
 		// Wire the grid's empty-state "Upload First File" button, which dispatches
 		// an `externalUpload` event with the chosen files.
 		const onExternalUpload = (e: Event) => {
+			if (!canWriteMedia) return;
 			const detail = (e as CustomEvent<{ files: FileList }>).detail;
 			if (detail?.files) uploadFiles(detail.files);
 		};
@@ -1362,10 +1364,12 @@
 					files[index] = updatedFile;
 				}
 			},
-			onEdit: (f: MediaImage) => {
-				modalState.close();
-				handleEditImage(f);
-			},
+			onEdit: canWriteMedia
+				? (f: MediaImage) => {
+						modalState.close();
+						handleEditImage(f);
+					}
+				: undefined,
 			onDelete: (f: MediaBase | MediaImage) => {
 				modalState.close();
 				handleDeleteImage(f);
@@ -1483,61 +1487,64 @@
 	titleCompact={true}
 >
 	{#snippet actions()}
-		<div class="flex items-center gap-1 sm:gap-1.5">
-			<Button
-				variant="surface"
-				size="sm"
-				onclick={() => handleCreateFolder()}
-				aria-label={mediagallery_create_folder()}
-				data-testid="media-create-folder"
-				class="h-9 gap-1.5 px-2 sm:px-3"
-			>
-				<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
-				<span class="hidden sm:inline">{mediagallery_new_folder()}</span>
-			</Button>
+		{#if canWriteMedia}
+			<div class="flex items-center gap-1 sm:gap-1.5">
+				<Button
+					variant="surface"
+					size="sm"
+					onclick={() => handleCreateFolder()}
+					aria-label={mediagallery_create_folder()}
+					data-testid="media-create-folder"
+					class="h-9 gap-1.5 px-2 sm:px-3"
+				>
+					<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
+					<span class="hidden sm:inline">{mediagallery_new_folder()}</span>
+				</Button>
 
-			<span class="hidden h-4 w-px bg-(--admin-border-default) sm:block" aria-hidden="true"></span>
+				<span class="hidden h-4 w-px bg-(--admin-border-default) sm:block" aria-hidden="true"
+				></span>
 
-			<Button
-				size="sm"
-				variant="primary"
-				onclick={() => fileUploadInput?.click()}
-				disabled={isUploading}
-				aria-busy={isUploading}
-				class="h-9 gap-1.5 px-2 sm:px-3"
-			>
-				<iconify-icon
-					icon={isUploading ? 'mdi:loading' : 'mdi:upload'}
-					width="18"
-					class={isUploading ? 'animate-spin' : ''}
-				></iconify-icon>
-				<span class="hidden sm:inline">{isUploading ? `Uploading…` : 'Quick upload'}</span>
-				<span class="sr-only sm:hidden">{isUploading ? 'Uploading' : 'Quick upload'}</span>
-			</Button>
+				<Button
+					size="sm"
+					variant="primary"
+					onclick={() => fileUploadInput?.click()}
+					disabled={isUploading}
+					aria-busy={isUploading}
+					class="h-9 gap-1.5 px-2 sm:px-3"
+				>
+					<iconify-icon
+						icon={isUploading ? 'mdi:loading' : 'mdi:upload'}
+						width="18"
+						class={isUploading ? 'animate-spin' : ''}
+					></iconify-icon>
+					<span class="hidden sm:inline">{isUploading ? `Uploading…` : 'Quick upload'}</span>
+					<span class="sr-only sm:hidden">{isUploading ? 'Uploading' : 'Quick upload'}</span>
+				</Button>
 
-			<Button
-				size="sm"
-				variant="surface"
-				href={`/mediagallery/upload-media${data.currentFolder?._id ? `?folderId=${data.currentFolder._id}` : ''}`}
-				title="Stage several files in a queue before uploading"
-				class="h-9 gap-1.5 px-2 sm:px-3"
-			>
-				<iconify-icon icon="mdi:upload-multiple" width="18"></iconify-icon>
-				<span class="hidden sm:inline">Queue</span>
-				<span class="sr-only sm:hidden">Open the staged upload queue</span>
-			</Button>
+				<Button
+					size="sm"
+					variant="surface"
+					href={`/mediagallery/upload-media${data.currentFolder?._id ? `?folderId=${data.currentFolder._id}` : ''}`}
+					title="Stage several files in a queue before uploading"
+					class="h-9 gap-1.5 px-2 sm:px-3"
+				>
+					<iconify-icon icon="mdi:upload-multiple" width="18"></iconify-icon>
+					<span class="hidden sm:inline">Queue</span>
+					<span class="sr-only sm:hidden">Open the staged upload queue</span>
+				</Button>
 
-			<input
-				aria-label={mediagallery_upload()}
-				type="file"
-				multiple
-				class="hidden"
-				bind:this={fileUploadInput}
-				onchange={handleUpload}
-				accept={MEDIA_UPLOAD_ACCEPT}
-				data-testid="media-upload-input"
-			/>
-		</div>
+				<input
+					aria-label={mediagallery_upload()}
+					type="file"
+					multiple
+					class="hidden"
+					bind:this={fileUploadInput}
+					onchange={handleUpload}
+					accept={MEDIA_UPLOAD_ACCEPT}
+					data-testid="media-upload-input"
+				/>
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if isUploading}
@@ -2175,8 +2182,9 @@
 						loadError={galleryFetchError}
 						onRetryLoad={retryGalleryLoad}
 						{hasActiveFilters}
+						canUpload={canWriteMedia}
 						onClearFilters={clearMediaFilters}
-						onCreateFolder={() => handleCreateFolder()}
+						onCreateFolder={canWriteMedia ? () => handleCreateFolder() : undefined}
 						serverHasMore={mediaPagination.hasNextPage}
 						{isLoadingMore}
 						isRefreshing={isSearching}
@@ -2205,8 +2213,8 @@
 						onRetryLoad={retryGalleryLoad}
 						{hasActiveFilters}
 						onClearFilters={clearMediaFilters}
-						onUpload={() => fileUploadInput?.click()}
-						onCreateFolder={() => handleCreateFolder()}
+						onUpload={canWriteMedia ? () => fileUploadInput?.click() : undefined}
+						onCreateFolder={canWriteMedia ? () => handleCreateFolder() : undefined}
 						serverHasMore={mediaPagination.hasNextPage}
 						serverTotal={mediaPagination.total}
 						serverLoaded={files.length}

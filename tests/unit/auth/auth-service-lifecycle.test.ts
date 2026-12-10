@@ -1367,9 +1367,9 @@ describe("Auth service lifecycle & full method surface", () => {
         success: true,
         data: makeUser({ password: validHash, blocked: true }),
       });
-      expect(
-        await auth.authenticate("blocked@example.com", "ValidPass1!", "t1" as DatabaseId),
-      ).toBeNull();
+      await expect(
+        auth.authenticate("blocked@example.com", "ValidPass1!", "t1" as DatabaseId),
+      ).rejects.toThrow(/Account is disabled/i);
       expect(boundarySpies.auditLog).toHaveBeenLastCalledWith(
         "Login failed: account_blocked",
         expect.objectContaining({ email: "blocked@example.com" }),

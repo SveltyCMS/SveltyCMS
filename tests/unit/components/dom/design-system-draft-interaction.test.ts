@@ -182,4 +182,53 @@ describe("Design System — draft/discard state (client interaction)", () => {
       cleanup();
     }
   });
+
+  it("does not fetch marketplace themes on mount when user is not admin (F-008)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: true, items: [], source: "local" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const { cleanup } = renderPage(DesignSystemPage, {
+      adminTheme: structuredClone(ADMIN_THEME),
+      themes: structuredClone(THEMES),
+      features: structuredClone(FEATURES),
+      isAdmin: false,
+      user: { _id: "u-editor", email: "editor@example.com", role: "editor", preferences: {} },
+    });
+    try {
+      await settle();
+      const marketplaceCalls = fetchSpy.mock.calls.filter(([url]) =>
+        String(url).includes("/api/marketplace"),
+      );
+      expect(marketplaceCalls).toHaveLength(0);
+    } finally {
+      fetchSpy.mockRestore();
+      cleanup();
+    }
+  });
+
+  it("fetches marketplace themes on mount when user is admin (F-008)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: true, items: [], source: "local" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const { cleanup } = await mount();
+    try {
+      await vi.waitFor(() => {
+        const marketplaceCalls = fetchSpy.mock.calls.filter(([url]) =>
+          String(url).includes("/api/marketplace"),
+        );
+        expect(marketplaceCalls).toHaveLength(1);
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      cleanup();
+    }
+  });
 });

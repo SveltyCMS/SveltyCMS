@@ -10,6 +10,8 @@
  * - no dependency on `node:*` (runs in the browser bundle)
  */
 
+import { extractUploadErrorMessage } from "./media-utils";
+
 export const TUS_UPLOAD_THRESHOLD_BYTES = 6 * 1024 * 1024;
 export const TUS_CHUNK_SIZE = 5 * 1024 * 1024;
 export const TUS_CLIENT_MAX_BYTES = 15 * 1024 * 1024;
@@ -127,7 +129,9 @@ async function createSession(file: File, options: TusUploadOptions): Promise<str
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(body || `Could not start resumable upload (${response.status})`);
+    throw new Error(
+      extractUploadErrorMessage(response.status, body, "Could not start resumable upload"),
+    );
   }
   const location = response.headers.get("location");
   if (!location) throw new Error("Resumable upload start returned no Location");
@@ -177,7 +181,7 @@ async function patchChunk(
   }
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(body || `Chunk upload failed (${response.status})`);
+    throw new Error(extractUploadErrorMessage(response.status, body, "Chunk upload failed"));
   }
   const next = Number(response.headers.get("upload-offset"));
   return {

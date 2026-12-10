@@ -1009,16 +1009,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
                     rowPlaceholders.push("default");
                     continue;
                   }
-                  if (v instanceof Date) {
-                    params.push(v.toISOString());
-                    rowPlaceholders.push(`$${params.length}`);
-                  } else if (v !== null && typeof v === "object" && !Array.isArray(v)) {
-                    params.push(JSON.stringify(v));
-                    rowPlaceholders.push(isJson ? `$${params.length}::jsonb` : `$${params.length}`);
-                  } else {
-                    params.push(v);
-                    rowPlaceholders.push(`$${params.length}`);
-                  }
+                  params.push(bindPgParam(v, isJson));
+                  rowPlaceholders.push(isJson ? `$${params.length}::jsonb` : `$${params.length}`);
                 }
                 valuesSql.push(`(${rowPlaceholders.join(", ")})`);
               }
@@ -1699,7 +1691,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
         const url = new URL(effectiveConnection);
         const { detectPostgresSocketDir, preferIpv4Loopback } = await import("../db-local-socket");
-        const socketDir = preferTcp ? undefined : detectPostgresSocketDir(url.hostname);
+        const urlPort = url.port ? Number(url.port) : undefined;
+        const socketDir = preferTcp ? undefined : detectPostgresSocketDir(url.hostname, urlPort);
         const hw = getHardwareProfile();
         // 🚀 POOL SIZING: the hardware profile OWNS the default — it is CPU- and
         // memory-derived (2 × budget cores, memory-capped), so a 1-core/512 MB
@@ -1746,10 +1739,11 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
         const { detectPostgresSocketDir, preferIpv4Loopback } = await import("../db-local-socket");
         const rawHost = c.host || c.DB_HOST || "127.0.0.1";
-        const socketDirObj = preferTcp ? undefined : detectPostgresSocketDir(rawHost);
+        const rawPort = Number(c.port || c.DB_PORT || 5432);
+        const socketDirObj = preferTcp ? undefined : detectPostgresSocketDir(rawHost, rawPort);
         options = {
           host: socketDirObj || preferIpv4Loopback(String(rawHost)),
-          port: Number(c.port || c.DB_PORT || 5432),
+          port: rawPort,
           user: c.user || c.DB_USER || "postgres",
           password: c.password || c.DB_PASSWORD || "",
           database: c.database || c.DB_NAME,

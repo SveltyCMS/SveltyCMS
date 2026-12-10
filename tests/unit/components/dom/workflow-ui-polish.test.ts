@@ -215,6 +215,72 @@ describe("A10 UI — Friendly actor names in WorkflowActions", () => {
       cleanup();
     }
   });
+
+  it("renders Confirm Move as a primary action button in transition confirmation", async () => {
+    const definition: WorkflowDefinition = {
+      _id: "wf-1",
+      collectionId: "posts",
+      name: "Editorial",
+      states: [
+        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
+        { id: "review", label: "In Review", color: "#fbbf24" },
+      ],
+      transitions: [{ id: "t1", from: "draft", to: "review", label: "Submit for Review" }],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("entryId=")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            _id: "inst-2",
+            entryId: "e-confirm",
+            collectionId: "posts",
+            currentState: "draft",
+            history: [],
+            allowedTransitions: [
+              {
+                id: "t1",
+                from: "draft",
+                to: "review",
+                label: "Submit for Review",
+                requiresComment: false,
+                allowed: true,
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ success: true, data: definition });
+    });
+
+    const { target, cleanup } = renderComponent(WorkflowActions, {
+      collectionId: "posts",
+      entryId: "e-confirm",
+    });
+
+    try {
+      await vi.waitFor(() => {
+        expect(target.textContent).toContain("Submit for Review");
+      });
+
+      const transitionBtn = Array.from(target.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("Submit for Review"),
+      );
+      expect(transitionBtn).toBeTruthy();
+      await click(transitionBtn);
+
+      const confirmBtn = target.querySelector<HTMLButtonElement>(
+        "[data-testid=workflow-transition-confirm]",
+      );
+      expect(confirmBtn).toBeTruthy();
+      expect(confirmBtn?.textContent).toContain("Confirm Move");
+      expect(confirmBtn?.className).toContain("preset-filled-primary-500");
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe("A11 — Clickable transition label pills and responsive toolbar", () => {

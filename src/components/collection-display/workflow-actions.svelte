@@ -371,7 +371,7 @@
 								Cancel
 							</Button>
 							<Button
-								variant="tertiary"
+								variant="primary"
 								onclick={() => triggerTransition(selectedTargetStateId)}
 								size="sm"
 								class="text-[10px]"

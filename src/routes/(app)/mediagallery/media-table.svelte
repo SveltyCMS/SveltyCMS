@@ -30,7 +30,11 @@
 	import SmartTableShell from '@components/ui/smart-table/smart-table-shell.svelte';
 	import ColumnResizeHandle from '@components/ui/smart-table/column-resize-handle.svelte';
 	import MediaTableRowMenu from './media-table-row-menu.svelte';
-	import { mediaDisplayUrl, mediaPreviewCandidates } from '@utils/media/media-utils';
+	import {
+		attachImageEvents,
+		mediaDisplayUrl,
+		mediaPreviewCandidates
+	} from '@utils/media/media-utils';
 	import { triggerMediaDownload } from '@utils/media/download';
 	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
@@ -588,7 +592,9 @@
 										decoding="async"
 										draggable="false"
 										crossorigin="anonymous"
-										onerror={() => handlePreviewError(candidateUrls, previewKey, previewIndex)}
+										{@attach attachImageEvents(() => ({
+											onError: () => handlePreviewError(candidateUrls, previewKey, previewIndex)
+										}))}
 									/>
 								{:else if isImage}
 									<iconify-icon
@@ -871,7 +877,9 @@
 											decoding="async"
 											draggable="false"
 											crossorigin="anonymous"
-											onerror={() => handlePreviewError(candidateUrls, previewKey, previewIndex)}
+											{@attach attachImageEvents(() => ({
+												onError: () => handlePreviewError(candidateUrls, previewKey, previewIndex)
+											}))}
 										/>
 									{:else if isImage}
 										<iconify-icon

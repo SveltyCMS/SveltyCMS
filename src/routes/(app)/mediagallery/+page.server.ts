@@ -107,10 +107,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     const isAdminUser = locals.isAdmin === true || isAdmin(user);
 
     // Check the CALLER's roles (locals.roles is the whole tenant role catalog).
-    const hasMediaPermission =
-      isAdminUser ||
-      hasPagePermission(locals, "media:read") ||
-      hasPagePermission(locals, "media:write");
+    const canWriteMedia = isAdminUser || hasPagePermission(locals, "media:write");
+    const hasMediaPermission = canWriteMedia || hasPagePermission(locals, "media:read");
 
     if (!hasMediaPermission) {
       logger.warn(`User ${user._id} does not have permission to access media gallery`);
@@ -335,6 +333,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         hasNextPage: mediaResultPage.hasNextPage,
         hasPreviousPage: mediaResultPage.hasPreviousPage,
       },
+      /** Whether the caller holds `media:write` (gates upload/folder creation UI) */
+      canWriteMedia,
       /** Non-fatal media fetch error — surfaced inline with a Retry control */
       mediaLoadError: mediaResultPage.error ?? null,
     };

@@ -199,4 +199,14 @@ describe("Image component (SSR)", () => {
     expect(body).toContain('data-testid="hero-img"');
     expect(body).toContain('id="main-photo"');
   });
+
+  it("emits zero inline onload or onerror attributes in SSR HTML (F-018 CSP)", () => {
+    const { body } = renderImg({
+      asset: fullAsset,
+      onload: () => {},
+      onerror: () => {},
+    });
+    expect(body).not.toMatch(/\bonload=/i);
+    expect(body).not.toMatch(/\bonerror=/i);
+  });
 });

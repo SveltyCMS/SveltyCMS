@@ -273,6 +273,12 @@ describe("ModalEditToken (client interaction)", () => {
       const pressed = target.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
       expect(pressed?.textContent?.trim().toLowerCase()).toContain("editor");
       expect(pressed?.textContent?.trim().toLowerCase()).not.toContain("administrator");
+
+      const expiresSelect = target.querySelector<HTMLSelectElement>("#expires-select");
+      expect(expiresSelect).not.toBeNull();
+      expect(expiresSelect?.value).toBe("2 days");
+      const selectedOption = expiresSelect?.selectedOptions?.[0];
+      expect(selectedOption?.textContent).toContain("2 Days (default)");
     } finally {
       cleanup();
     }

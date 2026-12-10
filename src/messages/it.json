@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Snapshot",
   "sync_col_adapter": "Adattatore",
   "sync_col_resources": "Risorse",
-  "sync_col_created": "Creato"
+  "sync_col_created": "Creato",
+  "mediagallery_upload_forbidden_title": "Autorizzazione al caricamento richiesta",
+  "mediagallery_upload_forbidden_desc": "Il tuo ruolo consente di sfogliare i file multimediali, ma il caricamento richiede l’autorizzazione media:write. Contatta un amministratore se hai bisogno dell’accesso in scrittura.",
+  "mediagallery_back_to_gallery": "Torna alla galleria multimediale"
 }

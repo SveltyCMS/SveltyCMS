@@ -506,7 +506,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 <svelte:head><title>{siteName}</title></svelte:head>
 
 <DialogManager />
-<ToastContainer position="responsive" />
+<ToastContainer position={page.url.pathname.startsWith('/setup') ? 'top-right' : 'responsive'} />
 
 <div class="relative z-0">
 	<svelte:boundary>

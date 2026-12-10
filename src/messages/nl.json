@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Snapshot",
   "sync_col_adapter": "Adapter",
   "sync_col_resources": "Bronnen",
-  "sync_col_created": "Aangemaakt"
+  "sync_col_created": "Aangemaakt",
+  "mediagallery_upload_forbidden_title": "Uploadrechten vereist",
+  "mediagallery_upload_forbidden_desc": "Met uw rol kunt u media bekijken, maar voor uploaden is de machtiging media:write vereist. Neem contact op met een beheerder als u schrijfrechten nodig hebt.",
+  "mediagallery_back_to_gallery": "Terug naar mediagalerij"
 }

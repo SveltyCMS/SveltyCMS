@@ -40,6 +40,7 @@
 	let session = $state(createSiteSveditSession(initialDocument));
 	let lastExternalDoc = $state('');
 	let lastEmittedDoc = $state('');
+	let lastSeenDocRef = (() => session.doc)();
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	// Mobile-friendly edit mode: preview can switch to a read-only view. The
 	// server still decides whether editing is allowed at all (`editable`).
@@ -61,21 +62,28 @@
 		if (external !== lastExternalDoc && external !== lastEmittedDoc) {
 			lastExternalDoc = external;
 			session = createSiteSveditSession(document);
+			lastSeenDocRef = session.doc;
 		}
 	});
 
 	$effect(() => {
 		if (!editable || !onDocumentChange) return;
 
-		const snapshot = JSON.stringify($state.snapshot(session.doc));
-		if (snapshot === lastEmittedDoc || snapshot === lastExternalDoc) return;
+		// Svedit 0.16 copy-on-write guarantees session.doc reference identity only changes on edits,
+		// avoiding JSON.stringify($state.snapshot(...)) on every reactive tick before debounce.
+		const currentDocRef = session.doc;
+		if (currentDocRef === lastSeenDocRef) return;
+		lastSeenDocRef = currentDocRef;
 
 		if (saveTimer) clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
+			const snapshotObj = $state.snapshot(session.doc);
+			const snapshot = JSON.stringify(snapshotObj);
+			saveTimer = null;
+			if (snapshot === lastEmittedDoc || snapshot === lastExternalDoc) return;
 			lastEmittedDoc = snapshot;
 			lastExternalDoc = snapshot;
-			onDocumentChange($state.snapshot(session.doc) as SveditDocument);
-			saveTimer = null;
+			onDocumentChange(snapshotObj as SveditDocument);
 		}, 300);
 	});
 

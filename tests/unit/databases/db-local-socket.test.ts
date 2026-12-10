@@ -30,4 +30,10 @@ describe("db-local-socket", () => {
       expect(detectMysqlSocketPath("127.0.0.1")).toBeUndefined();
     }
   });
+
+  it("checks the configured port socket rather than hardcoding 5432 (F-005)", () => {
+    // Even if .s.PGSQL.5432 exists on a Unix host, a non-default port (e.g. 5433)
+    // must not match the 5432 socket directory when .s.PGSQL.5433 is absent.
+    expect(detectPostgresSocketDir("/nonexistent-pg-dir", 5433)).toBeUndefined();
+  });
 });

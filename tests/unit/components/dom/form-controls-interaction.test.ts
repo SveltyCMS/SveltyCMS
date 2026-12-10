@@ -17,6 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 import Input from "@src/components/ui/input.svelte";
 import Select from "@src/components/ui/select.svelte";
+import Stepper from "@src/components/ui/stepper.svelte";
 import Textarea from "@src/components/ui/textarea.svelte";
 import { renderComponent, select, typeText } from "./render";
 
@@ -144,6 +145,29 @@ describe("Textarea (client interaction)", () => {
       expect(textarea).toHaveAttribute("aria-invalid", "true");
       expect(textarea).toHaveAttribute("aria-describedby", "bio-error");
       expect(target.querySelector("[role=alert]")).toHaveTextContent("Too long");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("Stepper (client interaction)", () => {
+  it("renders skipped setup steps as Skipped instead of Pending step", () => {
+    const { target, cleanup } = renderComponent(Stepper, {
+      variant: "setup",
+      steps: [{ label: "System" }, { label: "Email" }, { label: "Complete" }],
+      currentStep: 2,
+      completedSteps: [true, false, false],
+      skippedSteps: [false, true, false],
+    });
+
+    try {
+      const skippedButton = target.querySelector<HTMLButtonElement>(
+        'button[aria-label="Email – Skipped"]',
+      );
+      expect(skippedButton).not.toBeNull();
+      expect(skippedButton?.textContent).toContain("–");
+      expect(target.querySelector('button[aria-label="Email – Pending step"]')).toBeNull();
     } finally {
       cleanup();
     }

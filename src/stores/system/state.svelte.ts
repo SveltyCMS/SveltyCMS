@@ -513,7 +513,7 @@ function deriveOverallState(services: SystemStateStore["services"]): SystemState
       break;
     }
     if (isCritical) {
-      if (status === "initializing" && svc.message.includes("recovery")) {
+      if (status === "initializing" && svc.message?.includes("recovery")) {
         anyRecovery = true;
       } else if (status === "unhealthy") {
         criticalUnhealthy = true;

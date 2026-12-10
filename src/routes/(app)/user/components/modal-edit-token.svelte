@@ -438,6 +438,7 @@ It handles token creation, updates, and deletion with proper validation and erro
 				<Select
 					id="expires-select"
 					label={modaltokenuser_tokenvalidity()}
+					placeholder=""
 					bind:value={tokenForm.data.expiresIn}
 					options={[
 						{ value: '2 hrs', label: usertoken_expires_2_hours() },

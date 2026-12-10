@@ -457,7 +457,6 @@ FIXES:
 		{#snippet trigger()}
 			<button
 				type="button"
-				aria-label="Toggle language menu"
 				class="flex h-10 items-center justify-center gap-1 rounded-(--admin-radius-input) border border-(--admin-border-default) bg-transparent px-2.5 text-sm text-surface-600 transition-colors hover:bg-surface-500/10 dark:text-surface-400"
 			>
 				<span class="font-medium lg:hidden">{currentLanguage.toUpperCase()}</span>

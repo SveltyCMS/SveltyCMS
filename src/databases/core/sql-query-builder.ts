@@ -63,6 +63,7 @@ import {
   convertArrayDatesToISO,
   convertDatesToISO,
   convertISOToDates,
+  convertIsoDatesForDrizzleWrite,
   createDatabaseError,
   getEffectiveTenantId,
   shouldBypassTenantCheck,
@@ -1813,10 +1814,15 @@ export class SqlQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> {
 
       // Single statement: merge inside the UPDATE (no read) when a patch is live.
       if (jsonPatch) this.core.applyJsonMergeToSet?.(prepared, table, jsonPatch);
-      const drizzleSet = convertISOToDates(
-        { ...prepared, updatedAt: prepared.updatedAt ?? new Date() },
-        this.dateConversionOptions,
-      ) as unknown as Record<string, unknown>;
+      const drizzleSet = (this.dialect.id === "postgresql"
+        ? convertIsoDatesForDrizzleWrite(
+            { ...prepared, updatedAt: prepared.updatedAt ?? new Date() },
+            this.collection,
+          )
+        : convertISOToDates(
+            { ...prepared, updatedAt: prepared.updatedAt ?? new Date() },
+            this.dateConversionOptions,
+          )) as unknown as Record<string, unknown>;
 
       let q = this.db.update(this.table).set(drizzleSet).$dynamic();
       if (this.conditions.length > 0) {

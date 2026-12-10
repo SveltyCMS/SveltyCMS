@@ -22,6 +22,7 @@ import LocalUpload from "@src/routes/(app)/mediagallery/upload-media/local-uploa
 import RemoteUpload from "@src/routes/(app)/mediagallery/upload-media/remote-upload.svelte";
 import type { MediaBase } from "@utils/media/media-models";
 import type { MediaUploadResult } from "@utils/media/upload-client";
+import { toast } from "@src/stores/toast.svelte.ts";
 import { click, press, renderComponent, settle, typeText } from "./render";
 
 const { mockUploadMediaFilesHandle, mockUploadRemoteUrls } = vi.hoisted(() => ({
@@ -615,6 +616,79 @@ describe("Upload UX — double-submit locks and plain-English inline error recov
       await click(retryBtn);
       expect(mockUploadMediaFilesHandle).toHaveBeenCalledTimes(2);
     } finally {
+      cleanup();
+    }
+  });
+
+  it("LocalUpload dismisses the optimizing toast once optimization finishes before upload completes", async () => {
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:preview-opt"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload: (() => void) | null = null;
+        onerror: ((ev: Event) => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onerror?.(new Event("error")));
+        }
+      },
+    );
+    const infoSpy = vi.spyOn(toast, "info");
+    const closeSpy = vi.spyOn(toast, "close");
+
+    mockUploadMediaFilesHandle.mockReturnValueOnce({
+      promise: Promise.resolve({
+        success: true,
+        files: [{ name: "photo.png", success: true }],
+      }),
+      cancel: vi.fn(),
+    });
+
+    const { target, cleanup } = renderComponent(
+      LocalUpload as never,
+      { folder: "global", onUploadComplete: vi.fn() } as never,
+    );
+    try {
+      await settle();
+
+      const optimizeCheckbox = target.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      expect(optimizeCheckbox).not.toBeNull();
+      expect(optimizeCheckbox?.checked).toBe(true);
+
+      const fileInput = target.querySelector<HTMLInputElement>('input[type="file"]');
+      const imageFile = new File(["png-bytes"], "photo.png", { type: "image/png" });
+      Object.defineProperty(fileInput, "files", {
+        configurable: true,
+        value: [imageFile],
+      });
+      fileInput?.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+
+      const submitBtn = target.querySelector<HTMLButtonElement>(
+        '[data-testid="media-upload-submit"]',
+      );
+      await click(submitBtn);
+      await vi.waitFor(() => {
+        expect(mockUploadMediaFilesHandle).toHaveBeenCalledTimes(1);
+      });
+      await settle();
+
+      expect(infoSpy).toHaveBeenCalledWith("Optimizing images before upload…");
+      const optimizingToastId = infoSpy.mock.results.find(
+        (r) => r.type === "return" && typeof r.value === "string",
+      )?.value;
+      expect(closeSpy).toHaveBeenCalledWith(optimizingToastId);
+      expect(toast.toasts.some((item) => item.message === "Optimizing images before upload…")).toBe(
+        false,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      infoSpy.mockRestore();
+      closeSpy.mockRestore();
+      toast.clear();
       cleanup();
     }
   });

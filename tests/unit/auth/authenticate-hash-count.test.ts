@@ -104,15 +104,28 @@ describe("Auth.authenticate — exactly one Argon2 verification per null return"
     expect(updateUserAttributes).toHaveBeenCalledTimes(1);
   });
 
-  it("blocked user: zero real verifies, one dummy verify", async () => {
+  it("blocked user + wrong password: one real verify, zero dummy verifies, returns null", async () => {
     const user = buildUser({ blocked: true });
     const { auth } = createHarness(user);
+    cryptoMocks.verifyPassword.mockResolvedValueOnce(false);
 
-    const result = await auth.authenticate(user.email, "SomePass1!");
+    const result = await auth.authenticate(user.email, "WrongPass1!");
 
     expect(result).toBeNull();
-    expect(cryptoMocks.verifyPassword).not.toHaveBeenCalled();
-    expect(cryptoMocks.verifyDummyPassword).toHaveBeenCalledTimes(1);
+    expect(cryptoMocks.verifyPassword).toHaveBeenCalledTimes(1);
+    expect(cryptoMocks.verifyDummyPassword).not.toHaveBeenCalled();
+  });
+
+  it("blocked user + correct password: one real verify, throws Account is disabled (F-022)", async () => {
+    const user = buildUser({ blocked: true });
+    const { auth } = createHarness(user);
+    cryptoMocks.verifyPassword.mockResolvedValueOnce(true);
+
+    await expect(auth.authenticate(user.email, "CorrectPass1!")).rejects.toThrow(
+      /Account is disabled/i,
+    );
+    expect(cryptoMocks.verifyPassword).toHaveBeenCalledTimes(1);
+    expect(cryptoMocks.verifyDummyPassword).not.toHaveBeenCalled();
   });
 
   it("user without a password: zero real verifies, one dummy verify", async () => {

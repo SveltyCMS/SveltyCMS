@@ -366,4 +366,71 @@ describe("per-user read state on shared role notifications", () => {
     });
     expect(await unreadCount(reviewerB)).toBe(0);
   });
+
+  it("resolves pending review notifications for all reviewers on state transition without touching author outcome messages", async () => {
+    const { deliver, listInbox, resolvePendingReviewNotifications, unreadCount } =
+      await loadDeliver();
+
+    await deliver({
+      tenantId: "tenant-1",
+      recipientRoleId: "reviewer",
+      kind: "notification",
+      subject: "Review required: In review",
+      body: "Waiting for review",
+      threadId: "entry-42",
+      dedupeKey: "workflow-transition:tenant-1:entry-42:review:reviewer:1",
+      metadata: {
+        source: "workflow",
+        collectionId: "posts",
+        entryId: "entry-42",
+        stateId: "review",
+      },
+    });
+    await deliver({
+      tenantId: "tenant-1",
+      recipientUserId: "u-author",
+      kind: "notification",
+      subject: "Approved: Published",
+      body: "Your entry was approved",
+      threadId: "entry-42",
+      dedupeKey: "workflow-author:tenant-1:entry-42:approved:2",
+      metadata: {
+        source: "workflow",
+        outcome: "approved",
+        collectionId: "posts",
+        entryId: "entry-42",
+        stateId: "approved",
+      },
+    });
+
+    const reviewerA = { tenantId: "tenant-1", userId: "u-reviewer-a", roleIds: ["reviewer"] };
+    const reviewerB = { tenantId: "tenant-1", userId: "u-reviewer-b", roleIds: ["reviewer"] };
+    const author = { tenantId: "tenant-1", userId: "u-author", roleIds: [] };
+
+    expect(await unreadCount(reviewerA)).toBe(1);
+    expect(await unreadCount(reviewerB)).toBe(1);
+
+    const resolved = await resolvePendingReviewNotifications({
+      tenantId: "tenant-1",
+      collectionId: "posts",
+      entryId: "entry-42",
+      resolvedToState: "approved",
+      resolvedByUserId: "u-reviewer-a",
+    });
+    expect(resolved).toBe(1);
+
+    // Pending review notice is now resolved for ALL holders of the reviewer role.
+    expect(await unreadCount(reviewerA)).toBe(0);
+    expect(await unreadCount(reviewerB)).toBe(0);
+    expect(await listInbox({ ...reviewerB, unreadOnly: true })).toHaveLength(0);
+    expect(state.rows[0].readAt).toBeInstanceOf(Date);
+    expect(state.rows[0].metadata).toMatchObject({
+      resolvedAt: expect.any(String),
+      resolvedToState: "approved",
+      resolvedBy: "u-reviewer-a",
+    });
+
+    // Author outcome message remains unread.
+    expect(await unreadCount(author)).toBe(1);
+  });
 });

@@ -37,7 +37,12 @@
 	import { tick } from 'svelte';
 	import { formatBytes } from '@utils/file';
 	import { toast } from '@src/stores/toast.svelte.ts';
-	import { mediaDisplayUrl, mediaThumbnailUrl, mediaUrl } from '@utils/media/media-utils';
+	import {
+		hasMediaWriteAccess,
+		mediaDisplayUrl,
+		mediaThumbnailUrl,
+		mediaUrl
+	} from '@utils/media/media-utils';
 	import { debounce } from '@utils/debounce';
 	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -164,12 +169,6 @@
 	 * `user.permissions` empty, so an empty list is not treated as a denial —
 	 * `PATCH /api/media/:id` stays the authority and reports 403 through the toast.
 	 */
-	type MediaDetailsPageData = {
-		isAdmin?: boolean;
-		user?: { permissions?: string[]; role?: string } | null;
-		layoutUser?: { permissions?: string[]; role?: string } | null;
-	};
-
 	/**
 	 * Whether this session may persist metadata. `onEdit`/`onDelete` are the write
 	 * channel the modal already receives (a read-only embed omits them); the
@@ -178,14 +177,7 @@
 	 */
 	const canWriteMedia = $derived.by(() => {
 		if (!onEdit && !onDelete) return false;
-		const data = page.data as MediaDetailsPageData | undefined;
-		if (data?.isAdmin === true) return true;
-		const role = data?.user?.role ?? data?.layoutUser?.role;
-		// The stock `guest` role is read-only by definition.
-		if (typeof role === 'string' && role.toLowerCase() === 'guest') return false;
-		const permissions = data?.user?.permissions ?? data?.layoutUser?.permissions;
-		if (!Array.isArray(permissions) || permissions.length === 0) return true;
-		return permissions.includes('media:write') || permissions.includes('system:admin');
+		return hasMediaWriteAccess(page.data);
 	});
 
 	const canGenerateAltText = $derived(file?.type === 'image' && canWriteMedia);
@@ -849,14 +841,16 @@
 							The stored file for this asset could not be loaded. Re-upload it from the Versions
 							tab.
 						</p>
-						<Button
-							variant="surface"
-							size="sm"
-							class="mt-1 h-8"
-							onclick={() => (activeTab = 'versions')}
-						>
-							Upload new version
-						</Button>
+						{#if canWriteMedia}
+							<Button
+								variant="surface"
+								size="sm"
+								class="mt-1 h-8"
+								onclick={() => (activeTab = 'versions')}
+							>
+								Upload new version
+							</Button>
+						{/if}
 					</div>
 				{:else}
 					<Image
@@ -1406,48 +1400,50 @@
 				</div>
 			{:else if activeTab === 'versions'}
 				<div in:fade={{ duration: 150 }} class="flex flex-col gap-4">
-					<div
-						class="flex flex-col items-center gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 text-center dark:border-surface-500/40 dark:bg-surface-900/60"
-					>
-						<iconify-icon
-							icon="mdi:cloud-upload-outline"
-							width="28"
-							class="text-(--admin-text-muted)"
-						></iconify-icon>
-						<div>
-							<h4 class="text-sm font-semibold text-surface-600 dark:text-surface-100">
-								Replace or Update File
-							</h4>
-							<p class="mt-1 text-xs text-(--admin-text-muted)">
-								Upload a new file. The current name is preserved and the old version is stored in
-								history.
-							</p>
-						</div>
-
-						<input
-							aria-label="Upload new version"
-							type="file"
-							bind:this={fileInputEl}
-							onchange={handleVersionUpload}
-							class="hidden"
-						/>
-						<Button
-							variant="surface"
-							size="sm"
-							onclick={triggerFileInput}
-							disabled={isUploadingVersion}
-							aria-label="Upload new version"
-							class="h-9 gap-1.5"
+					{#if canWriteMedia}
+						<div
+							class="flex flex-col items-center gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 text-center dark:border-surface-500/40 dark:bg-surface-900/60"
 						>
-							{#if isUploadingVersion}
-								<iconify-icon icon="mdi:loading" class="animate-spin" width="16"></iconify-icon>
-								<span>Uploading…</span>
-							{:else}
-								<iconify-icon icon="mdi:upload" width="16"></iconify-icon>
-								<span>Upload New Version</span>
-							{/if}
-						</Button>
-					</div>
+							<iconify-icon
+								icon="mdi:cloud-upload-outline"
+								width="28"
+								class="text-(--admin-text-muted)"
+							></iconify-icon>
+							<div>
+								<h4 class="text-sm font-semibold text-surface-600 dark:text-surface-100">
+									Replace or Update File
+								</h4>
+								<p class="mt-1 text-xs text-(--admin-text-muted)">
+									Upload a new file. The current name is preserved and the old version is stored in
+									history.
+								</p>
+							</div>
+
+							<input
+								aria-label="Upload new version"
+								type="file"
+								bind:this={fileInputEl}
+								onchange={handleVersionUpload}
+								class="hidden"
+							/>
+							<Button
+								variant="surface"
+								size="sm"
+								onclick={triggerFileInput}
+								disabled={isUploadingVersion}
+								aria-label="Upload new version"
+								class="h-9 gap-1.5"
+							>
+								{#if isUploadingVersion}
+									<iconify-icon icon="mdi:loading" class="animate-spin" width="16"></iconify-icon>
+									<span>Uploading…</span>
+								{:else}
+									<iconify-icon icon="mdi:upload" width="16"></iconify-icon>
+									<span>Upload New Version</span>
+								{/if}
+							</Button>
+						</div>
+					{/if}
 
 					{#if (file.versions?.length || 0) >= 2}
 						<div

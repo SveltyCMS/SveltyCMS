@@ -376,6 +376,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	let loadingMarketplace = $state(false);
 
 	async function loadMarketplaceThemes() {
+		if (!isAdmin) return;
 		loadingMarketplace = true;
 		try {
 			const result = await apiListMarketplaceThemes();
@@ -420,7 +421,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			userThemePrefs.apply(localPrefs as UserThemePreferences);
 		}
 		activeTab = resolveTabFromUrl(isAdmin);
-		loadMarketplaceThemes();
+		if (isAdmin) {
+			void loadMarketplaceThemes();
+		}
 		if (activeTab === 'overrides') {
 			// Scroll target for /user deep link
 			document

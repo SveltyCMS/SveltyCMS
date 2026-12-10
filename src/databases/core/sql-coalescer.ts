@@ -14,7 +14,7 @@
 
 import type { BaseEntity, BaseQueryOptions, DatabaseId } from "../db-interface";
 import { StatementCoalescer } from "./statement-coalescer";
-import { convertArrayDatesToISO, convertISOToDates } from "./relational-utils";
+import { convertArrayDatesToISO, convertIsoDatesForDrizzleWrite } from "./relational-utils";
 import type { RawFindResult } from "./drizzle-sql-helpers";
 
 /** Upper bound on Phase-2 update coalescer cache entries. */
@@ -65,15 +65,7 @@ export class SqlCoalescerManager {
           try {
             const drizzleBatch = this.ctx.persistTimestampsAsDate
               ? values
-              : values.map((row) =>
-                  convertISOToDates(
-                    { ...row },
-                    {
-                      ...this.ctx.convertDatesOptions,
-                      table: collection,
-                    },
-                  ),
-                );
+              : values.map((row) => convertIsoDatesForDrizzleWrite({ ...row }, collection));
             const query = this.ctx.getDrizzleInstance({}).insert(table).values(drizzleBatch);
             if (this.ctx.insertReturnsRows) {
               const results = await (query as any).returning();

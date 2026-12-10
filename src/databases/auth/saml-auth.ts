@@ -27,6 +27,7 @@ import { getSessionCookieName, isSecureCookieContext } from "./constants";
 import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
+import { generateSecureToken } from "@utils/native-utils";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
   findSamlSessions,
@@ -1060,24 +1061,45 @@ export async function handleSAMLLogoutRequest(params: {
   };
 }
 
+/** Resolves a safe CSP form-action origin for the IdP POST target. */
+function resolveSamlFormActionOrigin(targetUrl: string): string {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.origin;
+    }
+  } catch {
+    // catch-allow: invalid target URL falls back to self form-action in CSP header
+  }
+  return "'self'";
+}
+
 /** HTML auto-submitting form carrying a LogoutResponse (HTTP-POST binding). */
 function renderSamlPostForm(
   target: { url: string; samlResponse: string },
   relayState: string,
+  nonce: string,
 ): string {
   const relayInput = relayState
     ? `<input type="hidden" name="RelayState" value="${escapeXmlAttribute(relayState)}" />`
     : "";
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Signing out</title></head>
-<body onload="document.forms[0].submit()">
+<body>
 <noscript><p>Press the button to finish signing out.</p></noscript>
-<form method="post" action="${escapeXmlAttribute(target.url)}">
+<form id="saml-post-form" method="post" action="${escapeXmlAttribute(target.url)}">
 <input type="hidden" name="SAMLResponse" value="${escapeXmlAttribute(target.samlResponse)}" />
 ${relayInput}
 <noscript><input type="submit" value="Continue" /></noscript>
 </form>
-<script>document.forms[0].style.display = "none";</script>
+<script nonce="${escapeXmlAttribute(nonce)}">
+(function () {
+  var form = document.getElementById("saml-post-form");
+  if (!form) return;
+  form.style.display = "none";
+  form.submit();
+})();
+</script>
 </body></html>`;
 }
 
@@ -1087,9 +1109,15 @@ function samlSloResponse(result: SamlSloResult): Response {
     return json({ success: false, message: result.message }, { status: 400 });
   }
   if (result.formPost) {
-    return new Response(renderSamlPostForm(result.formPost, result.relayState), {
+    const nonce = generateSecureToken(16);
+    const formAction = resolveSamlFormActionOrigin(result.formPost.url);
+    return new Response(renderSamlPostForm(result.formPost, result.relayState, nonce), {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
+      },
     });
   }
   if (result.redirectUrl) {

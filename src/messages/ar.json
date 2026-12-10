@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "اللقطة",
   "sync_col_adapter": "المحول",
   "sync_col_resources": "الموارد",
-  "sync_col_created": "تاريخ الإنشاء"
+  "sync_col_created": "تاريخ الإنشاء",
+  "mediagallery_upload_forbidden_title": "مطلوب إذن للرفع",
+  "mediagallery_upload_forbidden_desc": "يتيح دورك تصفح الوسائط، لكن الرفع يتطلب صلاحية media:write. تواصل مع المسؤول إذا كنت بحاجة إلى صلاحية الكتابة.",
+  "mediagallery_back_to_gallery": "العودة إلى معرض الوسائط"
 }

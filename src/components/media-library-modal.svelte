@@ -20,12 +20,18 @@
 -->
 
 <script lang="ts">
+	import { page } from '$app/state';
 	import Button from '@components/ui/button.svelte';
 	import LocalUpload from '@src/routes/(app)/mediagallery/upload-media/local-upload.svelte';
 	import RemoteUpload from '@src/routes/(app)/mediagallery/upload-media/remote-upload.svelte';
 	import { logger } from '@utils/logger';
 	import type { MediaBase, MediaImage, MediaItem } from '@utils/media/media-models';
-	import { mediaDisplayUrl, mediaUrl } from '@utils/media/media-utils';
+	import {
+		attachImageEvents,
+		hasMediaWriteAccess,
+		mediaDisplayUrl,
+		mediaUrl
+	} from '@utils/media/media-utils';
 	import { modalState } from '@utils/modal.svelte';
 	import { formatBytes } from '@utils/file';
 	import { createAsyncResource } from '@utils/async-resource.svelte';
@@ -90,6 +96,7 @@
 	];
 
 	let activeTab = $state<'library' | 'local' | 'remote'>('library');
+	const canUploadMedia = $derived(hasMediaWriteAccess(page.data));
 	let density = $state<Density>('comfortable');
 	let searchQuery = $state('');
 	let typeFilter = $state<TypeFilter>('all');
@@ -384,36 +391,41 @@
 					</div>
 
 					<div class="flex flex-wrap gap-2">
-						<Button
-							variant="tertiary"
-							onclick={() => (activeTab = 'local')}
-							aria-pressed={activeTab === 'local'}
-							class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'local'
-								? ''
-								: 'preset-outlined-surface-500'}"
-						>
-							Local Upload
-						</Button>
+						{#if canUploadMedia}
+							<Button
+								variant="tertiary"
+								onclick={() => (activeTab = 'local')}
+								aria-pressed={activeTab === 'local'}
+								class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'local'
+									? ''
+									: 'preset-outlined-surface-500'}"
+							>
+								Local Upload
+							</Button>
+						{/if}
 						<Button
 							variant="tertiary"
 							onclick={() => (activeTab = 'library')}
-							aria-pressed={activeTab === 'library'}
-							class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'library'
+							aria-pressed={activeTab === 'library' || !canUploadMedia}
+							class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab ===
+								'library' || !canUploadMedia
 								? ''
 								: 'preset-outlined-surface-500'}"
 						>
 							Library
 						</Button>
-						<Button
-							variant="tertiary"
-							onclick={() => (activeTab = 'remote')}
-							aria-pressed={activeTab === 'remote'}
-							class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'remote'
-								? ''
-								: 'preset-outlined-surface-500'}"
-						>
-							Remote Upload
-						</Button>
+						{#if canUploadMedia}
+							<Button
+								variant="tertiary"
+								onclick={() => (activeTab = 'remote')}
+								aria-pressed={activeTab === 'remote'}
+								class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'remote'
+									? ''
+									: 'preset-outlined-surface-500'}"
+							>
+								Remote Upload
+							</Button>
+						{/if}
 					</div>
 				</div>
 
@@ -473,7 +485,7 @@
 		</header>
 
 		<main class="min-h-0 flex-1 overflow-y-auto p-1 sm:p-2">
-			{#if activeTab === 'local'}
+			{#if canUploadMedia && activeTab === 'local'}
 				<LocalUpload
 					{folder}
 					onUploadComplete={() => {
@@ -481,7 +493,7 @@
 						activeTab = 'library';
 					}}
 				/>
-			{:else if activeTab === 'library'}
+			{:else if activeTab === 'library' || !canUploadMedia}
 				{#if isLoading}
 					<div class="flex h-full items-center justify-center">
 						<iconify-icon
@@ -544,10 +556,13 @@
 											class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 will-change-transform group-hover:scale-105"
 											loading="lazy"
 											decoding="async"
-											onerror={(e) => {
-												const target = e.currentTarget as HTMLImageElement;
-												target.src = '/static/Default_User.svg';
-											}}
+											{@attach attachImageEvents(() => ({
+												onError: (e) => {
+													if (!e.currentTarget.src.endsWith('/static/Default_User.svg')) {
+														e.currentTarget.src = '/static/Default_User.svg';
+													}
+												}
+											}))}
 										/>
 									{:else}
 										<div
@@ -587,7 +602,7 @@
 						{/each}
 					</div>
 				{/if}
-			{:else if activeTab === 'remote'}
+			{:else if canUploadMedia && activeTab === 'remote'}
 				<RemoteUpload
 					{folder}
 					onUploadComplete={() => {
@@ -604,7 +619,7 @@
 			<Button variant="outline" type="button" onclick={handleClose} class="w-full sm:w-auto">
 				Cancel
 			</Button>
-			{#if activeTab === 'library'}
+			{#if activeTab === 'library' || !canUploadMedia}
 				<Button
 					variant="tertiary"
 					type="button"

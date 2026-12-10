@@ -57,11 +57,20 @@ quiet row never reads as more important than the current selection.
 	const bucketSum = $derived(
 		Object.values(facets).reduce((a: number, b) => a + (Number(b) || 0), 0)
 	);
-	// "All" is the LIST's own row count. The five buckets come from a separately
-	// cached facet query that does not carry the active search/filters, so summing
-	// them disagreed with the rows (and kept counting rows the list no longer shows).
-	// `total` is the same predicate set the rows were counted with.
-	const allCount = $derived(typeof total === 'number' ? total : bucketSum);
+	const hasFacetBuckets = $derived(Object.keys(facets).length > 0);
+	// When a status filter is active, `total` only counts the active status slice;
+	// and when facet buckets have resolved with counts, their sum equals
+	// Published + Draft + Unpublished + Scheduled + Archived. Fall back to `total`
+	// while facets are still loading/unavailable (`{}`) and no status filter is active.
+	const allCount = $derived(
+		active
+			? bucketSum
+			: hasFacetBuckets && bucketSum > 0
+				? bucketSum
+				: typeof total === 'number'
+					? total
+					: bucketSum
+	);
 	// Empty collections often arrive as `{ publish: 0, draft: 0, … }` — keys with no
 	// entries. Rendering the group then showed a lone "ALL" chip above an empty
 	// table, which looked like an unexplained control. Hide it unless there is

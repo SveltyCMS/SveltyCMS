@@ -972,7 +972,12 @@ function createSetupStore() {
       // Silently handle all probe failures — Redis detection is a best-effort optimization hint.
       // Common failures include: HTML error page returned as JSON (SyntaxError), network error,
       // or server not ready yet. None of these should be surfaced to the user.
-      const msg = e.message;
+      const msg =
+        e instanceof Error
+          ? e.message
+          : typeof e === "object" && e !== null && "message" in e
+            ? String((e as { message?: unknown }).message ?? "")
+            : String(e ?? "");
       if (msg.includes("Unexpected token") || msg.includes("not valid JSON")) {
         logger.debug(
           "[Setup] Redis probe: server returned non-JSON (may still be initializing). Skipping.",

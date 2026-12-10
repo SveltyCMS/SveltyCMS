@@ -52,6 +52,7 @@ import { setCollectionOrder } from "@utils/collection-order.server";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
 import { buildFindCacheKey } from "@src/services/sdk/namespaces/collections/read-pipeline";
+import { peekReadySchema } from "@src/services/sdk/namespaces/collections/schema-store";
 import { getWorkflowServiceLazy } from "@src/services/sdk/namespaces/collections/lazy-services";
 import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
 import { PROFILE_WRITE_ENABLED, profileSpan, profileMark } from "@utils/write-profiler";
@@ -880,7 +881,8 @@ async function validateBulkUpdatePayload(
   const schema =
     preloadedSchema !== undefined
       ? preloadedSchema
-      : ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
+      : (peekReadySchema(tenantId, collectionId) ??
+        ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null));
   if (!schema?.fields) return updates;
 
   const prepSchema = schema as unknown as Parameters<typeof prepareCollectionFields>[1];
@@ -986,7 +988,9 @@ async function executeCollectionCreate(
     (result as { id?: string } | undefined)?.id;
   if (result?.success && createdId) {
     const tid = tenantId ? String(tenantId) : undefined;
-    const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+    const schema =
+      peekReadySchema(tenantId, collectionId) ??
+      ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
     const wfCollectionId = String(schema?._id ?? collectionId);
     if (!workflowKnownAbsent(wfCollectionId, tid)) {
       try {
@@ -1052,7 +1056,9 @@ export async function handleCollectionUpdate(
       // entries remains strictly blocked.
       let stagePublishedEdit = false;
       const tid = tenantId ? String(tenantId) : undefined;
-      const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
+      const schema =
+        peekReadySchema(tenantId, collectionId) ??
+        ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
       const wfCollectionId = String(schema?._id ?? collectionId);
       if (!workflowKnownAbsent(wfCollectionId, tid)) {
         try {

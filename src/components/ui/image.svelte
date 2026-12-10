@@ -38,7 +38,7 @@ so installs that serve media from a separate origin (`MEDIASERVER_URL`) stay cor
 
 	import { browser, dev } from '$app/env';
 	import type { ThumbnailSet } from '@src/utils/media/media-models';
-	import { mediaDisplayUrl } from '@utils/media/media-utils';
+	import { attachImageEvents, mediaDisplayUrl } from '@utils/media/media-utils';
 
 	/* -------------------------------------------------------------------------- */
 	/*  Preset width ladder — maps preset names to thumbnail keys                 */
@@ -106,6 +106,7 @@ so installs that serve media from a separate origin (`MEDIASERVER_URL`) stay cor
 		class?: string;
 		/** Alt text (overrides asset.alt / asset.metadata.altText) */
 		alt?: string;
+		'data-testid'?: string;
 	};
 
 	let {
@@ -118,8 +119,45 @@ so installs that serve media from a separate origin (`MEDIASERVER_URL`) stay cor
 		priority = false,
 		class: className,
 		alt: altProp,
+		id,
+		title,
+		crossorigin,
+		referrerpolicy,
+		draggable,
+		style,
+		'data-testid': dataTestId,
+		'aria-label': ariaLabel,
+		'aria-describedby': ariaDescribedBy,
+		onload: onLoadProp,
+		onerror: onErrorProp,
 		...restProps
 	}: $$Props = $props();
+
+	/**
+	 * Syncs extra non-event HTML attributes (e.g. custom `data-*` / `aria-*`) on the client.
+	 * Intentionally avoids `{...restProps}` in the markup because Svelte 5's SSR compiler
+	 * unconditionally injects inline event shim attributes whenever a spread object is placed on
+	 * `<img>`, triggering CSP `script-src-attr` violations.
+	 */
+	function attachExtraAttributes(getAttrs: () => Record<string, unknown>) {
+		return (img: HTMLImageElement) => {
+			const applied: string[] = [];
+			const attrs = getAttrs();
+			for (const [key, value] of Object.entries(attrs)) {
+				if (key.startsWith('on') || value === undefined || value === null || value === false) {
+					continue;
+				}
+				const attrValue = value === true ? '' : String(value);
+				img.setAttribute(key, attrValue);
+				applied.push(key);
+			}
+			return () => {
+				for (const key of applied) {
+					img.removeAttribute(key);
+				}
+			};
+		};
+	}
 
 	/* -------------------------------------------------------------------------- */
 	/*  Derived values                                                             */
@@ -213,8 +251,21 @@ so installs that serve media from a separate origin (`MEDIASERVER_URL`) stay cor
 	fetchpriority={priority ? 'high' : undefined}
 	role={decorative ? 'presentation' : undefined}
 	aria-hidden={decorative ? 'true' : undefined}
+	aria-label={ariaLabel}
+	aria-describedby={ariaDescribedBy}
+	data-testid={dataTestId}
+	{id}
+	{title}
+	{crossorigin}
+	{referrerpolicy}
+	{draggable}
+	{style}
 	class={className}
 	style:background-image={placeholder ? `url("${placeholder}")` : undefined}
 	style:background-size={placeholder ? 'cover' : undefined}
-	{...restProps}
+	{@attach attachImageEvents(() => ({
+		onLoad: onLoadProp as ((e: Event & { currentTarget: HTMLImageElement }) => void) | undefined,
+		onError: onErrorProp as ((e: Event & { currentTarget: HTMLImageElement }) => void) | undefined
+	}))}
+	{@attach attachExtraAttributes(() => restProps)}
 />

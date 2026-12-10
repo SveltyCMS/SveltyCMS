@@ -20,6 +20,7 @@ Mount once per page that hosts media drag sources.
 <script lang="ts">
 	import Badge from '@components/ui/badge.svelte';
 	import Portal from '@components/ui/portal.svelte';
+	import { attachImageEvents } from '@utils/media/media-utils';
 	import { dndState } from '@thisux/sveltednd';
 	import {
 		MEDIA_DRAG_CONTAINER,
@@ -215,7 +216,7 @@ Mount once per page that hosts media drag sources.
 							class="h-full w-full object-cover"
 							draggable="false"
 							crossorigin="anonymous"
-							onerror={() => (imgFailed = true)}
+							{@attach attachImageEvents(() => ({ onError: () => (imgFailed = true) }))}
 						/>
 					{:else}
 						<div class="flex h-full w-full items-center justify-center bg-(--admin-bg-card)/80">

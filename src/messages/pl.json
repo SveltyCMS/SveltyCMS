@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Migawka",
   "sync_col_adapter": "Adapter",
   "sync_col_resources": "Zasoby",
-  "sync_col_created": "Utworzono"
+  "sync_col_created": "Utworzono",
+  "mediagallery_upload_forbidden_title": "Wymagane uprawnienia do przesyłania",
+  "mediagallery_upload_forbidden_desc": "Twoja rola pozwala przeglądać multimedia, ale przesyłanie wymaga uprawnienia media:write. Skontaktuj się z administratorem, jeśli potrzebujesz dostępu do zapisu.",
+  "mediagallery_back_to_gallery": "Powrót do galerii multimediów"
 }

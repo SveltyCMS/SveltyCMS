@@ -16,6 +16,7 @@ export type DbErrorClassification =
   | "DRIVER_MISSING"
   | "PERMISSION_DENIED"
   | "CASE_MISMATCH"
+  | "UNSUPPORTED_VERSION"
   | "UNKNOWN"
   | string;
 
@@ -97,6 +98,19 @@ export function classifyDatabaseError(
       : "";
 
   logger.error("🔍 Classifying database error:", { raw, code, engine });
+
+  // Unsupported server version (e.g., PostgreSQL < 18): surface the exact version message directly
+  if (/unsupported postgresql version|requires postgresql\s+\d+/i.test(lower)) {
+    const exactMessage = raw
+      .replace(/^(?:module initialization failed:\s*)?(?:database connection failed:\s*)?/i, "")
+      .trim();
+    return {
+      classification: "UNSUPPORTED_VERSION",
+      userFriendly: exactMessage || raw,
+      hint: "Upgrade PostgreSQL to version 18.0 or newer (18–19), or choose a different database engine.",
+      raw,
+    };
+  }
 
   // 3. Case Mismatch (MongoDB specific or generic)
   if (code === 13297 || lower.includes("db already exists with different case")) {

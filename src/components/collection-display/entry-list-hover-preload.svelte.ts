@@ -36,6 +36,7 @@ export interface EntryListHoverPreloadOptions {
   getTableData: () => CollectionEntry[];
   getMode: () => string;
   getPathname: () => string;
+  getCanWarmCache?: () => boolean;
 }
 
 export interface EntryListHoverPreloadController {
@@ -51,10 +52,12 @@ export function createEntryListHoverPreload({
   getTableData,
   getMode,
   getPathname,
+  getCanWarmCache,
 }: EntryListHoverPreloadOptions): EntryListHoverPreloadController {
   let hoverPreloadTimeout: ReturnType<typeof setTimeout> | null = null;
   const preloadedEntries = new SvelteMap<string, PreloadCacheEntry>();
   let isPreloadEnabled = $state(true);
+  let warmCacheBlocked = false;
 
   // Track hover patterns for predictive preloading
   const hoverPatterns = new SvelteMap<string, number>();
@@ -109,6 +112,7 @@ export function createEntryListHoverPreload({
   async function batchPreloadVisibleEntries(): Promise<void> {
     const collectionId = getCollectionId();
     if (!isPreloadEnabled || !browser || !collectionId) return;
+    if (warmCacheBlocked || getCanWarmCache?.() === false) return;
 
     const tableData = getTableData();
     const entriesToPreload = tableData.slice(0, 5);
@@ -124,11 +128,19 @@ export function createEntryListHoverPreload({
 
     const warm = async () => {
       try {
-        await fetch("/api/collections/warm-cache", {
+        const res = await fetch("/api/collections/warm-cache", {
           method: "POST",
           headers: clientJsonHeaders(),
           body: JSON.stringify({ collectionId, entryIds }),
         });
+
+        if (res.status === 401 || res.status === 403) {
+          warmCacheBlocked = true;
+          return;
+        }
+        if (!res.ok) {
+          return;
+        }
 
         const now = Date.now();
         for (const id of entryIds) {
@@ -155,7 +167,12 @@ export function createEntryListHoverPreload({
   $effect(() => {
     const tableData = getTableData();
     const mode = getMode();
-    if (tableData.length > 0 && mode === "view") {
+    if (
+      tableData.length > 0 &&
+      mode === "view" &&
+      !warmCacheBlocked &&
+      getCanWarmCache?.() !== false
+    ) {
       const timer = setTimeout(() => void batchPreloadVisibleEntries(), 2000);
       return () => clearTimeout(timer);
     }

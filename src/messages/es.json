@@ -3804,5 +3804,8 @@
   "sync_col_snapshot": "Instantánea",
   "sync_col_adapter": "Adaptador",
   "sync_col_resources": "Recursos",
-  "sync_col_created": "Creado"
+  "sync_col_created": "Creado",
+  "mediagallery_upload_forbidden_title": "Se requiere permiso de subida",
+  "mediagallery_upload_forbidden_desc": "Tu rol permite explorar los medios, pero subir archivos requiere el permiso media:write. Ponte en contacto con un administrador si necesitas acceso de escritura.",
+  "mediagallery_back_to_gallery": "Volver a la galería de medios"
 }

@@ -133,6 +133,8 @@ const SSR_NO_EXTERNAL = [
   "@thisux/sveltednd",
   "svelte-canvas",
   "svelte-awesome-color-picker",
+  "svedit",
+  "@svedit/core",
   "drizzle-orm",
 ];
 const SSR_NO_EXTERNAL_DEV = SSR_NO_EXTERNAL.filter((p) => p !== "drizzle-orm");

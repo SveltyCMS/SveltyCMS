@@ -202,7 +202,14 @@ export function applyAllSecurityHeaders(
       headers.set("Content-Security-Policy", GRAPHQL_PROD_CSP);
     }
   } else if (isApi) {
-    headers.set("Content-Security-Policy", API_CONTENT_SECURITY_POLICY);
+    // Allow explicit text/html API responses (e.g., SAML SLO auto-submit form or
+    // HTML 429 rate-limit page) to retain their nonced document CSP instead of
+    // overwriting it with API_CONTENT_SECURITY_POLICY (which drops nonces).
+    const existingCsp = headers.get("Content-Security-Policy");
+    const contentType = headers.get("Content-Type")?.toLowerCase() ?? "";
+    if (!(existingCsp && contentType.includes("text/html"))) {
+      headers.set("Content-Security-Policy", API_CONTENT_SECURITY_POLICY);
+    }
   } else if (svelteKitCsp) {
     const finalCsp = allowSameOriginFrame
       ? svelteKitCsp.replace(/frame-ancestors\s+'none'/i, "frame-ancestors 'self'")

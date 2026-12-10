@@ -307,6 +307,7 @@ export function buildFindCacheKey(params: BuildFindCacheKeyParams): string | nul
     offset === 0 &&
     !sort &&
     !decodedCursor &&
+    isEmptyQueryFilter(filter) &&
     !hasExtraQueryKeys(query);
 
   if (isDefaultList) {

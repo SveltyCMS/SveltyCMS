@@ -65,7 +65,11 @@ describe("User management layout", () => {
     // the scrollable strip cannot clip the active underline over it.
     expect(header?.className).toContain("shadow-[inset_0_-1px_0_0_var(--admin-border-default)]");
     expect(header?.querySelector('[role="tablist"]')).toBeTruthy();
-    expect(header?.querySelector('[data-testid="email-registration-token-btn"]')).toBeTruthy();
+    const inviteBtn = header?.querySelector<HTMLButtonElement>(
+      '[data-testid="email-registration-token-btn"]',
+    );
+    expect(inviteBtn).toBeTruthy();
+    expect(inviteBtn).toHaveAccessibleName("Invite User");
     // The tablist itself must not paint a second, shorter rule.
     expect(header?.querySelector('[role="tablist"]')?.className).not.toContain("shadow-[inset");
     expect(header?.querySelector('[role="tablist"]')?.className).not.toContain("border-b");

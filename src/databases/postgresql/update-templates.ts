@@ -83,7 +83,25 @@ export interface PostgresUpdateContext {
 
 export function bindPgParam(v: unknown, asJson: boolean): unknown {
   if (v === undefined) return null;
-  if (asJson) return v === null ? null : typeof v === "string" ? v : JSON.stringify(v);
+  if (asJson) {
+    if (v === null) return null;
+    if (typeof v === "string") {
+      const trimmed = v.trim();
+      if (
+        (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+        (trimmed.startsWith("[") && trimmed.endsWith("]"))
+      ) {
+        try {
+          JSON.parse(trimmed);
+          return trimmed;
+        } catch {
+          // Non-JSON text starting with `{`/`[` — JSON-encode as a scalar string.
+        }
+      }
+      return JSON.stringify(v);
+    }
+    return JSON.stringify(v);
+  }
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
   if (v instanceof Date) return v.toISOString();
   if (v !== null && typeof v === "object") return JSON.stringify(v);
@@ -281,10 +299,12 @@ export async function executePostgresBatchUpdateValues<T extends BaseEntity>(
       skipReturning,
     );
 
-    const toText = (val: unknown): string | null => {
-      if (val === null || val === undefined) return null;
-      if (typeof val === "object") return JSON.stringify(val);
-      return String(val);
+    const isJsonMap = columns.map((col) => ctx.getColumnTypePlan(table, col).isJson);
+
+    const toText = (val: unknown, asJson: boolean): string | null => {
+      const bound = bindPgParam(val, asJson);
+      if (bound === null || bound === undefined) return null;
+      return String(bound);
     };
 
     const results: T[] = [];
@@ -296,10 +316,12 @@ export async function executePostgresBatchUpdateValues<T extends BaseEntity>(
       const params: (string | null)[] = [];
       for (let r = 0; r < tpl.size; r++) {
         const row = r < chunk.length ? chunk[r] : null;
-        for (const col of columns) params.push(row ? toText(row.values[col]) : null);
+        for (let c = 0; c < columns.length; c++) {
+          params.push(row ? toText(row.values[columns[c]], isJsonMap[c]) : null);
+        }
         params.push(row ? String(row.id) : IMPOSSIBLE_ID);
         if (hasTenant) {
-          params.push(row ? toText(getEffectiveTenantId(row.options)) : IMPOSSIBLE_ID);
+          params.push(row ? toText(getEffectiveTenantId(row.options), false) : IMPOSSIBLE_ID);
         }
       }
 

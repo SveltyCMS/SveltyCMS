@@ -247,6 +247,8 @@ export default defineConfig({
           /@graphql-tools\//,
           /@envelop\//,
           /graphql-jit/,
+          /^svedit$/,
+          /@svedit\/core/,
         ],
       },
     },

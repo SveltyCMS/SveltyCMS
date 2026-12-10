@@ -79,7 +79,7 @@ import {
   assertSafeSqlIdentifier,
   convertArrayDatesToISO,
   convertDatesToISO,
-  convertISOToDates,
+  convertIsoDatesForDrizzleWrite,
   getEffectiveTenantId,
   registerNestedDataTable,
   registerTableSchema,
@@ -2304,7 +2304,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
       // (PostgreSQL) only convert on this rare fallback, not the raw hot path.
       const drizzleValues = this.persistTimestampsAsDate
         ? values
-        : convertISOToDates(values, { ...this.convertDatesOptions, table: collection });
+        : convertIsoDatesForDrizzleWrite({ ...values }, collection);
       const query = this.getDrizzleInstance(options).insert(table).values(drizzleValues);
       if (this.insertReturnsRows && !skipReturning && query.returning) {
         const result = await query.returning();
@@ -2467,9 +2467,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
         const drizzleBatch = this.persistTimestampsAsDate
           ? batchValues
-          : batchValues.map((row) =>
-              convertISOToDates({ ...row }, { ...this.convertDatesOptions, table: collection }),
-            );
+          : batchValues.map((row) => convertIsoDatesForDrizzleWrite({ ...row }, collection));
         const query = this.getDrizzleInstance(options).insert(table).values(drizzleBatch);
         if (this.insertReturnsRows && query.returning) {
           const results = await query.returning();
@@ -2622,7 +2620,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
     const drizzleUpdate = this.persistTimestampsAsDate
       ? values
-      : convertISOToDates(values, { ...this.convertDatesOptions, table: collection });
+      : convertIsoDatesForDrizzleWrite({ ...values }, collection);
     const query = this.getDrizzleInstance(options)
       .update(table)
       .set(drizzleUpdate)
@@ -2730,7 +2728,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
 
         const drizzleMany = this.persistTimestampsAsDate
           ? values
-          : convertISOToDates({ ...values }, { ...this.convertDatesOptions, table: collection });
+          : convertIsoDatesForDrizzleWrite({ ...values }, collection);
 
         // Atomic single UPDATE instead of N+1 sequential loop.
         // SQLite drizzle builders are lazy until `.run()`; awaiting the builder

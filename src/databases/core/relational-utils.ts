@@ -1074,6 +1074,14 @@ export function convertISOToDates(
  * would double-encode arrays on PostgreSQL.
  */
 export function convertIsoDatesForDrizzleWrite<T extends Record<string, any>>(
+  values: T,
+  table?: string,
+): T;
+export function convertIsoDatesForDrizzleWrite<T extends Record<string, any>>(
+  values: T[],
+  table?: string,
+): T[];
+export function convertIsoDatesForDrizzleWrite<T extends Record<string, any>>(
   values: T | T[],
   table?: string,
 ): T | T[] {

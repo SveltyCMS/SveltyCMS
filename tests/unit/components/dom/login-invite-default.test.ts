@@ -62,6 +62,11 @@ describe("Login page — invitation landing (retest m7)", () => {
         expect(rendered.target.querySelector("#usernamesignUp")).not.toBeNull();
       });
       expect(rendered.target.textContent).toContain("Complete Invitation");
+      const emailInput = rendered.target.querySelector<HTMLInputElement>("#emailsignUp");
+      expect(emailInput).not.toBeNull();
+      expect(emailInput?.value).toBe("invitee@example.com");
+      expect(emailInput?.readOnly).toBe(true);
+      expect(emailInput?.disabled).toBe(false);
     } finally {
       rendered.cleanup();
     }

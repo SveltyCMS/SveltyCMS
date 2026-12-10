@@ -337,7 +337,7 @@ test.describe.serial("User Profile Management", () => {
     // The email-registration-token control lives in the User Management tab.
     await openUserManagement(page);
 
-    await page.getByRole("button", { name: /Email User Registration token/i }).click();
+    await page.getByRole("button", { name: /Invite User/i }).click();
 
     // Scoped to the invitation dialog (retest m7: it no longer reuses the edit-token title)
     const tokenDialog = page.getByRole("dialog", { name: /Invite User/i });

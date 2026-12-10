@@ -65,6 +65,7 @@ export function sanitize(input: string): string {
   return result;
 }
 
+import type { Attachment } from "svelte/attachments";
 import type { MediaItem } from "./media-models";
 import { isStoredMedia } from "./media-values";
 
@@ -580,4 +581,132 @@ export function validateMediaFolder(value: string): MediaFolderValidation {
     }
   }
   return { ok: true, folder };
+}
+
+export interface ImageEventHandlers {
+  onLoad?: (event: Event & { currentTarget: HTMLImageElement }) => void;
+  onError?: (event: Event & { currentTarget: HTMLImageElement }) => void;
+}
+
+/**
+ * CSP-safe Svelte 5 attachment for `<img>` `load` / `error` listeners.
+ * Emits no `onload="this.__e=event"` / `onerror="this.__e=event"` SSR attributes
+ * (avoiding `script-src-attr` violations) and replays settled pre-hydration
+ * image states once after mount.
+ */
+export function attachImageEvents(
+  getHandlers: ImageEventHandlers | (() => ImageEventHandlers),
+): Attachment<HTMLImageElement> {
+  const resolveHandlers = typeof getHandlers === "function" ? getHandlers : () => getHandlers;
+
+  return (img) => {
+    let handled = false;
+    const handleLoad = (event: Event) => {
+      handled = true;
+      resolveHandlers().onLoad?.(event as Event & { currentTarget: HTMLImageElement });
+    };
+    const handleError = (event: Event) => {
+      handled = true;
+      resolveHandlers().onError?.(event as Event & { currentTarget: HTMLImageElement });
+    };
+
+    img.addEventListener("load", handleLoad);
+    img.addEventListener("error", handleError);
+
+    queueMicrotask(() => {
+      if (handled || !img.isConnected || !img.complete) return;
+      if (!(img.currentSrc || img.getAttribute("src"))) return;
+      const handlers = resolveHandlers();
+      const syntheticEvent = { currentTarget: img, target: img } as unknown as Event & {
+        currentTarget: HTMLImageElement;
+      };
+      if (img.naturalWidth > 0) {
+        handlers.onLoad?.(syntheticEvent);
+      } else {
+        handlers.onError?.(syntheticEvent);
+      }
+    });
+
+    return () => {
+      img.removeEventListener("load", handleLoad);
+      img.removeEventListener("error", handleError);
+    };
+  };
+}
+
+/**
+ * Client-side UI hint for whether the current session may upload/modify media.
+ * Prefers the server-resolved `canWriteMedia` boolean from layout/page data;
+ * falls back to admin/role/explicit-permissions inspection for standalone mounts.
+ */
+export function hasMediaWriteAccess(pageData: unknown): boolean {
+  const data = pageData as
+    | {
+        canWriteMedia?: boolean;
+        isAdmin?: boolean;
+        user?: { permissions?: string[]; role?: string } | null;
+        layoutUser?: { permissions?: string[]; role?: string } | null;
+      }
+    | null
+    | undefined;
+  if (typeof data?.canWriteMedia === "boolean") return data.canWriteMedia;
+  if (data?.isAdmin === true) return true;
+  const role = data?.user?.role ?? data?.layoutUser?.role;
+  if (typeof role === "string") {
+    const lower = role.toLowerCase();
+    if (lower === "guest" || lower === "reviewer") return false;
+  }
+  const permissions = data?.user?.permissions ?? data?.layoutUser?.permissions;
+  if (!Array.isArray(permissions) || permissions.length === 0) return true;
+  return permissions.includes("media:write") || permissions.includes("system:admin");
+}
+
+/**
+ * Extracts a safe, user-facing upload error message from an HTTP error payload.
+ * Never returns raw HTML or opaque JSON blobs; distinguishes 403 permission denials
+ * from 401 authentication errors so UI does not tell forbidden users to "Sign in again".
+ */
+export function extractUploadErrorMessage(
+  status: number,
+  responseText: string | undefined | null,
+  fallbackPrefix = "Upload failed",
+): string {
+  const trimmed = (responseText ?? "").trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        message?: unknown;
+        error?: unknown;
+        detail?: unknown;
+      };
+      const errorObj =
+        parsed.error && typeof parsed.error === "object"
+          ? (parsed.error as { message?: unknown })
+          : null;
+      const candidate =
+        (typeof errorObj?.message === "string" && errorObj.message.trim()) ||
+        (typeof parsed.message === "string" && parsed.message.trim()) ||
+        (typeof parsed.error === "string" && parsed.error.trim()) ||
+        (typeof parsed.detail === "string" && parsed.detail.trim()) ||
+        "";
+      if (candidate) return candidate;
+    } catch {
+      // catch-allow: non-JSON response falls through to status-based fallback
+    }
+  } else if (
+    trimmed.length > 0 &&
+    trimmed.length <= 240 &&
+    !trimmed.startsWith("[") &&
+    !trimmed.startsWith("<")
+  ) {
+    return trimmed;
+  }
+
+  if (status === 403) {
+    return "You do not have permission to upload media (403)";
+  }
+  if (status === 401) {
+    return "Authentication required to upload media (401)";
+  }
+  return `${fallbackPrefix} (${status})`;
 }

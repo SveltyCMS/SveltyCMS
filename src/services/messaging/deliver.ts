@@ -542,6 +542,106 @@ export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promi
   return total;
 }
 
+export interface ResolvePendingReviewsInput {
+  tenantId?: string | null;
+  entryId: string;
+  collectionId?: string;
+  /** Optional stage that was exited; when omitted, resolves any open review notification for the entry. */
+  fromStateId?: string;
+  resolvedToState?: string;
+  resolvedByUserId?: string;
+}
+
+/**
+ * Mark any unread workflow `"Review required:"` notifications for `entryId` as resolved.
+ *
+ * Unlike individual user reads (`markRead` storing per-user state in `metadata.readBy`),
+ * a workflow transition resolves the pending review globally by stamping `readAt` and
+ * recording resolution context in `metadata`, so other holders of that role stop seeing
+ * it as pending. Author outcome notices (`Changes requested:` / `Approved:`) are untouched.
+ */
+export async function resolvePendingReviewNotifications(
+  input: ResolvePendingReviewsInput,
+  db?: Adapter | null,
+): Promise<number> {
+  const entryId = String(input.entryId ?? "").trim();
+  if (!entryId) return 0;
+
+  const adapter = requireDb(db);
+  const tenantId = input.tenantId ? String(input.tenantId) : null;
+  const options = tenantOptions(tenantId);
+
+  const candidates = await adapter.crud.findMany<Message>(
+    MESSAGES_COLLECTION,
+    {
+      tenantId: tenantId as string | null,
+      threadId: entryId,
+      kind: "notification",
+      readAt: null,
+    } as unknown as QueryFilter<Message>,
+    { ...options, limit: MAX_INBOX_LIMIT, bypassCache: true },
+  );
+  if (!candidates.success || !Array.isArray(candidates.data) || candidates.data.length === 0) {
+    if (!candidates.success) {
+      logger.warn(
+        `[Messaging] resolvePendingReviewNotifications read failed: ${describe(candidates)}`,
+      );
+    }
+    return 0;
+  }
+
+  const resolvedAtDate = new Date();
+  const resolvedAtIso = nowISODateString();
+  let resolvedCount = 0;
+
+  for (const row of candidates.data) {
+    if (toEpochMs(row.readAt) !== null) continue;
+    const subject = typeof row.subject === "string" ? row.subject : "";
+    const dedupeKey = typeof row.dedupeKey === "string" ? row.dedupeKey : "";
+    const isReviewNotification =
+      subject.startsWith("Review required:") || dedupeKey.startsWith("workflow-transition:");
+    if (!isReviewNotification) continue;
+
+    const meta = parseMessageMetadata(row.metadata);
+    if (
+      input.collectionId &&
+      typeof meta.collectionId === "string" &&
+      meta.collectionId !== input.collectionId
+    ) {
+      continue;
+    }
+    if (
+      input.fromStateId &&
+      typeof meta.stateId === "string" &&
+      meta.stateId !== input.fromStateId
+    ) {
+      continue;
+    }
+
+    const nextMetadata: Record<string, unknown> = {
+      ...meta,
+      resolvedAt: resolvedAtIso,
+      ...(input.resolvedToState ? { resolvedToState: input.resolvedToState } : {}),
+      ...(input.resolvedByUserId ? { resolvedBy: String(input.resolvedByUserId) } : {}),
+    };
+
+    const written = await adapter.crud.update<Message>(
+      MESSAGES_COLLECTION,
+      row._id as DatabaseId,
+      {
+        readAt: resolvedAtDate,
+        metadata: nextMetadata,
+      } as EntityUpdate<Message>,
+      options,
+    );
+    if (written.success) {
+      resolvedCount += 1;
+    }
+  }
+
+  return resolvedCount;
+}
+
 /**
  * Mark rows addressed to the caller as read.
  *

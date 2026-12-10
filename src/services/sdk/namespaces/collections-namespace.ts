@@ -140,6 +140,7 @@ import {
   executeSearch,
   getStatusFacets as collectStatusFacets,
   type FindOptions,
+  type StatusFacetOptions,
 } from "./collections/find-many";
 import { executeFindById } from "./collections/find-one";
 import { executeDelete } from "./collections/delete-entry";
@@ -746,10 +747,7 @@ export class CollectionsNamespace {
    */
   public async getStatusFacets(
     collectionIdOrSchema: string | Schema,
-    input: {
-      tenantId?: string | DatabaseId | null;
-      totalItems?: number;
-    } = {},
+    input: StatusFacetOptions = {},
   ): Promise<StatusFacetCounts> {
     return collectStatusFacets(this, collectionIdOrSchema, input);
   }

@@ -52,6 +52,7 @@ import { summarizeListQueryMetrics } from "@utils/list-query-metrics";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { loadDraftResume } from "@utils/entry-drafts.server";
+import { workflowService } from "@src/services/background/workflow-service";
 import type { PageServerLoad } from "./$types";
 
 const SYSTEM_PAGES = new Set(["config", "user", "dashboard", "imageEditor", "email-previews"]);
@@ -180,6 +181,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     // with no content permissions could otherwise browse every collection. Gate
     // the page on the same capability the REST API requires, and require write
     // capability for the editor/create surface.
+    let isReadOnlyReview = false;
     if (locals.isAdmin !== true) {
       const roles = locals.roles ?? [];
       const canRead =
@@ -190,7 +192,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
         const canWrite =
           hasPermissionWithRoles(typedUser, "collections:write", roles) ||
           hasPermissionWithRoles(typedUser, "collection:write", roles);
-        if (!canWrite) throw error(403, "Forbidden");
+        const canTransitionWorkflow = hasPermissionWithRoles(
+          typedUser,
+          "workflow:transition",
+          roles,
+        );
+        if (isCreateForm && !canWrite) throw error(403, "Forbidden");
+        if (editEntryId && !canWrite) {
+          if (!canTransitionWorkflow) throw error(403, "Forbidden");
+          isReadOnlyReview = true;
+        }
       }
     }
 
@@ -229,7 +240,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       throw error(500, "CMS service is not initialized");
     }
     const cms = locals.cms;
-    const [draftResume, listResult] = await Promise.all([
+    const [draftResume, listResult, workflowDef, workflowInstance] = await Promise.all([
       draftResumePromise,
       cms.collections.find(String(currentCollection._id), {
         collection: currentCollection,
@@ -248,7 +259,25 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
         swr: true,
         includeFacets: true,
       }),
+      editEntryId
+        ? workflowService
+            .getWorkflowForCollection(String(currentCollection._id), tenantId ?? undefined)
+            .catch(() => null)
+        : Promise.resolve(null),
+      editEntryId
+        ? workflowService.getWorkflowInstance(editEntryId, tenantId ?? undefined).catch(() => null)
+        : Promise.resolve(null),
     ]);
+
+    const currentWorkflowState =
+      workflowDef && workflowInstance
+        ? (workflowDef.states.find((s) => s.id === workflowInstance.currentState) ?? null)
+        : null;
+    const isUnderReview = Boolean(
+      currentWorkflowState && !currentWorkflowState.isInitial && !currentWorkflowState.isFinal,
+    );
+    const isLockedUnderReview = isUnderReview && locals.isAdmin !== true;
+    const effectiveReadOnly = isReadOnlyReview || isLockedUnderReview;
 
     const entries = listResult.entries ?? listResult.data ?? [];
     const pagination = listResult.pagination;
@@ -267,6 +296,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
         : cms.collections.getStatusFacets(currentCollection, {
             tenantId,
             totalItems: pagination?.totalItems,
+            filter: listQuery.filter,
+            search: listQuery.search,
+            orGroups: listQuery.orGroups,
+            user: typedUser,
+            roles: locals.roles,
           })
     ).catch((err: unknown): StatusFacetCounts => {
       logger.debug("Status facets unavailable — chips render without counts", {
@@ -290,6 +324,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       // route. The layout owns `user` (same rule as config/access-management).
       isAdmin: locals.isAdmin,
       hasManageUsersPermission: locals.hasManageUsersPermission,
+      canCreate:
+        locals.isAdmin === true ||
+        hasPermissionWithRoles(typedUser, "collections:create", locals.roles ?? []) ||
+        hasPermissionWithRoles(typedUser, "collections:write", locals.roles ?? []),
       roles: locals.roles,
       siteName: getPublicSettingSync("SITE_NAME") || "SveltyCMS",
       contentLanguage,
@@ -301,6 +339,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       // @utils/entry-drafts.server). The editor shows the banner only for a
       // payload it can apply to the form it is about to open.
       draftResume,
+      readOnly: effectiveReadOnly,
+      lockedUnderReview: isLockedUnderReview,
+      reviewStateLabel: currentWorkflowState?.label ?? null,
       statusFacets,
       listMetrics,
     };

@@ -431,7 +431,7 @@ export function isPathActiveInPrefs(prefs: FloatingNavPrefs, pathname: string): 
   const system = findSystemEndpointByPath(norm);
   if (system) {
     if (system.fixed) return true;
-    return prefs.enabledSystemIds.includes(system.id);
+    return Array.isArray(prefs.enabledSystemIds) && prefs.enabledSystemIds.includes(system.id);
   }
   return prefs.favorites.some((f) => normalizeNavPath(f.path) === norm);
 }

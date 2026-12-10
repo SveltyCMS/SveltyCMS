@@ -20,7 +20,11 @@ import type { DatabaseId } from "@src/databases/db-interface";
 import { MediaService } from "@src/utils/media/media-service.server";
 import { error, isHttpError, isRedirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
-import { getAuthenticatedUser, requirePagePermission } from "@utils/page-guards.server";
+import {
+  getAuthenticatedUser,
+  hasPagePermission,
+  requirePagePermission,
+} from "@utils/page-guards.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 /** Map a storage rejection to the message the queue shows next to the file. */
@@ -38,11 +42,13 @@ function describeUploadFailure(filename: string, reason: unknown) {
 /** Folder name/path for the queue header; `null` means Media Root. */
 export const load: PageServerLoad = async ({ locals, url }) => {
   const folderId = url.searchParams.get("folderId")?.trim() || null;
+  let canWriteMedia = false;
   try {
     getAuthenticatedUser(locals);
     requirePagePermission(locals, "media:read", "Insufficient permissions to access media");
+    canWriteMedia = hasPagePermission(locals, "media:write");
     if (!dbAdapter || !folderId) {
-      return { folderId, folderName: null, folderPath: null };
+      return { folderId, folderName: null, folderPath: null, canWriteMedia };
     }
 
     // Explicit tenant scope — the raw module adapter is not request-bound and
@@ -60,13 +66,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       folderId,
       folderName: folder?.name ?? null,
       folderPath: folder?.path ?? null,
+      canWriteMedia,
     };
   } catch (err) {
     if (isHttpError(err) || isRedirect(err)) throw err;
     logger.warn(
       `upload-media folder lookup failed: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return { folderId, folderName: null, folderPath: null };
+    return { folderId, folderName: null, folderPath: null, canWriteMedia };
   }
 };
 

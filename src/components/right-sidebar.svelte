@@ -97,7 +97,7 @@
 	);
 
 	// --- Permissions & UI logic ---
-	let showSidebar = $derived(['edit', 'create'].includes(currentMode) && canWrite);
+	let showSidebar = $derived(!page.error && ['edit', 'create'].includes(currentMode) && canWrite);
 
 	// Theme-aware: show collections in end sidebar?
 	const themeCtx = getThemeContext();
@@ -393,6 +393,7 @@
 		}
 
 		failedSaveTarget = null;
+		const wasCreate = currentMode === 'create';
 		const success = await saveEntry(dataToSave);
 		if (!success) {
 			failedSaveTarget = saveTargetKey;
@@ -405,7 +406,12 @@
 		}
 
 		ui.forceUpdate();
-		await navigationManager.toList();
+		const savedEntryId = (collections.activeValue?._id ?? dataToSave._id) as string | undefined;
+		if (wasCreate && savedEntryId) {
+			await navigationManager.toEdit(String(savedEntryId));
+		} else {
+			await navigationManager.toList();
+		}
 	}
 </script>
 

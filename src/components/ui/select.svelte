@@ -147,10 +147,12 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 				)}
 			>
 				{#if placeholder && !options.some((o) => o.value === '')}
-					<option value="" disabled={!allowEmptySelection}>{placeholder}</option>
+					<option value="" disabled={!allowEmptySelection} selected={!value}>{placeholder}</option>
 				{/if}
 				{#each options as opt (opt.value)}
-					<option value={opt.value} disabled={opt.disabled}>{opt.label}</option>
+					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}
+						>{opt.label}</option
+					>
 				{/each}
 			</select>
 
@@ -225,10 +227,12 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 				)}
 			>
 				{#if placeholder && !options.some((o) => o.value === '')}
-					<option value="" disabled={!allowEmptySelection}>{placeholder}</option>
+					<option value="" disabled={!allowEmptySelection} selected={!value}>{placeholder}</option>
 				{/if}
 				{#each options as opt (opt.value)}
-					<option value={opt.value} disabled={opt.disabled}>{opt.label}</option>
+					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}
+						>{opt.label}</option
+					>
 				{/each}
 			</select>
 

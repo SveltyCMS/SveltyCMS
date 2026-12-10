@@ -32,6 +32,8 @@ import {
   type InboxScope,
   type Message,
 } from "@src/services/messaging/deliver";
+import { workflowService } from "@src/services/background/workflow-service";
+import type { WorkflowQueueItem } from "@src/types/workflow-types";
 
 /** One page of the inbox; older rows stay reachable through the count + prune. */
 const INBOX_LIMIT = 100;
@@ -123,22 +125,36 @@ function scopeFor(locals: App.Locals): InboxScope {
 
 export const load: PageServerLoad = async ({ locals }) => {
   const scope = scopeFor(locals);
+  const user = getAuthenticatedUser(locals);
+  const callerRoles = resolveCallerRoles(locals);
+  const tenantId = scope.tenantId ?? undefined;
   try {
-    const [rows, unread, emailNotifications] = await Promise.all([
+    const [rows, unread, emailNotifications, pendingQueue] = await Promise.all([
       listInbox({ ...scope, limit: INBOX_LIMIT }),
       unreadCount(scope),
       getEmailNotificationPreference({ userId: scope.userId, tenantId: scope.tenantId }),
+      workflowService.getPendingQueue(user, callerRoles, tenantId).catch((err) => {
+        logger.warn("[Inbox] could not load pending review queue:", err);
+        return [] as WorkflowQueueItem[];
+      }),
     ]);
     return {
       messages: rows.map(toDto),
       unread,
       emailNotifications,
+      pendingQueue,
       unavailable: false,
     };
   } catch (error) {
     rethrow(error);
     logger.warn("[Inbox] could not load messages:", error);
-    return { messages: [], unread: 0, emailNotifications: false, unavailable: true };
+    return {
+      messages: [],
+      unread: 0,
+      emailNotifications: false,
+      pendingQueue: [] as WorkflowQueueItem[],
+      unavailable: true,
+    };
   }
 };
 
@@ -190,4 +206,105 @@ export const actions: Actions = {
       return fail(500, { success: false, message: "Could not save the preference" });
     }
   },
+
+  /** Bulk-approve selected pending review items (first allowed forward transition). */
+  bulkApprove: async ({ request, locals }) => {
+    const form = await request.formData();
+    return runBulkTransition(locals, form, "approve");
+  },
+
+  /** Bulk-reject selected pending review items (first allowed backward transition). */
+  bulkReject: async ({ request, locals }) => {
+    const form = await request.formData();
+    return runBulkTransition(locals, form, "reject");
+  },
 };
+
+async function runBulkTransition(
+  locals: App.Locals,
+  form: FormData,
+  direction: "approve" | "reject",
+) {
+  const user = getAuthenticatedUser(locals);
+  const callerRoles = resolveCallerRoles(locals);
+  const tenantId = (locals.tenantId as string | null | undefined) ?? undefined;
+  const selected = form
+    .getAll("selected")
+    .map((v) => String(v).trim())
+    .filter(Boolean);
+  const comment = String(form.get("comment") ?? "").trim();
+
+  if (selected.length === 0) {
+    return fail(400, { success: false, message: "Select at least one review item." });
+  }
+  if (direction === "reject" && !comment) {
+    return fail(400, { success: false, message: "A rejection reason is required." });
+  }
+
+  let succeeded = 0;
+  let failed = 0;
+
+  for (const key of selected) {
+    const sep = key.indexOf("::");
+    if (sep <= 0) {
+      failed += 1;
+      continue;
+    }
+    const collectionId = key.slice(0, sep);
+    const entryId = key.slice(sep + 2);
+    try {
+      const [workflow, instance] = await Promise.all([
+        workflowService.getWorkflowForCollection(collectionId, tenantId),
+        workflowService.getWorkflowInstance(entryId, tenantId, collectionId),
+      ]);
+      if (!workflow || !instance) {
+        failed += 1;
+        continue;
+      }
+      const currentIndex = workflow.states.findIndex((s) => s.id === instance.currentState);
+      if (currentIndex === -1) {
+        failed += 1;
+        continue;
+      }
+      const entryAuthorId = await workflowService.resolveEntryAuthorId(
+        collectionId,
+        entryId,
+        tenantId,
+      );
+      const options = workflowService.getTransitionOptions(
+        workflow,
+        instance,
+        user,
+        callerRoles,
+        entryAuthorId,
+      );
+      const target = options.find((opt) => {
+        if (!opt.allowed) return false;
+        const toIndex = workflow.states.findIndex((s) => s.id === opt.to);
+        if (toIndex === -1) return false;
+        return direction === "approve" ? toIndex > currentIndex : toIndex < currentIndex;
+      });
+      if (!target) {
+        failed += 1;
+        continue;
+      }
+      await workflowService.transition(
+        entryId,
+        target.to,
+        user,
+        callerRoles,
+        tenantId,
+        comment || undefined,
+        undefined,
+        collectionId,
+      );
+      succeeded += 1;
+    } catch (error) {
+      rethrow(error);
+      logger.warn(`[Inbox] bulk ${direction} failed for ${key}:`, error);
+      failed += 1;
+    }
+  }
+
+  return { success: true, bulkAction: direction, succeeded, failed };
+}

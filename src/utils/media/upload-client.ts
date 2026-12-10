@@ -9,6 +9,7 @@
  * - optional client-side type filtering via `allowedTypes`
  */
 
+import { extractUploadErrorMessage } from "./media-utils";
 import { shouldUseTusUpload, uploadFileViaTus } from "./tus-upload-client";
 
 /** Use streaming endpoint when any file or total batch exceeds this size */
@@ -150,7 +151,10 @@ export function uploadViaFormActionHandle(
         finish({ success: true });
         return;
       }
-      finish({ success: false, message: `Upload failed (${xhr.status})` });
+      finish({
+        success: false,
+        message: extractUploadErrorMessage(xhr.status, xhr.responseText, "Upload failed"),
+      });
     };
     xhr.onerror = () => finish({ success: false, message: "Network error during upload" });
     xhr.onabort = () => finish({ success: false, message: "Upload cancelled", aborted: true });
@@ -206,7 +210,10 @@ export function uploadViaStreamApiHandle(
 
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
-        finish({ success: false, message: `Stream upload failed (${xhr.status})` });
+        finish({
+          success: false,
+          message: extractUploadErrorMessage(xhr.status, xhr.responseText, "Stream upload failed"),
+        });
         return;
       }
 
