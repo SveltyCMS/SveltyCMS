@@ -30,6 +30,12 @@ for the image editor canvas with reactive rendering.
 		strength: number;
 	}
 
+	interface CanvasActiveTool {
+		handleMouseDown?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+		handleMouseMove?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+		handleMouseUp?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+	}
+
 	// Props
 	let {
 		hasImage = false,
@@ -51,7 +57,7 @@ for the image editor canvas with reactive rendering.
 		containerRef?: HTMLDivElement;
 		containerWidth?: number;
 		containerHeight?: number;
-		activeTool?: any;
+		activeTool?: CanvasActiveTool | null;
 		ondrop?: (file: File) => void;
 		onupload?: () => void;
 		children?: Snippet;
@@ -573,7 +579,7 @@ for the image editor canvas with reactive rendering.
 			drawBlurRegions(
 				context,
 				imageElement,
-				Array.isArray(blurRegions) ? blurRegions : [],
+				Array.isArray(blurRegions) ? (blurRegions as BlurRegion[]) : [],
 				drawCrop
 			);
 			context.restore();
@@ -609,7 +615,7 @@ for the image editor canvas with reactive rendering.
 			drawBlurRegions(
 				context,
 				imageElement,
-				Array.isArray(blurRegions) ? blurRegions : [],
+				Array.isArray(blurRegions) ? (blurRegions as BlurRegion[]) : [],
 				drawCrop
 			);
 			context.restore();

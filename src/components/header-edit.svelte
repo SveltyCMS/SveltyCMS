@@ -35,7 +35,7 @@
 	import TranslationStatus from '@src/components/collection-display/translation-status.svelte';
 	import Toggle from '@components/ui/toggle.svelte';
 	import { formatDateTime } from '@utils/format-date';
-	import type { CollectionEntry } from '@src/content/types';
+	import type { CollectionEntry, FieldInstance } from '@src/content/types';
 	import { StatusTypes } from '@src/content/status';
 	// ParaglideJS
 	import {
@@ -177,7 +177,7 @@
 				collectionId: currentCollection?._id as string,
 				entryId: entryData._id as string,
 				targetStatus: (entryData._scheduledAction as string) || StatusTypes.publish,
-				entryPath: (entryData as any).path || undefined
+				entryPath: entryData.path || undefined
 			};
 
 			const res = await fetch('/api/system-jobs', {
@@ -201,17 +201,28 @@
 		}
 	}
 
+	type FieldNode = {
+		db_fieldName?: string;
+		name?: string;
+		label?: string;
+		fields?: FieldNode[];
+		[key: string]: unknown;
+	};
+
 	function getFieldLabel(key: string): string {
 		if (!key) return '';
-		const fields = (currentCollection?.fields || []) as any[];
+		const fields = (currentCollection?.fields || []) as unknown as FieldNode[];
 
-		function findField(list: any[], target: string): any {
+		function findField(list: FieldNode[], target: string): FieldNode | null {
 			for (const f of list) {
 				if (!f || typeof f !== 'object') continue;
 				if (f.db_fieldName === target || f.name === target || f.label === target) {
 					return f;
 				}
-				if (f.label && getFieldName(f, false) === target) {
+				if (
+					f.label &&
+					getFieldName(f as unknown as Partial<FieldInstance> & { label: string }, false) === target
+				) {
 					return f;
 				}
 				if (f.fields && Array.isArray(f.fields)) {

@@ -46,7 +46,7 @@ search filtering, and RTL support.
         onClick: () => void;
     }>;
     onClick?: () => void; // Per-node click handler (takes priority over onselect)
-    metadata?: any;       // Arbitrary metadata
+    metadata?: unknown;       // Arbitrary metadata
 }
 ```
 
@@ -111,11 +111,10 @@ search filtering, and RTL support.
 			onClick: (...args: any[]) => void;
 		}>;
 		onClick?: () => void;
-		metadata?: any;
+		metadata?: unknown;
 		href?: string;
 		path?: string;
 		preload?: 'hover' | 'viewport' | 'predict' | 'smart';
-		[key: string]: any;
 	}
 
 	/** External drop (e.g. media gallery items → folder nodes) via @thisux/sveltednd. */

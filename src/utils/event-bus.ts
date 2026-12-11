@@ -25,7 +25,8 @@ import { logger } from "./logger";
 // 🛡️ Server-only guard — prevents accidental import in browser bundles
 if (
   typeof window !== "undefined" &&
-  typeof (globalThis as any).process?.versions?.node === "undefined"
+  typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node ===
+    "undefined"
 ) {
   throw new Error(
     "[event-bus] This module is server-only. Do not import it in browser code or Svelte components.",
@@ -42,7 +43,7 @@ export enum SystemEvents {
 
 /**
  * Strongly typed event mapping — guarantees payload shapes at compile-time.
- * Events NOT in this map fall back to `any[]` via the generic signature.
+ * Events NOT in this map fall back to `unknown[]` via the generic signature.
  */
 export interface SystemEventPayloads {
   [SystemEvents.CONTENT_UPDATE]: {
@@ -75,11 +76,11 @@ class EventBus extends EventEmitter {
    * isolated wildcard emission.
    *
    * Events matching `SystemEventPayloads` keys get compile-time payload
-   * enforcement. Arbitrary string events fall back to `any[]`.
+   * enforcement. Arbitrary string events fall back to `unknown[]`.
    */
   emit<K extends keyof SystemEventPayloads | (string & {})>(
     event: K,
-    ...args: K extends keyof SystemEventPayloads ? [SystemEventPayloads[K]] : any[]
+    ...args: K extends keyof SystemEventPayloads ? [SystemEventPayloads[K]] : unknown[]
   ): boolean {
     let wasHandled = false;
 
@@ -108,11 +109,11 @@ class EventBus extends EventEmitter {
    */
   broadcast<K extends keyof SystemEventPayloads | (string & {})>(
     event: K,
-    data: K extends keyof SystemEventPayloads ? SystemEventPayloads[K] : any,
+    data: K extends keyof SystemEventPayloads ? SystemEventPayloads[K] : unknown,
   ): void {
     logger.debug(`[EventBus] Broadcasting event: ${String(event)}`);
     process.nextTick(() => {
-      (this.emit as any)(event, data);
+      (this.emit as (event: K, data: unknown) => boolean)(event, data);
     });
   }
 }

@@ -23,7 +23,7 @@ if (
   (typeof process !== "undefined" && process.env.NODE_ENV !== "test")
 ) {
   getSvelteKitState().then((mod) => {
-    if (mod) svelteKitPage = mod.page as any;
+    if (mod) svelteKitPage = mod.page as unknown as { data?: { systemLanguage?: string } };
   });
 }
 

@@ -179,4 +179,99 @@ describe("token routes handler", () => {
       expect(cms.auth.tokens.update).not.toHaveBeenCalled();
     });
   });
+
+  describe("GET /api/website-tokens", () => {
+    const instant = new Date("2026-01-02T03:04:05.678Z");
+
+    it("emits stored timestamps as canonical UTC ISO", async () => {
+      const cms = mockCms();
+      cms.websiteTokens = {
+        list: vi.fn().mockResolvedValue({
+          data: [
+            {
+              _id: "wt1",
+              name: "Demo",
+              createdAt: instant,
+              updatedAt: instant.getTime(),
+              expiresAt: instant.toISOString(),
+            },
+          ],
+          pagination: { totalItems: 1 },
+        }),
+      };
+      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
+      const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+        "website-tokens",
+      ]);
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.data[0]).toMatchObject({
+        createdAt: "2026-01-02T03:04:05.678Z",
+        updatedAt: "2026-01-02T03:04:05.678Z",
+        expiresAt: "2026-01-02T03:04:05.678Z",
+      });
+    });
+
+    it("re-serializes an unzoned SQL wall clock as UTC instead of labelling it Z", async () => {
+      const wallClock = "2026-02-03 04:05:06.789";
+      const cms = mockCms();
+      cms.websiteTokens = {
+        list: vi.fn().mockResolvedValue({
+          data: [{ _id: "wt2", name: "Legacy", createdAt: wallClock }],
+          pagination: { totalItems: 1 },
+        }),
+      };
+      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
+      const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+        "website-tokens",
+      ]);
+      const body = await res.json();
+      // Zone-less input is parsed in the process zone and emitted as the matching
+      // UTC instant, so the assertion holds under any runner TZ.
+      expect(body.data[0].createdAt).toBe(new Date(wallClock).toISOString());
+    });
+
+    it("reflects a create and a delete in the next list reads", async () => {
+      let rows: Array<Record<string, unknown>> = [
+        { _id: "a", name: "Alpha", createdAt: instant.toISOString() },
+      ];
+      const cms = mockCms();
+      cms.websiteTokens = {
+        list: vi.fn(async () => ({
+          data: rows.map((row) => ({ ...row })),
+          pagination: { totalItems: rows.length },
+        })),
+        create: vi.fn(async (input: { name: string }) => {
+          const row = { _id: "b", name: input.name, createdAt: instant.toISOString() };
+          rows = [row, ...rows];
+          return { success: true, data: row };
+        }),
+        delete: vi.fn(async (id: string) => {
+          rows = rows.filter((row) => row._id !== id);
+          return { success: true, data: undefined };
+        }),
+      };
+      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
+      const listIds = async () => {
+        const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+          "website-tokens",
+        ]);
+        return ((await res.json()).data as Array<{ _id: string }>).map((row) => row._id);
+      };
+
+      expect(await listIds()).toEqual(["a"]);
+
+      const created = await handleTokenRoutes(
+        mockEvent("POST", "", { name: "Beta" }),
+        cms,
+        "t1" as any,
+        ["website-tokens"],
+      );
+      expect(created.status).toBe(201);
+      expect(await listIds()).toEqual(["b", "a"]);
+
+      await handleTokenRoutes(mockEvent("DELETE", "b"), cms, "t1" as any, ["website-tokens", "b"]);
+      expect(await listIds()).toEqual(["a"]);
+    });
+  });
 });

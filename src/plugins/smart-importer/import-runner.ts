@@ -119,6 +119,8 @@ export interface MigrationImportResult {
   success: boolean;
   imported: number;
   failed: number;
+  /** Entries that could not be written, with the adapter/DLQ reason. */
+  failures?: Array<{ externalId: string; title: string; reason: string }>;
   transactionToken: string;
   timestamp: string;
   delta?: { new: number; changed: number; skipped: number };

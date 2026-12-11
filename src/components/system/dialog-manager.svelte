@@ -43,13 +43,34 @@
 	});
 
 	/* Derived state */
-	const title = $derived(modalState.active?.props?.title);
-	const size = $derived(modalState.active?.props?.size || 'md');
-	const modalClasses = $derived(modalState.active?.props?.modalClasses ?? '');
-	const dialogClass = $derived(modalState.active?.props?.dialogClass ?? '');
-	const contentClass = $derived(modalState.active?.props?.contentClass ?? '');
+	type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'editor' | 'fullscreen';
+	const asClassName = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+	const title = $derived.by(() => {
+		const value = modalState.active?.props?.title;
+		return typeof value === 'string' ? value : undefined;
+	});
+	const rawSize = $derived(modalState.active?.props?.size);
+	const size = $derived.by((): ModalSize => {
+		const value = rawSize;
+		return value === 'sm' ||
+			value === 'md' ||
+			value === 'lg' ||
+			value === 'xl' ||
+			value === '2xl' ||
+			value === 'editor' ||
+			value === 'fullscreen'
+			? value
+			: 'md';
+	});
+	const modalClasses = $derived(asClassName(modalState.active?.props?.modalClasses));
+	const dialogClass = $derived(asClassName(modalState.active?.props?.dialogClass));
+	const contentClass = $derived(asClassName(modalState.active?.props?.contentClass));
 	// Accessible name for content that renders its own header instead of `title`.
-	const ariaLabel = $derived(modalState.active?.props?.ariaLabel);
+	const ariaLabel = $derived.by(() => {
+		const value = modalState.active?.props?.ariaLabel;
+		return typeof value === 'string' ? value : undefined;
+	});
 	const ActiveComponent = $derived(modalState.active?.component);
 	const componentProps = $derived.by(() => {
 		if (!modalState.active?.props) return {};

@@ -14,6 +14,7 @@ export const WEBHOOK_EVENT_TYPES = [
   "entry:delete",
   "entry:publish",
   "entry:unpublish",
+  "entry:restore",
   "media:upload",
   "media:delete",
 ] as const;

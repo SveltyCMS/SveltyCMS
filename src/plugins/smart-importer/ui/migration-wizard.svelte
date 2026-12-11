@@ -34,6 +34,7 @@
 	import Progress from '@components/ui/progress.svelte';
 	import { inferTargetCollectionFromMigration } from '@plugins/smart-importer/infer-collection';
 	import {
+		describeImportCompletion,
 		postDetectAction,
 		postDryRunAction,
 		postRollbackAction
@@ -49,6 +50,12 @@
 	let isDragging = $state(false);
 	let detectedFormat = $state('');
 	let estimatedCount = $state(0);
+	let dryRunReport = $state<{
+		totalRows: number;
+		acceptedRows: number;
+		rejectedRows: number;
+		errors: Array<{ row: number; reason: string }>;
+	} | null>(null);
 	let isProcessing = $state(false);
 	let targetCollection = $state('');
 
@@ -71,6 +78,7 @@
 	// Results
 	let importResult = $state<any>(null);
 	let transactionToken = $state('');
+	const completionSummary = $derived(importResult ? describeImportCompletion(importResult) : null);
 
 	// Selection toggle state
 	let selectAllContentTypes = $state(true);
@@ -230,7 +238,17 @@
 			const data = await postDryRunAction(formData);
 
 			if (data.success) {
-				toast.success(`Dry run: ${data.estimatedItems} items would be imported`);
+				const items = typeof data.estimatedItems === 'number' ? data.estimatedItems : undefined;
+				if (typeof items === 'number') estimatedCount = items;
+				const report = data.importReport as typeof dryRunReport;
+				dryRunReport = report && typeof report === 'object' ? report : null;
+				if (dryRunReport && dryRunReport.rejectedRows > 0) {
+					toast.warning(
+						`Dry run: ${formatNumber(items ?? 0)} valid, ${formatNumber(dryRunReport.rejectedRows)} malformed row(s) skipped`
+					);
+				} else {
+					toast.success(`Dry run: ${items} items would be imported`);
+				}
 				goToStep(4);
 			} else {
 				toast.error(data.error || 'Validation failed');
@@ -304,14 +322,23 @@
 						transactionToken = payload.transactionToken || '';
 						importPercent = 100;
 						importPhase = 'completed';
+						estimatedCount = (payload.imported || 0) + (payload.failed || 0);
 						if (payload.scaffold?.collectionId) {
 							targetCollection = payload.scaffold.collectionId;
 						}
-						addLog(
-							'success',
-							`Import complete: ${payload.imported || 0} imported, ${payload.failed || 0} failed`
-						);
-						toast.success(`Import complete! ${payload.imported || 0} items imported`);
+						const summary = describeImportCompletion(payload);
+						if (summary.failed > 0) {
+							addLog(
+								'error',
+								`${summary.heading}: ${payload.imported || 0} imported, ${summary.failed} failed`
+							);
+							toast.warning(
+								`Import finished with ${summary.failed} error${summary.failed === 1 ? '' : 's'}`
+							);
+						} else {
+							addLog('success', `Import complete: ${payload.imported || 0} imported, 0 failed`);
+							toast.success(`Import complete! ${payload.imported || 0} items imported`);
+						}
 						goToStep(5);
 					} else if (payload.type === 'error') {
 						addLog('error', payload.error || 'Import failed');
@@ -857,6 +884,20 @@
 										? ` Checking ${selectedContentTypes.size} content type(s).`
 										: ''}
 								</p>
+								{#if dryRunReport && dryRunReport.rejectedRows > 0}
+									<div
+										class="mx-auto mt-3 max-w-2xl rounded border border-warning-500/30 bg-warning-500/10 p-3 text-start text-xs text-warning-500 dark:border-warning-500/40"
+									>
+										<p class="font-medium">
+											{dryRunReport.rejectedRows} malformed row(s) will be skipped:
+										</p>
+										<ul class="mt-1 list-disc ps-5">
+											{#each dryRunReport.errors.slice(0, 5) as error (error.row)}
+												<li>Row {error.row}: {error.reason}</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
 							</div>
 
 							<div class="flex justify-center gap-3">
@@ -884,7 +925,7 @@
 								<h3
 									class="flex items-center justify-center gap-1.5 text-xl font-semibold text-surface-900 dark:text-white"
 								>
-									{importResult ? 'Migration Complete' : 'Ready to Import'}
+									{completionSummary ? completionSummary.heading : 'Ready to Import'}
 									{@render helpTrigger(
 										'Import writes the entries as drafts and streams progress. The source file stays unchanged; roll back the whole transaction when Pro rollback is available.',
 										'Import and rollback'
@@ -893,6 +934,35 @@
 								<p class="mt-1 text-sm text-surface-500">
 									{formatNumber(estimatedCount)} entries → {targetCollection || 'detecting…'}
 								</p>
+								{#if completionSummary && completionSummary.failed > 0}
+									<div
+										class="mx-auto mt-3 max-w-2xl rounded border border-error-500/30 bg-error-500/10 p-3 text-start text-xs text-error-500 dark:border-error-500/40"
+									>
+										<p class="font-medium">
+											{completionSummary.failed} entr{completionSummary.failed === 1 ? 'y' : 'ies'}
+											could not be written:
+										</p>
+										<ul class="mt-1 list-disc ps-5">
+											{#each completionSummary.reasons as reason (reason)}
+												<li>{reason}</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
+								{#if dryRunReport && dryRunReport.rejectedRows > 0}
+									<div
+										class="mx-auto mt-3 max-w-2xl rounded border border-warning-500/30 bg-warning-500/10 p-3 text-start text-xs text-warning-500 dark:border-warning-500/40"
+									>
+										<p class="font-medium">
+											{dryRunReport.rejectedRows} malformed row(s) will be skipped:
+										</p>
+										<ul class="mt-1 list-disc ps-5">
+											{#each dryRunReport.errors.slice(0, 5) as error (error.row)}
+												<li>Row {error.row}: {error.reason}</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
 							</div>
 
 							<!-- Progress Bar -->
@@ -960,10 +1030,12 @@
 									></iconify-icon>
 								</div>
 								<h3 class="text-xl font-semibold text-surface-900 dark:text-white">
-									Migration Complete
+									{completionSummary?.heading ?? 'Migration Complete'}
 								</h3>
 								<p class="mt-1 text-sm text-surface-500">
-									All entries imported as drafts for review
+									{completionSummary && completionSummary.failed > 0
+										? 'Some entries could not be imported — review the reasons below.'
+										: 'All entries imported as drafts for review'}
 								</p>
 							</div>
 
@@ -986,6 +1058,19 @@
 									<p class="text-xs text-surface-500">Total</p>
 								</div>
 							</div>
+
+							{#if completionSummary && completionSummary.failed > 0}
+								<div
+									class="rounded border border-error-500/30 bg-error-500/10 p-4 text-sm text-error-500 dark:border-error-500/40"
+								>
+									<p class="font-medium">Reasons</p>
+									<ul class="mt-1 list-disc ps-5 text-xs">
+										{#each completionSummary.reasons as reason (reason)}
+											<li>{reason}</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
 
 							<!-- Transaction Info -->
 							{#if transactionToken}

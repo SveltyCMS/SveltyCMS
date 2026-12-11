@@ -34,6 +34,8 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
+const mediaServiceMocks = vi.hoisted(() => ({ deleteMedia: vi.fn().mockResolvedValue(undefined) }));
+
 vi.mock("@src/utils/media/media-service.server", () => ({
   MediaService: class {
     list = vi.fn().mockResolvedValue({ success: true, data: [] });
@@ -41,6 +43,7 @@ vi.mock("@src/utils/media/media-service.server", () => ({
     getPublishedReferencedIds = vi.fn().mockResolvedValue([]);
     saveRemoteMedia = (...args: unknown[]) => saveRemoteMedia(...args);
     saveMedia = vi.fn();
+    deleteMedia = mediaServiceMocks.deleteMedia;
   },
 }));
 
@@ -418,14 +421,10 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
   }
 
   it("passes explicit { tenantId: null } for global-scope admins instead of undefined", async () => {
-    const { moveMediaToTrash } = await import("@utils/media/media-storage.server");
-    vi.mocked(moveMediaToTrash).mockRejectedValueOnce(new Error("ENOENT: missing file"));
+    mediaServiceMocks.deleteMedia.mockClear();
     vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
       success: true,
       data: { _id: "media-missing-1", path: "global/original/missing.png", thumbnails: {} },
-    } as any);
-    vi.mocked(dbAdapter.media.files.delete).mockResolvedValueOnce({
-      success: true,
     } as any);
 
     const res = await actions.deleteMedia(
@@ -444,18 +443,14 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
     );
 
     expect(res).toEqual({ success: true });
-    expect(dbAdapter.media.files.delete).toHaveBeenCalledWith("media-missing-1", {
-      tenantId: null,
-    });
+    expect(mediaServiceMocks.deleteMedia).toHaveBeenCalledWith("media-missing-1", null);
   });
 
-  it("forwards request-scoped tenantId to media.files.delete", async () => {
+  it("forwards request-scoped tenantId to MediaService.deleteMedia", async () => {
+    mediaServiceMocks.deleteMedia.mockClear();
     vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
       success: true,
       data: { _id: "media-demo-1", path: "global/original/demo.png", thumbnails: {} },
-    } as any);
-    vi.mocked(dbAdapter.media.files.delete).mockResolvedValueOnce({
-      success: true,
     } as any);
 
     const res = await actions.deleteMedia(
@@ -474,9 +469,7 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
     );
 
     expect(res).toEqual({ success: true });
-    expect(dbAdapter.media.files.delete).toHaveBeenCalledWith("media-demo-1", {
-      tenantId: "demo",
-    });
+    expect(mediaServiceMocks.deleteMedia).toHaveBeenCalledWith("media-demo-1", "demo");
     // Adapter-contract pin (regression caught by the E2E media shard, 2 Dec 2026):
     // the lookup is `findOne(collection, query, options)`. Tenant scope belongs in
     // the OPTIONS bag — in the filter the real adapter matches no row and every
@@ -505,7 +498,7 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
   });
 
   it("takes the storage path from the stored record, never from the request body", async () => {
-    const { moveMediaToTrash } = await import("@utils/media/media-storage.server");
+    mediaServiceMocks.deleteMedia.mockClear();
     vi.mocked(dbAdapter.crud.findOne).mockResolvedValueOnce({
       success: true,
       data: { _id: "media-real-1", path: "global/original/real.png", thumbnails: {} },
@@ -520,10 +513,17 @@ describe("mediagallery +page.server actions.deleteMedia", () => {
     );
 
     expect(res).toEqual({ success: true });
-    const trashed = vi.mocked(moveMediaToTrash).mock.calls.map(([p]) => String(p));
-    expect(trashed.length).toBeGreaterThan(0);
-    expect(trashed.every((p) => p.includes("real.png"))).toBe(true);
-    expect(trashed.some((p) => p.includes("private.ts") || p.includes(".."))).toBe(false);
+    // The page reads the stored record and passes only its id to MediaService;
+    // the malicious request path must never reach the delete call.
+    expect(dbAdapter.crud.findOne).toHaveBeenCalledWith(
+      "media",
+      { _id: "media-real-1" },
+      { tenantId: null },
+    );
+    expect(mediaServiceMocks.deleteMedia).toHaveBeenCalledWith("media-real-1", null);
+    expect(JSON.stringify(mediaServiceMocks.deleteMedia.mock.calls)).not.toContain("private.ts");
+    // MediaService's own suite pins that it resolves the canonical folder from
+    // the stored hash and removes the original + every generated size.
   });
 
   it("403s a guest delete before the record is even read", async () => {

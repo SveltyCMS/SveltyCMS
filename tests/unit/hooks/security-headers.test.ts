@@ -181,4 +181,25 @@ describe("applyAllSecurityHeaders", () => {
       expect(headersFor("/dashboard").get("Vary")).toBeNull();
     });
   });
+
+  describe("Live Preview same-origin framing (PREVIEW-MIG-18)", () => {
+    const kitCsp = "default-src 'self'; frame-ancestors 'none'";
+
+    it("allows same-origin framing only when the signed preview flag is set", () => {
+      const headers = new Headers([["Content-Security-Policy", kitCsp]]);
+      applyAllSecurityHeaders(headers, true, null, "/", true);
+
+      expect(headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+      expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'self'");
+      expect(headers.get("Content-Security-Policy")).not.toContain("frame-ancestors 'none'");
+    });
+
+    it("stays locked down for an unsigned page", () => {
+      const headers = new Headers([["Content-Security-Policy", kitCsp]]);
+      applyAllSecurityHeaders(headers, true, null, "/");
+
+      expect(headers.get("X-Frame-Options")).toBe("DENY");
+      expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    });
+  });
 });

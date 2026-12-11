@@ -37,7 +37,7 @@ import {
 import { fastHash, FastLRU } from "@utils/native-utils";
 
 // ESM-safe dynamic import for graphql
-let graphqlModuleCache: any = null;
+let graphqlModuleCache: typeof import("graphql") | false | null = null;
 async function getGraphQL() {
   if (!graphqlModuleCache) {
     try {
@@ -196,7 +196,7 @@ async function calculateGraphqlComplexity(query: string): Promise<GraphqlComplex
 
     visit(ast, {
       Field: {
-        enter(node: any) {
+        enter(node: import("graphql").FieldNode) {
           let fieldMultiplier = 1;
           if (node.arguments?.length) {
             for (const arg of node.arguments) {
@@ -210,7 +210,7 @@ async function calculateGraphqlComplexity(query: string): Promise<GraphqlComplex
           if (node.selectionSet) multiplierStack.push(parentMultiplier * fieldMultiplier);
           if (complexity > MAX_COMPLEXITY) return false;
         },
-        leave(node: any) {
+        leave(node: import("graphql").FieldNode) {
           if (node.selectionSet) multiplierStack.pop();
         },
       },
@@ -223,11 +223,25 @@ async function calculateGraphqlComplexity(query: string): Promise<GraphqlComplex
   }
 }
 
+export function setupSecurityBlockReason(reason: string | undefined): string {
+  if (reason === "User-Agent is blocked") {
+    return (
+      "Setup was blocked by the security filter: this browser's User-Agent looks automated/headless. " +
+      "Open /setup in a regular browser (or set a standard browser User-Agent) and retry."
+    );
+  }
+  return `Setup was blocked by the security filter${reason ? `: ${reason}` : ""}. Check the browser/User-Agent and retry.`;
+}
+
+function isSetupPath(pathname: string): boolean {
+  return pathname === "/setup" || pathname.startsWith("/setup/");
+}
+
 export const handleSecurity: Handle = async ({ event, resolve }) => {
   if (event.locals.__testBypass) return resolve(event);
   const { request, url } = event;
   const forceSecurity = request.headers.get("x-test-security") === "true";
-  const flags = (event.locals as any).__flags;
+  const flags = event.locals.__flags;
   // Only static asset bootstrap routes skip Layer-0 WAF checks.
   // Auth/login/setup/system routes still run WAF inspection before proceeding.
   if (flags?.isBootstrap && flags?.isStatic && !forceSecurity) return resolve(event);
@@ -493,6 +507,21 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
           new AppError(securityStatus.reason || "Security violation", statusCode),
           event,
         );
+
+      // The setup wizard's finalize is a remote-function POST. A SvelteKit error
+      // page is unreadable to that client (it surfaces only a generic failure),
+      // so answer /setup with a readable reason instead — the block itself is
+      // unchanged. Headless/automated User-Agents are the common trigger.
+      if (isSetupPath(url.pathname)) {
+        return new Response(setupSecurityBlockReason(securityStatus.reason), {
+          status: statusCode,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+
       throw error(statusCode, securityStatus.reason || "Forbidden");
     }
 

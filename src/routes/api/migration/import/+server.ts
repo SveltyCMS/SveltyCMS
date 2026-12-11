@@ -220,6 +220,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies, url }) =>
                   ...importComplete,
                   imported: job.importedCount,
                   failed: job.failedCount,
+                  failures: job.failures ?? importComplete.failures,
                 });
               } else if (job.status === "failed") {
                 cleanup();
@@ -234,6 +235,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies, url }) =>
           success: true,
           imported: importComplete.imported,
           failed: importComplete.failed,
+          failures: importComplete.failures ?? [],
           transactionToken: importComplete.transactionToken,
           timestamp: importComplete.timestamp,
           background: importComplete.background,

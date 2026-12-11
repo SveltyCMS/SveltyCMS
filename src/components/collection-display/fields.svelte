@@ -167,9 +167,11 @@
 	 * synchronously here — the effects below run after the first mount, which is
 	 * too late for a freshly created `<Fields>` (SPA "Create" click).
 	 */
-	const initialFieldList: readonly any[] = untrack(() => fields ?? propCollection?.fields ?? []);
+	const initialFieldList: readonly unknown[] = untrack(
+		() => fields ?? propCollection?.fields ?? []
+	);
 	const initialEntryValue = untrack(() => collections.activeValue) as
-		| Record<string, any>
+		| Record<string, unknown>
 		| undefined;
 
 	// This is form state, not fetched data, so it remains.
@@ -177,7 +179,7 @@
 		buildFieldSkeleton(initialEntryValue, initialFieldList, {
 			locale: untrack(() => contentLanguage.value) as string,
 			isNewEntry: !initialEntryValue?._id
-		}) as Record<string, any>
+		})
 	);
 
 	// Revisions State (now simpler)
@@ -185,6 +187,14 @@
 
 	/** Revision rows are persisted `content_revisions` documents (plus legacy aliases). */
 	type RevisionRecord = Record<string, unknown>;
+
+	/** One field-level entry inside a persisted revision diff. */
+	type RevisionDiffChange = {
+		status?: 'modified' | 'added' | 'deleted' | string;
+		old?: unknown;
+		new?: unknown;
+		value?: unknown;
+	};
 
 	function revisionText(value: unknown): string {
 		return typeof value === 'string' ? value : '';
@@ -396,13 +406,13 @@
 	// changes" before anyone typed (AUD-016).
 	$effect(() => {
 		const global = collections.activeValue as Record<string, unknown> | undefined;
-		const globalId = (global as any)?._id;
+		const globalId = global?._id as string | undefined;
 		// A wholesale replacement (draft restore) keeps the same id, so the effect
 		// must also re-pull when the store says its value was replaced.
 		const revision = collections.valueRevision;
 
 		if (globalId && (globalId !== lastEntryId || revision !== lastRevision)) {
-			const normalized = applyFieldDefaults({ ...global } as Record<string, any>, false);
+			const normalized = applyFieldDefaults({ ...global }, false);
 			currentCollectionValue = normalized;
 			lastEntryId = globalId;
 			lastRevision = revision;
@@ -411,7 +421,7 @@
 		}
 
 		if (!(globalId || lastEntryId) && global && Object.keys(global).length > 0) {
-			const normalized = applyFieldDefaults({ ...global } as Record<string, any>, true);
+			const normalized = applyFieldDefaults({ ...global }, true);
 			currentCollectionValue = normalized;
 			lastRevision = revision;
 			collections.setInitialSnapshot(normalized);
@@ -521,7 +531,7 @@
 		if (filteredFields.length === 0) return;
 		const anyEntry = Boolean(
 			currentCollectionValue &&
-			((currentCollectionValue as any)?._id || Object.keys(currentCollectionValue).length > 0)
+			(currentCollectionValue?._id || Object.keys(currentCollectionValue).length > 0)
 		);
 		if (!anyEntry) return;
 		normalizeTranslatedValues();
@@ -725,8 +735,8 @@
 			}
 		};
 
-		window.addEventListener('svelty:focus-field' as any, handleFocusField);
-		return () => window.removeEventListener('svelty:focus-field' as any, handleFocusField);
+		window.addEventListener('svelty:focus-field', handleFocusField);
+		return () => window.removeEventListener('svelty:focus-field', handleFocusField);
 	});
 
 	// Bidirectional live preview: merge edits from iframe back into the form
@@ -747,8 +757,8 @@
 			});
 		};
 
-		window.addEventListener('svelty:preview-update' as any, handlePreviewUpdate);
-		return () => window.removeEventListener('svelty:preview-update' as any, handlePreviewUpdate);
+		window.addEventListener('svelty:preview-update', handlePreviewUpdate);
+		return () => window.removeEventListener('svelty:preview-update', handlePreviewUpdate);
 	});
 
 	// --- 7. PLUGIN SLOTS ---
@@ -1137,7 +1147,7 @@
 							{#if diffObject && Object.keys(diffObject).length > 0}
 								<div class="space-y-3 font-mono text-sm">
 									{#each Object.entries(diffObject) as [key, change] (key)}
-										{@const ch = change as any}
+										{@const ch = change as RevisionDiffChange}
 										<div>
 											<strong class="font-bold text-(--admin-text-muted)">{key}:</strong>
 											{#if ch.status === 'modified'}

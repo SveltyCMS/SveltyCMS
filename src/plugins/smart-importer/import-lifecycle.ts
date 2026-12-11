@@ -51,10 +51,11 @@ export interface ImportLifecycleDb {
       data: Record<string, unknown>,
       options?: unknown,
     ) => Promise<unknown>;
-    updateOne: (
+    update: (
       collection: string,
-      query: Record<string, unknown>,
+      id: string,
       data: Record<string, unknown>,
+      options?: unknown,
     ) => Promise<unknown>;
     deleteMany: (collection: string, query: Record<string, unknown>) => Promise<unknown>;
   };
@@ -287,7 +288,10 @@ export async function writeImportedEntry(
   if (existing) {
     const { payload: merged, preservedFields } = preserveImportedLifecycleState(existing, incoming);
     const id = String(existing._id);
-    await db.crud.updateOne(collection, { _id: existing._id }, merged);
+    // Every adapter exposes `crud.update(collection, id, data, options)`; there is
+    // no `updateOne(collection, query, data)` on the CRUD surface, so the old
+    // call made every re-import fail with “updateOne is not a function”.
+    await db.crud.update(collection, id, merged, { tenantId: options.tenantId });
     const enrolled = await enrolImportedEntry(collection, id, {
       tenantId: options.tenantId,
       enrol: options.enrol,

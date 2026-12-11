@@ -12,7 +12,11 @@
 
 import crypto from "node:crypto";
 import type { CollectionEntry, Schema } from "@src/content/types";
-import { getPrivateSettingSync, getPublicSettingSync } from "../core/settings-service";
+import {
+  getPrivateSettingSync,
+  getPublicSettingSync,
+  setPrivateSetting,
+} from "../core/settings-service";
 import { logger } from "@utils/logger";
 
 const TOKEN_TTL_MS = 1000 * 60 * 30; // 30 minutes
@@ -27,6 +31,7 @@ interface PreviewPayload {
 
 class PreviewService {
   private static instance: PreviewService;
+  private secretBootstrap: Promise<boolean> | null = null;
 
   private constructor() {}
 
@@ -35,6 +40,45 @@ class PreviewService {
       PreviewService.instance = new PreviewService();
     }
     return PreviewService.instance;
+  }
+
+  /**
+   * Ensures a PREVIEW_SECRET exists, generating and persisting one on first use.
+   *
+   * Setup seeds only an empty placeholder row (an empty DB value would shadow
+   * an operator's environment value), so Live Preview was impossible to enable
+   * without editing the environment. The secret is generated here with the
+   * platform CSPRNG and written through the settings service, which keeps
+   * synchronous readers (`getPrivateSettingSync`) current.
+   *
+   * Concurrent first calls share one generation promise so two requests cannot
+   * race and invalidate each other's token.
+   */
+  public async ensurePreviewSecret(): Promise<boolean> {
+    if (getPrivateSettingSync("PREVIEW_SECRET")) return true;
+    if (typeof window !== "undefined") return false;
+
+    if (!this.secretBootstrap) {
+      this.secretBootstrap = this.generateAndPersistSecret().finally(() => {
+        this.secretBootstrap = null;
+      });
+    }
+    return this.secretBootstrap;
+  }
+
+  private async generateAndPersistSecret(): Promise<boolean> {
+    try {
+      // Double-check after awaiting: another process may have written it.
+      const existing = getPrivateSettingSync("PREVIEW_SECRET");
+      if (existing) return true;
+
+      const secret = crypto.randomBytes(32).toString("hex");
+      await setPrivateSetting("PREVIEW_SECRET", secret);
+      return true;
+    } catch (err) {
+      logger.error("Failed to generate PREVIEW_SECRET for Live Preview", { error: err });
+      return false;
+    }
   }
 
   /**

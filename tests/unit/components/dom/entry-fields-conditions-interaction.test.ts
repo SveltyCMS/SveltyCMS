@@ -377,11 +377,17 @@ describe("entry fields showIf and requiredIf DOM interactions", () => {
     );
     expect(confirmInsertBtn).toBeDefined();
     await click(confirmInsertBtn);
-    await settle();
+    // The picker closes by clearing the active input; wait on that state instead
+    // of a fixed number of microtask settles.
+    await vi.waitFor(() => expect(activeInput.current).toBeNull(), { timeout: 2_000 });
     await settle();
 
-    // TokenPicker closes and field + store receive the token syntax
-    expect(document.querySelector(".token-window")).toBeNull();
+    // TokenPicker closes and field + store receive the token syntax. The close
+    // runs an `adminFade` transition, so wait for the node to leave the DOM
+    // rather than assuming a fixed number of microtask settles.
+    await vi.waitFor(() => expect(document.querySelector(".token-window")).toBeNull(), {
+      timeout: 2_000,
+    });
     const headlineInput = target.querySelector<HTMLInputElement>('[data-testid="input-headline"]');
     expect(headlineInput?.value).toMatch(/^\{\{.*\}\}$/);
     expect((collections.activeValue as Record<string, unknown>)?.headline).toMatch(/^\{\{.*\}\}$/);

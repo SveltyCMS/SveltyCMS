@@ -45,7 +45,7 @@ class ConnectionState {
   init() {
     if (!browser || this.initialized) return;
 
-    const conn = (navigator as any).connection as NavigatorConnection | undefined;
+    const conn = (navigator as Navigator & { connection?: NavigatorConnection }).connection;
     this.isOnline = navigator.onLine;
 
     // 🛡️ Centralized update for consistency across init and listener

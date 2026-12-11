@@ -253,6 +253,25 @@ describe("handleSecurity — WAF and verdicts", () => {
     expect(error?.status).toBe(403);
   });
 
+  it("answers a blocked /setup call with a readable reason instead of an unreadable error page", async () => {
+    h.analyzeRequest.mockResolvedValueOnce({
+      action: "block",
+      reason: "User-Agent is blocked",
+    });
+
+    const { response, error } = await run({
+      url: "https://cms.test/setup",
+      method: "POST",
+      body: "{}",
+      headers: { "content-type": "application/json" },
+    });
+
+    expect(error).toBeNull();
+    expect(response?.status).toBe(403);
+    expect(response?.headers.get("content-type")).toContain("text/plain");
+    expect(await response?.text()).toContain("headless");
+  });
+
   it("resolves when the verdict is allow", async () => {
     const { response, resolve } = await run();
     expect(response?.status).toBe(200);

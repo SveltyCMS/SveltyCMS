@@ -10,6 +10,7 @@ Allows users to add text, arrows, rectangles, and circles to images.
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
 	import { generateUUID } from '@utils/native-utils';
+	import type { Component } from 'svelte';
 	import { Layer } from 'svelte-canvas';
 	import AnnotateControls from './controls.svelte';
 	import AnnotateControlsMobile from './controls-mobile.svelte';
@@ -499,7 +500,7 @@ Allows users to add text, arrows, rectangles, and circles to images.
 		const ControlsComponent = isMobile ? AnnotateControlsMobile : AnnotateControls;
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: {
 				currentTool: tool,
 				strokeColor: stroke,

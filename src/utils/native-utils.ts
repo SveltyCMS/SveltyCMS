@@ -232,12 +232,12 @@ export const pc = new Proxy({} as Record<keyof typeof CODES | "reset", (s: strin
  * 🚀 GLOBAL STATE HELPERS (With Type Safety)
  */
 export const setGlobal = <T>(key: string, val: T): T => {
-  (globalThis as any)[key] = val;
+  (globalThis as unknown as Record<string, T>)[key] = val;
   return val;
 };
 
 export const getGlobal = <T>(key: string, defaultVal?: T): T => {
-  const val = (globalThis as any)[key];
+  const val = (globalThis as unknown as Record<string, T>)[key];
   return val !== undefined ? val : (defaultVal as T);
 };
 

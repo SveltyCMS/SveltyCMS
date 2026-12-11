@@ -53,6 +53,10 @@ const workflowEnrolment = vi.hoisted(() => ({
 vi.mock("@src/services/sdk/namespaces/collections/lazy-services", () => ({
   getWorkflowServiceLazy: vi.fn().mockResolvedValue({
     initializeWorkflow: workflowEnrolment.initializeWorkflow,
+    // Admin writes now enter the same workflow sync as editors (F-019), so the
+    // update path calls assertPublishAllowed even for an admin actor.
+    assertPublishAllowed: vi.fn().mockResolvedValue(undefined),
+    getWorkflowForCollection: vi.fn().mockResolvedValue(null),
   }),
 }));
 

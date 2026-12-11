@@ -87,13 +87,14 @@ const CompiledSchemaShapeSchema = looseObject({
  * Normalize module export to a candidate schema object (no validation yet).
  */
 function unwrapSchemaExport(moduleData: unknown): unknown {
-  let schema = moduleData as any;
-  if (schema?.default && typeof schema.default === "object") {
-    schema = schema.default?.default || schema.default || schema.schema;
-  } else if (schema?.schema) {
-    schema = schema.schema;
+  if (!moduleData || typeof moduleData !== "object") return moduleData;
+  const mod = moduleData as Record<string, unknown>;
+  if (mod.default && typeof mod.default === "object") {
+    const def = mod.default as Record<string, unknown>;
+    return def.default || mod.default || mod.schema;
   }
-  return schema;
+  if (mod.schema) return mod.schema;
+  return moduleData;
 }
 
 const compiledSchemaCache = new WeakMap<object, SchemaContractResult>();
@@ -110,7 +111,7 @@ export function assertCompiledSchema(moduleData: unknown, filePath: string): Sch
   }
 
   const errors: string[] = [];
-  let schema = unwrapSchemaExport(moduleData) as any;
+  const schema = unwrapSchemaExport(moduleData) as unknown as Schema;
 
   if (!schema || typeof schema !== "object") {
     const res: SchemaContractResult = {

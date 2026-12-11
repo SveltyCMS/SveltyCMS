@@ -67,11 +67,12 @@ export function getFieldName(
   }
 
   let name = field.label;
-  if (!name && "widget" in field && (field as any).widget?.Name) {
-    name = (field as any).widget.Name;
+  if (!name && "widget" in field) {
+    const widget = (field as { widget?: { Name?: unknown } }).widget;
+    if (widget?.Name) name = widget.Name as string;
   }
   if (!name && "type" in field) {
-    name = (field as any).type as string;
+    name = (field as { type?: string }).type as string;
   }
   if (!name) name = "unknown_field";
 

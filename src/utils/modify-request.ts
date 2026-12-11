@@ -10,10 +10,12 @@
  */
 
 import type { FieldInstance } from "@src/content/types";
+import type { WidgetFactory } from "@src/widgets/types";
 import type { User } from "@src/databases/auth/types";
 import type { CollectionModel } from "@src/databases/db-interface";
 import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 import { logger } from "@utils/logger";
+import { getErrorMessage } from "@utils/error-handling";
 import { getFieldName } from "@utils/schema/field-utils";
 
 import { sanitizeObject } from "@utils/security/input-sanitizer";
@@ -38,7 +40,7 @@ interface ModifyRequestParams {
   skipSanitize?: boolean;
 }
 
-type ActiveWidget = { field: FieldInstance; widget: any; name: string };
+type ActiveWidget = { field: FieldInstance; widget: WidgetFactory; name: string };
 
 /** Widget context reused across entries/fields; only the mutable slots change. */
 interface WidgetContextState {
@@ -48,7 +50,8 @@ interface WidgetContextState {
 
 /** Resolve (and cache on the fields array) the widgets that implement `modifyRequest`. */
 function resolveActiveWidgets(fields: FieldInstance[]): ActiveWidget[] {
-  let activeWidgets: ActiveWidget[] = (fields as any)._activeWidgets;
+  const cacheHolder = fields as FieldInstance[] & { _activeWidgets?: ActiveWidget[] };
+  let activeWidgets = cacheHolder._activeWidgets;
   if (!activeWidgets) {
     activeWidgets = [];
     if (Array.isArray(fields)) {
@@ -57,12 +60,12 @@ function resolveActiveWidgets(fields: FieldInstance[]): ActiveWidget[] {
         const widgetName = f.widget?.Name;
         if (!widgetName) continue;
         const wFn = widgetRegistryService.getWidgetSync(widgetName);
-        if (wFn && (wFn as any).modifyRequest) {
+        if (wFn && wFn.modifyRequest) {
           activeWidgets.push({ field: f, widget: wFn, name: getFieldName(f) });
         }
       }
     }
-    (fields as any)._activeWidgets = activeWidgets;
+    cacheHolder._activeWidgets = activeWidgets;
   }
   return activeWidgets;
 }
@@ -112,11 +115,13 @@ async function applyEntryWidgets(
     ctx.field = field;
     ctx.value = entry[name];
     try {
-      await widget.modifyRequest(ctx);
-    } catch (err: any) {
+      await widget.modifyRequest!(
+        ctx as unknown as Parameters<NonNullable<WidgetFactory["modifyRequest"]>>[0],
+      );
+    } catch (err) {
       logger.error(`[modifyRequest] Widget '${widget.Name}' failed for field '${name}':`, {
-        message: err.message,
-        stack: err.stack,
+        message: getErrorMessage(err),
+        stack: err instanceof Error ? err.stack : undefined,
         collection: params.collectionName,
       });
     }

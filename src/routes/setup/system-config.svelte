@@ -275,7 +275,10 @@ Features:
 	}
 
 	$effect(() => {
-		// Auto-detect timezone if set to default UTC
+		// Auto-detect timezone if set to default UTC. Skip automated/headless
+		// browsers: their ICU default is not the operator's zone (round-1: setup
+		// proposed "America/Los_Angeles" with no explanation).
+		if (typeof navigator !== 'undefined' && navigator.webdriver) return;
 		if (systemSettings.timezone === 'UTC') {
 			try {
 				const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;

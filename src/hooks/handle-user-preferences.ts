@@ -30,7 +30,7 @@ export const handleUserPreferences: Handle = async ({ event, resolve }) => {
   if (shouldSkipRouteMiddleware(locals, "preferences")) return resolve(event);
 
   // 🧪 TERMINAL BYPASS: Verified benchmarks skip UI preference sync
-  if ((locals as any).__testBypass) return resolve(event);
+  if (locals.__testBypass) return resolve(event);
 
   // 🚀 FAST-PATH: Skip entirely for static assets using pre-computed flags
   const flags = getRequestFlags(locals);

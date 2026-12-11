@@ -22,8 +22,10 @@
 	import { logger } from '@utils/logger';
 	import { formatBytes } from '@utils/file';
 	import { getMimeType, isAllowedUploadMime, MEDIA_UPLOAD_ACCEPT } from '@utils/media/media-utils';
+	import { MEDIA_MAX_UPLOAD_BYTES } from '@utils/media/media-upload-limits';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { optimizeImage } from '@src/utils/media/canvas-image-optimizer';
+	import { browserOptimizationSupported } from '@utils/media/media-format';
 	import { uploadMediaFilesHandle } from '@utils/media/upload-client';
 	import Button from '@components/ui/button.svelte';
 	import Checkbox from '@components/ui/checkbox.svelte';
@@ -92,7 +94,7 @@
 	function formatUploadFailureReason(raw?: string): string {
 		const message = (raw ?? '').trim();
 		if (/413|payload too large|exceeds maximum|too large/i.test(message)) {
-			return 'File exceeds the 50 MB size limit. Compress or resize the file and try again.';
+			return `File exceeds the ${MAX_FILE_SIZE_MB} MB size limit. Compress or resize the file and try again.`;
 		}
 		if (/415|unsupported|not an allowed|invalid file type|mime/i.test(message)) {
 			return 'Unsupported file type. Allowed formats include images, video, audio, PDF, CSV, and archives.';
@@ -125,7 +127,8 @@
 	/** Duplicate guard — the array itself is the rendered state. */
 	const fileSet = new SvelteSet<string>();
 
-	const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+	const MAX_FILE_SIZE = MEDIA_MAX_UPLOAD_BYTES;
+	const MAX_FILE_SIZE_MB = MEDIA_MAX_UPLOAD_BYTES / 1024 / 1024;
 
 	function fileKey(file: File): string {
 		return `${file.name}-${file.size}`;
@@ -216,7 +219,7 @@
 			if (file.size > MAX_FILE_SIZE) {
 				rejected.push({
 					name: file.name,
-					reason: `Exceeds the 50 MB size limit (${formatBytes(file.size)}). Compress or split the file before uploading.`,
+					reason: `Exceeds the ${MAX_FILE_SIZE_MB} MB size limit (${formatBytes(file.size)}). Compress or split the file before uploading.`,
 					retryable: false
 				});
 			} else if (isAllowedUploadMime(declaredMime)) {
@@ -333,7 +336,7 @@
 			try {
 				const optimized: File[] = [];
 				for (const [index, file] of sourceFiles.entries()) {
-					if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
+					if (file.type.startsWith('image/') && browserOptimizationSupported(file.type)) {
 						// A long preprocess must not look stuck at 0% — name the file being
 						// optimized in the same label the progress panel uses.
 						uploadFileLabel = `Optimizing ${index + 1}/${sourceFiles.length}: ${file.name}`;

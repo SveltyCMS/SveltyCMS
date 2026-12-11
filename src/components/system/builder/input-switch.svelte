@@ -76,9 +76,18 @@ Features:
 	});
 
 	import { resolveAdminComponent } from '@src/components/system/admin-component-registry';
+	import type { Component } from 'svelte';
 	import Self from './input-switch.svelte';
 
-	const WidgetComponent = $derived(resolveAdminComponent(props.widget));
+	/**
+	 * The registry erases props, so re-type the resolved control locally to allow the
+	 * per-widget props/bindings to flow through. Value/icon changes are reported by
+	 * the `$effect` above; the registry controls do not dispatch a legacy `update`.
+	 */
+	type SwitchableWidget = Component<Record<string, unknown>>;
+	const WidgetComponent = $derived(
+		resolveAdminComponent(props.widget) as unknown as SwitchableWidget | null
+	);
 	const widgetName = $derived(typeof props.widget === 'string' ? props.widget : '');
 	const isCheckbox = $derived(widgetName === 'Checkbox');
 	const isSelect = $derived(widgetName === 'Select' || widgetName === 'select');
@@ -143,12 +152,6 @@ Features:
 			hideLabel={props.hideLabel ?? false}
 		/>
 	{:else}
-		<WidgetComponent
-			bind:value
-			bind:icon
-			bind:permissions
-			on:update={updateParent}
-			{...controlProps}
-		/>
+		<WidgetComponent bind:value bind:icon bind:permissions {...controlProps} />
 	{/if}
 {/if}

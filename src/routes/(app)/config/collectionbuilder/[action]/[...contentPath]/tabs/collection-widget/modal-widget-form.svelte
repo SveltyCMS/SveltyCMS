@@ -468,7 +468,7 @@
 	});
 
 	// --- Field update helper ---
-	function updateField(key: string, val: any) {
+	function updateField(key: string, val: unknown) {
 		if (!local) return;
 		local = { ...local, [key]: val };
 	}

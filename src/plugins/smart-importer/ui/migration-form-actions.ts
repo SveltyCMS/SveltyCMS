@@ -3,6 +3,49 @@
  * @description SvelteKit form action helpers for the migration wizard plugin page.
  */
 
+/**
+ * Completion copy for the wizard. “Migration Complete” is only truthful when
+ * nothing failed; otherwise name the failure count and the entry reasons.
+ */
+export interface MigrationCompletionSummary {
+  heading: "Migration Complete" | "Completed with errors";
+  failed: number;
+  reasons: string[];
+}
+
+export function describeImportCompletion(
+  result:
+    | {
+        failed?: unknown;
+        failures?: unknown;
+      }
+    | null
+    | undefined,
+): MigrationCompletionSummary {
+  const failed = typeof result?.failed === "number" && result.failed > 0 ? result.failed : 0;
+  if (failed === 0) {
+    return { heading: "Migration Complete", failed: 0, reasons: [] };
+  }
+
+  const rows = Array.isArray(result?.failures) ? result.failures : [];
+  const reasons: string[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const entry = row as { title?: unknown; externalId?: unknown; reason?: unknown };
+    const label =
+      typeof entry.title === "string" && entry.title.trim()
+        ? entry.title.trim()
+        : typeof entry.externalId === "string"
+          ? entry.externalId
+          : "entry";
+    const reason = typeof entry.reason === "string" ? entry.reason : "Import failed";
+    reasons.push(`${label}: ${reason}`);
+    if (reasons.length >= 10) break;
+  }
+
+  return { heading: "Completed with errors", failed, reasons };
+}
+
 /** Wizard field mapping row (detect + TransformationTree) */
 export interface MigrationFieldMappingRow {
   source: string;

@@ -16,7 +16,9 @@ import { click, renderComponent } from "./render";
 describe("ENTRY-04: Checkbox widget validation", () => {
   it("validates boolean values and allows null/undefined when optional", () => {
     const instance = CheckboxWidget({ label: "Accept", db_fieldName: "accept" }) as any;
-    const schema = (instance.validationSchema ?? instance.widget?.validationSchema ?? (CheckboxWidget as any).validationSchema) as Parameters<typeof safeParse>[0];
+    const schema = (instance.validationSchema ??
+      instance.widget?.validationSchema ??
+      (CheckboxWidget as any).validationSchema) as Parameters<typeof safeParse>[0];
     expect(safeParse(schema, true).success).toBe(true);
     expect(safeParse(schema, false).success).toBe(true);
     expect(safeParse(schema, undefined).success).toBe(true);
@@ -71,7 +73,9 @@ describe("ENTRY-09: Markdown & AI Enrichment handle undefined on language switch
       widget: { Name: "AiEnrichment", key: "AiEnrichment" },
     } as any;
 
-    expect(() => renderComponent(MarkdownInput, { field: mdField, value: undefined })).not.toThrow();
+    expect(() =>
+      renderComponent(MarkdownInput, { field: mdField, value: undefined }),
+    ).not.toThrow();
     expect(() =>
       renderComponent(AiEnrichmentInput, { field: aiField, value: undefined } as any),
     ).not.toThrow();

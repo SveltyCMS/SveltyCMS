@@ -90,10 +90,14 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
         content: extractContentEncoded(itemXml),
         excerpt: extractExcerpt(itemXml),
         createdAt:
+          parseWordPressGmtDate(extractTag(itemXml, "wp:post_date_gmt")) ||
           extractTag(itemXml, "wp:post_date") ||
           extractTag(itemXml, "pubDate") ||
           nowISODateString(),
-        updatedAt: extractTag(itemXml, "wp:post_modified") || nowISODateString(),
+        updatedAt:
+          parseWordPressGmtDate(extractTag(itemXml, "wp:post_modified_gmt")) ||
+          extractTag(itemXml, "wp:post_modified") ||
+          nowISODateString(),
         authorName:
           authors.get(extractCData(itemXml, "dc:creator") || "") ||
           extractCData(itemXml, "dc:creator") ||
@@ -288,6 +292,22 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
 // ============================================================================
 // Comment Parser
 // ============================================================================
+
+/**
+ * WXR stores `wp:post_date_gmt` as `YYYY-MM-DD HH:MM:SS` in UTC.
+ * Reading it as a local date shifted imports by the server offset; turn it into
+ * an explicit ISO-8601 UTC timestamp instead.
+ */
+function parseWordPressGmtDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = raw.trim();
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return value;
+  // WordPress uses `0000-00-00 00:00:00` for an unset date.
+  if (match[1] === "0000" || match[2] === "00" || match[3] === "00") return null;
+  return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`;
+}
 
 function parseWPComments(itemXml: string): Array<{
   id: string;

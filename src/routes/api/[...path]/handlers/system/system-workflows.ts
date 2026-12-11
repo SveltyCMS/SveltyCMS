@@ -10,7 +10,19 @@ import type { Role } from "@src/databases/auth/types";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { resolveCallerRoles } from "@src/databases/auth/permissions";
-import { successResponse } from "../base";
+import type { AutomationFlow } from "@src/services/background/automation/types";
+import { successResponse, validateRequestBody } from "../base";
+import {
+  array,
+  boolean,
+  number,
+  object,
+  optional,
+  picklist,
+  record,
+  string,
+  unknown,
+} from "valibot";
 import {
   requireAdminUser,
   requireAuthenticatedUser,
@@ -18,6 +30,60 @@ import {
   resolveRequestTenant,
 } from "./system-shared";
 import { nowISODateString } from "@utils/date";
+
+// Prototype-pollution guard for request-derived merges. `JSON.parse` can carry an
+// own `__proto__` / `constructor` / `prototype` key that a later spread or assign
+// writes through [[Set]]. Strip them recursively before a request body is merged
+// into a persisted definition.
+const PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+function sanitizeMergeValue(value: unknown, depth = 0): unknown {
+  if (depth > 20 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((item) => sanitizeMergeValue(item, depth + 1));
+  const record = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    if (PROTO_KEYS.has(key)) continue;
+    result[key] = sanitizeMergeValue(record[key], depth + 1);
+  }
+  return result;
+}
+
+/**
+ * Automation flow write contract. The previous handler forwarded the raw body
+ * to `saveFlow`, so an object-shaped `operations` was persisted and then took
+ * the Automations page down (`flow.operations.map is not a function`), and a
+ * body `id` could override the URL id on PATCH (editing another flow).
+ */
+const AutomationTriggerSchema = object({
+  type: optional(picklist(["event", "schedule", "manual"])),
+  events: optional(array(string())),
+  collections: optional(array(string())),
+  cron: optional(string()),
+  cronLabel: optional(string()),
+});
+
+const AutomationOperationSchema = object({
+  id: optional(string()),
+  type: string(),
+  label: optional(string()),
+  stopOnError: optional(boolean()),
+  config: optional(record(string(), unknown())),
+});
+
+const AutomationFlowInputSchema = object({
+  id: optional(string()),
+  name: optional(string()),
+  description: optional(string()),
+  active: optional(boolean()),
+  trigger: optional(AutomationTriggerSchema),
+  operations: optional(array(AutomationOperationSchema)),
+  lastTriggered: optional(string()),
+  triggerCount: optional(number()),
+  failureCount: optional(number()),
+  createdAt: optional(string()),
+  updatedAt: optional(string()),
+  tenantId: optional(string()),
+});
 
 /**
  * --- WORKFLOWS (content lifecycle FSM definitions) ---
@@ -159,8 +225,19 @@ export async function handleWorkflowRoutes(
     if (!body?.collectionId) {
       throw new AppError("collectionId is required", 400);
     }
-    const saved = await workflowService.saveWorkflow(body, user, tid);
-    return successResponse(event, saved, body._id ? 200 : 201);
+    // Gating is a property of having a workflow, not an opt-in extra: a NEW
+    // definition created through the API gates publishing unless the caller
+    // explicitly disarms it. Existing definitions keep their stored value when
+    // the field is omitted. Collections with no definition stay ungated by
+    // design — there is nothing to approve against.
+    const isNewDefinition = !body._id && !body.id;
+    const safeBody = sanitizeMergeValue(body) as typeof body;
+    const definition =
+      isNewDefinition && safeBody.gatePublication === undefined
+        ? { ...safeBody, gatePublication: true }
+        : safeBody;
+    const saved = await workflowService.saveWorkflow(definition, user, tid);
+    return successResponse(event, saved, isNewDefinition ? 201 : 200);
   }
 
   if (request.method === "DELETE") {
@@ -230,9 +307,13 @@ export async function handleAutomationRoutes(
       });
       return successResponse(event, result);
     }
+    const body = await validateRequestBody(event, AutomationFlowInputSchema);
+    // A POST always creates: the service generates the id, so a client-sent
+    // `id` must not silently turn the create into an update.
+    const { id: _ignoredCreateId, ...rest } = body;
     return successResponse(
       event,
-      await service.saveFlow(await request.json(), effectiveTenantId),
+      await service.saveFlow(rest as Partial<AutomationFlow>, effectiveTenantId),
       201,
     );
   }
@@ -247,9 +328,17 @@ export async function handleAutomationRoutes(
     }
 
     if (request.method === "PATCH") {
+      const patch = await validateRequestBody(event, AutomationFlowInputSchema);
+      // The URL owns the target id. Merge the patch onto the loaded flow so
+      // unrelated fields survive, and apply the URL id last so a body id can
+      // never redirect the write at another tenant flow.
+      const { id: _ignoredBodyId, ...rest } = patch;
       return successResponse(
         event,
-        await service.saveFlow({ ...flow, ...(await request.json()) }, effectiveTenantId),
+        await service.saveFlow(
+          { ...flow, ...rest, id } as Partial<AutomationFlow>,
+          effectiveTenantId,
+        ),
       );
     }
   }

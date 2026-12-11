@@ -59,8 +59,9 @@ export class MemoryRateLimitStore {
     };
     if (typeof setInterval !== "undefined" && !g[CLEANUP_KEY]) {
       g[CLEANUP_KEY] = setInterval(() => this.prune(), CLEANUP_INTERVAL_MS);
-      if (typeof (g[CLEANUP_KEY] as any)?.unref === "function") {
-        (g[CLEANUP_KEY] as any).unref();
+      const timer = g[CLEANUP_KEY] as unknown as { unref?: () => void } | undefined;
+      if (typeof timer?.unref === "function") {
+        timer.unref();
       }
     }
   }

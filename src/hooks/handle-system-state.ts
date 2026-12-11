@@ -285,7 +285,7 @@ const handleSystemStateSlow: Handle = async ({ event, resolve }) => {
       "MAINTENANCE",
       "FAILED",
     ];
-    if (restricted.includes(activeSystemState.overallState as any)) {
+    if (restricted.includes(activeSystemState.overallState)) {
       if (setupComplete && activeSystemState.overallState === "SETUP") {
         // Setup is complete but state machine hasn't transitioned yet —
         // treat same as IDLE+setupComplete: wait for DB init, then proceed.

@@ -26,6 +26,7 @@ import type {
 } from "./types";
 import { safeFetch } from "../../utils/egress-guard";
 import { isCleanRequestSurface, splitRequestUrl } from "./threat-scan";
+import { scanReadSurface } from "@utils/security/read-surface";
 import { nowISODateString } from "@utils/date";
 import { resolveActiveDatabaseDir } from "@utils/benchmark-db-purge";
 
@@ -365,10 +366,15 @@ export class SecurityResponseService {
     }
 
     let maxThreat: ThreatLevel = "none";
-    const urlThreat = this.checkValue(
-      parsed.search ? `${parsed.pathname} ${parsed.search}` : parsed.pathname,
-      parsed.pathname.includes("/scim/"),
-    );
+    // MUTATIONS keep the strict payload scan. READS scan the pathname strictly
+    // but treat the query string with the URL rules: a free-text search for
+    // `O'Neil` must not be classified as critical SQLi (which IP-blocks).
+    const urlThreat = isMutation
+      ? this.checkValue(
+          parsed.search ? `${parsed.pathname} ${parsed.search}` : parsed.pathname,
+          parsed.pathname.includes("/scim/"),
+        )
+      : scanReadSurface(parsed.pathname, parsed.search);
     if (urlThreat === "critical") return "critical";
     maxThreat = this.upgradeThreat(maxThreat, urlThreat);
     maxThreat = this.upgradeThreat(
@@ -380,7 +386,8 @@ export class SecurityResponseService {
       return this.scanMutationBody(request, payloadSnapshot, parsed, maxThreat);
     }
 
-    return this.upgradeThreat(maxThreat, AuthGuardService.scanUrl(parsed.pathname + parsed.search));
+    // `scanReadSurface` already applied the URL rules to the search string.
+    return maxThreat;
   }
 
   private async scanMutationBody(

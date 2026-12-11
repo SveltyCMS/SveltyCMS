@@ -267,7 +267,7 @@ export function resolveMediaPublicPath(item: {
 export function mediaUrl(item: MediaItem, size?: string): string {
   if (!item?.url) return "";
 
-  // Use `isStoredMedia` type guard instead of duck-type / `as any` cast
+  // Use `isStoredMedia` type guard instead of a duck-typed cast
   if (size && isStoredMedia(item) && item.thumbnails?.[size]?.url) {
     return withMediaServer(item.thumbnails[size]!.url);
   }

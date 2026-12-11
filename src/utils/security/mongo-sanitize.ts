@@ -40,7 +40,7 @@ const MAX_REGEX_LENGTH = 500;
  * @param path — The current key path (for error messages)
  * @returns The sanitized object
  */
-export function sanitizeMongoQuery(obj: any, path: string = "$"): any {
+export function sanitizeMongoQuery<T>(obj: T, path: string = "$"): T {
   if (obj === null || obj === undefined) return obj;
   if (typeof obj !== "object") return obj;
 
@@ -56,7 +56,8 @@ export function sanitizeMongoQuery(obj: any, path: string = "$"): any {
     return obj;
   }
 
-  for (const key of Object.keys(obj)) {
+  const record = obj as unknown as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
     if (BLOCKED_OPERATORS.has(key)) {
       // Cold path: the dotted path is only materialized for the violation.
       const currentPath = `${path}.${key}`;
@@ -69,7 +70,7 @@ export function sanitizeMongoQuery(obj: any, path: string = "$"): any {
     }
 
     if (key === "$regex") {
-      const val = obj[key];
+      const val = record[key];
       if (typeof val === "string" && val.length > MAX_REGEX_LENGTH) {
         throw new AppError(
           `Regex pattern too long (${val.length} > ${MAX_REGEX_LENGTH})`,
@@ -81,9 +82,9 @@ export function sanitizeMongoQuery(obj: any, path: string = "$"): any {
 
     // Recursively sanitize nested objects — the child path string is only
     // built when a descent actually happens, so clean leaf values stay free.
-    const nested = obj[key];
+    const nested = record[key];
     if (nested !== null && typeof nested === "object") {
-      obj[key] = sanitizeMongoQuery(nested, `${path}.${key}`);
+      record[key] = sanitizeMongoQuery(nested, `${path}.${key}`);
     }
   }
 

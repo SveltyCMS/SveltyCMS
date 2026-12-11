@@ -1046,6 +1046,46 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       expect(wtHitEv.locals.tenantId).toBe("t-wt");
     });
 
+    it("accepts the documented x-api-key and x-website-token headers as Bearer equivalents (API-08)", async () => {
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const { full: key } = generateApiKey();
+
+      // `x-api-key` alone must authenticate through the API-key lane.
+      mocks.cacheGetSync.mockReturnValueOnce({
+        user: {
+          _id: "apikey:hdr",
+          username: "HDR",
+          permissions: ["collections:read"],
+          scopes: ["read"],
+        },
+        tenantId: "t1",
+        revoked: false,
+      });
+      const apiKeyEv = createAuthEvent("/api/collections/posts", {
+        headers: { "x-api-key": key },
+      });
+      await handleAuthentication({ event: apiKeyEv, resolve });
+      expect(apiKeyEv.locals.user?._id).toBe("apikey:hdr");
+
+      // `x-website-token` alone must authenticate through the website-token lane
+      // and mark the caller server-to-server (so the CSRF gate exempts it).
+      mocks.cacheGetSync.mockReturnValueOnce({
+        user: {
+          _id: "token:hdr",
+          permissions: ["graphql:read", "api:graphql"],
+          isApiToken: true,
+        },
+        tenantId: "t1",
+      });
+      const wtEv = createAuthEvent("/api/graphql", {
+        method: "POST",
+        headers: { "x-website-token": "raw-website-token-value" },
+      });
+      await handleAuthentication({ event: wtEv, resolve });
+      expect(wtEv.locals.user?._id).toBe("token:hdr");
+      expect((wtEv.locals.user as { isApiToken?: boolean })?.isApiToken).toBe(true);
+    });
+
     it("handles __turboAuth handoff, static bypass, setupState gate, warm turbo POST, upstream user reuse, and Policy.STRIP_COOKIES", async () => {
       const resolve = vi.fn().mockResolvedValue(new Response("ok"));
 

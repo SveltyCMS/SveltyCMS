@@ -22,6 +22,7 @@
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import type { SettingGroup } from '@src/services/system/settings-groups.meta';
 	import { nowISODateString } from '@utils/date';
+	import { getErrorMessage } from '@utils/error-handling';
 
 	interface Props {
 		group: SettingGroup;
@@ -64,8 +65,8 @@
 			} else {
 				toast.error({ description: result.error || 'Export failed' });
 			}
-		} catch (err: any) {
-			toast.error({ description: err.message || 'Export error' });
+		} catch (err) {
+			toast.error({ description: getErrorMessage(err) || 'Export error' });
 		} finally {
 			loadingExport = false;
 		}
@@ -96,8 +97,8 @@
 			} else {
 				toast.error({ description: result.error || 'Anonymization failed' });
 			}
-		} catch (err: any) {
-			toast.error({ description: err.message || 'Anonymization error' });
+		} catch (err) {
+			toast.error({ description: getErrorMessage(err) || 'Anonymization error' });
 		} finally {
 			loadingAnonymize = false;
 		}

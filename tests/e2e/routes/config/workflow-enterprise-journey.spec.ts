@@ -269,6 +269,14 @@ test.describe("Enterprise workflow, inbox & governance browser journey", () => {
       await expect(reviewerBPage.getByTestId("inbox-page")).toBeVisible({ timeout: 15_000 });
       await expect(reviewerBPage.getByTestId("inbox-unread-count")).not.toHaveText("0 unread");
 
+      // F-012 / NEW-02: the reviewer's "Open entry" link must reach a read-only
+      // review view (not a 403) and that view must not offer the entry action
+      // panel (Save/Clone/Delete/Schedule).
+      await reviewerAPage.getByTestId("inbox-open-entry").first().click();
+      await expect(reviewerAPage).toHaveURL(/[?&]edit=.*review=true/i, { timeout: 20_000 });
+      await expect(reviewerAPage.getByTestId("entry-action-panel")).toHaveCount(0);
+      await expect(reviewerAPage.getByRole("button", { name: /^save$/i })).toHaveCount(0);
+
       // Reviewer A claims and sends back with a comment -> Author sees feedback in /inbox (A6/A7)
       expect(
         (

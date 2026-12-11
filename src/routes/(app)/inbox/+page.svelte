@@ -303,6 +303,14 @@ eight locale bundles, which is tracked separately from this backbone.
 											· role {message.recipientRoleId}
 										{/if}
 									</span>
+									{#if message.resolvedAt}
+										<span
+											class="rounded bg-success-500/10 px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-success-500 dark:bg-success-900/20 dark:text-success-400"
+											data-testid="inbox-resolved"
+										>
+											Resolved
+										</span>
+									{/if}
 									<time
 										class="text-xs text-surface-600 dark:text-surface-400"
 										datetime={message.createdAt}

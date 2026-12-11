@@ -49,6 +49,8 @@ interface InboxMessageDto {
   senderUserId: string | null;
   createdAt: string;
   readAt: string | null;
+  /** Set when a workflow transition resolved this review request (F-014). */
+  resolvedAt: string | null;
   /** Validated internal navigation path from `metadata.url`, else `null`. */
   url: string | null;
 }
@@ -63,8 +65,7 @@ function isoOrNull(value: unknown): string | null {
 }
 
 /** Allow only same-origin root-relative paths (reject external, protocol-relative, and control chars). */
-function safeInternalUrl(metadata: unknown): string | null {
-  const meta = parseMessageMetadata(metadata);
+function safeInternalUrl(meta: Record<string, unknown>): string | null {
   if (typeof meta.url !== "string") return null;
   const trimmed = meta.url.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
@@ -78,17 +79,30 @@ function safeInternalUrl(metadata: unknown): string | null {
 }
 
 function toDto(row: Message): InboxMessageDto {
+  const metadata = parseMessageMetadata(row.metadata);
+  const resolvedAt = isoOrNull(metadata.resolvedAt);
+
+  // A resolved review request must stop reading like it is still waiting
+  // (older notifications are not rewritten when the workflow moves on).
+  let subject = String(row.subject ?? "");
+  let body = String(row.body ?? "");
+  if (resolvedAt) {
+    if (!/^resolved\b/i.test(subject)) subject = `Resolved: ${subject}`;
+    body = body.replace(/\bis waiting (at|for)\b/i, "was reviewed $1");
+  }
+
   return {
     id: String(row._id),
-    subject: String(row.subject ?? ""),
-    body: String(row.body ?? ""),
+    subject,
+    body,
     kind: String(row.kind ?? "notification"),
     threadId: row.threadId ? String(row.threadId) : null,
     recipientRoleId: row.recipientRoleId ? String(row.recipientRoleId) : null,
     senderUserId: row.senderUserId ? String(row.senderUserId) : null,
     createdAt: isoOrNull(row.createdAt) ?? new Date(0).toISOString(),
     readAt: isoOrNull(row.readAt),
-    url: safeInternalUrl(row.metadata),
+    resolvedAt,
+    url: safeInternalUrl(metadata),
   };
 }
 

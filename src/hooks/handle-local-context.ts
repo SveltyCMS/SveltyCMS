@@ -15,6 +15,7 @@ import { LocalCMS } from "@src/services/sdk";
 import { contentSystem, ensureContentInitialized } from "@src/content/index.server";
 import { getRequestFlags, shouldSkipRouteMiddleware } from "@utils/hook-utils";
 import { logger } from "@utils/logger";
+import { getErrorMessage } from "@utils/error-handling";
 import { getSetupState, peekSetupState, SetupState } from "@utils/server/setup-check";
 
 const WHITELIST_REGEX =
@@ -45,10 +46,10 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
           locals.cms = LocalCMS.getLocals(activeAdapter, locals);
         }
       }
-    } catch (dbError: any) {
-      logger.error(`[LocalContext] Database boot failed: ${dbError.message}`);
+    } catch (dbError) {
+      logger.error(`[LocalContext] Database boot failed: ${getErrorMessage(dbError)}`);
       if (!pathname.startsWith("/api/")) {
-        locals.dbInitializationError = dbError.message || String(dbError);
+        locals.dbInitializationError = getErrorMessage(dbError) || String(dbError);
       } else {
         // 🚀 Declare the length of this 62 B envelope: `handleCompression`
         // size-gates on `content-length`, so without it every 503 was negotiated

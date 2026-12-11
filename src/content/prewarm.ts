@@ -22,6 +22,8 @@
  * @module
  */
 
+import type { IDBAdapter } from "@src/databases/db-interface";
+
 export interface PrewarmOptions {
   tenantId: string | null;
 }
@@ -37,7 +39,7 @@ export interface PrewarmOptions {
  * @returns number of collections that were pre-warmed
  */
 export async function prewarmWritePath(
-  dbAdapter: any,
+  dbAdapter: IDBAdapter,
   tenantId: string | null = null,
 ): Promise<number> {
   try {
@@ -68,7 +70,7 @@ export async function prewarmWritePath(
         }
 
         try {
-          getOrCompilePrepPlan(schema as { fields?: Array<any> });
+          getOrCompilePrepPlan(schema as unknown as Parameters<typeof getOrCompilePrepPlan>[0]);
         } catch {
           // Best-effort: a malformed schema must not fail boot.
         }

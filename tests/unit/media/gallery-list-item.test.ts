@@ -67,6 +67,29 @@ describe("toGalleryListItem", () => {
     expect(row?.metadata).not.toHaveProperty("embedding");
   });
 
+  it("maps PDFs, office, text, CSV and archives to the DOCUMENT facet", () => {
+    // MEDIA-07: `type: mimeType.split("/")[0]` produced "application" for a
+    // PDF, so the gallery's DOCUMENT filter never matched it.
+    const documentTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "text/plain",
+      "text/csv",
+      "application/zip",
+    ];
+    for (const mimeType of documentTypes) {
+      const row = toGalleryListItem({
+        _id: `doc-${mimeType}`,
+        hash: "dochash",
+        filename: "report.bin",
+        mimeType,
+        path: "global/report.bin",
+        url: "/files/global/report.bin",
+      });
+      expect(row?.type, mimeType).toBe("document");
+    }
+  });
+
   it("returns null when required identity fields are missing", () => {
     expect(toGalleryListItem({ filename: "a.jpg", mimeType: "image/jpeg" })).toBeNull();
     expect(toGalleryListItem({ hash: "x", mimeType: "image/jpeg" })).toBeNull();

@@ -69,6 +69,8 @@
 		type: ActionType;
 	}
 
+	type SelectedItemStatus = { status?: unknown; raw_status?: unknown };
+
 	// --- Props ---
 	interface Props {
 		bulkEdit?: () => Promise<void> | void;
@@ -83,7 +85,7 @@
 		publish: () => Promise<void> | void;
 		schedule: (date: string, action: string) => void;
 		selectedCount?: number;
-		selectedItems?: any[];
+		selectedItems?: SelectedItemStatus[];
 		unpublish: () => Promise<void> | void;
 	}
 
@@ -226,13 +228,15 @@
 		return config || ACTION_CONFIGS[0]; // Fallback to create
 	});
 
-	// Aggregate stats for smart filtering
+	// Aggregate stats for smart filtering — one pass over the selection.
 	const stats = $derived.by(() => {
 		const items = selectedItems || [];
-		const published = items.filter((i: any) => i.status === StatusTypes.publish).length;
-		const drafts = items.filter(
-			(i: any) => (i.status || i.raw_status) === StatusTypes.draft
-		).length;
+		let published = 0;
+		let drafts = 0;
+		for (const item of items) {
+			if (item.status === StatusTypes.publish) published += 1;
+			if ((item.status || item.raw_status) === StatusTypes.draft) drafts += 1;
+		}
 		return { published, drafts, total: items.length };
 	});
 
@@ -315,7 +319,16 @@
 	// Connection awareness
 	$effect(() => {
 		if (typeof navigator !== 'undefined' && 'connection' in navigator) {
-			const conn = (navigator as any).connection;
+			const conn = (
+				navigator as Navigator & {
+					connection?: {
+						saveData?: boolean;
+						effectiveType?: string;
+						addEventListener: (type: string, listener: () => void) => void;
+						removeEventListener: (type: string, listener: () => void) => void;
+					};
+				}
+			).connection;
 			if (conn) {
 				const checkConnection = () => {
 					isSlowConnection =

@@ -19,6 +19,7 @@
 
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
+import { sanitizeHtml } from "@src/utils/sanitize-html.server";
 import type { PluginLifecycleHooks } from "../types";
 import { generateUUID } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
@@ -300,6 +301,13 @@ export async function verifyMarketplaceLicense(
  */
 const BULK_INSERT_THRESHOLD = 10;
 
+/** One entry that could not be written, with the reason the adapter/DLQ saw. */
+export interface ImportFailure {
+  externalId: string;
+  title: string;
+  reason: string;
+}
+
 export interface IngestionOptions {
   importMedia: boolean;
   overwrite: boolean;
@@ -339,6 +347,45 @@ export function buildEntryDependencyGraph(entries: SNCEntry[]): Record<string, s
   return graph;
 }
 
+/**
+ * Rich-text/HTML targets for an import: the canonical `content` field plus any
+ * wizard mapping whose declared type is HTML-bearing. Cached per mapping array
+ * so the set is built once per run instead of once per entry.
+ */
+const htmlTargetsCache = new WeakMap<readonly FieldMapping[], Set<string>>();
+
+function htmlTargetsFor(mappings: readonly FieldMapping[]): Set<string> {
+  const cached = htmlTargetsCache.get(mappings);
+  if (cached) return cached;
+  const htmlTargets = new Set<string>(["content", "body", "html"]);
+  for (const mapping of mappings) {
+    if (mapping.action === "ignore") continue;
+    if (["richtext", "html", "markdown"].includes(mapping.widgetType)) {
+      htmlTargets.add(mapping.targetField);
+    }
+  }
+  htmlTargetsCache.set(mappings, htmlTargets);
+  return htmlTargets;
+}
+
+function sanitizeImportedHtml(
+  payload: Record<string, unknown>,
+  mappings: FieldMapping[],
+): Record<string, unknown> {
+  const htmlTargets = htmlTargetsFor(mappings);
+
+  let result: Record<string, unknown> | null = null;
+  for (const field of htmlTargets) {
+    const value = payload[field];
+    if (typeof value !== "string" || !value.includes("<")) continue;
+    const cleaned = sanitizeHtml(value);
+    if (cleaned === value) continue;
+    result ??= { ...payload };
+    result[field] = cleaned;
+  }
+  return result ?? payload;
+}
+
 async function prepareEntryPayload(
   dbAdapter: unknown,
   entry: SNCEntry,
@@ -351,6 +398,10 @@ async function prepareEntryPayload(
   resolveStubs: boolean,
 ): Promise<Record<string, unknown>> {
   let processedPayload = applyPlatformTransformations(entry, mappings, platform);
+
+  // The importer writes through raw CRUD (no SDK write pipeline), so rich-text
+  // values must run through the same allowlist normal API writes use.
+  processedPayload = sanitizeImportedHtml(processedPayload, mappings);
 
   if (options.scrubPii) {
     const { scrubPII } = await import("./enterprise");
@@ -505,7 +556,7 @@ export async function executeUCPIngestion(
   targetCollection: string,
   options: IngestionOptions,
   onProgress?: (progress: MigrationProgress) => void,
-): Promise<{ success: boolean; imported: number; failed: number }> {
+): Promise<{ success: boolean; imported: number; failed: number; failures: ImportFailure[] }> {
   const batchSize = options.batchSize || 100;
   const useBulk = options.useBulk !== false;
   const resolveStubs = options.resolveStubs !== false;
@@ -520,6 +571,15 @@ export async function executeUCPIngestion(
   const totalEntries = ordered.length;
   let imported = 0;
   let failed = 0;
+  const failures: ImportFailure[] = [];
+  const recordFailure = (entry: SNCEntry, err: unknown) => {
+    failed++;
+    failures.push({
+      externalId: entry.externalId,
+      title: entry.title,
+      reason: err instanceof Error ? err.message : String(err),
+    });
+  };
   const mirroredPaths: string[] = [];
 
   const emitProgress = (currentItem: string, phase: MigrationProgress["phase"] = "processing") => {
@@ -553,7 +613,7 @@ export async function executeUCPIngestion(
         );
         prepared.push({ entry, payload });
       } catch (err) {
-        failed++;
+        recordFailure(entry, err);
         await pushToDlq(dbAdapter, envelope.transactionToken, entry, err);
         emitProgress(entry.title);
       }
@@ -579,6 +639,11 @@ export async function executeUCPIngestion(
 
       if (bulkFailed > 0) {
         for (const item of prepared.slice(count)) {
+          failures.push({
+            externalId: item.entry.externalId,
+            title: item.entry.title,
+            reason: "Bulk insert skipped or failed",
+          });
           await pushToDlq(
             dbAdapter,
             envelope.transactionToken,
@@ -598,7 +663,7 @@ export async function executeUCPIngestion(
           await persistEntryTranslations(dbAdapter, targetCollection, entry, payload, options);
           imported++;
         } catch (err) {
-          failed++;
+          recordFailure(entry, err);
           await pushToDlq(dbAdapter, envelope.transactionToken, entry, err);
         }
         emitProgress(entry.title);
@@ -631,7 +696,7 @@ export async function executeUCPIngestion(
     });
   }
 
-  return { success: true, imported, failed };
+  return { success: true, imported, failed, failures };
 }
 
 /**

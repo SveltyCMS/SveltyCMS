@@ -19,8 +19,10 @@ import { screen, ScreenSize } from "@stores/screen-size-store.svelte.ts";
 // Important: TEST_MODE must not force browser behavior during SSR/API requests.
 const isTest =
   typeof globalThis !== "undefined" &&
-  ((globalThis as any).process?.env?.TEST_MODE === "true" ||
-    (globalThis as any).process?.env?.NODE_ENV === "test");
+  ((globalThis as { process?: { env?: { TEST_MODE?: string; NODE_ENV?: string } } }).process?.env
+    ?.TEST_MODE === "true" ||
+    (globalThis as { process?: { env?: { TEST_MODE?: string; NODE_ENV?: string } } }).process?.env
+      ?.NODE_ENV === "test");
 
 const isBrowser = browser || typeof window !== "undefined";
 
@@ -231,8 +233,8 @@ class ToastStore {
       });
 
       return result;
-    } catch (err: any) {
-      const errorMessage = err.message;
+    } catch (err) {
+      const errorMessage = (err as { message?: string }).message;
 
       this.update(id, {
         type: "error",

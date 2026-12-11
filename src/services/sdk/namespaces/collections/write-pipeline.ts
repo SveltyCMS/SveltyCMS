@@ -32,6 +32,9 @@ import {
 } from "@src/utils/date";
 import { assertWriteAllowed } from "@src/services/security/field-permission-service";
 import { isAdmin } from "@src/databases/auth/constants";
+import { normaliseContentStatus, StatusTypes } from "@src/content/status";
+import { evaluateCondition } from "@src/widgets/desugar-field";
+import { isMissingRequiredValue } from "./bulk-validation";
 import { sanitizeObject } from "@utils/security/input-sanitizer";
 import { safeParse } from "valibot";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
@@ -63,6 +66,12 @@ export interface PrepareWritePayloadOptions {
   tenantId: DatabaseId | null | undefined;
   /** Entry id for the update path (field-permission context). */
   entryId?: string;
+  /**
+   * The stored row an update is modifying. When present, the field write guard
+   * rejects a read-only field only if its value actually changed (ENTRY-13),
+   * instead of 403-ing because an unchanged field was echoed in the payload.
+   */
+  existingEntry?: Record<string, unknown>;
   /** Skip widget Valibot validation (internal/import/benchmark writes). */
   skipValidation?: boolean;
 }
@@ -111,6 +120,69 @@ function schemaDeclaresField(schema: Schema, name: string): boolean {
 /** Shared FIELD_VALIDATION_ERROR factory — hoisted so writes skip a per-call closure. */
 function fieldValidationError(messages: string[]): AppError {
   return new AppError(messages.join("; "), 400, "FIELD_VALIDATION_ERROR");
+}
+
+const KNOWN_STATUS_VALUES: ReadonlySet<string> = new Set(Object.values(StatusTypes));
+
+/** True when a schema field supplies a non-empty default for `key`. */
+function fieldHasDefault(schema: Schema, key: string): boolean {
+  const fields = schema.fields;
+  if (!fields) return false;
+  for (const field of fields) {
+    const name =
+      (field as { db_fieldName?: string }).db_fieldName || (field as { name?: string }).name;
+    if (name !== key) continue;
+    return !isMissingRequiredValue((field as { default?: unknown }).default);
+  }
+  return false;
+}
+
+/**
+ * Required fields a create payload leaves empty (honoring `showIf`/`requiredIf`
+ * and schema defaults). Mirrors the publish gate so the two cannot disagree.
+ */
+function missingRequiredOnCreate(
+  schema: Schema,
+  hot: SchemaHotFlags,
+  data: Record<string, unknown>,
+): string[] {
+  const missing: string[] = [];
+
+  if (hot._hasRequiredFields && hot._requiredFields) {
+    for (const field of hot._requiredFields) {
+      if (field.showIf && !evaluateCondition(field.showIf, data)) continue;
+      if (!isMissingRequiredValue(data[field.key])) continue;
+      if (fieldHasDefault(schema, field.key)) continue;
+      missing.push(field.name);
+    }
+  }
+
+  if (hot._hasConditionallyRequiredFields && hot._conditionallyRequiredFields) {
+    for (const field of hot._conditionallyRequiredFields) {
+      if (field.showIf && !evaluateCondition(field.showIf, data)) continue;
+      if (!evaluateCondition(field.requiredIf, data)) continue;
+      if (!isMissingRequiredValue(data[field.key])) continue;
+      if (fieldHasDefault(schema, field.key)) continue;
+      missing.push(field.name);
+    }
+  }
+
+  return missing;
+}
+
+/** Normalize and validate the publication `status` on a client write. */
+function assertKnownStatus(entryData: Record<string, unknown>): void {
+  if (!("status" in entryData)) return;
+  const raw = entryData.status;
+  if (raw === undefined || raw === null) return;
+  if (typeof raw !== "string") {
+    throw fieldValidationError(["status: expected a string"]);
+  }
+  const normalized = normaliseContentStatus(raw);
+  if (!normalized || !KNOWN_STATUS_VALUES.has(normalized)) {
+    throw fieldValidationError([`status: unknown status "${raw}"`]);
+  }
+  entryData.status = normalized;
 }
 
 /**
@@ -292,6 +364,18 @@ export function prepareWritePayload(
   }
   mSan?.();
 
+  if (!system && !opts.skipValidation) {
+    // API-03 / round-1: the write boundary validates the status vocabulary and
+    // enforces required fields on create (imports and system writes skip this).
+    assertKnownStatus(entryData);
+    if (operation === "create" && entryData.status !== StatusTypes.publish) {
+      const missing = missingRequiredOnCreate(schema, hot, entryData);
+      if (missing.length > 0) {
+        throw fieldValidationError(missing.map((name) => `Field '${name}' is required`));
+      }
+    }
+  }
+
   const mStamps = PROFILE_WRITE_ENABLED ? profileMark("ns:prep:stamps+dates+ranges") : null;
 
   if (operation === "create") {
@@ -306,6 +390,10 @@ export function prepareWritePayload(
     // lane's dbwrite. Audit attribution stays in audit_logs regardless.
     if (schemaDeclaresField(schema, "updatedBy")) {
       entryData.updatedBy = system ? "system" : user?._id;
+    } else if ("updatedBy" in entryData) {
+      // An undeclared stamp would land in the JSON blob; a client-supplied display
+      // name must not become the attribution either.
+      delete entryData.updatedBy;
     }
     // Client display names must not overwrite the id stamped at create.
     if ("createdBy" in entryData) delete entryData.createdBy;
@@ -433,6 +521,7 @@ export function prepareWritePayload(
       return assertWriteAllowed(schema.fields as FieldInstance[], prepared, user, {
         collectionName: schema.name,
         ...(entryId !== undefined ? { entryId } : {}),
+        ...(opts.existingEntry ? { existingEntry: opts.existingEntry } : {}),
         tenantId: tenantId ?? undefined,
       }).then(() => {
         mHooks?.();
@@ -454,6 +543,7 @@ export function prepareWritePayload(
     return assertWriteAllowed(schema.fields as FieldInstance[], entryData, user, {
       collectionName: schema.name,
       ...(entryId !== undefined ? { entryId } : {}),
+      ...(opts.existingEntry ? { existingEntry: opts.existingEntry } : {}),
       tenantId: tenantId ?? undefined,
     }).then(() => {
       mGuard?.();

@@ -180,8 +180,9 @@ async function rotate() {
     if (archives.length > 5) {
       await Promise.all(archives.slice(5).map((f) => unlink(f.name).catch(() => {})));
     }
-  } catch (e: any) {
-    if (e.code !== "ENOENT") console.error("[Logger] Rotation failed:", e.message);
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.code !== "ENOENT") console.error("[Logger] Rotation failed:", err.message);
   }
 }
 
@@ -270,8 +271,8 @@ async function flush() {
     // Write the entire batch in one OS call, updating in-memory size
     s.write(batchBuffer);
     currentFileSize += Buffer.byteLength(batchBuffer);
-  } catch (err: any) {
-    console.error("[Logger] Flush failed:", err.message);
+  } catch (err) {
+    console.error("[Logger] Flush failed:", err instanceof Error ? err.message : String(err));
     for (let i = 0; i < batch.length; i++) {
       pushRing(batch[i]);
     }

@@ -337,7 +337,7 @@
 				collectionId: currentCollection?._id as string,
 				entryId: entryData._id as string,
 				targetStatus: entryData._scheduledAction || StatusTypes.publish,
-				entryPath: (entryData as any).path || undefined
+				entryPath: entryData.path || undefined
 			};
 
 			const res = await fetch('/api/system-jobs', {
@@ -387,11 +387,9 @@
 			dataToSave._scheduled = undefined;
 		}
 
-		// Metadata
-		if (currentMode === 'create') {
-			dataToSave.createdBy = getDisplayName(user?.username);
-		}
-		dataToSave.updatedBy = getDisplayName(user?.username);
+		// Attribution is server-owned: create stamps `createdBy` and update stamps
+		// `updatedBy` with the actor id. The client must not write display names here
+		// (round-1: updatedBy held the username while createdBy held the id).
 
 		if (process.env.NODE_ENV !== 'production') {
 			logger.debug('[RightSidebar] Saving entry:', dataToSave);
@@ -441,157 +439,164 @@
 				</Button>
 			{:else}
 				{#if !isReadOnly}
-					<!-- Primary action + status -->
-					<section
-					class="shrink-0 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
-				>
-					<div class="mb-3 flex items-center justify-between gap-2">
-						<div class="min-w-0">
-							<p
-								class="text-[11px] font-semibold uppercase tracking-wider text-(--admin-text-muted)"
-							>
-								Status
-							</p>
-							<p
-								class="mt-0.5 truncate text-xs font-medium {collections.isStatusLoading
-									? 'text-(--admin-text-body)'
-									: hasStatusError
-										? 'text-error-500'
-										: 'text-(--admin-text-body)'}"
-							>
-								{collections.isStatusLoading
-									? 'Updating status...'
-									: hasStatusError
-										? 'Not saved — fix errors'
-										: currentMode === 'create'
-											? 'Not saved yet'
-											: hasChanges
-												? 'Unsaved changes'
-												: 'All changes saved'}
-							</p>
-						</div>
-						<Badge variant={collections.isPublish ? 'success' : 'warning'} size="sm">
-							{collections.isPublish ? status_state_published() : status_state_unpublished()}
-						</Badge>
-					</div>
-
-					<Button
-						variant="primary"
-						type="button"
-						onclick={save}
-						disabled={!isFormValid || !canWrite}
-						aria-describedby={!isFormValid && validationStore.surfaced
-							? 'entry-save-blocked'
-							: undefined}
-						title={!isFormValid ? 'Fix validation errors before saving' : 'Save changes'}
-						class="w-full gap-2"
-					>
-						<iconify-icon icon="material-symbols:save" width="20"></iconify-icon>
-						{button_save()}
-					</Button>
-
-					{#if !isFormValid && validationStore.surfaced}
-						<p
-							id="entry-save-blocked"
-							class="mt-2 flex items-start gap-1.5 text-xs text-error-500"
-							role="status"
+					<!-- A read-only review view must not offer entry actions (F-012 / NEW-02). -->
+					<div class="contents" data-testid="entry-action-panel">
+						<!-- Primary action + status -->
+						<section
+							class="shrink-0 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
 						>
-							<iconify-icon icon="mdi:alert-circle-outline" width="14" aria-hidden="true"
-							></iconify-icon>
-							<span>{validation_fix_before_save()}</span>
-						</p>
-					{/if}
+							<div class="mb-3 flex items-center justify-between gap-2">
+								<div class="min-w-0">
+									<p
+										class="text-[11px] font-semibold uppercase tracking-wider text-(--admin-text-muted)"
+									>
+										Status
+									</p>
+									<p
+										class="mt-0.5 truncate text-xs font-medium {collections.isStatusLoading
+											? 'text-(--admin-text-body)'
+											: hasStatusError
+												? 'text-error-500'
+												: 'text-(--admin-text-body)'}"
+									>
+										{collections.isStatusLoading
+											? 'Updating status...'
+											: hasStatusError
+												? 'Not saved — fix errors'
+												: currentMode === 'create'
+													? 'Not saved yet'
+													: hasChanges
+														? 'Unsaved changes'
+														: 'All changes saved'}
+									</p>
+								</div>
+								<Badge variant={collections.isPublish ? 'success' : 'warning'} size="sm">
+									{collections.isPublish ? status_state_published() : status_state_unpublished()}
+								</Badge>
+							</div>
 
-					<div
-						class="mt-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
-						title={!canPublish ? 'Publishing requires the content:publish permission' : undefined}
-					>
-						<Toggle
-							value={collections.isPublish}
-							/* The label names the field, not the current state: a toggle that
+							<Button
+								variant="primary"
+								type="button"
+								onclick={save}
+								disabled={!isFormValid || !canWrite}
+								aria-describedby={!isFormValid && validationStore.surfaced
+									? 'entry-save-blocked'
+									: undefined}
+								title={!isFormValid ? 'Fix validation errors before saving' : 'Save changes'}
+								class="w-full gap-2"
+							>
+								<iconify-icon icon="material-symbols:save" width="20"></iconify-icon>
+								{button_save()}
+							</Button>
+
+							{#if !isFormValid && validationStore.surfaced}
+								<p
+									id="entry-save-blocked"
+									class="mt-2 flex items-start gap-1.5 text-xs text-error-500"
+									role="status"
+								>
+									<iconify-icon icon="mdi:alert-circle-outline" width="14" aria-hidden="true"
+									></iconify-icon>
+									<span>{validation_fix_before_save()}</span>
+								</p>
+							{/if}
+
+							<div
+								class="mt-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
+								title={!canPublish
+									? 'Publishing requires the content:publish permission'
+									: undefined}
+							>
+								<Toggle
+									value={collections.isPublish}
+									/* The label names the field, not the current state: a toggle that
 							   flips between "Publish" and a red "Unpublish" reads as an action
 							   and paints an off switch as an error (AUD-017). The Badge above
 							   already states Published/Unpublished. */
-							label={status_publish()}
-							description={!canPublish ? 'Requires publish permission' : undefined}
-							iconOn="ic:baseline-check-circle"
-							iconOff="material-symbols:close"
-							disabled={shouldDisableStatusToggle}
-							onToggle={toggleStatus}
-						/>
+									label={status_publish()}
+									description={!canPublish ? 'Requires publish permission' : undefined}
+									iconOn="ic:baseline-check-circle"
+									iconOff="material-symbols:close"
+									disabled={shouldDisableStatusToggle}
+									onToggle={toggleStatus}
+								/>
+							</div>
+						</section>
+
+						{#if currentMode === 'edit'}
+							<section class="shrink-0 space-y-2" aria-label="Entry actions">
+								<Button
+									variant="outline"
+									type="button"
+									onclick={handleClone}
+									disabled={!canCreate}
+									class="w-full justify-start gap-2"
+								>
+									<iconify-icon icon="bi:clipboard-data" width="16"></iconify-icon>
+									<span class="truncate">{status_clone()}</span>
+								</Button>
+
+								<Button
+									variant="error"
+									type="button"
+									onclick={handleDelete}
+									disabled={!canDelete}
+									class="w-full justify-start gap-2"
+								>
+									<iconify-icon icon="icomoon-free:bin" width="16"></iconify-icon>
+									{button_delete()}
+								</Button>
+							</section>
+						{/if}
+
+						<!-- Publishing -->
+						<section class="shrink-0 space-y-2">
+							<h3
+								class="text-[11px] font-semibold uppercase tracking-wider text-(--admin-text-muted)"
+							>
+								{siedabar_publish_options()}
+							</h3>
+
+							{#if scheduleTimestamp}
+								<div
+									class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-3 py-2"
+								>
+									<p class="text-xs font-medium text-(--admin-text-muted)">
+										{sidebar_will_publish_on()}
+									</p>
+									<p class="mt-0.5 text-xs font-semibold text-tertiary-500 dark:text-primary-500">
+										{formatDisplayDate(scheduleTimestamp)}
+									</p>
+								</div>
+							{/if}
+
+							<Button variant="outline" onclick={openSchedule} class="w-full justify-start gap-2">
+								<iconify-icon icon="bi:clock" width="16"></iconify-icon>
+								<span class="truncate text-sm font-medium">
+									{scheduleTimestamp ? 'Change schedule...' : 'Schedule publication...'}
+								</span>
+							</Button>
+
+							{#if scheduleTimestamp}
+								<Button
+									variant="ghost"
+									onclick={() => {
+										collections.activeValue = {
+											...currentEntry!,
+											_scheduled: undefined,
+											status: StatusTypes.draft
+										};
+										toast.success('Schedule cancelled');
+									}}
+									class="w-full justify-start gap-2 text-error-500"
+								>
+									<iconify-icon icon="material-symbols:cancel" width="16"></iconify-icon>
+									<span class="text-sm">Cancel Schedule</span>
+								</Button>
+							{/if}
+						</section>
 					</div>
-				</section>
-
-				{#if currentMode === 'edit'}
-					<section class="shrink-0 space-y-2" aria-label="Entry actions">
-						<Button
-							variant="outline"
-							type="button"
-							onclick={handleClone}
-							disabled={!canCreate}
-							class="w-full justify-start gap-2"
-						>
-							<iconify-icon icon="bi:clipboard-data" width="16"></iconify-icon>
-							<span class="truncate">{status_clone()}</span>
-						</Button>
-
-						<Button
-							variant="error"
-							type="button"
-							onclick={handleDelete}
-							disabled={!canDelete}
-							class="w-full justify-start gap-2"
-						>
-							<iconify-icon icon="icomoon-free:bin" width="16"></iconify-icon>
-							{button_delete()}
-						</Button>
-					</section>
-				{/if}
-
-				<!-- Publishing -->
-				<section class="shrink-0 space-y-2">
-					<h3 class="text-[11px] font-semibold uppercase tracking-wider text-(--admin-text-muted)">
-						{siedabar_publish_options()}
-					</h3>
-
-					{#if scheduleTimestamp}
-						<div
-							class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-3 py-2"
-						>
-							<p class="text-xs font-medium text-(--admin-text-muted)">
-								{sidebar_will_publish_on()}
-							</p>
-							<p class="mt-0.5 text-xs font-semibold text-tertiary-500 dark:text-primary-500">
-								{formatDisplayDate(scheduleTimestamp)}
-							</p>
-						</div>
-					{/if}
-
-					<Button variant="outline" onclick={openSchedule} class="w-full justify-start gap-2">
-						<iconify-icon icon="bi:clock" width="16"></iconify-icon>
-						<span class="truncate text-sm font-medium">
-							{scheduleTimestamp ? 'Change schedule...' : 'Schedule publication...'}
-						</span>
-					</Button>
-
-					{#if scheduleTimestamp}
-						<Button
-							variant="ghost"
-							onclick={() => {
-								collections.activeValue = {
-									...currentEntry!,
-									_scheduled: undefined,
-									status: StatusTypes.draft
-								};
-								toast.success('Schedule cancelled');
-							}}
-							class="w-full justify-start gap-2 text-error-500"
-						>
-							<iconify-icon icon="material-symbols:cancel" width="16"></iconify-icon>
-							<span class="text-sm">Cancel Schedule</span>
-						</Button>
-					{/if}
-				</section>
 				{/if}
 
 				<!-- Authorship -->

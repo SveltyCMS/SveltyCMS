@@ -37,6 +37,20 @@ const schemaWithAudit = {
   ],
 } as Schema;
 
+const guardedSchema = {
+  _id: "Guarded",
+  name: "Guarded",
+  fields: [
+    { db_fieldName: "title", widget: { Name: "Input" }, type: "string" },
+    {
+      db_fieldName: "secretNotes",
+      widget: { Name: "Input" },
+      type: "string",
+      permissions: { readRoles: ["admin", "editor"], writeRoles: ["admin"] },
+    },
+  ],
+} as unknown as Schema;
+
 describe("collections write-pipeline observable contracts", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -96,6 +110,27 @@ describe("collections write-pipeline observable contracts", () => {
     });
     expect("updatedBy" in unstamped).toBe(false);
     expect(typeof unstamped.updatedAt).toBe("string");
+  });
+
+  it("never lets a client display name become updatedBy (round-1 attribution)", () => {
+    const user = { _id: "u2", isAdmin: true };
+    const hotDeclared = ensureSchemaHotFlags(schemaWithAudit);
+    const stamped = prepareWritePayload(
+      { title: "T", updatedBy: "Someone Else" },
+      schemaWithAudit,
+      hotDeclared,
+      { user, operation: "update", tenantId: "tenant-a" as never, entryId: "e1" },
+    );
+    expect(stamped.updatedBy).toBe("u2");
+
+    const hotPlain = ensureSchemaHotFlags(plainSchema);
+    const dropped = prepareWritePayload(
+      { title: "T", updatedBy: "Someone Else" },
+      plainSchema,
+      hotPlain,
+      { user, operation: "update", tenantId: "tenant-a" as never, entryId: "e1" },
+    );
+    expect("updatedBy" in dropped).toBe(false);
   });
 
   it("encryptWritePayload is a synchronous identity when the schema has no encrypted fields", () => {
@@ -198,7 +233,9 @@ describe("collections write-pipeline observable contracts", () => {
   it("persistWithOutbox still schedules outbox events when skipReturning is true (Prefer: return=minimal)", async () => {
     vi.stubEnv("DISABLE_OUTBOX", "");
     const afterCommit: Array<() => void> = [];
-    const write = vi.fn().mockResolvedValue({ success: true, data: { _id: "e-min", title: "Min" } });
+    const write = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { _id: "e-min", title: "Min" } });
     await persistWithOutbox(
       "create",
       write,
@@ -211,5 +248,39 @@ describe("collections write-pipeline observable contracts", () => {
     );
 
     expect(afterCommit).toHaveLength(1);
+  });
+
+  it("PATCH with an unchanged restricted field is allowed when existingEntry is supplied (ENTRY-13)", async () => {
+    const hot = ensureSchemaHotFlags(guardedSchema);
+    const editor = { _id: "u1", role: "editor" };
+
+    await expect(
+      Promise.resolve(
+        prepareWritePayload({ title: "New title", secretNotes: "unchanged" }, guardedSchema, hot, {
+          user: editor,
+          operation: "update",
+          tenantId: "tenant-a" as never,
+          entryId: "e1",
+          existingEntry: { title: "Old title", secretNotes: "unchanged" },
+        }),
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it("PATCH with a changed restricted field is rejected (ENTRY-13)", async () => {
+    const hot = ensureSchemaHotFlags(guardedSchema);
+    const editor = { _id: "u1", role: "editor" };
+
+    await expect(
+      Promise.resolve(
+        prepareWritePayload({ secretNotes: "tampered" }, guardedSchema, hot, {
+          user: editor,
+          operation: "update",
+          tenantId: "tenant-a" as never,
+          entryId: "e1",
+          existingEntry: { secretNotes: "unchanged" },
+        }),
+      ),
+    ).rejects.toThrow(/permission/i);
   });
 });

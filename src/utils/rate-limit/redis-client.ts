@@ -156,7 +156,7 @@ export class RedisRateLimitStore {
           connectTimeout,
           reconnectStrategy: false, // selbst verwalten (Ping-Timer + Fail-open)
         },
-      } as any);
+      } as unknown as Parameters<typeof createClient>[0]);
 
       client.on("error", (err) => {
         this.markUnavailable(err);
@@ -165,7 +165,7 @@ export class RedisRateLimitStore {
       await client.connect();
       await client.ping();
 
-      this.client = client;
+      this.client = client as RedisClientType;
       this.status = "available";
       logger.once(
         "rl.redis.online",
@@ -178,10 +178,11 @@ export class RedisRateLimitStore {
       this.pingTimer = setInterval(() => {
         void this.verifyHealth();
       }, interval);
-      if (typeof (this.pingTimer as any)?.unref === "function") {
-        (this.pingTimer as any).unref();
+      const pingTimer = this.pingTimer as unknown as { unref?: () => void } | null;
+      if (typeof pingTimer?.unref === "function") {
+        pingTimer.unref();
       }
-    } catch (err: any) {
+    } catch (err) {
       this.markUnavailable(err);
       throw err;
     } finally {

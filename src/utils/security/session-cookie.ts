@@ -49,12 +49,20 @@ function sessionCookieVariants(): ReadonlyArray<{
   ]);
 }
 
+/** Cookie write options accepted by the reader/deleter shims. */
+type CookieWriteOptions = {
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "strict" | "lax" | "none";
+};
+
 export interface CookieReader {
-  get(name: string, opts?: any): string | undefined;
+  get: (name: string) => string | undefined;
 }
 
 export interface CookieDeleter {
-  delete(name: string, opts?: any): void;
+  delete(name: string, opts?: CookieWriteOptions): void;
 }
 
 /**
@@ -81,7 +89,7 @@ const _cookieCache = new WeakMap<
  * - Unspecified: checks in standard precedence (__Host- -> raw -> __Secure-)
  */
 export function readSessionCookie(
-  cookies?: CookieReader | { get?: (name: string, ...args: any[]) => string | undefined } | null,
+  cookies?: CookieReader | { get?: (name: string) => string | undefined } | null,
   isSecure?: boolean,
 ): string | undefined {
   if (!cookies || typeof cookies.get !== "function") return undefined;
@@ -169,7 +177,7 @@ function cookieValueAtBoundary(header: string, needle: string): string | undefin
  * clean session termination without leaving stale prefixed cookies.
  */
 export function clearAllSessionCookies(
-  cookies?: CookieDeleter | { delete?: (name: string, opts: any) => void } | null,
+  cookies?: CookieDeleter | { delete?: (name: string, opts: CookieWriteOptions) => void } | null,
   cookiePathOrOptions:
     | string
     | {

@@ -28,19 +28,31 @@
 // 🛡️ Use a Symbol key to avoid accidental collision with other global patches
 const SHIM_KEY = Symbol.for("__SVELTY_V8_SHIM_APPLIED__");
 
-if (!(globalThis as any)[SHIM_KEY]) {
-  (globalThis as any)[SHIM_KEY] = true;
+type V8StartupSnapshot = {
+  isBuildingSnapshot?: () => boolean;
+  addDeserializeCallback?: () => void;
+  addSerializeCallback?: () => void;
+  setDeserializeMainFunction?: () => void;
+};
+type V8ModuleLike = {
+  startupSnapshot?: V8StartupSnapshot;
+  [key: string]: unknown;
+};
+
+const shimGlobal = globalThis as typeof globalThis & Record<symbol, unknown>;
+if (!shimGlobal[SHIM_KEY]) {
+  shimGlobal[SHIM_KEY] = true;
 
   const processRef = globalThis.process;
   if (processRef && typeof processRef.getBuiltinModule === "function") {
     const origGetBuiltinModule = processRef.getBuiltinModule;
 
-    processRef.getBuiltinModule = function (this: any, name: string) {
+    processRef.getBuiltinModule = function (this: typeof processRef, name: string) {
       if (name === "v8" || name === "node:v8") {
         // Retrieve existing module if possible, or create a safe base object
-        let v8Module: any;
+        let v8Module: V8ModuleLike;
         try {
-          v8Module = origGetBuiltinModule.call(this, name);
+          v8Module = origGetBuiltinModule.call(this, name) as V8ModuleLike;
         } catch {
           v8Module = {};
         }

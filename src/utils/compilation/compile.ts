@@ -152,7 +152,7 @@ interface LoadedManifest {
 // ─── Logger ──────────────────────────────────────────────────────────────
 // Quiet progress logs in automated test runners (vitest / bun test / CI unit).
 function isCompileQuiet(): boolean {
-  if ((globalThis as any).__SVELTY_QUIET__ === true) return true;
+  if ((globalThis as { __SVELTY_QUIET__?: unknown }).__SVELTY_QUIET__ === true) return true;
   const env = typeof process !== "undefined" ? process.env : undefined;
   if (!env) return false;
   // Vitest sets VITEST="true"; also honor mode flags and argv fallbacks.
@@ -572,8 +572,8 @@ export async function compile(options: CompileOptions = {}): Promise<Compilation
           result.changedSourceFiles.push(relativePath);
           processedJsPaths.add(targetPath);
           logger.info(`Compiled ${relativePath}`);
-        } catch (err: any) {
-          result.errors.push({ file: relativePath, error: err });
+        } catch (err) {
+          result.errors.push({ file: relativePath, error: err as Error });
           logger.error(`Failed to compile ${relativePath}`, err);
 
           // 1b: Preserve last-good output — re-add to processed set so
@@ -618,7 +618,7 @@ export async function compile(options: CompileOptions = {}): Promise<Compilation
     );
 
     return result;
-  } catch (error: any) {
+  } catch (error) {
     logger.error("Compilation failed", error);
     throw error;
   }

@@ -18,6 +18,7 @@ import { contentStore } from "@stores/content-registry.svelte";
 import { contentNavigation, contentMetrics } from "./content-navigation";
 import { getCollectionRedirectPathFromSchema } from "./first-collection";
 import { initializeContent, setContentContext, useContent } from "./context";
+import type { ContentNode } from "./types";
 
 export * from "./types";
 export { contentStore } from "@stores/content-registry.svelte";
@@ -81,13 +82,13 @@ export const contentSystemBase = {
     return contentStore.waitForReload();
   },
 
-  sync(nodes: any[]) {
+  sync(nodes: ContentNode[]) {
     contentStore.sync(nodes);
   },
   getContentVersion(): number {
     return contentStore.contentVersion;
   },
-  async getContentStructure(tenantId?: string | null): Promise<any[]> {
+  async getContentStructure(tenantId?: string | null): Promise<ContentNode[]> {
     return contentStore.getNodesForTenant(tenantId);
   },
   getNode(id: string, _tenantId?: string | null) {
@@ -101,8 +102,11 @@ export const contentSystemBase = {
     return useContent();
   },
 
-  getNavigationStructureProgressive: (options: any) =>
-    contentNavigation.getNavigationStructureProgressive(options),
+  getNavigationStructureProgressive: (options?: {
+    maxDepth?: number;
+    expandedIds?: Set<string>;
+    tenantId?: string | null;
+  }) => contentNavigation.getNavigationStructureProgressive(options),
   getNodeChildren: (nodeId: string, tenantId?: string | null) =>
     contentNavigation.getNodeChildren(nodeId, tenantId),
   getBreadcrumb: (path: string) => contentNavigation.getBreadcrumb(path),
@@ -165,7 +169,7 @@ export const contentSystem = {
     return null;
   },
 
-  async reorderContentNodes(_items: any[], tenantId?: string | null) {
+  async reorderContentNodes(_items: unknown[], tenantId?: string | null) {
     if (isBrowser) return contentStore.getNodesForTenant(tenantId);
     return [];
   },

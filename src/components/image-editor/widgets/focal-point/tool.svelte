@@ -9,6 +9,7 @@ Store values are in percentage (0-100) range for consistency with UI controls.
 
 <script lang="ts">
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
+	import type { Component } from 'svelte';
 	import { Layer } from 'svelte-canvas';
 	import FocalPointControls from './controls.svelte';
 	import FocalPointControlsMobile from './controls-mobile.svelte';
@@ -50,7 +51,7 @@ Store values are in percentage (0-100) range for consistency with UI controls.
 		};
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: isMobile
 				? { ...baseProps, onPointCommit: () => imageEditorStore.takeSnapshot() }
 				: baseProps

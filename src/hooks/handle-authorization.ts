@@ -27,7 +27,7 @@ import {
 import { auth, dbAdapter } from "@src/databases/db";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { AppError, handleApiError } from "@utils/error-handling";
+import { AppError, getErrorMessage, handleApiError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
@@ -40,7 +40,9 @@ import { FastLRU } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
 
 const IS_BUN_TEST =
-  typeof globalThis !== "undefined" && !!(globalThis as any).process?.env?.BUN_TEST;
+  typeof globalThis !== "undefined" &&
+  !!(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.BUN_TEST;
 // 🛡️ `IS_TEST_MODE` is imported from `hook-utils` — the single source of truth that
 // production-gates the flag on `TEST_API_SECRET` / `ALLOW_TEST_MODE_IN_PROD`. This
 // module previously re-derived it from `TEST_MODE`/`VITE_TEST_MODE` with no
@@ -89,12 +91,13 @@ function findMatchingRole(roles: Role[], targetRole: unknown): Role | undefined 
  * and the user has not completed 2FA setup, gates access to protected resources.
  */
 export function checkMfaRequirement(
-  user: any,
+  user: unknown,
   userRole: Role | undefined,
   pathname: string,
   isApi: boolean,
   sessionAmr?: string[],
 ): void {
+  const mfaUser = user as { is2FAEnabled?: boolean; email?: string } | null | undefined;
   if (userRole?.mfaRequired) {
     const isMfaExemptPath =
       pathname.startsWith("/user") ||
@@ -105,9 +108,9 @@ export function checkMfaRequirement(
 
     if (isMfaExemptPath) return;
 
-    if (!user?.is2FAEnabled) {
+    if (!mfaUser?.is2FAEnabled) {
       logger.warn(
-        `[Authz] MFA required for role "${userRole.name || userRole._id}". User ${user?.email} not enrolled.`,
+        `[Authz] MFA required for role "${userRole.name || userRole._id}". User ${mfaUser?.email} not enrolled.`,
       );
       if (isApi) {
         throw new AppError(
@@ -213,8 +216,8 @@ async function getCachedUserCount(
         tenantId ?? undefined,
       );
       return count;
-    } catch (err: any) {
-      logger.warn(`User count failed: ${err.message}`);
+    } catch (err) {
+      logger.warn(`User count failed: ${getErrorMessage(err)}`);
       return -1;
     } finally {
       inflightUserCounts.delete(key);
@@ -268,8 +271,8 @@ async function getCachedRoles(tenantId?: DatabaseId | null): Promise<Role[]> {
         tenantId ?? undefined,
       );
       return data;
-    } catch (err: any) {
-      logger.error(`Roles fetch failed: ${err.message}`);
+    } catch (err) {
+      logger.error(`Roles fetch failed: ${getErrorMessage(err)}`);
       return [];
     } finally {
       inflightRoles.delete(key);
@@ -410,7 +413,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   }
 
-  const isPublic = (locals as any).__flags
+  const isPublic = locals.__flags
     ? flags.isPublic
     : isPublicRoute(pathname, isTestBypassRequest(event), event.request.method);
   const multiTenant = getCachedMultiTenant();
@@ -509,7 +512,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
   }
 };
 
-function _populateTurboAuth(event: RequestEvent, user: any, roles: Role[]): void {
+function _populateTurboAuth(event: RequestEvent, user: User, roles: Role[]): void {
   try {
     // handleAuthentication already resolved + validated the SAME cookie earlier
     // in this request's pipeline and stored the id on locals — prefer it over a

@@ -452,12 +452,18 @@ function createSetupStore() {
     seedingError: null as string | null,
     // Redis test state
     redisTestPassed: false,
-    lastRedisTestResult: null as any | null,
+    lastRedisTestResult: null as DatabaseTestResult | null,
     redisAvailable: false,
   });
 
   // --- Validation Logic ---
-  const validationMap: Record<number, { schema: any; data: () => any }> = {
+  const validationMap: Record<
+    number,
+    {
+      schema: typeof dbConfigSchema | typeof setupAdminSchema | typeof systemSettingsSchema;
+      data: () => object;
+    }
+  > = {
     0: { schema: dbConfigSchema, data: () => wizard.dbConfig },
     1: { schema: setupAdminSchema, data: () => wizard.adminUser },
     // Step 2 (Project Blueprint) has no schema — preset/market fields stay optional.
@@ -684,9 +690,10 @@ function createSetupStore() {
         ownsDatabase: wizard.dbTestPassed && !dbConfigChangedSinceTest,
       });
       wizard.lastDbTestResult = data;
+      const result: DatabaseTestResult = data;
 
-      if (data?.success) {
-        wizard.successMessage = (data as any).message || "Connection successful!";
+      if (result.success) {
+        wizard.successMessage = result.message || "Connection successful!";
         wizard.dbTestPassed = true;
         wizard.lastTestFingerprint = dbConfigFingerprint;
         wizard.errorMessage = "";
@@ -698,15 +705,16 @@ function createSetupStore() {
         // explicit Next step (see `seedDatabase()` in +page.svelte).
         return true;
       }
-      wizard.errorMessage = (data as any)?.error || "Database connection failed.";
+      wizard.errorMessage = result.error || "Database connection failed.";
       wizard.dbTestPassed = false;
       wizard.successMessage = "";
       wizard.showDbDetails = true;
 
       // Map server-side validation errors back to the UI
-      if ((data as any)?.details && Array.isArray((data as any).details)) {
+      const details = result.details;
+      if (details && Array.isArray(details)) {
         const newErrors: Record<string, string> = {};
-        for (const issue of (data as any).details as any[]) {
+        for (const issue of details) {
           const path = issue.path?.[0]?.key as string;
           if (path) {
             newErrors[path] = issue.message;
@@ -875,7 +883,7 @@ function createSetupStore() {
 
       // Clear store state locally — prefer server redirectPath; never fall back to
       // collectionbuilder (cold-boot 500). /login is always valid with a session.
-      const targetPath = (data as any).redirectPath || "/login";
+      const targetPath = (data as SetupCompleteResponse).redirectPath || "/login";
 
       // Hard redirect immediately so E2E/CI do not race a delayed timer against
       // waitForURL (toast is non-blocking). Keep a tiny yield for paint/sessionStorage.
@@ -968,7 +976,7 @@ function createSetupStore() {
       const res = await probeRemote({});
       wizard.redisAvailable = res;
       return res;
-    } catch (e: any) {
+    } catch (e) {
       // Silently handle all probe failures — Redis detection is a best-effort optimization hint.
       // Common failures include: HTML error page returned as JSON (SyntaxError), network error,
       // or server not ready yet. None of these should be surfaced to the user.

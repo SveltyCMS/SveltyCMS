@@ -134,7 +134,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 	// enforces 403 on the route regardless.
 	const pluginNavItems = $derived.by(() => {
 		void pluginPageRegistry.version;
-		const u = (page.data.layoutUser ?? page.data.user) as any;
+		const u = (page.data.layoutUser ?? page.data.user) as unknown as { isAdmin?: boolean } | null;
 		const isAdmin = !!u?.isAdmin;
 		return pluginPageRegistry
 			.getNavItems()

@@ -41,6 +41,7 @@
 
 	import type { WidgetSize } from '@src/content/types';
 	import BaseWidget from '../../base-widget.svelte';
+	import { toLogEntries, type LogEntry } from './log-list';
 	import Select from '@components/ui/select.svelte';
 	import Input from '@components/ui/input.svelte';
 	import { formatTime } from '@utils/format-date';
@@ -56,15 +57,6 @@
 		widget_logs_none,
 		widget_logs_count
 	} from '@src/paraglide/messages';
-
-	interface LogEntry {
-		timestamp: string;
-		level: string;
-		message: string;
-		messageHtml?: string;
-		actor?: string;
-		args?: unknown[];
-	}
 
 	const {
 		label = 'System Logs',
@@ -176,7 +168,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const allLogs = (Array.isArray(data) ? data : []) as LogEntry[]}
+		{@const allLogs = toLogEntries(data)}
 		{@const filtered = filterLogs(allLogs)}
 
 		{#if !isCompact}
@@ -219,7 +211,8 @@
 				</span>
 				<a
 					href="https://marketplace.sveltycms.com"
-					target="_blank" rel="noopener noreferrer"
+					target="_blank"
+					rel="noopener noreferrer"
 					class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
 					>{widget_logs_upgrade()}</a
 				>

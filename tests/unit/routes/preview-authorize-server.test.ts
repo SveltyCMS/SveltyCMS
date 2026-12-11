@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@src/services/content/preview-service", () => ({
   previewService: {
     generatePreviewUrl: vi.fn(),
+    ensurePreviewSecret: vi.fn().mockResolvedValue(true),
   },
 }));
 

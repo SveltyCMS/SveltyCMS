@@ -18,6 +18,7 @@ import { testWorkerContext } from "@utils/test-worker-context";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { logger } from "@utils/logger";
+import { getErrorMessage } from "@utils/error-handling";
 import { getRequestFlags, resolveTestMode } from "@utils/hook-utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -108,13 +109,17 @@ export const handleTestIsolation: Handle = async ({ event, resolve }) => {
     return testWorkerContext.run(workerIndex, async () => {
       try {
         const { dbAdapter } = await loadDbModule();
-        if (dbAdapter && (dbAdapter as any).initWorkerConnection) {
+        const workerAdapter = dbAdapter as unknown as {
+          initWorkerConnection?: (index: string) => Promise<void>;
+        } | null;
+        if (dbAdapter && workerAdapter?.initWorkerConnection) {
+          const initWorkerConnection = workerAdapter.initWorkerConnection;
           let initPromise = inflightWorkerInits.get(workerIndex);
           if (!initPromise) {
             // ⏱️ Timeout guard: a hung DB connection must not hang the request.
             initPromise = Promise.race([
-              (dbAdapter as any).initWorkerConnection(workerIndex),
-              new Promise((_, reject) =>
+              initWorkerConnection(workerIndex),
+              new Promise<never>((_, reject) =>
                 setTimeout(() => reject(new Error("initWorkerConnection timeout (10s)")), 10_000),
               ),
             ]).finally(() => inflightWorkerInits.delete(workerIndex));
@@ -122,10 +127,12 @@ export const handleTestIsolation: Handle = async ({ event, resolve }) => {
           }
           await initPromise;
         }
-      } catch (err: any) {
+      } catch (err) {
         // 🚨 FAIL-CLOSED: without worker isolation, concurrent test workers could
         // mutate shared DB state. Reject the request instead of running bare.
-        logger.error(`[TestIsolation] Failed to init worker ${workerIndex}: ${err.message}`);
+        logger.error(
+          `[TestIsolation] Failed to init worker ${workerIndex}: ${getErrorMessage(err)}`,
+        );
         return new Response(
           JSON.stringify({ error: "Test worker isolation failed", worker: workerIndex }),
           {

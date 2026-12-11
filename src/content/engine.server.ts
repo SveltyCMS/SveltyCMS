@@ -17,8 +17,15 @@ import { logger } from "@utils/logger";
 import { CacheCategory } from "@src/databases/cache/types";
 import { dateToISODateString } from "@utils/date";
 import { contentStore } from "@src/stores/content-registry.svelte";
-import type { ContentNode, Schema, DatabaseId } from "./types";
-import type { IDBAdapter } from "@src/databases/db-interface";
+import type { BaseEntity, ContentNode, Schema, DatabaseId } from "./types";
+import type {
+  IDBAdapter,
+  QueryFilter,
+  FindOptions,
+  BaseQueryOptions,
+  EntityCreate,
+  EntityUpdate,
+} from "@src/databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { generateCategoryNodesFromPaths } from "./content-utils";
 import { compareCollectionSchemas, getSchemaPath } from "./first-collection";
@@ -29,7 +36,7 @@ import {
   getStructureNodes,
   resolveCollectionOrder,
 } from "@utils/collection-order.server";
-import { eventBus, SystemEvents } from "@utils/event-bus";
+import { eventBus, SystemEvents, type SystemEventPayloads } from "@utils/event-bus";
 import { lazyModule } from "@utils/lazy-module";
 import { generateSchemaHash, isSafeCollectionPath, loadSchema } from "./loader.server";
 import { getCollectionsPath, getCompiledCollectionsPath } from "@utils/tenant.server";
@@ -108,13 +115,17 @@ export async function notifyContentUpdate(
 
   await invalidateNavigationCache(tid);
 
-  eventBus.broadcast(SystemEvents.CONTENT_UPDATE, {
+  const payload: SystemEventPayloads[SystemEvents.CONTENT_UPDATE] & {
+    tenantId: string | null;
+    batchSize?: number;
+  } = {
     collection: "*",
     entryId: "*",
-    action: "update" as const,
+    action: "update",
     tenantId: tenantId ?? null,
     ...(options?.batchSize !== undefined ? { batchSize: options.batchSize } : {}),
-  } as any);
+  };
+  eventBus.broadcast(SystemEvents.CONTENT_UPDATE, payload);
 }
 
 /**
@@ -140,7 +151,8 @@ function validateSchemaFields(schema: Schema): boolean {
   // Check for duplicate db_fieldName values (silent data corruption risk)
   const fieldNames = new Set<string>();
   for (const field of schema.fields) {
-    const name = (field as any).db_fieldName || (field as any).name;
+    const fieldRec = field as { db_fieldName?: string; name?: string };
+    const name = fieldRec.db_fieldName || fieldRec.name;
     if (!name) continue;
     if (fieldNames.has(name)) {
       logger.error(
@@ -194,7 +206,12 @@ async function ensurePhysicalModels(schemas: Schema[], dbAdapter: IDBAdapter) {
   // application paths must still pass a real tenantId.
   const systemScope = withSystemScope("bootstrap");
   // Check if bulk exists
-  const collAdapter = dbAdapter.collection as any;
+  const collAdapter = dbAdapter.collection as IDBAdapter["collection"] & {
+    createModelsBulk?: (
+      schemas: Schema[],
+      scope?: ReturnType<typeof withSystemScope>,
+    ) => Promise<unknown>;
+  };
   if (collAdapter.createModelsBulk) {
     await collAdapter.createModelsBulk(schemas, systemScope);
   } else {
@@ -562,12 +579,15 @@ export async function refreshCollectionsCache(tenantId?: string | null, db?: IDB
     tenantId: tenantId || "global",
   }));
 
-  contentStore.sync(nodes as any);
+  contentStore.sync(nodes as unknown as ContentNode[]);
 
   if (db) {
-    if (typeof (db as any).reconcile === "function") await (db as any).reconcile();
-    if ((db.collection as any)?.ensureSystemTables)
-      await (db.collection as any).ensureSystemTables();
+    const dbWithReconcile = db as IDBAdapter & { reconcile?: () => Promise<unknown> };
+    if (typeof dbWithReconcile.reconcile === "function") await dbWithReconcile.reconcile();
+    const collectionAdapter = db.collection as
+      | (IDBAdapter["collection"] & { ensureSystemTables?: () => Promise<unknown> })
+      | undefined;
+    if (collectionAdapter?.ensureSystemTables) await collectionAdapter.ensureSystemTables();
   }
 }
 
@@ -653,7 +673,7 @@ async function bootstrapCollectionFilesFromDb(
   } // module unavailable (stripped build) — bootstrap everything
 
   for (const schema of dbSchemas) {
-    const slug = String((schema as any).slug || schema._id || schema.name || "")
+    const slug = String(schema.slug || schema._id || schema.name || "")
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, "");
     if (!slug || SYSTEM_COLLECTIONS.has(slug)) continue;
@@ -799,7 +819,7 @@ export const contentService = {
     // 1. Fetch DB nodes, filesystem categories, and GUI manifest overrides
     const [dbResult, initialCategoryNodes, manifestOrder, manifestStructure] = await Promise.all([
       dbAdapter.content.nodes.getStructure("flat", {
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
         // A caller-scoped read must not bypass the tenant predicate; only a
         // genuinely global request (tenantId null/empty) uses system scope.
         ...(tenantId ? {} : withSystemScope("bootstrap")),
@@ -843,7 +863,7 @@ export const contentService = {
         icon: snap.icon ?? "mdi:folder",
         source: snap.source ?? "builder",
         translations: [],
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
       } as unknown as ContentNode);
       knownIds.add(snap._id);
     }
@@ -897,7 +917,7 @@ export const contentService = {
       collectionDef: s,
       path: getSchemaPath(s),
       tenantId: tenantId || "global",
-    })) as any;
+    })) as unknown as ContentNode[];
     contentStore.sync(nodes);
     // 🚀 Pre-warm SDK schema LRU + adapter table registry so first write hits in-memory cache
     const { prewarmCollectionSchemas } = await loadSchemaStoreModule();
@@ -1021,7 +1041,7 @@ export const contentService = {
         icon: schema.icon || "bi:file",
         nodeType: "collection",
         collectionDef: schema,
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
         parentId: parentId,
         createdAt: existing?.createdAt || now,
         updatedAt: hasChanged ? now : existing?.updatedAt || now,
@@ -1115,13 +1135,13 @@ export const contentService = {
 
       if (validUpdates.length > 0) {
         await dbAdapter.content.nodes.bulkUpdate(validUpdates, {
-          tenantId: tenantId as any,
+          tenantId: tenantId as DatabaseId,
         });
       }
     }
     if (prunedPaths.length > 0) {
       await dbAdapter.content.nodes.deleteMany(prunedPaths, {
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
       });
     }
   },
@@ -1177,8 +1197,8 @@ export const contentService = {
 
     const now = dateToISODateString(new Date());
     const existingResult = await dbAdapter.content.nodes.getStructure("flat", {
-      filter: { path: schema.path } as any,
-      tenantId: tenantId as any,
+      filter: { path: schema.path },
+      tenantId: tenantId as DatabaseId,
     });
     const existing =
       existingResult.success && existingResult.data.length > 0 ? existingResult.data[0] : null;
@@ -1191,7 +1211,7 @@ export const contentService = {
       icon: schema.icon || "bi:file",
       nodeType: "collection",
       collectionDef: schema,
-      tenantId: tenantId as any,
+      tenantId: tenantId as DatabaseId,
       order: resolveCollectionOrder({
         schemaOrder: schema.order,
         existingOrder: existing?.order,
@@ -1204,7 +1224,7 @@ export const contentService = {
     };
 
     await dbAdapter.content.nodes.bulkUpdate([{ path: node.path!, id: node._id, changes: node }], {
-      tenantId: tenantId as any,
+      tenantId: tenantId as DatabaseId,
     });
     contentStore.upsert(node);
 
@@ -1298,8 +1318,8 @@ export const contentService = {
   ): Promise<any[]> {
     const db = adapter || (await (await loadDbModule()).getDb());
     if (!db) return [];
-    const res = await db.content.nodes.getStructure(format as any, {
-      tenantId: tenantId as any,
+    const res = await db.content.nodes.getStructure(format as "flat" | "nested", {
+      tenantId: tenantId as DatabaseId,
       // Only a global read (no tenant) may bypass the tenant predicate; a
       // tenant-scoped caller must never receive other tenants' structures.
       ...(tenantId ? {} : withSystemScope("bootstrap")),
@@ -1311,10 +1331,13 @@ export const contentService = {
     return res.success ? res.data : [];
   },
 
-  async reorderNodes(items: any[], tenantId?: string | null): Promise<void> {
+  async reorderNodes(
+    items: Array<{ id: string; parentId: string | null; order: number; path: string }>,
+    tenantId?: string | null,
+  ): Promise<void> {
     const db = await (await loadDbModule()).getDb();
     const result = await db!.content.nodes.reorderStructure(items, {
-      tenantId: tenantId as any,
+      tenantId: tenantId as DatabaseId,
     });
     // Never swallow a failed reorder: callers read the structure straight back and
     // return it to the client, so a silent failure ships a stale order as "saved".
@@ -1334,14 +1357,14 @@ export const contentService = {
     if (upsertOps.length > 0) {
       const updates = upsertOps
         .map((op) => {
-          const id = (op.node as any).id || op.node._id?.toString();
+          const id = op.node.id || op.node._id?.toString();
           if (!op.node.path) return null;
           return { path: op.node.path, id, changes: op.node };
         })
-        .filter((u): u is any => u !== null);
+        .filter((u): u is NonNullable<typeof u> => u !== null);
       if (updates.length > 0) {
         const bulkResult = await dbAdapter.content.nodes.bulkUpdate(updates, {
-          tenantId: tenantId as any,
+          tenantId: tenantId as DatabaseId,
         });
         if (!bulkResult.success) {
           throw new Error(
@@ -1357,7 +1380,7 @@ export const contentService = {
       const pathsToDelete = deleteOps.map((op) => op.node.path).filter((p): p is string => !!p);
       if (pathsToDelete.length > 0) {
         const deleteResult = await dbAdapter.content.nodes.deleteMany(pathsToDelete, {
-          tenantId: tenantId as any,
+          tenantId: tenantId as DatabaseId,
         });
         if (!deleteResult.success) {
           throw new Error(
@@ -1432,7 +1455,7 @@ export const contentService = {
 
     const oldPaths = changes.map((change) => change.oldPath).filter(Boolean);
     const removed = await dbAdapter.content.nodes.deleteMany(oldPaths, {
-      tenantId: tenantId as any,
+      tenantId: tenantId as DatabaseId,
     });
     if (!removed.success) {
       throw new Error(removed.message || "Failed to move a category path");
@@ -1444,7 +1467,7 @@ export const contentService = {
         id: change.node._id?.toString(),
         changes: change.node,
       })),
-      { tenantId: tenantId as any },
+      { tenantId: tenantId as DatabaseId },
     );
     if (!saved.success) {
       throw new Error(saved.message || "Failed to store a moved category path");
@@ -1452,44 +1475,65 @@ export const contentService = {
     contentStore.updateVersion();
   },
 
-  async find(collection: string, query: any, options?: any) {
+  async find(
+    collection: string,
+    query: QueryFilter<BaseEntity>,
+    options?: FindOptions<BaseEntity> & { adapter?: IDBAdapter },
+  ) {
     const { getDb } = await loadDbModule();
     const db = options?.adapter || (await getDb());
     if (!db) throw new Error("Database not initialized");
     return db.crud.findMany(collection, query, options);
   },
 
-  async findOne(collection: string, query: any, options?: any) {
+  async findOne(
+    collection: string,
+    query: QueryFilter<BaseEntity>,
+    options?: FindOptions<BaseEntity> & { adapter?: IDBAdapter },
+  ) {
     const { getDb } = await loadDbModule();
     const db = options?.adapter || (await getDb());
     if (!db) throw new Error("Database not initialized");
     return db.crud.findOne(collection, query, options);
   },
 
-  async insert(collection: string, data: any, options?: any) {
+  async insert(
+    collection: string,
+    data: EntityCreate<BaseEntity>,
+    options?: BaseQueryOptions & { adapter?: IDBAdapter },
+  ) {
     const { getDb } = await loadDbModule();
     const db = options?.adapter || (await getDb());
     if (!db) throw new Error("Database not initialized");
     return db.crud.insert(collection, data, options);
   },
 
-  async update(collection: string, id: string, data: any, options?: any) {
+  async update(
+    collection: string,
+    id: string,
+    data: EntityUpdate<BaseEntity>,
+    options?: BaseQueryOptions & { adapter?: IDBAdapter },
+  ) {
     const { getDb } = await loadDbModule();
     const db = options?.adapter || (await getDb());
     if (!db) throw new Error("Database not initialized");
     // Adapter contract: crud.update(collection, id, data, options) — id-first.
-    return (db.crud as any).update(collection, id, data, options);
+    return db.crud.update(collection, id as DatabaseId, data, options);
   },
 
-  async delete(collection: string, id: string, options?: any) {
+  async delete(
+    collection: string,
+    id: string,
+    options?: BaseQueryOptions & { adapter?: IDBAdapter },
+  ) {
     const { getDb } = await loadDbModule();
     const db = options?.adapter || (await getDb());
     if (!db) throw new Error("Database not initialized");
     // Adapter contract: crud.delete(collection, id, options) — id-first.
-    return (db.crud as any).delete(collection, id, options);
+    return db.crud.delete(collection, id as DatabaseId, options);
   },
 
-  async search(query: string, options?: any) {
+  async search(query: string, options?: BaseQueryOptions) {
     logger.debug(`[RECONCILE] search: ${query}`, { options });
     return { success: true, items: [], total: 0 };
   },

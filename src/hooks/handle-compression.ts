@@ -296,14 +296,15 @@ function compressWithZlib(
   contentLength: number,
   signal?: AbortSignal,
 ): ReadableStream<Uint8Array> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- zstd APIs not yet in all @types/node
-  let zlibTransform: any;
+  let zlibTransform: import("node:stream").Transform;
   const opts = compressionLevel(algorithm, contentLength);
 
   if (algorithm === "zstd") {
-    zlibTransform = (zlib as { createZstdCompress: (o: unknown) => unknown }).createZstdCompress(
-      opts,
-    );
+    zlibTransform = (
+      zlib as {
+        createZstdCompress: (o: unknown) => import("node:stream").Transform;
+      }
+    ).createZstdCompress(opts);
   } else if (algorithm === "br") {
     zlibTransform = zlib!.createBrotliCompress(opts as import("node:zlib").BrotliOptions);
   } else if (algorithm === "gzip") {

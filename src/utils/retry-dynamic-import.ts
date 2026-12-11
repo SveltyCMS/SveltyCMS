@@ -17,7 +17,7 @@
  */
 
 // Track in-flight retries to prevent duplicate network requests for the same module
-const inFlight = new Map<string, Promise<any>>();
+const inFlight = new Map<string, Promise<unknown>>();
 
 /**
  * Attempts a dynamic import with retry on failure.
@@ -36,11 +36,11 @@ export async function retryDynamicImport<T>(
 
   // If we have a unique ID and this module is already being retried, return the existing promise
   if (moduleId && inFlight.has(moduleId)) {
-    return inFlight.get(moduleId);
+    return inFlight.get(moduleId) as Promise<T>;
   }
 
   const attemptImport = async (): Promise<T> => {
-    let lastErr: any;
+    let lastErr: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {

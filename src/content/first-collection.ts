@@ -89,8 +89,8 @@ function compareCollectionNodes(
 }
 
 export function compareCollectionSchemas(a: Schema, b: Schema): number {
-  const aOrder = a.order ?? (a as any).manifestOrder ?? 999;
-  const bOrder = b.order ?? (b as any).manifestOrder ?? 999;
+  const aOrder = a.order ?? (a as Schema & { manifestOrder?: number }).manifestOrder ?? 999;
+  const bOrder = b.order ?? (b as Schema & { manifestOrder?: number }).manifestOrder ?? 999;
   const orderDiff = aOrder - bOrder;
   if (orderDiff !== 0) return orderDiff;
   return String(a.name || a._id || "").localeCompare(String(b.name || b._id || ""));

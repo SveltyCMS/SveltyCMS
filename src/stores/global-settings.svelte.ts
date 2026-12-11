@@ -172,9 +172,9 @@ function startListening() {
         return;
       }
 
-      const data = parsed.value as { key?: keyof PublicEnv; value?: any } | null;
+      const data = parsed.value as { key?: keyof PublicEnv; value?: unknown } | null;
       if (data && data.key && "value" in data) {
-        updatePublicEnv(data.key, data.value);
+        updatePublicEnv(data.key, data.value as PublicEnv[keyof PublicEnv]);
       }
     });
 
@@ -279,10 +279,10 @@ export function getPublicEnv(): PublicEnv {
  */
 export const publicEnv: PublicEnv = new Proxy({} as PublicEnv, {
   get: (_, prop) => {
-    return (getStore().state as any)[prop];
+    return Reflect.get(getStore().state, prop);
   },
   set: (_, prop, value) => {
-    getStore().update(prop as any, value);
+    getStore().update(prop as keyof PublicEnv, value);
     return true;
   },
   ownKeys: () => {

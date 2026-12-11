@@ -53,8 +53,11 @@ export interface DashboardWidgetManifest {
 }
 
 // Compile-time discovery — Vite resolves this at build time.
+// The route-group parenthesis is not a literal for Vite's glob matcher —
+// `(app)` is parsed as a regex group and matched `app`, so the pattern found
+// nothing. A `*` segment matches the group directory (`(app)`) as-is.
 const widgetManifestModules = import.meta.glob<{ default: DashboardWidgetManifest }>(
-  "../../routes/(app)/dashboard/widgets/*/widget.json",
+  "../../routes/*/dashboard/widgets/*/widget.json",
   { eager: true },
 );
 

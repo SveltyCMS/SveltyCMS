@@ -8,16 +8,16 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createStarterWorkflow } from "../../../src/routes/(app)/config/workflows/workflow-starter";
 
 describe("Audit findings — workflow & auth contracts", () => {
   it("F-013: default workflow template requires reviewer role on Approve & Publish", () => {
-    const workflowsPage = readFileSync(
-      resolve(process.cwd(), "src/routes/(app)/config/workflows/+page.svelte"),
-      "utf-8",
+    const approve = createStarterWorkflow().transitions.find(
+      (transition) => transition.label === "Approve & Publish",
     );
-    expect(workflowsPage).toMatch(
-      /id:\s*['"]t2['"][\s\S]*?label:\s*['"]Approve & Publish['"][\s\S]*?requiredRole:\s*\[['"]reviewer['"]\]/,
-    );
+
+    expect(approve, "the starter template must ship an Approve & Publish step").toBeDefined();
+    expect(approve?.requiredRole).toEqual(["reviewer"]);
   });
 
   it("F-022: blocked user login error message indicates disabled account, not invalid credentials", () => {

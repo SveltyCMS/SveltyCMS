@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { getConfigStamp } from "@src/databases/config-state";
 import { error } from "@sveltejs/kit";
-import { isAppError } from "@utils/error-handling";
+import { isAppError, getErrorMessage } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { FastLRU } from "@utils/native-utils";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
@@ -21,6 +21,10 @@ import type { StorageType } from "./media-models";
 const loadS3Sdk = /* @__PURE__ */ lazyModule(() => import("@aws-sdk/client-s3"));
 const loadNodeHttpHandler = /* @__PURE__ */ lazyModule(() => import("@smithy/node-http-handler"));
 const loadSlimSniffer = /* @__PURE__ */ lazyModule(() => import("./slim-sniffer.server"));
+
+type S3ClientInstance = InstanceType<typeof import("@aws-sdk/client-s3").S3Client>;
+type PutObjectBody = import("@aws-sdk/client-s3").PutObjectCommandInput["Body"];
+type CloudinaryClient = typeof import("cloudinary").v2;
 
 // SSRF Protection: blocked IP ranges and hostnames for S3 endpoint validation
 const BLOCKED_ENDPOINT_IPS = [
@@ -59,10 +63,10 @@ function validateS3Endpoint(endpoint: string | undefined): void {
     if (url.protocol !== "https:" && url.protocol !== "http:") {
       throw error(500, `S3 endpoint has blocked protocol: ${url.protocol}`);
     }
-  } catch (e: any) {
+  } catch (e) {
     // Re-throw SvelteKit HttpError (status 500) and AppError instances;
     // swallow parse errors from invalid URLs and fall through to raw hostname check.
-    if (e?.status === 500 || isAppError(e)) throw e;
+    if ((e as { status?: unknown })?.status === 500 || isAppError(e)) throw e;
     hostname = endpoint.toLowerCase();
   }
 
@@ -95,6 +99,12 @@ export interface StorageAdapter {
   upload(data: Buffer | ReadableStream | Readable, relativePath: string): Promise<string>;
   download(relativePath: string): Promise<Buffer>;
   remove(relativePath: string): Promise<void>;
+  /**
+   * Remove a whole storage folder (original + generated sizes) when the backend
+   * supports it. Adapters that cannot remove a prefix may leave this undefined;
+   * callers then fall back to per-file removal and report the failure.
+   */
+  removeDirectory?(relativePath: string): Promise<void>;
   exists(relativePath: string): Promise<boolean>;
   getMetadata(relativePath: string): Promise<StorageMetadata | null>;
   getUrl(relativePath: string, prefix?: string): string;
@@ -238,7 +248,9 @@ export class LocalStorageAdapter implements StorageAdapter {
     } else {
       const writeStream = createWriteStream(fullRelPath);
       const nodeStream =
-        data instanceof ReadableStream ? Readable.fromWeb(data as any) : (data as Readable);
+        data instanceof ReadableStream
+          ? Readable.fromWeb(data as unknown as Parameters<typeof Readable.fromWeb>[0])
+          : (data as Readable);
 
       await new Promise((resolve, reject) => {
         nodeStream.pipe(writeStream);
@@ -280,6 +292,24 @@ export class LocalStorageAdapter implements StorageAdapter {
     await fs.unlink(fullPath).catch(() => {
       logger.debug("Best-effort file deletion failed silently");
     });
+  }
+
+  /**
+   * Remove a media hash folder (`{tenant}/{hash}`) and everything under it.
+   * `remove()` is a single-file unlink, so deleting variants through it left the
+   * original and every generated size on disk, still served by `/files/**`.
+   */
+  async removeDirectory(relativePath: string): Promise<void> {
+    const rel = relativePath.replace(/^\/+/, "");
+    const mediaRoot = resolveMediaRoot();
+    const MEDIA_ROOT_FULL = path.resolve(process.cwd(), mediaRoot) + path.sep;
+    const fullPath = path.resolve(process.cwd(), mediaRoot, rel);
+
+    if (!fullPath.startsWith(MEDIA_ROOT_FULL)) {
+      throw new Error(`Refusing to remove a path outside the media root: ${relativePath}`);
+    }
+
+    await fs.rm(fullPath, { force: true, maxRetries: 3, recursive: true });
   }
 
   async exists(relativePath: string): Promise<boolean> {
@@ -326,7 +356,7 @@ export class LocalStorageAdapter implements StorageAdapter {
  */
 export class S3StorageAdapter implements StorageAdapter {
   private config: CloudStorageConfig;
-  private s3Client: any = null;
+  private s3Client: S3ClientInstance | null = null;
 
   constructor(config: CloudStorageConfig) {
     this.config = config;
@@ -405,7 +435,7 @@ export class S3StorageAdapter implements StorageAdapter {
       new PutObjectCommand({
         Bucket: this.config.bucketName,
         Key: fullPath,
-        Body: data as any,
+        Body: data as unknown as PutObjectBody,
         ContentType: mime,
       }),
     );
@@ -423,7 +453,7 @@ export class S3StorageAdapter implements StorageAdapter {
         new GetObjectCommand({ Bucket: this.config.bucketName, Key: fullPath }),
       );
 
-      const stream = response.Body as any;
+      const stream = response.Body as unknown as AsyncIterable<Uint8Array> | undefined;
       if (!stream) throw error(500, "No body returned from S3/R2");
 
       const chunks: Buffer[] = [];
@@ -431,9 +461,9 @@ export class S3StorageAdapter implements StorageAdapter {
         chunks.push(Buffer.from(chunk));
       }
       return Buffer.concat(chunks);
-    } catch (e: any) {
+    } catch (e) {
       logger.error("S3 download failed", { error: e });
-      throw error(500, `Failed to download from S3/R2: ${e.message}`);
+      throw error(500, `Failed to download from S3/R2: ${getErrorMessage(e)}`);
     }
   }
 
@@ -445,6 +475,37 @@ export class S3StorageAdapter implements StorageAdapter {
     } catch (e) {
       logger.warn("S3 delete failed", { error: e });
     }
+  }
+
+  /** Remove every object under `{prefix}/` (list + batched delete). */
+  async removeDirectory(relativePath: string): Promise<void> {
+    const [client, { ListObjectsV2Command, DeleteObjectsCommand }] = await Promise.all([
+      this.getS3Client(),
+      loadS3Sdk(),
+    ]);
+    const prefix = `${getPath(this.config, relativePath).replace(/\/+$/, "")}/`;
+    let continuationToken: string | undefined;
+    do {
+      const listed = await client.send(
+        new ListObjectsV2Command({
+          Bucket: this.config.bucketName,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+      const objects = (listed?.Contents ?? [])
+        .map((entry: { Key?: string }) => entry.Key)
+        .filter((key: string | undefined): key is string => Boolean(key));
+      if (objects.length > 0) {
+        await client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.config.bucketName,
+            Delete: { Objects: objects.map((Key: string) => ({ Key })), Quiet: true },
+          }),
+        );
+      }
+      continuationToken = listed?.IsTruncated ? listed.NextContinuationToken : undefined;
+    } while (continuationToken);
   }
 
   async exists(relativePath: string): Promise<boolean> {
@@ -489,7 +550,7 @@ export class S3StorageAdapter implements StorageAdapter {
  */
 export class CloudinaryStorageAdapter implements StorageAdapter {
   private config: CloudStorageConfig;
-  private cloudinary: any = null;
+  private cloudinary: CloudinaryClient | null = null;
 
   constructor(config: CloudStorageConfig) {
     this.config = config;
@@ -529,19 +590,19 @@ export class CloudinaryStorageAdapter implements StorageAdapter {
           resource_type: "auto",
           overwrite: true,
         },
-        (err: any, res: any) => {
+        (err, res) => {
           if (err) return reject(err);
-          resolve(res.secure_url);
+          resolve(res!.secure_url);
         },
       );
 
       if (data instanceof Buffer) {
         stream.end(data);
       } else if (data instanceof ReadableStream) {
-        Readable.fromWeb(data as any).pipe(stream);
+        Readable.fromWeb(data as unknown as Parameters<typeof Readable.fromWeb>[0]).pipe(stream);
       } else {
         // data is narrowed to Readable by the instanceof checks above
-        (data as any).pipe(stream);
+        (data as Readable).pipe(stream);
       }
     });
   }
@@ -562,9 +623,9 @@ export class CloudinaryStorageAdapter implements StorageAdapter {
       }
 
       return Buffer.from(result.body);
-    } catch (e: any) {
+    } catch (e) {
       logger.error("Cloudinary download failed", { error: e });
-      throw error(500, `Failed to download from Cloudinary: ${e.message}`);
+      throw error(500, `Failed to download from Cloudinary: ${getErrorMessage(e)}`);
     }
   }
 

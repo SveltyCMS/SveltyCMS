@@ -41,6 +41,7 @@ Professional free-form canvas with:
 		type WorkflowCollectionOption,
 		type WorkflowRoleOption
 	} from './workflows-api';
+	import { createStarterWorkflow } from './workflow-starter';
 	import {
 		settings_discard,
 		unsaved_changes_title,
@@ -74,35 +75,6 @@ Professional free-form canvas with:
 	const INTERACTIVE_SELECTOR = 'input, textarea, select, button, a[href], [data-no-drag]';
 
 	let { data } = $props();
-
-	/**
-	 * Starter state machine: shown before a collection is selected and for a
-	 * collection that has no stored workflow. Built per call so assigning it to
-	 * `$state` never shares node objects between loads.
-	 */
-	function createStarterWorkflow(): {
-		states: WorkflowState[];
-		transitions: WorkflowTransition[];
-	} {
-		return {
-			states: [
-				{ id: 'draft', label: 'Draft', color: '#94a3b8', isInitial: true },
-				{ id: 'review', label: 'In Review', color: '#fbbf24' },
-				{ id: 'published', label: 'Published', color: '#22c55e', isFinal: true }
-			],
-			transitions: [
-				{ id: 't1', from: 'draft', to: 'review', label: 'Submit for Review' },
-				{
-					id: 't2',
-					from: 'review',
-					to: 'published',
-					label: 'Approve & Publish',
-					requiredRole: ['reviewer']
-				},
-				{ id: 't3', from: 'review', to: 'draft', label: 'Reject' }
-			]
-		};
-	}
 
 	const starterWorkflow = createStarterWorkflow();
 	let states = $state<WorkflowState[]>(starterWorkflow.states);

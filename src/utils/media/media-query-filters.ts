@@ -155,6 +155,23 @@ export function normalizeMediaStructuredFilters(
 /* -------------------------------------------------------------------------- */
 
 /**
+ * True when the adapter is PostgreSQL.
+ *
+ * SQL adapters expose `type` (e.g. `"postgresql"`), not `dialect`. The media
+ * module previously branched on `adapter.dialect`, so PostgreSQL fell through
+ * to the case-sensitive `LIKE` branch and gallery search was case-sensitive.
+ * Accept the documented names plus a dialect-only descriptor.
+ */
+export function isPostgresMediaAdapter(
+  adapter: { dialect?: string; type?: string } | null | undefined,
+): boolean {
+  const raw = String(adapter?.type || adapter?.dialect || "")
+    .trim()
+    .toLowerCase();
+  return raw === "postgresql" || raw === "postgres" || raw === "pg";
+}
+
+/**
  * One predicate on a physical media column.
  *
  * `$contains` is the case-insensitive substring form both engines implement
@@ -213,7 +230,7 @@ const ASCII_SEARCH_TERM = /^[\x20-\x7e]*$/;
 /**
  * Compile the directly mappable {@link SearchCriteria} into one query filter.
  *
- * The result is always a **superset** filter: any criterion without an exact
+ * The result is always a **superset**: a criterion without an exact
  * portable predicate is omitted (and listed in
  * {@link MEDIA_SEARCH_IN_MEMORY_CRITERIA}) so `advancedSearch()` remains the
  * authority for the visible rows.

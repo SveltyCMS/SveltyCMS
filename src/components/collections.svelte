@@ -94,7 +94,7 @@ Provides an organized interface for navigating hierarchical content structures.
 		actions?: Array<{
 			icon: string;
 			label: string;
-			onClick: (node: any, event: MouseEvent) => void;
+			onClick: (node: unknown, event: MouseEvent) => void;
 			colorClass?: string;
 		}>;
 	}
@@ -403,7 +403,7 @@ Provides an organized interface for navigating hierarchical content structures.
 										colorClass: isPinned
 											? 'text-tertiary-500 dark:text-primary-500'
 											: 'text-surface-500',
-										onClick: (_: any, e: MouseEvent) => {
+										onClick: (_: unknown, e: MouseEvent) => {
 											e.stopPropagation();
 											pinnedStore.togglePin({
 												id: node._id,
@@ -419,7 +419,7 @@ Provides an organized interface for navigating hierarchical content structures.
 							icon: isFav ? 'bi:star-fill' : 'bi:star',
 							label: isFav ? 'Remove Favorite' : 'Add Favorite',
 							colorClass: isFav ? 'text-warning-500' : 'text-surface-500',
-							onClick: (_: any, e: MouseEvent) => {
+							onClick: (_: unknown, e: MouseEvent) => {
 								e.stopPropagation();
 								collectionMetadata.toggleFavorite(node._id);
 							}
@@ -428,7 +428,7 @@ Provides an organized interface for navigating hierarchical content structures.
 							icon: 'bi:tag',
 							label: 'Manage Tags',
 							colorClass: 'text-surface-500 hover:text-tertiary-500 dark:text-primary-500',
-							onClick: (_: any, e: MouseEvent) => {
+							onClick: (_: unknown, e: MouseEvent) => {
 								e.stopPropagation();
 								openTagEditor(node._id, label);
 							}

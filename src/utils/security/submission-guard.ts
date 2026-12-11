@@ -19,7 +19,7 @@
  * from a JSON body. `_id` is SveltyCMS's record id — the collection builder
  * posts its collection id as `_id` and `saveCollection` reads it back with
  * `formData.get("_id")`. The earlier rule ("use the URL `_id` as a token when
- * the value happens to look like a UUIDv7") was still a heuristic: any route
+ * the value happens to look like a UUIDv7") was still a heuristic: a route
  * that ever puts a record id in `?_id` would be throttled, and whether a request
  * was replay-protected depended on the shape of a client-chosen payload field.
  * With the explicit channels above the question "is this a token?" is answered

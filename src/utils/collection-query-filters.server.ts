@@ -79,6 +79,10 @@ export interface BuildCollectionCacheKeyParams {
 
 // ─── Pure helpers ────────────────────────────────────────────────────────────
 
+/** Schema objects carry in-process caches that are not part of the public type. */
+type SchemaWithFilterCache = Schema & { _allowedFilterFieldIds?: Set<string> };
+type SchemaWithNestedCache = Schema & { _nestedFilterPaths?: NestedFilterIndex };
+
 /** Field names a schema field can be addressed by (storage name, label, name/path/key). */
 function fieldStorageNames(
   field: Partial<FieldInstance> & { label?: string; db_fieldName?: string },
@@ -108,14 +112,15 @@ function fieldStorageNames(
  */
 export function getAllowedFilterFieldIds(collection: Schema | null | undefined): Set<string> {
   if (!collection) return new Set<string>(SYSTEM_FILTER_FIELDS);
-  if ((collection as any)._allowedFilterFieldIds instanceof Set) {
-    return (collection as any)._allowedFilterFieldIds as Set<string>;
+  const cached = (collection as SchemaWithFilterCache)._allowedFilterFieldIds;
+  if (cached instanceof Set) {
+    return cached as Set<string>;
   }
 
   const allowed = new Set<string>(SYSTEM_FILTER_FIELDS);
 
   if (!collection.fields?.length) {
-    (collection as any)._allowedFilterFieldIds = allowed;
+    (collection as SchemaWithFilterCache)._allowedFilterFieldIds = allowed;
     return allowed;
   }
 
@@ -124,7 +129,7 @@ export function getAllowedFilterFieldIds(collection: Schema | null | undefined):
     for (const name of fieldStorageNames(field)) allowed.add(name);
   }
 
-  (collection as any)._allowedFilterFieldIds = allowed;
+  (collection as SchemaWithFilterCache)._allowedFilterFieldIds = allowed;
   return allowed;
 }
 
@@ -160,7 +165,7 @@ function collectChildPaths(fields: readonly unknown[]): Set<string> {
  */
 export function getNestedFilterPaths(collection: Schema | null | undefined): NestedFilterIndex {
   if (!collection) return new Map<string, ReadonlySet<string>>();
-  const cached = (collection as any)._nestedFilterPaths;
+  const cached = (collection as SchemaWithNestedCache)._nestedFilterPaths;
   if (cached instanceof Map) return cached as NestedFilterIndex;
 
   const index = new Map<string, ReadonlySet<string>>();
@@ -177,7 +182,7 @@ export function getNestedFilterPaths(collection: Schema | null | undefined): Nes
     }
   }
 
-  (collection as any)._nestedFilterPaths = index;
+  (collection as SchemaWithNestedCache)._nestedFilterPaths = index;
   return index;
 }
 

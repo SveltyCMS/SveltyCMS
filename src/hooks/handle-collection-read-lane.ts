@@ -22,6 +22,8 @@
  * - Lists evicted on write; single-flight only on true miss
  * - Trims the point-read payload through the shared `trimPointReadEnvelope`
  *   helper (byte-identity with the `handleCollectionEntry` dispatcher fallback)
+ * - Projects ORM list-fallback rows to the wire list's canonical field set
+ *   (`projectListRow`) — one row shape per request, before the shared trim
  * - Labels every owned response: `X-Cache: TURBO-HIT` on hit, `MISS`/`BYPASS`
  *   on the rebuild, so lane attribution is never ambiguous
  */
@@ -83,6 +85,8 @@ import {
   type CollectionQueryParams,
 } from "@utils/api-params";
 import { trimPointReadEnvelope, trimListEnvelope } from "@utils/point-read-payload";
+import { defaultListSortOption } from "@src/databases/core/page-utils";
+import { projectListRow } from "@src/databases/core/sql-wire-stream";
 import { versionTokenString } from "@utils/optimistic-lock";
 import { resolvePublicationFilter } from "@utils/security/publication-policy";
 import { serializeSuccessEnvelope, STATIC_ENVELOPES } from "@utils/fast-json";
@@ -324,6 +328,30 @@ export function isSimpleCollectionRead(event: RequestEvent): boolean {
   return resolveReadLaneTarget(event) !== null;
 }
 
+/**
+ * Canonical default order for an unsorted collection list read.
+ *
+ * Derived from `defaultListSortOption()` (`updatedAt DESC, _id DESC`): the order
+ * every adapter provisions an index for, and the order the SDK's `find()`
+ * applies when a caller omits `sort`. Reading it from the one definition keeps
+ * the wire lane from drifting if that default ever changes.
+ *
+ * The wire list builder must be handed that primary key explicitly. Left to its
+ * own default it orders by `_id DESC`, so the same URL returned `updatedAt`
+ * order through the ORM fallback and `_id` order through the wire lane — two
+ * orders for one request, which made offset paging repeat and skip rows.
+ */
+export function resolveCollectionListSort(
+  sortField: string | undefined,
+  sortDirection: "asc" | "desc" | undefined,
+): { sortField: string; sortDirection: "asc" | "desc" } {
+  if (sortField) {
+    return { sortField, sortDirection: sortDirection === "asc" ? "asc" : "desc" };
+  }
+  const [primary] = defaultListSortOption();
+  return { sortField: primary[0], sortDirection: primary[1] };
+}
+
 export interface CollectionWireMeta {
   collectionId: string;
   /** Compiled default locale for this collection or tenant (e.g. "en", "de") */
@@ -448,7 +476,7 @@ export function computeCollectionWireMeta(
     (schema as unknown as { sort?: string })?.sort;
   const defaultSort = rawSort ? (normalizeSortParam(rawSort) ?? undefined) : undefined;
 
-  const metaObj = (schema as any)?._collectionMeta || {
+  const metaObj = (schema as unknown as { _collectionMeta?: unknown })._collectionMeta || {
     id: schema._id,
     name: schema.name,
     label: schema.label,
@@ -1158,6 +1186,11 @@ async function rebuildWarmCollectionRead(
   if (!entryId && dbAdapter?.crud?.findListWireStream && listParams) {
     const wireMeta = getCollectionWireMeta(collectionId, locals.tenantId as string);
     if (wireMeta && isWirePlaneAdmissible(event, wireMeta)) {
+      // The wire builder applies its own `_id DESC` fallback when no sortField is
+      // passed; the ORM fallback below instead lets the SDK apply
+      // `defaultListSortOption()`. Hand the wire the same canonical primary so
+      // both paths compile `updatedAt DESC, _id DESC` for an unsorted request.
+      const listSort = resolveCollectionListSort(listParams.sortField, listParams.sortDirection);
       const wireRes = await dbAdapter.crud.findListWireStream(collectionId, {
         tenantId: contentTenant(locals.tenantId),
         limit: listParams.limit,
@@ -1166,8 +1199,8 @@ async function rebuildWarmCollectionRead(
           ? true
           : resolvePublicationFilter(locals, requestedPublication(event, listParams.filter)) !==
             "all",
-        sortField: listParams.sortField,
-        sortDirection: listParams.sortDirection,
+        sortField: listSort.sortField,
+        sortDirection: listSort.sortDirection,
         fields: listParams.fields,
       });
       if (wireRes?.success && wireRes.data) {
@@ -1220,6 +1253,10 @@ async function rebuildWarmCollectionRead(
         // carry `cursor` (which implies keyset). Same contract as the
         // dispatcher handler — see handleCollectionFind.
         keyset: listParams!.cursor !== undefined || event.url.searchParams.get("keyset") === "true",
+        // Leave the sort unset: `executeFind` then applies `defaultListSortOption()`
+        // (`updatedAt DESC, _id DESC`), the same order the wire builder compiles
+        // for an unsorted request. Passing a single `sortField` here would drop
+        // the `_id` tiebreak and reintroduce a second order under paging.
         sortField: listParams!.sortField,
         sortDirection: listParams!.sortDirection,
         filter: listParams!.filter,
@@ -1244,7 +1281,24 @@ async function rebuildWarmCollectionRead(
   // representation (byte-identity with the dispatcher fallback). Hashing the
   // whole body on every random miss was a full scan of a document the caller
   // will not revalidate.
-  const record = result as { success?: boolean; data?: unknown; meta?: unknown };
+  const record = result as {
+    success?: boolean;
+    data?: unknown;
+    entries?: unknown;
+    meta?: unknown;
+  };
+  // API-09: the wire list JSON is built from the `data` blob plus `_id`,
+  // `status`, `slug` and the materialized field columns; the ORM fallback
+  // returns every physical column. Project the fallback rows to the same key
+  // set before the shared trim so one request has one row shape. Point reads
+  // keep every column — the ETag below reads the raw `updatedAt`.
+  if (!entryId && Array.isArray(record.data)) {
+    const projected = record.data.map((row) =>
+      row && typeof row === "object" ? projectListRow(row as Record<string, unknown>) : row,
+    );
+    record.data = projected;
+    if (Array.isArray(record.entries)) record.entries = projected;
+  }
   const rawRow = record.data as { _id?: unknown; updatedAt?: unknown } | null;
   const pointEtag =
     entryId && rawRow && typeof rawRow === "object"

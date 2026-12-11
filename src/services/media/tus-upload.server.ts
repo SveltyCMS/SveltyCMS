@@ -18,7 +18,7 @@
  * - **Per-session serialization.** Concurrent PATCHes for one upload are
  *   serialized in-process; a mismatched `Upload-Offset` returns `409` with the
  *   expected offset instead of corrupting the spool.
- * - **Bounded.** `Upload-Length` is capped at `API_MAX_BODY_SIZE_BYTES` (the
+ * - **Bounded.** `Upload-Length` is capped at `MEDIA_MAX_UPLOAD_BYTES` (the
  *   same ceiling every other upload path obeys); sessions expire after 24 h.
  *
  * Features:
@@ -41,7 +41,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { API_MAX_BODY_SIZE_BYTES } from "@utils/api-body-limits";
+import { MEDIA_MAX_UPLOAD_BYTES } from "@utils/media/media-upload-limits";
 import { raise } from "@utils/error-handling";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { signHmacToken, verifyHmacToken } from "@utils/server/hmac-token.server";
@@ -51,7 +51,9 @@ import type { ISODateString } from "@src/content/types";
 
 export const TUS_VERSION = "1.0.0";
 export const TUS_EXTENSIONS = ["creation", "termination"] as const;
-export const TUS_MAX_BYTES = API_MAX_BODY_SIZE_BYTES;
+// A TUS file is streamed in 5 MiB chunks, so the session cap is the advertised
+// media limit, not the single-request API body cap (MEDIA-01).
+export const TUS_MAX_BYTES = MEDIA_MAX_UPLOAD_BYTES;
 export const TUS_PATCH_CONTENT_TYPE = "application/offset+octet-stream";
 export const TUS_DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 const TUS_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;

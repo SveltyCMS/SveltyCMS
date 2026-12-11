@@ -93,6 +93,7 @@ export type WebhookEvent =
   | "entry:delete"
   | "entry:publish"
   | "entry:unpublish"
+  | "entry:restore"
   | "media:upload"
   | "media:delete"
   // Config promotion events

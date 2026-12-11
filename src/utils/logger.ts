@@ -40,7 +40,9 @@ const ICONS: Record<string, string> = {
 
 // ── Environment flags ─────────────────────────────────────────────────────
 const IS_BROWSER = typeof window !== "undefined";
-const ENV = IS_BROWSER ? (import.meta as any).env : process?.env;
+const ENV = IS_BROWSER
+  ? (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+  : process?.env;
 
 /**
  * Pure env → config resolution (exported for unit testing).

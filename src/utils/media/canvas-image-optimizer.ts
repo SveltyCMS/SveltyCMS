@@ -14,6 +14,8 @@
  *   or use `ctx.setTransform()` based on the EXIF `Orientation` tag.
  */
 
+import { browserOptimizationSupported } from "./media-format";
+
 export interface ProcessedMedia {
   file: File;
   blurhash?: string;
@@ -81,6 +83,20 @@ export async function optimizeImage(
 
       let width = img.width;
       let height = img.height;
+
+      // GIF/SVG must not go through the canvas re-encoder: Canvas 2D renders a
+      // single frame, so an animated GIF would lose its animation while the
+      // original `.gif` name was kept (stored bytes then contradicted the path).
+      if (!browserOptimizationSupported(file.type)) {
+        resolve({
+          file,
+          width,
+          height,
+          originalSize: file.size,
+          processedSize: file.size,
+        });
+        return;
+      }
 
       // Calculate scaling
       if (width > maxWidth || height > maxHeight) {

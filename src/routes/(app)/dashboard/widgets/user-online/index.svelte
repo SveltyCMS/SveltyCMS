@@ -55,6 +55,7 @@
 	import type { WidgetSize } from '@src/content/types';
 	import { formatTime } from '@utils/format-date';
 	import Input from '@components/ui/input.svelte';
+	import { getAvatarUrl, getInitials } from './avatar';
 
 	interface OnlineUser {
 		id: string;
@@ -79,24 +80,6 @@
 	let searchTerm = $state('');
 
 	const isCompact = $derived(size.h === 1);
-
-	function getInitials(name: string): string {
-		return name
-			.split(' ')
-			.map((n) => n[0])
-			.join('')
-			.toUpperCase()
-			.slice(0, 2);
-	}
-
-	function getAvatarUrl(user: OnlineUser): string {
-		if (user.avatarUrl) return user.avatarUrl;
-		if (user.email) {
-			const hash = btoa(user.email.trim().toLowerCase()).slice(0, 16);
-			return `https://www.gravatar.com/avatar/${hash}?d=identicon&s=80`;
-		}
-		return `https://placehold.co/40x40/6366f1/ffffff?text=${getInitials(user.name)}`;
-	}
 
 	function getRoleLabel(role: string): string {
 		switch (role) {
@@ -217,11 +200,20 @@
 								)} {widget_useronline_online()}"
 							>
 								<div class="relative shrink-0">
-									<img
-										src={getAvatarUrl(user)}
-										alt={user.name}
-										class="h-6 w-6 rounded-full object-cover"
-									/>
+									{#if getAvatarUrl(user)}
+										<img
+											src={getAvatarUrl(user)!}
+											alt={user.name}
+											class="h-6 w-6 rounded-full object-cover"
+										/>
+									{:else}
+										<div
+											class="flex h-6 w-6 items-center justify-center rounded-full bg-tertiary-500/10 text-[10px] font-semibold text-tertiary-500"
+											aria-hidden="true"
+										>
+											{getInitials(user.name)}
+										</div>
+									{/if}
 									<div
 										class="absolute -bottom-0.5 -inset-e-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface-100 bg-success-500 dark:border-surface-500/40"
 									></div>
@@ -284,12 +276,21 @@
 							>
 								<!-- Avatar with presence dot -->
 								<div class="relative shrink-0">
-									<img
-										src={getAvatarUrl(user)}
-										alt={user.name}
-										class="h-9 w-9 rounded-full object-cover ring-2 ring-white dark:ring-surface-800"
-										loading="lazy"
-									/>
+									{#if getAvatarUrl(user)}
+										<img
+											src={getAvatarUrl(user)!}
+											alt={user.name}
+											class="h-9 w-9 rounded-full object-cover ring-2 ring-white dark:ring-surface-800"
+											loading="lazy"
+										/>
+									{:else}
+										<div
+											class="flex h-9 w-9 items-center justify-center rounded-full bg-tertiary-500/10 text-xs font-semibold text-tertiary-500 ring-2 ring-white dark:ring-surface-800"
+											aria-hidden="true"
+										>
+											{getInitials(user.name)}
+										</div>
+									{/if}
 									<div
 										class="absolute -bottom-0.5 -inset-e-0.5 h-3 w-3 rounded-full border-2 border-white bg-success-500 dark:border-surface-500/40"
 									></div>

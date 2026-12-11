@@ -214,11 +214,11 @@ export function rateLimitSyncOrAsync(
         retryAfterSeconds: res.retryAfterSeconds,
         degraded: false,
       }))
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         // Redis-Ausfall mid-flight → Fallback, einmalig loggen.
         logger.warn(
           "[RateLimit] Redis fehlgeschlagen, lokaler Fallback aktiv:",
-          err?.message ?? err,
+          (err as { message?: string })?.message ?? err,
         );
         const fallback = memoryStore.checkAndConsume(key, bucket, cost, false, now);
         return {

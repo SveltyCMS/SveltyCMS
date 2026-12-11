@@ -351,6 +351,12 @@ const PUBLIC_ROUTE_CONTRACT: readonly PublicRouteExpectation[] = [
   { path: "/setup", kind: "exact", reason: "install wizard page (locked by setup middleware)" },
   { path: "/share", kind: "exact", reason: "public share link entry point" },
   { path: "/share", kind: "prefix", reason: "public share link sub-paths" },
+  // Public/global media. The /files route still enforces tenant + private/signed access.
+  {
+    path: "/files/",
+    kind: "prefix",
+    reason: "public global media; the file route enforces private/signed access",
+  },
 
   // Crawler-facing documents (public contract, independent of the site starter).
   { path: "/sitemap.xml", kind: "exact", reason: "public sitemap index" },

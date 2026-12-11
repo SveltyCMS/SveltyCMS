@@ -79,10 +79,10 @@ function queuePubSubEntryUpdated(event: PendingPubSubEvent): void {
         const { eventBus } = await import("@src/services/background/automation/event-bus");
         for (let i = 0; i < batch.length; i++) {
           pubSub.publish("entryUpdated", batch[i]);
-          eventBus.emit(
-            `entry:${batch[i].action}` as Parameters<typeof eventBus.emit>[0],
-            { ...batch[i], tenantId: batch[i].tenantId ?? "default" },
-          );
+          eventBus.emit(`entry:${batch[i].action}` as Parameters<typeof eventBus.emit>[0], {
+            ...batch[i],
+            tenantId: batch[i].tenantId ?? "default",
+          });
         }
       } catch {
         /* best-effort */
@@ -363,6 +363,12 @@ export function schedulePostWrite(
     recordWriteAccess(tid || "global", schemaId, id);
   }
 
+  // Publish/unpublish/delete side events are emitted here (not by
+  // `persistWithOutbox`) because only this lane still sees the caller's write
+  // options: `permanent` distinguishes a soft delete from a hard DELETE, and a
+  // status transition is what a publish-only webhook subscribes to.
+  queueEntryLifecycleEvents(action, schema, tenantId, id, data, user, options, entryPatch);
+
   const hookName = action === "create" || action === "update" ? "afterSave" : "afterDelete";
   const hasPluginHook = pluginRegistry.hasAnyHook(hookName);
   // Enrolment must NOT depend on a warm presence note (cold process) and must
@@ -578,6 +584,138 @@ interface PendingOutboxItem {
   id: string;
   data: any;
   user: any;
+  /** Extra webhook payload fields (e.g. the soft-delete marker). */
+  payloadExtra?: Record<string, unknown>;
+}
+
+const PUBLISHED_STATUSES = new Set(["publish", "published"]);
+
+/**
+ * Last status observed for an entry in this process. The write lane only sees
+ * the post-write document, so a status transition needs the prior value to
+ * avoid firing `entry:publish` on every save of an already-published row.
+ * Bounded + TTL so a long-lived process cannot grow it without bound.
+ */
+const entryStatusCache = new FastLRU<string, string>({ max: 5000, ttl: 10 * 60_000 });
+
+function entryStatusKey(
+  tenantId: DatabaseId | null | undefined,
+  collectionId: string,
+  id: string,
+): string {
+  return `${tenantId ? String(tenantId) : "global"}:${collectionId}:${id}`;
+}
+
+function readEntryStatus(data: unknown): string | null {
+  const status = (data as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "string" ? status.toLowerCase() : null;
+}
+
+function isPublishedStatus(status: string | null): boolean {
+  return status !== null && PUBLISHED_STATUSES.has(status);
+}
+
+/**
+ * Queue the lifecycle events a webhook/automation subscriber selects by name:
+ *
+ * - create/update still emit their base `entry:create`/`entry:update` event
+ *   through `persistWithOutbox`; this function only adds `entry:publish` on a
+ *   draft→published transition (or a published create) and `entry:unpublish`
+ *   on the reverse transition.
+ * - delete is emitted ONLY here: `persistWithOutbox` cannot see `permanent`, so
+ *   its generic event would omit the soft-delete marker. The base delete is
+ *   therefore suppressed there (see `persistWithOutbox`).
+ */
+function queueEntryLifecycleEvents(
+  action: "create" | "update" | "delete",
+  schema: Schema,
+  tenantId: DatabaseId | null | undefined,
+  id: string,
+  data: unknown,
+  user: { _id?: unknown } | null | undefined,
+  options: LocalApiOptions,
+  entryPatch?: PointEntryPatch,
+): void {
+  const collectionId = String(schema._id);
+  const key = entryStatusKey(tenantId, collectionId, id);
+  const nextStatus = readEntryStatus(data);
+
+  if (action === "delete") {
+    entryStatusCache.delete(key);
+    const permanent = options.permanent === true;
+    scheduleOutboxEvent({
+      schema,
+      tenantId,
+      action: "delete",
+      id,
+      data: null,
+      user,
+      payloadExtra: { permanent, softDelete: !permanent, isDeleted: !permanent },
+    });
+    return;
+  }
+
+  const previousStatus = entryStatusCache.get(key) ?? null;
+  if (nextStatus !== null) entryStatusCache.set(key, nextStatus);
+
+  const publishTransition = isPublishedStatus(nextStatus) && !isPublishedStatus(previousStatus);
+  const unpublishTransition =
+    isPublishedStatus(previousStatus) && nextStatus !== null && !isPublishedStatus(nextStatus);
+
+  if (action === "create" && isPublishedStatus(nextStatus)) {
+    scheduleOutboxEvent({ schema, tenantId, action: "publish", id, data, user });
+    return;
+  }
+
+  if (action === "update") {
+    // `entryPatch` is only built when the write did NOT carry `status`
+    // (`canPatchPointCache` requires the absence of that key). Its presence is
+    // therefore a cheap "this was an ordinary edit" signal that suppresses a
+    // spurious publish for an already-published row on a cold process.
+    const statusMayHaveChanged = entryPatch === undefined;
+    if (statusMayHaveChanged && publishTransition) {
+      scheduleOutboxEvent({ schema, tenantId, action: "publish", id, data, user });
+    } else if (statusMayHaveChanged && unpublishTransition) {
+      scheduleOutboxEvent({ schema, tenantId, action: "unpublish", id, data, user });
+    }
+    // A restore performed through the update lane (isDeleted cleared) emits the
+    // same event as the Trash restore lane.
+    if ((data as { isDeleted?: unknown } | null)?.isDeleted === false) {
+      scheduleOutboxEvent({
+        schema,
+        tenantId,
+        action: "restore",
+        id,
+        data,
+        user,
+        payloadExtra: { restored: true, softDelete: false },
+      });
+    }
+  }
+}
+
+/**
+ * Emit `entry:restore` after a soft-deleted row is restored. Exported so the
+ * restore lane (Trash) shares the coalesced outbox queue with every other
+ * lifecycle event; the write itself is performed by the adapter.
+ */
+export function scheduleEntryRestoreEvent(
+  schema: Schema,
+  collectionId: string,
+  tenantId: DatabaseId | null | undefined,
+  id: string,
+  data: unknown,
+  user: { _id?: unknown } | null | undefined,
+): void {
+  scheduleOutboxEvent({
+    schema,
+    tenantId,
+    action: "restore",
+    id,
+    data: data ?? { _id: id, collectionId },
+    user,
+    payloadExtra: { restored: true, softDelete: false, permanent: false },
+  });
 }
 
 let _pendingOutboxBatch: PendingOutboxItem[] = [];
@@ -617,6 +755,7 @@ function enqueueOne(entry: PendingOutboxItem): void {
       action: entry.action,
       data: entry.data,
       userId: entry.user?._id,
+      ...entry.payloadExtra,
     },
     entry.tenantId,
   );
@@ -689,7 +828,10 @@ export async function persistWithOutbox(
   writeMark?.();
   if (result?.success) {
     const id = getId(result);
-    if (id && !options?.skipSideEffects && !isOutboxDisabledEnv()) {
+    // Delete is emitted by `schedulePostWrite`, which still has the caller's
+    // `permanent` option and can mark a soft delete in the payload. Emitting the
+    // generic event here as well would duplicate it without that marker.
+    if (id && action !== "delete" && !options?.skipSideEffects && !isOutboxDisabledEnv()) {
       const outboxMark = PROFILE_WRITE_ENABLED ? profileMark("ns:persist:outbox") : null;
       const emit = () =>
         scheduleOutboxEvent({

@@ -49,6 +49,7 @@
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { formatDate, formatDateTime } from '@utils/format-date';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
+	import type { MediaItem } from '@src/utils/media/media-models';
 	import type { AltTextResult } from '@src/services/ai-client/types';
 	import { logger } from '@utils/logger';
 	import Tooltip from '@components/ui/tooltip.svelte';
@@ -193,7 +194,7 @@
 	 * row is merged over the tile-shaped object so the gallery-only view fields
 	 * (`type`, `thumbnail`, `name`) the row does not store survive the save.
 	 */
-	function adoptSavedFile(body: unknown, metadataPatch: Record<string, unknown>): any {
+	function adoptSavedFile(body: unknown, metadataPatch: Record<string, unknown>): unknown {
 		const payload = (body as { data?: unknown } | null | undefined)?.data;
 		const record =
 			payload && typeof payload === 'object' && '_id' in (payload as Record<string, unknown>)
@@ -338,7 +339,7 @@
 
 	// References Tab State
 	let isScanningRefs = $state(false);
-	let references = $state<any[]>([]);
+	let references = $state<{ entryId: string; collection: string; field: string }[]>([]);
 
 	// Share Tab State
 	let expiryHours = $state<number | null>(24);
@@ -742,7 +743,7 @@
 				const body = await response.json();
 				if (body.success) {
 					file.metadata.sharedLinks = file.metadata.sharedLinks.filter(
-						(l: any) => l.token !== token
+						(l: { token?: string }) => l.token !== token
 					);
 					onUpdate(file);
 					toast.success('Share link revoked');
@@ -1604,7 +1605,7 @@
 										<Button
 											variant="ghost"
 											size="sm"
-											href={mediaUrl({ url: ver.path } as any)}
+											href={mediaUrl({ url: ver.path } as unknown as MediaItem)}
 											download={ver.filename}
 											title="Download version"
 											aria-label="Download version"

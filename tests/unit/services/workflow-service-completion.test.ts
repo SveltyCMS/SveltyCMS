@@ -735,6 +735,9 @@ describe("post-approval re-review (A5): reopen on edit + staged draft promotion"
       title: "Unreviewed Title v2",
       body: "Published Body",
       status: "publish",
+      // Round-1: a workflow publish must attribute the row to the reviewer who
+      // approved it, not to whoever saved the draft.
+      updatedBy: REVIEWER._id,
     });
     expect(store.content_drafts).toHaveLength(0);
   });

@@ -3,8 +3,12 @@
  * @description Virtual folder CRUD and recursive path maintenance.
  */
 
-import { AppError } from "@utils/error-handling";
-import { buildFolderParentMap, folderMoveCreatesCycle } from "@utils/media/folder-tree";
+import { AppError, raise } from "@utils/error-handling";
+import {
+  buildFolderParentMap,
+  folderDeletionBlocker,
+  folderMoveCreatesCycle,
+} from "@utils/media/folder-tree";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
@@ -191,7 +195,36 @@ export async function handleSystemVirtualFolderRoutes(
     }
 
     if (!folderId) {
-      throw new AppError("folderId is required for deletion", 400);
+      raise(400, "folderId is required for deletion", "BAD_REQUEST");
+    }
+
+    // Refuse a non-empty folder. Deleting the row used to leave child folders
+    // pointing at a missing parent and files at a missing folder, so both
+    // vanished from the tree while still existing.
+    const folderResult = await cms.db.system.virtualFolder.getById(
+      folderId as DatabaseId,
+      tenantOpts,
+    );
+    if (!folderResult.success || !folderResult.data) {
+      throw new AppError("Folder not found", 404);
+    }
+    const allFolders = await cms.db.system.virtualFolder.getAll(tenantOpts);
+    const childFolderCount =
+      allFolders.success && Array.isArray(allFolders.data)
+        ? allFolders.data.filter(
+            (folder) =>
+              folder.parentId != null && String(folder.parentId) === String(folderResult.data!._id),
+          ).length
+        : 0;
+    let fileCount = 0;
+    const getByFolder = cms.db.media?.files?.getByFolder;
+    if (typeof getByFolder === "function") {
+      const files = await getByFolder(folderId as DatabaseId, { tenantId, pageSize: 1 });
+      if (files.success && files.data) fileCount = files.data.total ?? 0;
+    }
+    const blocker = folderDeletionBlocker({ childFolderCount, fileCount });
+    if (blocker) {
+      raise(409, blocker, "FOLDER_NOT_EMPTY");
     }
 
     const result = await cms.db.system.virtualFolder.delete(folderId as DatabaseId, tenantOpts);

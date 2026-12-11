@@ -248,7 +248,10 @@ const PAGE_ACTIONS_RE = /export\s+const\s+actions\b/;
  * (mutate → re-read) has no meaning for them. Explicit and reviewable rather
  * than inferred, so a real write endpoint cannot quietly drop the cell.
  */
-const STATELESS_API_ROUTES = new Set(["src/routes/api/preview/authorize"]);
+const STATELESS_API_ROUTES = new Set([
+  "src/routes/api/preview",
+  "src/routes/api/preview/authorize",
+]);
 
 /**
  * Read-only endpoints with no shared mutable state: persistence and concurrency

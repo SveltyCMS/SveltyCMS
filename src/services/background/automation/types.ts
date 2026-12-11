@@ -19,6 +19,7 @@ export type AutomationEvent =
   | "entry:delete"
   | "entry:publish"
   | "entry:unpublish"
+  | "entry:restore"
   | "media:upload"
   | "media:delete"
   | "webhook:success"
@@ -82,6 +83,12 @@ export const AUTOMATION_EVENTS: {
     event: "entry:unpublish",
     label: "Entry Unpublished",
     icon: "mdi:publish-off",
+    category: "content",
+  },
+  {
+    event: "entry:restore",
+    label: "Entry Restored",
+    icon: "mdi:restore",
     category: "content",
   },
   {

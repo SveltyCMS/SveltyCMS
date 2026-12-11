@@ -14,8 +14,8 @@ export interface EditAction {
 }
 
 export interface ToolbarControls {
-  component: Component<any>;
-  props: Record<string, any>;
+  component: Component<Record<string, unknown>>;
+  props: Record<string, unknown>;
 }
 
 export interface ImageEditorTool {
@@ -33,9 +33,9 @@ export interface ImageEditorState {
     cancel?: () => void;
   };
   activeState: string;
-  annotations: any[];
+  annotations: unknown[];
 
-  blurRegions: any[];
+  blurRegions: unknown[];
 
   // Image specific properties
   crop: {
@@ -67,7 +67,7 @@ export interface ImageEditorState {
   translateY: number;
   pan: { x: number; y: number };
   canvasSize: { width: number; height: number };
-  watermarks: any[];
+  watermarks: unknown[];
   zoom: number;
   saveBehavior: "new" | "rotate" | "overwrite";
   compareSliderPosition: number; // 0 = off, 1-100 = split position
@@ -439,7 +439,7 @@ function createImageEditorStore() {
     setSaveEditedImage,
     handleUndo: () => undoState(),
     handleRedo: () => redoState(),
-    updateCrop: (newCrop: any) => {
+    updateCrop: (newCrop: ImageEditorState["crop"]) => {
       state.crop = newCrop;
     },
     get adjustments() {

@@ -69,7 +69,7 @@ bulk actions, and predictive preloading.
 		TableHeader,
 		CollectionEntry
 	} from '@src/content/types';
-	import { StatusTypes } from '@src/content/status';
+	import { StatusTypes, type StatusType } from '@src/content/status';
 	// ParaglideJS
 	import {
 		EntryList_no_collection,
@@ -714,16 +714,20 @@ bulk actions, and predictive preloading.
 	const collectionIcon = $derived(currentCollection?.icon || 'bi:collection');
 
 	// ... (helper to map entry data to component props)
-	function mapPluginProps(propMapping: Record<string, string> | undefined, entry: any) {
+	function mapPluginProps(
+		propMapping: Record<string, string> | undefined,
+		entry: Record<string, unknown>
+	) {
 		if (!propMapping) {
 			return {};
 		}
-		const props: Record<string, any> = {};
+		const props: Record<string, unknown> = {};
+		const pluginData = entry.pluginData as Record<string, unknown> | undefined;
 		for (const [propName, entryPath] of Object.entries(propMapping)) {
 			// Simple path resolution (e.g. "pluginData.performanceScore" or just "performanceScore" if typical flat entry)
 			// Assuming pluginData structure for plugins: entry.pluginData[field]
-			if (entryPath === 'performanceScore' && entry.pluginData?.performanceScore !== undefined) {
-				props[propName] = entry.pluginData.performanceScore;
+			if (entryPath === 'performanceScore' && pluginData?.performanceScore !== undefined) {
+				props[propName] = pluginData.performanceScore;
 			} else {
 				// Fallback or generic mapping
 				props[propName] = entry[entryPath];
@@ -740,15 +744,16 @@ bulk actions, and predictive preloading.
 
 		const cacheKey = `${currentCollection._id}-${currentCollection.fields.length}`;
 
-		const schemaHeaders: TableHeader[] = currentCollection.fields.map(
-			(field: any): TableHeader => ({
-				id: `${cacheKey}-${getFieldName(field)}`,
-				label: field.label,
-				name: getFieldName(field),
-				widgetName: field.widget?.Name || field.type || 'Input',
+		const schemaHeaders: TableHeader[] = currentCollection.fields.map((field): TableHeader => {
+			const f = field as unknown as Parameters<typeof getFieldName>[0];
+			return {
+				id: `${cacheKey}-${getFieldName(f)}`,
+				label: f.label,
+				name: getFieldName(f),
+				widgetName: f.widget?.Name || f.type || 'Input',
 				visible: true
-			})
-		);
+			};
+		});
 
 		const systemHeaders: TableHeader[] = [
 			{ id: `${cacheKey}-createdAt`, label: 'createdAt', name: 'createdAt', visible: true },
@@ -1041,7 +1046,7 @@ bulk actions, and predictive preloading.
 			status: String(status ?? ''),
 			count: selectedIds.length,
 			onConfirm: async () => {
-				await setEntriesStatus(selectedIds, status as any, onActionSuccess);
+				await setEntriesStatus(selectedIds, status as StatusType, onActionSuccess);
 			}
 		});
 	});
@@ -1063,13 +1068,13 @@ bulk actions, and predictive preloading.
 	const getSelectedRawEntries = () => smartTable.getSelectedRows() as CollectionEntry[];
 
 	const onCreate = async () => {
-		const newEntry: Record<string, any> = {};
+		const newEntry: Record<string, unknown> = {};
 		// Seed every declared field (schema default, else null). A missing key
 		// reaches the widgets as `bind:value={undefined}`, which throws
 		// props_invalid_value for any prop that declares a fallback.
 		for (const field of currentCollection?.fields ?? []) {
 			if (!field || typeof field !== 'object') continue;
-			const fieldName = getFieldName(field as any, false);
+			const fieldName = getFieldName(field as unknown as Parameters<typeof getFieldName>[0], false);
 			if (!fieldName || fieldName === 'unknown_field') continue;
 			newEntry[fieldName] = (field as { default?: unknown }).default ?? null;
 		}
@@ -1889,7 +1894,7 @@ bulk actions, and predictive preloading.
 																<div class="flex flex-col text-xs">
 																	<div class="font-semibold">
 																		{formatDisplayDate(
-																			(entry as any)[(header as TableHeader).name || ''] as string,
+																			entry[(header as TableHeader).name || ''] as string,
 																			undefined,
 																			{
 																				year: 'numeric',
@@ -1900,7 +1905,7 @@ bulk actions, and predictive preloading.
 																	</div>
 																	<div class="text-(--admin-text-muted)">
 																		{formatDisplayDate(
-																			(entry as any)[(header as TableHeader).name || ''] as string,
+																			entry[(header as TableHeader).name || ''] as string,
 																			undefined,
 																			{
 																				hour: '2-digit',
@@ -1915,15 +1920,13 @@ bulk actions, and predictive preloading.
 																<EntryListCell
 																	widgetName={(header as TableHeader).widgetName}
 																	fieldName={(header as TableHeader).name || ''}
-																	value={(entry as any)[(header as TableHeader).name || '']}
+																	value={entry[(header as TableHeader).name || '']}
 																	contentLanguage={currentLanguage}
 																	compact={true}
 																/>
 															{:else}
 																<Sanitize
-																	html={String(
-																		(entry as any)[(header as TableHeader).name || ''] || '-'
-																	)}
+																	html={String(entry[(header as TableHeader).name || ''] || '-')}
 																	profile="strict"
 																/>
 															{/if}

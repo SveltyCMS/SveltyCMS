@@ -94,6 +94,33 @@ describe("AutomationService", () => {
       expect(mockDbAdapter.system.preferences.set).toHaveBeenCalled();
     });
 
+    it("should skip a stored flow with malformed operations", async () => {
+      mockDbAdapter.system.preferences.get.mockReturnValue(
+        Promise.resolve({
+          success: true,
+          data: [
+            {
+              id: "flow-good",
+              name: "Good",
+              trigger: { type: "event", events: [] },
+              operations: [],
+            },
+            {
+              id: "flow-bad",
+              name: "Bad",
+              trigger: { type: "event", events: [] },
+              operations: { not: "an array" },
+            },
+          ],
+        }),
+      );
+      automationService.invalidateCache("tenant-malformed");
+
+      const flows = await automationService.getFlows("tenant-malformed");
+
+      expect(flows.map((flow) => flow.id)).toEqual(["flow-good"]);
+    });
+
     it("should delete a flow", async () => {
       const mockFlows = [
         {

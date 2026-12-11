@@ -6,6 +6,7 @@ Rotate tool using svelte-canvas compatible state.
 <script lang="ts">
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
+	import type { Component } from 'svelte';
 	import RotateControls from './controls.svelte';
 
 	const storeState = imageEditorStore.state;
@@ -16,11 +17,15 @@ Rotate tool using svelte-canvas compatible state.
 			updateToolbarControls();
 		} else if (
 			!activeState &&
-			imageEditorStore.state.toolbarControls?.component === RotateControls
+			isRotateToolbarComponent(imageEditorStore.state.toolbarControls?.component)
 		) {
 			imageEditorStore.setToolbarControls(null);
 		}
 	});
+
+	function isRotateToolbarComponent(component: unknown): boolean {
+		return component === RotateControls;
+	}
 
 	// Update toolbar when state changes
 	$effect(() => {
@@ -31,7 +36,7 @@ Rotate tool using svelte-canvas compatible state.
 
 	function updateToolbarControls() {
 		imageEditorStore.setToolbarControls({
-			component: RotateControls,
+			component: RotateControls as unknown as Component<Record<string, unknown>>,
 			props: {
 				rotationAngle: storeState.rotation,
 				isFlippedH: storeState.flipH,

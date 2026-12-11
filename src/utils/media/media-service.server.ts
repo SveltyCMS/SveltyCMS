@@ -19,7 +19,7 @@ import {
   buildDocumentPreview,
 } from "./media-storage.server";
 import { type ImageVariant } from "@src/services/media/image-processor";
-import { deleteAllVariants } from "@src/services/media/image-variant-storage";
+import { deleteMediaStorageFolders } from "./media-storage-cleanup";
 import type {
   IDBAdapter,
   CmsMediaMetadata,
@@ -39,6 +39,7 @@ import {
   resolveMediaRelPath,
   validateMediaFolder,
 } from "./media-utils";
+import { alignMediaFilenameExtension } from "./media-format";
 import { getUrl } from "./storage-adapters";
 import { validateEgressUrl, safeFetch } from "../egress-guard";
 import { assertMimeAgreement, resolveRemoteAssetMime, sniffMimeType } from "./slim-sniffer.server";
@@ -362,6 +363,18 @@ export class MediaService {
       MediaService.contentListenerRegistered = true;
       eventBus.on(SystemEvents.CONTENT_UPDATE, () => {
         MediaService.tenantIndexState.clear();
+        // The gallery caches `getPublishedReferencedIds()` for a minute. Clearing
+        // the in-memory index alone leaves that SWR entry serving the old "not
+        // referenced" verdict after a rich-text embed is saved, so the usage tab
+        // and the delete warning stayed wrong until the TTL expired.
+        void (async () => {
+          try {
+            const { cacheService } = await import("@src/databases/cache/cache-service");
+            await cacheService.clearByPattern("mediagallery:pubrefs:", "*");
+          } catch (err: unknown) {
+            logger.debug("[Media] Reference cache invalidation failed", err);
+          }
+        })();
       });
     }
   }
@@ -774,8 +787,9 @@ export class MediaService {
       if (treatAsSvg) {
         const buffer = await bufferAndSanitizeSvg(file);
         const effectiveType = "image/svg+xml";
+        const storageFilename = alignMediaFilenameExtension(file.name, effectiveType);
         const hash = await hashFileContent(buffer);
-        const relPath = await this.ensureOriginalOnDisk(hash, file.name, buffer, tenantId);
+        const relPath = await this.ensureOriginalOnDisk(hash, storageFilename, buffer, tenantId);
 
         const existing = await this.files.getByHash(hash, {
           tenantId: tenantId,
@@ -787,8 +801,8 @@ export class MediaService {
 
         return (await this.files.upload(
           {
-            filename: file.name,
-            originalFilename: file.name,
+            filename: storageFilename,
+            originalFilename: storageFilename,
             mimeType: effectiveType,
             size: buffer.length,
             hash,
@@ -822,6 +836,10 @@ export class MediaService {
         if (!isAllowedUploadMime(effectiveType)) {
           throw new Error("MIME not allowed: " + effectiveType);
         }
+        // Bytes win: a client optimizer can hand us WebP/JPEG bytes under the
+        // original `.gif` name. Keep the extension aligned with the detected MIME
+        // so `/files/**` never serves bytes whose Content-Type contradicts the path.
+        const storageFilename = alignMediaFilenameExtension(file.name, effectiveType);
 
         // Defense-in-depth: sniffed SVG (misdeclared MIME) still must be sanitized
         if (isSvgFile(effectiveType, file.name) || isSvgFile(sniffed?.mime || "", file.name)) {
@@ -835,7 +853,7 @@ export class MediaService {
         }
 
         const hash = await hashFileContent(buffer);
-        const relPath = buildOriginalRelPath(hash, file.name, tenantId);
+        const relPath = buildOriginalRelPath(hash, storageFilename, tenantId);
 
         // 1. Content-hash dedupe BEFORE any derivative work (media pipeline plan §3 #2):
         //    re-uploading identical bytes must cost zero encodes and zero derivative writes.
@@ -847,14 +865,14 @@ export class MediaService {
         // A byte-identical document uploaded before the preview pipeline landed would
         // otherwise dedupe to its row forever and never gain a thumbnail.
         const needsPreview = staleRecord
-          ? this.needsDocumentPreview(staleRecord, file.name, effectiveType)
+          ? this.needsDocumentPreview(staleRecord, storageFilename, effectiveType)
           : false;
         if (staleRecord && !missing && !needsPreview) {
           // A same-name re-upload short-circuits inside `ensureOriginalOnDisk` (file already
           // there) — that is what keeps the `size-mtime` ETag, and therefore client
           // re-downloads, stable. A different filename still gets its own copy so the
           // `path` patch applied by `adoptExistingRecord` never points at a missing file.
-          await this.ensureOriginalOnDisk(hash, file.name, buffer, tenantId);
+          await this.ensureOriginalOnDisk(hash, storageFilename, buffer, tenantId);
           return await this.adoptExistingRecord(staleRecord, relPath, folderId, tenantId);
         }
         if (staleRecord) {
@@ -865,18 +883,18 @@ export class MediaService {
           });
         }
 
-        await this.ensureOriginalOnDisk(hash, file.name, buffer, tenantId);
+        await this.ensureOriginalOnDisk(hash, storageFilename, buffer, tenantId);
 
         // Extract image dimensions + generate derivatives for image files.
         // Responsive variants are generated ASYNC after the record exists
         // (see generateVariantsForStreamedFile below) — the sharp work
         // (~60-100ms on a 1080p upload) must not block the response.
         const { metadata: imageMetadata, thumbnails: imageThumbnails } =
-          await this.buildDerivativeSet(buffer, hash, file.name, effectiveType, tenantId);
+          await this.buildDerivativeSet(buffer, hash, storageFilename, effectiveType, tenantId);
         // Documents have no source pixels — render a first-page/table preview once
         // and run it through the same ladder. Images get empty maps here.
-        const documentPreview = this.hasPreviewableDocumentType(file.name, effectiveType)
-          ? await buildDocumentPreview(buffer, hash, file.name, effectiveType, tenantId)
+        const documentPreview = this.hasPreviewableDocumentType(storageFilename, effectiveType)
+          ? await buildDocumentPreview(buffer, hash, storageFilename, effectiveType, tenantId)
           : { metadata: {}, thumbnails: {} };
         const previewMetadata = { ...imageMetadata, ...documentPreview.metadata };
         const previewThumbnails = { ...imageThumbnails, ...documentPreview.thumbnails };
@@ -896,7 +914,7 @@ export class MediaService {
             hash,
             relPath,
             effectiveType,
-            file.name,
+            storageFilename,
             repaired.success
               ? ((repaired.data as { _id?: DatabaseId } | undefined)?._id ?? null)
               : null,
@@ -907,8 +925,8 @@ export class MediaService {
 
         const uploadResult = (await this.files.upload(
           {
-            filename: file.name,
-            originalFilename: file.name,
+            filename: storageFilename,
+            originalFilename: storageFilename,
             mimeType: effectiveType,
             size: file.size,
             hash,
@@ -918,7 +936,7 @@ export class MediaService {
             metadata: {
               ...previewMetadata,
               processingStatus:
-                effectiveType.startsWith("image/") && !isSvgFile(effectiveType, file.name)
+                effectiveType.startsWith("image/") && !isSvgFile(effectiveType, storageFilename)
                   ? MediaProcessingStatus.Processing
                   : MediaProcessingStatus.Ready,
             },
@@ -935,12 +953,12 @@ export class MediaService {
         // response. Same pattern as the streamed path
         // (generateVariantsForStreamedFile): the record is updated in place and
         // enrichMediaWithUrl serves the variants from the DB record.
-        if (effectiveType.startsWith("image/") && !isSvgFile(effectiveType, file.name)) {
+        if (effectiveType.startsWith("image/") && !isSvgFile(effectiveType, storageFilename)) {
           this.generateVariantsForStreamedFile(
             hash,
             relPath,
-            file.type,
-            file.name,
+            effectiveType,
+            storageFilename,
             uploadResult.success
               ? ((uploadResult.data as { _id?: DatabaseId } | undefined)?._id ?? null)
               : null,
@@ -998,6 +1016,7 @@ export class MediaService {
         if (!isAllowedUploadMime(largeType)) {
           throw new Error("MIME not allowed: " + largeType);
         }
+        const storageFilename = alignMediaFilenameExtension(file.name, largeType);
 
         // We tee the stream: one for hashing, one for uploading
         const { hashStream } = await import("./media-processing.server");
@@ -1012,7 +1031,7 @@ export class MediaService {
         // OR we upload to a temp name and then rename.
         // For Performance Tweaks, let's assume we want to avoid double-upload.
         const hash = await hashPromise;
-        const relPath = buildOriginalRelPath(hash, file.name, tenantId);
+        const relPath = buildOriginalRelPath(hash, storageFilename, tenantId);
 
         // Content-hash dedupe BEFORE the (deferred) variant pipeline — media pipeline
         // plan §3 #2: identical bytes must not re-encode, and the variant job must not be
@@ -1025,7 +1044,7 @@ export class MediaService {
         if (staleRecord) {
           // A no-op when the record's own file is already in place under this filename;
           // otherwise it is the cheap copy that keeps the `path` patch truthful.
-          await this.ensureOriginalOnDisk(hash, file.name, s2, tenantId);
+          await this.ensureOriginalOnDisk(hash, storageFilename, s2, tenantId);
           // The tee'd branch is fully consumed (or dropped) at this point — cancelling
           // releases it instead of buffering the whole file for a write that never happens.
           await s2.cancel().catch(() => {});
@@ -1037,12 +1056,12 @@ export class MediaService {
               hash: hash.slice(0, 12),
               missing,
             });
-            if (largeType.startsWith("image/") && !isSvgFile(largeType, file.name)) {
+            if (largeType.startsWith("image/") && !isSvgFile(largeType, storageFilename)) {
               this.generateVariantsForStreamedFile(
                 hash,
                 relPath,
                 largeType,
-                file.name,
+                storageFilename,
                 reused.success
                   ? ((reused.data as { _id?: DatabaseId } | undefined)?._id ?? null)
                   : null,
@@ -1053,12 +1072,12 @@ export class MediaService {
           return reused;
         }
 
-        await this.ensureOriginalOnDisk(hash, file.name, s2, tenantId);
+        await this.ensureOriginalOnDisk(hash, storageFilename, s2, tenantId);
 
         const uploadResult = await this.files.upload(
           {
-            filename: file.name,
-            originalFilename: file.name,
+            filename: storageFilename,
+            originalFilename: storageFilename,
             mimeType: largeType,
             size: file.size,
             hash,
@@ -1067,7 +1086,7 @@ export class MediaService {
             updatedBy: _userId as DatabaseId,
             metadata: {
               processingStatus:
-                largeType.startsWith("image/") && !isSvgFile(largeType, file.name)
+                largeType.startsWith("image/") && !isSvgFile(largeType, storageFilename)
                   ? MediaProcessingStatus.Processing
                   : MediaProcessingStatus.Ready,
             },
@@ -1083,14 +1102,14 @@ export class MediaService {
         // This is fire-and-forget: failure does not affect the upload response.
         if (
           largeType.startsWith("image/") &&
-          !isSvgFile(largeType, file.name) &&
+          !isSvgFile(largeType, storageFilename) &&
           uploadResult.success
         ) {
           this.generateVariantsForStreamedFile(
             hash,
             relPath,
             largeType,
-            file.name,
+            storageFilename,
             uploadResult.success
               ? ((uploadResult.data as { _id?: DatabaseId } | undefined)?._id ?? null)
               : null,
@@ -1273,7 +1292,7 @@ export class MediaService {
   /**
    * Merge a partial patch into the stored `metadata` blob.
    *
-   * `updateMedia(id, { metadata })` is a whole-blob replace: any writer that
+   * `updateMedia(id, { metadata })` is a whole-blob replace: a writer that
    * snapshots the blob and writes it back later (variant jobs, transcoders,
    * share links) silently drops keys another writer added in between. This
    * helper only touches the keys the caller owns. MongoDB does it with dotted
@@ -1301,6 +1320,18 @@ export class MediaService {
     // released from storage — variants are content-addressed, so a shared hash
     // must survive a sibling row's deletion.
     let hashesToRelease: string[] = [];
+    /** Explicit legacy paths, grouped by the hash that owns them. */
+    const pathsByHash = new Map<string, string[]>();
+    const addPath = (hash: string | undefined, ...values: unknown[]) => {
+      if (!hash) return;
+      const paths = pathsByHash.get(hash) ?? [];
+      for (const value of values) {
+        if (typeof value === "string" && value.length > 0 && !paths.includes(value)) {
+          paths.push(value);
+        }
+      }
+      pathsByHash.set(hash, paths);
+    };
     try {
       const existing = await this.db.crud.findOne<DbMediaItem>(
         "media",
@@ -1315,6 +1346,17 @@ export class MediaService {
             [existing.data.hash, ...versions.map((version) => version.hash ?? "")].filter(Boolean),
           ),
         ];
+        // The hash folder covers canonical paths; these explicit values also
+        // catch legacy rows whose original/thumbnail lives elsewhere. Grouping
+        // by hash keeps a live sibling hash's paths out of another hash's cleanup.
+        const activeHash = existing.data.hash as string | undefined;
+        addPath(activeHash, (record as { path?: string }).path);
+        for (const thumb of Object.values(record.thumbnails ?? {})) {
+          addPath(activeHash, thumb?.path, thumb?.url);
+        }
+        for (const version of versions) {
+          addPath(version.hash ?? activeHash, version.path, version.url);
+        }
       }
     } catch (err: unknown) {
       logger.debug("[Media] Pre-delete variant lookup failed", {
@@ -1334,14 +1376,22 @@ export class MediaService {
         // per hash (multi-version assets previously paid O(N × versions)).
         const liveHashes = await collectReferencedHashes(this.db, tenantId);
         for (const hash of hashesToRelease) {
-          try {
-            if (liveHashes.has(hash)) continue;
-            await deleteAllVariants(hash, tenantId?.toString());
-          } catch (err: unknown) {
-            logger.warn("[Media] Variant cleanup failed during delete", {
+          if (liveHashes.has(hash)) continue;
+          // Remove the whole `{tenant}/{hash}/` folder (original + every generated
+          // size). `deleteAllVariants` only removed `variants/` and the local
+          // adapter's `remove()` is a single-file unlink, so the original and the
+          // ladder renditions stayed on disk and kept being served with a 1-year
+          // immutable cache.
+          const outcome = await deleteMediaStorageFolders({
+            hash,
+            tenantId: tenantId?.toString(),
+            extraPaths: pathsByHash.get(hash) ?? [],
+          });
+          if (outcome.failed.length > 0) {
+            logger.warn("[Media] Storage cleanup incomplete during delete", {
               fileId,
               hash: hash.slice(0, 12),
-              error: err instanceof Error ? err.message : String(err),
+              failed: outcome.failed,
             });
           }
         }

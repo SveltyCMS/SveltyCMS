@@ -39,7 +39,7 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 	}: {
 		image: MediaImage | File | string | null;
 		watermarkPreset?: WatermarkOptions | null;
-		onsave?: (detail: any) => void;
+		onsave?: (detail: unknown) => void;
 		close?: () => void;
 	} = $props();
 
@@ -285,7 +285,7 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 				URL.revokeObjectURL(imageSrc);
 			}
 			if (imageFile) {
-				const file = imageFile as any;
+				const file = imageFile as File & { _blobUrl?: string };
 				if (file._blobUrl) {
 					URL.revokeObjectURL(file._blobUrl);
 				}

@@ -28,11 +28,11 @@ import { getGlobal, setGlobal } from "@src/utils/native-utils";
 
 // Fallback $state rune for non-Vite execution environments (Bun/Node direct scripts)
 try {
-  if (typeof (globalThis as any).$state === "undefined") {
-    (globalThis as any).$state = Object.assign((v: any) => v, {
-      raw: (v: any) => v,
-      snapshot: (v: any) => v,
-      eager: (v: any) => v,
+  if (typeof (globalThis as { $state?: unknown }).$state === "undefined") {
+    (globalThis as { $state?: unknown }).$state = Object.assign((v: unknown) => v, {
+      raw: (v: unknown) => v,
+      snapshot: (v: unknown) => v,
+      eager: (v: unknown) => v,
     });
   }
 } catch {
@@ -196,7 +196,8 @@ function transitionServiceState(
   // Log only on transition
   if (service.status !== newStatus) {
     const isQuiet =
-      (typeof globalThis !== "undefined" && (globalThis as any).__SVELTY_QUIET__) ||
+      (typeof globalThis !== "undefined" &&
+        (globalThis as { __SVELTY_QUIET__?: unknown }).__SVELTY_QUIET__) ||
       (typeof process !== "undefined" &&
         (process.env.QUIET === "true" || process.env.BENCHMARK === "true"));
 

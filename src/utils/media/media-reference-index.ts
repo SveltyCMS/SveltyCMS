@@ -33,6 +33,71 @@ export interface MediaReference {
   entryName?: string;
 }
 
+/** `/files/...` URLs inside plain text or rich-text HTML (stop at markup delimiters). */
+const MEDIA_URL_PATTERN = /\/files\/[^\s"'<>()?#]+/g;
+
+/** Turn a stored URL/path into a storage-relative path (no `/files/`, no query). */
+function toStorageRelPath(value: string): string {
+  let rel = value.trim();
+  if (!rel) return "";
+  if (/^https?:\/\//i.test(rel)) {
+    try {
+      rel = new URL(rel).pathname;
+    } catch {
+      return "";
+    }
+  }
+  rel = rel.split(/[?#]/, 1)[0] ?? "";
+  return rel.replace(/^\/files\//, "").replace(/^\/+/, "");
+}
+
+/** Extract every `/files/...` URL embedded in a string (plain text or HTML). */
+export function extractMediaUrls(value: string): string[] {
+  if (!value.includes("/files/")) return [];
+  const matches = value.match(MEDIA_URL_PATTERN);
+  return matches ? [...new Set(matches)] : [];
+}
+
+/**
+ * Keys one URL can be referenced under: the public URL, the storage-relative
+ * path and the content-hash path segment (`{tenant}/{hash}/original/...`).
+ */
+function keysForUrl(url: string): string[] {
+  const keys = new Set<string>();
+  const rel = toStorageRelPath(url);
+  if (!rel) return [url];
+  keys.add(rel);
+  keys.add(`/files/${rel}`);
+  const segments = rel.split("/");
+  // `{tenant}/{hash}/original/x` → hash; legacy `{hash}/original/x` → hash.
+  const hash = segments[1] === "original" ? segments[0] : segments[1];
+  if (hash && hash.length >= 8) keys.add(hash);
+  return [...keys];
+}
+
+/**
+ * Every key a media record can be looked up by. Rich-text stores the file URL,
+ * normal media fields store the record id — both must resolve to the same rows.
+ */
+export function mediaReferenceLookupKeys(record: {
+  _id?: unknown;
+  hash?: unknown;
+  path?: unknown;
+  url?: unknown;
+}): string[] {
+  const keys = new Set<string>();
+  if (record._id != null && String(record._id)) keys.add(String(record._id));
+  if (record.hash != null && String(record.hash)) keys.add(String(record.hash));
+  for (const candidate of [record.path, record.url]) {
+    if (typeof candidate !== "string" || !candidate) continue;
+    const rel = toStorageRelPath(candidate);
+    if (!rel) continue;
+    keys.add(rel);
+    keys.add(`/files/${rel}`);
+  }
+  return [...keys];
+}
+
 export class MediaReferenceIndex {
   private references = new Map<string, MediaReference[]>();
   /** True after a successful rebuild() or explicit markBuilt(). */
@@ -56,6 +121,26 @@ export class MediaReferenceIndex {
   /** Get all references for a mediaId (O(1) after index is built). */
   getReferences(mediaId: string): MediaReference[] {
     return this.references.get(mediaId) ?? [];
+  }
+
+  /**
+   * Union references across several keys (an id plus its hash/path/url aliases).
+   * One reference per `entryId + fieldPath`, so the same entry/field is not
+   * reported once per alias and an HTML value that embeds the same URL twice is
+   * still reported once.
+   */
+  getReferencesByKeys(keys: Iterable<string>): MediaReference[] {
+    const seen = new Set<string>();
+    const out: MediaReference[] = [];
+    for (const key of keys) {
+      for (const ref of this.references.get(key) ?? []) {
+        const identity = `${ref.entryId}\u0000${ref.fieldPath}`;
+        if (seen.has(identity)) continue;
+        seen.add(identity);
+        out.push(ref);
+      }
+    }
+    return out;
   }
 
   /** Check if media is referenced by any published content. */
@@ -133,20 +218,56 @@ export class MediaReferenceIndex {
     for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       const fullPath = fieldPath ? `${fieldPath}.${key}` : key;
 
-      if (typeof value === "string" && this.looksLikeMediaPath(value)) {
-        const refs = this.references.get(value) ?? [];
-        refs.push({
-          mediaId: value,
-          mediaPath: value,
-          collectionId,
-          collectionName,
-          entryId,
-          fieldPath: fullPath,
-        });
-        this.references.set(value, refs);
-      } else if (typeof value === "object" && value !== null) {
+      if (typeof value === "string") {
+        const urls = extractMediaUrls(value);
+        if (urls.length > 0) {
+          // Rich text (or a link list) embeds file URLs. Index every extracted URL
+          // under its public path, storage path and hash instead of the whole HTML
+          // document, which no lookup key could ever equal.
+          for (const url of urls) {
+            this.addReference(keysForUrl(url), collectionId, collectionName, entryId, fullPath);
+          }
+          continue;
+        }
+        if (this.looksLikeMediaPath(value)) {
+          this.addReference([value], collectionId, collectionName, entryId, fullPath);
+        }
+        continue;
+      }
+
+      if (typeof value === "object" && value !== null) {
         this.scanEntry(collectionId, collectionName, entryId, value, fullPath, seen);
       }
+    }
+  }
+
+  /** Index one reference under each of its aliases, deduped per field. */
+  private addReference(
+    keys: string[],
+    collectionId: string,
+    collectionName: string,
+    entryId: string,
+    fieldPath: string,
+  ): void {
+    for (const key of keys) {
+      if (!key) continue;
+      const refs = this.references.get(key) ?? [];
+      if (
+        refs.some(
+          (ref) => ref.entryId === entryId && ref.fieldPath === fieldPath && ref.mediaPath === key,
+        )
+      ) {
+        continue;
+      }
+      refs.push({
+        mediaId: key,
+        mediaPath: key,
+        collectionId,
+        collectionName,
+        entryId,
+        fieldPath,
+      });
+      this.references.set(key, refs);
     }
   }
 

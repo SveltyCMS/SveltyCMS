@@ -160,7 +160,8 @@ tab and re-checks once when the tab becomes visible.
 		(page.data?.settings?.PKG_VERSION as string | undefined) ||
 			publicEnv?.PKG_VERSION ||
 			state.remoteVersion ||
-			'0.0.0'
+			// Never paint a fake "0.0.0" before the build version is available.
+			'…'
 	);
 
 	// Route context — resolved in the browser only, defensively (SSR has no location).

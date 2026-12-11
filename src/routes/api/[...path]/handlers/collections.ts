@@ -124,6 +124,35 @@ function assertContentDeleteAllowed(event: RequestEvent, user: unknown): void {
   );
 }
 
+/**
+ * Map a failed write result onto the HTTP status its reason deserves (API-02):
+ * a duplicate key is a 409, a value-too-long is a 422, anything else stays 400.
+ * A write that did not persist must never answer 201.
+ */
+function writeFailureStatus(result: {
+  message?: string;
+  error?: { code?: string; statusCode?: number; message?: string };
+}): number {
+  if (result?.error?.statusCode) return result.error.statusCode;
+  const reason =
+    `${result?.error?.code ?? ""} ${result?.error?.message ?? ""} ${result?.message ?? ""}`.toLowerCase();
+  if (/duplicate|unique|already exists|conflict/i.test(reason)) return 409;
+  if (/too long|too many|too large|value too|data too|truncat|length exceeded/i.test(reason))
+    return 422;
+  return 400;
+}
+
+/** A failed adapter result whose reason is "the row was not there" (API-11). */
+function isNotFoundResult(result: {
+  success?: boolean;
+  message?: string;
+  error?: { code?: string; message?: string };
+}): boolean {
+  return /not found|no such|does not exist|record .* not found/i.test(
+    `${result?.error?.code ?? ""} ${result?.error?.message ?? ""} ${result?.message ?? ""}`,
+  );
+}
+
 function resolveCollectionGetHeaders(
   conditionalEtag: string | null | undefined,
   user: HandlerUser,
@@ -584,6 +613,13 @@ export async function handleCollectionFind(
   const params = parseCollectionQueryParams(url.searchParams);
   const bypassEtag = params.bypassCache || url.searchParams.get("refresh") === "true";
 
+  // API-10: `page` is the documented pagination spelling; derive the offset from
+  // it when present so `page=2` no longer silently returns page 1. A bare
+  // `offset=0` default must not clobber an explicit `page`.
+  const rawPage = url.searchParams.get("page");
+  const page = rawPage && Number(rawPage) > 0 ? Math.floor(Number(rawPage)) : undefined;
+  const offset = page !== undefined ? (page - 1) * params.limit : params.offset;
+
   const conditional = collectionConditionalGet(event, collectionId, bypassEtag);
   if (conditional instanceof Response) return conditional;
 
@@ -597,7 +633,7 @@ export async function handleCollectionFind(
       user,
       roles: event.locals.roles,
       limit: params.limit,
-      offset: params.offset,
+      offset,
       sortField: params.sortField,
       sortDirection: params.sortDirection,
       filter: params.filter,
@@ -625,7 +661,11 @@ export async function handleCollectionFind(
     user,
     roles: event.locals.roles,
     limit: params.limit,
-    offset: params.offset,
+    offset,
+    // API-10: forward the requested page + count flag so the SDK returns the
+    // `pagination` envelope (totalItems/pagesCount) and honours `page`.
+    ...(page !== undefined ? { page } : {}),
+    includeCount: params.includeCount,
     cursor: params.cursor,
     // First keyset page opts in with `keyset=true`; continuation pages carry
     // `cursor` (which implies keyset). Without either, responses stay
@@ -749,6 +789,10 @@ export async function handleCollectionEntry(
     populate,
     ...(asOf ? { asOf } : {}),
   });
+  // API-11: a confirmed miss is a 404, not a 200 with `data: null`.
+  if (result?.success && (result.data === null || result.data === undefined)) {
+    raise(404, `Entry ${entryId} was not found in ${collectionId}.`, "NOT_FOUND");
+  }
   // Same shared trim as the warm read lane's MISS rebuild — the
   // BENCH_VERIFY_RAW=1 byte-identity gate compares both transports for the
   // same request, so the point-read payload must be shaped in exactly one
@@ -905,14 +949,60 @@ export async function handleCollectionCreate(
       locals.__parsedJsonBody !== undefined
         ? locals.__parsedJsonBody
         : PROFILE_WRITE_ENABLED
-          ? await profileSpan("handler:json", () => event.request.json())
-          : await event.request.json();
+          ? await profileSpan("handler:json", () => readJsonBody(event))
+          : await readJsonBody(event);
     locals.__parsedJsonBody = rawJson;
     return runIdempotentPost(event, tenantId, user, rawJson, () =>
       executeCollectionCreate(event, cms, tenantId, user, collectionId),
     );
   }
   return executeCollectionCreate(event, cms, tenantId, user, collectionId);
+}
+
+/**
+ * Parse a JSON request body, mapping a parse failure to 400 instead of a 500
+ * `SYNTAXERROR` envelope (API-01).
+ */
+async function readJsonBody(event: RequestEvent): Promise<unknown> {
+  try {
+    return await event.request.json();
+  } catch {
+    raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+  }
+}
+
+/**
+ * Accept only plain JSON objects (or, for create, a non-empty array of them).
+ *
+ * Previously a string/`null`/number body reached `Object.assign` and was stored
+ * one key per character (`"QA"` → `{"0":"Q","1":"A"}`), and `[]` silently
+ * returned 201 without writing anything (API-01).
+ */
+const isPlainWriteObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function assertWritePayloadShape(rawData: unknown, allowArray: boolean): void {
+  if (Array.isArray(rawData)) {
+    if (!allowArray || rawData.length === 0 || !rawData.every(isPlainWriteObject)) {
+      raise(
+        400,
+        "Request body must be a JSON object or a non-empty array of objects.",
+        "BAD_REQUEST",
+      );
+    }
+    return;
+  }
+
+  if (!isPlainWriteObject(rawData)) {
+    raise(400, "Request body must be a JSON object.", "BAD_REQUEST");
+  }
+}
+
+/** Bulk verbs expect a non-empty array of objects; anything else is a 400, not a 500. */
+function assertBulkArrayPayload(rawData: unknown): asserts rawData is Record<string, unknown>[] {
+  if (!Array.isArray(rawData) || rawData.length === 0 || !rawData.every(isPlainWriteObject)) {
+    raise(400, "Request body must be a non-empty array of objects.", "BAD_REQUEST");
+  }
 }
 
 async function executeCollectionCreate(
@@ -937,9 +1027,10 @@ async function executeCollectionCreate(
   const rawData = unwrapWritePayload(
     event.locals?.__parsedJsonBody ||
       (PROFILE_WRITE_ENABLED
-        ? await profileSpan("handler:json", () => event.request.json())
-        : await event.request.json()),
+        ? await profileSpan("handler:json", () => readJsonBody(event))
+        : await readJsonBody(event)),
   );
+  assertWritePayloadShape(rawData, true);
 
   const publishItems = Array.isArray(rawData) ? rawData : [rawData];
   if (publishItems.some(isPublishPayload)) assertContentPublishAllowed(event, user);
@@ -949,6 +1040,14 @@ async function executeCollectionCreate(
       user: user!,
       tenantId,
     });
+    // API-02: a failed bulk insert must never answer 201 "created".
+    if (result?.success === false) {
+      raise(
+        writeFailureStatus(result),
+        result.message || "Failed to create entries",
+        result.error?.code || "CREATE_FAILED",
+      );
+    }
     return successResponse(event, result, 201);
   }
 
@@ -983,6 +1082,16 @@ async function executeCollectionCreate(
   // Ensure workflow enrolment completes before returning 201 for API-created
   // entries on workflow-governed collections (idempotent with schedulePostWrite;
   // zero DB overhead when workflowKnownAbsent is cached).
+  // API-02: the adapter reported a failed insert (duplicate _id, over-long
+  // slug, …). Surface the reason as a 4xx instead of a 201 with an empty _id.
+  if (result?.success === false) {
+    raise(
+      writeFailureStatus(result),
+      result.message || "Failed to create entry",
+      result.error?.code || "CREATE_FAILED",
+    );
+  }
+
   const createdId =
     (result?.data as { _id?: string } | undefined)?._id ??
     (result as { id?: string } | undefined)?.id;
@@ -1043,9 +1152,10 @@ export async function handleCollectionUpdate(
   const rawData = unwrapWritePayload(
     event.locals?.__parsedJsonBody ||
       (PROFILE_WRITE_ENABLED
-        ? await profileSpan("handler:json", () => event.request.json())
-        : await event.request.json()),
+        ? await profileSpan("handler:json", () => readJsonBody(event))
+        : await readJsonBody(event)),
   );
+  assertWritePayloadShape(rawData, false);
   let writeData = rawData;
   if (isPublishWrite(rawData)) {
     if (!hasContentPublishPermission(event, user)) {
@@ -1131,6 +1241,11 @@ export async function handleCollectionUpdate(
       )
     : await cms.collections.update(collectionId, entryId, writeData, writeOptions);
 
+  // API-11: a PATCH that matched no row is a 404, never a 200 echoing the id.
+  if (result?.success === false && isNotFoundResult(result)) {
+    raise(404, `Entry ${entryId} was not found in ${collectionId}.`, "NOT_FOUND");
+  }
+
   // RFC 7240: `Prefer: return=minimal` asks for a status-only ack. The default body is the
   // whole merged document (~3.5 KB for a partial PATCH on the competitive update lane),
   // which is 82x what a caller that only needs "it worked" puts on the wire. The write
@@ -1171,14 +1286,16 @@ export async function handleCollectionDelete(
 
   const permanent = url.searchParams.get("permanent") === "true";
   assertContentDeleteAllowed(event, user);
-  return successResponse(
-    event,
-    await cms.collections.delete(collectionId, entryId, {
-      user: user!,
-      tenantId,
-      permanent,
-    }),
-  );
+  const result = await cms.collections.delete(collectionId, entryId, {
+    user: user!,
+    tenantId,
+    permanent,
+  });
+  // API-11: a DELETE that matched no row is a 404, never a 200 "deleted".
+  if (result?.success === false && isNotFoundResult(result)) {
+    raise(404, `Entry ${entryId} was not found in ${collectionId}.`, "NOT_FOUND");
+  }
+  return successResponse(event, result);
 }
 
 // ─── Warm Cache Handler ──────────────────────────────────────────────────────
@@ -1255,13 +1372,14 @@ export async function handleCollectionBulkCreate(
   user: HandlerUser,
   collectionId: string,
 ) {
-  const rawData: unknown = await event.request.json();
-  if (Array.isArray(rawData) && rawData.some(isPublishPayload)) {
+  const rawData: unknown = await readJsonBody(event);
+  assertBulkArrayPayload(rawData);
+  if (rawData.some(isPublishPayload)) {
     assertContentPublishAllowed(event, user);
   }
   return successResponse(
     event,
-    await cms.collections.bulkCreate(collectionId, rawData as Record<string, unknown>[], {
+    await cms.collections.bulkCreate(collectionId, rawData, {
       user: user!,
       tenantId,
     }),
@@ -1276,12 +1394,11 @@ export async function handleCollectionBulkUpdate(
   user: HandlerUser,
   collectionId: string,
 ) {
-  const payload: unknown = await event.request.json();
-  const publishing = Array.isArray(payload)
-    ? payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data))
-    : false;
+  const payload: unknown = await readJsonBody(event);
+  assertBulkArrayPayload(payload);
+  const publishing = payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data));
   if (publishing) assertContentPublishAllowed(event, user);
-  if (Array.isArray(payload) && payload.length > MAX_BULK_ITEMS) {
+  if (payload.length > MAX_BULK_ITEMS) {
     throw new AppError(
       `Bulk update limit exceeded: ${payload.length} items. Maximum is ${MAX_BULK_ITEMS}.`,
       413,
@@ -1356,7 +1473,7 @@ export async function handleCollectionBulkDelete(
   user: HandlerUser,
   collectionId: string,
 ) {
-  const payload: unknown = await event.request.json();
+  const payload: unknown = await readJsonBody(event);
   const ids = extractEntryIds(payload);
   const permanent = Boolean(
     payload &&

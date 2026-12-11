@@ -12,7 +12,7 @@
 
 import type { User } from "@src/databases/auth/types";
 import { getPrivateEnv } from "@src/databases/config-state";
-import type { DatabaseId } from "@src/databases/db-interface";
+import type { DatabaseId, MediaItem } from "@src/databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
 import { lazyModule } from "@utils/lazy-module";
@@ -37,7 +37,8 @@ export async function cleanupExpiredDemoTenants() {
   // Check ONLY private config (static) or env var - enforced security
   const isDemoEnv =
     typeof globalThis !== "undefined" &&
-    (globalThis as any).process?.env?.SVELTYCMS_DEMO === "true";
+    (globalThis as { process?: { env?: { SVELTYCMS_DEMO?: string } } }).process?.env
+      ?.SVELTYCMS_DEMO === "true";
   const isDemo = isDemoEnv || env?.DEMO === true;
 
   // Safety check: ONLY run in demo mode
@@ -117,7 +118,7 @@ export async function cleanupExpiredDemoTenants() {
         const PAGE_SIZE = 500;
         let page = 1;
         let hasMore = true;
-        const allTenantMedia: any[] = [];
+        const allTenantMedia: MediaItem[] = [];
 
         // Paginate through ALL media files — no 10k cap
         while (hasMore) {

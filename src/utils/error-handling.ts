@@ -16,7 +16,10 @@ import type { GenericSchema, ValiError } from "valibot";
 
 const isDev = (() => {
   try {
-    return (import.meta as any).env?.DEV || process.env.NODE_ENV === "development";
+    return (
+      (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV ||
+      process.env.NODE_ENV === "development"
+    );
   } catch {
     return false;
   }
@@ -114,7 +117,7 @@ function isValiError(err: unknown): err is ValiError<GenericSchema> {
     typeof err === "object" &&
     err !== null &&
     "name" in err &&
-    (err as any).name === "ValiError" &&
+    err.name === "ValiError" &&
     "issues" in err &&
     Array.isArray((err as Record<string, unknown>).issues)
   );
@@ -129,7 +132,7 @@ function formatValibotIssues(err: ValiError<GenericSchema>): string[] {
     if (!issue.path) return issue.message;
 
     const pathKeys = issue.path
-      .map((p: any) => p.key)
+      .map((p) => p.key)
       .filter((key) => key !== undefined && key !== null)
       .join(".");
 
@@ -280,12 +283,12 @@ export function getErrorMessage(err: unknown): string {
   if (typeof err === "string") return err;
 
   if (typeof err === "object" && "body" in err) {
-    const body = (err as any).body;
+    const body = (err as { body?: { message?: unknown } }).body;
     if (body?.message) return String(body.message);
   }
 
   if (typeof err === "object") {
-    if ("message" in err) return String((err as any).message);
+    if ("message" in err) return String(err.message);
 
     // 🛡️ Guard against massive/cyclic objects causing OOM on stringify
     try {
@@ -318,20 +321,14 @@ export function raise(
 export function isAppError(err: unknown): err is AppError {
   return (
     err instanceof AppError ||
-    (typeof err === "object" && err !== null && (err as any).name === "AppError")
+    (typeof err === "object" && err !== null && (err as { name?: unknown }).name === "AppError")
   );
 }
 
 export function isHttpError(err: unknown): err is HttpError {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "status" in err &&
-    typeof (err as any).status === "number" &&
-    "body" in err &&
-    (err as any).status >= 400 &&
-    (err as any).status < 600
-  );
+  if (typeof err !== "object" || err === null) return false;
+  const status = (err as { status?: unknown }).status;
+  return typeof status === "number" && "body" in err && status >= 400 && status < 600;
 }
 
 /**
@@ -351,7 +348,7 @@ export function wrapError(
   if (isAppError(error)) return error;
 
   if (isHttpError(error)) {
-    const bodyMsg = (error as any).body?.message;
+    const bodyMsg = (error.body as { message?: string } | null | undefined)?.message;
     return new AppError(bodyMsg || message, error.status, `HTTP_${error.status}`, error);
   }
 

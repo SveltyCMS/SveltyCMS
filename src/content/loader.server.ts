@@ -22,6 +22,7 @@ import { logger } from "@utils/logger";
 import { isTransientPlatformError } from "@utils/transient-error";
 import { assertCompiledSchema } from "./schema-contract";
 import type { Schema } from "./types";
+import type { WidgetFactory } from "@src/widgets/types";
 
 // ─── Runtime mode ────────────────────────────────────────────────────────────
 
@@ -109,7 +110,7 @@ export function isSafeCollectionPath(fullPath: string): boolean {
 
 // ─── Widgets proxy ───────────────────────────────────────────────────────────
 
-let widgetsProxy: any = null;
+let widgetsProxy: Record<string, unknown> | null = null;
 
 async function getWidgetsProxy() {
   if (widgetsProxy) return widgetsProxy;
@@ -117,12 +118,12 @@ async function getWidgetsProxy() {
   const widgetsMap = await widgetRegistryService.getAllWidgets();
   const base = Object.fromEntries(widgetsMap.entries());
   // Case-insensitive lookup map — avoids Object.entries().find() per proxy miss.
-  const lowerMap = new Map<string, any>();
+  const lowerMap = new Map<string, WidgetFactory>();
   for (const [key, value] of Object.entries(base)) lowerMap.set(key.toLowerCase(), value);
 
   widgetsProxy = new Proxy(base, {
     get(target, prop: string | symbol) {
-      if (typeof prop !== "string") return target[prop as any];
+      if (typeof prop !== "string") return Reflect.get(target, prop);
       if (prop === "then" || prop === "toJSON" || prop === "constructor" || prop === "prototype") {
         return undefined;
       }
@@ -137,7 +138,7 @@ async function getWidgetsProxy() {
 }
 
 function createFallbackWidget(name: string) {
-  const factory = (config: any = {}) => ({
+  const factory = (config: Record<string, unknown> = {}) => ({
     widget: {
       widgetId: name,
       Name: name,
@@ -198,8 +199,8 @@ export async function loadSchemaNative(
     // Install the widgets proxy exactly once — compiled modules resolve bare
     // `widgets.*` through the global, so a per-file await + global write would
     // add one promise hop per schema at boot for zero benefit.
-    if ((globalThis as any).widgets !== widgetsProxy) {
-      (globalThis as any).widgets = await getWidgetsProxy();
+    if ((globalThis as { widgets?: unknown }).widgets !== widgetsProxy) {
+      (globalThis as { widgets?: unknown }).widgets = await getWidgetsProxy();
     }
 
     const urlObj = pathToFileURL(fullPath);
@@ -242,7 +243,7 @@ interface Task {
   id: number;
   filePath: string;
   mtimeMs?: number;
-  resolve: (result: { schema?: any; error?: string; transient?: boolean }) => void;
+  resolve: (result: { schema?: Schema; error?: string; transient?: boolean }) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -380,7 +381,12 @@ class ModuleWorkerPool {
     // pool (single WARN, no retry spam) instead of treating it as a runtime
     // failure.
 
-    const onMessage = (msg: any) => {
+    const onMessage = (msg: {
+      success?: boolean;
+      schema?: Schema;
+      error?: string;
+      transient?: boolean;
+    }) => {
       if (task.timer) clearTimeout(task.timer);
       task.timer = null;
       worker.worker.off("message", onMessage);
@@ -430,7 +436,7 @@ class ModuleWorkerPool {
   async load(
     filePath: string,
     mtimeMs?: number,
-  ): Promise<{ schema?: any; error?: string; transient?: boolean }> {
+  ): Promise<{ schema?: Schema; error?: string; transient?: boolean }> {
     if (this.disabled) {
       // Synchronous rejection — callers fall back to native in-process loading.
       return Promise.reject(new Error("Worker pool unavailable"));

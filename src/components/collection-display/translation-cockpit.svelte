@@ -139,17 +139,21 @@ Features:
 
 	async function translateFieldsForLocale(targetLocale: string): Promise<number> {
 		if (!currentCollection?.fields || !currentEntry) return 0;
-		const translatableFields = currentCollection.fields.filter(
-			(f: any) => f.translated === true || f.widget?.translated === true
-		);
+		const translatableFields = (
+			currentCollection.fields as unknown as Array<{
+				translated?: boolean;
+				label?: string;
+				widget?: { translated?: boolean };
+			}>
+		).filter((f) => f.translated === true || f.widget?.translated === true);
 
 		let count = 0;
 		for (const field of translatableFields) {
 			const fieldName = getFieldName(
-				field as Partial<import('@src/content/types').FieldInstance> & { label: string },
+				field as unknown as Partial<import('@src/content/types').FieldInstance> & { label: string },
 				false
 			);
-			const fieldLabel = (field as any).label || fieldName;
+			const fieldLabel = field.label || fieldName;
 
 			// Check if already translated in targetLocale
 			const val = currentEntry[fieldName];

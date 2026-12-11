@@ -39,7 +39,7 @@ test.describe("Global E2E quality, security & WCAG 3 gates", () => {
       expect(cspErrors, `CSP script-src-attr on ${route}`).toEqual([]);
       expect(forbiddenResponses, `403 responses on ${route}`).toEqual([]);
 
-      const axeResults = await new AxeBuilder({ page })
+      const axeResults = await new AxeBuilder({ page: page as never })
         .withRules(["label-content-name-mismatch"])
         .analyze();
 

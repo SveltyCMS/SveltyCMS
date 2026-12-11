@@ -6,7 +6,7 @@ order: 9
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-09"
+updated: "2026-12-10"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-339 files in the `routes` area.
+343 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -28,9 +28,9 @@ tags:
 | `src/routes/(app)/+layout.server.ts` | Enterprise-grade server-side logic for the main application layout. |
 | `src/routes/(app)/+layout.svelte` | **Authenticated Admin Layout**: Wraps all core CMS views (Collections, Media, User Settings). |
 | `src/routes/(app)/+layout.ts` | Universal layout load (runs on both server and client) |
-| `src/routes/(app)/[language]/+page.server.ts` | Redirect handler for language-only URLs. |
-| `src/routes/(app)/[language]/[...collection]/+page.server.ts` | Enterprise-level SSR for collection pages with optimized data loading and caching. |
-| `src/routes/(app)/[language]/[...collection]/+page.svelte` | **Collection Dashboard**: The main router for entry listing, editing, and creation. |
+| `src/routes/(app)/[language=language]/+page.server.ts` | Redirect handler for language-only URLs. |
+| `src/routes/(app)/[language=language]/[...collection]/+page.server.ts` | Enterprise-level SSR for collection pages with optimized data loading and caching. |
+| `src/routes/(app)/[language=language]/[...collection]/+page.svelte` | **Collection Dashboard**: The main router for entry listing, editing, and creation. |
 | `src/routes/(app)/audit-history.remote.ts` | Remote functions for the audit history sidebar widget. |
 | `src/routes/(app)/config/+page.server.ts` | Server-side logic for Config page authentication and authorization. |
 | `src/routes/(app)/config/access-management/+page.server.ts` | Server-side logic for Access Management page using simplified auth system. |
@@ -126,6 +126,7 @@ tags:
 | `src/routes/(app)/config/webhooks/webhooks-utils.ts` | Pure helpers for webhook manager UI (validation, event filter). |
 | `src/routes/(app)/config/workflows/+page.server.ts` | Server-side logic for the content workflow builder. |
 | `src/routes/(app)/config/workflows/+page.svelte` | Visual State Machine Editor for Content Lifecycles |
+| `src/routes/(app)/config/workflows/workflow-starter.ts` | Starter state machine shown by the Workflows editor before a |
 | `src/routes/(app)/config/workflows/workflows-api.ts` | Browser API client for workflow builder (Testing 2026 pattern). |
 | `src/routes/(app)/dashboard/+page.server.ts` | Server-side logic for the dashboard page. |
 | `src/routes/(app)/dashboard/+page.svelte` | Dashboard page providing a user-friendly interface for managing system resources and system messages |
@@ -156,7 +157,9 @@ tags:
 | `src/routes/(app)/dashboard/widgets/disk/index.svelte` | High-performance Disk Usage Widget using native CSS + SVG with multi-disk support |
 | `src/routes/(app)/dashboard/widgets/last5-content/index.svelte` | Clean, performant "Last 5 Content" widget with modern responsive layout |
 | `src/routes/(app)/dashboard/widgets/last5-media/index.svelte` | Modern Last 5 Media Widget — Recent uploads with thumbnails and adaptive layouts |
+| `src/routes/(app)/dashboard/widgets/last5-media/media-list.ts` | Normalizes the '/api/dashboard/last5media' payload for the widget. |
 | `src/routes/(app)/dashboard/widgets/logs/index.svelte` | Modern System Logs Widget — Filterable log viewer with adaptive layouts |
+| `src/routes/(app)/dashboard/widgets/logs/log-list.ts` | Normalizes the '/api/dashboard/logs' response for the widget. |
 | `src/routes/(app)/dashboard/widgets/media-storage-analytics/index.svelte` | Media Storage Analytics — quota, type breakdown, and actionable insights |
 | `src/routes/(app)/dashboard/widgets/memory/index.svelte` | High-performance Memory Usage Widget using native SVG with Swap and compact support |
 | `src/routes/(app)/dashboard/widgets/performance/index.svelte` | High-performance dashboard widget showing real-time application + system metrics with trend sparkline |
@@ -167,6 +170,7 @@ tags:
 | `src/routes/(app)/dashboard/widgets/tenant-analytics/index.svelte` | Per-Tenant Analytics Widget — Usage stats scoped to the current tenant |
 | `src/routes/(app)/dashboard/widgets/todo-list/index.svelte` | To-do List dashboard widget — interactive admin task manager. |
 | `src/routes/(app)/dashboard/widgets/unified-metrics/index.svelte` | Unified System Metrics — Performance, Security &amp; Health with adaptive layouts and sparklines |
+| `src/routes/(app)/dashboard/widgets/user-online/avatar.ts` | Avatar presentation for the Online Users widget. |
 | `src/routes/(app)/dashboard/widgets/user-online/index.svelte` | Online Users widget with real-time presence, role indicators, and compact/rich layouts |
 | `src/routes/(app)/email-previews/+page.server.ts` | Server-side logic for the email preview page. |
 | `src/routes/(app)/email-previews/+page.svelte` | Email Preview Page |
@@ -323,8 +327,8 @@ tags:
 | `src/routes/api/migration/import/+server.ts` | SSE streaming endpoint for migration import progress. |
 | `src/routes/api/plugins/[pluginId]/+server.ts` | Smart API dispatcher for plugin slot server actions. |
 | `src/routes/api/plugins/toggle/+server.ts` | Admin API endpoint to enable or disable a registered plugin for the active tenant. |
-| `src/routes/api/preview/+server.ts` | Draft-mode handshake for live preview (sets cookies, redirects to target page). |
-| `src/routes/api/preview/authorize/+server.ts` | Generates signed live preview URLs for the editable-website plugin. |
+| `src/routes/api/preview/+server.ts` | Draft-mode handshake and Live Preview authorization. |
+| `src/routes/api/preview/authorize/+server.ts` | Legacy/API alias for Live Preview authorization. |
 | `src/routes/api/system/license-status/+server.ts` | High-performance, cached API endpoint to verify extension license status. |
 | `src/routes/api/system/prewarm-route/+server.ts` | Non-blocking API endpoint for server-side route cache pre-warming. |
 | `src/routes/api/theme/public/+server.ts` | Public theme branding endpoint — returns tenant branding without authentication. |

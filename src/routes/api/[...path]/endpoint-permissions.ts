@@ -27,8 +27,6 @@ const MEDIA_RWD = (m: string) => {
 const MEDIA_VFS_RWD = (m: string) =>
   m === "DELETE" ? "media:delete" : isReadMethod(m) ? "media:read" : "media:write";
 const WORKFLOW_RW = (m: string) => (isReadMethod(m) ? "collections:read" : "workflow:transition");
-const SYS_PREFS_RW = (m: string) =>
-  isReadMethod(m) ? "systemPreferences:read" : "systemPreferences:write";
 const CONTENT_EXPORT_RW = (m: string) => (isReadMethod(m) ? "content:read" : "content:export");
 const CONTENT_IMPORT_RW = (m: string) => (isReadMethod(m) ? "content:read" : "content:import");
 const CONTENT_SYNC_RW = (m: string) => (isReadMethod(m) ? "content:read" : "content:sync");
@@ -65,7 +63,12 @@ export const ENDPOINT_PERMISSIONS: Record<string, string | ((method: string) => 
     // workflow capability. Definition CRUD is admin-gated inside the handler.
     workflows: WORKFLOW_RW,
     theme: SYSTEM_RW,
-    "system-preferences": SYS_PREFS_RW,
+    // Personal dashboard layouts are written by editors/reviewers too. The
+    // namespace gate therefore uses the dashboard capability (either
+    // `dashboard:read` or the seeded `system:dashboard`), and the handler keeps
+    // `scope=system` admin-only. Mapping it to `systemPreferences:*` blocked
+    // every non-admin from reading/writing their own layout.
+    "system-preferences": "dashboard:read",
     token: SYSTEM_RW,
     "website-tokens": SYSTEM_RW,
     webhooks: "config:webhooks",

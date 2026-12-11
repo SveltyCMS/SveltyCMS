@@ -6,6 +6,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 
 <script lang="ts">
 	import { logger } from '@utils/logger';
+	import { page } from '$app/state';
 	import { publicEnv } from '@src/stores/global-settings.svelte.ts';
 	import {
 		common_advanced,
@@ -252,7 +253,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 			<SeoPreview
 				title={langData?.title || ''}
 				description={langData?.description || ''}
-				hostUrl={`${publicEnv.HOST_PROD}/${langData?.canonicalUrl || ''}`}
+				hostUrl={`${page.url.origin || publicEnv.HOST_PROD}/${langData?.canonicalUrl || ''}`}
 				bind:SeoPreviewToggle={seoPreviewMobile}
 			/>
 		</div>

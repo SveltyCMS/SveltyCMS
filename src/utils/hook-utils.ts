@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { getErrorMessage } from "@utils/error-handling";
 import { timingSafeEqual } from "node:crypto";
 import { isSiteStarterPublicPath } from "@src/services/site/site-config.server";
 import type { RequestEvent } from "@sveltejs/kit";
@@ -37,7 +38,8 @@ const STATIC_BASE_HEADER_PAIRS = Object.entries(BASE_HEADERS).filter(
 // test-mode shortcuts.
 export const IS_TEST_MODE = (() => {
   if (typeof globalThis === "undefined") return false;
-  const env = (globalThis as any).process?.env as Record<string, string | undefined> | undefined;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
   return resolveTestMode(env);
 })();
 
@@ -181,6 +183,10 @@ const PUBLIC_PREFIX_ROUTES = [
   // Chunked child sitemaps (`/sitemap-<collection>-<n>.xml`) referenced by the
   // public `/sitemap.xml` index: a crawler must reach them anonymously.
   "/sitemap-",
+  // Public media files: `/files/**` is served anonymously unless the stored
+  // `access` is private/protected or a signed URL is required. The route owns
+  // that decision; the middleware must not redirect a copied asset URL to /login.
+  "/files/",
   "/api/settings/public",
   "/api/theme/public",
   "/share",
@@ -576,17 +582,17 @@ export function isTestBypassRequest(
 export function getClientIp(event: ClientIpSource): string {
   if (IS_TEST_MODE && hasValidTestSecret(event as RequestEvent)) return "127.0.0.1";
 
-  const locals = event.locals as Record<string, any> | undefined;
+  const locals = event.locals as Record<string, unknown> | undefined;
   const cached = locals?.__clientIp;
-  if (cached) return cached;
+  if (cached) return cached as string;
 
   let rawIp = "0.0.0.0";
   try {
     rawIp = event.getClientAddress();
-  } catch (err: any) {
+  } catch (err) {
     if (process.env.BENCHMARK_DEBUG === "true") {
       logger.debug(
-        `[getClientIp] Failed: ${err.message}. Defaulting to 0.0.0.0 to prevent IP spoofing.`,
+        `[getClientIp] Failed: ${getErrorMessage(err)}. Defaulting to 0.0.0.0 to prevent IP spoofing.`,
       );
     }
   }
@@ -839,12 +845,13 @@ export function restrictedResponse(
   return new Response(html, { status, headers });
 }
 
-export function boundaryResponse(error: any, isHttps: boolean): Response {
-  const status = error.status || 500;
-  const message = error.message || "Internal Server Error";
+export function boundaryResponse(error: unknown, isHttps: boolean): Response {
+  const source = error as { status?: number; message?: string; code?: string };
+  const status = source.status || 500;
+  const message = source.message || "Internal Server Error";
 
   const headers = new Headers({ "Content-Type": "application/json" });
   applySecurityHeaders(headers, isHttps);
 
-  return json({ error: message, code: error.code || "INTERNAL_ERROR" }, { status, headers });
+  return json({ error: message, code: source.code || "INTERNAL_ERROR" }, { status, headers });
 }

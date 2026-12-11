@@ -6,6 +6,7 @@ Watermark tool with full text and image watermark support.
 <script lang="ts">
 	import { logger } from '@utils/logger';
 	import { generateUUID } from '@utils/native-utils';
+	import type { Component } from 'svelte';
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
 	import { Layer } from 'svelte-canvas';
@@ -317,7 +318,7 @@ Watermark tool with full text and image watermark support.
 		};
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: isMobile
 				? { ...baseProps, currentPosition: selectedWatermark?.position ?? 'center' }
 				: baseProps

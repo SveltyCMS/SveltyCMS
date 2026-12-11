@@ -78,6 +78,7 @@ import {
   registerTableSchema,
 } from "../core/relational-utils";
 import { generateUUID } from "@src/utils/native-utils";
+import { parseISODateStringStrict } from "@utils/date";
 import { extractPkConflictId } from "../core/query-primitives";
 import { TenantPoolManager } from "../core/tenant-pool-manager";
 
@@ -124,6 +125,49 @@ type MysqlChunkExecutor = (sql: string, params?: unknown[]) => Promise<unknown>;
 export function isCaseInsensitiveCollation(name: string): boolean {
   if (!name.trim()) return false;
   return !/_(?:bin|cs)$/i.test(name);
+}
+
+/**
+ * Minimal callback-style connection surface emitted by mysql2's pool
+ * `connection` event. At runtime the event hands back the *core* (callback)
+ * connection, not the typed promise wrapper, so the event is read through this
+ * precise structural view rather than `any`.
+ */
+interface UtcSessionConnection {
+  query(sql: string, callback?: (error: Error | null) => void): unknown;
+}
+
+/** Structural view of a mysql2 pool carrying only the event emitter we need. */
+interface ConnectionEventPool {
+  on(event: "connection", listener: (connection: UtcSessionConnection) => void): unknown;
+}
+
+/**
+ * API-12: pin every pooled MariaDB session to UTC.
+ *
+ * The driver `timezone: "Z"` option only controls how mysql2 parses/binds JS
+ * `Date` values — it does not change the *server session* time zone. Without
+ * this pin, `CURRENT_TIMESTAMP` / `NOW()` DDL defaults and raw updates store
+ * local wall-clock, and `sqlTimestampToIso` then labels that wall-clock `Z`,
+ * baking the DB offset into the instant with no way to recover it at the
+ * boundary. Running `SET time_zone = '+00:00'` on each freshly created
+ * connection makes session-local timestamp functions emit UTC wall-clock, which
+ * matches the driver parse/bind contract.
+ *
+ * The listener is registered synchronously inside the pool's connect path, so
+ * the `SET` is queued on the connection before it is handed to the caller.
+ */
+export function pinPoolSessionToUtc(pool: mysql.Pool): void {
+  const evented = pool as unknown as ConnectionEventPool;
+  evented.on("connection", (connection) => {
+    connection.query("SET time_zone = '+00:00'", (error) => {
+      if (error) {
+        logger.warn(
+          `[mariadb] Failed to pin session time zone to UTC: ${getSqlErrorMessage(error)}`,
+        );
+      }
+    });
+  });
 }
 
 export abstract class AdapterCore extends SqlAdapterCore {
@@ -517,6 +561,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
       // disagree on a non-UTC runner.
       if (poolConfig && typeof poolConfig === "object") poolConfig.timezone = "Z";
       this.pool = mysql.createPool(poolConfig);
+      // API-12: `timezone: "Z"` governs JS Date parse/bind only; pin the server
+      // session zone too so CURRENT_TIMESTAMP/NOW() produce UTC wall-clock.
+      pinPoolSessionToUtc(this.pool);
       this.activeDatabaseName =
         poolConfig.database ||
         (poolConfig.uri ? new URL(poolConfig.uri).pathname.slice(1) : "unknown");
@@ -1620,6 +1667,57 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   /**
+   * API-12 maintenance hook: surgically rewrite one stored timestamp column.
+   *
+   * Historical rows written on a non-UTC DB session hold local wall-clock that
+   * `sqlTimestampToIso` labelled `Z`. The normal `crud.update` path cannot fix
+   * them — `createdAt` is insert-only and `updatedAt` is re-stamped to "now" on
+   * every write. This issues a single-column, tenant-scoped `UPDATE` with
+   * validated identifiers, binding the corrected instant as a `Date` (which the
+   * driver serialises to UTC wall-clock under `timezone: "Z"`).
+   *
+   * Callers are maintenance scripts with an explicit operator opt-in; this is
+   * never reached by runtime request paths.
+   *
+   * @returns affected row count (0 when the id/tenant does not match)
+   */
+  public async repairStoredTimestamp(
+    collection: string,
+    id: DatabaseId,
+    field: string,
+    isoTimestamp: string,
+    options: BaseQueryOptions = {},
+  ): Promise<DatabaseResult<{ affected: number }>> {
+    return this.wrap(
+      async () => {
+        const table = this.getTable(collection);
+        if (!table) throw new Error(`Collection table not found: ${collection}`);
+        const column = this.getColumn(table, field);
+        if (!column?.name) throw new Error(`Column not found: ${collection}.${field}`);
+        const idColumn = this.getColumn(table, "_id") || this.getColumn(table, "id");
+        if (!idColumn?.name) throw new Error(`ID column not found: ${collection}`);
+        const timestamp = parseISODateStringStrict(isoTimestamp);
+        if (!timestamp) throw new Error(`Invalid ISO timestamp: ${isoTimestamp}`);
+
+        const tableName = assertSafeSqlIdentifier(getTableName(table as Table), "table");
+        const columnName = assertSafeSqlIdentifier(column.name, "column");
+        const idColumnName = assertSafeSqlIdentifier(idColumn.name, "column");
+        const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
+
+        const result = await this.raw.execute(
+          `UPDATE \`${tableName}\` SET \`${columnName}\` = ? WHERE \`${idColumnName}\` = ?${tenantSql}`,
+          [timestamp, String(id), ...tenantParams],
+        );
+        const affected = Number((result as { affectedRows?: number } | null)?.affectedRows ?? 0);
+        return { affected };
+      },
+      "REPAIR_TIMESTAMP_FAILED",
+      undefined,
+      { ...options, isWrite: true },
+    );
+  }
+
+  /**
    * Raw heterogeneous bulk UPDATE for MariaDB — one prepared statement
    * instead of N per-row UPDATEs (BatchModule.bulkUpdate's transactional
    * fallback loop, which also errored on blob-field payloads: Drizzle
@@ -1992,13 +2090,13 @@ export abstract class AdapterCore extends SqlAdapterCore {
           if (dataCol && !fieldIsColumn) {
             header = await this.mariaExecJsonIncrement(
               (token) =>
-                `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = NOW() WHERE \`${idColName}\` = ?${tenantSql}`,
+                `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
               (pathParams) => [...pathParams, amountNum, idStr, ...tenantParams],
               safeField,
             );
           } else {
             header = await this.raw.execute(
-              `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = NOW() WHERE \`${idColName}\` = ?${tenantSql}`,
+              `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
               [amountNum, idStr, ...tenantParams],
             );
           }
@@ -2010,9 +2108,11 @@ export abstract class AdapterCore extends SqlAdapterCore {
         if (this._insertReturningSupported !== false) {
           try {
             // Prefer single-round-trip upsert with bound params when RETURNING is available.
+            // API-12: UTC_TIMESTAMP() (not NOW()) keeps the row version in the same
+            // UTC wall-clock the session is pinned to and `sqlTimestampToIso` labels Z.
             const upsertSql = fieldIsColumn
-              ? `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = NOW() RETURNING *`
-              : `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = NOW() RETURNING *`;
+              ? `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`
+              : `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`;
 
             const upsertParams = [idStr, amountNum, amountNum];
 
@@ -2020,7 +2120,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
               dataCol && !fieldIsColumn
                 ? ((await this.mariaExecJsonIncrement(
                     (token) =>
-                      `INSERT INTO \`${tableName}\` (\`_id\`, \`data\`, \`updatedAt\`) VALUES (?, '{}', NOW()) ON DUPLICATE KEY UPDATE \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = NOW() RETURNING *`,
+                      `INSERT INTO \`${tableName}\` (\`_id\`, \`data\`, \`updatedAt\`) VALUES (?, '{}', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`,
                     (pathParams) => [idStr, ...pathParams, amountNum],
                     safeField,
                   )) as unknown[])
@@ -2043,19 +2143,19 @@ export abstract class AdapterCore extends SqlAdapterCore {
         // Fallback: parameterized UPDATE + SELECT (works on all MariaDB/MySQL versions)
         if (fieldIsColumn) {
           await this.raw.execute(
-            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = NOW() WHERE \`${idColName}\` = ?${tenantSql}`,
+            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
             [amountNum, idStr, ...tenantParams],
           );
         } else if (dataCol) {
           await this.mariaExecJsonIncrement(
             (token) =>
-              `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = NOW() WHERE \`${idColName}\` = ?${tenantSql}`,
+              `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
             (pathParams) => [...pathParams, amountNum, idStr, ...tenantParams],
             safeField,
           );
         } else {
           await this.raw.execute(
-            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = NOW() WHERE \`${idColName}\` = ?${tenantSql}`,
+            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
             [amountNum, idStr, ...tenantParams],
           );
         }
@@ -2137,6 +2237,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     };
 
     const pool = mysql.createPool(tenantConfig);
+    pinPoolSessionToUtc(pool);
     this._tenantPools.set(tenantId, pool);
     logger.debug(`Created dedicated connection pool for tenant "${tenantId}" (max: ${poolSize})`);
     return pool;
@@ -2178,6 +2279,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         ...poolTuning,
       });
     }
+    pinPoolSessionToUtc(pool);
 
     this._tenantPools.set(tenantId, pool);
     logger.info(`Configured dedicated connection pool for tenant "${tenantId}" (max: ${poolSize})`);

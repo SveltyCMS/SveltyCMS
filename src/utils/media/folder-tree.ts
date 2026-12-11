@@ -48,3 +48,25 @@ export function folderMoveCreatesCycle(
 
   return false;
 }
+
+/**
+ * Refusal message when a folder still has contents, or `null` when it is empty.
+ *
+ * Deleting a non-empty folder row used to leave its children pointing at a
+ * missing parent (and its files at a missing folder), so the tree silently
+ * broke. The API refuses instead and names what must be moved first.
+ */
+export function folderDeletionBlocker(counts: {
+  childFolderCount: number;
+  fileCount: number;
+}): string | null {
+  const parts: string[] = [];
+  if (counts.childFolderCount > 0) {
+    parts.push(`${counts.childFolderCount} subfolder${counts.childFolderCount === 1 ? "" : "s"}`);
+  }
+  if (counts.fileCount > 0) {
+    parts.push(`${counts.fileCount} file${counts.fileCount === 1 ? "" : "s"}`);
+  }
+  if (parts.length === 0) return null;
+  return `Folder is not empty: it contains ${parts.join(" and ")}. Move or delete them first.`;
+}

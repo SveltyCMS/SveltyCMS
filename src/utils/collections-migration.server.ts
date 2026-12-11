@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { logger } from "./logger";
+import { getErrorMessage } from "@utils/error-handling";
 import { generateUUID } from "@utils/native-utils";
 import { paths } from "./path-resolver";
 import { isAutomatedTestHarness } from "./private-config-policy";
@@ -111,8 +112,8 @@ export async function migrateToSingleTenant(tenantId: string): Promise<{
     let entries: import("node:fs").Dirent[] = [];
     try {
       entries = await fs.readdir(tenantDir, { withFileTypes: true });
-    } catch (e: any) {
-      if (e?.code === "ENOENT") {
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === "ENOENT") {
         logger.info(
           `[Migration] Tenant directory does not exist: ${tenantDir}, skipping collection revert`,
         );
@@ -143,9 +144,20 @@ export async function migrateToSingleTenant(tenantId: string): Promise<{
 
 // ─── Media Migration ─────────────────────────────────────────────────
 
+/** Minimal CRUD surface used by the media migration helpers. */
+interface MigrationDbAdapter {
+  crud?: {
+    findMany?: (
+      collection: string,
+      options: { tenantId?: string | null },
+    ) => Promise<{ data?: Array<{ _id: string; path?: string }> }>;
+    update?: (collection: string, id: string, data: Record<string, unknown>) => Promise<unknown>;
+  };
+}
+
 export async function migrateMediaToTenant(
   tenantId: string,
-  dbAdapter?: { crud?: { update?: any; findMany?: any } },
+  dbAdapter?: MigrationDbAdapter,
 ): Promise<{ filesMoved: number; recordsUpdated: number }> {
   const result = { filesMoved: 0, recordsUpdated: 0 };
   const { global: globalDir, tenant: tenantDir } = getMediaDirs(tenantId);
@@ -193,7 +205,7 @@ export async function migrateMediaToTenant(
 
 export async function migrateMediaToGlobal(
   tenantId: string,
-  dbAdapter?: { crud?: { update?: any; findMany?: any } },
+  dbAdapter?: MigrationDbAdapter,
 ): Promise<{ filesMoved: number; recordsUpdated: number }> {
   const result = { filesMoved: 0, recordsUpdated: 0 };
   const { global: globalDir, tenant: tenantDir } = getMediaDirs(tenantId);
@@ -254,7 +266,7 @@ export interface MigrationResult {
 export async function runFullMigration(
   tenantId: string,
   direction: "to-multi" | "to-single",
-  dbAdapter?: any,
+  dbAdapter?: MigrationDbAdapter,
 ): Promise<MigrationResult> {
   if (isMigrating) throw new Error("Migration already in progress");
   isMigrating = true;
@@ -298,8 +310,8 @@ export async function runFullMigration(
       if (compileResult.errors.length > 0) {
         result.warnings.push(`${compileResult.errors.length} compilation error(s)`);
       }
-    } catch (e: any) {
-      result.warnings.push(`Recompilation failed: ${e.message}`);
+    } catch (e) {
+      result.warnings.push(`Recompilation failed: ${getErrorMessage(e)}`);
     }
 
     if (result.warnings.length > 0) {
@@ -309,9 +321,9 @@ export async function runFullMigration(
     } else {
       logger.info(`[Migration ${migrationId}] Full migration completed successfully`);
     }
-  } catch (err: any) {
+  } catch (err) {
     result.success = false;
-    result.warnings.push(`Migration failed: ${err.message}`);
+    result.warnings.push(`Migration failed: ${getErrorMessage(err)}`);
     logger.error(`[Migration ${migrationId}] Full migration failed:`, err);
   } finally {
     isMigrating = false;

@@ -94,10 +94,25 @@ export function parseSpreadsheet(
     }
 
     const entries: SNCEntry[] = [];
+    const rowErrors: Array<{ row: number; reason: string }> = [];
+    let acceptedRows = 0;
 
     for (let i = dataStart; i < rows.length; i++) {
       const values = rows[i];
       if (values.every((v) => !v)) continue;
+
+      // A wrong column count is the visible symptom of an unterminated quote or
+      // an unescaped delimiter. Importing it produced a garbage row and made the
+      // wizard's counts disagree with the real entry count.
+      if (values.length !== headers.length) {
+        rowErrors.push({
+          row: i + 1,
+          reason: `Expected ${headers.length} columns, found ${values.length} (check quotes and delimiters)`,
+        });
+        continue;
+      }
+
+      acceptedRows++;
 
       const raw: Record<string, unknown> = {};
       for (let j = 0; j < headers.length; j++) {
@@ -134,6 +149,12 @@ export function parseSpreadsheet(
       version: "1.0",
       transactionToken,
       entries,
+      importReport: {
+        totalRows: Math.max(0, rows.length - dataStart),
+        acceptedRows,
+        rejectedRows: rowErrors.length,
+        errors: rowErrors,
+      },
     };
   } catch {
     return null;

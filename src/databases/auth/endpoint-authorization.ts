@@ -146,6 +146,13 @@ export function checkEndpointPermission(
   segments: string[],
   sessionAmr?: string[],
   permMask?: bigint,
+  /**
+   * GraphQL multiplexes reads and writes on POST. When the caller has already
+   * classified the operation (`isGraphqlReadOperation`), the gate can allow a
+   * read query with a read capability instead of requiring write. Absent means
+   * the method decides (GET/HEAD = read).
+   */
+  graphqlRead?: boolean,
 ): boolean {
   // Check if endpoint is an exempt auth/2FA/logout path
   const action = segments[1];
@@ -220,6 +227,7 @@ export function checkEndpointPermission(
     }
     // Specific user routes: /api/user/[userId]
     // If modifying or reading own profile:
+    if (!user) return false;
     if (segments.length >= 2 && segments[1] === user._id) {
       return true;
     }
@@ -271,13 +279,42 @@ export function checkEndpointPermission(
   // Aborting one's own resumable upload is an upload capability, not a
   // delete capability: the TUS handler enforces session ownership.
   if (namespace === "media" && segments[1] === "tus" && method === "DELETE") {
-    return !!user && hasPermissionWithRoles(user, "media:write", roles);
+    return user !== null && hasPermissionWithRoles(user, "media:write", roles);
   }
 
   const mapping = ENDPOINT_PERMISSIONS[namespace];
   if (!mapping) {
     // Fail-closed: unmapped namespace
     return false;
+  }
+
+  // GraphQL runs reads and mutations on the same POST verb. A read query (or any
+  // GET) needs only a read capability; only a mutation/subscription requires
+  // write. Mapping the whole namespace to `collection:write` denied every
+  // read-only role (editor/reviewer) and every website token scoped to
+  // `graphql:read` on the documented POST endpoint.
+  if (namespace === "graphql") {
+    if (!user) return false;
+    if (graphqlRead ?? (method === "GET" || method === "HEAD")) {
+      if (permMask !== undefined && permMask !== 0n) {
+        const readBits =
+          getStaticPermissionBit("graphql:read") |
+          getStaticPermissionBit("collections:read") |
+          getStaticPermissionBit("collection:read") |
+          getStaticPermissionBit("api:graphql");
+        if (readBits !== 0n && hasPermissionBitmask(permMask, readBits)) return true;
+      }
+      return (
+        hasPermissionWithRoles(user, "graphql:read", roles) ||
+        hasPermissionWithRoles(user, "collections:read", roles) ||
+        hasPermissionWithRoles(user, "collection:read", roles) ||
+        hasPermissionWithRoles(user, "api:graphql", roles)
+      );
+    }
+    return (
+      hasPermissionWithRoles(user, "collections:write", roles) ||
+      hasPermissionWithRoles(user, "collection:write", roles)
+    );
   }
 
   const requiredPermission = resolvePermissionId(

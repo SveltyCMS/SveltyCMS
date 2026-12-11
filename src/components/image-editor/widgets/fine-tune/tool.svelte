@@ -8,6 +8,7 @@ Orchestrates the filter modules using svelte-canvas compatible state.
 <script lang="ts">
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
+	import type { Component } from 'svelte';
 	import {
 		type Adjustments,
 		DEFAULT_ADJUSTMENTS,
@@ -87,7 +88,7 @@ Orchestrates the filter modules using svelte-canvas compatible state.
 		};
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: isMobile
 				? coreHandlers
 				: {

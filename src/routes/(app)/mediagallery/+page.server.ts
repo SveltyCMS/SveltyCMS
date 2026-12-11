@@ -44,7 +44,6 @@ import {
 } from "@utils/page-guards.server";
 // System Logger
 import { type LoggableValue, logger } from "@utils/logger";
-import { getImageSizes, moveMediaToTrash } from "@utils/media/media-storage.server";
 import { resolveMediaPublicPath } from "@utils/media/media-utils";
 import type { Actions, PageServerLoad } from "./$types";
 import { matchesJsonPathFilter } from "@utils/json-path-filter";
@@ -483,111 +482,23 @@ export const actions: Actions = {
         throw error(404, "Media item not found");
       }
 
-      // Move files to trash before deleting from database
-      // Explicitly delete from ALL size folders to ensure complete cleanup
-      try {
-        const sanitizePath = (p: string) => {
-          if (!p) {
-            return "";
-          }
-          let clean = p;
-          // Remove web prefixes
-          clean = clean.replace(/^\/files\//, "").replace(/^files\//, "");
-          // Remove storage root prefix if present
-          clean = clean.replace(/^mediaFolder\//, "");
-          // Ensure no leading slashes
-          return clean.replace(/^\/+/, "");
-        };
-
-        // Extract base path and filename from the stored path
-        // Path format: "global/original/filename-hash.ext"
-        // `path` is the canonical storage location; legacy rows may only carry `url`.
-        const targetPath = stored.path || (stored as unknown as { url?: string }).url;
-        if (targetPath) {
-          const cleanPath = sanitizePath(targetPath);
-          // Parse the path to extract components
-          const pathParts = cleanPath.split("/");
-
-          if (pathParts.length >= 3) {
-            // Format: basePath/sizeFolder/filename
-            const basePath = pathParts[0]; // e.g., "global"
-            const fileName = pathParts.at(-1); // e.g., "image-hash.ext"
-
-            // Get configured sizes dynamically + ensure standard folders
-            const configuredSizes = getImageSizes();
-            const standardFolders = ["original", "thumbnail"];
-            const dynamicFolders = Object.keys(configuredSizes);
-            const allSizes = [...new Set([...standardFolders, ...dynamicFolders])];
-
-            logger.debug(
-              `Deleting all variants for file: ${fileName} in ${basePath} - Sizes: ${allSizes.join(", ")}`,
-            );
-
-            await Promise.allSettled(
-              allSizes.map(async (size) => {
-                const sizePath = `${basePath}/${size}/${fileName}`;
-                try {
-                  await moveMediaToTrash(sizePath);
-                  logger.debug(`Deleted ${size} variant:`, sizePath);
-                } catch {
-                  // File might not exist in this size folder - that's OK
-                  logger.debug(`No ${size} variant found (or already deleted):`, sizePath);
-                }
-              }),
-            );
-          } else {
-            // Fallback: just try to delete the exact path
-            await moveMediaToTrash(cleanPath);
-            logger.debug("File moved to trash (fallback):", cleanPath);
-          }
-        } else {
-          logger.warn("No path or url found for file deletion:", image._id);
-        }
-
-        // Also delete any thumbnails explicitly listed (for backwards compatibility) in parallel
-        if (stored.thumbnails && typeof stored.thumbnails === "object") {
-          const thumbUrls = Object.values(stored.thumbnails as Record<string, { url?: string }>)
-            .map((t) => (t?.url ? sanitizePath(t.url) : ""))
-            .filter(Boolean);
-          if (thumbUrls.length > 0) {
-            await Promise.allSettled(
-              thumbUrls.map((cleanThumbUrl) =>
-                moveMediaToTrash(cleanThumbUrl)
-                  .then(() => logger.debug("Additional thumbnail cleaned up:", cleanThumbUrl))
-                  .catch(() => {
-                    // Already deleted above or doesn't exist
-                  }),
-              ),
-            );
-          }
-        }
-      } catch (trashError) {
-        logger.error("Error moving files to trash:", trashError);
-        // Continue with database deletion even if trash move fails
-      }
-
-      // Use db-agnostic media adapter for deletion with tenant scoping
+      // Delegate to MediaService: it removes the DB row AND releases the whole
+      // `{tenant}/{hash}/` folder (original + generated sizes + old versions)
+      // for every hash no other row still shares. The previous per-size path
+      // guess omitted the hash segment and never matched a real file.
       logger.debug(`Deleting media item: ${image._id}`);
+      const { MediaService } = await import("@src/utils/media/media-service.server");
+      await new MediaService(activeDb).deleteMedia(image._id.toString(), tenantId);
 
-      // Explicit tenant scope: module-level dbAdapter has no request binding, so passing
-      // `undefined` fails closed under MULTI_TENANT even for global-scope (`null`) admins.
-      const result = await activeDb.media.files.delete(image._id.toString() as DatabaseId, {
-        tenantId,
-      });
-
-      if (result.success) {
-        logger.debug("Media item deleted successfully");
-        // Invalidate media gallery cache after deletion
-        try {
-          const { cacheService } = await loadCacheServiceModule();
-          await cacheService.invalidateByCategory("media" as any, locals.tenantId);
-        } catch {
-          // Non-critical: cache invalidation best-effort
-        }
-        return { success: true };
+      logger.debug("Media item deleted successfully");
+      // Invalidate media gallery cache after deletion
+      try {
+        const { cacheService } = await loadCacheServiceModule();
+        await cacheService.invalidateByCategory("media" as any, locals.tenantId);
+      } catch {
+        // Non-critical: cache invalidation best-effort
       }
-      logger.error("Failed to delete image from database:", result);
-      throw error(500, result.message || "Failed to delete image");
+      return { success: true };
     } catch (err) {
       if (isHttpError(err) || isRedirect(err)) throw err;
       logger.error("Error in deleteMedia action:", err as LoggableValue);

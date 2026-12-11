@@ -13,7 +13,7 @@
  */
 
 import { error } from "@sveltejs/kit";
-import { AppError } from "@utils/error-handling";
+import { AppError, getErrorMessage } from "@utils/error-handling";
 import { bodyTooLargeMessage } from "@utils/api-body-limits";
 import { logger } from "@utils/logger";
 import { FastLRU } from "@utils/native-utils";
@@ -81,7 +81,7 @@ export async function hashStream(
 
 // ─── Metadata extraction (throw-on-fail — upload pipeline) ──────────────
 
-export async function extractMetadata(buffer: Buffer): Promise<any> {
+export async function extractMetadata(buffer: Buffer): Promise<import("sharp").Metadata> {
   try {
     const sharp = await getSharp();
     return await runWithSharpSlot(() =>
@@ -92,9 +92,12 @@ export async function extractMetadata(buffer: Buffer): Promise<any> {
         .rotate()
         .metadata(),
     );
-  } catch (err: any) {
-    logger.error("Metadata extraction failed", { size: buffer.length, error: err.message });
-    throw error(500, `Metadata error: ${err.message}`);
+  } catch (err) {
+    logger.error("Metadata extraction failed", {
+      size: buffer.length,
+      error: getErrorMessage(err),
+    });
+    throw error(500, `Metadata error: ${getErrorMessage(err)}`);
   }
 }
 
@@ -106,7 +109,7 @@ interface ExifData {
   software?: string;
   DateTimeOriginal?: string;
   DateTime?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /**

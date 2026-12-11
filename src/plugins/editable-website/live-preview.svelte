@@ -29,6 +29,7 @@
 		type EditableWebsiteLicenseView
 	} from './license-gate';
 	import {
+		buildPreviewPayload,
 		dispatchPreviewUpdate,
 		fieldNameFromElement,
 		isCmsInboundMessage,
@@ -201,7 +202,7 @@
 		isLoadingUrl = true;
 		authError = null;
 		try {
-			const res = await fetch('/api/preview/authorize', {
+			const res = await fetch('/api/preview', {
 				method: 'POST',
 				headers: clientJsonHeaders(),
 				body: JSON.stringify({
@@ -211,25 +212,40 @@
 				})
 			});
 
+			const payload = (await res.json().catch(() => null)) as {
+				previewUrl?: unknown;
+				message?: unknown;
+				error?: unknown;
+			} | null;
+			const serverMessage =
+				typeof payload?.message === 'string'
+					? payload.message
+					: typeof payload?.error === 'string'
+						? payload.error
+						: '';
+
 			if (res.ok) {
-				const { previewUrl } = await res.json();
+				const previewUrl = payload?.previewUrl;
 				if (typeof previewUrl === 'string' && previewUrl) {
 					authorizedUrl = previewUrl;
 				} else {
-					authError =
-						'The preview service returned no URL. Check PREVIEW_SECRET and PREVIEW_BASE_URL.';
+					authError = serverMessage || 'The preview service returned no URL.';
 					authorizedUrl = '';
 				}
-			} else if (res.status === 403) {
+			} else if (res.status === 403 && /licen[cs]e/i.test(serverMessage)) {
+				// A license gate is the only 403 that should replace the tab with a
+				// sales prompt. A permission 403 must say so instead.
 				licenseStatus = { active: false, daysRemaining: 0, loaded: true };
 				authorizedUrl = '';
-				toast.error('Live Preview requires an active Editable Website license or trial');
+				toast.error(
+					serverMessage || 'Live Preview requires an active Editable Website license or trial'
+				);
 			} else if (res.status === 401) {
-				authError = 'Your session expired. Sign in again to start Live Preview.';
+				authError = serverMessage || 'Your session expired. Sign in again to start Live Preview.';
 				authorizedUrl = '';
 			} else {
 				logger.error('Preview authorize failed', { status: res.status });
-				authError = `Preview authorization failed (HTTP ${res.status}).`;
+				authError = serverMessage || `Preview authorization failed (HTTP ${res.status}).`;
 				authorizedUrl = '';
 			}
 		} catch (err) {
@@ -277,10 +293,13 @@
 
 		// Unwrap Svelte 5 $state proxies so structuredClone / postMessage never throws DataCloneError.
 		const snapshot = $state.snapshot(currentCollectionValue) as Record<string, unknown>;
+		// The site renders fields as text/HTML — send only the current language and
+		// flatten rich-text objects, otherwise translated fields render as `[object Object]`.
+		const data = buildPreviewPayload(snapshot, contentLanguage, resolvedSchema);
 		const message: CmsUpdateMessage = {
 			type: 'svelty:update',
 			collection: resolvedSchema?.name || resolvedSchema?._id || 'unknown',
-			data: snapshot
+			data
 		};
 		const editModeMsg: CmsEditModeMessage = {
 			type: 'svelty:edit-mode',

@@ -6,7 +6,7 @@ order: 51
 icon: "mdi:api"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-09"
+updated: "2026-12-10"
 tags:
   - "generated"
   - "source-map"
@@ -82,7 +82,7 @@ tags:
 | `stripe` | GET → collections:read · POST → collections:write | `src/routes/api/[...path]/handlers/commerce.ts` | `handleStripeRoutes` |
 | `system` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemRoutes` |
 | `system-jobs` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemJobRoutes` |
-| `system-preferences` | GET → systemPreferences:read · POST → systemPreferences:write | `src/routes/api/[...path]/handlers/system.ts` | `handlePreferenceRoutes` |
+| `system-preferences` | dashboard:read | `src/routes/api/[...path]/handlers/system.ts` | `handlePreferenceRoutes` |
 | `system-settings` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSettingsRoutes` |
 | `system-virtual-folder` | GET → media:read · POST → media:write · DELETE → media:delete | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemVirtualFolderRoutes` |
 | `system-webhooks` | config:webhooks | `src/routes/api/[...path]/handlers/system.ts` | `handleWebhookRoutes` |

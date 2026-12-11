@@ -28,27 +28,12 @@
 	import type { WidgetSize } from '@src/content/types';
 	import { formatDisplayDate } from '@utils/date';
 	import BaseWidget from '../../base-widget.svelte';
+	import { toMediaFiles, type MediaFile } from './media-list';
 	import {
 		widget_media_no_files,
 		widget_media_files_appear,
 		widget_media_files_count
 	} from '@src/paraglide/messages';
-
-	interface MediaFile {
-		id: string;
-		name?: string;
-		filename?: string;
-		originalFilename?: string;
-		type: string;
-		size: number;
-		url?: string;
-		thumbnails?: Record<string, { url: string; width: number; height: number } | undefined>;
-		thumbnailUrl?: string;
-		mimeType?: string;
-		createdAt?: string;
-		modified?: string;
-		createdBy?: string;
-	}
 
 	const {
 		label = 'Last 5 Media',
@@ -123,7 +108,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const files = (Array.isArray(data) ? data : []) as MediaFile[]}
+		{@const files = toMediaFiles(data)}
 
 		{#if files.length === 0}
 			<div class="flex h-full flex-col items-center justify-center text-center">

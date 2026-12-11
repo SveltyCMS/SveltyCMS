@@ -7,6 +7,7 @@ Blur tool with interactive rectangular redaction regions.
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
 	import { generateUUID } from '@utils/native-utils';
+	import type { Component } from 'svelte';
 	import { Layer } from 'svelte-canvas';
 	import BlurControls from './controls.svelte';
 	import BlurControlsMobile from './controls-mobile.svelte';
@@ -160,7 +161,7 @@ Blur tool with interactive rectangular redaction regions.
 		};
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: {
 				blurStrength: strength,
 				hasActiveRegion,

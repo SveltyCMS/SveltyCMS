@@ -130,7 +130,7 @@ export function safeQuery<T extends Record<string, any>>(
     );
   }
 
-  let secureQuery: any = query;
+  let secureQuery: T = query;
   let hasChanges = false;
 
   const queryTenant = (query as { tenantId?: unknown }).tenantId;
@@ -144,7 +144,7 @@ export function safeQuery<T extends Record<string, any>>(
     !(tenantId === null && queryTenant !== undefined && queryTenant !== "")
   ) {
     secureQuery = { ...query };
-    secureQuery.tenantId = tenantId;
+    (secureQuery as Record<string, unknown>).tenantId = tenantId;
     hasChanges = true;
   }
 
@@ -154,7 +154,7 @@ export function safeQuery<T extends Record<string, any>>(
       del !== null && typeof del === "object" && (del as Record<string, unknown>).$ne === true;
     if (!isAlreadyFiltered) {
       if (!hasChanges) secureQuery = { ...query };
-      secureQuery.isDeleted = NOT_DELETED_FILTER;
+      (secureQuery as Record<string, unknown>).isDeleted = NOT_DELETED_FILTER;
     }
   }
 

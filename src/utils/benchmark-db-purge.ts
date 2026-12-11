@@ -126,7 +126,7 @@ export async function purgeBenchmarkDatabaseArtifacts(options?: {
 
   // 🛡️ Ensure Bun is available before attempting SQLite operations
   if (typeof Bun === "undefined") return result;
-  let Database: any;
+  let Database: typeof import("bun:sqlite").Database;
   try {
     ({ Database } = await import("bun:sqlite"));
   } catch {
@@ -148,7 +148,7 @@ export async function purgeBenchmarkDatabaseArtifacts(options?: {
     // Best-effort cleanup: a locked/unreadable database (another test or a
     // lingering server still holds it) must skip this file, never abort the
     // whole purge. `new Database` throws SQLITE_BUSY/ENOENT/CANTOPEN synchronously.
-    let db: any;
+    let db: InstanceType<typeof import("bun:sqlite").Database>;
     try {
       db = new Database(dbPath);
     } catch (err) {

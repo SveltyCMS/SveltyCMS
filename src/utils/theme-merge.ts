@@ -86,7 +86,7 @@ function deepMerge<T extends Record<string, any>>(target: T, source: Partial<T> 
     if (typeof source[key] === "object" && source[key] !== null && key in target) {
       output[key] = deepMerge(target[key], source[key]);
     } else {
-      output[key] = source[key] as any;
+      (output as Record<string, unknown>)[key] = source[key];
     }
   }
   return output;

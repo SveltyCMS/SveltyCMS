@@ -118,7 +118,7 @@ detection, max tag limit, and configurable Badge preset/color.
 		{#each tags as tag, i (tag + i)}
 			<div in:scale={{ duration: 150 }} out:fade={{ duration: 100 }}>
 				<Badge
-					preset={variant as any}
+					preset={variant as 'filled' | 'tonal' | 'outlined'}
 					{color}
 					class="flex items-center gap-1.5 ps-2 pe-1 py-0.5 group"
 				>

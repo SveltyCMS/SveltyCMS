@@ -11,6 +11,7 @@ Comprehensive image editing interface with svelte-canvas integration.
 	import { logger } from '@utils/logger';
 	import { normalizeFocalPercent } from '@utils/media/focal-point';
 	import { onDestroy, onMount } from 'svelte';
+	import type { SvelteComponent } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import EditorSidebar from './editor-sidebar.svelte';
@@ -45,6 +46,27 @@ Comprehensive image editing interface with svelte-canvas integration.
 	const MOBILE_BREAKPOINT = imageEditorStore.mobileBreakpoint;
 	const isMobileEditor = $derived(imageEditorStore.state.viewportWidth < MOBILE_BREAKPOINT);
 
+	type EditorManipulations = {
+		rotation: number;
+		flipH: boolean;
+		flipV: boolean;
+		crop?: { x: number; y: number; width: number; height: number; shape: 'rect' | 'circle' };
+		filters: Record<string, number>;
+		focalPoint: { x: number; y: number } | null;
+		saveBehavior: 'new' | 'rotate' | 'overwrite';
+		blurRegions: unknown[];
+		watermarks: unknown[];
+		annotations: unknown[];
+	};
+
+	/** Tool component instance surface consumed via `bind:this` and the canvas pointer handlers. */
+	type ToolInstance = SvelteComponent<Record<string, unknown>> & {
+		beforeExit?: () => void;
+		handleMouseDown?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+		handleMouseMove?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+		handleMouseUp?: (e: MouseEvent, width: number, height: number, x: number, y: number) => void;
+	};
+
 	interface Props {
 		focalPoint?: { x: number; y: number };
 		imageFile?: File | null;
@@ -54,9 +76,9 @@ Comprehensive image editing interface with svelte-canvas integration.
 		onsave?: (detail: {
 			dataURL?: string;
 			file?: File;
-			focalPoint?: any;
+			focalPoint?: { x: number; y: number } | null;
 			mediaId?: string;
-			manipulations?: any;
+			manipulations?: EditorManipulations;
 			operations?: Record<string, unknown>;
 			saveBehavior?: 'new' | 'rotate' | 'overwrite';
 		}) => Promise<void> | void;
@@ -81,7 +103,7 @@ Comprehensive image editing interface with svelte-canvas integration.
 	let containerHeight = $state(0);
 	let isProcessing = $state(false);
 	let error = $state<string | null>(null);
-	let toolInstances = $state<Record<string, any>>({});
+	let toolInstances = $state<Record<string, ToolInstance | null | undefined>>({});
 	let editorRootRef = $state<HTMLDivElement | undefined>(undefined);
 
 	// Save behavior: 'new' creates a timestamped copy, 'overwrite' replaces the original

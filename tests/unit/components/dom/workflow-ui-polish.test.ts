@@ -15,6 +15,7 @@ import { page } from "$app/state";
 import ReviewQueueWidget from "@src/routes/(app)/dashboard/widgets/review-queue/index.svelte";
 import WorkflowActions from "@components/collection-display/workflow-actions.svelte";
 import WorkflowPage from "@src/routes/(app)/config/workflows/+page.svelte";
+import { collections } from "@src/stores/collection-store.svelte";
 import type { WorkflowDefinition } from "@src/types/workflow-types";
 import { click, renderComponent, renderPage, settle } from "./render";
 
@@ -396,6 +397,76 @@ describe("A11 — Clickable transition label pills and responsive toolbar", () =
       expect(target.textContent).not.toContain("Submit for Review");
     } finally {
       cleanup();
+    }
+  });
+
+  it("syncs the right-side Status panel to published after a final transition (N5)", async () => {
+    const definition: WorkflowDefinition = {
+      _id: "wf-1",
+      collectionId: "posts",
+      name: "Editorial",
+      gatePublication: true,
+      states: [
+        { id: "review", label: "In Review", color: "#fbbf24" },
+        { id: "published", label: "Published", color: "#22c55e", isFinal: true },
+      ],
+      transitions: [{ id: "t2", from: "review", to: "published", label: "Approve" }],
+    };
+
+    collections.activeValue = { _id: "e-1", title: "Entry", status: "unpublish" } as never;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/workflows") && init?.method === "PATCH") {
+        return jsonResponse({
+          success: true,
+          data: {
+            _id: "inst-1",
+            entryId: "e-1",
+            collectionId: "posts",
+            currentState: "published",
+            history: [],
+            allowedTransitions: [],
+          },
+        });
+      }
+      if (url.includes("entryId=")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            _id: "inst-1",
+            entryId: "e-1",
+            collectionId: "posts",
+            currentState: "review",
+            history: [],
+            allowedTransitions: [
+              { id: "t2", from: "review", to: "published", label: "Approve", allowed: true },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ success: true, data: definition });
+    });
+
+    const { target, cleanup } = renderComponent(WorkflowActions, {
+      collectionId: "posts",
+      entryId: "e-1",
+    });
+
+    try {
+      await vi.waitFor(() => {
+        expect(target.querySelector("[data-testid=workflow-transition-published]")).toBeTruthy();
+      });
+      await click(
+        target.querySelector("[data-testid=workflow-transition-published]") as HTMLElement,
+      );
+      await settle();
+      await click(target.querySelector("[data-testid=workflow-transition-confirm]") as HTMLElement);
+
+      await vi.waitFor(() => expect(collections.activeValue?.status).toBe("publish"));
+    } finally {
+      cleanup();
+      collections.activeValue = {} as never;
     }
   });
 });

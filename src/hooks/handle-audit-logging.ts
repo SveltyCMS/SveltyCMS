@@ -176,7 +176,7 @@ export const handleAuditLogging: Handle = async ({ event, resolve }) => {
   const start = performance.now();
 
   let statusCode = 500;
-  let executionError: any = null;
+  let executionError: unknown = null;
 
   try {
     const response = await resolve(event);

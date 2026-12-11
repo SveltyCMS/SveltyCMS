@@ -23,6 +23,7 @@ import {
   applyRevisionDelta,
   isRevisionDeltaPayload,
   reconstructRevisionSnapshot,
+  revisionTimestampISO,
 } from "@src/services/sdk/namespaces/collections/revisions";
 
 const COLLECTION = "revision_history_contract";
@@ -183,6 +184,43 @@ describe("CollectionsNamespace revision history on SQLite", () => {
     if (liveAfterRestore.success) {
       expect((liveAfterRestore.data as { title?: string } | null)?.title).toBe("initial title");
     }
+  });
+
+  it("emits revision timestamps as canonical UTC ISO-8601", async () => {
+    const freshId = generateUUID();
+    await adapter.crud.insert(COLLECTION, { _id: freshId, title: "stamped" } as never);
+    const updated = await ns.update(COLLECTION, freshId, { title: "stamped two" }, { user });
+    expect(updated.success).toBe(true);
+
+    const history = await adapter.content.revisions.getHistory(freshId as DatabaseId, {
+      pageSize: 20,
+    });
+    expect(history.success).toBe(true);
+    if (history.success) {
+      const rows = history.data.items as unknown as Record<string, unknown>[];
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const createdAt = revisionTimestampISO(row.createdAt);
+        expect(createdAt ?? "").toMatch(/Z$/);
+        // Already canonical — the serializer must not re-shift a Z value.
+        expect(createdAt).toBe(row.createdAt);
+      }
+    }
+  });
+
+  it("formats a known instant as the matching UTC string regardless of process TZ", () => {
+    const instant = new Date("2026-01-02T03:04:05.678Z");
+    expect(revisionTimestampISO(instant)).toBe("2026-01-02T03:04:05.678Z");
+    expect(revisionTimestampISO(instant.getTime())).toBe("2026-01-02T03:04:05.678Z");
+    expect(revisionTimestampISO("2026-01-02T03:04:05.678Z")).toBe("2026-01-02T03:04:05.678Z");
+
+    // A zone-less SQL wall clock is parsed in the process zone and emitted as UTC,
+    // never passed through as a value that merely looks UTC.
+    const wallClock = "2026-02-03 04:05:06.789";
+    expect(revisionTimestampISO(wallClock)).toBe(new Date(wallClock).toISOString());
+
+    expect(revisionTimestampISO(null)).toBeUndefined();
+    expect(revisionTimestampISO("")).toBeUndefined();
   });
 
   it("handles pure computeAtomicDelta and applyRevisionDelta correctly", () => {

@@ -881,6 +881,7 @@ export async function _getYogaApp(dbAdapter: any, tenantId?: string | null) {
           cacheSlot: serverContext.cacheSlot,
           dbAdapter: serverContext.dbAdapter,
           cms: serverContext.cms,
+          locale: serverContext.locale,
           pubSub,
           get loaders() {
             if (_loaders === undefined) {
@@ -1141,6 +1142,12 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
     { user: locals.user, system: locals.isSystem },
     publicationFilterParam || publicationFilterHeader,
   );
+
+  // API-06: localized fields resolve to the request's language. Prefer the
+  // `Accept-Language` primary tag; fall back to English. The Yoga context
+  // forwards this to `getLocalizedValue` for every scalar field resolver.
+  const acceptLanguage = request.headers.get("accept-language");
+  const locale = (acceptLanguage?.split(",")[0]?.split(";")[0]?.trim() || "en").toLowerCase();
 
   let query = "";
   let variables: any = undefined;
@@ -1430,6 +1437,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         cacheSlot: { value: null as string | null },
         dbAdapter: adapter,
         cms,
+        locale,
         parsedDocument: locals.__graphqlAst,
         get loaders() {
           if (!_loaders) {

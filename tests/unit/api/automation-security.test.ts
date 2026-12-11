@@ -137,8 +137,8 @@ describe("Automation API Security - IDOR and Tenant Isolation", () => {
           method: "POST",
           json: vi.fn().mockResolvedValue({
             name: "New Flow",
-            trigger: { type: "on_save" },
-            actions: [],
+            trigger: { type: "event", events: ["entry:create"] },
+            operations: [],
           }),
           headers: new Headers(),
         },

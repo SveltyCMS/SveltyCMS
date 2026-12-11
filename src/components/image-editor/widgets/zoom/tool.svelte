@@ -8,6 +8,7 @@ Provides zoom functionality for the image editor using svelte-canvas compatible 
 
 <script lang="ts">
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
+	import type { Component } from 'svelte';
 	import ZoomControls from './controls.svelte';
 
 	// --- Svelte 5 State ---
@@ -21,14 +22,21 @@ Provides zoom functionality for the image editor using svelte-canvas compatible 
 		const activeState = imageEditorStore.state.activeState;
 		if (activeState === 'zoom') {
 			updateToolbar();
-		} else if (!activeState && imageEditorStore.state.toolbarControls?.component === ZoomControls) {
+		} else if (
+			!activeState &&
+			isZoomToolbarComponent(imageEditorStore.state.toolbarControls?.component)
+		) {
 			imageEditorStore.setToolbarControls(null);
 		}
 	});
 
+	function isZoomToolbarComponent(component: unknown): boolean {
+		return component === ZoomControls;
+	}
+
 	function updateToolbar() {
 		imageEditorStore.setToolbarControls({
-			component: ZoomControls,
+			component: ZoomControls as unknown as Component<Record<string, unknown>>,
 			props: {
 				zoomLevel: Math.round(storeState.zoom * 100),
 				minZoom: minZoom * 100,

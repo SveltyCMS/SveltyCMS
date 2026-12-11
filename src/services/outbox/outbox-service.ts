@@ -131,6 +131,7 @@ const OUTBOX_TO_WEBHOOK_EVENT: Record<string, string | undefined> = {
   "entry:delete": "entry:delete",
   "entry:publish": "entry:publish",
   "entry:unpublish": "entry:unpublish",
+  "entry:restore": "entry:restore",
   "media:upload": "media:upload",
   "media:delete": "media:delete",
   "config.exported": "config.exported",

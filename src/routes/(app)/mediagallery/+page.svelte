@@ -49,6 +49,7 @@
 		media_root_title,
 		button_cancel,
 		button_delete,
+		button_edit,
 		button_dismiss,
 		button_retry,
 		common_error
@@ -680,7 +681,8 @@
 
 			if (searchCriteria) {
 				const img = file as MediaImage;
-				const meta = file.metadata as Record<string, any> | undefined;
+				const meta = file.metadata as Record<string, unknown> | undefined;
+				const exif = meta?.exif as { camera?: string; location?: string } | undefined;
 
 				if (
 					searchCriteria.filename &&
@@ -695,15 +697,9 @@
 					const tags = meta?.tags as string[] | undefined;
 					if (!tags || !searchCriteria.tags.some((t) => tags.includes(t))) return false;
 				}
-				if (
-					searchCriteria.camera &&
-					(!meta?.exif || (meta.exif as any).camera !== searchCriteria.camera)
-				)
+				if (searchCriteria.camera && (!meta?.exif || exif?.camera !== searchCriteria.camera))
 					return false;
-				if (
-					searchCriteria.location &&
-					(!meta?.exif || (meta.exif as any).location !== searchCriteria.location)
-				)
+				if (searchCriteria.location && (!meta?.exif || exif?.location !== searchCriteria.location))
 					return false;
 				if (searchCriteria.dominantColor && meta?.dominantColor !== searchCriteria.dominantColor)
 					return false;
@@ -960,7 +956,7 @@
 		});
 	}
 
-	async function handleEditorSave(detail: any) {
+	async function handleEditorSave(detail: { mediaId?: string; manipulations?: unknown }) {
 		try {
 			const { mediaId, manipulations } = detail;
 			if (!mediaId) {
@@ -1349,6 +1345,85 @@
 		);
 	}
 
+	/** Rename the folder currently being viewed (MEDIA-10). */
+	async function handleRenameFolder() {
+		const folder = data.currentFolder as { _id?: string; name?: string } | null;
+		if (!folder?._id) return;
+		const { default: ModalPrompt } = await import('@components/modal-prompt.svelte');
+		modalState.trigger(
+			ModalPrompt as any,
+			{
+				title: `${button_edit()}: ${folder.name ?? ''}`,
+				body: 'Enter a new name for this folder:',
+				value: folder.name ?? '',
+				type: 'text',
+				size: 'md',
+				contentClass: 'min-w-80 sm:min-w-sm'
+			},
+			async (name: string | null) => {
+				const folderName = (name ?? '').trim();
+				if (!folderName) return;
+				try {
+					const response = await fetch('/api/system-virtual-folder', {
+						method: 'PATCH',
+						headers: clientJsonHeaders(page.data.csrfToken),
+						body: JSON.stringify({ folderId: folder._id, name: folderName })
+					});
+					if (response.ok) {
+						toast.success('Folder renamed');
+						document.dispatchEvent(new CustomEvent('folderUpdated'));
+						await refreshAll();
+					} else {
+						const result = await response.json().catch(() => null);
+						toast.error(result?.error?.message || result?.message || 'Folder rename failed');
+					}
+				} catch (err) {
+					logger.error('Folder rename failed', err);
+					toast.error('Folder rename failed');
+				}
+			}
+		);
+	}
+
+	/** Delete the current folder. The API refuses a non-empty folder (MEDIA-10). */
+	async function handleDeleteFolder() {
+		const folder = data.currentFolder as {
+			_id?: string;
+			name?: string;
+			parentId?: string | null;
+		} | null;
+		if (!folder?._id) return;
+		showConfirm({
+			title: `${button_delete()}: ${folder.name ?? ''}`,
+			body: 'Only an empty folder can be deleted. Move or delete its contents first.',
+			theme: DEFAULT_THEMES.delete,
+			onConfirm: async () => {
+				try {
+					const response = await fetch(
+						`/api/system-virtual-folder?folderId=${encodeURIComponent(folder._id!)}`,
+						{ method: 'DELETE', headers: clientJsonHeaders(page.data.csrfToken) }
+					);
+					if (!response.ok) {
+						const result = await response.json().catch(() => null);
+						toast.error(result?.error?.message || result?.message || 'Folder deletion failed');
+						return;
+					}
+					toast.success('Folder deleted');
+					document.dispatchEvent(new CustomEvent('folderDeleted'));
+					const target = new URL(page.url.href);
+					target.searchParams.delete('folderId');
+					target.searchParams.delete('page');
+					if (folder.parentId) target.searchParams.set('folderId', folder.parentId);
+					await goto(target, { reset: false });
+					await refreshAll();
+				} catch (err) {
+					logger.error('Folder deletion failed', err);
+					toast.error('Folder deletion failed');
+				}
+			}
+		});
+	}
+
 	async function handleOpenFileDetails(file: any) {
 		const { default: MediaDetailsModal } = await loadMediaDetailsModal();
 		modalState.trigger(MediaDetailsModal as any, {
@@ -1500,6 +1575,31 @@
 					<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
 					<span class="hidden sm:inline">{mediagallery_new_folder()}</span>
 				</Button>
+
+				{#if currentFolderId}
+					<Button
+						variant="surface"
+						size="sm"
+						onclick={() => void handleRenameFolder()}
+						aria-label={button_edit()}
+						title={button_edit()}
+						data-testid="media-rename-folder"
+						class="h-9 w-9 min-w-0 shrink-0 p-0!"
+					>
+						<iconify-icon icon="mdi:folder-edit-outline" width="18"></iconify-icon>
+					</Button>
+					<Button
+						variant="error"
+						size="sm"
+						onclick={() => void handleDeleteFolder()}
+						aria-label={button_delete()}
+						title={button_delete()}
+						data-testid="media-delete-folder"
+						class="h-9 w-9 min-w-0 shrink-0 p-0!"
+					>
+						<iconify-icon icon="mdi:folder-remove-outline" width="18"></iconify-icon>
+					</Button>
+				{/if}
 
 				<span class="hidden h-4 w-px bg-(--admin-border-default) sm:block" aria-hidden="true"
 				></span>

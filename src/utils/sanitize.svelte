@@ -25,7 +25,7 @@
 	// `import('dompurify')` returns the same singleton module, so registering the
 	// URL hook inside a component instance stacked one identical hook per mount
 	// (never removed). Initialising here registers the hook exactly once.
-	let DOMPurify: any;
+	let DOMPurify: typeof import('dompurify').default | undefined;
 	let initPromise: Promise<void> | null = null;
 	let hookAdded = false;
 
@@ -115,7 +115,7 @@
 			// URL validation hook registered once at module scope (client and server)
 			if (!hookAdded) {
 				hookAdded = true;
-				DOMPurify.addHook('afterSanitizeAttributes', (node: any) => {
+				DOMPurify!.addHook('afterSanitizeAttributes', (node) => {
 					if (node.tagName === 'A' && node.hasAttribute('href')) {
 						const href = node.getAttribute('href');
 						const isProtocolRelative = href
@@ -159,7 +159,7 @@
 			ALLOW_DATA_ATTR: PROFILES[profile].ALLOW_DATA_ATTR
 		};
 
-		return DOMPurify.sanitize(html, config);
+		return DOMPurify!.sanitize(html, config);
 	}
 </script>
 

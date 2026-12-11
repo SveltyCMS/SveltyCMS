@@ -241,9 +241,11 @@ function buildHealthResponse(
 
   // Everything below is diagnostics-only: the fast branch above already returned.
   if (searchParams.has("gc")) {
-    if (typeof global !== "undefined" && (global as any).gc) (global as any).gc();
-    if (typeof (globalThis as any).Bun !== "undefined" && (globalThis as any).Bun.gc) {
-      (globalThis as any).Bun.gc(true);
+    if (typeof global !== "undefined" && global.gc) {
+      global.gc();
+    }
+    if (typeof Bun !== "undefined" && Bun.gc) {
+      Bun.gc(true);
     }
   }
   health.memory = process.memoryUsage();
@@ -370,10 +372,14 @@ async function getCorsHeadersInline(
 // production-gated on a non-empty TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD=true.
 const IS_PROD_ENV = typeof process !== "undefined" && process.env?.NODE_ENV === "production";
 const DB_TYPE =
-  typeof globalThis !== "undefined" ? (globalThis as any).process?.env?.DB_TYPE : "unknown";
+  typeof globalThis !== "undefined"
+    ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.DB_TYPE
+    : "unknown";
 const IS_STRICT_SETUP_CHECK =
   typeof globalThis !== "undefined" &&
-  (globalThis as any).process?.env?.STRICT_SETUP_CHECK === "true";
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.STRICT_SETUP_CHECK === "true";
 
 const SETUP_COMPLETE_MEMO_TTL_MS = 2000;
 let memoizedSetupComplete: boolean | null = null;
@@ -525,18 +531,26 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         // request; reading it here avoids a redundant auth_sessions⋈auth_users
         // round-trip per request (the single biggest warm-path cost).
         const turboCtx = getTurboAuthContext(sessionId);
-        let user: any = turboCtx?.user;
+        let user: User | null | undefined = turboCtx?.user;
         if (!user?._id) {
           // Cache miss → DB fallback (identical behavior to pre-optimization).
           // Using globalThis access for the auth service to ensure we don't
           // trigger recursive imports.
-          const authService = (globalThis as any).__AUTH_INSTANCE__;
+          const authService = (
+            globalThis as {
+              __AUTH_INSTANCE__?: { validateSession(sessionId: string): Promise<unknown> };
+            }
+          ).__AUTH_INSTANCE__;
           if (authService) {
             try {
               const result = await authService.validateSession(sessionId);
               // 🛡️ HARDENING: Handle both high-level Auth (User|null) and
               // adapter (DatabaseResult<User|null>)
-              user = (result as any)?.success !== undefined ? (result as any).data : result;
+              const resultSuccess = (result as { success?: unknown } | null | undefined)?.success;
+              user =
+                resultSuccess !== undefined
+                  ? ((result as { data?: User | null }).data ?? null)
+                  : (result as User | null);
             } catch {
               /* ignore session errors in bypass */
             }

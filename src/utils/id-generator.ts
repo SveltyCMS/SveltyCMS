@@ -19,7 +19,10 @@ const isServer = typeof window === "undefined";
 const ID_CONTEXT_KEY = Symbol.for("svelty-id-generator");
 
 // HMR-safe fallback: persists across Vite hot reloads on the client
-const _global = globalThis as any;
+const _global = globalThis as typeof globalThis & {
+  __ID_GLOBAL_MAP: Map<string, number>;
+  __SVELTY_QUIET__?: boolean;
+};
 _global.__ID_GLOBAL_MAP ??= new Map<string, number>();
 
 /** Suppress SSR warnings under vitest / quiet unit runs (still warn in real SSR). */

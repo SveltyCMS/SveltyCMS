@@ -23,8 +23,7 @@ import type { Component } from "svelte";
 // Type for the registry
 export type AdminComponentKey = keyof typeof adminComponentRegistry;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const adminComponentRegistry: Record<string, Component<any>> = {
+const adminComponentRegistry: Record<string, Component> = {
   // Canonical names
   Input,
   Toggle,
@@ -49,13 +48,12 @@ const adminComponentRegistry: Record<string, Component<any>> = {
  * Resolves a component from a string key or returns the component itself if passed directly.
  * Unknown widget identifiers return null so callers can skip them instead of rendering nothing.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function resolveAdminComponent(widget: unknown): Component<any> | null {
+export function resolveAdminComponent(widget: unknown): Component | null {
   if (typeof widget === "string") {
     return adminComponentRegistry[widget as AdminComponentKey] ?? null;
   }
   if (typeof widget === "function") {
-    return widget as Component<any>;
+    return widget as Component;
   }
   return null;
 }

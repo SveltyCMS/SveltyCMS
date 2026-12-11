@@ -55,6 +55,7 @@ import {
   mergeAccessConstraint,
 } from "@src/services/security/access-rule-service";
 import { collectionTableName } from "@src/databases/core/collection-name";
+import { defaultListSortOption } from "@src/databases/core/page-utils";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { matchesVersion, normalizeExpectedVersion } from "@utils/optimistic-lock";
 import { coerceFilterValues } from "@utils/collection-query-filters.server";
@@ -108,6 +109,7 @@ import {
   recordRevision,
   restoreEntryRevision,
   revisionLimitOf,
+  revisionTimestampISO,
   type RecordRevisionOptions,
 } from "./collections/revisions";
 import { runCollectionAction } from "./collections/actions";
@@ -818,9 +820,13 @@ export class CollectionsNamespace {
     const findOptions = {
       limit: options.limit,
       offset: options.offset,
+      // Same canonical default as `find()` and the wire list builder
+      // (`updatedAt DESC, _id DESC`). Without it `streamMany` ran with no
+      // ORDER BY at all, so a large/stream request for the same URL could
+      // return a third, engine-dependent order.
       sort: streamSortField
         ? ([[streamSortField, options.sortDirection || "desc"]] as [string, "asc" | "desc"][])
-        : undefined,
+        : defaultListSortOption(),
       fields: options.fields as any,
       tenantId: tenantId as DatabaseId,
     };
@@ -955,7 +961,15 @@ export class CollectionsNamespace {
           return { ...row, data: redacted };
         }),
       );
-      (result as { data: { items: unknown[] } }).data.items = expanded;
+      (result as { data: { items: unknown[] } }).data.items = expanded.map((item) => {
+        if (!item || typeof item !== "object") return item;
+        const row = item as Record<string, unknown>;
+        const createdAt = revisionTimestampISO(row.createdAt);
+        if (createdAt) row.createdAt = createdAt;
+        const updatedAt = revisionTimestampISO(row.updatedAt);
+        if (updatedAt) row.updatedAt = updatedAt;
+        return row;
+      });
     }
     return result;
   }
@@ -1343,6 +1357,31 @@ export class CollectionsNamespace {
       this.assertOwnedWriteRow(await loadExistingRow(), ownership);
     }
 
+    // ENTRY-13: on a PATCH, a restricted field that the caller echoes back
+    // unchanged must not 403 the whole save. The field guard compares against
+    // the stored row, so load it once here — but only when the payload actually
+    // names a guarded field. Otherwise there is nothing to compare and the
+    // extra read would tax every ordinary edit.
+    let existingForGuard: Record<string, unknown> | undefined;
+    const needsFieldGuard =
+      !system &&
+      !isAdmin(user) &&
+      (hot._hasGuardedFields ?? true) &&
+      !!schema.fields &&
+      schema.fields.length > 0;
+    const payloadRecord = data && typeof data === "object" && !Array.isArray(data) ? data : null;
+    const touchesGuard =
+      Boolean(payloadRecord) &&
+      (hot._guardedFieldNames ?? []).some((path) =>
+        Object.hasOwn(payloadRecord as Record<string, unknown>, path.split(".")[0]),
+      );
+    if (needsFieldGuard && touchesGuard) {
+      const existingRow = await loadExistingRow();
+      if (existingRow?.success && existingRow.data) {
+        existingForGuard = existingRow.data as unknown as Record<string, unknown>;
+      }
+    }
+
     const tPrep = writePhaseT0(options);
     const m1u = PROFILE_WRITE_ENABLED ? profileMark("ns:sanitize+validate") : null;
     let updateData = prepareWritePayload(data, schema, hot, {
@@ -1351,6 +1390,7 @@ export class CollectionsNamespace {
       operation: "update",
       tenantId,
       entryId,
+      ...(existingForGuard ? { existingEntry: existingForGuard } : {}),
       skipValidation: options.skipValidation,
     });
     if (isThenable(updateData)) updateData = await updateData;

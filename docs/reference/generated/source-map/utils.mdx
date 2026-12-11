@@ -6,7 +6,7 @@ order: 15
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-08"
+updated: "2026-12-10"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-240 files in the `utils` area.
+244 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -128,6 +128,7 @@ tags:
 | `src/utils/media/media-concurrency.ts` | Bounded media worker concurrency shared by upload and batch handlers. |
 | `src/utils/media/media-dnd.ts` | Shared drag-and-drop helpers for moving media into virtual folders. |
 | `src/utils/media/media-drag-sidebar.svelte.ts` | Opens the left-sidebar overlay drawer on mobile while a media drag is in |
+| `src/utils/media/media-format.ts` | Pure format decisions shared by the browser optimizer, the upload |
 | `src/utils/media/media-lifecycle.server.ts` | Reference-aware media blob lifecycle: version pruning, orphan |
 | `src/utils/media/media-lift-drag.ts` | Press-and-hold gate around sveltednd's 'draggable' action for touch input. |
 | `src/utils/media/media-manipulation.server.ts` | Image manipulation pipeline (crop, rotate, filters, watermarks, SVG annotations) for MediaService. |
@@ -137,7 +138,9 @@ tags:
 | `src/utils/media/media-reference-index.ts` | Lightweight in-memory reverse-index that maps media IDs/paths to the |
 | `src/utils/media/media-references.server.ts` | In-memory reverse index and usage query service for media assets. |
 | `src/utils/media/media-service.server.ts` | Standard media service for SveltyCMS. |
+| `src/utils/media/media-storage-cleanup.ts` | Remove a deleted media row's whole storage folder. |
 | `src/utils/media/media-storage.server.ts` | Core media storage operations, delegating to the unified StorageAdapter interface. |
+| `src/utils/media/media-upload-limits.ts` | Shared media upload size ceiling for the browser uploader and the |
 | `src/utils/media/media-utils.ts` | Client-safe media utilities: MIME lookup, URL construction, validation, |
 | `src/utils/media/media-values.ts` | Runtime value maps, type guards &amp; normalisers for CMS media assets. |
 | `src/utils/media/media-versioning.server.ts` | File version lifecycle management and snapshotting for MediaService. |
@@ -214,6 +217,7 @@ tags:
 | `src/utils/security/permission-cache.ts` | Permission evaluation caching for performance optimization |
 | `src/utils/security/publication-policy.ts` | Centralized publication visibility policy for content queries. |
 | `src/utils/security/query-filter-guard.ts` | Query filter ReDoS and wildcard-density guard. |
+| `src/utils/security/read-surface.ts` | Threat classification for a read-only request surface. |
 | `src/utils/security/safe-query.ts` | Tenant isolation helpers shared by Mongo and SQL adapters. |
 | `src/utils/security/safe-redirect.ts` | Safe redirect target validation utility preventing open redirects. |
 | `src/utils/security/sanitize-export.ts` | The single recursive sanitizer for data that leaves the system |

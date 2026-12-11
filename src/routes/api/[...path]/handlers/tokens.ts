@@ -15,7 +15,7 @@ import { type LocalCMS } from "@src/services/sdk";
 import { type DatabaseId } from "@src/databases/db-interface";
 import { rawResponse, successResponse, validateRequestBody } from "./base";
 import { raise } from "@utils/error-handling";
-import { nowISODateString } from "@utils/date";
+import { nowISODateString, toISOString } from "@utils/date";
 import { getClientIp, isAdmin } from "@utils/hook-utils";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { parsePaginationQueryParams } from "@src/utils/api-params";
@@ -38,6 +38,31 @@ const createApiKeySchema = v.object({
 });
 
 const KNOWN_TOKEN_ACTIONS = new Set(["list", "create-token", "validate-token", "batch", "resolve"]);
+
+/**
+ * Emit every stored token timestamp as canonical UTC ISO-8601 (`...Z`).
+ *
+ * A `Date` is read back through `.toISOString()` and an epoch number or SQL
+ * wall-clock string is parsed and re-serialized, so a local time can no longer
+ * leave the API labelled as UTC. Values the adapter already canonicalized pass
+ * through unchanged.
+ */
+function normalizeWebsiteTokenTimestamps(data: unknown): unknown {
+  if (!Array.isArray(data)) return data;
+  return data.map((row) => {
+    if (!row || typeof row !== "object") return row;
+    const record = row as Record<string, unknown>;
+    for (const key of ["createdAt", "updatedAt", "expiresAt"] as const) {
+      const value = record[key];
+      if (value === null || value === undefined) continue;
+      if (typeof value === "string" && value.trim() === "") continue;
+      if (typeof value === "string" || typeof value === "number" || value instanceof Date) {
+        record[key] = toISOString(value);
+      }
+    }
+    return record;
+  });
+}
 
 export async function handleTokenRoutes(
   event: RequestEvent,
@@ -93,22 +118,23 @@ export async function handleTokenRoutes(
         sort,
         order,
       });
+      const rows = normalizeWebsiteTokenTimestamps(result.data);
 
       const durationMs = performance.now() - t0;
       recordListQuery({
         source: "Tokens.list",
         durationMs,
         cache: "miss",
-        rowCount: Array.isArray(result.data) ? result.data.length : 0,
+        rowCount: Array.isArray(rows) ? rows.length : 0,
       });
 
       if (raw) {
-        return rawResponse(event, { success: true, data: result.data });
+        return rawResponse(event, { success: true, data: rows });
       }
 
       return rawResponse(event, {
         success: true,
-        data: result.data,
+        data: rows,
         pagination: result.pagination,
       });
     }
@@ -356,7 +382,7 @@ export function pickTokenUpdateFields(data: unknown, admin: boolean): Record<str
   return update;
 }
 
-function scrubApiKey(key: any) {
+function scrubApiKey(key: Record<string, unknown>) {
   const { hash: _hash, ...safe } = key;
   return safe;
 }

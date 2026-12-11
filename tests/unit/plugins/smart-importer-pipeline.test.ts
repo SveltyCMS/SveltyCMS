@@ -66,17 +66,13 @@ function createMockDB() {
         }
         return { success: true, data: results };
       },
-      updateOne: async (collection: string, query: any, data: any) => {
+      update: async (collection: string, id: string, data: any) => {
         const col = collections[collection];
         if (!col) return { success: false };
-        for (const [id, doc] of col.entries()) {
-          const match = Object.entries(query).every(([k, v]) => doc[k] === v);
-          if (match) {
-            col.set(id, { ...doc, ...data });
-            return { success: true, data: col.get(id) };
-          }
-        }
-        return { success: false };
+        const doc = col.get(id);
+        if (!doc) return { success: false };
+        col.set(id, { ...doc, ...data, _id: id });
+        return { success: true, data: col.get(id) };
       },
       deleteMany: async (collection: string, query: any) => {
         const col = collections[collection];

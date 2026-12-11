@@ -6,9 +6,44 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 <script lang="ts">
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
 	import { getAdjustmentConfig } from './widgets/fine-tune/adjustments';
+	import type { Adjustments } from './widgets/fine-tune/adjustments';
 	import EditorMobileToolRail from './editor-mobile-tool-rail.svelte';
 
 	type MobileAdjustMode = 'rotation' | 'scale';
+
+	// Toolbar controls are stored as a heterogeneous `Record<string, unknown>`; the
+	// per-tool shapes below narrow them back for this panel's reads.
+	type FinetuneProps = {
+		value?: number;
+		activeAdjustment?: keyof Adjustments;
+		onChange?: (value: number) => void;
+	};
+	type BlurProps = {
+		blurStrength?: number;
+		onStrengthChange?: (value: number) => void;
+	};
+	type AnnotateProps = {
+		currentTool?: string;
+		hasSelection?: boolean;
+		selectedType?: string | null;
+		textDraft?: string;
+		onTextDraftChange?: (value: string) => void;
+		onApplyText?: () => void;
+	};
+	type WatermarkProps = {
+		selectedType?: string | null;
+		hasSelection?: boolean;
+		textDraft?: string;
+		currentOpacity?: number;
+		onTextDraftChange?: (value: string) => void;
+		onOpacityChange?: (value: number) => void;
+		onApplyText?: () => void;
+	};
+	type FocalProps = {
+		focalX?: number;
+		focalY?: number;
+		onPointChange?: (point: { x: number; y: number }) => void;
+	};
 
 	let {
 		hasImage = false,
@@ -32,11 +67,17 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 	const showAnnotateMobile = $derived(activeTool === 'annotate' && !!toolbarControls?.component);
 	const showWatermarkMobile = $derived(activeTool === 'watermark' && !!toolbarControls?.component);
 	const showFocalMobile = $derived(activeTool === 'focalpoint' && !!toolbarControls?.component);
-	const finetuneProps = $derived(showFinetuneMobile ? toolbarControls!.props : null);
-	const blurProps = $derived(showBlurMobile ? toolbarControls!.props : null);
-	const annotateProps = $derived(showAnnotateMobile ? toolbarControls!.props : null);
-	const watermarkProps = $derived(showWatermarkMobile ? toolbarControls!.props : null);
-	const focalProps = $derived(showFocalMobile ? toolbarControls!.props : null);
+	const finetuneProps = $derived(
+		showFinetuneMobile ? (toolbarControls!.props as FinetuneProps) : null
+	);
+	const blurProps = $derived(showBlurMobile ? (toolbarControls!.props as BlurProps) : null);
+	const annotateProps = $derived(
+		showAnnotateMobile ? (toolbarControls!.props as AnnotateProps) : null
+	);
+	const watermarkProps = $derived(
+		showWatermarkMobile ? (toolbarControls!.props as WatermarkProps) : null
+	);
+	const focalProps = $derived(showFocalMobile ? (toolbarControls!.props as FocalProps) : null);
 	const focalX = $derived(focalProps?.focalX ?? 50);
 	const focalY = $derived(focalProps?.focalY ?? 50);
 	const focalXProgress = $derived(Math.max(0, Math.min(1, focalX / 100)));

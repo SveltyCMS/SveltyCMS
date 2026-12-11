@@ -36,10 +36,38 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		collectionName?: string;
 		field: FieldType;
 		tenantId?: string | null;
-		value: Record<string, any>[] | null | undefined;
+		value: Record<string, unknown>[] | null | undefined;
+	}
+
+	interface RepeaterSubField {
+		db_fieldName?: string;
+		label?: string;
+		widget?: { Name?: string };
+		type?: string;
+		default?: unknown;
+		width?: string;
+	}
+
+	interface RepeaterFieldConfig {
+		fields?: RepeaterSubField[] | Record<string, RepeaterSubField>;
+		addLabel?: string;
+	}
+
+	function isRepeaterSubField(value: unknown): value is RepeaterSubField {
+		return Boolean(value) && typeof value === 'object';
 	}
 
 	let { field, value = $bindable([]), tenantId, collectionName }: Props = $props();
+	const repeaterField = $derived(field as unknown as RepeaterFieldConfig);
+
+	function subFieldsOf(config: RepeaterFieldConfig | undefined): RepeaterSubField[] {
+		const raw = config?.fields;
+		if (Array.isArray(raw)) return raw.filter(isRepeaterSubField);
+		if (raw && typeof raw === 'object') {
+			return Object.values(raw).filter(isRepeaterSubField);
+		}
+		return [];
+	}
 
 	// Ensure value is an array and handle null/undefined safely
 	$effect(() => {
@@ -53,7 +81,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	}
 
 	// --- DnD Logic ---
-	let items = $state<{ id: string; data: Record<string, any> }[]>([]);
+	let items = $state<{ id: string; data: Record<string, unknown> }[]>([]);
 
 	// Sync value to items
 	$effect(() => {
@@ -72,7 +100,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		value = items.map((i) => i.data);
 	}
 
-	function handleRepeaterDrop(state: DragDropState<{ id: string; data: Record<string, any> }>) {
+	function handleRepeaterDrop(state: DragDropState<{ id: string; data: Record<string, unknown> }>) {
 		const dragged = state.draggedItem;
 		if (!dragged) return;
 		const fromIndex = items.findIndex((i) => i.id === dragged.id);
@@ -107,17 +135,11 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 
 	function addItem() {
 		const newItemId = uuidv4();
-		const newItemData: Record<string, any> = { _dndId: newItemId };
+		const newItemData: Record<string, unknown> = { _dndId: newItemId };
 
 		// Initialize fields with defaults if possible, safely skipping malformed sub-fields
-		const subFields = Array.isArray((field as any).fields)
-			? (field as any).fields
-			: (field as any).fields && typeof (field as any).fields === 'object'
-				? Object.values((field as any).fields)
-				: [];
-		for (const f of subFields) {
-			if (!f || typeof f !== 'object') continue;
-			const name = f.db_fieldName || getFieldName(f);
+		for (const f of subFieldsOf(repeaterField)) {
+			const name = f.db_fieldName || getFieldName(f as Parameters<typeof getFieldName>[0]);
 			if (!name) continue;
 			newItemData[name] = f.default !== undefined ? f.default : null;
 		}
@@ -142,20 +164,19 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	}
 
 	// Helper specific to formatting labels for collapsed items (e.g. show first field)
-	function getItemLabel(itemData: Record<string, any>, index: number) {
-		const rawFields = (field as any).fields;
-		const fields = Array.isArray(rawFields)
-			? rawFields.filter((f: any) => f && typeof f === 'object')
-			: [];
+	function getItemLabel(itemData: Record<string, unknown>, index: number) {
+		const fields = subFieldsOf(repeaterField);
 		if (fields.length > 0) {
 			// Try to find a title/name field
 			const titleField = fields.find(
-				(f: any) =>
+				(f) =>
 					typeof f.label === 'string' &&
 					(f.label.toLowerCase().includes('title') || f.label.toLowerCase().includes('name'))
 			);
 			const targetField = titleField || fields[0];
-			const fieldName = targetField?.db_fieldName || getFieldName(targetField);
+			const fieldName =
+				targetField?.db_fieldName ||
+				getFieldName(targetField as Parameters<typeof getFieldName>[0]);
 			const val = fieldName ? itemData[fieldName] : undefined;
 			if (val && typeof val === 'string') {
 				return val;
@@ -265,23 +286,23 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 				<!-- Body -->
 				{#if !collapsedItems[item.id]}
 					<div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
-						{#if (field as any).fields}
-							{#each (Array.isArray((field as any).fields) ? (field as any).fields : Object.values((field as any).fields)).filter((sf: any) => sf && typeof sf === 'object') as subField (subField.db_fieldName ?? subField.label)}
-								{@const subFieldName = subField.db_fieldName || getFieldName(subField)}
+						{#if repeaterField.fields}
+							{#each subFieldsOf(repeaterField) as subField (subField.db_fieldName ?? subField.label)}
+								{@const subFieldName =
+									subField.db_fieldName ||
+									getFieldName(subField as Parameters<typeof getFieldName>[0])}
 								{@const widgetName = subField.widget?.Name || subField.type || 'Input'}
 								{@const widgetLoader = getWidgetLoader(widgetName)}
 
 								<div
-									class="col-span-1 {(subField as any).width
-										? `lg:col-span-${(subField as any).width}`
-										: ''} w-full"
+									class="col-span-1 {subField.width ? `lg:col-span-${subField.width}` : ''} w-full"
 								>
 									{#if widgetLoader}
 										<!-- Bind to item.data[subFieldName] directly? item.data is reactive? Svelte 5 state needed? -->
 										<!-- items is $state, so items[index].data is reactive -->
 										<WidgetLoader
 											loader={widgetLoader}
-											field={subField}
+											field={subField as unknown as FieldType}
 											bind:value={item.data[subFieldName]}
 											{tenantId}
 											{collectionName}
@@ -301,6 +322,6 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	</div>
 
 	<Button onclick={addItem} variant="primary" class="w-full sm:w-auto" leadingIcon="mdi:plus">
-		{(field as any).addLabel || 'Add Item'}
+		{repeaterField.addLabel || 'Add Item'}
 	</Button>
 </div>

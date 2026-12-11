@@ -108,13 +108,13 @@ export async function resolveRelationStub(
       _id: stubId,
     };
 
-    await db.crud.updateOne(targetCollection, { _id: stubId }, updatedPayload);
+    await db.crud.update(targetCollection, stubId, updatedPayload);
     logger.info(`[Advanced] Resolved and upgraded relation stub for [${externalId}].`);
     return { action: "updated_stub", id: stubId };
   }
 
   if (existingStub) {
-    await db.crud.updateOne(targetCollection, { _id: existingStub._id }, fullPayload);
+    await db.crud.update(targetCollection, String(existingStub._id), fullPayload);
     return { action: "updated_stub", id: String(existingStub._id) };
   }
 

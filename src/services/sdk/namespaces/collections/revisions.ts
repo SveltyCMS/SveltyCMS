@@ -13,6 +13,7 @@
  */
 
 import { AppError, raise } from "@utils/error-handling";
+import { toISOString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { versionKey } from "@utils/optimistic-lock";
 import { DEFAULT_REVISION_LIMIT, MIN_REVISION_LIMIT } from "@src/content/revision-defaults";
@@ -26,7 +27,7 @@ import type {
   PaginationOptions,
   BaseQueryOptions,
 } from "@src/databases/db-interface";
-import type { Schema } from "@src/content/types";
+import type { ISODateString, Schema } from "@src/content/types";
 import type { LocalApiOptions } from "../types";
 import { presentRead, readEncryptionContext } from "./read-pipeline";
 import { ensureSchemaHotFlags } from "./schema-store";
@@ -80,6 +81,24 @@ export function revisionLimitOf(schema: Schema): number {
     return DEFAULT_REVISION_LIMIT;
   }
   return Math.floor(configured as number);
+}
+
+/**
+ * Canonical UTC ISO-8601 timestamp for a revision row.
+ *
+ * Adapters may hand a timestamp back as a `Date`, an epoch number, or a SQL
+ * wall-clock string (`YYYY-MM-DD HH:mm:ss[.sss]`, no zone). Funnelling every
+ * shape through `toISOString()` emits one representation (`...Z`), identical to
+ * entry-list timestamps, instead of a value that merely *looks* UTC because a
+ * local wall clock was labelled `Z`. Absent values stay absent (never `now`).
+ */
+export function revisionTimestampISO(value: unknown): ISODateString | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === "string" && value.trim() === "") return undefined;
+  if (typeof value !== "string" && typeof value !== "number" && !(value instanceof Date)) {
+    return undefined;
+  }
+  return toISOString(value);
 }
 
 /**

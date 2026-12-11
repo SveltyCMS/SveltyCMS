@@ -259,8 +259,7 @@ export async function handleMediaTus(
   segments: string[],
 ): Promise<Response> {
   const id = segments[2] || "";
-  const token =
-    event.request.headers.get("x-upload-token") ?? event.url.searchParams.get("token");
+  const token = event.request.headers.get("x-upload-token") ?? event.url.searchParams.get("token");
 
   if (event.request.method === "OPTIONS") {
     return tusResponse(204, {

@@ -9,7 +9,7 @@
  * - metadata keep-list for focal point, tags, EXIF search, share links
  */
 
-import { normalizeProcessingStatus } from "@utils/media/media-values";
+import { mediaTypeFromMime, normalizeProcessingStatus } from "@utils/media/media-values";
 import { toPublicShareLinks } from "@utils/media/share-link-public";
 
 const META_KEEP = new Set([
@@ -163,7 +163,7 @@ export function toGalleryListItem(item: Record<string, unknown>): GalleryListIte
     tenantId: item.tenantId == null ? undefined : asString(item.tenantId),
     thumbnail: { url: thumbnailEntry?.url || publicUrl },
     thumbnails,
-    type: mimeType.split("/")[0] || "document",
+    type: mediaTypeFromMime(mimeType),
     updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : undefined,
     url: publicUrl,
     versions: slimVersions(item.versions),

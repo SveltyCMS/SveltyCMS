@@ -1,0 +1,5 @@
+{
+  "generatedAt": "2026-12-11",
+  "note": "Reviewed dependency advisories. New high/critical findings fail CI; new moderate/low are reported. Regenerate with --update after review.",
+  "findings": []
+}

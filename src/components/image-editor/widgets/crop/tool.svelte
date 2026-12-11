@@ -9,6 +9,7 @@ handles resize the frame in screen space. Image-space crop syncs on release.
 <script lang="ts">
 	import { bindShortcuts } from '@components/image-editor/bind-shortcuts';
 	import { imageEditorStore } from '@components/image-editor/image-editor-store.svelte';
+	import type { Component } from 'svelte';
 	import { Layer } from 'svelte-canvas';
 	import CropControls from './controls.svelte';
 	import CropControlsMobile from './controls-mobile.svelte';
@@ -121,7 +122,7 @@ handles resize the frame in screen space. Image-space crop syncs on release.
 		};
 
 		imageEditorStore.setToolbarControls({
-			component: ControlsComponent,
+			component: ControlsComponent as unknown as Component<Record<string, unknown>>,
 			props: isMobile
 				? shapeHandlers
 				: {

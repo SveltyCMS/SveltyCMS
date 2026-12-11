@@ -99,7 +99,8 @@ interface ApiCacheEntry {
   data?: unknown;
   body?: string;
   headers?: Record<string, string>;
-  compressed?: Record<string, Uint8Array>;
+  compressed?: Record<string, Uint8Array | string>;
+  buffer?: Uint8Array;
   collection?: string;
   gen?: number;
 }
@@ -119,7 +120,7 @@ const MAX_INFLIGHT_GETS = 64;
  *
  * Exported for the `content-length` regression test (`tests/unit/hooks/api-requests.test.ts`).
  */
-export function serveCachedEntry(cached: any, request: Request): Response {
+export function serveCachedEntry(cached: ApiCacheEntry, request: Request): Response {
   const ifNoneMatch = request.headers.get("if-none-match");
   const cachedEtag = cached.headers?.["etag"] || cached.headers?.["ETag"];
   if (
@@ -151,7 +152,7 @@ export function serveCachedEntry(cached: any, request: Request): Response {
     responseHeaders.set("X-Cache", "HIT");
     addVaryHeader(responseHeaders, "Accept-Encoding");
     setCompressionHeaders(responseHeaders, algo!, originalSize || preComp.length, preComp.length);
-    return new Response(preComp, { status: 200, headers: responseHeaders });
+    return new Response(preComp as BodyInit, { status: 200, headers: responseHeaders });
   }
 
   const responseHeaders = new Headers(cached.headers || {});
@@ -309,6 +310,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       // Unmapped namespaces stay fail-closed in the dispatcher's own block —
       // never pre-authorize one here.
       if (namespace && isMappedEndpointNamespace(namespace)) {
+        // GraphQL POSTs carry both reads and mutations; the security lane has
+        // already parsed the body, so classify the operation for the read gate.
+        const gqlAuthBody = locals.__graphqlParsedBody;
+        const graphqlRead =
+          namespace === "graphql" &&
+          isGraphqlReadOperation(typeof gqlAuthBody?.query === "string" ? gqlAuthBody.query : "");
         if (
           !checkEndpointPermission(
             locals.user,
@@ -318,6 +325,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             segments,
             locals.sessionAmr,
             locals.permMask,
+            graphqlRead,
           )
         ) {
           raise(403, "Forbidden: Insufficient permissions", "FORBIDDEN");

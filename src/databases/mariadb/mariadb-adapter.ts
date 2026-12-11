@@ -192,11 +192,13 @@ export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
   public async cleanupExpiredData(): Promise<DatabaseResult<{ sessions: number; tokens: number }>> {
     return this.wrap(async () => {
       if (!this.pool) throw new Error("Not connected");
+      // API-12: compare against UTC_TIMESTAMP() (wall-clock the session is pinned
+      // to) rather than session-local NOW(), so expiry is offset-independent.
       const [sessionResult] = await this.pool.query(
-        "DELETE FROM auth_sessions WHERE expires < NOW()",
+        "DELETE FROM auth_sessions WHERE expires < UTC_TIMESTAMP()",
       );
       const [tokenResult] = await this.pool.query(
-        "DELETE FROM auth_tokens WHERE (expires < NOW()) OR (consumed = TRUE AND updatedAt < DATE_SUB(NOW(), INTERVAL 7 DAY))",
+        "DELETE FROM auth_tokens WHERE (expires < UTC_TIMESTAMP()) OR (consumed = TRUE AND updatedAt < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY))",
       );
       const sessions = (sessionResult as { affectedRows?: number }).affectedRows || 0;
       const tokens = (tokenResult as { affectedRows?: number }).affectedRows || 0;

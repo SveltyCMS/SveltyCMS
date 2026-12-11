@@ -7,15 +7,15 @@
  *
  * 1. Entry editor — deliberately does NOT prompt. `beforeNavigate` runs
  *    `guardNavigationAutosave` (`src/utils/entry-autosave.ts`, wired in
- *    `src/routes/(app)/[language]/[...collection]/+page.svelte`): it cancels the
+ *    `src/routes/(app)/[language=...]/[...collection]/+page.svelte`): it cancels the
  *    navigation, writes the typed edits to the drafts lane, toasts "Changes
  *    auto-saved" and then resumes the navigation. Re-opening the form offers the
- *    draft, so nothing is silently dropped. The exit used here is the sidebar's
- *    Media Gallery link — a real `<a href>` that does not pre-set
- *    `collections.mode`. (The collection-tree and profile footer links call
- *    `modeTransitionGuard.setMode('view')` in their click handler, which runs before
- *    SvelteKit's `beforeNavigate` and therefore bypasses this guard — reported as a
- *    data-loss defect in this change set, not encoded here as expected behaviour.)
+ *    draft, so nothing is silently dropped. This test leaves through the sidebar's
+ *    Media Gallery link; the collection-tree and profile footer links also call
+ *    `modeTransitionGuard.resetForNavigation()` in their click handler, which
+ *    resets to view ONLY when the form is clean — a dirty form keeps its edit mode
+ *    so this guard still fires (AUD-002 / ENTRY-12). The clean-case reset is
+ *    pinned by `tests/unit/stores/mode-transition-guard.test.ts`.
  *
  * 2. System Settings — `showConfirm` ("Unsaved Changes"); cancelling keeps the user
  *    on the page with the edited value, confirming leaves.

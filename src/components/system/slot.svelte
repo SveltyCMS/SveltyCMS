@@ -11,7 +11,7 @@
 
 	interface Props {
 		name: InjectionZone;
-		props?: Record<string, any>; // Context props passed to the slotted component
+		props?: Record<string, unknown>; // Context props passed to the slotted component
 		/** When true, omit block wrappers so slots participate in parent CSS grid/flex */
 		inline?: boolean;
 	}

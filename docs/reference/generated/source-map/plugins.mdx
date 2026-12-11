@@ -6,7 +6,7 @@ order: 7
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-09"
+updated: "2026-12-10"
 tags:
   - "generated"
   - "source-map"
@@ -20,10 +20,18 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-195 files in the `plugins` area.
+204 files in the `plugins` area.
 
 | File | Description |
 | :--- | :--- |
+| `src/plugins/ab-testing/assignment.ts` | Deterministic, sticky variant assignment and tamper-proof |
+| `src/plugins/ab-testing/consent.ts` | Consent gate for the A/B Testing plugin. |
+| `src/plugins/ab-testing/index.server.ts` | Server-side wiring for the A/B Testing plugin: public |
+| `src/plugins/ab-testing/index.ts` | A/B Testing plugin for SveltyCMS — always-valid experimentation |
+| `src/plugins/ab-testing/ledger.ts` | Adapter-portable assignment and conversion ledger for the A/B |
+| `src/plugins/ab-testing/migrations/001-ab-tables.ts` | Provision the A/B Testing plugin collections through the |
+| `src/plugins/ab-testing/placement-registry.ts` | In-memory active-placement registry for the A/B Testing plugin. |
+| `src/plugins/ab-testing/stats.ts` | Pure, dependency-free experimentation statistics for the A/B Testing plugin. |
 | `src/plugins/admin-area.ts` | Typed extension system for the admin shell layout. |
 | `src/plugins/admin-zone-registry.svelte.ts` | Renderer registry for the dormant admin-chrome extension systems. |
 | `src/plugins/client.ts` | Client-side plugin entrypoint: UI-bearing plugin catalog plus the |
@@ -116,6 +124,7 @@ tags:
 | `src/plugins/smart-importer/index.ts` | Smart AI-Driven Migration Pro — Freemium plugin. |
 | `src/plugins/smart-importer/infer-collection.ts` | Infer SveltyCMS target collection names from migration source data. |
 | `src/plugins/smart-importer/job-queue.ts` | Background job queue integration for large imports. |
+| `src/plugins/smart-importer/json-detect.ts` | Pure format detection for the wizard's JSON upload branch. |
 | `src/plugins/smart-importer/known-mappings.ts` | Default field mappings per source platform for wizard and CLI. |
 | `src/plugins/smart-importer/mapping-tree.ts` | Converts between wizard field-mapping rows and TransformationTree nodes. |
 | `src/plugins/smart-importer/migration-page.server.ts` | Server handlers for the Smart Importer migration wizard (plugin page). |

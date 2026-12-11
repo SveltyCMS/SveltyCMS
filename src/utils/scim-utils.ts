@@ -132,12 +132,12 @@ function resolveScimAttribute(obj: Record<string, any>, attribute: string): unkn
     "name",
   ]);
   const parts = attribute.split(".");
-  let current: any = obj;
+  let current: Record<string, unknown> | null | undefined = obj;
   for (const part of parts) {
     if (current === null || current === undefined) return undefined;
     const key = part.toLowerCase();
     if (!allowedKeys.has(key) && !(key in current)) return undefined;
-    current = current[key];
+    current = current[key] as Record<string, unknown> | null | undefined;
   }
   return current;
 }
@@ -271,7 +271,7 @@ function mapScimFieldsToDb(value: Record<string, any>): Record<string, any> {
     if (value.name.familyName) result.lastName = value.name.familyName;
   }
   if ("emails" in value && Array.isArray(value.emails)) {
-    const primary = value.emails.find((e: any) => e.primary) || value.emails[0];
+    const primary = value.emails.find((e) => e.primary) || value.emails[0];
     if (primary?.value) result.email = primary.value;
   }
 

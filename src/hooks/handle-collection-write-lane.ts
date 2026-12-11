@@ -609,8 +609,12 @@ async function executeWarmCollectionWrite(
     return finishWarmWrite(event, res, marks, srvT0, t0, true);
   }
 
-  if ((result as any)?.success !== false && (result as any)?.meta === undefined) {
-    const resData = (result as any)?.data !== undefined ? (result as any).data : result;
+  const resultObj = result as
+    | { success?: boolean; meta?: unknown; data?: unknown }
+    | null
+    | undefined;
+  if (resultObj?.success !== false && resultObj?.meta === undefined) {
+    const resData = resultObj?.data !== undefined ? resultObj.data : result;
     const res = fastSuccessResponse(
       event,
       JSON.stringify(resData),

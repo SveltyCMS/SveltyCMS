@@ -30,6 +30,8 @@ import { normalizeFocalPercent } from "./focal-point";
 import type { MediaItem } from "./media-models";
 import { MediaProcessingStatus } from "./media-values";
 import { buildOriginalRelPath, clampManipulatedDimensions } from "./media-utils";
+import { resolveManipulationEncoding, type ManipulationFormat } from "./media-format";
+import { raise } from "@utils/error-handling";
 import {
   getSharp,
   MAX_INPUT_PIXELS,
@@ -57,12 +59,13 @@ type SharpPipeline = ReturnType<typeof sharp>;
 /** One encoder configuration for manipulated output and the optional cap pass. */
 function encodeManipulatedOutput(
   pipeline: SharpPipeline,
-  ext: string,
+  format: ManipulationFormat,
   isCircle: boolean,
 ): Promise<Buffer> {
-  if (isCircle || ext === "png") return pipeline.png({ compressionLevel: 8 }).toBuffer();
-  if (ext === "webp") return pipeline.webp({ quality: 90 }).toBuffer();
-  if (ext === "avif") return pipeline.avif({ quality: 80 }).toBuffer();
+  if (isCircle || format === "png") return pipeline.png({ compressionLevel: 8 }).toBuffer();
+  if (format === "webp") return pipeline.webp({ quality: 90 }).toBuffer();
+  if (format === "avif") return pipeline.avif({ quality: 80 }).toBuffer();
+  if (format === "gif") return pipeline.gif({ effort: 7 }).toBuffer();
   return pipeline.jpeg({ quality: 92, mozjpeg: true }).toBuffer();
 }
 
@@ -262,7 +265,23 @@ export async function executeMediaManipulation(
 
     const ext = (existing.filename.split(".").pop() ?? "jpg").toLowerCase();
     const isCircle = crop?.shape === "circle";
-    const preservesAlpha = isCircle || ext === "png" || ext === "webp" || ext === "avif";
+    // Keep the source format (GIF stays GIF) and refuse animated sources: the
+    // Sharp pipeline renders one frame, so an "edit" would destroy the animation.
+    const encoding = resolveManipulationEncoding({
+      ext,
+      mime: existing.mimeType,
+      pages: (meta as { pages?: number }).pages,
+    });
+    if (encoding.refuse) {
+      raise(
+        415,
+        encoding.reason ?? "Animated media cannot be edited",
+        "ANIMATED_MEDIA_NOT_EDITABLE",
+      );
+    }
+    const outputFormat: ManipulationFormat = isCircle ? "png" : encoding.format;
+    const preservesAlpha =
+      isCircle || outputFormat === "png" || outputFormat === "webp" || outputFormat === "avif";
 
     let preparedBuffer = originalBuffer;
     if (cropRect) {
@@ -539,7 +558,7 @@ export async function executeMediaManipulation(
     if (composites.length > 0) pipeline = pipeline.composite(composites);
 
     // 5. Encode
-    const encoded = await encodeManipulatedOutput(pipeline, ext, isCircle);
+    const encoded = await encodeManipulatedOutput(pipeline, outputFormat, isCircle);
 
     let outputBuffer: Buffer = encoded;
     let outputW = workW;
@@ -566,7 +585,7 @@ export async function executeMediaManipulation(
         fit: "inside",
         withoutEnlargement: true,
       });
-      outputBuffer = await encodeManipulatedOutput(resized, ext, isCircle);
+      outputBuffer = await encodeManipulatedOutput(resized, outputFormat, isCircle);
       const resizedMeta = await sharp(outputBuffer, {
         limitInputPixels: MAX_INPUT_PIXELS,
       }).metadata();
@@ -586,18 +605,17 @@ export async function executeMediaManipulation(
         fit: "inside",
         withoutEnlargement: true,
       });
-      outputBuffer = await encodeManipulatedOutput(downscaled, ext, isCircle);
+      outputBuffer = await encodeManipulatedOutput(downscaled, outputFormat, isCircle);
       logger.debug(
         `[manipulateMedia] Capped output ${outputW}x${outputH} → ${capped.width}x${capped.height} (max ${MAX_OUTPUT_DIMENSION}px)`,
       );
     }
 
     // 6. Hash, persist, update DB
-    const outputFilename =
-      isCircle && !existing.filename.endsWith(".png")
-        ? existing.filename.replace(/\.[^.]+$/, ".png")
-        : existing.filename;
-    const outputMime = isCircle ? "image/png" : existing.mimeType;
+    const outputExt = isCircle ? "png" : encoding.ext;
+    const baseName = existing.filename.replace(/\.[^./\\]+$/, "");
+    const outputFilename = `${baseName || "file"}.${outputExt}`;
+    const outputMime = isCircle ? "image/png" : encoding.mime;
     const newHash = await hashFileContent(outputBuffer);
     const relPath = buildOriginalRelPath(newHash, outputFilename, tenantId);
     await saveFile(outputBuffer, relPath);

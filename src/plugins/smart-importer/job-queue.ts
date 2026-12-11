@@ -25,6 +25,8 @@ export interface ImportJob {
   totalEntries: number;
   importedCount: number;
   failedCount: number;
+  /** Entry-level failure reasons, surfaced by the wizard. */
+  failures?: Array<{ externalId: string; title: string; reason: string }>;
   progressPercent: number;
   currentItem: string;
   transactionToken: string;
@@ -165,6 +167,7 @@ class ImportJobQueue {
         job.status = "completed";
         job.importedCount = result.imported;
         job.failedCount = result.failed;
+        job.failures = result.failures;
         job.progressPercent = 100;
         job.completedAt = nowISODateString();
       } catch (err: unknown) {

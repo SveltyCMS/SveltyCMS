@@ -22,7 +22,7 @@
  * @prerequisite handleSystemState has already confirmed readiness
  */
 
-import type { ISODateString } from "@databases/db-interface";
+import type { ISODateString, DatabaseResult } from "@databases/db-interface";
 import { generateCsrfToken, ensureCsrfToken, bindCsrfToSession } from "@utils/security/csrf-utils";
 import { generateSecureToken, generateUUID } from "@utils/native-utils";
 import {
@@ -36,7 +36,7 @@ import {
   clearAllSessionCookies as clearCookiesHelper,
 } from "@utils/security/session-cookie";
 import { Policy, hasPolicy } from "./policy";
-import type { Role, User } from "@src/databases/auth/types";
+import type { Role, User, ApiKey } from "@src/databases/auth/types";
 import { isValidApiKeyFormat, hashApiKey } from "@src/databases/auth/api-keys";
 import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator";
 import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
@@ -72,7 +72,7 @@ import { metricsService } from "@src/services/observability/metrics-service";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { error } from "@sveltejs/kit";
-import { AppError, handleApiError, isAppError } from "@utils/error-handling";
+import { AppError, getErrorMessage, handleApiError, isAppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { RateLimiter } from "./handle-rate-limit";
 import { resolveRequestTenant } from "./request-tenant";
@@ -237,6 +237,7 @@ import {
   applyAdapterTenantContext,
   bindRequestDbAdapter,
   runWithTenantAdapter,
+  type TenantBoundAdapter,
 } from "@src/databases/tenant-adapter";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
@@ -511,7 +512,10 @@ function getSessionFromCache(
 // ever read the entry for that tenant (an id without a tenant reads the `global`
 // namespace — never another tenant's snapshot).
 const SESSION_PEEKER_KEY = Symbol.for("svelty.session.peeker");
-(globalThis as any)[SESSION_PEEKER_KEY] = (sessionId: string, tenantId?: string | null) => {
+(globalThis as Record<symbol, unknown>)[SESSION_PEEKER_KEY] = (
+  sessionId: string,
+  tenantId?: string | null,
+) => {
   const entry = getSessionFromCache(sessionId, tenantId);
   return entry?.user ?? null;
 };
@@ -537,7 +541,10 @@ function setSessionInCache(
 
 // Periodic cleanup — guarded against duplicate timers on HMR reload
 const SESSION_CLEANUP_KEY = "__svelty_session_cleanup__";
-if (typeof setInterval !== "undefined" && !(globalThis as any)[SESSION_CLEANUP_KEY]) {
+if (
+  typeof setInterval !== "undefined" &&
+  !(globalThis as Record<string, unknown>)[SESSION_CLEANUP_KEY]
+) {
   const sessionCleanupTimer = setInterval(
     () => {
       const now = Date.now();
@@ -565,7 +572,7 @@ if (typeof setInterval !== "undefined" && !(globalThis as any)[SESSION_CLEANUP_K
   );
   // Never keep the process alive purely for cache housekeeping (clean Ctrl+C exit).
   void (sessionCleanupTimer as { unref?: () => void }).unref?.();
-  (globalThis as any)[SESSION_CLEANUP_KEY] = sessionCleanupTimer;
+  (globalThis as Record<string, unknown>)[SESSION_CLEANUP_KEY] = sessionCleanupTimer;
 }
 
 // --- UTILITY FUNCTIONS ---
@@ -880,8 +887,8 @@ async function getUserFromSession(
         return { status: "ok", user: safeStoredUser };
       }
     }
-  } catch (err: any) {
-    logger.trace(`SessionStore lookup failed: ${err.message}`);
+  } catch (err) {
+    logger.trace(`SessionStore lookup failed: ${getErrorMessage(err)}`);
   }
 
   try {
@@ -912,8 +919,8 @@ async function getUserFromSession(
       );
       return { status: "ok", user: snapshotUser };
     }
-  } catch (err: any) {
-    logger.warn(`Redis session read failed: ${err.message}`);
+  } catch (err) {
+    logger.warn(`Redis session read failed: ${getErrorMessage(err)}`);
   }
 
   // Single-flight: another request is already validating this session — await
@@ -944,8 +951,14 @@ async function getUserFromSession(
   const work = (async (): Promise<SessionResolution> => {
     try {
       if (typeof dbAdapter.auth?.validateSession === "function") {
-        const valRes = await dbAdapter.auth.validateSession(sessionId as any);
-        const user = (valRes as any)?.success !== undefined ? (valRes as any).data : valRes;
+        const valRes = await dbAdapter.auth.validateSession(sessionId as DatabaseId);
+        const valSuccess = (valRes as { success?: boolean } | null | undefined)?.success;
+        // `undefined` data (e.g. `{ success: false }` with no payload) is a TRANSIENT
+        // lookup failure, not an invalid session; only an explicit `null` is invalid.
+        const user: User | null | undefined =
+          valSuccess !== undefined
+            ? (valRes as { data?: User | null }).data
+            : (valRes as unknown as User | null);
         if (user && user._id) {
           if (user.blocked) {
             addNegativeSessionHit(sessionId, tenantId);
@@ -960,10 +973,10 @@ async function getUserFromSession(
           setSessionInCache(sessionId, sessionData, tenantId);
           const cacheKey = tenantId ? `session:${tenantId}:${sessionId}` : `session:${sessionId}`;
           await cacheService
-            .set(cacheKey, sessionData, Math.ceil(SESSION_CACHE_TTL_MS / 1000), tenantId as any)
+            .set(cacheKey, sessionData, Math.ceil(SESSION_CACHE_TTL_MS / 1000), tenantId)
             .catch(() => {});
           return { status: "ok", user: safeUser };
-        } else if (user === null || (valRes as any)?.success === true) {
+        } else if (user === null || valSuccess === true) {
           addNegativeSessionHit(sessionId, tenantId);
           return { status: "invalid" };
         }
@@ -974,7 +987,7 @@ async function getUserFromSession(
         return { status: "transient" };
       }
 
-      const sessionResult = await dbAdapter.auth.getSessionTokenData(sessionId as any);
+      const sessionResult = await dbAdapter.auth.getSessionTokenData(sessionId as DatabaseId);
 
       if (!sessionResult?.success) {
         logger.debug(
@@ -997,7 +1010,7 @@ async function getUserFromSession(
         return { status: "invalid" };
       }
 
-      const userResult = await dbAdapter.auth.getUserById(sessionResult.data.user_id as any, {
+      const userResult = await dbAdapter.auth.getUserById(sessionResult.data.user_id, {
         suppressErrorLog: true,
       });
 
@@ -1039,7 +1052,7 @@ async function getUserFromSession(
             tenantId,
           );
           logger.debug(
-            `[Auth] Session validated: ${sessionId.slice(0, 8)}... → user ${maskEmail((user as any).email)}`,
+            `[Auth] Session validated: ${sessionId.slice(0, 8)}... → user ${maskEmail(user.email)}`,
           );
           const safeUser = toSafeSessionUser(user);
           const amr: string[] = rawSession.amr ?? (rawSession.has2fa ? ["pwd", "mfa"] : ["pwd"]);
@@ -1057,8 +1070,10 @@ async function getUserFromSession(
           setSessionInCache(sessionId, sessionData, tenantId);
           const cacheKey = tenantId ? `session:${tenantId}:${sessionId}` : `session:${sessionId}`;
           await cacheService
-            .set(cacheKey, sessionData, Math.ceil(SESSION_CACHE_TTL_MS / 1000), tenantId as any)
-            .catch((err: any) => logger.warn(`Session cache set failed: ${err.message}`));
+            .set(cacheKey, sessionData, Math.ceil(SESSION_CACHE_TTL_MS / 1000), tenantId)
+            .catch((err: unknown) =>
+              logger.warn(`Session cache set failed: ${getErrorMessage(err)}`),
+            );
           return {
             status: "ok",
             user: safeUser,
@@ -1082,9 +1097,9 @@ async function getUserFromSession(
         );
         return { status: "transient" };
       }
-    } catch (err: any) {
+    } catch (err) {
       lastRefreshAttempt.delete(memSessionKey(sessionId, tenantId));
-      logger.error(`Session validation crashed: ${err.message}`);
+      logger.error(`Session validation crashed: ${getErrorMessage(err)}`);
       return { status: "transient" };
     }
   })();
@@ -1319,9 +1334,9 @@ async function handleSessionRotation(
   const limiter = initRotationRateLimiter();
   try {
     if (await limiter.isLimited(event)) return;
-  } catch (err: any) {
+  } catch (err) {
     if (dev) {
-      logger.debug(`[Auth] Skipping session rotation rate limit check: ${err.message}`);
+      logger.debug(`[Auth] Skipping session rotation rate limit check: ${getErrorMessage(err)}`);
     } else {
       throw err;
     }
@@ -1392,8 +1407,8 @@ async function handleSessionRotation(
       recentRotations.set(oldSessionId, { id: newSessionId, at: now });
       event.locals.session_id = newSessionId;
     }
-  } catch (err: any) {
-    logger.error(`Session rotation failed: ${err.message}`);
+  } catch (err) {
+    logger.error(`Session rotation failed: ${getErrorMessage(err)}`);
   } finally {
     rotationInFlight.delete(oldSessionId);
   }
@@ -1621,7 +1636,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   }
 
   // Initialize tenant context ONLY if not already set
-  if (!locals.tenantId) locals.tenantId = null as any;
+  if (!locals.tenantId) locals.tenantId = null;
 
   // --- Phase 1: Gated Initialization ---
   // 🚀 Zero-import: setup state is always pre-set by handleTurboPipeline.
@@ -1665,8 +1680,8 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     if (!locals.permissions) {
       locals.permissions = locals.user.permissions || [];
     }
-    if (!(locals as any).roles) {
-      (locals as any).roles = [(locals.user as any).role || "user"];
+    if (!locals.roles) {
+      locals.roles = [locals.user.role || "user"] as unknown as Role[];
     }
     const { multiTenant, isDemoMode } = getCachedSettings();
     const tenantIsolation = multiTenant || isDemoMode;
@@ -1690,7 +1705,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         (locals.tenantId as DatabaseId | null | undefined) ?? null,
         tenantIsolation || testMode,
       );
-      locals.dbAdapter = bound.dbAdapter as any;
+      locals.dbAdapter = bound.dbAdapter;
       locals.dbAdapterUnscoped = bound.dbAdapterUnscoped;
       const tenantP = applyAdapterTenantContext(bound.dbAdapterUnscoped, locals.tenantId ?? null);
       if (tenantP) await tenantP;
@@ -1744,7 +1759,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         locals.tenantId as DatabaseId,
         tenantIsolation || testMode,
       );
-      locals.dbAdapter = bound.dbAdapter as any;
+      locals.dbAdapter = bound.dbAdapter;
       locals.dbAdapterUnscoped = bound.dbAdapterUnscoped;
       const tenantP = applyAdapterTenantContext(bound.dbAdapterUnscoped, locals.tenantId ?? null);
       if (tenantP) await tenantP;
@@ -1753,6 +1768,8 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     const authHeader = event.request.headers.get("Authorization");
     const apiKey = event.request.headers.get("x-api-key");
     const websiteToken = event.request.headers.get("x-website-token");
+    const apiKeyHeaderValue = apiKey?.trim() || "";
+    const websiteTokenHeaderValue = websiteToken?.trim() || "";
 
     const sessionId = stripCookies ? null : readSessionCookie(cookies, isSecure);
 
@@ -1787,7 +1804,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           ],
           tenantId: locals.tenantId || null,
           isAnonymous: true,
-        } as any;
+        } as unknown as User;
         locals.permissions = [
           "collections:read",
           "api:collections",
@@ -1796,7 +1813,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           "graphql:read",
           "api:graphql",
         ];
-        (locals as any).roles = ["guest"];
+        locals.roles = ["guest"] as unknown as Role[];
       } else {
         locals.user = null;
         locals.roles = [];
@@ -1928,7 +1945,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             setTurboAuthContext(
               sessionId as string,
               user,
-              (locals as any).roles || [],
+              locals.roles || [],
               // Never cache a null tenant while the user owns one in tenant-isolated
               // (multi-tenant or demo) or test mode — a warm turbo hit would otherwise
               // serve the whole session tenantless. In single-tenant mode, keep tenantId null.
@@ -1941,7 +1958,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
                     mfaVerifiedAt: resolution.mfaVerifiedAt,
                     // The session branch has not loaded the full role list yet;
                     // handleAuthorization flips this to true on the same request.
-                    mfaPolicyKnown: ((locals as any).roles?.length ?? 0) > 0 || isAdmin(user),
+                    mfaPolicyKnown: (locals.roles?.length ?? 0) > 0 || isAdmin(user),
                   }
                 : undefined,
             );
@@ -1960,7 +1977,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
               locals.tenantId as DatabaseId,
               true,
             );
-            locals.dbAdapter = bound.dbAdapter as any;
+            locals.dbAdapter = bound.dbAdapter;
             const tenantP = applyAdapterTenantContext(
               bound.dbAdapterUnscoped,
               locals.tenantId ?? null,
@@ -1998,7 +2015,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             // Returning user: a session cookie was present but is no longer valid → this browser has
             // signed in before. Flag it (the login page defaults to the Sign In form) before deleting
             // the dead cookie.
-            (locals as any).returningUser = true;
+            locals.returningUser = true;
             // Delete ALL session cookie variants — the incoming cookie may be
             // __Secure-/__Host-prefixed while cookieName resolved to a different
             // variant; leaving it behind creates an infinite invalid-cookie loop.
@@ -2033,7 +2050,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           },
         );
         metricsService.incrementAuthFailures();
-        (locals as any).returningUser = true;
+        locals.returningUser = true;
         clearAllSessionCookies(event);
       }
     } else {
@@ -2042,246 +2059,251 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
       }
     }
 
-    // 3. API Token Authentication (Bearer) - Hardened for 2026 Retro-compatibility
-    if (!locals.user && authHeader?.startsWith("Bearer ")) {
-      const tokenValue = authHeader.substring(7).trim();
-      if (tokenValue) {
-        if (isValidApiKeyFormat(tokenValue)) {
-          // --- API Key Authentication (sck_...) ---
-          const hash = hashApiKey(tokenValue);
-          if (isApiKeyAuthNegativeHit(hash, locals.tenantId as DatabaseId)) {
-            return await resolve(event);
+    // 3. API Token Authentication — a Bearer credential, or the documented
+    // `x-api-key` / `x-website-token` headers. The header name fixes the
+    // credential type so a website token is never misread as an API key.
+    const bearerTokenValue = authHeader?.startsWith("Bearer ")
+      ? authHeader.substring(7).trim()
+      : "";
+    const tokenValue = apiKeyHeaderValue || websiteTokenHeaderValue || bearerTokenValue;
+    const treatAsApiKey =
+      apiKeyHeaderValue.length > 0 || (!websiteTokenHeaderValue && isValidApiKeyFormat(tokenValue));
+    if (!locals.user && tokenValue) {
+      if (treatAsApiKey) {
+        // --- API Key Authentication (sck_...) ---
+        const hash = hashApiKey(tokenValue);
+        if (isApiKeyAuthNegativeHit(hash, locals.tenantId as DatabaseId)) {
+          return await resolve(event);
+        }
+
+        const cachedKeyData = getApiKeyAuthCacheSync(hash, locals.tenantId as DatabaseId);
+
+        if (cachedKeyData) {
+          // 🛡️ The cache TTL is 60s, so revocation/expiry must be re-checked
+          // on every hit — otherwise a key revoked after caching keeps working.
+          const cachedExpiresAt = cachedKeyData.expiresAt;
+          const cachedExpired =
+            typeof cachedExpiresAt === "string" && new Date(cachedExpiresAt).getTime() < Date.now();
+          const cachedRevoked = cachedKeyData.revoked === true;
+          const cachedTenantId = cachedKeyData.tenantId as DatabaseId | undefined;
+          const cachedTenantMismatch =
+            !!cachedTenantId &&
+            !!locals.tenantId &&
+            String(cachedTenantId) !== String(locals.tenantId);
+
+          if (cachedExpired || cachedRevoked || cachedTenantMismatch) {
+            logger.warn(
+              `[Auth] Rejecting cached API Key (${
+                cachedExpired ? "expired" : cachedRevoked ? "revoked" : "tenant mismatch"
+              })`,
+            );
+            metricsService.incrementAuthFailures();
+            const cachedKeyId = String(cachedKeyData.user._id ?? "").replace("apikey:", "");
+            if (cachedKeyId) {
+              void invalidateApiKeyAuth(cachedKeyId, locals.tenantId as DatabaseId, hash).catch(
+                (err: unknown) =>
+                  logger.warn(
+                    `[Auth] Failed to invalidate cached API Key: ${
+                      err instanceof Error ? err.message : String(err)
+                    }`,
+                  ),
+              );
+            }
+            // Fail closed: never fall through to the DB after a cached reject.
+            return apiKeyAuthFailure(
+              cachedExpired
+                ? "API key expired"
+                : cachedRevoked
+                  ? "API key revoked"
+                  : "API key tenant mismatch",
+            );
           }
 
-          const cachedKeyData = getApiKeyAuthCacheSync(hash, locals.tenantId as DatabaseId);
+          if (!isApiKeyScopeAllowed(cachedKeyData.user.scopes, method, event.url.pathname)) {
+            logger.warn(
+              `[Auth] API Key scope denied: ${String(cachedKeyData.user.username ?? "unknown")} (${method})`,
+            );
+            metricsService.incrementAuthFailures();
+            throw new AppError(
+              "API key scope does not permit this request",
+              403,
+              "API_KEY_SCOPE_DENIED",
+            );
+          }
 
-          if (cachedKeyData) {
-            // 🛡️ The cache TTL is 60s, so revocation/expiry must be re-checked
-            // on every hit — otherwise a key revoked after caching keeps working.
-            const cachedExpiresAt = cachedKeyData.expiresAt;
-            const cachedExpired =
-              typeof cachedExpiresAt === "string" &&
-              new Date(cachedExpiresAt).getTime() < Date.now();
-            const cachedRevoked = cachedKeyData.revoked === true;
-            const cachedTenantId = cachedKeyData.tenantId as DatabaseId | undefined;
-            const cachedTenantMismatch =
-              !!cachedTenantId &&
-              !!locals.tenantId &&
-              String(cachedTenantId) !== String(locals.tenantId);
+          locals.user = cachedKeyData.user as unknown as User;
+          locals.permissions = cachedKeyData.user.permissions as string[];
+          locals.tenantId = (cachedKeyData.tenantId as DatabaseId) || locals.tenantId;
+          logger.debug(`[Auth] Authenticated via API Key (Cache Hit)`);
 
-            if (cachedExpired || cachedRevoked || cachedTenantMismatch) {
-              logger.warn(
-                `[Auth] Rejecting cached API Key (${
-                  cachedExpired ? "expired" : cachedRevoked ? "revoked" : "tenant mismatch"
-                })`,
-              );
+          // Batched usage statistics — aggregated in memory, flushed periodically.
+          // getClientIp uses platform address only — never trust raw X-Forwarded-For
+          const clientIp = getClientIp(event);
+          recordApiKeyUsage(
+            (cachedKeyData.user._id as string).replace("apikey:", ""),
+            clientIp,
+            locals.tenantId,
+          );
+        } else {
+          metricsService.incrementAuthValidations();
+          let res: DatabaseResult<ApiKey | null> | { success: false; data: null } | null = null;
+          try {
+            res = await dbAdapter.auth.getApiKey(hash, {
+              tenantId: locals.tenantId,
+            });
+          } catch (err) {
+            logger.warn(`[Auth] Error looking up API key: ${getErrorMessage(err)}`);
+            res = { success: false, data: null };
+          }
+          if (res && res.success && res.data) {
+            const apiKey = res.data;
+
+            // 1. Expiry Check
+            if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() < Date.now()) {
+              logger.warn(`[Auth] API Key expired: ${apiKey.name}`);
               metricsService.incrementAuthFailures();
-              const cachedKeyId = String(cachedKeyData.user._id ?? "").replace("apikey:", "");
-              if (cachedKeyId) {
-                void invalidateApiKeyAuth(cachedKeyId, locals.tenantId as DatabaseId, hash).catch(
-                  (err: unknown) =>
-                    logger.warn(
-                      `[Auth] Failed to invalidate cached API Key: ${
-                        err instanceof Error ? err.message : String(err)
-                      }`,
-                    ),
+              return apiKeyAuthFailure("API key expired");
+            } else if (apiKey.revoked) {
+              logger.warn(`[Auth] API Key is revoked: ${apiKey.name}`);
+              metricsService.incrementAuthFailures();
+              return apiKeyAuthFailure("API key revoked");
+            } else {
+              // 2. Tenant Isolation Check
+              if (apiKey.tenantId && locals.tenantId && apiKey.tenantId !== locals.tenantId) {
+                logger.warn(`[Auth] API Key tenant mismatch: ${apiKey.name}`);
+                metricsService.incrementAuthFailures();
+                return apiKeyAuthFailure("API key tenant mismatch");
+              }
+
+              // 3. Scope Check — an empty scope list keeps full-permission
+              // behaviour for keys created before scopes were enforced.
+              if (!isApiKeyScopeAllowed(apiKey.scopes, method, event.url.pathname)) {
+                logger.warn(`[Auth] API Key scope denied: ${apiKey.name} (${method})`);
+                metricsService.incrementAuthFailures();
+                throw new AppError(
+                  "API key scope does not permit this request",
+                  403,
+                  "API_KEY_SCOPE_DENIED",
                 );
               }
-              // Fail closed: never fall through to the DB after a cached reject.
-              return apiKeyAuthFailure(
-                cachedExpired
-                  ? "API key expired"
-                  : cachedRevoked
-                    ? "API key revoked"
-                    : "API key tenant mismatch",
+
+              // 4. Construct virtual API user
+              locals.user = {
+                _id: `apikey:${apiKey._id}`,
+                email: `apikey@api.local`,
+                username: apiKey.name,
+                role: "guest",
+                permissions: apiKey.permissions || [],
+                tenantId: apiKey.tenantId ?? event.locals.tenantId,
+                isApiKey: true,
+                scopes: apiKey.scopes || [],
+              } as unknown as User;
+
+              locals.permissions = apiKey.permissions || [];
+              locals.tenantId = (apiKey.tenantId as DatabaseId) || locals.tenantId;
+
+              setApiKeyAuthCache(
+                hash,
+                {
+                  user: locals.user as unknown as Record<string, unknown>,
+                  tenantId: locals.tenantId as string,
+                  expiresAt: apiKey.expiresAt ?? null,
+                  revoked: false,
+                },
+                String(apiKey._id),
+                locals.tenantId as DatabaseId,
+              ).catch((err: unknown) =>
+                logger.warn(`Failed to cache API Key: ${getErrorMessage(err)}`),
               );
+
+              // Batched usage statistics — aggregated in memory, flushed periodically.
+              // getClientIp uses platform address only — never trust raw X-Forwarded-For
+              const clientIp = getClientIp(event);
+              recordApiKeyUsage(apiKey._id, clientIp, locals.tenantId);
+
+              logger.debug(`[Auth] Authenticated via API Key: ${apiKey.name}`);
             }
-
-            if (!isApiKeyScopeAllowed(cachedKeyData.user.scopes, method, event.url.pathname)) {
-              logger.warn(
-                `[Auth] API Key scope denied: ${String(cachedKeyData.user.username ?? "unknown")} (${method})`,
-              );
-              metricsService.incrementAuthFailures();
-              throw new AppError(
-                "API key scope does not permit this request",
-                403,
-                "API_KEY_SCOPE_DENIED",
-              );
-            }
-
-            locals.user = cachedKeyData.user as unknown as User;
-            locals.permissions = cachedKeyData.user.permissions as string[];
-            locals.tenantId = (cachedKeyData.tenantId as DatabaseId) || locals.tenantId;
-            logger.debug(`[Auth] Authenticated via API Key (Cache Hit)`);
-
-            // Batched usage statistics — aggregated in memory, flushed periodically.
-            // getClientIp uses platform address only — never trust raw X-Forwarded-For
-            const clientIp = getClientIp(event);
-            recordApiKeyUsage(
-              (cachedKeyData.user._id as string).replace("apikey:", ""),
-              clientIp,
-              locals.tenantId,
-            );
           } else {
-            metricsService.incrementAuthValidations();
-            let res: any = null;
-            try {
-              res = await dbAdapter.auth.getApiKey(hash, {
-                tenantId: locals.tenantId,
-              });
-            } catch (err: any) {
-              logger.warn(`[Auth] Error looking up API key: ${err?.message || err}`);
-              res = { success: false, data: null };
-            }
-            if (res && res.success && res.data) {
-              const apiKey = res.data;
-
-              // 1. Expiry Check
-              if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() < Date.now()) {
-                logger.warn(`[Auth] API Key expired: ${apiKey.name}`);
-                metricsService.incrementAuthFailures();
-                return apiKeyAuthFailure("API key expired");
-              } else if (apiKey.revoked) {
-                logger.warn(`[Auth] API Key is revoked: ${apiKey.name}`);
-                metricsService.incrementAuthFailures();
-                return apiKeyAuthFailure("API key revoked");
-              } else {
-                // 2. Tenant Isolation Check
-                if (apiKey.tenantId && locals.tenantId && apiKey.tenantId !== locals.tenantId) {
-                  logger.warn(`[Auth] API Key tenant mismatch: ${apiKey.name}`);
-                  metricsService.incrementAuthFailures();
-                  return apiKeyAuthFailure("API key tenant mismatch");
-                }
-
-                // 3. Scope Check — an empty scope list keeps full-permission
-                // behaviour for keys created before scopes were enforced.
-                if (!isApiKeyScopeAllowed(apiKey.scopes, method, event.url.pathname)) {
-                  logger.warn(`[Auth] API Key scope denied: ${apiKey.name} (${method})`);
-                  metricsService.incrementAuthFailures();
-                  throw new AppError(
-                    "API key scope does not permit this request",
-                    403,
-                    "API_KEY_SCOPE_DENIED",
-                  );
-                }
-
-                // 4. Construct virtual API user
-                locals.user = {
-                  _id: `apikey:${apiKey._id}`,
-                  email: `apikey@api.local`,
-                  username: apiKey.name,
-                  role: "guest",
-                  permissions: apiKey.permissions || [],
-                  tenantId: apiKey.tenantId ?? (event.locals.tenantId as any),
-                  isApiKey: true,
-                  scopes: apiKey.scopes || [],
-                } as any;
-
-                locals.permissions = apiKey.permissions || [];
-                locals.tenantId = (apiKey.tenantId as DatabaseId) || locals.tenantId;
-
-                setApiKeyAuthCache(
-                  hash,
-                  {
-                    user: locals.user as unknown as Record<string, unknown>,
-                    tenantId: locals.tenantId as string,
-                    expiresAt: apiKey.expiresAt ?? null,
-                    revoked: apiKey.revoked === true,
-                  },
-                  String(apiKey._id),
-                  locals.tenantId as DatabaseId,
-                ).catch((err: any) => logger.warn(`Failed to cache API Key: ${err.message}`));
-
-                // Batched usage statistics — aggregated in memory, flushed periodically.
-                // getClientIp uses platform address only — never trust raw X-Forwarded-For
-                const clientIp = getClientIp(event);
-                recordApiKeyUsage(apiKey._id, clientIp, locals.tenantId);
-
-                logger.debug(`[Auth] Authenticated via API Key: ${apiKey.name}`);
-              }
-            } else {
-              recordApiKeyAuthMiss(hash, locals.tenantId as DatabaseId);
-              metricsService.incrementAuthFailures();
-              logger.warn(`[Auth] Invalid or non-existent API Key provided`);
-            }
+            recordApiKeyAuthMiss(hash, locals.tenantId as DatabaseId);
+            metricsService.incrementAuthFailures();
+            logger.warn(`[Auth] Invalid or non-existent API Key provided`);
           }
+        }
+      } else {
+        // --- Website Token / Retro-compatibility token ---
+        const tokenHash = hashCredentialSha256HexSync(tokenValue);
+        if (isWebsiteTokenAuthNegativeHit(tokenHash, locals.tenantId as DatabaseId)) {
+          return await resolve(event);
+        }
+
+        const cachedToken = getWebsiteTokenAuthCacheSync(tokenHash, locals.tenantId as DatabaseId);
+
+        if (cachedToken && isBearerRecordValid(cachedToken, locals.tenantId)) {
+          locals.user = cachedToken.user as unknown as User;
+          locals.permissions = cachedToken.user.permissions as string[];
+          locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
+          logger.debug(`[Auth] Authenticated via API Token (Cache Hit)`);
         } else {
-          // --- Website Token / Retro-compatibility token ---
-          const tokenHash = hashCredentialSha256HexSync(tokenValue);
-          if (isWebsiteTokenAuthNegativeHit(tokenHash, locals.tenantId as DatabaseId)) {
-            return await resolve(event);
-          }
+          metricsService.incrementAuthValidations();
+          const res = await dbAdapter.system.websiteTokens.getByTokenHash(tokenHash, {
+            tenantId: locals.tenantId as DatabaseId,
+            // Auth bootstrap: allow lookup when tenant not yet resolved (single-tenant)
+            ...(locals.tenantId ? {} : withSystemScope("auth-bootstrap")),
+          });
 
-          const cachedToken = getWebsiteTokenAuthCacheSync(
-            tokenHash,
-            locals.tenantId as DatabaseId,
-          );
+          if (res.success && res.data) {
+            const token = res.data;
 
-          if (cachedToken && isBearerRecordValid(cachedToken, locals.tenantId)) {
-            locals.user = cachedToken.user as unknown as User;
-            locals.permissions = cachedToken.user.permissions as string[];
-            locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
-            logger.debug(`[Auth] Authenticated via API Token (Cache Hit)`);
-          } else {
-            metricsService.incrementAuthValidations();
-            const res = await dbAdapter.system.websiteTokens.getByTokenHash(tokenHash, {
-              tenantId: locals.tenantId as DatabaseId,
-              // Auth bootstrap: allow lookup when tenant not yet resolved (single-tenant)
-              ...(locals.tenantId ? {} : withSystemScope("auth-bootstrap")),
-            });
-
-            if (res.success && res.data) {
-              const token = res.data;
-
-              // 1. Expiry Check
-              if (token.expiresAt && new Date(token.expiresAt).getTime() < Date.now()) {
-                logger.warn(`[Auth] API Token expired: ${token.name}`);
-                metricsService.incrementAuthFailures();
-              } else {
-                // 2. Normalization (Retro-compatibility)
-                // If type is missing, normalize to 'content-api'
-                const tokenType = token.type || "content-api";
-
-                // 3. Tenant Isolation Check
-                if (token.tenantId && locals.tenantId && token.tenantId !== locals.tenantId) {
-                  logger.warn(`[Auth] API Token tenant mismatch: ${token.name}`);
-                  metricsService.incrementAuthFailures();
-                  return await resolve(event);
-                }
-
-                // 4. Orphaned check & Virtual User building
-                locals.user = {
-                  _id: `token:${token._id}`,
-                  email: `token@api.local`,
-                  username: token.name,
-                  role: tokenType === "admin-api" ? "admin" : "guest",
-                  permissions: token.permissions || [],
-                  tenantId: token.tenantId ?? (event.locals.tenantId as any),
-                  isApiToken: true,
-                } as any;
-
-                locals.permissions = token.permissions || [];
-                locals.tenantId = (token.tenantId as DatabaseId) || locals.tenantId;
-
-                setWebsiteTokenAuthCache(
-                  tokenHash,
-                  {
-                    user: locals.user as unknown as Record<string, unknown>,
-                    tenantId: locals.tenantId as string,
-                    expiresAt: token.expiresAt ?? null,
-                    revoked: (token as { revoked?: boolean }).revoked === true,
-                  },
-                  String(token._id),
-                  locals.tenantId as DatabaseId,
-                ).catch((err: any) => logger.warn(`Failed to cache API token: ${err.message}`));
-
-                logger.debug(`[Auth] Authenticated via API Token: ${token.name} (${tokenType})`);
-              }
-            } else {
-              recordWebsiteTokenAuthMiss(tokenHash, locals.tenantId as DatabaseId);
+            // 1. Expiry Check
+            if (token.expiresAt && new Date(token.expiresAt).getTime() < Date.now()) {
+              logger.warn(`[Auth] API Token expired: ${token.name}`);
               metricsService.incrementAuthFailures();
-              logger.warn(`[Auth] Invalid or non-existent API Token provided`);
+            } else {
+              // 2. Normalization (Retro-compatibility)
+              // If type is missing, normalize to 'content-api'
+              const tokenType = token.type || "content-api";
+
+              // 3. Tenant Isolation Check
+              if (token.tenantId && locals.tenantId && token.tenantId !== locals.tenantId) {
+                logger.warn(`[Auth] API Token tenant mismatch: ${token.name}`);
+                metricsService.incrementAuthFailures();
+                return await resolve(event);
+              }
+
+              // 4. Orphaned check & Virtual User building
+              locals.user = {
+                _id: `token:${token._id}`,
+                email: `token@api.local`,
+                username: token.name,
+                role: tokenType === "admin-api" ? "admin" : "guest",
+                permissions: token.permissions || [],
+                tenantId: token.tenantId ?? event.locals.tenantId,
+                isApiToken: true,
+              } as unknown as User;
+
+              locals.permissions = token.permissions || [];
+              locals.tenantId = (token.tenantId as DatabaseId) || locals.tenantId;
+
+              setWebsiteTokenAuthCache(
+                tokenHash,
+                {
+                  user: locals.user as unknown as Record<string, unknown>,
+                  tenantId: locals.tenantId as string,
+                  expiresAt: token.expiresAt ?? null,
+                  revoked: (token as { revoked?: boolean }).revoked === true,
+                },
+                String(token._id),
+                locals.tenantId as DatabaseId,
+              ).catch((err: unknown) =>
+                logger.warn(`Failed to cache API token: ${getErrorMessage(err)}`),
+              );
+
+              logger.debug(`[Auth] Authenticated via API Token: ${token.name} (${tokenType})`);
             }
+          } else {
+            recordWebsiteTokenAuthMiss(tokenHash, locals.tenantId as DatabaseId);
+            metricsService.incrementAuthFailures();
+            logger.warn(`[Auth] Invalid or non-existent API Token provided`);
           }
         }
       }
@@ -2289,7 +2311,10 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
 
     // Ephemeral Guest Authentication for public API endpoints
     const hasAuthAttempt =
-      !!authHeader || (!stripCookies && !!readSessionCookie(cookies, isSecure));
+      !!authHeader ||
+      apiKeyHeaderValue.length > 0 ||
+      websiteTokenHeaderValue.length > 0 ||
+      (!stripCookies && !!readSessionCookie(cookies, isSecure));
 
     // Skip ephemeral guest creation for test-mode requests — they should hit the real 401 path
     const testSecret = event.request.headers.get("x-test-secret");
@@ -2321,7 +2346,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           ],
           tenantId: locals.tenantId || null,
           isAnonymous: true,
-        } as any;
+        } as unknown as User;
         locals.permissions = [
           "collections:read",
           "api:collections",
@@ -2353,9 +2378,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
       },
       async () => {
         // Full async tree can use getRequestDbAdapter() when tenant-bound.
-        const bound = locals.dbAdapter as any;
+        const bound = locals.dbAdapter;
         if (bound && typeof bound === "object" && "boundTenantId" in bound) {
-          return runWithTenantAdapter(bound, () => resolve(event));
+          return runWithTenantAdapter(bound as unknown as TenantBoundAdapter, () => resolve(event));
         }
         return resolve(event);
       },

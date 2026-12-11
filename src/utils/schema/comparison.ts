@@ -3,7 +3,7 @@
  * @description Utilities for comparing Code vs Database schemas to detect drift.
  */
 
-import type { Schema } from "@content/types";
+import type { FieldDefinition, Schema } from "@content/types";
 
 export type SchemaChangeType =
   | "field_removed"
@@ -17,8 +17,8 @@ export interface SchemaChange {
   collectionId: string;
   fieldName: string;
   message: string;
-  newValue?: any;
-  oldValue?: any;
+  newValue?: unknown;
+  oldValue?: unknown;
   severity: "critical" | "warning" | "info";
   suggestion?: string;
   type: SchemaChangeType;
@@ -36,47 +36,64 @@ export interface CompareSchemasOptions {
   compareByIndex?: boolean;
 }
 
+/** Field shape after `normalizeField` flattens widget to a type string. */
+interface NormalizedField extends Record<string, unknown> {
+  name: string | undefined;
+  widget: unknown;
+  required: boolean;
+  unique: boolean;
+}
+
 /** Normalizes widget to a string (type only) so object vs string does not cause false type_changed. */
-function normalizeField(field: any): any {
+function normalizeField(field: FieldDefinition): NormalizedField {
+  const raw = field as Record<string, unknown>;
   let widgetType = "";
-  if (field.widget != null) {
-    const w = field.widget;
+  const w = raw.widget;
+  if (w != null) {
     if (typeof w === "object") {
-      widgetType =
-        String(
-          (w as { type?: string }).type ??
-            (w as { key?: string }).key ??
-            (w as { Name?: string }).Name ??
-            "",
-        ) || "";
+      const wObj = w as { type?: unknown; key?: unknown; Name?: unknown };
+      widgetType = String(wObj.type ?? wObj.key ?? wObj.Name ?? "") || "";
     } else {
       widgetType = String(w);
     }
   }
+  const candidate = raw.db_fieldName || raw.name || raw.label;
+  const name = typeof candidate === "string" ? candidate : undefined;
   return {
-    ...field,
-    name: field.db_fieldName || field.name || field.label,
+    ...raw,
+    name,
     widget: widgetType,
-    required: !!field.required,
-    unique: !!field.unique,
+    required: !!raw.required,
+    unique: !!raw.unique,
   };
 }
 
 /** Stable key for a field so we can match code vs db regardless of array order (avoids false type_changed on reorder). */
-function fieldKey(norm: any, index: number): string {
-  return (
-    (norm._id != null && String(norm._id).trim()) ||
-    (norm.name && String(norm.name).trim()) ||
-    (norm.db_fieldName && String(norm.db_fieldName).trim()) ||
-    `idx_${index}`
-  );
+function fieldKey(norm: NormalizedField, index: number): string {
+  if (norm._id != null) {
+    const idKey = String(norm._id).trim();
+    if (idKey) return idKey;
+  }
+  if (norm.name) {
+    const nameKey = String(norm.name).trim();
+    if (nameKey) return nameKey;
+  }
+  if (norm.db_fieldName) {
+    const dbKey = String(norm.db_fieldName).trim();
+    if (dbKey) return dbKey;
+  }
+  return `idx_${index}`;
 }
 
 /** Signature for matching fields by content when keys differ (e.g. after deletion, index-based keys no longer align). */
-function fieldSignature(norm: any): string {
+function fieldSignature(norm: NormalizedField): string {
   const name = norm.name || norm.db_fieldName || "";
   const widget =
-    typeof norm.widget === "string" ? norm.widget : (norm.widget?.Name ?? norm.widget?.key ?? "");
+    typeof norm.widget === "string"
+      ? norm.widget
+      : ((norm.widget as { Name?: unknown; key?: unknown } | undefined)?.Name ??
+        (norm.widget as { Name?: unknown; key?: unknown } | undefined)?.key ??
+        "");
   return `${String(widget)}\0${String(name)}`;
 }
 
@@ -100,7 +117,7 @@ export function compareSchemas(
     // When lengths differ (common when deleting widgets), key-based matching can misalign and produce false adds/changes.
     // In that case, compare as a multiset by signature so deletions are recognized as pure removals.
     if (codeList.length !== dbList.length) {
-      const codeBySig = new Map<string, any[]>();
+      const codeBySig = new Map<string, NormalizedField[]>();
       for (const f of codeList) {
         const sig = fieldSignature(f);
         const arr = codeBySig.get(sig);
@@ -108,7 +125,7 @@ export function compareSchemas(
         else codeBySig.set(sig, [f]);
       }
 
-      const dbBySig = new Map<string, any[]>();
+      const dbBySig = new Map<string, NormalizedField[]>();
       for (const f of dbList) {
         const sig = fieldSignature(f);
         const arr = dbBySig.get(sig);
@@ -154,11 +171,11 @@ export function compareSchemas(
       }
     } else {
       // Match by identity (not array index) so reordering does not trigger type_changed; only real adds/removes/type changes do.
-      const codeFields = new Map<string, any>();
+      const codeFields = new Map<string, NormalizedField>();
       codeList.forEach((norm, i) => {
         codeFields.set(fieldKey(norm, i), norm);
       });
-      const dbFields = new Map<string, any>();
+      const dbFields = new Map<string, NormalizedField>();
       dbList.forEach((norm, i) => {
         dbFields.set(fieldKey(norm, i), norm);
       });
@@ -231,11 +248,11 @@ export function compareSchemas(
       }
     }
   } else {
-    const codeFields = new Map<string, any>();
+    const codeFields = new Map<string, NormalizedField>();
     codeList.forEach((norm) => {
       if (norm.name) codeFields.set(norm.name, norm);
     });
-    const dbFields = new Map<string, any>();
+    const dbFields = new Map<string, NormalizedField>();
     dbList.forEach((norm) => {
       if (norm.name) dbFields.set(norm.name, norm);
     });
@@ -324,7 +341,7 @@ export function compareSchemas(
     codeList.length === dbList.length &&
     codeList.length > 0
   ) {
-    const sig = (f: any) => `${f.widget ?? ""}\0${f.db_fieldName ?? f.name ?? ""}`;
+    const sig = (f: NormalizedField) => `${f.widget ?? ""}\0${f.db_fieldName ?? f.name ?? ""}`;
     const codeSigs = new Set(codeList.map(sig));
     const dbSigs = new Set(dbList.map(sig));
     const sameSet = codeSigs.size === dbSigs.size && [...codeSigs].every((s) => dbSigs.has(s));

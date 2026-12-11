@@ -70,14 +70,15 @@ const TEST_CASE_RE = /(?:^|\s)(?:it|test|setup)\s*\(["'`]/gm;
  */
 export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
   {
-    route: "[language]",
+    route: "[language=language]",
     testFiles: [
       "tests/e2e/routes/system/language.spec.ts",
       "tests/unit/setup/language-packs.test.ts",
+      "tests/unit/params/language-matcher.test.ts",
     ],
   },
   {
-    route: "[language]/[...collection]",
+    route: "[language=language]/[...collection]",
     testFiles: [
       "tests/integration/routes/collection-page-load.test.ts",
       "tests/e2e/routes/collection-builder/content-entries.spec.ts",

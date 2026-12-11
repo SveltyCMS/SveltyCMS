@@ -207,8 +207,9 @@ function startSystemMonitor(): void {
       logger.debug("[system-monitor] suppressed error", error);
     }
   }, SAMPLE_INTERVAL_MS);
-  if (typeof (_interval as any)?.unref === "function") {
-    (_interval as any).unref();
+  const timer = _interval as unknown as { unref?: () => void };
+  if (typeof timer?.unref === "function") {
+    timer.unref();
   }
 
   _started = true;

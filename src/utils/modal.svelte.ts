@@ -58,9 +58,20 @@ const escapeHtml = (str: string) =>
 // --- Types ---
 
 export interface ModalStateItem {
-  component: Component<any>;
-  props?: Record<string, any>;
-  response?: (r: any) => void;
+  component: Component<Record<string, unknown>>;
+  props?: Record<string, unknown>;
+  response?: ModalResponse;
+}
+
+/**
+ * Fires with whatever the modal resolves. `never` keeps typed handlers
+ * (e.g. `(selected: string[]) => void`) assignable; invocations use
+ * `invokeModalResponse`.
+ */
+type ModalResponse = (result: never) => void;
+
+function invokeModalResponse(response: ModalResponse | undefined, value: unknown): void {
+  response?.(value as never);
 }
 
 export interface ModalTheme {
@@ -113,11 +124,21 @@ class ModalManager {
    * (BUG M3). Callers that need a follow-up dialog must open it on the next tick — never
    * from inside `onCancel`/`onConfirm` of the dialog that is closing.
    */
-  trigger(component: Component<any>, props: Record<string, any> = {}, response?: (r: any) => void) {
+  trigger<C extends Component<never>>(
+    component: C,
+    props: Record<string, unknown> = {},
+    response?: ModalResponse,
+  ) {
     const previous = this.active;
-    this.active = { component, props, response };
+    // `Component<never>` accepts every component shape (props are contravariant); the
+    // stored slot is typed permissively so the host can spread arbitrary props.
+    this.active = {
+      component: component as unknown as Component<Record<string, unknown>>,
+      props,
+      response,
+    };
     if (previous?.response) {
-      previous.response(false); // Gracefully cancel the previous modal
+      invokeModalResponse(previous.response, false); // Gracefully cancel the previous modal
     }
   }
 
@@ -127,16 +148,16 @@ class ModalManager {
    * The modal is detached first so a handler that opens the next dialog does not
    * re-enter (and re-fire) the response it is currently running (BUG M3).
    */
-  close(value?: any) {
+  close(value?: unknown) {
     const current = this.active;
     this.active = null;
-    current?.response?.(value);
+    invokeModalResponse(current?.response, value);
   }
 
   clear() {
     const current = this.active;
     this.active = null;
-    current?.response?.(false);
+    invokeModalResponse(current?.response, false);
   }
 
   // --- Utility Helpers ---
@@ -275,15 +296,19 @@ class ModalManager {
     onSchedule: (date: Date, action: string) => void | Promise<void>;
   }): Promise<{ date: Date; action: string } | null> {
     return new Promise((resolve) => {
-      this.trigger(ScheduleModal, { initialAction: options.initialAction }, async (result: any) => {
-        if (result?.confirmed && result.date) {
-          const action = result.action || options.initialAction || "publish";
-          await options.onSchedule(result.date, action);
-          resolve({ date: result.date, action });
-        } else {
-          resolve(null);
-        }
-      });
+      this.trigger(
+        ScheduleModal,
+        { initialAction: options.initialAction },
+        async (result: { confirmed?: boolean; date?: Date; action?: string }) => {
+          if (result?.confirmed && result.date) {
+            const action = result.action || options.initialAction || "publish";
+            await options.onSchedule(result.date, action);
+            resolve({ date: result.date, action });
+          } else {
+            resolve(null);
+          }
+        },
+      );
     });
   }
 
@@ -346,19 +371,35 @@ export const modalState = new ModalManager();
 
 // --- Backward Compatibility Wrappers ---
 
-export const showModal = (settings: any) =>
-  modalState.trigger(
-    settings.component?.ref || settings.component,
-    settings.props || settings.meta || {},
+export const showModal = (settings: {
+  component?: unknown;
+  props?: object;
+  meta?: object;
+  response?: ModalResponse;
+}) => {
+  const component = settings.component as (Component & { ref?: Component }) | undefined;
+  return modalState.trigger(
+    component?.ref || component!,
+    (settings.props || settings.meta || {}) as Record<string, unknown>,
     settings.response,
   );
+};
 
 export const showConfirm = (options: ConfirmModalOptions) => modalState.showConfirm(options);
 
-export const showDeleteConfirm = (options: any) => {
+export const showDeleteConfirm = (options: {
+  itemType?: string;
+  itemName?: string | string[];
+  count?: number;
+  onConfirm: () => void | Promise<void>;
+  isArchive?: boolean;
+  isAdmin?: boolean;
+  restorable?: boolean;
+  description?: string;
+}) => {
   return modalState.showDeleteConfirm({
     itemType: options.itemType || "item",
-    itemName: options.itemName || Array(options.count || 1).fill("item"),
+    itemName: options.itemName || Array.from({ length: options.count || 1 }, () => "item"),
     onConfirm: options.onConfirm,
     isArchive: options.isArchive,
     isAdmin: options.isAdmin,
@@ -367,7 +408,11 @@ export const showDeleteConfirm = (options: any) => {
   });
 };
 
-export const showStatusChangeConfirm = (options: any) => {
+export const showStatusChangeConfirm = (options: {
+  status: string;
+  count?: number;
+  onConfirm: () => void | Promise<void>;
+}) => {
   return modalState.showStatusChange({
     status: options.status,
     count: options.count,
@@ -375,14 +420,17 @@ export const showStatusChangeConfirm = (options: any) => {
   });
 };
 
-export const showScheduleModal = (options: any) => {
+export const showScheduleModal = (options: {
+  initialAction?: string;
+  onSchedule: (date: Date, action: string) => void | Promise<void>;
+}) => {
   return modalState.showSchedule({
     initialAction: options.initialAction,
     onSchedule: options.onSchedule,
   });
 };
 
-export const showCloneModal = (options: any) => {
+export const showCloneModal = (options: { count?: number; onConfirm: () => void }) => {
   return modalState.showClone({
     count: options.count,
     onConfirm: options.onConfirm,

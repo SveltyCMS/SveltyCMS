@@ -8,11 +8,11 @@ pagination, density control, virtual scrolling for large datasets, loading
 placeholders, and empty state.
 
 ### Props
-- `data` (any[]): Row data array.
+- `data` (Record<string, unknown>[]): Row data array.
 - `columns` (Column[]): Array of { key, label, sortable?, class?, width? }.
 - `sortKey` / `sortOrder` (string, 'asc'|'desc'): Bindable sort state.
 - `selectable` (boolean): Enable row checkboxes with select all.
-- `selectedIds` (Set<any>): Bindable selected row IDs.
+- `selectedIds` (Set<unknown>): Bindable selected row IDs.
 - `loading` (boolean): Show placeholder loading rows.
 - `density` ('compact' | 'normal' | 'comfortable'): Row density.
 - `totalItems` / `currentPage` / `rowsPerPage`: Pagination state.
@@ -52,13 +52,15 @@ placeholders, and empty state.
 		width?: string;
 	}
 
+	type TableRow = Record<string, unknown>;
+
 	interface Props {
-		data: any[];
+		data: TableRow[];
 		columns: Column[];
 		sortKey?: string;
 		sortOrder?: 'asc' | 'desc';
 		selectable?: boolean;
-		selectedIds?: Set<any>;
+		selectedIds?: Set<unknown>;
 		loading?: boolean;
 		density?: 'compact' | 'normal' | 'comfortable';
 		class?: string;
@@ -68,12 +70,12 @@ placeholders, and empty state.
 		// Snippets
 		header?: Snippet;
 		footer?: Snippet;
-		cell?: Snippet<[{ row: any; column: Column }]>;
-		row?: Snippet<[{ row: any; index: number }]>;
-		expand?: Snippet<[{ row: any }]>;
+		cell?: Snippet<[{ row: TableRow; column: Column }]>;
+		row?: Snippet<[{ row: TableRow; index: number }]>;
+		expand?: Snippet<[{ row: TableRow }]>;
 		// Events
-		onrowclick?: (row: any) => void;
-		onselect?: (selectedIds: Set<any>) => void;
+		onrowclick?: (row: TableRow) => void;
+		onselect?: (selectedIds: Set<unknown>) => void;
 		// Virtual scrolling
 		virtualScroll?: boolean;
 		virtualHeight?: number;
@@ -131,7 +133,7 @@ placeholders, and empty state.
 		onselect?.(selectedIds);
 	}
 
-	function toggleSelectRow(id: any) {
+	function toggleSelectRow(id: unknown) {
 		if (selectedIds.has(id)) selectedIds.delete(id);
 		else selectedIds.add(id);
 		onselect?.(selectedIds);

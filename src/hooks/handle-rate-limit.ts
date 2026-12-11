@@ -193,8 +193,21 @@ function checkMemoryTokenBucket(
 
 // ─── Adaptive User Profile Resolution ──────────────────────────────────────
 
-export function peekSessionUserSync(sessionId: string, tenantId?: string | null): any | null {
-  const peeker = (globalThis as any)[Symbol.for("svelty.session.peeker")];
+/** Minimal shape of the user snapshot returned by the sync session peeker. */
+type PeekedSessionUser = {
+  _id?: string;
+  email?: string;
+  role?: string;
+  isAdmin?: boolean;
+};
+
+export function peekSessionUserSync(
+  sessionId: string,
+  tenantId?: string | null,
+): PeekedSessionUser | null {
+  const peeker = (globalThis as Record<symbol, unknown>)[Symbol.for("svelty.session.peeker")] as
+    | ((sessionId: string, tenantId?: string | null) => PeekedSessionUser | null)
+    | undefined;
   if (typeof peeker === "function") {
     try {
       // Tenant-scoped: the in-memory session cache is keyed by tenant + id, so a

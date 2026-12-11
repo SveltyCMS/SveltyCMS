@@ -39,7 +39,8 @@ import { logger } from "@utils/logger";
 
 // Test-friendly browser check
 const isTest =
-  typeof globalThis !== "undefined" && (globalThis as any).process?.env?.TEST_MODE === "true";
+  typeof globalThis !== "undefined" &&
+  (globalThis as { process?: { env?: { TEST_MODE?: string } } }).process?.env?.TEST_MODE === "true";
 const isBrowser = browser || isTest;
 
 // Predefined loading operations for consistency

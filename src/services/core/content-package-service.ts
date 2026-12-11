@@ -34,6 +34,7 @@
  * ```
  */
 
+import { version as CMS_VERSION } from "@root/package.json";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import type { User } from "@src/databases/auth/types";
@@ -65,9 +66,6 @@ const loadWorkflowServiceModule = /* @__PURE__ */ lazyModule(
 
 /** Current schema version of the content package format. */
 const CURRENT_SCHEMA_VERSION = 1;
-
-/** CMS version string — matches what ConfigService uses. */
-const CMS_VERSION = "0.0.7";
 
 /** Maximum relation traversal depth (safety limit against infinite recursion). */
 const MAX_RELATION_DEPTH = 5;
@@ -360,17 +358,11 @@ export class ContentPackageService {
     let mediaRefs = 0;
 
     for (const col of validation.resolvedCollections) {
-      const colName = String(col.name ?? col._id ?? "unknown");
-      const tenantId = options.tenantId;
+      const colName = this.collectionKey(col);
+      const tenantId = options.tenantId ?? "global";
 
       try {
-        const filter: Record<string, unknown> = {};
-        if (tenantId) {
-          filter.tenantId = tenantId;
-        }
-        if (options.filter) {
-          Object.assign(filter, options.filter);
-        }
+        const filter = this.buildExportFilter(options, tenantId);
 
         const countResult = await adapter.crud.count(colName, filter as any, {
           tenantId: tenantId as any,
@@ -440,17 +432,11 @@ export class ContentPackageService {
     );
 
     for (const col of validation.resolvedCollections) {
-      const colName = String(col.name ?? col._id ?? "unknown");
+      const colName = this.collectionKey(col);
       logger.debug(`[ContentPackage] Exporting collection: ${colName}`);
 
       try {
-        const filter: Record<string, unknown> = {};
-        if (tenantId !== "global") {
-          filter.tenantId = tenantId;
-        }
-        if (options.filter) {
-          Object.assign(filter, options.filter);
-        }
+        const filter = this.buildExportFilter(options, tenantId);
 
         const entriesResult = await adapter.crud.findMany(colName, filter as any, {
           tenantId: tenantId as any,
@@ -1108,6 +1094,29 @@ export class ContentPackageService {
   }
 
   /**
+   * Adapters are keyed by collection id. A collection whose display name differs
+   * from its id used to be queried by name and returned zero entries.
+   */
+  private collectionKey(col: Schema): string {
+    return String(col._id ?? col.name ?? "unknown");
+  }
+
+  /** One filter definition for plan and run so their counts agree. */
+  private buildExportFilter(
+    options: ExportValidateOptions,
+    tenantId: string,
+  ): Record<string, unknown> {
+    const filter: Record<string, unknown> = {};
+    if (tenantId && tenantId !== "global") {
+      filter.tenantId = tenantId;
+    }
+    if (options.filter) {
+      Object.assign(filter, options.filter);
+    }
+    return filter;
+  }
+
+  /**
    * Identifies relation/join fields in a collection schema.
    */
   private identifyRelationFields(col: Schema): Array<{ name: string; targetCollection: string }> {
@@ -1150,7 +1159,17 @@ export class ContentPackageService {
           mediaMap[value] = { url: value };
         }
       }
-      if (value && typeof value === "object" && !Array.isArray(value)) {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (typeof item === "string" && (item.startsWith("http") || item.startsWith("/media/"))) {
+            if (!mediaMap[item]) mediaMap[item] = { url: item };
+          } else if (item && typeof item === "object") {
+            this.extractMediaRefs(item as Record<string, unknown>, mediaMap);
+          }
+        }
+        continue;
+      }
+      if (value && typeof value === "object") {
         const obj = value as Record<string, unknown>;
         // Detect media objects with URL
         if (obj.url && typeof obj.url === "string") {

@@ -46,6 +46,7 @@ import { eventBus } from "./automation/event-bus";
 import { forgetWorkflowPresence, noteWorkflowPresence } from "./workflow-presence";
 import { deliver, resolvePendingReviewNotifications } from "@src/services/messaging/deliver";
 import { lazyModule } from "@utils/lazy-module";
+import { nowISODateString } from "@utils/date";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { versionKey } from "@utils/optimistic-lock";
 import {
@@ -1909,9 +1910,12 @@ export class WorkflowService {
           tenantId,
         );
         const stagedFields = extractStagedDraftFields(stagedDraft);
-        const publishPatch: Record<string, unknown> = stagedFields
-          ? { ...stagedFields, status: "publish" }
-          : { status: "publish" };
+        const publishPatch: Record<string, unknown> = stagedFields ? { ...stagedFields } : {};
+        publishPatch.status = "publish";
+        // A workflow publish is a row change: stamp the actor so `updatedBy`
+        // does not stay on whoever saved the draft (round-1 attribution fix).
+        publishPatch.updatedBy = String(user._id ?? "system");
+        publishPatch.updatedAt = nowISODateString();
         const publishResult = await dbAdapter.crud.updateMany(
           collectionTableName(instance!.collectionId),
           { _id: entryId as DatabaseId } as QueryFilter<BaseEntity>,
@@ -1945,6 +1949,28 @@ export class WorkflowService {
           cacheService.bumpCollectionEpoch(collectionId, tenantId ?? null);
           await cacheService.clearByTags(tags, tenantKey);
           responseCache.invalidateLocal(collectionId, tenantKey, { entryIds: [entryId] });
+
+          // The auto-publish is a direct adapter write (it bypasses the SDK write
+          // lane), so the publish webhook would otherwise never fire for a
+          // workflow approval. Emit it with the same public payload shape.
+          try {
+            const { webhookService } = await import("./webhook-service");
+            await webhookService.trigger(
+              "entry:publish",
+              {
+                id: entryId,
+                collection: collectionId,
+                collectionId,
+                action: "publish",
+                status: "published",
+                data: publishPatch,
+                userId: String(user._id ?? ""),
+              },
+              String(tenantId || ""),
+            );
+          } catch (error) {
+            logger.debug("[Workflow] Publish webhook skipped:", error);
+          }
         }
       } catch (error) {
         logger.debug("[Workflow] Could not auto-publish entry on final state:", error);

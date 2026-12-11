@@ -3,10 +3,11 @@
  * @description Telemetry and system-preference routes.
  */
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import { isAdmin } from "@src/databases/auth/constants";
 import { rawResponse, successResponse } from "../base";
 
 /**
@@ -54,7 +55,6 @@ export async function handlePreferenceRoutes(
   const { user } = locals;
 
   let key = segments[1] || segments[2] || url.searchParams.get("key");
-  const scope = (url.searchParams.get("scope") as "system" | "user") || "user";
   let body: any = {};
 
   if (request.method === "POST" || request.method === "PUT") {
@@ -62,10 +62,25 @@ export async function handlePreferenceRoutes(
     if (!key) key = body.key;
   }
 
+  // Two scopes, two authorities: a user-scope preference is personal (the
+  // dashboard layout every seeded editor/reviewer writes), while the system
+  // scope is shared configuration and stays admin-only. The namespace gate
+  // (endpoint-permissions) only proves dashboard access; this is the fine-grained
+  // half that keeps `scope=system` out of reach for non-admins.
+  const requestedScope = url.searchParams.get("scope") || body?.scope || "user";
+  const scope: "user" | "system" = requestedScope === "system" ? "system" : "user";
+
+  if (scope === "system" && !(locals.isAdmin === true || isAdmin(locals.user))) {
+    raise(403, "Admin privileges required for system-scope preferences", "FORBIDDEN");
+  }
+  if (scope === "user" && !user) {
+    raise(401, "Authentication required", "UNAUTHORIZED");
+  }
+
   if (!key) throw new AppError("Preference key is required", 400);
 
   const options = {
-    scope: scope as "user" | "system",
+    scope,
     userId: scope === "user" ? (user?._id as DatabaseId) : undefined,
     tenantId: tenantId as DatabaseId,
   };

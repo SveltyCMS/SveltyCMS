@@ -1,6 +1,6 @@
 /**
  * @file tests/unit/utils/upload-client-tus-routing.test.ts
- * @description Resumable-lane routing: 6–15 MiB files use TUS, smaller files
+ * @description Resumable-lane routing: 6–50 MiB files use TUS, smaller files
  * keep the legacy form path, and the client reports progress/cancel through the
  * existing handle contract.
  */
@@ -45,12 +45,13 @@ describe("uploadMediaFilesHandle — resumable routing", () => {
     expect(percents.at(-1)).toBe(100);
   });
 
-  it("only claims the 6–15 MiB window", async () => {
+  it("only claims the 6–50 MiB window", async () => {
     const { shouldUseTusUpload } = await import("@utils/media/tus-upload-client");
     expect(shouldUseTusUpload(fakeFile("a.png", 5 * 1024 * 1024))).toBe(false);
     expect(shouldUseTusUpload(fakeFile("b.png", 6 * 1024 * 1024))).toBe(true);
     expect(shouldUseTusUpload(fakeFile("c.png", 15 * 1024 * 1024))).toBe(true);
-    expect(shouldUseTusUpload(fakeFile("d.png", 15 * 1024 * 1024 + 1))).toBe(false);
+    expect(shouldUseTusUpload(fakeFile("d.png", 50 * 1024 * 1024))).toBe(true);
+    expect(shouldUseTusUpload(fakeFile("e.png", 50 * 1024 * 1024 + 1))).toBe(false);
   });
 
   it("does not route when resumable is disabled", async () => {

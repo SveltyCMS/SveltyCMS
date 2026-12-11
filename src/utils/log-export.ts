@@ -131,7 +131,9 @@ export async function buildLogExport(options: LogExportOptions = {}): Promise<{
   });
 
   if (format === "gzip") {
-    stream = stream.pipeThrough(new CompressionStream("gzip") as any) as ReadableStream<Uint8Array>;
+    stream = stream.pipeThrough(
+      new CompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>,
+    ) as ReadableStream<Uint8Array>;
     return {
       body: stream,
       contentType: "application/gzip",

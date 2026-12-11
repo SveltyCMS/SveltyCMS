@@ -6,7 +6,7 @@ order: 50
 icon: "mdi:routes"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-09"
+updated: "2026-12-10"
 tags:
   - "generated"
   - "source-map"
@@ -26,8 +26,8 @@ tags:
 
 | URL pattern | Page | Server | Tests |
 | :--- | :--- | :--- | :--- |
-| `/[language]` | — | `src/routes/(app)/[language]/+page.server.ts` | `tests/e2e/routes/system/language.spec.ts`<br />`tests/unit/setup/language-packs.test.ts` |
-| `/[language]/[...collection]` | `src/routes/(app)/[language]/[...collection]/+page.svelte` | `src/routes/(app)/[language]/[...collection]/+page.server.ts` | `tests/integration/routes/collection-page-load.test.ts`<br />`tests/e2e/routes/collection-builder/content-entries.spec.ts`<br />`tests/e2e/routes/collection-builder/kitchen-sink.spec.ts`<br />`tests/unit/routes/preview-guard.test.ts` |
+| `/[language=language]` | — | `src/routes/(app)/[language=language]/+page.server.ts` | `tests/e2e/routes/system/language.spec.ts`<br />`tests/unit/setup/language-packs.test.ts`<br />`tests/unit/params/language-matcher.test.ts` |
+| `/[language=language]/[...collection]` | `src/routes/(app)/[language=language]/[...collection]/+page.svelte` | `src/routes/(app)/[language=language]/[...collection]/+page.server.ts` | `tests/integration/routes/collection-page-load.test.ts`<br />`tests/e2e/routes/collection-builder/content-entries.spec.ts`<br />`tests/e2e/routes/collection-builder/kitchen-sink.spec.ts`<br />`tests/unit/routes/preview-guard.test.ts` |
 | `/config` | `src/routes/(app)/config/+page.svelte` | `src/routes/(app)/config/+page.server.ts` | `tests/integration/api/config-admin-surface.test.ts`<br />`tests/unit/api/config-handler.test.ts` |
 | `/config/access-management` | `src/routes/(app)/config/access-management/+page.svelte` | `src/routes/(app)/config/access-management/+page.server.ts` | `tests/unit/routes/access-management-page-server.test.ts`<br />`tests/e2e/routes/config/access-management.spec.ts`<br />`tests/e2e/routes/admin/editor-boundary.spec.ts` |
 | `/config/api` | `src/routes/(app)/config/api/+page.svelte` | `src/routes/(app)/config/api/+page.server.ts` | `tests/unit/routes/api-playground-page-server.test.ts`<br />`tests/unit/routes/api-keys-handler.test.ts` |

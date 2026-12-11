@@ -9,6 +9,7 @@
  * - Direct-to-wire point reads with automated ETag computation
  * - Publication-gated point reads with fallback to trimmed domain plane
  * - Direct-to-wire list query streaming with sorting and pagination
+ * - One canonical list-row field set (`projectListRow`) shared with the ORM fallback
  * - Discriminated results: found, missing, or declined
  */
 
@@ -67,6 +68,54 @@ const WIRE_LIST_DECLINED_RESULT: DatabaseResult<null> = Object.freeze({
   message: "Direct-to-wire list declined",
   error: Object.freeze({ code: "DECLINED", message: "Direct-to-wire list declined" }),
 });
+
+/**
+ * Canonical HTTP list-row contract (API-09).
+ *
+ * The unprojected wire list JSON is built from the `data` blob plus `_id`,
+ * `status`, `slug` and the materialized field columns, so it never carries the
+ * platform-managed system columns — including the `collection`/`locale`/
+ * `publishedAt` physical mirrors (they are system columns, not materialized
+ * fields, so `json_set` never emits them). The ORM fallback (`findMany` → the
+ * row flattener) returns every physical column, so the same request produced
+ * two key sets depending on which internal path answered it. Both paths now
+ * converge on this set before the shared HTTP trim.
+ */
+const WIRE_LIST_DROP_ALWAYS = new Set<string>([
+  "tenantId",
+  "createdAt",
+  "updatedAt",
+  "isDeleted",
+  "deletedAt",
+  "deletedBy",
+  "collection",
+  "locale",
+  "publishedAt",
+]);
+
+/**
+ * Project one ORM list row to the canonical wire field set (see above).
+ * Returns the input reference unchanged when no key needs dropping, so clean
+ * rows stay allocation-free; otherwise a shallow copy omits the system columns
+ * and leaves the caller's SDK row untouched.
+ */
+export function projectListRow(row: Record<string, unknown>): Record<string, unknown> {
+  let needsProjection = false;
+  for (const key in row) {
+    if (WIRE_LIST_DROP_ALWAYS.has(key)) {
+      needsProjection = true;
+      break;
+    }
+  }
+  if (!needsProjection) return row;
+
+  const projected: Record<string, unknown> = {};
+  for (const key in row) {
+    if (WIRE_LIST_DROP_ALWAYS.has(key)) continue;
+    projected[key] = row[key];
+  }
+  return projected;
+}
 
 /**
  * Structural contract required by the direct-to-wire read runner.

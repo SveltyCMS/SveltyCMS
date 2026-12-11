@@ -124,7 +124,7 @@ function extractSelectOptions(field: Record<string, unknown>): SmartFilterOption
 export function fieldToFilterDefinition(
   field: Partial<FieldInstance> & Record<string, unknown> & { label: string },
 ): SmartFilterDefinition {
-  const rawId = getFieldName(field as any) || field.db_fieldName || "";
+  const rawId = getFieldName(field) || field.db_fieldName || "";
   const id = rawId.trim();
   const widgetName = normalizeWidgetName(field);
   const widget = widgetName.toLowerCase();

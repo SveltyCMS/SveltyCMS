@@ -181,7 +181,7 @@ export function getFastByteLength(str: string): number {
 export function fastSuccessResponse(
   event: RequestEvent,
   serializedData: string,
-  rawData?: any,
+  rawData?: unknown,
   status = 200,
   extraHeaders?: Record<string, string>,
 ): Response {

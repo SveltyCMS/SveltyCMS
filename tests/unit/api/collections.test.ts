@@ -220,6 +220,91 @@ describe("Collections API Unit Tests", () => {
         "Authentication required",
       );
     });
+
+    it("rejects a non-object JSON body with 400 (API-01)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-1",
+        name: "posts",
+        fields: [],
+      });
+
+      for (const body of ["QA", [], 42]) {
+        await expect(dispatch(event("POST", "collections/col-1", body))).rejects.toMatchObject({
+          status: 400,
+          code: "BAD_REQUEST",
+        });
+      }
+
+      // `null` is normalized to `{}` by the mock-event helper, so force it here.
+      const nullEvent = event("POST", "collections/col-1", { title: "x" });
+      (nullEvent.request as unknown as { json: () => Promise<null> }).json = async () => null;
+      await expect(dispatch(nullEvent)).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("answers 400 (not 500) for a body that is not valid JSON (API-01)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-1",
+        name: "posts",
+        fields: [],
+      });
+      const invalidJsonEvent = event("POST", "collections/col-1", { title: "x" });
+      (invalidJsonEvent.request as unknown as { json: () => Promise<unknown> }).json = async () => {
+        throw new SyntaxError("Unexpected token b in JSON at position 0");
+      };
+
+      await expect(dispatch(invalidJsonEvent)).rejects.toMatchObject({
+        status: 400,
+        code: "BAD_REQUEST",
+      });
+    });
+
+    it("rejects a create missing a required field (API-03)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-required",
+        name: "required",
+        fields: [{ db_fieldName: "title", widget: { Name: "Input" }, required: true }],
+      });
+
+      await expect(dispatch(event("POST", "collections/col-required", {}))).rejects.toMatchObject({
+        status: 400,
+        code: "FIELD_VALIDATION_ERROR",
+      });
+    });
+
+    it("answers 409 for a duplicate-key insert instead of 201 (API-02)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-1",
+        name: "posts",
+        fields: [],
+      });
+      (mockDbAdapter as any).crud.insert.mockResolvedValue({
+        success: false,
+        message: "UNIQUE constraint failed: posts._id",
+        error: { code: "INSERT_FAILED", message: "UNIQUE constraint failed: posts._id" },
+      });
+      await expect(
+        dispatch(event("POST", "collections/col-1", { _id: "dup-id", title: "x" })),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("answers 422 for a value-too-long insert instead of 201 (API-02)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-1",
+        name: "posts",
+        fields: [],
+      });
+      (mockDbAdapter as any).crud.insert.mockResolvedValue({
+        success: false,
+        message: "value too long for type character varying(255)",
+        error: {
+          code: "VALUE_TOO_LONG",
+          message: "value too long for type character varying(255)",
+        },
+      });
+      await expect(
+        dispatch(event("POST", "collections/col-1", { slug: "x".repeat(300) })),
+      ).rejects.toMatchObject({ status: 422 });
+    });
   });
 
   describe("PATCH /api/collections/[collectionId]/[entryId] - Update Entry", () => {
@@ -261,6 +346,20 @@ describe("Collections API Unit Tests", () => {
       expect(data.success).toBe(true);
       expect(data.data._id).toBe("updated-id");
       expect(data.data.title).toBe("Updated");
+    });
+
+    it("rejects a non-object (array/string) body with 400 (API-01)", async () => {
+      mockContentSystem.getCollection.mockResolvedValue({
+        _id: "col-1",
+        name: "posts",
+        fields: [],
+      });
+
+      for (const body of [[1, 2], "QA", 42]) {
+        await expect(
+          dispatch(event("PATCH", "collections/col-1/entry-1", body)),
+        ).rejects.toMatchObject({ status: 400, code: "BAD_REQUEST" });
+      }
     });
   });
 
@@ -493,13 +592,17 @@ describe("Collections API Unit Tests", () => {
 
   describe("PATCH /api/collections/[collectionId]/[entryId]/status - Unpublish permission (API-04)", () => {
     it("rejects unpublish when user lacks content:publish permission", async () => {
-      const { handleCollectionStatusUpdate } = await import(
-        "@src/routes/api/[...path]/handlers/collections"
-      );
+      const { handleCollectionStatusUpdate } =
+        await import("@src/routes/api/[...path]/handlers/collections");
       const editorEvent = {
         ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublish" }),
         locals: {
-          user: { _id: "editor-1", role: "editor", isAdmin: false, permissions: ["collections:write"] },
+          user: {
+            _id: "editor-1",
+            role: "editor",
+            isAdmin: false,
+            permissions: ["collections:write"],
+          },
           isAdmin: false,
           roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
           tenantId: "default",
@@ -518,13 +621,17 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("rejects unpublished when user lacks content:publish permission", async () => {
-      const { handleCollectionStatusUpdate } = await import(
-        "@src/routes/api/[...path]/handlers/collections"
-      );
+      const { handleCollectionStatusUpdate } =
+        await import("@src/routes/api/[...path]/handlers/collections");
       const editorEvent = {
         ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublished" }),
         locals: {
-          user: { _id: "editor-1", role: "editor", isAdmin: false, permissions: ["collections:write"] },
+          user: {
+            _id: "editor-1",
+            role: "editor",
+            isAdmin: false,
+            permissions: ["collections:write"],
+          },
           isAdmin: false,
           roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
           tenantId: "default",
@@ -540,6 +647,106 @@ describe("Collections API Unit Tests", () => {
           "entry-1",
         ),
       ).rejects.toMatchObject({ status: 403 });
+    });
+  });
+
+  describe("Missing entry answers 404 (API-11)", () => {
+    it("GET returns 404 when the entry does not exist", async () => {
+      const { handleCollectionEntry } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const cms = {
+        collections: { findById: vi.fn().mockResolvedValue({ success: true, data: null }) },
+      };
+      await expect(
+        handleCollectionEntry(
+          event("GET", "collections/col-1/entry-1") as any,
+          cms as any,
+          "t1" as any,
+          createMockUser({ _id: "user-123" }) as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    });
+
+    it("PATCH returns 404 when no row was updated", async () => {
+      const { handleCollectionUpdate } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const cms = {
+        collections: {
+          update: vi.fn().mockResolvedValue({
+            success: false,
+            message: "Record entry-1 not found in posts",
+            error: { code: "UPDATE_FAILED", message: "Record entry-1 not found in posts" },
+          }),
+        },
+      };
+      await expect(
+        handleCollectionUpdate(
+          event("PATCH", "collections/col-1/entry-1", { title: "x" }) as any,
+          cms as any,
+          "t1" as any,
+          createMockUser({ _id: "user-123" }) as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("DELETE returns 404 when no row was deleted", async () => {
+      const { handleCollectionDelete } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const cms = {
+        collections: {
+          delete: vi.fn().mockResolvedValue({
+            success: false,
+            message: "Record entry-1 not found",
+            error: { code: "DELETE_FAILED", message: "Record entry-1 not found" },
+          }),
+        },
+      };
+      await expect(
+        handleCollectionDelete(
+          event("DELETE", "collections/col-1/entry-1") as any,
+          cms as any,
+          "t1" as any,
+          createMockUser({ _id: "user-123" }) as any,
+          new URL("http://localhost/api/collections/col-1/entry-1"),
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  describe("List pagination forwards page + includeCount (API-10)", () => {
+    it("passes page, includeCount and the derived offset to the SDK find", async () => {
+      const { handleCollectionFind } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const find = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+        pagination: { totalItems: 42, pagesCount: 5, currentPage: 2, pageSize: 10 },
+      });
+      const cms = { collections: { find, count: vi.fn(), findStreaming: vi.fn() } };
+      const ev = createMockRequestEvent({
+        method: "GET",
+        path: "collections/posts?page=2&limit=10&includeCount=true",
+        user: createMockUser({ _id: "user-123", email: "test@example.com" }),
+        tenantId: "t1",
+      });
+      await handleCollectionFind(
+        ev as any,
+        cms as any,
+        "t1" as any,
+        createMockUser({ _id: "user-123" }) as any,
+        "posts",
+        ev.url,
+      );
+      expect(find).toHaveBeenCalledWith(
+        "posts",
+        expect.objectContaining({ page: 2, includeCount: true, offset: 10 }),
+      );
     });
   });
 });

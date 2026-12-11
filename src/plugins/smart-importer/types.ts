@@ -67,7 +67,19 @@ export interface SNCEnvelope {
     | "mysql"
     | "postgresql"
     | "sqlite"
-    | "api";
+    | "api"
+    | "json";
+  /**
+   * Row-level validation report for parsers that can reject individual source
+   * records (currently CSV/TSV). The dry run surfaces bad rows instead of
+   * silently importing them as garbage.
+   */
+  importReport?: {
+    totalRows: number;
+    acceptedRows: number;
+    rejectedRows: number;
+    errors: Array<{ row: number; reason: string }>;
+  };
   /** Source platform version */
   version: string;
   /** Unique transaction token for idempotency and rollback */

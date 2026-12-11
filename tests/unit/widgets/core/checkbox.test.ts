@@ -23,7 +23,14 @@ describe("Checkbox Widget", () => {
 
     expect(safeParse(schema as any, "true").success).toBe(false);
     expect(safeParse(schema as any, 1).success).toBe(false);
-    expect(safeParse(schema as any, null).success).toBe(false);
+  });
+
+  it("accepts null/undefined so an empty create form validates (ENTRY-04)", () => {
+    const field = CheckboxWidget({ label: "Active" });
+    const schema = field.widget.validationSchema;
+
+    expect(safeParse(schema as any, null).success).toBe(true);
+    expect(safeParse(schema as any, undefined).success).toBe(true);
   });
 
   it("should have correct defaults", () => {

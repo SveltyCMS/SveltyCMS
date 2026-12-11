@@ -25,6 +25,7 @@ import { escapeLikePattern } from "./drizzle-sql-helpers";
 import { type JsonPathClause, type JsonPathOp, parseJsonPathFilter } from "@utils/json-path-filter";
 import {
   type MediaStructuredFilters,
+  isPostgresMediaAdapter,
   normalizeMediaStructuredFilters,
 } from "@utils/media/media-query-filters";
 import type {
@@ -138,7 +139,7 @@ export class RelationalMediaModule implements IMediaAdapter {
             }
 
             if (options?.search?.trim()) {
-              const isPg = (this.adapter as any).dialect === "postgresql";
+              const isPg = isPostgresMediaAdapter(this.adapter);
               const qry = `%${escapeLikePattern(options.search.trim())}%`;
               const ESCAPE_CHAR = "\\";
               const filenameCol = this.schema.mediaItems.filename;
@@ -238,7 +239,7 @@ export class RelationalMediaModule implements IMediaAdapter {
       ): Promise<DatabaseResult<PaginatedResult<MediaItem>>> => {
         return this.adapter.wrap(async () => {
           assertTenantContext(options, "media.files.search");
-          const isPg = (this.adapter as any).dialect === "postgresql";
+          const isPg = isPostgresMediaAdapter(this.adapter);
           // Escape LIKE wildcards so user input ("%", "_", "\\") is matched
           // literally — a raw "%" in a search box must not widen the filter to
           // every row. ESCAPE is bound as a parameter (MariaDB-safe).

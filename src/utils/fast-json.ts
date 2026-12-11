@@ -35,7 +35,7 @@ export function fastEscapeString(str: string): string {
 /**
  * Pre-compiled, fast string builder for public/safe user snapshots.
  */
-export function serializeUserSafe(u: Record<string, any>): string {
+export function serializeUserSafe(u: Record<string, unknown>): string {
   if (!u || typeof u !== "object") return "null";
   const id = fastEscapeString(String(u._id ?? u.id ?? ""));
   const email = fastEscapeString(String(u.email ?? ""));
@@ -56,7 +56,7 @@ export function serializeUserSafe(u: Record<string, any>): string {
 /**
  * Pre-compiled, fast string builder for role definitions.
  */
-export function serializeRoleSafe(r: Record<string, any>): string {
+export function serializeRoleSafe(r: Record<string, unknown>): string {
   if (!r || typeof r !== "object") return "null";
   const id = fastEscapeString(String(r._id ?? r.id ?? ""));
   const name = fastEscapeString(String(r.name ?? ""));
@@ -73,7 +73,7 @@ export function serializeRoleSafe(r: Record<string, any>): string {
 /**
  * Pre-compiled, fast string builder for media items.
  */
-export function serializeMediaItemSafe(m: Record<string, any>): string {
+export function serializeMediaItemSafe(m: Record<string, unknown>): string {
   if (!m || typeof m !== "object") return "null";
   const id = fastEscapeString(String(m._id ?? m.id ?? ""));
   const filename = fastEscapeString(String(m.filename ?? ""));
@@ -92,7 +92,7 @@ export function serializeMediaItemSafe(m: Record<string, any>): string {
 /**
  * Pre-compiled, fast string builder for content nodes.
  */
-export function serializeContentNodeSafe(n: Record<string, any>): string {
+export function serializeContentNodeSafe(n: Record<string, unknown>): string {
   if (!n || typeof n !== "object") return "null";
   const id = fastEscapeString(String(n._id ?? n.id ?? ""));
   const name = fastEscapeString(String(n.name ?? ""));
@@ -111,20 +111,21 @@ export function serializeContentNodeSafe(n: Record<string, any>): string {
  * Replaces JSON.stringify({ query, limit, offset, sort, fields, populate }).
  */
 export function serializeQueryShape(
-  query: any,
+  query: unknown,
   limit: number,
   offset: number,
-  sort: any,
-  fields: any,
-  populate: any,
+  sort: unknown,
+  fields: unknown,
+  populate: unknown,
 ): string {
   let queryStr = "";
   if (query && typeof query === "object") {
     // Fast flat key builder
+    const q = query as Record<string, unknown>;
     let isFlat = true;
-    for (const k in query) {
-      if (Object.hasOwn(query, k)) {
-        const val = query[k];
+    for (const k in q) {
+      if (Object.hasOwn(q, k)) {
+        const val = q[k];
         if (val !== null && typeof val === "object") {
           isFlat = false;
           break;

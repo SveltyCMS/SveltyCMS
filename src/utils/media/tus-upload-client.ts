@@ -11,10 +11,12 @@
  */
 
 import { extractUploadErrorMessage } from "./media-utils";
+import { MEDIA_MAX_UPLOAD_BYTES, TUS_UPLOAD_THRESHOLD_BYTES } from "./media-upload-limits";
 
-export const TUS_UPLOAD_THRESHOLD_BYTES = 6 * 1024 * 1024;
+export { TUS_UPLOAD_THRESHOLD_BYTES };
 export const TUS_CHUNK_SIZE = 5 * 1024 * 1024;
-export const TUS_CLIENT_MAX_BYTES = 15 * 1024 * 1024;
+// Same ceiling the server enforces for a TUS session (MEDIA-01).
+export const TUS_CLIENT_MAX_BYTES = MEDIA_MAX_UPLOAD_BYTES;
 const STORAGE_PREFIX = "svelty:tus:";
 const MAX_RETRIES = 3;
 

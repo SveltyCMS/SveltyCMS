@@ -30,11 +30,11 @@ const isTest = !!(
   import.meta.env?.MODE === "test" ||
   import.meta.env?.TEST ||
   (typeof globalThis !== "undefined" &&
-    ((globalThis as any).vitest ||
-      (globalThis as any).vi ||
-      (globalThis as any).__vitest_worker__ ||
-      (globalThis as any).describe ||
-      (globalThis as any).it))
+    ((globalThis as { vitest?: unknown }).vitest ||
+      (globalThis as { vi?: unknown }).vi ||
+      (globalThis as { __vitest_worker__?: unknown }).__vitest_worker__ ||
+      (globalThis as { describe?: unknown }).describe ||
+      (globalThis as { it?: unknown }).it))
 );
 
 // Optional chaining: import.meta.env is undefined outside Vite (plain Node/Bun
@@ -47,8 +47,15 @@ if (!isTest && (import.meta.env?.SSR === false || typeof window !== "undefined")
 
 import { logger } from "@utils/logger";
 import { contentStore } from "@stores/content-registry.svelte";
-import type { DatabaseAdapter } from "@src/databases/db-interface";
-import type { ContentNodeOperation, NavigationNode } from "./types";
+import type {
+  DatabaseAdapter,
+  QueryFilter,
+  FindOptions,
+  BaseQueryOptions,
+  EntityCreate,
+  EntityUpdate,
+} from "@src/databases/db-interface";
+import type { BaseEntity, ContentNodeOperation, NavigationNode } from "./types";
 import { contentSystemBase } from "./index";
 import { setNavigationCacheProvider } from "./content-navigation";
 
@@ -96,11 +103,13 @@ export {
 import { syncContentState } from "./sync-content-state.server";
 
 // Lazy-loaded services (avoid loading on import)
-let contentService: any = null;
-let apiSpecService: any = null;
+type ContentService = (typeof import("./engine.server"))["contentService"];
+type ApiSpecService = (typeof import("@src/services/system/api-spec-service"))["apiSpecService"];
+let contentService: ContentService | null = null;
+let apiSpecService: ApiSpecService | null = null;
 let watcherStarted = false;
 
-async function getServerContentService() {
+async function getServerContentService(): Promise<ContentService> {
   if (!contentService) {
     const mod = await loadEngineModule();
     contentService = mod.contentService;
@@ -108,10 +117,10 @@ async function getServerContentService() {
   return contentService;
 }
 
-async function getServerApiSpecService() {
+async function getServerApiSpecService(): Promise<ApiSpecService> {
   if (!apiSpecService) {
     const mod = await loadApiSpecModule();
-    apiSpecService = (mod as any).apiSpecService || mod;
+    apiSpecService = mod.apiSpecService || (mod as unknown as ApiSpecService);
   }
   return apiSpecService;
 }
@@ -269,25 +278,46 @@ export const contentSystem = {
 
   generateApiSpec,
 
-  async find(collection: string, query: any, options?: any) {
+  async find(
+    collection: string,
+    query: QueryFilter<BaseEntity>,
+    options?: FindOptions<BaseEntity> & { adapter?: DatabaseAdapter },
+  ) {
     const svc = await getServerContentService();
     return svc.find(collection, query, options);
   },
-  async findOne(collection: string, query: any, options?: any) {
+  async findOne(
+    collection: string,
+    query: QueryFilter<BaseEntity>,
+    options?: FindOptions<BaseEntity> & { adapter?: DatabaseAdapter },
+  ) {
     const svc = await getServerContentService();
     return svc.findOne(collection, query, options);
   },
-  async insert(collection: string, data: any, options?: any) {
+  async insert(
+    collection: string,
+    data: EntityCreate<BaseEntity>,
+    options?: BaseQueryOptions & { adapter?: DatabaseAdapter },
+  ) {
     const svc = await getServerContentService();
     return svc.insert(collection, data, options);
   },
   // Adapter contract: crud.update(collection, id, data, options) — id-first.
-  async update(collection: string, id: string, data: any, options?: any) {
+  async update(
+    collection: string,
+    id: string,
+    data: EntityUpdate<BaseEntity>,
+    options?: BaseQueryOptions & { adapter?: DatabaseAdapter },
+  ) {
     const svc = await getServerContentService();
     return svc.update(collection, id, data, options);
   },
   // Adapter contract: crud.delete(collection, id, options) — id-first.
-  async delete(collection: string, id: string, options?: any) {
+  async delete(
+    collection: string,
+    id: string,
+    options?: BaseQueryOptions & { adapter?: DatabaseAdapter },
+  ) {
     const svc = await getServerContentService();
     return svc.delete(collection, id, options);
   },
@@ -325,7 +355,7 @@ export const contentSystem = {
     return svc.upsertContentNodes(operations, tenantId, adapter);
   },
 
-  async search(query: string, options?: any) {
+  async search(query: string, options?: BaseQueryOptions) {
     const svc = await getServerContentService();
     return svc.search(query, options);
   },

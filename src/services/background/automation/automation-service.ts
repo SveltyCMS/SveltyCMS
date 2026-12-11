@@ -73,6 +73,19 @@ export class AutomationService {
 
   // ── Flow CRUD ──────────────────────────────────────────────
 
+  /** A stored flow is usable only when its operation chain is a real array. */
+  private isUsableFlow(flow: unknown): flow is AutomationFlow {
+    if (!flow || typeof flow !== "object") return false;
+    const candidate = flow as Partial<AutomationFlow>;
+    return (
+      typeof candidate.id === "string" &&
+      typeof candidate.name === "string" &&
+      Array.isArray(candidate.operations) &&
+      !!candidate.trigger &&
+      typeof candidate.trigger === "object"
+    );
+  }
+
   /** Get all automation flows for a tenant */
   public async getFlows(tenantId?: string): Promise<AutomationFlow[]> {
     const tid = tenantId || "global";
@@ -95,8 +108,12 @@ export class AutomationService {
       });
       const flows = result.success && Array.isArray(result.data) ? result.data : [];
 
-      // Enforce tenantId consistency
-      const sanitizedFlows = flows.map((f) => ({ ...f, tenantId: tid }));
+      // Enforce tenantId consistency. A malformed row (e.g. `operations` stored
+      // as an object by an older API) is skipped instead of crashing the list
+      // page on `flow.operations.map(...)`.
+      const sanitizedFlows = flows
+        .filter((flow) => this.isUsableFlow(flow))
+        .map((f) => ({ ...f, tenantId: tid }));
 
       this.flowsCache.set(tid, {
         data: sanitizedFlows,

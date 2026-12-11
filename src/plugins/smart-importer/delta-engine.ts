@@ -160,7 +160,7 @@ export async function saveDeltaState(
     crud: {
       findOne: (...args: unknown[]) => Promise<unknown>;
       insert: (...args: unknown[]) => Promise<unknown>;
-      updateOne: (...args: unknown[]) => Promise<unknown>;
+      update: (...args: unknown[]) => Promise<unknown>;
     };
   },
   state: DeltaState,
@@ -183,7 +183,7 @@ export async function saveDeltaState(
   );
 
   if (existing?._id) {
-    await dbAdapter.crud.updateOne(DELTA_STATE_COLLECTION, { _id: existing._id }, payload);
+    await dbAdapter.crud.update(DELTA_STATE_COLLECTION, existing._id, payload);
   } else {
     await dbAdapter.crud.insert(DELTA_STATE_COLLECTION, {
       _id: `${state.sourcePlatform}_${state.collectionName}`,

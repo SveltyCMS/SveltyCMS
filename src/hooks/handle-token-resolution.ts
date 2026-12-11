@@ -109,7 +109,7 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
 
     if (!hasTokens && !needsFlacCheck) return response;
 
-    let body: any;
+    let body: unknown;
     try {
       body = JSON.parse(responseText);
     } catch {

@@ -172,9 +172,18 @@ FIXES:
 	 * FIXED: Widget-aware field name generation
 	 * Handles both simple and complex (multi-input) widgets
 	 */
+	type TranslatableField = {
+		translated?: boolean;
+		label: string;
+		widget?: {
+			translated?: boolean;
+			getTranslatablePaths?: (baseName: string) => string[];
+		};
+	};
+
 	// Updated to handle both generic widgets with simple values and multi-field widgets
-	function getTranslatableFieldPath(collectionName: string, field: any): string[] {
-		const baseName = `${collectionName}.${getFieldName(field)}`;
+	function getTranslatableFieldPath(collectionName: string, field: TranslatableField): string[] {
+		const baseName = `${collectionName}.${getFieldName(field as unknown as Parameters<typeof getFieldName>[0])}`;
 		// Check if widget has a custom path definition (Generic Architecture)
 		if (field.widget?.getTranslatablePaths) {
 			return field.widget.getTranslatablePaths(baseName);
@@ -202,11 +211,7 @@ FIXES:
 		let hasTranslatableFields = false;
 
 		// Iterate through all fields
-		for (const field of currentCollection.fields as {
-			translated?: boolean;
-			label: string;
-			widget?: any;
-		}[]) {
+		for (const field of currentCollection.fields as TranslatableField[]) {
 			if (field.translated) {
 				hasTranslatableFields = true;
 
@@ -234,7 +239,7 @@ FIXES:
 	 */
 	function updateTranslationProgressFromFields(
 		currentCollection: { fields: unknown[]; name?: unknown },
-		currentCollectionValue: Record<string, any>
+		currentCollectionValue: Record<string, unknown>
 	): void {
 		const newProgress = { ...translationProgress.value };
 		let hasUpdates = false;
@@ -248,13 +253,12 @@ FIXES:
 			const newTranslatedSet = new SvelteSet(originalLangProgress.translated);
 			let langHasUpdates = false;
 
-			for (const field of currentCollection.fields as {
-				translated?: boolean;
-				label: string;
-				widget?: any;
-			}[]) {
+			for (const field of currentCollection.fields as TranslatableField[]) {
 				if (field.translated) {
-					const dbFieldName = getFieldName(field, false);
+					const dbFieldName = getFieldName(
+						field as unknown as Parameters<typeof getFieldName>[0],
+						false
+					);
 					const fieldValue = currentCollectionValue[dbFieldName];
 
 					// Get all trackable paths for this field
@@ -270,11 +274,14 @@ FIXES:
 
 						if (subFieldName && fieldValue && typeof fieldValue === 'object') {
 							// For complex widgets, check the language-specific sub-field
-							const langData = (fieldValue as Record<string, any>)[lang];
-							valueToCheck = langData?.[subFieldName];
+							const langData = (fieldValue as Record<string, unknown>)[lang];
+							valueToCheck =
+								langData && typeof langData === 'object'
+									? (langData as Record<string, unknown>)[subFieldName]
+									: undefined;
 						} else if (fieldValue && typeof fieldValue === 'object' && !Array.isArray(fieldValue)) {
 							// Per-field locale record: { en: "Hello", de: "Hallo" }
-							const localeRecord = fieldValue as Record<string, any>;
+							const localeRecord = fieldValue as Record<string, unknown>;
 							// Check if this looks like a locale-keyed object
 							const hasLocaleKeys = availableLanguages.some((l) => l in localeRecord);
 							if (hasLocaleKeys) {
@@ -434,7 +441,7 @@ FIXES:
 	let lastCollectionValueStr = $state<string>('');
 	$effect(() => {
 		const currentCollection = collections.active;
-		const currentCollectionValue = collections.activeValue as Record<string, any>;
+		const currentCollectionValue = collections.activeValue as Record<string, unknown>;
 
 		if (
 			currentCollection?.fields &&

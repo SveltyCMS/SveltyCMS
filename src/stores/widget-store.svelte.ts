@@ -13,7 +13,12 @@ import type { FieldInstance } from "@src/content/types";
 import type { DatabaseAdapter } from "@src/databases/db-interface";
 // Removed static imports to prevent circular dependency with widgets
 // import { coreModules, customModules } from "@src/widgets/scanner";
-import { type WidgetDefinition, type WidgetFactory, type WidgetRecord } from "@src/widgets/types";
+import {
+  type FieldConfig,
+  type WidgetDefinition,
+  type WidgetFactory,
+  type WidgetRecord,
+} from "@src/widgets/types";
 import type { Schema, FieldDefinition } from "@src/content/types";
 import type { WidgetPlaceholder } from "@widgets/placeholder";
 export type { WidgetDefinition, WidgetFactory };
@@ -83,7 +88,7 @@ class WidgetState {
       if (widgetType) {
         const isRequired =
           typeof field === "object" && field !== null && "required" in field
-            ? (field as any).required
+            ? (field as { required?: boolean }).required
             : true;
         if (isRequired) {
           required.add(widgetType);
@@ -91,13 +96,11 @@ class WidgetState {
           optional.add(widgetType);
         }
       }
-      if (
-        typeof field === "object" &&
-        field !== null &&
-        "fields" in field &&
-        Array.isArray((field as any).fields)
-      ) {
-        this.analyzeFields((field as any).fields, required, optional);
+      if (typeof field === "object" && field !== null) {
+        const nested = (field as { fields?: FieldDefinition[] }).fields;
+        if ("fields" in field && Array.isArray(nested)) {
+          this.analyzeFields(nested, required, optional);
+        }
       }
     }
   }
@@ -280,7 +283,7 @@ class WidgetState {
               newWidgetFunctions[widgetName] = fn;
               bucket.push(widgetName);
 
-              const deps = (fn as any).__dependencies;
+              const deps = (fn as WidgetFactory).__dependencies;
               if (deps && Array.isArray(deps) && deps.length > 0) {
                 newDependencyMap[widgetName] = deps;
               }
@@ -331,7 +334,7 @@ class WidgetState {
         const newWidgets: Record<string, FieldInstance> = {};
         for (const [name, fn] of Object.entries(this.widgetFunctions)) {
           // Cast to any first to bypass complex union mismatch if necessary, or better, to its known factory signature
-          newWidgets[name] = (fn as any)({ label: name });
+          newWidgets[name] = (fn as WidgetFactory)({ label: name });
         }
         this.widgets = newWidgets;
 
@@ -418,13 +421,14 @@ class WidgetState {
     }
 
     const updatedFn = Object.assign(
-      (cfg: Record<string, unknown>) => (currentFn as any)({ ...config, ...cfg }),
+      (cfg: Record<string, unknown>) =>
+        (currentFn as WidgetFactory)({ ...config, ...cfg } as FieldConfig),
       currentFn,
     );
 
     // Immutable shallow replacements so `$state.raw` propagates config updates reactively
     this.widgetFunctions = { ...this.widgetFunctions, [name]: updatedFn };
-    this.widgets = { ...this.widgets, [name]: (updatedFn as any)({ label: name }) };
+    this.widgets = { ...this.widgets, [name]: updatedFn({ label: name }) };
   }
 
   async reload(tenantId?: string | null) {

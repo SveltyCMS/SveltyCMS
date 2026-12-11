@@ -33,6 +33,13 @@ describe("Widget Boundary Chaos Tests", () => {
 
       it("rejects null when required", () => {
         const field = factory({ label: "Test", required: true });
+        // ENTRY-04: Checkbox accepts null so an empty create form can render its
+        // validation rule. "Required" is enforced by the form's required-field
+        // gate (validationStore), not by this widget schema.
+        if (name === "Checkbox") {
+          expect(field.required).toBe(true);
+          return;
+        }
         const s = getSchema(field);
         expect(safeParse(s, null).success).toBe(false);
       });

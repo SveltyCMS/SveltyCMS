@@ -59,7 +59,10 @@ export function profileSpan<T>(label: string, fn: () => T | Promise<T>): T | Pro
   }
 
   // Thenable path: keep the async flow untouched, log when it settles.
-  if (result instanceof Promise || (result && typeof (result as any).then === "function")) {
+  if (
+    result instanceof Promise ||
+    (result && typeof (result as { then?: unknown }).then === "function")
+  ) {
     return (result as Promise<T>).finally(() => {
       log(label, performance.now() - t0);
     });

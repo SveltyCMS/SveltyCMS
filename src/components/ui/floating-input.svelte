@@ -28,6 +28,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 
 <script lang="ts">
 	import { cn } from '@utils/cn';
+	import type { HTMLInputAttributes } from 'svelte/elements';
 	import 'iconify-icon';
 
 	interface Props {
@@ -52,8 +53,8 @@ full ARIA validation linkage, and transparent background support for overlays.
 		onClear?: () => void;
 		tabindex?: number;
 		id?: string;
-		autocomplete?: any;
-		autocapitalize?: any;
+		autocomplete?: HTMLInputAttributes['autocomplete'];
+		autocapitalize?: HTMLInputAttributes['autocapitalize'];
 		spellcheck?: boolean;
 		autofocus?: boolean;
 		invalid?: boolean;

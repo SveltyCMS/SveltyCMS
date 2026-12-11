@@ -286,9 +286,8 @@ jobs:
               echo "::group::typecheck (tsc + svelte-check)"
               bun run typecheck
               echo "::endgroup::"
-              echo "::group::bun audit"
-              timeout 60s bun audit --severity=high > bun-audit.log 2>&1 || true
-              cat bun-audit.log
+              echo "::group::dependency audit (new high/critical fail)"
+              set -o pipefail; bun run scripts/security/check-dependency-audit.ts | tee bun-audit.log
               echo "::endgroup::"
               echo "::group::risk & security scanners"
               bun run scripts/security/scan-security-risk.ts --strict
@@ -402,12 +401,15 @@ jobs:
           echo "### 🔒 Dependency Audit (CVE Check)" >> $GITHUB_STEP_SUMMARY
           echo "| Tool | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|------|--------|" >> $GITHUB_STEP_SUMMARY
-          if [ -f bun-audit.log ] && grep -qi "0 vulnerabilities" bun-audit.log; then
-            echo "| bun audit | ✅ No high/critical vulnerabilities |" >> $GITHUB_STEP_SUMMARY
-          elif [ -f bun-audit.log ] && grep -qi "error" bun-audit.log; then
-            echo "| bun audit | ⚠️ Audit completed with warnings/issues |" >> $GITHUB_STEP_SUMMARY
+          # The gate (check-dependency-audit.ts) failed the job above if a new
+          # high/critical advisory landed, so reaching here means the tree is clean
+          # or only carries baselined/reported moderate-low findings.
+          if [ -f bun-audit.log ] && grep -qi "New high/critical advisories" bun-audit.log; then
+            echo "| audit:deps | ❌ New high/critical advisory |" >> $GITHUB_STEP_SUMMARY
+          elif [ -f bun-audit.log ] && grep -qi "New moderate/low advisories" bun-audit.log; then
+            echo "| audit:deps | ⚠️ Baselined; new moderate/low reported (non-failing) |" >> $GITHUB_STEP_SUMMARY
           else
-            echo "| bun audit | ℹ️ Audit completed |" >> $GITHUB_STEP_SUMMARY
+            echo "| audit:deps | ✅ No new high/critical vulnerabilities |" >> $GITHUB_STEP_SUMMARY
           fi
       - name: Upload coverage
         if: matrix.task == '04-unit' && success()

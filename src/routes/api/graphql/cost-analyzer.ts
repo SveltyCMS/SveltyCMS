@@ -123,7 +123,15 @@ export function matchCollectionQuery(
   const result: MatchedCollectionQuery = { field, selections, limit: 50, page: 1 };
 
   if (rawArgs) {
-    applyArgTokens(rawArgs, result, variables);
+    // API-07: an argument the shortcut does not implement (`take`, `where`,
+    // `orderBy`, …) must fall through to the full Yoga resolver so results stay
+    // consistent with the documented GraphQL API. `applyArgTokens` returns false
+    // when it sees one.
+    const handled = applyArgTokens(rawArgs, result, variables);
+    if (!handled) {
+      if (cacheable) cacheCollectionQuery(rawQuery, null);
+      return null;
+    }
   }
 
   if (cacheable) cacheCollectionQuery(rawQuery, result);
@@ -147,9 +155,10 @@ function applyArgTokens(
   rawArgs: string,
   result: MatchedCollectionQuery,
   variables?: Record<string, any>,
-): void {
+): boolean {
   const argRegex =
     /([A-Za-z0-9_]+)\s*:\s*(?:\$([A-Za-z0-9_]+)|"([^"]*)"|([0-9.]+)|(true|false)|\{([^}]*)\})/g;
+  let handled = true;
   let m: RegExpExecArray | null;
   while ((m = argRegex.exec(rawArgs)) !== null) {
     const key = m[1];
@@ -163,8 +172,11 @@ function applyArgTokens(
     if (objVal !== undefined) {
       if (key === "filter" && !objVal.includes("{") && !objVal.includes("}")) {
         result.filter = parseFlatObject(objVal);
+      } else if (key === "pagination") {
+        handled = applyArgTokens(objVal, result, variables) && handled;
       } else {
-        applyArgTokens(objVal, result, variables);
+        // Object argument the shortcut does not implement (e.g. `where: {…}`).
+        handled = false;
       }
       continue;
     }
@@ -196,8 +208,12 @@ function applyArgTokens(
       if (varName && variables && typeof variables[varName] === "object") {
         result.filter = variables[varName];
       }
+    } else {
+      // Unrecognized scalar argument (take, where, orderBy, …) — Yoga handles it.
+      handled = false;
     }
   }
+  return handled;
 }
 
 /** Parses `limit: 10, page: 2`-style flat object tokens into a plain object. */

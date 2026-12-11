@@ -12,11 +12,12 @@
  */
 
 import { logger } from "@utils/logger";
-import { AppError, raise } from "@utils/error-handling";
+import { AppError, getErrorMessage, raise } from "@utils/error-handling";
 import { checkForUpdates } from "@services/core/version-service";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import type { User } from "@src/databases/auth/types";
 import { successResponse, rawResponse } from "./base";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { isAdminCaller } from "@utils/security/user-attribute-policy";
@@ -33,6 +34,10 @@ const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
 );
 
 const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
+
+const loadPostWriteModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/sdk/namespaces/collections/post-write"),
+);
 
 // ─── Lazy-loaded service singletons ──────────────────────────────────────────
 
@@ -264,7 +269,7 @@ async function handleOpenApiSpec(event: RequestEvent, tenantId: DatabaseId, url:
   const service = await getApiSpecService();
 
   // AI Reconnaissance Blinding: only authenticated admins can view the full spec
-  if (!event.locals.isAdmin && !(event.locals as any).__testBypass) {
+  if (!event.locals.isAdmin && !event.locals.__testBypass) {
     raise(
       403,
       "Full OpenAPI specification is restricted to administrative roles to prevent automated reconnaissance.",
@@ -348,15 +353,15 @@ async function handleSendMail(event: RequestEvent, cms: LocalCMS, tenantId: Data
     return successResponse(event, {
       message: "Email sent successfully",
     });
-  } catch (err: any) {
+  } catch (err) {
     if (err instanceof AppError) throw err;
-    raise(500, `Email send failed: ${err.message}`, "EMAIL_SEND_ERROR");
+    raise(500, `Email send failed: ${getErrorMessage(err)}`, "EMAIL_SEND_ERROR");
   }
 }
 
 // ─── Debug Handler ───────────────────────────────────────────────────────────
 
-async function handleDebug(event: RequestEvent, tenantId: DatabaseId, user: any) {
+async function handleDebug(event: RequestEvent, tenantId: DatabaseId, user: User | null) {
   if (!event.locals.isAdmin) raise(403, "Access denied");
 
   return successResponse(event, {
@@ -411,7 +416,9 @@ async function handleTrashRoutes(
           },
         );
         return r.success && r.data
-          ? r.data.map((item: any) => toTrashItem(item, collectionId, schema.name || collectionId))
+          ? r.data.map((item: unknown) =>
+              toTrashItem(item, collectionId, schema.name || collectionId),
+            )
           : [];
       });
 
@@ -437,6 +444,37 @@ async function handleTrashRoutes(
       tenantId: tenantId as DatabaseId,
     });
     if (!result.success) raise(500, result.message || "Failed to restore item");
+
+    // Emit `entry:restore` on the same coalesced outbox queue as the write lane.
+    // Fire-and-forget: the restore is already committed, so schema loading and
+    // event scheduling must never delay or fail the HTTP response.
+    void (async () => {
+      try {
+        const { contentSystem } = await loadContentModule();
+        const schemas = await contentSystem.getCollections(tenantId);
+        const schema = schemas.find((s) => String(s._id) === String(collectionId));
+        if (!schema) {
+          logger.debug(
+            `[Trash] No schema for collection '${collectionId}' — skipping entry:restore event`,
+          );
+          return;
+        }
+        const { scheduleEntryRestoreEvent } = await loadPostWriteModule();
+        // `crud.restore` returns no row payload, so pass the minimal identity fallback.
+        scheduleEntryRestoreEvent(
+          schema,
+          String(collectionId),
+          tenantId,
+          String(entryId),
+          { _id: entryId },
+          locals.user,
+        );
+      } catch (err: unknown) {
+        // catch-allow: side-effect scheduling after a committed restore must not surface
+        logger.debug("[Trash] Failed to schedule entry:restore event:", err);
+      }
+    })();
+
     return successResponse(event, { restored: true });
   }
 

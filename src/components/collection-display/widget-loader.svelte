@@ -31,14 +31,15 @@ rather than bundling all widgets upfront.
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { logger } from '@utils/logger';
 	import { safeParse } from 'valibot';
+	import type { Component as SvelteComponent } from 'svelte';
 
 	interface Props {
 		collectionName?: string;
 		field: FieldInstance;
-		loader: () => Promise<{ default: any }>;
+		loader: () => Promise<{ default: unknown }>;
 		tenantId?: string | null;
-		value?: any;
-		WidgetData?: Record<string, any>;
+		value?: unknown;
+		WidgetData?: Record<string, unknown>;
 		/**
 		 * Effective requiredness for conditional fields (`requiredIf`). When set and
 		 * different from `field.required`, the widget receives a memoized copy.
@@ -67,7 +68,7 @@ rather than bundling all widgets upfront.
 			: { ...field, required: requiredOverride }
 	);
 
-	let component: any = $state(null);
+	let component = $state<SvelteComponent | null>(null);
 	let loading = $state(true);
 	let error = $state<Error | null>(null);
 	const UNSET = Symbol('UNSET');
@@ -145,7 +146,7 @@ rather than bundling all widgets upfront.
 			error = null;
 
 			const module = await loader();
-			component = module.default;
+			component = module.default as SvelteComponent;
 
 			logger.debug('[WidgetLoader] Component loaded:', {
 				widget: field.widget?.Name || 'unknown',

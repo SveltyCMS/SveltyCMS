@@ -136,6 +136,7 @@ function platformFallback(platform: string): string {
       return "pages";
     case "csv":
     case "webflow":
+    case "json":
       return "imported_data";
     default:
       return platform && platform !== "unknown"

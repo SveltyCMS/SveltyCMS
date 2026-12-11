@@ -268,7 +268,7 @@
 		}
 	}
 
-	async function fetchTokens() {
+	async function fetchTokens(options: { bypassCache?: boolean } = {}) {
 		const pageVal = smartTable.pagination.currentPage;
 		const pageSizeVal = smartTable.pagination.pageSize;
 		const sortingVal = smartTable.sort;
@@ -282,6 +282,12 @@
 				params.set('page', String(pageVal));
 				params.set('limit', String(pageSizeVal));
 				params.set('sort', sortingVal.sortedBy || 'createdAt');
+				if (options.bypassCache) {
+					// A list read right after a create/delete must not be answered from
+					// the response cache (invalidation is debounced), so ask for a fresh
+					// row set explicitly.
+					params.set('nocache', 'true');
+				}
 				if (sortingVal.isSorted !== 0) {
 					params.set('order', sortingVal.isSorted === 1 ? 'asc' : 'desc');
 				}
@@ -368,7 +374,7 @@
 			});
 
 			if (response.success) {
-				await fetchTokens();
+				await fetchTokens({ bypassCache: true });
 				toast.success(`Token generated for ${currentNewTokenName}`);
 				newTokenName = '';
 				selectedPermissions = [];
@@ -392,7 +398,7 @@
 				try {
 					const response = await deleteWebsiteTokenById(id);
 					if (response.success) {
-						await fetchTokens();
+						await fetchTokens({ bypassCache: true });
 						toast.success('Token deleted.');
 					} else {
 						toast.error(response.message || 'Failed to delete token');
@@ -420,7 +426,7 @@
 							if (successCount > 0) {
 								toast.success(`${successCount} tokens deleted.`);
 								smartTable.clearSelection();
-								await fetchTokens();
+								await fetchTokens({ bypassCache: true });
 							} else {
 								toast.error('Failed to delete selected tokens');
 							}
@@ -824,38 +830,52 @@
 							{#each displayTableHeaders.filter((h: TableHeader) => h.visible) as header (header.id)}
 								<td class={SMART_TABLE_TD} style={smartTable.getColumnWidthStyle(header.key)}>
 									{#if header.key === 'token'}
+										{@const tokenText =
+											typeof token.token === 'string' && token.token.length > 0
+												? token.token
+												: null}
 										<div class="flex items-center gap-2">
 											<code class="bg-(--admin-bg-card) px-2 py-1 rounded">
-												{showSecretMap[token._id]
-													? token.token
-													: `${token.token.slice(0, 4)}••••••••${token.token.slice(-4)}`}
+												{#if tokenText}
+													{showSecretMap[token._id]
+														? tokenText
+														: `${tokenText.slice(0, 4)}••••••••${tokenText.slice(-4)}`}
+												{:else}
+													<!-- copy:ignore -->
+													<span
+														aria-label="Token secret unavailable"
+														class="text-(--admin-text-muted)">••••••••••••</span
+													>
+												{/if}
 											</code>
-											<div class="flex gap-1" aria-live="polite">
-												<Button
-													variant="surface"
-													onclick={() => (showSecretMap[token._id] = !showSecretMap[token._id])}
-													aria-label={showSecretMap[token._id] ? 'Hide token' : 'Show token'}
-													class="p-0! min-w-0"
-												>
-													<iconify-icon
-														icon={showSecretMap[token._id]
-															? 'mdi:eye-off-outline'
-															: 'mdi:eye-outline'}
-														width={20}
-													></iconify-icon>
-												</Button>
-												<Button
-													variant="surface"
-													onclick={async () => {
-														await navigator.clipboard.writeText(token.token);
-														toast.success('Token copied to clipboard');
-													}}
-													aria-label={tokens_copy_aria()}
-													class="p-0! min-w-0"
-												>
-													<iconify-icon icon="mdi:clipboard-outline" width={20}></iconify-icon>
-												</Button>
-											</div>
+											{#if tokenText}
+												<div class="flex gap-1" aria-live="polite">
+													<Button
+														variant="surface"
+														onclick={() => (showSecretMap[token._id] = !showSecretMap[token._id])}
+														aria-label={showSecretMap[token._id] ? 'Hide token' : 'Show token'}
+														class="p-0! min-w-0"
+													>
+														<iconify-icon
+															icon={showSecretMap[token._id]
+																? 'mdi:eye-off-outline'
+																: 'mdi:eye-outline'}
+															width={20}
+														></iconify-icon>
+													</Button>
+													<Button
+														variant="surface"
+														onclick={async () => {
+															await navigator.clipboard.writeText(tokenText);
+															toast.success('Token copied to clipboard');
+														}}
+														aria-label={tokens_copy_aria()}
+														class="p-0! min-w-0"
+													>
+														<iconify-icon icon="mdi:clipboard-outline" width={20}></iconify-icon>
+													</Button>
+												</div>
+											{/if}
 										</div>
 									{:else if header.key === 'createdAt'}
 										{formatDate(token.createdAt)}

@@ -98,10 +98,6 @@
 	const isCompact = $derived(size.h === 1);
 	const isFull = $derived(size.h >= 3);
 
-	const SPARKLINE_MAX = 30;
-	let responseTimeHistory = $state<number[]>([]);
-	let cacheHitHistory = $state<number[]>([]);
-
 	function computeHealth(m: UnifiedMetrics) {
 		const { errorRate, avgResponseTime } = m.requests;
 		const authSuccess = m.authentication.successRate;
@@ -141,19 +137,6 @@
 		return 'text-success-500';
 	}
 
-	function pushSparkline(arr: number[], val: number): number[] {
-		const next = [...arr, val];
-		return next.length > SPARKLINE_MAX ? next.slice(next.length - SPARKLINE_MAX) : next;
-	}
-
-	function recordMetrics(m: UnifiedMetrics) {
-		responseTimeHistory = pushSparkline(responseTimeHistory, m.requests.avgResponseTime);
-		cacheHitHistory = pushSparkline(
-			cacheHitHistory,
-			(m.api.cacheHitRate + m.authentication.cacheHitRate) / 2
-		);
-	}
-
 	function fmtMs(ms: number): string {
 		if (ms < 1) return '<1ms';
 		return ms < 1000 ? `${ms.toFixed(0)}ms` : `${(ms / 1000).toFixed(1)}s`;
@@ -173,8 +156,6 @@
 >
 	{#snippet children({ data })}
 		{@const m = data as UnifiedMetrics | null}
-
-		{#if m}{recordMetrics(m)}{/if}
 
 		{#if !m}
 			<div class="flex h-full items-center justify-center">

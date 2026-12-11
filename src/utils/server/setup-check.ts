@@ -47,7 +47,7 @@ let setupStatusCheckedAt = 0;
  */
 const SETUP_DB_STATUS_RECHECK_TTL_MS = 60_000;
 
-/** Typed handle for setup-process globals (replaces `globalThis as any`). */
+/** Typed handle for setup-process globals (replaces an untyped `globalThis` cast). */
 const setupGlobal = globalThis as typeof globalThis & {
   __SVELTY_SETUP_FORCED_COMPLETE__?: boolean | null;
 };
@@ -139,7 +139,7 @@ export async function isSetupCompleteAsync(): Promise<boolean> {
     setupStatusCheckedDb = true;
     setupStatusCheckedAt = Date.now();
     return true;
-  } catch (err: any) {
+  } catch (err) {
     // Fail safe to false to stay in setup mode if DB is unreachable
     logger.error("[setupCheck] Deep check failed:", err);
     return false;

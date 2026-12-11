@@ -14,7 +14,7 @@ const TTL_SECONDS = 3600;
 /**
  * Saves a payload and returns its ID. Auto-expires after TTL.
  */
-export async function saveTempPayload(data: any): Promise<string> {
+export async function saveTempPayload(data: unknown): Promise<string> {
   const id = `job-payload:${generateUUID()}`;
   await cacheService.set(id, data, TTL_SECONDS, "global");
   return id;
@@ -23,13 +23,15 @@ export async function saveTempPayload(data: any): Promise<string> {
 /**
  * Retrieves a payload by ID. Payloads are consumed (one-time read).
  */
-export async function getTempPayload(id: string): Promise<any | null> {
-  const data = await cacheService.get<any>(id, "global");
+export async function getTempPayload<T = Record<string, unknown>[]>(
+  id: string,
+): Promise<T | undefined> {
+  const data = await cacheService.get<T>(id, "global");
   if (data !== undefined && data !== null) {
     await cacheService.delete(id, "global");
     return data;
   }
-  return null;
+  return undefined;
 }
 
 /**

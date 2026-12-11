@@ -29,13 +29,13 @@ export const debounce = {
    * @param func  The function to debounce
    * @param wait  Delay in milliseconds (default 300)
    */
-  create: <T extends (...args: any[]) => any>(
+  create: <T extends (...args: never[]) => unknown>(
     func: T,
     wait = 300,
   ): ((...args: Parameters<T>) => void) & { cancel: () => void } => {
     let timeout: ReturnType<typeof setTimeout> | null = null;
 
-    const debounced = function (this: any, ...args: Parameters<T>) {
+    const debounced = function (this: unknown, ...args: Parameters<T>) {
       if (timeout) clearTimeout(timeout);
 
       timeout = setTimeout(() => {

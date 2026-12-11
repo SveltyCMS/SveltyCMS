@@ -27,6 +27,7 @@ import {
 } from "@plugins/smart-importer/import-runner";
 import { getKnownMappingsForFormat } from "@plugins/smart-importer/known-mappings";
 import { detectCsv } from "@plugins/smart-importer/csv-detect";
+import { detectJsonFormat } from "@plugins/smart-importer/json-detect";
 import {
   inferTargetCollectionFromMigration,
   resolveTargetCollection,
@@ -153,42 +154,25 @@ export const actions = {
         format = "drupal";
         fieldMappings = getKnownMappingsForFormat("drupal");
         contentTypes = ["node"];
-      } else if (ext === "json") {
+      } else if (ext === "json" || /^\s*[[{]/.test(header)) {
         try {
-          const parsed = JSON.parse(text.slice(0, 10000));
-          if (parsed.entries && parsed.contentTypes) {
-            format = "contentful";
-          } else if (parsed.stories) {
-            format = "storyblok";
-          } else if (parsed.results?.[0]?.data) {
-            format = "prismic";
-          } else if (parsed.data && typeof parsed.data === "object") {
-            format = "strapi";
-            fieldMappings = getKnownMappingsForFormat("strapi");
-            const items = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
-            contentTypes = [
-              ...new Set(items.map((i: any) => i.type || "entry").filter(Boolean)),
-            ] as string[];
-          } else if (parsed.collections || (parsed.data && Array.isArray(parsed.data))) {
-            format = parsed.metadata ? "sveltycms" : "directus";
-            fieldMappings = getKnownMappingsForFormat("directus");
-          } else if (parsed.jsonapi || parsed.included) {
-            format = "drupal";
-            fieldMappings = getKnownMappingsForFormat("drupal");
-            const items = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
-            contentTypes = [
-              ...new Set(
-                items.map((i: any) => i.type?.replace("node--", "") || "node").filter(Boolean),
-              ),
-            ] as string[];
-          } else if (Array.isArray(parsed)) {
-            format = "sanity";
-          }
-          estimatedCount = Array.isArray(parsed.data)
-            ? parsed.data.length
-            : Array.isArray(parsed)
-              ? parsed.length
-              : 0;
+          const parsed = JSON.parse(text);
+          const detection = detectJsonFormat(parsed);
+          format = detection.format;
+          fieldMappings =
+            detection.fieldMappings.length > 0
+              ? detection.fieldMappings
+              : getKnownMappingsForFormat(format);
+          contentTypes = detection.contentTypes;
+          estimatedCount = Array.isArray(parsed)
+            ? parsed.length
+            : Array.isArray(parsed?.data)
+              ? parsed.data.length
+              : Array.isArray(parsed?.records)
+                ? parsed.records.length
+                : Array.isArray(parsed?.results)
+                  ? parsed.results.length
+                  : 0;
         } catch {
           format = "unknown";
         }
@@ -299,6 +283,7 @@ export const actions = {
             ? `Delta: all ${prepared.delta.skipped} entries unchanged`
             : "No entries found after filtering",
           delta: prepared?.delta,
+          importReport: prepared?.envelope.importReport,
         });
       }
 
@@ -334,6 +319,7 @@ export const actions = {
         format,
         collectionId,
         estimatedItems: prepared.envelope.entries.length,
+        importReport: prepared.envelope.importReport,
         filterReport: prepared.filterReport,
         delta: prepared.delta,
         schemaDiff,

@@ -60,7 +60,7 @@ const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"
 // ─── O(1) Template Registry ────────────────────────────────────────────
 
 // Must be a literal `import.meta.glob(...)` call: Vite only rewrites that
-// exact syntax. Guarding it with `(import.meta as any).glob ? ... : {}` leaves
+// exact syntax. Guarding it with a runtime `import.meta.glob` check leaves
 // the ternary in the Node build, where `import.meta.glob` is undefined — the
 // registry then becomes empty and every template lookup fails at runtime.
 const svelteEmailModules = import.meta.glob("../components/emails/*.svelte");

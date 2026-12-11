@@ -96,3 +96,6 @@ tests/e2e/.auth/
 tests/e2e/.media/
 tests/e2e/.flake-history.jsonl
 tests/integration/.media/
+
+# Local audit scratch (source reports/PDFs) — never commit
+/audit-tmp/

@@ -1,11 +1,21 @@
 /**
  * @file src/routes/api/preview/+server.ts
- * @description Draft-mode handshake for live preview (sets cookies, redirects to target page).
+ * @description Draft-mode handshake and Live Preview authorization.
+ *
+ * GET  — signed-token handshake (sets cookies, redirects to the target page).
+ * POST — Live Preview authorize (also available at `/api/preview/authorize`).
+ *
+ * `/api/preview` is a public route at the middleware layer, so POST must enforce
+ * its own CSRF + authentication + collection-read checks (see the shared
+ * handler). This is what lets editors and reviewers use Live Preview without a
+ * static `api:preview` role map entry.
  */
 
-// public-endpoint: authenticates with previewService.validateToken (signed, expiring token) — no session required
+// public-endpoint: GET authenticates with previewService.validateToken (signed,
+// expiring token); POST runs handlePreviewAuthorize, which requires a session.
 
 import { previewService } from "@src/services/content/preview-service";
+import { handlePreviewAuthorize } from "@src/services/content/preview-authorize-server";
 import { redirect } from "@sveltejs/kit";
 import { raise } from "@utils/error-handling";
 import type { RequestHandler } from "./$types";
@@ -84,3 +94,5 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
   }
   throw redirect(307, `${target}?preview_token=${encodeURIComponent(previewToken)}`);
 };
+
+export const POST: RequestHandler = async (event) => handlePreviewAuthorize(event);

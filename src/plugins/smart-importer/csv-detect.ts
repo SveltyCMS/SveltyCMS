@@ -247,7 +247,7 @@ export function countCsvRows(text: string, hasTrailingNewline = true): number {
   return Math.max(0, records + (hasTrailingNewline ? 0 : 1) - 1);
 }
 
-function inferMappings(headers: string[]): CsvFieldMapping[] {
+export function inferMappingsForHeaders(headers: string[]): CsvFieldMapping[] {
   const usedTargets = new Set<string>();
 
   return headers.map((header) => {
@@ -306,10 +306,28 @@ export function detectCsv(text: string, preferredDelimiter?: string): CsvDetecti
     .filter(Boolean);
   if (headers.length < 2) return null;
 
+  // Count only rows the parser will accept, so the upload step and the dry run
+  // show the same number. A malformed row (wrong column count) is not counted.
+  const parsedRows = splitDelimitedRows(text, best.delimiter).filter((row) =>
+    row.some((cell) => cell.trim()),
+  );
+  const headerIndex = parsedRows.findIndex(
+    (row) => row.length === headers.length && row.every((cell, i) => cell.trim() === headers[i]),
+  );
+  let acceptedRows = 0;
+  if (headerIndex >= 0) {
+    for (let i = headerIndex + 1; i < parsedRows.length; i++) {
+      if (parsedRows[i].length === headers.length) acceptedRows++;
+    }
+  }
+
   return {
     delimiter: best.delimiter,
     headers,
-    mappings: inferMappings(headers),
-    estimatedCount: Math.max(0, countCsvRows(text, /\r?\n$/.test(text)) - best.index),
+    mappings: inferMappingsForHeaders(headers),
+    estimatedCount:
+      headerIndex >= 0
+        ? acceptedRows
+        : Math.max(0, countCsvRows(text, /\r?\n$/.test(text)) - best.index),
   };
 }

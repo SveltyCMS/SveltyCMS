@@ -20,7 +20,8 @@ vi.mock("@src/services/sdk/namespaces/collections/lazy-services", async (importO
 });
 
 vi.mock("@src/services/background/workflow-presence", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@src/services/background/workflow-presence")>();
+  const actual =
+    await importOriginal<typeof import("@src/services/background/workflow-presence")>();
   return {
     ...actual,
     workflowKnownAbsent: vi.fn().mockReturnValue(false),
@@ -89,12 +90,7 @@ describe("CollectionsNamespace Admin direct publish workflow sync (F-019)", () =
     );
 
     expect(assertPublishAllowedMock).toHaveBeenCalledTimes(1);
-    expect(assertPublishAllowedMock).toHaveBeenCalledWith(
-      "col-1",
-      "default",
-      adminUser,
-      "entry-1",
-    );
+    expect(assertPublishAllowedMock).toHaveBeenCalledWith("col-1", "default", adminUser, "entry-1");
   });
 
   it("calls assertPublishAllowed on admin create with status=publish", async () => {

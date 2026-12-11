@@ -208,6 +208,22 @@ describe("inbox scope is the caller's own roles", () => {
     expect(forReviewer2.messages[0]?.readAt).toBeNull();
   });
 
+  it("presents a resolved review request as resolved, not still waiting (F-014)", async () => {
+    store.rows = [
+      {
+        ...REVIEWER_ROW,
+        metadata: { resolvedAt: "2026-01-02T09:00:00Z", resolvedToState: "published" },
+      },
+    ];
+
+    const data = await callLoad(reviewer);
+    const message = data.messages[0];
+
+    expect(message.resolvedAt).toBe("2026-01-02T09:00:00.000Z");
+    expect(message.body).not.toMatch(/is waiting/i);
+    expect(message.subject).toMatch(/resolved/i);
+  });
+
   it("projects validated internal metadata.url paths and strips unsafe external URLs", async () => {
     store.rows = [
       {

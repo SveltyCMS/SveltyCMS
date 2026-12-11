@@ -93,6 +93,7 @@ vi.mock("@utils/hook-utils", () => ({
 }));
 
 import { load as loadHome } from "../../../src/routes/(site)/+page.server";
+import { load as loadSlugPage } from "../../../src/routes/(site)/[...slug]/+page.server";
 import { load as loadShop } from "../../../src/routes/(site)/shop/+page.server";
 import { load as loadCheckout } from "../../../src/routes/(site)/checkout/+page.server";
 import { load as loadLegalPage } from "../../../src/routes/(site)/legal/[page]/+page.server";
@@ -237,6 +238,52 @@ describe("(site) page server loaders", () => {
     await expect(
       loadHome(
         makeEvent<typeof loadHome>({
+          parent: { contentLanguage: "en", isDraft: false },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("returns the localized payload for a public catch-all page", async () => {
+    mocks.resolveSitePage.mockResolvedValue({ title: "Impressum", status: "publish" });
+    mocks.localizeSitePage.mockImplementation((page: Record<string, unknown>) => ({
+      ...page,
+      language: "en",
+    }));
+
+    const pageData = await loadSlugPage(
+      makeEvent<typeof loadSlugPage>({
+        locals: { tenantId: "tenant-1" },
+        params: { slug: "impressum" },
+        parent: { contentLanguage: "en", isDraft: false, isPreview: false, siteName: "SveltyCMS" },
+      }),
+    );
+
+    expect(pageData).toMatchObject({
+      page: { title: "Impressum", status: "publish" },
+      localized: { title: "Impressum", language: "en" },
+      slug: "impressum",
+    });
+    expect(mocks.resolveSitePage).toHaveBeenCalledWith(
+      expect.objectContaining({ pathname: "/impressum", tenantId: "tenant-1", draft: false }),
+    );
+  });
+
+  it("rejects an unresolved or unpublished catch-all page with 404 (PREVIEW-MIG-03)", async () => {
+    await expect(
+      loadSlugPage(
+        makeEvent<typeof loadSlugPage>({
+          params: { slug: "missing" },
+          parent: { contentLanguage: "en", isDraft: false },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+
+    mocks.resolveSitePage.mockResolvedValue({ title: "Draft", status: "draft" });
+    await expect(
+      loadSlugPage(
+        makeEvent<typeof loadSlugPage>({
+          params: { slug: "impressum" },
           parent: { contentLanguage: "en", isDraft: false },
         }),
       ),

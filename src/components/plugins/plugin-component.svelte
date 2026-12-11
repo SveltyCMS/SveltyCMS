@@ -5,19 +5,21 @@
 
 <script lang="ts">
 	import { getPluginComponent, peekPluginComponent } from '@src/plugins/client';
-	import { untrack } from 'svelte';
+	import { untrack, type Component as SvelteComponent } from 'svelte';
 
 	interface Props {
 		componentName: string;
 		pluginId: string;
-		[key: string]: any; // Props to pass to the plugin component
+		[key: string]: unknown; // Props to pass to the plugin component
 	}
 
 	const { pluginId, componentName, ...restProps }: Props = $props();
 
 	// Eager peek is a one-time init (registry is warm at mount) — untrack makes
 	// the intentional non-reactivity explicit and silences the rune lint.
-	let Component: any = $state(untrack(() => peekPluginComponent(pluginId, componentName)));
+	let Component = $state<SvelteComponent | null>(
+		untrack(() => peekPluginComponent(pluginId, componentName)) as SvelteComponent | null
+	);
 	let loading = $state(untrack(() => !Component));
 	let error = $state(false);
 	// Which (pluginId:componentName) the loaded Component belongs to — stateful
@@ -28,7 +30,7 @@
 		const key = `${pluginId}:${componentName}`;
 		const warmed = peekPluginComponent(pluginId, componentName);
 		if (warmed) {
-			Component = warmed;
+			Component = warmed as SvelteComponent;
 			loading = false;
 			error = false;
 			loadedKey = key;

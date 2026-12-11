@@ -28,6 +28,7 @@ import {
   type DocumentNode,
   type HtmlPasteConfig,
   type NodeHtmlExporter,
+  type CommandContext,
 } from "svedit";
 
 function generateSveditNodeId(length = 16): string {
@@ -87,8 +88,7 @@ const sessionConfig = {
     image: ImageNode,
     cta: CtaNode,
   },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  create_commands_and_keymap: (context: any) => {
+  create_commands_and_keymap: (context: CommandContext) => {
     const commands = {
       select_all: new SelectAllCommand(context),
       insert_default_node: new InsertDefaultNodeCommand(context),

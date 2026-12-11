@@ -40,7 +40,10 @@ export function getFastSetupCacheGeneration(): number {
  */
 export function isSetupComplete(): boolean {
   // 1. Force-complete overrides (for benchmarking/setup workflows)
-  const g = globalThis as any;
+  const g = globalThis as typeof globalThis & {
+    __SVELTY_SETUP_FORCED_COMPLETE__?: boolean;
+    __SVELTY_SETUP_COMPLETE__?: boolean;
+  };
   if (
     g.__SVELTY_SETUP_FORCED_COMPLETE__ ||
     g.__SVELTY_SETUP_COMPLETE__ ||

@@ -97,4 +97,20 @@ describe("matchCollectionQuery (fast-path)", () => {
   it("keeps the default 50 when no limit is given", () => {
     expect(matchCollectionQuery(`query { Articles { _id } }`)?.limit).toBe(50);
   });
+
+  // API-07: arguments the shortcut does not implement must fall through to Yoga
+  // so `take`, `where` and `orderBy` are honoured instead of silently ignored.
+  it("rejects take so the full resolver honours it (API-07)", () => {
+    expect(matchCollectionQuery(`query { Pages(take: 1) { _id } }`)).toBeNull();
+  });
+
+  it("rejects where so the full resolver honours it (API-07)", () => {
+    expect(
+      matchCollectionQuery(`query { Pages(where: { status: "published" }) { _id } }`),
+    ).toBeNull();
+  });
+
+  it("rejects orderBy so the full resolver honours it (API-07)", () => {
+    expect(matchCollectionQuery(`query { Pages(orderBy: "createdAt:desc") { _id } }`)).toBeNull();
+  });
 });

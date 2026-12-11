@@ -55,7 +55,9 @@ const hotkeys = new Map<string, HotkeyBucket>();
 
 const isMac =
   typeof navigator !== "undefined"
-    ? /Mac|iPod|iPhone|iPad/.test(navigator.userAgent || (navigator as any).platform)
+    ? /Mac|iPod|iPhone|iPad/.test(
+        navigator.userAgent || (navigator as Navigator & { platform?: string }).platform,
+      )
     : false;
 
 const MOD = isMac ? "meta" : "ctrl";
