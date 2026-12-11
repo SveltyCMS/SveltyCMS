@@ -722,12 +722,14 @@ export class ConfigService {
             );
             if (existing) {
               const result = await adapter.auth.updateRole(existing._id, role as any, {
-                tenantId: tenantId as any,
+                tenantId: tenantId as DatabaseId,
               });
               assertWriteApplied(item, result);
               logger.debug(`Updated role: ${item.name}`);
             } else {
-              const result = await adapter.auth.createRole(role, { tenantId: tenantId as any });
+              const result = await adapter.auth.createRole(role, {
+                tenantId: tenantId as DatabaseId,
+              });
               assertWriteApplied(item, result);
               logger.debug(`Imported role: ${item.name}`);
             }
@@ -745,7 +747,7 @@ export class ConfigService {
             const e = item.entity as Record<string, unknown>;
             const result = await adapter.system.preferences.set(e.key as string, e.value, {
               scope: "system",
-              tenantId: (tenantId as string | null) ?? (null as any),
+              tenantId: (tenantId as DatabaseId | null) ?? null,
             });
             assertWriteApplied(item, result);
             logger.debug(`Imported setting: ${item.name}`);
@@ -757,8 +759,8 @@ export class ConfigService {
           if (adapter.system?.widgets) {
             const w = item.entity as Record<string, unknown>;
             const result = w.isActive
-              ? await adapter.system.widgets.activate(item.uuid as any)
-              : await adapter.system.widgets.deactivate(item.uuid as any);
+              ? await adapter.system.widgets.activate(item.uuid as DatabaseId)
+              : await adapter.system.widgets.deactivate(item.uuid as DatabaseId);
             assertWriteApplied(item, result);
             logger.debug(`Imported widget state: ${item.name}`);
           }
@@ -774,7 +776,9 @@ export class ConfigService {
             );
             const written = existing
               ? await adapter.system.themes.update(existing._id, themeData as any)
-              : await adapter.system.themes.ensure(themeData as any, { tenantId: tenantId as any });
+              : await adapter.system.themes.ensure(themeData as any, {
+                  tenantId: tenantId as DatabaseId,
+                });
             assertWriteApplied(item, written);
             if (themeData.isActive) {
               assertWriteApplied(item, await adapter.system.themes.setDefault(themeData._id));
@@ -824,7 +828,7 @@ export class ConfigService {
     try {
       switch (item.type) {
         case "collection": {
-          const result = await adapter.crud.delete("content_nodes", item.uuid as any, {
+          const result = await adapter.crud.delete("content_nodes", item.uuid as DatabaseId, {
             tenantId: (tenantId as DatabaseId | null) ?? null,
           });
           assertWriteApplied(item, result);
@@ -834,8 +838,8 @@ export class ConfigService {
 
         case "role": {
           if (adapter.auth) {
-            const result = await adapter.auth.deleteRole(item.uuid as any, {
-              tenantId: tenantId as any,
+            const result = await adapter.auth.deleteRole(item.uuid as DatabaseId, {
+              tenantId: tenantId as DatabaseId,
             });
             assertWriteApplied(item, result);
             logger.debug(`Deleted role: ${item.name}`);
@@ -852,7 +856,7 @@ export class ConfigService {
           if (adapter.system?.preferences) {
             const result = await adapter.system.preferences.delete(item.name, {
               scope: "system",
-              tenantId: (tenantId as string | null) ?? (null as any),
+              tenantId: (tenantId as DatabaseId | null) ?? null,
             });
             assertWriteApplied(item, result);
             logger.debug(`Deleted setting: ${item.name}`);
@@ -864,10 +868,10 @@ export class ConfigService {
           if (adapter.system?.widgets) {
             let result: unknown;
             try {
-              result = await adapter.system.widgets.delete(item.uuid as any);
+              result = await adapter.system.widgets.delete(item.uuid as DatabaseId);
             } catch {
               // Deactivation fallback
-              result = await adapter.system.widgets.deactivate(item.uuid as any);
+              result = await adapter.system.widgets.deactivate(item.uuid as DatabaseId);
             }
             assertWriteApplied(item, result);
             logger.debug(`Deleted widget: ${item.name}`);
@@ -877,14 +881,17 @@ export class ConfigService {
 
         case "theme": {
           if (adapter.system?.themes) {
-            assertWriteApplied(item, await adapter.system.themes.uninstall(item.uuid as any));
+            assertWriteApplied(
+              item,
+              await adapter.system.themes.uninstall(item.uuid as DatabaseId),
+            );
             logger.debug(`Deleted theme: ${item.name}`);
           }
           break;
         }
 
         case "webhook": {
-          const result = await adapter.crud.delete("webhooks", item.uuid as any, {
+          const result = await adapter.crud.delete("webhooks", item.uuid as DatabaseId, {
             tenantId: tenantId as DatabaseId | null,
           });
           assertWriteApplied(item, result);
@@ -894,7 +901,7 @@ export class ConfigService {
 
         case "automation":
         case "workflow": {
-          const result = await adapter.crud.delete("automations", item.uuid as any, {
+          const result = await adapter.crud.delete("automations", item.uuid as DatabaseId, {
             tenantId: tenantId as DatabaseId | null,
           });
           assertWriteApplied(item, result);
@@ -975,7 +982,7 @@ export class ConfigService {
   private async scanRoles(state: Map<string, ConfigEntity>, tenantId?: string) {
     if (!dbAdapter?.auth) return;
     try {
-      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as any });
+      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
       for (const role of roles) {
         const id = String(role._id);
         if (!id || !role.name) continue;
@@ -993,7 +1000,7 @@ export class ConfigService {
     try {
       // Permissions are embedded in roles; collect unique permission entries.
       // Some adapters may expose a separate permissions table.
-      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as any });
+      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
       const seen = new Set<string>();
       for (const role of roles) {
         if (!Array.isArray(role.permissions)) continue;
@@ -1024,7 +1031,7 @@ export class ConfigService {
       // Fetch public-category settings via the preference adapter.
       const result = await dbAdapter.system.preferences.getByCategory<unknown>("public", {
         scope: "system",
-        tenantId: (_tenantId as string | null) ?? (null as any),
+        tenantId: (_tenantId as DatabaseId | null) ?? null,
       });
       if (result.success && result.data) {
         for (const [key, value] of Object.entries(result.data)) {
@@ -1068,7 +1075,7 @@ export class ConfigService {
     if (!dbAdapter?.system?.themes) return;
     try {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
       });
       for (const theme of themes) {
         const id = String(theme._id);
@@ -1211,7 +1218,7 @@ export class ConfigService {
   private async fetchRolesFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
     if (!dbAdapter?.auth) return;
     try {
-      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as any });
+      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
       for (const role of roles) {
         const id = String(role._id);
         if (!id || !role.name) continue;
@@ -1227,7 +1234,7 @@ export class ConfigService {
   private async fetchPermissionsFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
     if (!dbAdapter?.auth) return;
     try {
-      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as any });
+      const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
       const seen = new Set<string>();
       for (const role of roles) {
         if (!Array.isArray(role.permissions)) continue;
@@ -1307,7 +1314,7 @@ export class ConfigService {
     if (!dbAdapter?.system?.themes) return;
     try {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
-        tenantId: tenantId as any,
+        tenantId: tenantId as DatabaseId,
       });
       for (const theme of themes) {
         const id = String(theme._id);
@@ -1426,7 +1433,7 @@ export class ConfigService {
           // ✨ ISOLATION: Pass tenantId explicitly in options
           const result = await preferences.get(req.key, {
             scope: "system",
-            tenantId: tenantId as any,
+            tenantId: tenantId as DatabaseId,
           });
           return { ok: true as const, req, unmet: !(result.success && result.data) };
         } catch (error) {

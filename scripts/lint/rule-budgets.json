@@ -14,7 +14,7 @@
         "plugins": 325,
         "root": 39,
         "routes": 595,
-        "services": 597,
+        "services": 574,
         "widgets": 262
       },
       "files": {
@@ -207,7 +207,7 @@
         "src/services/core/ai-service.ts": 6,
         "src/services/core/backup-service.ts": 29,
         "src/services/core/collection-filter-engine.ts": 10,
-        "src/services/core/config-service.ts": 34,
+        "src/services/core/config-service.ts": 11,
         "src/services/core/content-package-service.ts": 11,
         "src/services/core/content-sync-service.ts": 12,
         "src/services/core/marketplace-service.ts": 4,
@@ -273,7 +273,7 @@
         "src/widgets/scanner.ts": 7,
         "src/widgets/types.ts": 3
       },
-      "total": 2962
+      "total": 2939
     },
     "appError": {
       "label": "throw new AppError()",
