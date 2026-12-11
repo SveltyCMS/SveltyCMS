@@ -125,6 +125,17 @@ function assertContentDeleteAllowed(event: RequestEvent, user: unknown): void {
 }
 
 /**
+ * A delete that skips the Trash is irreversible, so it is admin-only even for
+ * callers holding `content:delete`. The default (soft) delete stays available.
+ */
+function assertPermanentDeleteAllowed(event: RequestEvent, user: unknown): void {
+  if (event.locals.isAdmin) return;
+  const actor = user as { isAdmin?: boolean; role?: string } | null | undefined;
+  if (actor?.isAdmin === true || actor?.role === "admin") return;
+  raise(403, "Permanent delete requires an administrator", "FORBIDDEN");
+}
+
+/**
  * Map a failed write result onto the HTTP status its reason deserves (API-02):
  * a duplicate key is a 409, a value-too-long is a 422, anything else stays 400.
  * A write that did not persist must never answer 201.
@@ -1286,6 +1297,7 @@ export async function handleCollectionDelete(
 
   const permanent = url.searchParams.get("permanent") === "true";
   assertContentDeleteAllowed(event, user);
+  if (permanent) assertPermanentDeleteAllowed(event, user);
   const result = await cms.collections.delete(collectionId, entryId, {
     user: user!,
     tenantId,
@@ -1671,6 +1683,7 @@ async function runBulkDelete(
     );
   }
   assertContentDeleteAllowed(event, user);
+  if (permanent) assertPermanentDeleteAllowed(event, user);
 
   // Bulk delete is a tenant-wide operation on many rows at once, so it requires
   // the unscoped `collections:write` grant (`can()` refuses to guess an owner

@@ -444,6 +444,27 @@ describe("Collections API Unit Tests", () => {
       );
     });
 
+    it("refuses a permanent delete for a non-admin even with content:delete (API-04)", async () => {
+      const editor = {
+        _id: "editor-1",
+        email: "editor@example.com",
+        role: "editor",
+        isAdmin: false,
+        permissions: ["content:delete", "collections:write"],
+      };
+      await expect(
+        dispatch(
+          event(
+            "POST",
+            "collections/col-1/batch",
+            { action: "delete", entryIds: ["e1"], permanent: true },
+            editor,
+          ),
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect((mockDbAdapter as any).crud.deleteMany).not.toHaveBeenCalled();
+    });
+
     it("bulk-updates status for all entryIds in a single query", async () => {
       const response = await dispatch(
         event("POST", "collections/col-1/batch", {

@@ -8,6 +8,7 @@
  * - `POST /api/plugins/ab-testing/assign` — consent-gated, sticky assignment + signed ticket
  * - `POST /api/plugins/ab-testing/goal` — server-confirmed conversion (ticket-verified)
  * - `GET /api/plugins/ab-testing/results` — always-valid report + SRM (admin)
+ * - `POST /api/plugins/ab-testing/guardrail` — evaluate per-variant metrics and auto-pause (admin)
  * - Placement registry with zero-cost idle lookups
  * - `afterSave` / `afterDelete` invalidation
  */
@@ -40,7 +41,8 @@ import {
   tallyExperiment,
 } from "./ledger";
 import { PlacementRegistry, type PlacementEntry } from "./placement-registry";
-import { summarizeSequential } from "./stats";
+import { guardrailDecision, summarizeSequential } from "./stats";
+import { normalizeAbSettings, type AbSettings } from "./settings";
 import { migrations } from "./migrations/001-ab-tables";
 
 export { migrations };
@@ -62,6 +64,8 @@ interface ExperimentRow extends BaseEntity {
 
 const abRegistry = new PlacementRegistry();
 const loadedTenants = new Set<string>();
+const settingsCache = new Map<string, AbSettings>();
+const secretCache = new Map<string, string>();
 
 // --- Parsing helpers --------------------------------------------------------
 
@@ -201,6 +205,8 @@ export const abPlacementRegistry = abRegistry;
 function invalidate(tenantId: string): void {
   abRegistry.invalidate(tenantId);
   loadedTenants.delete(tenantId);
+  settingsCache.delete(tenantId);
+  secretCache.delete(tenantId);
 }
 
 /** Lazily load a tenant's experiments into the registry (once per process). */
@@ -235,16 +241,40 @@ export async function ensureAbPlacementsLoaded(tenantId: string): Promise<void> 
 
 /** Resolve the HMAC signing secret: env first, then decrypted plugin settings. */
 async function resolveSecret(tenantId: string): Promise<string | null> {
+  const cached = secretCache.get(tenantId);
+  if (cached) return cached;
+
   const envSecret = process.env.PLUGIN_AB_TESTING_SECRET || process.env.AB_TESTING_SECRET;
-  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (envSecret && envSecret.length >= 16) {
+    secretCache.set(tenantId, envSecret);
+    return envSecret;
+  }
   try {
     const settings = await pluginRegistry.getDecryptedSettings(PLUGIN_ID, tenantId);
     const secret = settings?.signingSecret;
-    if (typeof secret === "string" && secret.length >= 16) return secret;
+    if (typeof secret === "string" && secret.length >= 16) {
+      secretCache.set(tenantId, secret);
+      return secret;
+    }
   } catch {
     // catch-allow: the settings service may not be initialised during early boot
   }
   return null;
+}
+
+/** Resolve (and cache) the non-secret settings that drive consent and statistics. */
+async function resolveSettings(tenantId: string): Promise<AbSettings> {
+  const cached = settingsCache.get(tenantId);
+  if (cached) return cached;
+  let raw: unknown = null;
+  try {
+    raw = await pluginRegistry.getDecryptedSettings(PLUGIN_ID, tenantId);
+  } catch {
+    // catch-allow: the settings service may not be initialised during early boot
+  }
+  const resolved = normalizeAbSettings(raw);
+  settingsCache.set(tenantId, resolved);
+  return resolved;
 }
 
 /**
@@ -275,7 +305,8 @@ async function handleAssign(event: RequestEvent): Promise<Response> {
   if (!placement) return json({ success: false, message: "placement required" }, { status: 400 });
 
   const tenantId = readTenant(event);
-  if (!hasAbConsent(event.cookies, AB_CONSENT_COOKIE)) {
+  const settings = await resolveSettings(tenantId);
+  if (!hasAbConsent(event.cookies, settings.consentCookieName)) {
     return json({ success: true, consented: false, variant: null });
   }
 
@@ -378,7 +409,8 @@ async function handleGoal(event: RequestEvent): Promise<Response> {
   }
 
   const tenantId = readTenant(event);
-  if (!hasAbConsent(event.cookies, AB_CONSENT_COOKIE)) {
+  const settings = await resolveSettings(tenantId);
+  if (!hasAbConsent(event.cookies, settings.consentCookieName)) {
     return json({ success: false, consented: false, message: "consent required" }, { status: 403 });
   }
 
@@ -443,12 +475,93 @@ async function handleResults(event: RequestEvent): Promise<Response> {
     experiment.id,
     experiment.variants.map((variant) => ({ id: variant.id, weight: variant.weight })),
   );
-  const report = summarizeSequential(samples, 0.05);
+  const settings = await resolveSettings(tenantId);
+  const report = summarizeSequential(samples, settings.defaultAlpha);
   return json({
     success: true,
     experiment: { id: experiment.id, state: experiment.state, goal: experiment.goal },
     samples,
     report,
+  });
+}
+
+interface GuardrailArm {
+  errors: number;
+  requests: number;
+  p95Ms: number;
+}
+
+function parseGuardrailArm(value: unknown): GuardrailArm | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const { errors, requests, p95Ms } = record;
+  if (typeof errors !== "number" || !Number.isFinite(errors) || errors < 0) return null;
+  if (typeof requests !== "number" || !Number.isFinite(requests) || requests < 0) return null;
+  if (typeof p95Ms !== "number" || !Number.isFinite(p95Ms) || p95Ms < 0) return null;
+  return { errors: Math.floor(errors), requests: Math.floor(requests), p95Ms };
+}
+
+/**
+ * `POST /api/plugins/ab-testing/guardrail` — evaluate per-variant operational
+ * metrics and auto-pause the experiment on a breach. The host (or a metrics
+ * bridge) posts the measured control/variant error counts and p95; the plugin
+ * applies the tenant's configured tolerance and pauses instead of crowning a
+ * slow or error-prone variant.
+ */
+async function handleGuardrail(event: RequestEvent): Promise<Response> {
+  const body = await readJsonBody(event);
+  const experimentId = typeof body?.experimentId === "string" ? body.experimentId.trim() : "";
+  if (!experimentId) {
+    return json({ success: false, message: "experimentId required" }, { status: 400 });
+  }
+  const control = parseGuardrailArm(body?.control);
+  const variant = parseGuardrailArm(body?.variant);
+  if (!control || !variant) {
+    return json(
+      { success: false, message: "control and variant metrics are required" },
+      { status: 400 },
+    );
+  }
+
+  const db = await getDb();
+  if (!db) return json({ success: false, message: "database not ready" }, { status: 503 });
+
+  const tenantId = readTenant(event);
+  const found = await db.crud.findById<ExperimentRow>(
+    AB_EXPERIMENTS_COLLECTION,
+    experimentId as DatabaseId,
+    { tenantId: tenantId as DatabaseId },
+  );
+  if (!found.success || !found.data) {
+    return json({ success: false, message: "experiment not found" }, { status: 404 });
+  }
+
+  const settings = await resolveSettings(tenantId);
+  const decision = guardrailDecision({
+    control,
+    variant,
+    latencyTolerance: settings.latencyTolerance,
+    alpha: settings.defaultAlpha,
+  });
+
+  if (decision.pause) {
+    await db.crud.update<ExperimentRow>(
+      AB_EXPERIMENTS_COLLECTION,
+      experimentId as DatabaseId,
+      { status: "paused" },
+      { tenantId: tenantId as DatabaseId },
+    );
+    invalidate(tenantId);
+  }
+
+  return json({
+    success: true,
+    paused: decision.pause,
+    reasons: decision.reasons,
+    experiment: {
+      id: experimentId,
+      state: decision.pause ? "paused" : normalizeState(found.data.status),
+    },
   });
 }
 
@@ -578,6 +691,12 @@ export const parts: PluginPart[] = [
         method: "GET",
         requiredCapabilities: ["system:settings"],
         handler: handleResults,
+      },
+      {
+        path: "/api/plugins/ab-testing/guardrail",
+        method: "POST",
+        requiredCapabilities: ["system:settings"],
+        handler: handleGuardrail,
       },
     ],
   },

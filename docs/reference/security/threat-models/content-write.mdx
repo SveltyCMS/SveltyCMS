@@ -45,6 +45,13 @@ change there fails the gate even when the rest of the surface is unchanged.
 > `commerce.ts` serializes per-owner `checkout` and per-order `confirm` via
 > `withKeyLock` while verifying `intent.currency` matches `order.currency`.
 
+> **Review 2026-12-11** — permanent delete is now admin-only. `collections.ts`
+> gates both the single (`?permanent=true`) and bulk delete paths through
+> `assertPermanentDeleteAllowed()`. A caller holding `content:delete` may still
+> move entries to the Trash (soft delete), but skipping the Trash is refused with
+> `403 FORBIDDEN` unless the actor is an administrator (`locals.isAdmin` or
+> `role === "admin"`). This closes the irreversible-delete half of API-04.
+
 ## STRIDE
 
 | Threat                                                                                                                     | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Residual risk                                                                                                                                                                                                                                                                                                                                                                                 |
