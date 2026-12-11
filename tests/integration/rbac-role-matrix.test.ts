@@ -29,7 +29,7 @@
  * not a fake, so the "row unchanged" claim is about stored data.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, unlinkSync } from "node:fs";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import type { Role, User } from "@src/databases/auth/types";
@@ -422,6 +422,19 @@ afterAll(async () => {
 });
 
 describe("negative matrix: denied action leaves the stored row untouched", () => {
+  // F-019: the admin publish gate performs the documented override, moving the
+  // instance to its final state and writing history. Reset the seeded row before
+  // each case so the transition assertions start from the `review` state.
+  beforeEach(async () => {
+    await adapter.crud.update(
+      "workflow_instances",
+      INSTANCE_ID as unknown as DatabaseId,
+      { currentState: "review", history: [], assigneeId: null } as never,
+      { tenantId: TENANT as unknown as DatabaseId } as never,
+    );
+    workflowService.invalidateWorkflowCache();
+  });
+
   it("guest cannot delete media (403) and the asset row survives", async () => {
     await seedMediaRow();
     const before = await readMediaRow();
