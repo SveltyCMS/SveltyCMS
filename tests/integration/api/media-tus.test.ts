@@ -56,6 +56,8 @@ describe("Media TUS resumable upload", () => {
     const location = create.headers.get("location");
     expect(location).toContain("/api/media/tus/");
     expect(create.headers.get("upload-offset")).toBe("0");
+    const uploadToken = create.headers.get("x-upload-token");
+    expect(uploadToken).toBeTruthy();
 
     const split = Math.floor(PNG.length / 2);
     const first = await safeFetch(`${API_BASE_URL}${location}`, {
@@ -66,6 +68,7 @@ describe("Media TUS resumable upload", () => {
         "Tus-Resumable": "1.0.0",
         "Upload-Offset": "0",
         "Content-Type": "application/offset+octet-stream",
+        "X-Upload-Token": uploadToken!,
       },
       body: new Uint8Array(PNG.subarray(0, split)),
     });
@@ -78,6 +81,7 @@ describe("Media TUS resumable upload", () => {
         Cookie: adminCookie,
         "x-test-secret": TEST_API_SECRET,
         "Tus-Resumable": "1.0.0",
+        "X-Upload-Token": uploadToken!,
       },
     });
     expect(head.status).toBe(200);
@@ -91,6 +95,7 @@ describe("Media TUS resumable upload", () => {
         "Tus-Resumable": "1.0.0",
         "Upload-Offset": String(split),
         "Content-Type": "application/offset+octet-stream",
+        "X-Upload-Token": uploadToken!,
       },
       body: new Uint8Array(PNG.subarray(split)),
     });
@@ -114,6 +119,7 @@ describe("Media TUS resumable upload", () => {
         Cookie: adminCookie,
         "x-test-secret": TEST_API_SECRET,
         "Tus-Resumable": "1.0.0",
+        "X-Upload-Token": uploadToken!,
       },
     }).catch(() => {});
 
@@ -154,6 +160,7 @@ describe("Media TUS resumable upload", () => {
       },
     });
     const location = create.headers.get("location")!;
+    const uploadToken = create.headers.get("x-upload-token")!;
 
     const bad = await safeFetch(`${API_BASE_URL}${location}`, {
       method: "PATCH",
@@ -163,6 +170,7 @@ describe("Media TUS resumable upload", () => {
         "Tus-Resumable": "1.0.0",
         "Upload-Offset": "7",
         "Content-Type": "application/offset+octet-stream",
+        "X-Upload-Token": uploadToken,
       },
       body: new Uint8Array(PNG.subarray(0, 4)),
     });
@@ -175,6 +183,7 @@ describe("Media TUS resumable upload", () => {
         Cookie: adminCookie,
         "x-test-secret": TEST_API_SECRET,
         "Tus-Resumable": "1.0.0",
+        "X-Upload-Token": uploadToken,
       },
     }).catch(() => {});
   });
