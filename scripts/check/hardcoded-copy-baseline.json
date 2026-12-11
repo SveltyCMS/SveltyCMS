@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03",
+  "generatedAt": "2026-12-11",
   "note": "Unlocalized admin copy accepted as of the recorded date. Remove entries by localizing the string; never add one without a review.",
   "entries": [
     "src/routes/(app)/config/access-management/admin-role.svelte::Select new Administrator Role:",

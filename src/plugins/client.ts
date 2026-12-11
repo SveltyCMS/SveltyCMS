@@ -11,6 +11,7 @@
  */
 
 import { logger } from "@utils/logger";
+import { abTestingPlugin } from "./ab-testing";
 import { commercePlugin } from "./commerce";
 import { editableWebsitePlugin } from "./editable-website";
 import { focalPointPlugin } from "./focal-point";
@@ -33,6 +34,7 @@ import type { Plugin } from "./types";
  * a directory is missing here (or if a server-only plugin sneaks in).
  */
 export const availablePlugins: Plugin[] = [
+  abTestingPlugin,
   commercePlugin,
   editableWebsitePlugin,
   focalPointPlugin,
