@@ -34,25 +34,36 @@ if (typeof globalThis.requestAnimationFrame !== "function") {
 }
 
 // jsdom lacks (or stubs) the Web Animations API that Svelte transitions use.
-// Svelte attaches `onfinish` after calling `animate()`, so fire it on a macrotask —
-// otherwise outgoing transition nodes (modals, menus) never leave the DOM.
+// Svelte attaches `onfinish` after calling `animate()`, so fire it on a macrotask.
+// A fresh animation per call matters: the previous shared singleton let a later
+// test's transition fire into a torn-down jsdom realm, surfacing as an unhandled
+// "parameter 1 is not of type 'Event'" when Svelte dispatched the finish event.
 Element.prototype.animate = (() => {
-  const animation = {
-    finished: Promise.resolve(),
-    onfinish: null as null | (() => void),
-    oncancel: null as null | (() => void),
-    cancel() {
-      this.oncancel?.();
-    },
-    finish() {
-      this.onfinish?.();
-    },
-    play: () => {},
-    pause: () => {},
+  const makeAnimation = () => {
+    const animation = {
+      finished: Promise.resolve(),
+      onfinish: null as null | (() => void),
+      oncancel: null as null | (() => void),
+      cancel() {
+        this.oncancel?.();
+      },
+      finish() {
+        this.onfinish?.();
+      },
+      play: () => {},
+      pause: () => {},
+    };
+    setTimeout(() => {
+      try {
+        animation.onfinish?.();
+      } catch {
+        // catch-allow: a transition finishing after jsdom teardown must not crash the run
+      }
+    }, 0);
+    return animation;
   };
-  setTimeout(() => animation.onfinish?.(), 0);
-  return animation;
-}) as unknown as Element["animate"];
+  return makeAnimation;
+})() as unknown as Element["animate"];
 
 // `useFloating` observes reference/floating boxes; jsdom has no layout engine.
 if (typeof globalThis.ResizeObserver !== "function") {
