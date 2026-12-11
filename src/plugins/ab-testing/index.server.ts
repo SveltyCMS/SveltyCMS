@@ -43,6 +43,7 @@ import {
 import { PlacementRegistry, type PlacementEntry } from "./placement-registry";
 import { guardrailDecision, summarizeSequential } from "./stats";
 import { normalizeAbSettings, type AbSettings } from "./settings";
+import { guardrailMetrics } from "./metrics";
 import { migrations } from "./migrations/001-ab-tables";
 
 export { migrations };
@@ -277,6 +278,82 @@ async function resolveSettings(tenantId: string): Promise<AbSettings> {
   return resolved;
 }
 
+// --- Automatic guardrails ---------------------------------------------------
+
+const sweepState = new Map<string, { since: number; lastAt: number }>();
+const EVAL_MIN_SAMPLES_BETWEEN_SWEEPS = 50;
+const EVAL_MIN_ARM_REQUESTS = 20;
+const EVAL_MIN_INTERVAL_MS = 60_000;
+
+function shouldSweep(tenantId: string): boolean {
+  const state = sweepState.get(tenantId) ?? { since: 0, lastAt: 0 };
+  state.since += 1;
+  sweepState.set(tenantId, state);
+  if (state.since < EVAL_MIN_SAMPLES_BETWEEN_SWEEPS) return false;
+  const now = Date.now();
+  if (now - state.lastAt < EVAL_MIN_INTERVAL_MS) return false;
+  state.since = 0;
+  state.lastAt = now;
+  return true;
+}
+
+/**
+ * Evaluate active experiments from the in-memory assignment metrics and pause
+ * any whose non-control arm breaches the error-rate or p95 guardrail. Runs from
+ * the assign path (traffic-driven), so an idle site never pays for it and no
+ * external caller is required.
+ */
+async function evaluateGuardrails(
+  tenantId: string,
+): Promise<{ experimentId: string; reasons: string[] }[]> {
+  const paused: { experimentId: string; reasons: string[] }[] = [];
+  const experiments = abRegistry.experiments(tenantId);
+  if (experiments.length === 0) return paused;
+  const db = await getDb();
+  if (!db) return paused;
+  const settings = await resolveSettings(tenantId);
+
+  for (const experiment of experiments) {
+    if (experiment.state !== "active" || experiment.variants.length < 2) continue;
+    const control = experiment.variants[0];
+    const controlMetrics = guardrailMetrics.snapshot(experiment.id, control.id);
+    if (controlMetrics.requests < EVAL_MIN_ARM_REQUESTS) continue;
+
+    for (const variant of experiment.variants.slice(1)) {
+      const variantMetrics = guardrailMetrics.snapshot(experiment.id, variant.id);
+      if (variantMetrics.requests < EVAL_MIN_ARM_REQUESTS) continue;
+      const decision = guardrailDecision({
+        control: controlMetrics,
+        variant: variantMetrics,
+        latencyTolerance: settings.latencyTolerance,
+        errorDelta: settings.errorDelta,
+        alpha: settings.defaultAlpha,
+      });
+      if (!decision.pause) continue;
+
+      await db.crud.update<ExperimentRow>(
+        AB_EXPERIMENTS_COLLECTION,
+        experiment.id as DatabaseId,
+        { status: "paused" },
+        { tenantId: tenantId as DatabaseId },
+      );
+      guardrailMetrics.clearExperiment(experiment.id);
+      paused.push({ experimentId: experiment.id, reasons: decision.reasons });
+      break;
+    }
+  }
+
+  if (paused.length > 0) invalidate(tenantId);
+  return paused;
+}
+
+function triggerGuardrailSweep(tenantId: string): void {
+  if (!shouldSweep(tenantId)) return;
+  void evaluateGuardrails(tenantId).catch((err: unknown) => {
+    logger.debug("[ab-testing] guardrail sweep failed", { err });
+  });
+}
+
 /**
  * Server-side variant resolution for host renderers (site starter, headless
  * SSR). Call after `ensureAbPlacementsLoaded(tenantId)`; returns null when no
@@ -349,12 +426,21 @@ async function handleAssign(event: RequestEvent): Promise<Response> {
   }
 
   const secret = await resolveSecret(tenantId);
+  const startedAt = performance.now();
   if (!secret) {
+    guardrailMetrics.record(
+      chosen.experiment.id,
+      chosen.variant.id,
+      performance.now() - startedAt,
+      true,
+    );
+    triggerGuardrailSweep(tenantId);
     return json({ success: false, message: "A/B signing secret not configured" }, { status: 503 });
   }
 
   const visitorHash = pseudonym(secret, visitorRaw);
   let assignmentId: string | undefined;
+  let ledgerFailed = false;
   const db = await getDb();
   if (db) {
     try {
@@ -368,6 +454,7 @@ async function handleAssign(event: RequestEvent): Promise<Response> {
       });
       if (row) assignmentId = String(row._id);
     } catch (err) {
+      ledgerFailed = true;
       // catch-allow: the ledger is best-effort; a write failure must not break the page
       logger.debug("[ab-testing] assignment ledger write failed", { err });
     }
@@ -386,6 +473,14 @@ async function handleAssign(event: RequestEvent): Promise<Response> {
     },
     secret,
   );
+
+  guardrailMetrics.record(
+    chosen.experiment.id,
+    chosen.variant.id,
+    performance.now() - startedAt,
+    ledgerFailed,
+  );
+  triggerGuardrailSweep(tenantId);
 
   return json({
     success: true,
@@ -541,6 +636,7 @@ async function handleGuardrail(event: RequestEvent): Promise<Response> {
     control,
     variant,
     latencyTolerance: settings.latencyTolerance,
+    errorDelta: settings.errorDelta,
     alpha: settings.defaultAlpha,
   });
 

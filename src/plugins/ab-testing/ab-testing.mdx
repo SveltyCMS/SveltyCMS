@@ -36,6 +36,10 @@ when you peek at the results. The plugin is disabled by default; enable it in
   gate allows it, with the server and client agreeing.
 - **Signed assignment tickets.** A SHA-256 sticky bucket plus an HMAC ticket keep
   a visitor on the same variant across pages.
+- **Automatic guardrails.** The assign path records per-variant outcome and
+  latency; a traffic-driven sweep pauses an experiment when a variant's error
+  rate or p95 breaches the tenant's configured tolerance — no external caller
+  required. `POST /api/plugins/ab-testing/guardrail` accepts external metrics.
 
 ## Server API
 

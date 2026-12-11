@@ -153,4 +153,26 @@ describe("ab-testing statistics", () => {
     });
     expect(healthy.pause).toBe(false);
   });
+
+  it("guardrail honours the configured absolute error gap", () => {
+    // A wide confidence bound (tiny alpha) cannot fire, so only errorDelta can.
+    const breach = guardrailDecision({
+      control: { errors: 1, requests: 100, p95Ms: 10 },
+      variant: { errors: 10, requests: 100, p95Ms: 10 },
+      latencyTolerance: 1.2,
+      errorDelta: 0.02,
+      alpha: 1e-6,
+    });
+    expect(breach.pause).toBe(true);
+    expect(breach.reasons.join(" ")).toContain("points above control");
+
+    const withinTolerance = guardrailDecision({
+      control: { errors: 1, requests: 100, p95Ms: 10 },
+      variant: { errors: 2, requests: 100, p95Ms: 10 },
+      latencyTolerance: 1.2,
+      errorDelta: 0.05,
+      alpha: 1e-6,
+    });
+    expect(withinTolerance.pause).toBe(false);
+  });
 });

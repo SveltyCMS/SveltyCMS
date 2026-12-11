@@ -448,6 +448,8 @@ export interface GuardrailInput {
   variant: { errors: number; requests: number; p95Ms: number };
   /** Variant p95 may be at most this multiple of the control p95. */
   latencyTolerance: number;
+  /** Absolute error-rate gap over control that also triggers a pause. */
+  errorDelta?: number;
   alpha?: number;
 }
 
@@ -473,6 +475,15 @@ export function guardrailDecision(input: GuardrailInput): GuardrailDecision {
       reasons.push(
         `error rate ${(variantRate * 100).toFixed(2)}% exceeds the control upper bound ${(controlUpper * 100).toFixed(2)}%`,
       );
+    } else if (input.errorDelta !== undefined) {
+      // Absolute gap catches a sustained small regression the confidence bound
+      // alone may not flag at low volume.
+      const gap = variantRate - control.errors / control.requests;
+      if (gap > input.errorDelta) {
+        reasons.push(
+          `error rate is ${(gap * 100).toFixed(2)} points above control (> ${(input.errorDelta * 100).toFixed(2)})`,
+        );
+      }
     }
   }
 

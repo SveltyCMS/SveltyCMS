@@ -55,6 +55,19 @@ export class PlacementRegistry {
     return byPlacement.get(placement) ?? EMPTY;
   }
 
+  /** Unique active experiments for a tenant, deduplicated across placements. */
+  experiments(tenantId: string): readonly AbExperiment[] {
+    const byPlacement = this.byTenant.get(tenantId);
+    if (!byPlacement) return EMPTY;
+    const seen = new Map<string, AbExperiment>();
+    for (const list of byPlacement.values()) {
+      for (const experiment of list) {
+        if (!seen.has(experiment.id)) seen.set(experiment.id, experiment);
+      }
+    }
+    return [...seen.values()];
+  }
+
   /** True when no tenant has any active placement (the global idle fast-out). */
   isEmpty(): boolean {
     return this.entryCount === 0;

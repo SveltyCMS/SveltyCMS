@@ -193,6 +193,7 @@
     "security:auth": "bun run scripts/security/security-audit.ts --auth",
     "risk:audit": "bun run scripts/security/risk-audit.ts",
     "audit:deps": "bun run scripts/security/check-dependency-audit.ts",
+    "review:digest": "bun run scripts/review/commit-digest.ts",
     "security:assurance": "bun run scripts/security/security-assurance.ts",
     "security:assurance:doc": "bun run scripts/security/check-advisories.ts --write-doc",
     "security:threat-model:update": "bun run scripts/security/check-threat-model-drift.ts --update",
