@@ -14,16 +14,31 @@ import AiEnrichmentInput from "@widgets/custom/ai-enrichment/input.svelte";
 import { click, renderComponent } from "./render";
 
 describe("ENTRY-04: Checkbox widget validation", () => {
-  it("validates boolean values and allows null/undefined when optional", () => {
-    const instance = CheckboxWidget({ label: "Accept", db_fieldName: "accept" }) as any;
-    const schema = (instance.validationSchema ??
+  const resolveSchema = (required: boolean) => {
+    const instance = CheckboxWidget({ label: "Accept", db_fieldName: "accept", required }) as any;
+    const raw =
+      instance.validationSchema ??
       instance.widget?.validationSchema ??
-      (CheckboxWidget as any).validationSchema) as Parameters<typeof safeParse>[0];
-    expect(safeParse(schema, true).success).toBe(true);
-    expect(safeParse(schema, false).success).toBe(true);
-    expect(safeParse(schema, undefined).success).toBe(true);
-    expect(safeParse(schema, null).success).toBe(true);
-    expect(safeParse(schema, "invalid").success).toBe(false);
+      (CheckboxWidget as any).validationSchema;
+    return (typeof raw === "function" ? raw(instance) : raw) as Parameters<typeof safeParse>[0];
+  };
+
+  it("optional checkbox accepts missing values and validates booleans", () => {
+    const optional = resolveSchema(false);
+    expect(safeParse(optional, true).success).toBe(true);
+    expect(safeParse(optional, false).success).toBe(true);
+    expect(safeParse(optional, undefined).success).toBe(true);
+    expect(safeParse(optional, null).success).toBe(true);
+    expect(safeParse(optional, "invalid").success).toBe(false);
+  });
+
+  it("required checkbox rejects null/undefined but accepts booleans", () => {
+    const required = resolveSchema(true);
+    expect(safeParse(required, true).success).toBe(true);
+    expect(safeParse(required, false).success).toBe(true);
+    expect(safeParse(required, null).success).toBe(false);
+    expect(safeParse(required, undefined).success).toBe(false);
+    expect(safeParse(required, "invalid").success).toBe(false);
   });
 });
 

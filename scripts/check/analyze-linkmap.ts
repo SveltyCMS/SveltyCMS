@@ -322,6 +322,10 @@ export const CONVENTION_ALLOWLIST: ReadonlyArray<{ pattern: RegExp; reason: stri
     reason: "SvelteKit runtime hook entrypoint",
   },
   {
+    pattern: /^src\/params\/[^/]+\.ts$/,
+    reason: "SvelteKit route-parameter matcher module (loaded via files.params convention)",
+  },
+  {
     pattern: /^src\/routes\/(?:.*\/)?\+?(?:page|layout|server|error)(?:\.[^/]+)?\.(?:ts|svelte)$/,
     reason: "SvelteKit route / layout / error module",
   },

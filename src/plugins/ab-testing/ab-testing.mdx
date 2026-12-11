@@ -1,0 +1,60 @@
+---
+path: "src/plugins/ab-testing/ab-testing.mdx"
+title: "A/B Testing Plugin"
+description: "Always-valid A/B and split tests for blocks and placements, with a database-portable ledger, consent-gated exposure, signed assignment tickets and guardrail auto-pause."
+order: 120
+icon: "mdi:ab-testing"
+author: "SveltyCMS Team"
+license: "Free — included with SveltyCMS"
+created: "2026-12-11"
+updated: "2026-12-11"
+tags:
+  - "plugin"
+  - "ab-testing"
+  - "experimentation"
+  - "analytics"
+---
+
+# A/B Testing Plugin
+
+Run A/B and split tests on blocks and placements with statistics that stay valid
+when you peek at the results. The plugin is disabled by default; enable it in
+`Config → Extensions` and configure a signing secret.
+
+## Why it is different
+
+- **Always-valid statistics.** A Beta(½, ½) mixture confidence sequence replaces
+  fixed-horizon intervals, so stopping when the boundary is crossed does not
+  inflate the false-positive rate. The test suite includes a 300-trial repeated
+  peeking simulation that pins this claim.
+- **Database-portable ledger.** Assignments and conversions use
+  `dbAdapter.crud.*` scoped by `tenantId`, so the same code path runs on SQLite,
+  PostgreSQL, MariaDB and MongoDB — no engine-specific advisory locks or raw SQL.
+- **Zero cost when idle.** With no active placement on a page, the request path
+  pays nothing; placements are served from an in-memory registry.
+- **Consent-native.** Exposure is only recorded after the shared cookie-consent
+  gate allows it, with the server and client agreeing.
+- **Signed assignment tickets.** A SHA-256 sticky bucket plus an HMAC ticket keep
+  a visitor on the same variant across pages.
+
+## Server API
+
+Both routes require consent and a configured signing secret.
+
+| Route                                 | Purpose                                                   |
+| :------------------------------------ | :-------------------------------------------------------- |
+| `POST /api/plugins/ab-testing/assign` | Resolve (and record) a visitor's variant for a placement. |
+| `POST /api/plugins/ab-testing/goal`   | Record a server-confirmed conversion for a signed ticket. |
+
+## Configuration
+
+| Setting             | Description                                                                        |
+| :------------------ | :--------------------------------------------------------------------------------- |
+| `signingSecret`     | HMAC key for assignment tickets (env `PLUGIN_AB_TESTING_SECRET` takes precedence). |
+| `consentCookieName` | Cookie the consent plugin sets; exposure is gated on it.                           |
+
+## Data
+
+The plugin owns two tenant-scoped collections: `plugin_ab-testing_assignments`
+and `plugin_ab-testing_events`. A unique `(tenantId, experimentId, visitorId)`
+index makes assignment idempotent.

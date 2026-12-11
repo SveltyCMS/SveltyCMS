@@ -3,23 +3,13 @@
  * @description Unit tests for `src/params/language.ts` route parameter matcher (PREVIEW-MIG-03).
  */
 
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-const { mockPublicEnv } = vi.hoisted(() => ({
-  mockPublicEnv: {
-    AVAILABLE_CONTENT_LANGUAGES: ["en", "de"] as string[] | undefined,
-  },
-}));
-
-vi.mock("@src/stores/global-settings.svelte", () => ({
-  publicEnv: mockPublicEnv,
-}));
-
-import { match } from "../../../src/params/language";
+import { match, setConfiguredLanguages } from "../../../src/params/language";
 
 describe("language param matcher", () => {
   beforeEach(() => {
-    mockPublicEnv.AVAILABLE_CONTENT_LANGUAGES = ["en", "de"];
+    setConfiguredLanguages(["en", "de"]);
   });
 
   it("matches configured language codes", () => {
@@ -34,8 +24,9 @@ describe("language param matcher", () => {
   });
 
   it("falls back to ['en'] when AVAILABLE_CONTENT_LANGUAGES is unset", () => {
-    mockPublicEnv.AVAILABLE_CONTENT_LANGUAGES = undefined;
+    setConfiguredLanguages(null);
     expect(match("en")).toBe(true);
     expect(match("impressum")).toBe(false);
+    expect(match("de")).toBe(false);
   });
 });

@@ -20,6 +20,7 @@ import { publicConfigSchema } from "@src/databases/public-config-schema";
 import { logger } from "@utils/logger";
 import { classifySseError, parseSseData } from "@utils/sse-client";
 import type { InferOutput } from "valibot";
+import { setConfiguredLanguages } from "@src/params/language";
 
 // Helper to safely get browser mode without crashing if $app/env is missing (e.g. in some Bun test contexts)
 const isBrowser = (() => {
@@ -120,6 +121,9 @@ export function initPublicEnv(env: PublicEnv) {
   lastEnvHash = currentHash;
 
   getStore().init(env);
+
+  // Keep the dependency-free route matcher in sync with configured languages.
+  setConfiguredLanguages(env.AVAILABLE_CONTENT_LANGUAGES);
 
   logger.debug("[GlobalSettings] Initialized public environment", {
     keys: Object.keys(env),

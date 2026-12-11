@@ -21,7 +21,7 @@ import { boolean, nullish, type InferInput as ValibotInput } from "valibot";
 import type { CheckboxProps } from "./types";
 
 // Define the validation schema for the data this widget stores.
-const CHECKBOX_VALIDATION_SCHEMA = nullish(boolean("Must be a boolean."));
+const CHECKBOX_VALUE_SCHEMA = boolean("Must be a boolean.");
 
 // Create the widget definition using the factory.
 const CheckboxWidget = createWidget<CheckboxProps>({
@@ -34,8 +34,10 @@ const CheckboxWidget = createWidget<CheckboxProps>({
   inputComponentPath: "/src/widgets/core/checkbox/input.svelte",
   displayComponentPath: "/src/widgets/core/checkbox/display.svelte",
 
-  // Assign the validation schema.
-  validationSchema: CHECKBOX_VALIDATION_SCHEMA,
+  // Assign the validation schema. A required checkbox must reject null/undefined;
+  // an optional one (the default) accepts a missing value.
+  validationSchema: (field: CheckboxProps) =>
+    field.required ? CHECKBOX_VALUE_SCHEMA : nullish(CHECKBOX_VALUE_SCHEMA),
 
   // Set widget-specific defaults.
   defaults: {
@@ -82,4 +84,4 @@ export default CheckboxWidget;
 
 // Export helper types for use in Svelte components.
 export type FieldType = ReturnType<typeof CheckboxWidget>;
-export type CheckboxWidgetData = ValibotInput<typeof CHECKBOX_VALIDATION_SCHEMA>;
+export type CheckboxWidgetData = ValibotInput<typeof CHECKBOX_VALUE_SCHEMA>;
