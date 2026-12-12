@@ -67,7 +67,8 @@ test-media/
 test-config-sync/
 .compiledCollections/
 compiledCollections/
-logs/
+# Root runtime logs only — source route folders named `logs/` stay tracked.
+/logs/
 # Keep source media utilities tracked even though media/* is ignored
 !src/utils/media/
 !src/utils/media/*.ts

@@ -30,6 +30,10 @@ a change there fails the gate even when the rest of the surface is unchanged.
 > upload/batch workers are capped at **8**; and production batch responses
 > scrub per-asset error strings while the full detail stays in the server log.
 
+> **Review 2026-12-11** — the browser TUS uploader now carries the create
+> endpoint's `X-Upload-Token` on `HEAD`/`PATCH` (and persists it for resume), so
+> files above the 6 MiB threshold no longer fail with "Invalid upload token".
+
 ## STRIDE
 
 | Threat                                                                        | Surface                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Residual risk                                                                                                                                                                                                          |

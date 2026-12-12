@@ -1369,13 +1369,10 @@ export class CollectionsNamespace {
       (hot._hasGuardedFields ?? true) &&
       !!schema.fields &&
       schema.fields.length > 0;
-    const payloadRecord = data && typeof data === "object" && !Array.isArray(data) ? data : null;
-    const touchesGuard =
-      Boolean(payloadRecord) &&
-      (hot._guardedFieldNames ?? []).some((path) =>
-        Object.hasOwn(payloadRecord as Record<string, unknown>, path.split(".")[0]),
-      );
-    if (needsFieldGuard && touchesGuard) {
+    if (needsFieldGuard) {
+      // Load the stored row so the guard can ignore a restricted field the caller
+      // echoed back unchanged (ENTRY-13). Guarded schemas are rare, so one extra
+      // read on a non-admin update is acceptable; optimistic locking reuses it.
       const existingRow = await loadExistingRow();
       if (existingRow?.success && existingRow.data) {
         existingForGuard = existingRow.data as unknown as Record<string, unknown>;

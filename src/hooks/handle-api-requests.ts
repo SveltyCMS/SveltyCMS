@@ -663,6 +663,11 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     // memoized (30s) so the mutation path stays DB-free after first load.
     if (
       WRITE_HTTP_METHODS.has(request.method) &&
+      // PATCH/PUT updates are guarded by the SDK against the stored row, so an
+      // unchanged restricted field never blocks the save (ENTRY-13). The
+      // pre-handler guard has no row to compare and would 403 it.
+      request.method !== "PATCH" &&
+      request.method !== "PUT" &&
       !isAdmin(locals.user) &&
       locals.user?._id !== "system"
     ) {

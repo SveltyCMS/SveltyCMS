@@ -39,6 +39,8 @@ interface SavedUpload {
   url: string;
   offset: number;
   size: number;
+  /** Signed upload token returned by the create endpoint (required on HEAD/PATCH). */
+  token?: string;
 }
 
 function fingerprint(file: File): string {
@@ -112,7 +114,10 @@ function isTusEligible(file: File): boolean {
   return file.size >= TUS_UPLOAD_THRESHOLD_BYTES && file.size <= TUS_CLIENT_MAX_BYTES;
 }
 
-async function createSession(file: File, options: TusUploadOptions): Promise<string> {
+async function createSession(
+  file: File,
+  options: TusUploadOptions,
+): Promise<{ url: string; token: string }> {
   const csrfToken = csrfHeader(options.csrfToken)["X-CSRF-Token"] || "";
   const response = await fetch("/api/media/tus", {
     method: "POST",
@@ -137,13 +142,17 @@ async function createSession(file: File, options: TusUploadOptions): Promise<str
   }
   const location = response.headers.get("location");
   if (!location) throw new Error("Resumable upload start returned no Location");
-  return location;
+  return { url: location, token: response.headers.get("x-upload-token") ?? "" };
 }
 
-async function getOffset(url: string, options: TusUploadOptions): Promise<number | null> {
+async function getOffset(
+  url: string,
+  token: string,
+  options: TusUploadOptions,
+): Promise<number | null> {
   const response = await fetch(url, {
     method: "HEAD",
-    headers: { "Tus-Resumable": "1.0.0" },
+    headers: { "Tus-Resumable": "1.0.0", ...(token ? { "X-Upload-Token": token } : {}) },
     signal: options.signal,
   });
   if (response.status === 404 || response.status === 410) return null;
@@ -161,6 +170,7 @@ interface PatchOutcome {
 
 async function patchChunk(
   url: string,
+  token: string,
   offset: number,
   chunk: Blob,
   options: TusUploadOptions,
@@ -173,6 +183,7 @@ async function patchChunk(
       "Upload-Offset": String(offset),
       "Content-Type": "application/offset+octet-stream",
       "X-CSRF-Token": csrfToken,
+      ...(token ? { "X-Upload-Token": token } : {}),
     },
     body: chunk,
     signal: options.signal,
@@ -218,24 +229,28 @@ export async function uploadFileViaTus(
   try {
     let saved = loadSaved(file);
     let url = saved?.url ?? "";
+    let token = saved?.token ?? "";
     let offset = 0;
 
     if (saved) {
-      const remoteOffset = await getOffset(saved.url, options);
+      const remoteOffset = await getOffset(saved.url, token, options);
       if (remoteOffset === null) {
         clearState(file);
         saved = null;
         url = "";
+        token = "";
       } else {
         offset = Math.min(remoteOffset, file.size);
-        saveState(file, { url: saved.url, offset, size: file.size });
+        saveState(file, { url: saved.url, token, offset, size: file.size });
       }
     }
 
     if (!saved) {
-      url = await createSession(file, options);
+      const created = await createSession(file, options);
+      url = created.url;
+      token = created.token;
       offset = 0;
-      saveState(file, { url, offset, size: file.size });
+      saveState(file, { url, token, offset, size: file.size });
     }
 
     options.onProgress?.(Math.round((offset / file.size) * 100), offset);
@@ -247,15 +262,15 @@ export async function uploadFileViaTus(
       let attempt = 0;
       while (true) {
         try {
-          const outcome = await patchChunk(url, offset, chunk, options);
+          const outcome = await patchChunk(url, token, offset, chunk, options);
           if (outcome.conflict) {
             offset = outcome.expected ?? offset;
-            saveState(file, { url, offset, size: file.size });
+            saveState(file, { url, token, offset, size: file.size });
             break;
           }
           offset = outcome.offset ?? end;
           mediaId = outcome.mediaId || mediaId;
-          saveState(file, { url, offset, size: file.size });
+          saveState(file, { url, token, offset, size: file.size });
           options.onProgress?.(Math.round((offset / file.size) * 100), offset);
           break;
         } catch (err: unknown) {
@@ -273,7 +288,7 @@ export async function uploadFileViaTus(
     if (!mediaId) {
       const response = await fetch(url, {
         method: "HEAD",
-        headers: { "Tus-Resumable": "1.0.0" },
+        headers: { "Tus-Resumable": "1.0.0", ...(token ? { "X-Upload-Token": token } : {}) },
         signal: options.signal,
       });
       mediaId = response.headers.get("x-media-id") || undefined;

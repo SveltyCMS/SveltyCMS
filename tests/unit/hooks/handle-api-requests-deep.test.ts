@@ -594,7 +594,7 @@ describe("handleApiRequests — field-level write guard", () => {
     mocks.cacheClearByPattern.mockResolvedValue(undefined);
   });
 
-  it("enforces field-level write guard for non-admin mutations on guarded collections and returns 403 on violation", async () => {
+  it("enforces field-level write guard for non-admin creates on guarded collections and returns 403 on violation", async () => {
     const guardedFields = [{ label: "secret", writeRoles: ["admin"] }];
     mocks.getCollectionFields.mockResolvedValueOnce(guardedFields);
     mocks.hasGuardedFields.mockReturnValueOnce(true);
@@ -603,7 +603,7 @@ describe("handleApiRequests — field-level write guard", () => {
     );
 
     const event = createApiEvent("/api/collections/posts/doc-1", {
-      method: "PATCH",
+      method: "POST",
       user: EDITOR_USER,
       body: JSON.stringify({ secret: "hack" }),
       headers: { "content-type": "application/json" },
@@ -624,6 +624,23 @@ describe("handleApiRequests — field-level write guard", () => {
       EDITOR_USER,
       { collectionName: "posts", entryId: "doc-1", tenantId: "tenant-a" },
     );
+  });
+
+  it("defers PATCH field enforcement to the SDK so an unchanged restricted field does not 403", async () => {
+    const resolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    const res = await handleApiRequests({
+      event: createApiEvent("/api/collections/posts/doc-1", {
+        method: "PATCH",
+        user: EDITOR_USER,
+        body: JSON.stringify({ secret: "unchanged" }),
+        headers: { "content-type": "application/json" },
+      }),
+      resolve,
+    });
+
+    expect(res.status).toBe(200);
+    expect(mocks.assertWriteAllowed).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalled();
   });
 
   it("handles invalid JSON body on guarded collection without crashing and skips guard for admin/system", async () => {

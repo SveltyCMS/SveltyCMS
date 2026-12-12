@@ -42,6 +42,11 @@ unchanged.
 > `super-admin` role string grants nothing; a missing user, role set or role row
 > fails closed, and cross-tenant attempts are audited.
 
+> **Review 2026-12-11** — the pre-handler field-level write guard skips
+> `PATCH`/`PUT`. Updates are guarded by the SDK against the stored row, so an
+> unchanged restricted field no longer 403s the save (ENTRY-13); creates and
+> deletes still run the pre-handler guard first.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Residual risk                                                                                                                                                                        |

@@ -1167,6 +1167,39 @@ export async function handleCollectionUpdate(
         : await readJsonBody(event)),
   );
   assertWritePayloadShape(rawData, false);
+
+  // API-04: taking a live entry offline is a publication decision too. The
+  // publish branch below only covers publish statuses, so an editor could
+  // otherwise flip a published page to draft (or "unpublish") in a normal PATCH.
+  const requestedStatus =
+    rawData && typeof rawData === "object" && !Array.isArray(rawData)
+      ? (rawData as Record<string, unknown>).status
+      : undefined;
+  if (typeof requestedStatus === "string" && !hasContentPublishPermission(event, user)) {
+    const next = requestedStatus.toLowerCase();
+    if (
+      UNPUBLISH_STATUSES.has(next) ||
+      next === "draft" ||
+      next === "trashed" ||
+      next === "deleted"
+    ) {
+      const existing = await cms.collections.findById(collectionId, entryId, {
+        tenantId,
+        user: user!,
+        system: true,
+      });
+      const existingStatus = String(
+        (existing?.data as { status?: string } | undefined)?.status ?? "",
+      ).toLowerCase();
+      if (
+        existingStatus === "publish" ||
+        existingStatus === "published" ||
+        existingStatus === "approved"
+      ) {
+        assertContentPublishAllowed(event, user);
+      }
+    }
+  }
   let writeData = rawData;
   if (isPublishWrite(rawData)) {
     if (!hasContentPublishPermission(event, user)) {

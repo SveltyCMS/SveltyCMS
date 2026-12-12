@@ -52,6 +52,12 @@ change there fails the gate even when the rest of the surface is unchanged.
 > `403 FORBIDDEN` unless the actor is an administrator (`locals.isAdmin` or
 > `role === "admin"`). This closes the irreversible-delete half of API-04.
 
+> **Review 2026-12-11 (batch 2)** — the collection update handler now requires
+> `content:publish` to take a published entry offline (`status` → draft /
+> unpublish / trash) in a normal `PATCH`, closing the API-04 bypass. The SDK
+> field guard compares the payload against the stored row, so an unchanged
+> restricted field is ignored instead of rejected (ENTRY-13).
+
 ## STRIDE
 
 | Threat                                                                                                                     | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Residual risk                                                                                                                                                                                                                                                                                                                                                                                 |
