@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-208 files in the `plugins` area.
+224 files in the `plugins` area.
 
 | File | Description |
 | :--- | :--- |
@@ -38,6 +38,13 @@ tags:
 | `src/plugins/ab-testing/ui/workspace.svelte` | A/B Testing admin workspace (plugin_workspace overlay). |
 | `src/plugins/admin-area.ts` | Typed extension system for the admin shell layout. |
 | `src/plugins/admin-zone-registry.svelte.ts` | Renderer registry for the dormant admin-chrome extension systems. |
+| `src/plugins/analytics/index.ts` | Consent-aware web analytics plugin (GA4 / Plausible). |
+| `src/plugins/analytics/loader.ts` | Pure decision + injection helpers for the consent-gated analytics loader. |
+| `src/plugins/analytics/ui/analytics-loader.svelte` | Consent-gated analytics loader. |
+| `src/plugins/analytics/ui/config-tile.svelte` | Config grid tile for the Web Analytics plugin. |
+| `src/plugins/captcha/captcha.server.ts` | Server-side CAPTCHA verification and the optional form gate. |
+| `src/plugins/captcha/index.ts` | Optional CAPTCHA / anti-spam plugin for public form submissions. |
+| `src/plugins/captcha/ui/config-tile.svelte` | Config grid tile for the Spam Protection plugin. |
 | `src/plugins/client.ts` | Client-side plugin entrypoint: UI-bearing plugin catalog plus the |
 | `src/plugins/commerce/addresses.ts` | Customer address book. Tenant + customer scoped. |
 | `src/plugins/commerce/analytics.ts` | Order aggregates for Commerce Pro dashboard / API. Tenant-scoped. |
@@ -84,6 +91,11 @@ tags:
 | `src/plugins/focal-point/components/focal-point-editor-tool.svelte` | Image Editor Focal Point Tool — injected into image_editor_tool Slot zone |
 | `src/plugins/focal-point/components/focal-point-toolbar.svelte` | Focal Point Plugin Launcher — injected into the media_gallery Slot zone |
 | `src/plugins/focal-point/index.ts` | Focal Point &amp; Aspect Preview Plugin — enterprise-grade image |
+| `src/plugins/forms/forms-definition.ts` | Pure validation and embed helpers for the Forms plugin. |
+| `src/plugins/forms/index.server.ts` | Server-side wiring for the Forms plugin. |
+| `src/plugins/forms/index.ts` | Forms plugin for SveltyCMS — form definitions, an admin |
+| `src/plugins/forms/ui/config-tile.svelte` | Config grid tile for the Forms plugin. |
+| `src/plugins/forms/ui/workspace.svelte` | Forms admin workspace (plugin_workspace overlay). |
 | `src/plugins/index.ts` | Plugin system initialization and main exports |
 | `src/plugins/init.server.ts` | Server-only plugin boot: settings service wiring + plugin registration. |
 | `src/plugins/pagespeed/components/score.svelte` | PageSpeed Score Display. |
@@ -100,6 +112,10 @@ tags:
 | `src/plugins/register-plugins.ts` | Isomorphic plugin registration loop shared by the server catalog |
 | `src/plugins/registry.ts` | Central registry for managing CMS plugins. |
 | `src/plugins/sandbox.ts` | Sandboxed plugin execution context with declarative capability manifest enforcement. |
+| `src/plugins/search/index.ts` | Site Search plugin definition — a free, native search surface that |
+| `src/plugins/search/search.server.ts` | Server-side query engine for the Site Search plugin. |
+| `src/plugins/search/settings.ts` | Client-safe settings contract for the Site Search plugin. |
+| `src/plugins/search/ui/config-tile.svelte` | Config grid tile for Site Search. |
 | `src/plugins/settings-crypto.ts` | AES-256-GCM encryption for plugin settings secrets. |
 | `src/plugins/settings-declaration.ts` | Plugin settings declaration and validation. |
 | `src/plugins/settings.ts` | Service for managing persistent plugin settings and states, |

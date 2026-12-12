@@ -1,0 +1,16 @@
+{
+  "id": "stripe",
+  "name": "Stripe Payments",
+  "description": "Accept payments via Stripe for gated content, memberships, or e-commerce with PCI-compliant card collection.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": true,
+  "category": "payments",
+  "icon": "mdi:credit-card-outline",
+  "capabilities": [],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

@@ -32,6 +32,20 @@ the last pre-release version, every development checkout reports an outdated ver
 keeps recommending an update the branch already contains. The back-merge is best-effort: when branch
 protection blocks the bot's push, the workflow warns and the merge is done manually.
 
+### Recovering a blocked back-merge
+
+If `next` is one commit behind `main` (the release bump), fast-forward it locally — the helper refuses a
+dirty tree and only fast-forwards, never inventing a merge commit:
+
+```bash
+bun run version:sync --dry-run   # report whether a fast-forward is possible
+bun run version:sync             # fetch origin/main and fast-forward next
+```
+
+This is exactly what the workflow's back-merge does; running it by hand keeps `next`'s `package.json`
+and the admin version badge aligned. If the branches have genuinely diverged, the command prints the
+manual `git merge origin/main` instruction instead of guessing.
+
 ## Release Pipeline
 
 ```

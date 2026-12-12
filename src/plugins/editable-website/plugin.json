@@ -1,0 +1,16 @@
+{
+  "id": "editable-website",
+  "name": "Editable Website & Live Preview",
+  "description": "Bidirectional live preview bridge: iframe sync, click-to-edit, and Svedit inline editing in the CMS. Site rendering stays free.",
+  "version": "1.3.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": false,
+  "category": "editing",
+  "icon": "mdi:web",
+  "capabilities": [],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

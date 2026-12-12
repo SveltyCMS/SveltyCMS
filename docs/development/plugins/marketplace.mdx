@@ -85,6 +85,13 @@ sequenceDiagram
 
 ### Packaging & Extracting for Marketplace
 
+Regenerate each plugin's `plugin.json` from its own `metadata` after changing an
+id, name, version, category or capabilities:
+
+```bash
+bun run extension:manifests
+```
+
 To export an existing plugin into a self-contained, portable marketplace package:
 
 ```bash

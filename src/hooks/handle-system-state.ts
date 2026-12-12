@@ -203,6 +203,17 @@ const handleSystemStateSlow: Handle = async ({ event, resolve }) => {
     event.locals.__setupState = setupState;
     const setupComplete = setupState === SetupState.COMPLETE;
 
+    // Setup-in-progress is not a database outage. The wizard may have written
+    // `config/private.ts` and then been abandoned before the admin/roles step;
+    // the shallow check then answers "configured" while the deep check is still
+    // incomplete. Send ordinary pages back to the wizard instead of rendering a
+    // 503 "database unavailable" screen. Bootstrap routes (`/`, `/login`,
+    // `/setup`, `/api/setup`, health) keep their existing gate.
+    if (!setupComplete && !isBootstrapRoute(pathname) && !pathname.startsWith("/api/")) {
+      logger.debug(`[handleSystemState] Setup incomplete — redirecting ${pathname} to /setup`);
+      return new Response(null, { status: 302, headers: { Location: "/setup" } });
+    }
+
     if (systemState.overallState === "IDLE" && initializationState === "pending" && setupComplete) {
       logger.info("[handleSystemState] Starting system initialization flow...");
       startInitFlight();

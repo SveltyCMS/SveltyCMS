@@ -41,6 +41,7 @@ None (TreeView has its own keyboard navigation)
 	import { generateUUID } from '@utils/native-utils';
 	import { hasDuplicateSiblingName } from '@src/content/content-tree';
 	import { getDescendantIds } from './collectionbuilder-utils';
+	import { isStructureDirty } from './collectionbuilder-dirty';
 	import { rethrow } from '@utils/rethrow';
 	import { stripHtml } from '@utils/sanitize-html';
 	import {
@@ -171,10 +172,27 @@ None (TreeView has its own keyboard navigation)
 	let selectedCategoryId = $state<string | null>(null);
 	/** Incremented when immediate category operations intentionally adopt a server structure. */
 	let treeVersion = $state(0);
+	/**
+	 * Persisted structure this page last loaded or committed. The leave guard
+	 * compares the live draft against it because `nodesToSave` is populated by
+	 * every drag (all nodes are staged as `move` ops) even when the visible
+	 * hierarchy is unchanged — a spurious dirty flag there cancelled navigation.
+	 */
+	let baselineStructure: ContentNode[] | null = $state.raw(null);
+
+	function captureBaseline(): void {
+		baselineStructure = $state.snapshot(currentConfig) as ContentNode[];
+	}
+
+	/** Capture the loaded structure once the builder is no longer loading. */
+	$effect(() => {
+		if (isLoading || baselineStructure !== null) return;
+		untrack(captureBaseline);
+	});
 
 	const hasUnsavedChanges = $derived(
 		!isLoading &&
-			(Object.keys(nodesToSave).length > 0 ||
+			(isStructureDirty(baselineStructure, currentConfig) ||
 				pendingPresetId !== null ||
 				pendingDuplicates.length > 0)
 	);
@@ -214,8 +232,10 @@ None (TreeView has its own keyboard navigation)
 		if (hierarchySignature(sharedStructure) === hierarchySignature(currentConfig)) return;
 
 		// The shared store rejects stale layout/SSE responses while a local draft is
-		// pending, so a different structure here is a legitimate sidebar edit.
+		// pending, so a different structure here is a legitimate sidebar edit that
+		// was already persisted — adopt it and treat it as the new baseline.
 		currentConfig = $state.snapshot(sharedStructure) as ContentNode[];
+		captureBaseline();
 		treeVersion++;
 	});
 
@@ -438,6 +458,7 @@ None (TreeView has its own keyboard navigation)
 				// ops were against the pre-install draft and are superseded by it.
 				nodesToSave = {};
 				pendingDuplicates = [];
+				captureBaseline();
 				await invalidate('app:content');
 				toast.success((result as any).message ?? 'Template installed successfully');
 				return;
@@ -467,6 +488,7 @@ None (TreeView has its own keyboard navigation)
 					treeVersion++;
 				}
 				nodesToSave = {};
+				captureBaseline();
 				await invalidate('app:content');
 				toast.success('Collection duplicated successfully');
 				return;
@@ -495,6 +517,7 @@ None (TreeView has its own keyboard navigation)
 					currentConfig = submittedStructure;
 					setDraftContentStructure(submittedStructure);
 					nodesToSave = {};
+					captureBaseline();
 					toast.success('Organization updated successfully');
 				} else {
 					// A later drag happened while the request was in flight. The

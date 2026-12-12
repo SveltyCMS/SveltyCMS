@@ -69,6 +69,12 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     owner: "marketplace",
   },
   {
+    id: "marketplace-safety",
+    script: "scripts/marketplace/safety.ts",
+    kind: "static",
+    owner: "marketplace",
+  },
+  {
     id: "check-route-behaviour",
     script: "scripts/check/check-route-behaviour.ts",
     args: ["--check", "--min=99"],

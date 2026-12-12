@@ -9,6 +9,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { TEST_API_HEADERS } from "./api";
+import { confirmUnsavedLeave } from "./confirm-modal";
 
 export interface CollectionFixture {
   name: string;
@@ -182,6 +183,10 @@ async function selectInputFromAddFieldDialog(page: Page): Promise<void> {
 }
 
 export async function openNewCollectionEditor(page: Page): Promise<void> {
+  // Leaving a dirty board cancels the navigation and opens the unsaved prompt.
+  if (page.url().includes("/config/collectionbuilder")) {
+    await confirmUnsavedLeave(page, { timeout: 750 });
+  }
   await page.goto("/config/collectionbuilder", { waitUntil: "domcontentloaded" });
   if (page.url().includes("/login")) {
     const { loginAsAdmin } = await import("./auth");

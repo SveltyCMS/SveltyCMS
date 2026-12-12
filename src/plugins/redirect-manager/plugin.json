@@ -1,0 +1,15 @@
+{
+  "id": "redirect-manager",
+  "name": "Headless Redirect Router",
+  "description": "Enterprise-grade redirect manager with auto-slug tracking, edge KV sync, and multi-tenant support for headless frontends.",
+  "version": "2.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "seo",
+  "icon": "mdi:directions-fork",
+  "capabilities": []
+}

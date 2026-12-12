@@ -95,12 +95,13 @@ function extractBlocks(content: unknown): SiteContentBlock[] | null {
  * metadata is exposed alone, so a mismatched payload never blanks or breaks the
  * page.
  */
-export function toSiteAbVariant(result: RenderVariantResult): SiteAbVariant {
+export function toSiteAbVariant(result: RenderVariantResult, placement?: string): SiteAbVariant {
   const variant: SiteAbVariant = {
     experimentId: result.experimentId,
     variantId: result.variantId,
     goal: result.goal,
   };
+  if (placement) variant.placement = placement;
   const blocks = extractBlocks(result.variant.content);
   if (blocks) variant.content = { blocks } satisfies SitePageContent;
   return variant;
@@ -155,5 +156,5 @@ export async function loadSiteAbVariant(input: SiteAbLoadInput): Promise<SiteAbV
     });
   }
   input.setHeaders?.({ "cache-control": "private, no-store" });
-  return toSiteAbVariant(result);
+  return toSiteAbVariant(result, input.placement);
 }

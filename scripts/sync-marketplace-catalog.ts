@@ -70,9 +70,11 @@ function scanDashboardWidgets(): string[] {
 function scanPlugins(): string[] {
   const dir = join(CMS_ROOT, "src/plugins");
   if (!existsSync(dir)) return [];
-  // Exclude internal 'storage' primitive which is not a user-facing plugin
+  // Exclude internal runtime primitives (not user-facing packages).
   return readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== "storage")
+    .filter(
+      (d) => d.isDirectory() && d.name !== "storage" && d.name !== "wasm" && d.name !== "__test__",
+    )
     .map((d) => d.name)
     .sort();
 }

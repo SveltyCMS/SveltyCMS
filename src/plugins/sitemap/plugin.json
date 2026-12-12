@@ -1,0 +1,15 @@
+{
+  "id": "sitemap",
+  "name": "Agnostic Headless Sitemap Manager",
+  "description": "Automated XML sitemap with i18n support and search engine indexing pings.",
+  "version": "2.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "seo",
+  "icon": "mdi:sitemap",
+  "capabilities": []
+}

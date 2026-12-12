@@ -12,12 +12,16 @@
 
 import { logger } from "@utils/logger";
 import { abTestingPlugin } from "./ab-testing";
+import { analyticsPlugin } from "./analytics";
+import { captchaPlugin } from "./captcha";
 import { commercePlugin } from "./commerce";
 import { editableWebsitePlugin } from "./editable-website";
 import { focalPointPlugin } from "./focal-point";
+import { formsPlugin } from "./forms";
 import { pageSpeedPlugin } from "./pagespeed";
 import { redirectManagerPlugin } from "./redirect-manager";
 import { registerPlugins } from "./register-plugins";
+import { searchPlugin } from "./search";
 import { shippingLivePlugin } from "./shipping-live";
 import { smartImporterPlugin } from "./smart-importer";
 import { stripePlugin } from "./stripe";
@@ -35,11 +39,15 @@ import type { Plugin } from "./types";
  */
 export const availablePlugins: Plugin[] = [
   abTestingPlugin,
+  analyticsPlugin,
+  captchaPlugin,
   commercePlugin,
   editableWebsitePlugin,
   focalPointPlugin,
+  formsPlugin,
   pageSpeedPlugin,
   redirectManagerPlugin,
+  searchPlugin,
   shippingLivePlugin,
   smartImporterPlugin,
   stripePlugin,

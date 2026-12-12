@@ -65,6 +65,7 @@ This layout provides the administrative shell, including sidebars and header con
 	import BackToTop from '@components/ui/back-to-top.svelte';
 	import Slot from '@components/system/slot.svelte';
 	import AdminZone from '@components/system/admin-zone.svelte';
+	import WidgetDiscoveryBanner from '@components/system/widget-discovery-banner.svelte';
 	import { setAdminZoneCapabilityChecker } from '@src/plugins/admin-zone-registry.svelte.ts';
 	import { pluginWorkspace } from '@src/stores/plugin-workspace.svelte';
 	import { setThemeContext } from '@src/components/ui/theme-context.svelte';
@@ -105,6 +106,7 @@ This layout provides the administrative shell, including sidebars and header con
 		nonce: string;
 		theme: import('@src/databases/db-interface').Theme;
 		predictedNextPath?: string | null;
+		pendingWidgets?: string[];
 	}
 
 	interface Props {
@@ -760,6 +762,13 @@ This layout provides the administrative shell, including sidebars and header con
 					<main class="relative z-0 flex w-full min-w-0 flex-1 flex-col overflow-x-clip min-h-0">
 						{#if showPageHeader && ui.state.pageheader !== 'hidden'}
 							<header class="sticky top-0 z-20 w-full shrink-0"><HeaderEdit /></header>
+						{/if}
+
+						{#if data.user?.isAdmin}
+							<WidgetDiscoveryBanner
+								widgets={data.pendingWidgets ?? []}
+								tenantId={data.tenantId ?? null}
+							/>
 						{/if}
 
 						<!-- Standardized page-entry motion for every admin route. Keyed on

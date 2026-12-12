@@ -1,0 +1,16 @@
+{
+  "id": "webmcp",
+  "name": "Headless WebMCP Server Gateway",
+  "description": "Exposes controlled content management and navigation capabilities to remote AI agents via the Model Context Protocol (MCP) as a headless server gateway.",
+  "version": "2.1.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "paid",
+  "price": 0,
+  "commercial": false,
+  "category": "ai",
+  "icon": "mdi:robot",
+  "capabilities": [],
+  "pricingNote": "Requires a license after the 14-day trial"
+}

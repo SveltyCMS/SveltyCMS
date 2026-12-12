@@ -1,265 +1,132 @@
 ---
 path: "docs/troubleshooting.mdx"
-title: "Troubleshooting Guide — Fix Localhost 5173, Port Collisions, Setup, & Errors"
-description: "Diagnose and fix SveltyCMS issues: localhost:5173 /admin and /login access, port collisions (lsof -i :5173, kill process), setup wizard, database errors, and auth."
+title: "Troubleshooting & Diagnostics"
+description: "Run bun run doctor first: it diagnoses runtime, setup state, caches, build artifacts, the lockfile and dev-server ports. This page covers the environment failures it cannot change."
 order: 2
 icon: "mdi:wrench"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-11-06"
+updated: "2026-12-12"
 tags:
   - "troubleshooting"
-  - "debugging"
+  - "diagnostics"
+  - "doctor"
   - "support"
   - "faq"
-  - "localhost-5173"
-  - "lsof-5173"
-  - "kill-process"
-  - "netstat"
-  - "localhost-admin"
-  - "localhost-login"
-  - "vite-dev-server"
 ---
 
-# Troubleshooting Guide
+# Troubleshooting & Diagnostics
 
-Solutions for common installation, configuration, local dev, port collisions, and operational issues.
+> [!TIP]
+> **Run `bun run doctor` first.** It checks the runtime, setup state, collections
+> directory, Vite cache, build artifacts, lockfile and the dev-server ports
+> (5173 / 4173 / 3000), prints the exact command for anything it cannot change,
+> and exits non-zero when something is actually broken. `bun run doctor --fix`
+> removes a stale `node_modules/.vite`; add `--json` for a machine-readable report.
 
----
-
-## 🚀 Local Access & Dev Server Port Collisions (localhost:5173 / localhost:3000)
-
-### Accessing Local Admin (`http://localhost:5173/admin`, `/login`, or `/dashboard`)
-
-**Symptoms**: Opening `localhost:5173/admin` redirects to `/setup`, `/login`, or throws a 404/CSRF error.
-
-**Causes & Fixes**:
-
-1. **First-Run Setup Redirection**:
-   - If `config/private.ts` has not been generated yet, SveltyCMS runs in unconfigured mode. Any request to `/admin` or `/login` will fail-closed and automatically redirect to `http://localhost:5173/setup`.
-   - Complete the 5-step wizard at `/setup` to generate the system keys and initial admin user.
-2. **Post-Setup Login Route**:
-   - Once setup is completed, `/login` is the primary authentication route.
-   - The admin dashboard is mounted at `/dashboard` (and collection routes `/(app)`), rather than a standalone static `/admin` path. Typing `/admin` automatically routes to `/dashboard` when authenticated, or `/login` when unauthenticated.
-3. **CSRF / Origin Mismatch on Preview**:
-   - When running on non-standard ports (e.g., `http://localhost:4173`), ensure the request origin is listed in `csrf.trustedOrigins` inside `vite.config.ts`. SveltyCMS automatically trusts the full loopback range (`http://localhost:4173`–`4773`).
+The sections below are deliberately limited to failures the doctor **cannot**
+change: they belong to the operating system, an external database, or the host.
+Every workaround that could be automated now lives in the command instead.
 
 ---
 
-### Port Collisions & Killing Hanging Processes (5173 / 3000)
+## Setup & first run
 
-**Symptoms**: `Error: listen EADDRINUSE: address already in use :::5173` or Vite automatically starts on `5174` / `5175`.
+**`/admin` or `/login` redirects to `/setup`** — expected until the wizard has
+generated `config/private.ts`. Complete `/setup` once; never hand-create that
+file. If the wizard was abandoned after the first step (config written, no admin
+yet), admin pages now redirect back to `/setup` automatically instead of showing
+a misleading database-outage screen. The doctor reports the setup state.
 
-**Step 1: Identify the process occupying the port**
+**Database connection failed (`ECONNREFUSED`, "Check your credentials")** — the
+doctor cannot reach an external server for you. Verify the host, port and that
+the database exists before running the wizard:
 
-- **macOS / Linux**:
+| Database                 | Action                                            |
+| ------------------------ | ------------------------------------------------- |
+| **MongoDB**              | Verify the cluster hostname and whitelist your IP |
+| **PostgreSQL / MariaDB** | The database must exist before the wizard runs    |
+| **SQLite**               | The `.db` directory must be writable              |
 
-  ```bash
-  # Check port 5173
-  lsof -i :5173
-
-  # Check port 3000
-  lsof -i :3000
-  ```
-
-- **Windows (PowerShell / Command Prompt)**:
-
-  ```powershell
-  # Find PID listening on 5173
-  netstat -ano | findstr :5173
-
-  # Find PID listening on 3000
-  netstat -ano | findstr :3000
-  ```
-
-**Step 2: Terminate the blocking process**
-
-- **macOS / Linux**:
-
-  ```bash
-  # Terminate by Process ID (PID)
-  kill -9 <PID>
-
-  # Or kill by port directly
-  npx kill-port 5173
-  ```
-
-- **Windows**:
-
-  ```powershell
-  # Command Prompt / PowerShell
-  taskkill /PID <PID> /F
-
-  # PowerShell native
-  Stop-Process -Id <PID> -Force
-  ```
-
-**Step 3: Test connection using curl**
+**MariaDB timestamps shifted by the server's UTC offset** — new rows are correct
+(adapters pin every pooled session to UTC). Rows written before that fix keep the
+offset; repair them with the dry-run-by-default maintenance tool:
 
 ```bash
-# Verify the dev server responds with HTTP 200 / 303
-curl -i http://localhost:5173/
+bun run maintenance:repair-timestamps -- \
+  --collection content_revisions --field createdAt --offset-minutes 300
+# inspect, then add --apply
 ```
 
----
+Pass the **negated** server offset (UTC+5 → `300`). Full context:
+[Upgrading](./guides/configuration/upgrading.mdx#mariadb-timestamps-written-in-the-servers-local-time).
 
-## 🛠️ Setup & Installation
-
-### "Initializing System" hangs
-
-**Symptoms**: Splash screen stays on "Initializing System" indefinitely, or MIME type error (text/html instead of JavaScript).
-
-**Fix**:
-
-1. Delete `config/private.ts` if corrupted or empty, then restart `bun run dev`
-2. Clear Vite cache:
-   ```bash
-   rm -rf node_modules/.vite
-   bun run dev
-   ```
-3. Verify `hooks.server.ts` isn't crashing before `handleSystemState`
+**Windows `bun install` corruption** — an upstream Bun installer issue on Windows
+(null bytes / empty directories). Use `npm install` once; the Bun **runtime** and
+every `bun run` command keep working normally.
 
 ---
 
-### Database connection failed
+## Ports
 
-**Symptoms**: `Check your credentials` or `ECONNREFUSED`.
-
-**Fix**:
-
-| Database                 | Action                                                    |
-| ------------------------ | --------------------------------------------------------- |
-| **MongoDB**              | Verify cluster hostname, whitelist your IP in Atlas       |
-| **PostgreSQL / MariaDB** | Database must exist before running wizard                 |
-| **SQLite**               | Ensure the directory for `.db` file has write permissions |
-
-> Mechanics: `src/databases/db.ts` probes the connection. Use `bun run check` for isolated testing (MongoDB-specific diagnostics script not currently available).
+**`EADDRINUSE` / Vite picks the next port** — another process owns the port.
+The doctor lists which of 5173 / 4173 / 3000 are taken and prints the exact
+`lsof` / `netstat` + `kill` / `taskkill` command for your OS. The doctor does not
+kill a process for you: that process may not be yours.
 
 ---
 
-### Windows `bun install` corruption
+## Sessions & access
 
-**Symptoms**: `bun install` v1.3.11+ on Windows may write null bytes into `package.json` files or leave directories empty. Results in `ParserError` for `@sveltejs/kit` or `esbuild`.
+**Logged out immediately / 401 on every request** — clear the site's cookies and
+retry. Changing `JWT_SECRET_KEY` in `config/private.ts` invalidates all existing
+sessions by design. A host clock far from UTC also expires tokens early.
 
-**Fix**: Use `npm install` instead.
-
-```bash
-npm install    # Works reliably on Windows
-bun run dev    # Bun's runtime works fine after npm install
-```
-
-> This only affects the Bun **installer** on Windows. Bun's runtime and `bun run` commands work normally.
-
-### Docker container won't start or stays unhealthy
-
-**Symptoms**: Container exits immediately, `docker run` never reports `healthy`, or the build fails.
-
-**Fix**:
-
-1. SveltyCMS has no published image — build it from the multi-stage `Dockerfile` in [Production deployment](./guides/deployment/production-deployment.mdx#docker):
-   ```bash
-   docker build -t sveltycms .
-   ```
-2. Check startup logs:
-   ```bash
-   docker logs <container>
-   ```
-   On first start the Setup Wizard runs at `http://localhost:4173` — complete it once before the healthcheck goes green.
-3. Persist state: mount `/app/config` (`-v svelty_data:/app/config`) so the SQLite database and `config/private.ts` survive restarts.
-4. The image defaults to SQLite. For another engine, pass `-e DB_TYPE=postgresql` (or `mariadb` / `mongodb`) plus the matching `DB_*` variables, and make the database reachable from the container.
+**Account locked (HTTP 423)** — 5 failed attempts lock the account for 15 minutes.
+This is a security feature, not a bug.
 
 ---
 
-## 🔐 Authentication & Sessions
+## Widgets & collections
 
-### "Unauthorized" or session expired immediately
+**A new widget is missing from the dashboard** — open ⚙️ Configuration → System
+Settings → Widgets and press **Sync Widgets**. HMR scans the filesystem, but the
+database registry needs that trigger for a new widget.
 
-**Symptoms**: Logged out immediately after login, 401 on all API calls.
-
-**Fix**:
-
-1. Clear browser cookies for your domain and retry
-2. If you manually edited `config/private.ts` and changed `JWT_SECRET_KEY`, all sessions are invalidated — log in again
-3. Ensure server system time is synchronized — divergent times cause JWT expiration
-
-### Account locked (HTTP 423)
-
-**Symptoms**: `Account locked` after multiple failed login attempts.
-
-**Fix**: Wait 15 minutes for automatic unlock. This is a security feature — 5 failed attempts trigger a temporary lockout.
+**A Collection Builder field is not saved** — `db_fieldName` values must be unique
+within a collection; duplicates are rejected with a validation error.
 
 ---
 
-## 🧩 Widgets & Collections
+## Dev server
 
-### New widget doesn't appear in Dashboard
-
-**Fix**: Use the **"Sync Widgets"** button in ⚙️ Config → System Settings → Widgets. The scanner runs on HMR, but the database registry needs a manual trigger for new custom widgets.
-
-### Collection Builder field not saving
-
-**Fix**: Ensure `db_fieldName` values are unique within a collection — duplicate names are rejected. Check the browser console for validation errors.
+**Dev-server errors after changing dependencies or aliases** — `bun run doctor
+--fix` clears the Vite cache; restart `bun run dev` afterwards. Run
+`bunx svelte-kit sync` after an alias change.
 
 ---
 
-## 🔁 Dev Server & HMR
+## Performance
 
-### "Vite module runner has been closed" repeats while the scanner recompiles
-
-**Symptoms**: the dev terminal repeats some of these in a burst:
-
-```text
-[Loader] Failed to load pages.js {"error":"Vite module runner has been closed."}
-[Scanner] Broken compiled schema, triggering recompilation {"path":"...\\.compiledCollections\\pages.js"}
-[Scanner] Walk failed ... ENOENT ... pages.js
-Failed to warm cache ... Vite module runner has been closed.
-```
-
-**Cause**: Vite closes the SSR module runner during HMR/restart. A schema scan that lands in that window used to treat the failure as a broken compiled file, delete it and touch the source (`utimes`) to force a recompile. The recompile finished while the next runner was still closing, so the cycle repeated.
-
-**Fix**: current code classifies `module runner has been closed` (and `The server is being restarted`) as **transient**: the compiled file is kept, the source is not touched, and the scanner retries on the next pass; cache warming skips the same window, stops its own timer on the first closed-runner detection, and hands the singleton to the next HMR evaluation through `globalThis` (the predecessor's timers are cleared before the new instance is installed). A dev server that was already running before the fix still holds the old module graph — restart it **once** (`Ctrl+C` → `bun run dev`) to load the fix. After that, HMR re-evaluation disposes the predecessor without a restart. If a restart does not clear a stale dependency error, remove the Vite cache: `rm -rf node_modules/.vite && bun run dev`.
-
-### Compiled schema is recompiled but the collection still disappears
-
-**Fix**: check whether the scan reports `Broken compiled schema` (real file problem) or only `Deferring … dev module runner restarting` (transient). Only the first should trigger a source edit. If a collection is missing after a crash, let one request finish after the runner is back — the scanner rescans on demand — or run the **Sync** action in `/config/sync`.
-
----
-
-## 📈 Performance
-
-### "JavaScript heap out of memory"
-
-**Symptoms**: Build fails on large media libraries or complex collections.
-
-**Fix**: Increase Node.js memory limit:
+**Build runs out of memory** — raise the Node heap for the build process:
 
 ```bash
 export NODE_OPTIONS="--max-old-space-size=4096"
 bun run build
 ```
 
-### Slow API responses in production
-
-**Fix**:
-
-1. Verify Redis is configured and running (check `config/private.ts`)
-2. Check `MEDIA_STORAGE_TYPE` — local storage is faster than cloud for small deployments
-3. Run benchmarks to identify bottlenecks:
-   ```bash
-   bun test tests/benchmarks/database-performance.test.ts
-   ```
+**Slow API responses in production** — verify the configured cache (Redis) is
+reachable, prefer local media storage for small deployments, and run the
+benchmarks to locate the bottleneck.
 
 ---
 
-## 🆘 Still Stuck?
+## Still stuck
 
-1. **View logs**: Check the terminal where `bun run dev` runs
-2. **Run diagnostics**:
-   ```bash
-   bun run check
-   bun run test:unit
-   ```
-3. **Community**: [GitHub Discussions](https://github.com/SveltyCMS/SveltyCMS/discussions) · [Discord](https://discord.gg/qKQRB6mP)
+1. `bun run doctor` — include its output when asking for help.
+2. `bun run check` — type, lint and policy gates.
+3. The terminal running `bun run dev` — the server logs the real cause.
+4. [GitHub Discussions](https://github.com/SveltyCMS/SveltyCMS/discussions) · [Discord](https://discord.gg/qKQRB6mP)
 
 ---
 

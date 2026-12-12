@@ -3,10 +3,14 @@
  * @description Widget activation, installation, and listing routes for the system dispatcher.
  */
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import {
+  enableAvailableWidgets,
+  getWidgetDiscovery,
+} from "@src/services/core/widget-discovery.server";
 import { successResponse } from "../base";
 
 export async function handleWidgetRoutes(
@@ -30,6 +34,20 @@ export async function handleWidgetRoutes(
       const widgetList = await cms.widgets.list({ tenantId: tenantId as any });
       return successResponse(event, { widgets: widgetList, tenantId });
     }
+    if (action === "discovery") {
+      // Discovered-but-unregistered / inactive widgets: the GUI shows a banner
+      // and offers a one-click enable. Read-only and cached per tenant.
+      return successResponse(event, await getWidgetDiscovery(String(tenantId)));
+    }
+  }
+
+  if (request.method === "POST" && action === "enable-available") {
+    // Registry mutation: only an administrator may activate discovered widgets.
+    if (event.locals.isAdmin !== true) {
+      raise(403, "Administrator privileges are required", "ADMIN_REQUIRED");
+    }
+    const result = await enableAvailableWidgets(String(tenantId));
+    return successResponse(event, result);
   }
 
   if (

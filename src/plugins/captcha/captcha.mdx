@@ -1,0 +1,45 @@
+---
+path: "src/plugins/captcha/captcha.mdx"
+title: "Spam Protection Plugin"
+description: "Cloudflare Turnstile or hCaptcha verification for public form submissions, fail-closed, with the built-in honeypot kept as a fallback."
+order: 125
+icon: "mdi:shield-lock-outline"
+author: "SveltyCMS Team"
+license: "Free — included with SveltyCMS"
+created: "2026-12-12"
+updated: "2026-12-12"
+tags:
+  - "plugin"
+  - "security"
+  - "forms"
+  - "spam"
+---
+
+# Spam Protection Plugin
+
+Adds a CAPTCHA challenge to the first-party form endpoint
+(`POST /api/forms/:collection`). Disabled by default — until a provider is
+configured, forms keep their built-in honeypot and rate limit unchanged.
+
+## Providers
+
+- **Cloudflare Turnstile** (`cf-turnstile-response`)
+- **hCaptcha** (`h-captcha-response`)
+
+## Fail-closed rules
+
+Verification rejects the submission when the token is missing, the secret is not
+configured while the plugin is enabled, the provider times out (5 s), returns a
+non-2xx response, or returns `success !== true`. Outbound calls use the project's
+`safeFetch` with a provider-host allowlist; the secret and token are never logged.
+
+## Configuration
+
+| Setting     | Notes                                    |
+| ----------- | ---------------------------------------- |
+| `provider`  | `turnstile`, `hcaptcha` or `none`        |
+| `siteKey`   | Public key rendered by the client        |
+| `secretKey` | Stored as a plugin secret, never exposed |
+
+The existing field allowlist, honeypot, IP hashing and rate limiting are
+untouched: the CAPTCHA check runs after the honeypot and before sanitization.

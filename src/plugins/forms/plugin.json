@@ -1,0 +1,15 @@
+{
+  "id": "forms",
+  "name": "Forms",
+  "description": "Define contact, lead and newsletter forms, store submissions in an opted-in collection and embed a secure first-party form.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "content",
+  "icon": "mdi:form-select",
+  "capabilities": []
+}

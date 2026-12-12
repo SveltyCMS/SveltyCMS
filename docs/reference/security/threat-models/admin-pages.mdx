@@ -6,7 +6,7 @@ order: 74
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-02"
+updated: "2026-12-12"
 tags:
   - "security"
   - "threat-model"
@@ -24,6 +24,21 @@ The admin layout owns the session-aware page payload; the authorization hook
 pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
+
+> **Review 2026-12-12** — the admin layout now carries `pendingWidgets`: the
+> names of widgets the scanner found but the database registry does not own
+> (60 s cached, computed only for `locals.isAdmin`). It is a name list, not a
+> capability grant. Activation is a separate POST that re-checks `isAdmin`
+> server-side, so the banner cannot enable anything the caller could not enable
+> through the existing widgets route. No admin page became reachable without
+> its previous page guard.
+
+> **Review 2026-12-12 (builder leave guard)** — the Collection Builder's
+> `beforeNavigate` prompt now compares the draft against a loaded baseline
+> (`isStructureDirty`) instead of treating any staged operation as dirty. The
+> prompt therefore fires only on a real structural change, and never before the
+> baseline exists. This is a client-side UX gate only: save/delete permissions,
+> the page guard and the server-side write checks are unchanged.
 
 ## STRIDE
 

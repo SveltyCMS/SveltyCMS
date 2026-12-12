@@ -1,0 +1,364 @@
+---
+path: "docs/development/extensions/index.mdx"
+title: "Adding a New Extension"
+description: "Start-to-finish guide to choosing, scaffolding, documenting, verifying, enabling, and packaging a SveltyCMS plugin, content widget, or dashboard widget."
+order: 2
+icon: "mdi:puzzle-plus"
+author: "SveltyCMS Team"
+created: "2026-12-12"
+updated: "2026-12-12"
+tags:
+  - "extensions"
+  - "plugins"
+  - "widgets"
+  - "dashboard"
+  - "marketplace"
+  - "guide"
+---
+
+# Adding a New Extension
+
+An extension is a plugin, a content widget, or a dashboard widget. This page is the whole path: pick the type, add the required files, pass the safety pre-flight, enable it, and package it for the marketplace.
+
+---
+
+## 1. Choose the type
+
+| Type                      | Lives in                                     | Use it when                                                                    | Package contract          |
+| :------------------------ | :------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------ |
+| **Plugin**                | `src/plugins/<id>/`                          | You need server hooks, migrations, API routes, settings, or an admin workspace | `plugin.json` + entry     |
+| **Custom content widget** | `src/widgets/custom/<name>/`                 | Editors need a new field type in the Collection Builder                        | 3-Pillar widget           |
+| **Dashboard widget**      | `src/routes/(app)/dashboard/widgets/<name>/` | You need a tile on the admin dashboard backed by `/api/dashboard/*`            | `widget.json` + component |
+
+> [!NOTE]
+> A plugin can also inject UI into `entry_edit`, `dashboard`, `config_grid`, and `plugin_workspace` through slots. Those are contributions from a plugin package, not separate extension types.
+
+---
+
+## 2. Required files per type
+
+### Plugin
+
+```text
+src/plugins/my-plugin/
+  plugin.json          # id, name, description, version, cmsVersionRange, capabilities, license
+  index.ts             # client-safe entry: definePlugin({ metadata, ui, parts })
+  index.server.ts      # only when hooks, migrations, or server routes exist
+  my-plugin.mdx        # plugin documentation
+  tests/               # optional package tests
+```
+
+`plugin.json` is the marketplace contract. `index.ts` must export `definePlugin(...)` or a default plugin; the folder name, manifest `id`, and runtime `metadata.id` must all match.
+
+### Custom content widget
+
+```text
+src/widgets/custom/phone-number/
+  index.ts             # createWidget({ Name, version, author, sveltycms, ... })
+  input.svelte
+  display.svelte
+  phone-number.mdx     # or readme.mdx
+  tests/               # optional package tests
+```
+
+**Naming invariant:** `widgetNameToFolder(Name) === folder`. Folder is kebab-case, factory `Name` is PascalCase. Registration fails closed when the pair does not match, so the loader never looks for the wrong path.
+
+### Dashboard widget
+
+```text
+src/routes/(app)/dashboard/widgets/request-rate/
+  index.svelte         # fixed entry component name
+  widget.json          # id = folder, type = "dashboard-widget", sveltycms
+  readme.mdx           # required marketplace description
+  tests/               # optional package tests
+```
+
+The dashboard registry keys layouts by the **folder id**, not the component filename.
+
+---
+
+## 3. Scaffold
+
+### Plugin scaffold
+
+```typescript
+// src/plugins/my-plugin/index.ts
+import { definePlugin } from "../define-plugin";
+
+export const myPlugin = definePlugin({
+  metadata: {
+    id: "my-plugin",
+    name: "My Plugin",
+    description: "What it adds and who it is for.",
+    version: "1.0.0",
+    author: "Your Name",
+    icon: "mdi:star",
+    enabled: false, // marketplace installs ship disabled
+    category: "content",
+    capabilities: ["db:read", "settings:read"],
+  },
+  ui: {
+    slots: [
+      {
+        id: "my-plugin-config",
+        zone: "config_grid",
+        position: 20,
+        component: () => import("./ui/config-tile.svelte").then((m) => m.default),
+        permissions: ["admin"],
+      },
+    ],
+  },
+});
+```
+
+Add `index.server.ts` only when the plugin has server work:
+
+```typescript
+// src/plugins/my-plugin/index.server.ts
+import type { PluginServerModule } from "../types";
+
+const serverModule: PluginServerModule = {
+  hooks: {
+    // beforeSave / afterSave / beforeDelete / afterDelete
+  },
+  migrations: [
+    // { id, pluginId, version, description, up }
+  ],
+};
+
+export default serverModule;
+```
+
+**UI slots** are registered in `ui.slots`. Each slot needs `id`, `zone`, a lazy `component`, and optional `permissions`, `position`, `props`, `condition`, `server`. Supported zones include:
+
+| Zone               | Where it renders                    |
+| :----------------- | :---------------------------------- |
+| `config_grid`      | Config page icon grid (extra tiles) |
+| `plugin_workspace` | Fullscreen plugin workspace overlay |
+| `entry_edit`       | Content entry editor                |
+| `dashboard`        | Dashboard surface                   |
+
+The full union lives in `InjectionZone` in `src/plugins/types.ts`.
+
+### Content widget scaffold
+
+```typescript
+// src/widgets/custom/phone-number/index.ts
+import { createWidget } from "@src/widgets/widget-factory";
+import { nullable, optional, string } from "valibot";
+
+const PhoneNumber = createWidget({
+  Name: "PhoneNumber", // widgetNameToFolder("PhoneNumber") === "phone-number"
+  version: "1.0.0", // strict SemVer
+  author: "Your Name",
+  sveltycms: ">=0.0.8", // required for portable packages
+  Icon: "mdi:phone",
+  Description: "International phone number input with formatting.",
+  inputComponentPath: "/src/widgets/custom/phone-number/input.svelte",
+  displayComponentPath: "/src/widgets/custom/phone-number/display.svelte",
+  validationSchema: (field) => (field.required ? string() : optional(nullable(string()))),
+});
+
+export default PhoneNumber;
+```
+
+Schemas reference the factory `Name`, never the folder:
+
+```typescript
+fields: [{ db_fieldName: "phone", widget: { Name: "PhoneNumber" } }];
+```
+
+### Dashboard widget scaffold
+
+```svelte
+<!-- src/routes/(app)/dashboard/widgets/request-rate/index.svelte -->
+<script lang="ts" module>
+  export const widgetMeta = {
+    name: "Request Rate",
+    icon: "mdi:chart-timeline-variant",
+    description: "Live API request throughput with trend sparkline.",
+    defaultSize: { w: 1, h: 2 },
+  };
+</script>
+
+<script lang="ts">
+  import BaseWidget from "../../base-widget.svelte";
+  // Props contract: label, theme, icon, widgetId, size, onSizeChange, onRemove.
+</script>
+
+<BaseWidget label="Request Rate" icon="mdi:chart-timeline-variant" endpoint="/api/dashboard/metrics">
+  {#snippet children({ data })}
+    <p>{data?.requestsPerMinute ?? 0} req/min</p>
+  {/snippet}
+</BaseWidget>
+```
+
+Keep `widgetMeta`, `widget.json`, and the `readme.mdx` description in sync. The picker reads the manifest; the component supplies the runtime metadata.
+
+---
+
+## 4. Add docs
+
+Every package ships documentation next to its code:
+
+| Type             | Required doc                 |
+| :--------------- | :--------------------------- |
+| Plugin           | `<plugin-id>.mdx`            |
+| Content widget   | `<name>.mdx` or `readme.mdx` |
+| Dashboard widget | `readme.mdx`                 |
+
+Cover these four sections:
+
+1. **Purpose** — what the extension adds, and when an operator should use it.
+2. **Enablement** — default state, the `Config → Extensions` toggle, required permissions, and whether a restart is needed.
+3. **Configuration** — settings fields, defaults, endpoints, and any CMS version range.
+4. **Security** — capabilities used, sandbox needs (`network:fetch`, file paths, env allowlist), tenant scope, and license/trial behavior.
+
+A dashboard `readme.mdx` also documents its licensing model, feature list, data source endpoints, and `widgetMeta` block.
+
+---
+
+## 5. Safety pre-flight
+
+Run all three checks before publishing or installing a package.
+
+```bash
+# 1. Tree-wide static safety gate (also part of `bun run check`)
+bun run marketplace:safety
+
+# 2. Static contract audit — 8 checks per plugin package
+#    (the package script for scripts/marketplace/conformance.ts)
+bun run marketplace:conformance
+
+# 3. Package safety + certification — manifest, docs, tests, security scan, SHA-256
+bun run marketplace:certify -- --path=src/plugins/my-plugin --type=plugin --require-tests
+```
+
+`marketplace:safety` scans every plugin, custom widget and dashboard widget and
+fails (exit 1) on crash/safety classes only:
+
+| Severity  | Rules                                                                                                                                                                                                           |
+| :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **error** | server-only import in a client entry (`node:fs`, `node:crypto`, `@src/databases/db`, `*.server`), `require(` in ESM, `eval(`, `new Function(`, `child_process`, `process.exit(`, and a failed `--runtime` probe |
+| **warn**  | missing entry/manifest, enabled by default, module-scope timer, kebab-case, widget factory/version/author/input/display, missing widget tests, dashboard widget manifest/entry                                  |
+
+Pass `--runtime` for a bounded (2–3 s) import probe of each plugin; Svelte-rune
+modules are reported as `skipped (rune module)` because plain Bun cannot execute
+runes. Packaging gaps are warnings; only the crash/safety classes fail the gate.
+
+`marketplace:conformance` runs `scripts/marketplace/conformance.ts` and proves:
+
+| Check               | What it proves                                                                                            |
+| :------------------ | :-------------------------------------------------------------------------------------------------------- |
+| `manifest`          | `plugin.json` or `definePlugin({ metadata })` supplies id, name, description, version, range, permissions |
+| `entry-point`       | `index.ts` exports `definePlugin(...)` or a default plugin                                                |
+| `version`           | `version` is strict SemVer                                                                                |
+| `cms-version-range` | `cmsVersionRange` is present and valid                                                                    |
+| `permissions`       | Every declared capability exists in the `PluginCapability` registry                                       |
+| `slots`             | Every slot has an id and a zone in `InjectionZone`; ids are unique per plugin                             |
+| `id`                | Manifest id matches the folder name                                                                       |
+| `duplicate-id`      | No other plugin declares the same id                                                                      |
+
+`marketplace:certify` runs `assertExtensionDirectorySafe()` and `scanExtensionFiles()` in `"marketplace"` mode. It proves a package:
+
+- contains **no dangerous code at any scope, including module top level**: `eval`, `new Function`, `node:vm`, `node:child_process`, `node:worker_threads`, `Bun.spawn`, `process.exit`, `process.kill`, `createRequire`;
+- has **no server-only imports in a client entry**: `config/private`, `settings-crypto`, `@databases/db`, `mongoose`, `better-sqlite3`, `drizzle-orm`, or raw `process.env`;
+- has **no prototype pollution or unsafe DOM**: `__proto__`, `constructor.prototype`, `document.write`, or an unsanitized `{@html}` expression;
+- contains no symlinks, dotfiles, hidden segments, disallowed extensions, or oversized files, and produces a canonical SHA-256 package hash;
+- declares capabilities and sandbox access that the registry accepts. `validatePluginManifest()` also rejects any manifest that claims a protected collection.
+
+The static scan reads source text and never imports extension code, so a malicious package is rejected before it executes. Installs are inert by default — the package lands on disk but contributes no routes, hooks, capabilities, or migrations until an admin enables it. `bun run test:extensions` then runs the certification suite and exercises the runtime contract on an in-memory SQLite sandbox.
+
+### Runtime protections already in place
+
+| Protection                 | Behavior                                                                                                                          |
+| :------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| **Error boundary**         | `wrapHook` / `wrapSSRHook` in `src/plugins/sandbox.ts` catch failures, log them, and return a safe fallback                       |
+| **Hook timeout**           | 5 s per hook; a timed-out hook cannot hang the save path                                                                          |
+| **Migration budget**       | 30 s per migration, with a higher query budget for schema provisioning                                                            |
+| **Query cap**              | 100 queries per hook (up to 500 for migrations)                                                                                   |
+| **Protected collections**  | `users`, `sessions`, `tokens`, `roles`, `system_settings`, `private_settings`, `audit_logs`, `system_api_keys` are always blocked |
+| **Per-tenant enablement**  | `pluginStates` records the enabled flag per tenant; enabling tenant A does not enable tenant B                                    |
+| **Installs ship disabled** | A marketplace install writes the package but contributes no routes, hooks, capabilities, or migrations until an admin enables it  |
+
+---
+
+## 6. Enable, test, extract
+
+1. Enable the package in **Config → Extensions**. Activation is lazy: the plugin's server module, parts, and pending migrations are wired in the same call, with no reboot.
+2. Run the package tests and the certification suite.
+3. Extract a portable package, then verify the marketplace catalog spec.
+
+```bash
+bun run test:unit
+bun run test:extensions
+
+bun run extension:extract widget phone-number
+bun run extension:extract dashboard request-rate
+bun run extension:extract plugin my-plugin
+
+bun run lint:marketplace
+bun run extension:manifests
+```
+
+`extension:extract <type> <name> [outputDir]` accepts `widget`, `dashboard`, or `plugin`. `extension:manifests` regenerates every plugin's `plugin.json` from its live `definePlugin({ metadata })`.
+
+`lint:marketplace` runs the catalog sync, `marketplace:conformance` and
+`marketplace:safety` together; the fast `bun run check` tier also runs the static
+safety gate, so an unsafe package cannot land without failing CI.
+
+---
+
+## 7. Marketplace and pricing
+
+| Tier         | Trial           | Behavior                                                                 |
+| :----------- | :-------------- | :----------------------------------------------------------------------- |
+| **Free**     | None            | Available to every installation.                                         |
+| **Freemium** | 14 days keyless | Basic features stay free; advanced features require a license afterwards |
+| **Paid**     | 14 days keyless | The whole extension is gated after the trial                             |
+
+The trial is anchored to the first administrator's creation timestamp, so no key or account is needed during the first 14 days.
+
+### Plugin tiers
+
+Every shipped plugin is currently installed and fully usable during the launch period — the tier recorded in its `plugin.json` (`license`) only controls what happens **after the 14-day trial or without a license**. While everything ships included, `price` stays `0`; non-free tiers also carry a `pricingNote` in the manifest.
+
+| Plugin id          | Tier         | Rationale                                                                                                                              |
+| :----------------- | :----------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `ab-testing`       | **free**     | No `checkExtensionLicense` gate anywhere; bundled with the core.                                                                       |
+| `analytics`        | **free**     | Consent-aware loader; no license gate.                                                                                                 |
+| `captcha`          | **free**     | Turnstile/hCaptcha with the honeypot fallback; no license gate.                                                                        |
+| `commerce`         | **freemium** | Cart, checkout and preset coupons stay free; gift cards, bundles, subscriptions and custom checkout panes are gated (`isCommercePro`). |
+| `cookie-consent`   | **free**     | GDPR consent banner; no license gate.                                                                                                  |
+| `editable-website` | **freemium** | CMS form/JSON editing and page saves stay free; the Live Preview bridge is gated after the trial.                                      |
+| `focal-point`      | **free**     | Focal point / aspect preview; no license gate.                                                                                         |
+| `forms`            | **free**     | Form definitions and first-party ingestion; no license gate.                                                                           |
+| `pagespeed`        | **freemium** | Single-page analysis is always free; bulk, scheduled and historical runs are gated.                                                    |
+| `redirect-manager` | **free**     | Headless redirect router; no license gate.                                                                                             |
+| `search`           | **free**     | Native site search; no license gate.                                                                                                   |
+| `shipping-live`    | **freemium** | Live UPS/FedEx/DHL rates are gated; checkout falls back to table rates after the trial.                                                |
+| `sitemap`          | **free**     | XML sitemap with i18n; no license gate.                                                                                                |
+| `smart-importer`   | **freemium** | Basic import always runs; pro platform/features are stripped without a license.                                                        |
+| `stripe`           | **freemium** | One-time payments stay free; subscriptions, multi-currency, invoicing, theming and analytics are stripped without a license.           |
+| `taxjar`           | **freemium** | Live tax lookup is gated; checkout keeps the stored `tax_rates` after the trial.                                                       |
+| `unified-data-hub` | **paid**     | Virtual collection reads/writes return `403 LICENSE_REQUIRED` after the trial; no free fallback.                                       |
+| `webmcp`           | **paid**     | MCP and OAuth routes return `403` after the trial; no free fallback.                                                                   |
+
+The manifests are generated from the `PRICING` map in `scripts/generate-plugin-manifests.ts`, so the tier here always matches `plugin.json`.
+
+- **Server gate:** call `checkExtensionLicense("plugin", "<id>")` in `index.server.ts` and `raise(403, "...", "LICENSE_REQUIRED")` when it is inactive. Dashboard endpoints use `checkExtensionLicense("dashboard", "<id>")` and the `DASHBOARD_ENDPOINT_LICENSE` map.
+- **UI gate:** render `<UpgradePrompt extensionId="plugin:<id>" price="€X.XX" />` when the license is inactive.
+- **Fail-open / fail-closed:** a configured key fails open when the marketplace is unreachable; no key fails closed after the trial.
+
+Next: [Plugin Marketplace & Monetization](../plugins/marketplace.mdx) and [Widget Marketplace](../widgets/marketplace.mdx).
+
+---
+
+## Related
+
+- [Plugin Development Guide](../plugins/development.mdx)
+- [Plugin Testing Guide](../plugins/testing.mdx)
+- [Widget Development Guide](../widgets/development.mdx)
+- [Dashboard Widget Development Guide](../dashboard/development.mdx)
+- [Dashboard Widget Marketplace](../dashboard/marketplace.mdx)
+- [Extension Lifecycle, Updates & Compatibility](../extension-lifecycle.mdx)

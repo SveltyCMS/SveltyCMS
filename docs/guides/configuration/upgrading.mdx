@@ -117,6 +117,36 @@ There is no `db:push` (or any other database step) in the upgrade:
 
 Start the upgraded server once; the boot log reports what the schema pass added.
 
+### MariaDB: timestamps written in the server's local time
+
+Before the UTC session pin, every pooled MariaDB connection inherited the server
+session time zone: `CURRENT_TIMESTAMP` / `NOW()` DDL defaults and raw updates wrote
+local wall-clock, and the boundary formatter labelled that wall-clock `Z`. The
+instant was then wrong by the database's UTC offset, with nothing left to recover
+it from. MariaDB adapters now run `SET time_zone = '+00:00'` on every new
+connection, so **new** rows are correct.
+
+Rows written before that fix keep the baked-in offset. Repair them explicitly —
+the tool is dry-run by default and rewrites one column per row:
+
+```bash
+# 1. See what would change (no writes)
+bun run maintenance:repair-timestamps -- \
+  --collection content_revisions --field createdAt --offset-minutes 300
+
+# 2. Apply, optionally scoped to one tenant
+bun run maintenance:repair-timestamps -- \
+  --collection content_revisions --field createdAt --offset-minutes 300 --apply
+bun run maintenance:repair-timestamps -- \
+  --collection system_website_tokens --field createdAt --offset-minutes 300 \
+  --tenant tenant_abc --apply
+```
+
+Use `--offset-minutes` with the **negated** server offset (for a server at UTC+5,
+rows are 300 minutes ahead, so pass `300`). Run the dry run first, compare a few
+sample rows against `createdAt` on a known entry, then apply. The tool is never
+imported by the app and never runs automatically.
+
 ## Before you upgrade
 
 - **Back up your database.** The rollback tag restores code, not data. Use your engine's tooling (`pg_dump`, `mysqldump`, `mongodump`, or a copy of the SQLite file) and test the restore path at least once.

@@ -56,6 +56,12 @@ unchanged.
 > so the CSRF bypass check no longer casts. Endpoint permission resolution,
 > fail-closed unmapped namespaces, CSRF and MFA checks are unchanged.
 
+> **Review 2026-12-12 (self-read)** — the `/api/user/:id` self check compares the
+> URL segment and `user._id` as strings. `_id` is a branded `DatabaseId` that can
+> be an ObjectId or numeric id at runtime on some adapters; a strict `===` turned a
+> legitimate self-read into a `user:read` denial. Cross-user reads still require
+> `user:read`, and the handler's own cross-user guards are unchanged.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Residual risk                                                                                                                                                                        |

@@ -1,0 +1,16 @@
+{
+  "id": "commerce",
+  "name": "Commerce",
+  "description": "Optional store pipeline: guest cart, tax/shipping quotes, coupons, inventory, and checkout. Stripe stays a payment adapter.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": true,
+  "category": "commerce",
+  "icon": "mdi:cart-outline",
+  "capabilities": [],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

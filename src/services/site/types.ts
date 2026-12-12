@@ -45,6 +45,12 @@ export interface SitePage {
  * metadata alone so the page keeps rendering the default content.
  */
 export interface SiteAbVariant {
+  /**
+   * Placement key the loader resolved this variant for (the page slug). The
+   * client exposure beacon posts it back so the assign route re-resolves the
+   * same placement. Absent on manually constructed metadata-only variants.
+   */
+  placement?: string;
   experimentId: string;
   variantId: string;
   goal: string;

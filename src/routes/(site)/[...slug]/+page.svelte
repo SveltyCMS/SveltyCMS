@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import PageRenderer from '@components/site/page-renderer.svelte';
+	import AbExposure from '@components/site/ab-exposure.svelte';
 	import SeoHead from '@components/site/seo-head.svelte';
 	import SitePreviewBridge from '@components/site/site-preview-bridge.svelte';
 	import { pickSeoPageTitle } from '@src/services/content/seo/seo-head-core';
@@ -41,3 +42,11 @@
 	onEntryChange={(next) => (previewEntry = next as SitePage | null)}
 />
 <PageRenderer {page} {editable} abVariant={data.abVariant} />
+{#if data.abVariant}
+	<!--
+		Presence is the only condition: the loader already excludes preview,
+		draft and signed-in requests, and only resolves a variant after consent,
+		so a non-null value is exactly an anonymous, consenting exposure.
+	-->
+	<AbExposure variant={data.abVariant} />
+{/if}

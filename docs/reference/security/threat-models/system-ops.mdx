@@ -47,6 +47,13 @@ a change there fails the gate even when a supporting endpoint changes.
 > by arriving first. An address the adapter cannot resolve is treated as remote
 > (`SETUP_REMOTE_BLOCKED`, 403).
 
+> **Review 2026-12-12** — an abandoned setup is reported as setup-in-progress,
+> not a database outage. When the deep setup check is incomplete (config written,
+> no admin/roles yet), ordinary page requests redirect to `/setup`. The
+> `isBootstrapRoute` allowlist (`/`, `/login`, `/setup`, `/api/setup`, health) and
+> every API path keep their previous gate, so this changes only the UI surface a
+> half-configured install exposes — no new unauthenticated access.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Residual risk                                                                                                                                                                        |

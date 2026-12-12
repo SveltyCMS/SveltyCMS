@@ -380,11 +380,22 @@ async function handleFormSubmit(
     return successResponse(event, { success: true, message: "Submission received" }, 200);
   }
 
-  // 2. Strict allowlist sanitization (never trust client-managed fields)
+  // 2. Optional CAPTCHA gate (dynamic — the plugin may be absent or disabled).
+  //    When configured+enabled, a missing/invalid token rejects with 400;
+  //    otherwise the honeypot-only behaviour is preserved unchanged.
+  const clientIp = event.getClientAddress?.() || "127.0.0.1";
+  try {
+    const { enforceFormCaptcha } = await import("@src/plugins/captcha/captcha.server");
+    await enforceFormCaptcha({ tenantId, body: cleanData, remoteIp: clientIp });
+  } catch (err: unknown) {
+    if (err instanceof AppError) throw err;
+    logger.debug("[Forms] Captcha gate unavailable — continuing with honeypot-only", err);
+  }
+
+  // 3. Strict allowlist sanitization (never trust client-managed fields)
   const acceptedData = sanitizeSubmission(cleanData, schema);
 
-  // 3. Client context & GDPR-safe hashing
-  const clientIp = event.getClientAddress?.() || "127.0.0.1";
+  // 4. Client context & GDPR-safe hashing
   const ipHash = hashClientIp(clientIp);
   const userAgent = event.request.headers.get("user-agent")?.slice(0, 200) || "unknown";
 
@@ -400,7 +411,7 @@ async function handleFormSubmit(
     _formUserAgent: userAgent,
   };
 
-  // 4. Validate required fields declared by the schema.
+  // 5. Validate required fields declared by the schema.
   const { valid, missingFields } = validateRequiredFields(
     submissionPayload,
     schema.fields as FieldInstance[],
@@ -413,7 +424,7 @@ async function handleFormSubmit(
     );
   }
 
-  // 5. Persist through the normal collection write pipeline (sanitization,
+  // 6. Persist through the normal collection write pipeline (sanitization,
   // schema hooks, widget `modifyRequest`, encryption, tenant guard). `system`
   // is safe here because the public payload was already reduced to declared
   // fields and every privileged/system key was stripped above.
@@ -443,7 +454,7 @@ async function handleFormSubmit(
     );
   }
 
-  // 6. Trigger EventBus for automations (email alerts, webhooks, notifications)
+  // 7. Trigger EventBus for automations (email alerts, webhooks, notifications)
   try {
     eventBus.emit("form:submit", {
       collection: collectionName,

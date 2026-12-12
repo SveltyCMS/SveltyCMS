@@ -1,0 +1,15 @@
+{
+  "id": "captcha",
+  "name": "Spam Protection",
+  "description": "Protects public form submissions with Cloudflare Turnstile or hCaptcha. Disabled by default — forms keep their built-in honeypot until a provider is configured.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "security",
+  "icon": "mdi:shield-lock-outline",
+  "capabilities": ["network:fetch", "settings:read"]
+}

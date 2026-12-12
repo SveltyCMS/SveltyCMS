@@ -1,0 +1,15 @@
+{
+  "id": "cookie-consent",
+  "name": "Cookie Consent Manager",
+  "description": "GDPR-compliant cookie banner with granular consent controls for analytics and marketing cookies.",
+  "version": "1.1.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "compliance",
+  "icon": "mdi:cookie-cog",
+  "capabilities": []
+}

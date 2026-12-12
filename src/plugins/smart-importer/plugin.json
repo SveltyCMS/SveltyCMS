@@ -1,0 +1,16 @@
+{
+  "id": "smart-importer",
+  "name": "Smart AI-Driven Migration Pro",
+  "description": "Universal Content Pipeline: 36+ platforms, AI field mapping, visual wizard, rollback, background jobs. Free for 5 platforms + universal formats; Pro unlocks 31 more + enterprise features.",
+  "version": "2.1.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS Team",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": false,
+  "category": "migration",
+  "icon": "mdi:database-import-outline",
+  "capabilities": [],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}
