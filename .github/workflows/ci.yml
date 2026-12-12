@@ -279,6 +279,9 @@ jobs:
               bun run scripts/check/check-lockfile-sync.ts
               bun run check:seams
               bun run version:verify
+              echo "::group::marketplace kit (catalog drift, conformance, safety)"
+              bun run lint:marketplace
+              echo "::endgroup::"
               echo "::endgroup::"
               echo "::group::security assurance (ledger, threat model, test strength, external validation)"
               bun run security:assurance
