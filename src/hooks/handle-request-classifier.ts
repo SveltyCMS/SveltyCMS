@@ -76,6 +76,17 @@ const ADMIN_APP_PREFIXES = [
 const ADMIN_APP_SEGMENTS_SET = new Set(ADMIN_APP_PREFIXES.map((p) => p.slice(1)));
 
 /**
+ * True when the first path segment belongs to the admin application namespace
+ * (`/config`, `/dashboard`, `/user`, …). Such paths are never public site
+ * content: if no (app) route matched them, the request is a stale or mistyped
+ * admin URL and must 404 — not be rendered by the public site loader.
+ */
+export function isAdminAppPathname(pathname: string): boolean {
+  const segment = pathname.split("/")[1] ?? "";
+  return ADMIN_APP_SEGMENTS_SET.has(segment);
+}
+
+/**
  * Matches a leading `/en/`, `/de`, … prefix built from the configured
  * Paraglide locales — never a generic `[a-z]{2}` (which would misclassify
  * public paths like /about or /blog as APP_SSR).
