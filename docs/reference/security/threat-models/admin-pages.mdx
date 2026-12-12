@@ -48,6 +48,14 @@ when a supporting page changes.
 > `permissions: ["admin"]`); no page guard, route permission or payload shape
 > changed.
 
+> **Review 2026-12-12 (legacy user route + save navigation)** — `/config/user`
+> now exists as a pure 302 redirect to `/user` (the page that owns the
+> `user:manage` checks), so an old bookmark or role walk reaches the guarded
+> page instead of a 404. The entry editor's sidebar Save now returns to the list
+> after a create, matching the header Save; both buttons go through the same
+> save → invalidate → list path. No page guard, permission or payload shape
+> changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

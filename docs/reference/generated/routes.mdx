@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-47 page routes discovered under `src/routes`.
+48 page routes discovered under `src/routes`.
 
 ## Admin
 
@@ -46,6 +46,7 @@ tags:
 | `/config/system-settings` | `src/routes/(app)/config/system-settings/+page.svelte` | `src/routes/(app)/config/system-settings/+page.server.ts` | `tests/unit/routes/system-settings-page-server.test.ts`<br />`tests/unit/config/settings-utils.test.ts`<br />`tests/e2e/routes/config/appearance.spec.ts` |
 | `/config/tenants` | `src/routes/(app)/config/tenants/+page.svelte` | `src/routes/(app)/config/tenants/+page.server.ts` | `tests/unit/routes/admin-tenants-page-server.test.ts`<br />`tests/unit/routes/admin-tenant-actions.test.ts`<br />`tests/e2e/routes/config/tenants.spec.ts` |
 | `/config/trash` | `src/routes/(app)/config/trash/+page.svelte` | `src/routes/(app)/config/trash/+page.server.ts` | `tests/unit/config/trash-api.test.ts`<br />`tests/unit/routes/sync-trash-page-server.test.ts` |
+| `/config/user` | — | `src/routes/(app)/config/user/+page.server.ts` | `tests/unit/routes/config-user-redirect.test.ts`<br />`tests/e2e/routes/system/rbac.spec.ts` |
 | `/config/webhooks` | `src/routes/(app)/config/webhooks/+page.svelte` | `src/routes/(app)/config/webhooks/+page.server.ts` | `tests/unit/routes/webhooks-page-server.test.ts`<br />`tests/unit/config/webhooks-api.test.ts`<br />`tests/integration/api/webhooks.test.ts` |
 | `/config/webhooks/logs` | `src/routes/(app)/config/webhooks/logs/+page.svelte` | `src/routes/(app)/config/webhooks/logs/+page.server.ts` | `tests/unit/routes/webhooks-page-server.test.ts`<br />`tests/integration/api/webhooks.test.ts` |
 | `/config/workflows` | `src/routes/(app)/config/workflows/+page.svelte` | `src/routes/(app)/config/workflows/+page.server.ts` | `tests/unit/routes/workflows-page-server.test.ts`<br />`tests/unit/config/workflows-api.test.ts` |

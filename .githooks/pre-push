@@ -373,7 +373,15 @@ elif run "🧩  Component interactions (CI parity)" pm_run test:unit:components;
 fi
 
 # Step 4c — Extension certification & sandbox tests (when extension/widget/marketplace paths changed)
-if has_push_changes '^(src/plugins/|src/widgets/|scripts/marketplace/|tests/extensions/|vitest\.extensions\.config\.ts)'; then
+if has_push_changes '^(src/plugins/|src/widgets/|scripts/marketplace/|scripts/sync-marketplace-catalog\.ts|tests/extensions/|vitest\.extensions\.config\.ts)'; then
+  TOTAL=$((TOTAL + 1))
+  if gate_cached marketplace; then
+    info "Marketplace catalog/conformance/safety already passed for this tree — skipping"
+    OK=$((OK + 1))
+  elif run "🧩  Marketplace catalog, conformance & safety" pm_run lint:marketplace; then
+    OK=$((OK + 1))
+    record_gate marketplace
+  fi
   TOTAL=$((TOTAL + 1))
   if gate_cached extensions; then
     info "Extension certification tests already passed for this tree — skipping"
