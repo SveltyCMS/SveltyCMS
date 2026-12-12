@@ -787,9 +787,48 @@ const KNOWN_SOURCE_ALIASES: Record<string, (entry: SNCEntry) => unknown> = {
   order: (e) => e.menuOrder,
 };
 
+/**
+ * Source taxonomy names the parsers/wizard emit → the vocabulary key stored in
+ * `entry.taxonomies.terms`. WordPress exports `category`/`post_tag` as mapping
+ * sources but the parser stores them under `categories`/`tags`.
+ */
+const TAXONOMY_SOURCE_TARGETS: Record<string, string> = {
+  cat: "categories",
+  category: "categories",
+  categories: "categories",
+  field_categories: "categories",
+  field_category: "categories",
+  post_category: "categories",
+  product_cat: "categories",
+  field_tag: "tags",
+  field_tags: "tags",
+  post_tag: "tags",
+  product_tag: "tags",
+  tag: "tags",
+  tags: "tags",
+};
+
+/**
+ * Resolves mapped taxonomy terms. Returns `undefined` when the entry carries no
+ * terms (or an empty list) so a mapping never overwrites a target with nothing.
+ */
+function resolveMappingTaxonomyTerms(entry: SNCEntry, sourceField: string): string[] | undefined {
+  const terms = entry.taxonomies?.terms;
+  if (!terms) return undefined;
+  const key = TAXONOMY_SOURCE_TARGETS[sourceField.toLowerCase()] ?? sourceField;
+  const value = terms[key];
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const strings = value.filter(
+    (term): term is string => typeof term === "string" && term.length > 0,
+  );
+  return strings.length > 0 ? strings : undefined;
+}
+
 function resolveMappingSourceValue(entry: SNCEntry, sourceField: string): unknown {
   const resolver = KNOWN_SOURCE_ALIASES[sourceField];
   if (resolver) return resolver(entry);
+  const taxonomyTerms = resolveMappingTaxonomyTerms(entry, sourceField);
+  if (taxonomyTerms) return taxonomyTerms;
   return entry.rawCustomFields[sourceField];
 }
 

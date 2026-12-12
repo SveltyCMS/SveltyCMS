@@ -22,6 +22,32 @@ import { logger } from "@utils/logger";
 import type { SNCEnvelope, SNCEntry } from "../types";
 import { buildWooCommerceEcommerce } from "./ecommerce";
 
+/**
+ * Raised when the input is not a complete WordPress export. A truncated file must
+ * fail loudly: importing the parseable prefix would silently drop every post
+ * after the cut.
+ */
+export class WXRParseError extends Error {
+  constructor(message = "Invalid or incomplete WXR file") {
+    super(message);
+    this.name = "WXRParseError";
+  }
+}
+
+/**
+ * Structural completeness gate. WordPress always emits `<rss><channel>…` with
+ * matching close tags, so a missing close tag means the download was cut off.
+ * An input with neither root element is not a WXR file at all.
+ */
+function assertCompleteWXR(xmlText: string): void {
+  const hasRssRoot = /<rss(?=[\s>])/.test(xmlText);
+  const hasChannel = /<channel(?=[\s>])/.test(xmlText);
+
+  if (!hasRssRoot && !hasChannel) throw new WXRParseError();
+  if (hasRssRoot && !xmlText.includes("</rss>")) throw new WXRParseError();
+  if (hasChannel && !xmlText.includes("</channel>")) throw new WXRParseError();
+}
+
 // ============================================================================
 // Main WXR Parser
 // ============================================================================
@@ -31,6 +57,8 @@ import { buildWooCommerceEcommerce } from "./ecommerce";
  * Handles the full WXR 1.2 specification with all WordPress namespaces.
  */
 export function parseWordPressWXR(xmlText: string, transactionToken: string): SNCEnvelope | null {
+  assertCompleteWXR(xmlText);
+
   try {
     const entries: SNCEntry[] = [];
     const authors = new Map<string, string>(); // login → display_name
@@ -256,6 +284,13 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
       entries.push(entry);
     }
 
+    // `<item>` markup that produced no entries means the payload was cut off
+    // mid-item or the document is not a WXR export. Fail instead of importing
+    // an empty/partial result.
+    if (entries.length === 0 && /<item[\s>/]/.test(xmlText)) {
+      throw new WXRParseError();
+    }
+
     // ── Second pass: resolve attachment references ──
     // Some WXR files place attachment items AFTER the posts that reference them
     for (const entry of entries) {
@@ -284,6 +319,7 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
       entries,
     };
   } catch (err) {
+    if (err instanceof WXRParseError) throw err;
     logger.error("[WordPressParser] Failed to parse WXR:", err);
     return null;
   }
