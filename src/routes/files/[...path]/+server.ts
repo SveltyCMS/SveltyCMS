@@ -329,6 +329,8 @@ interface TransformContext {
   size: number;
   mimeType: string;
   pathTenant: string;
+  /** Media root already resolved by the route's traversal guards. */
+  basePath: string;
   ifNoneMatch: string | null;
   ifModifiedSince: string | null;
   responseHeaders?: Record<string, string>;
@@ -364,11 +366,10 @@ async function serveTransformVariant(ctx: TransformContext): Promise<Response | 
   }
 
   const variantRelPath = getTransformVariantRelPath(hash, plan, ctx.pathTenant);
-  const { base: basePath } = getMediaPaths();
-  const variantPath = path.resolve(basePath, variantRelPath);
+  const variantPath = path.resolve(ctx.basePath, variantRelPath);
 
   // Defense-in-depth: the derived variant path must stay inside the media root.
-  const relativeVariant = path.relative(basePath, variantPath);
+  const relativeVariant = path.relative(ctx.basePath, variantPath);
   if (relativeVariant.startsWith("..") || path.isAbsolute(relativeVariant)) {
     logger.warn("[files] transform variant path escaped the media root", {
       requested: ctx.filePath,
@@ -465,7 +466,7 @@ async function serveTransformVariant(ctx: TransformContext): Promise<Response | 
   }
 }
 
-export const GET = apiHandler(async ({ params, request, locals }) => {
+export const GET = apiHandler(async ({ params, request, locals, url }) => {
   let filePath = params.path?.trim();
   if (!filePath) {
     raise(400, "File path is required", "MISSING_PATH");
@@ -495,7 +496,9 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
   const storageType = getPublicSettingSync("MEDIA_STORAGE_TYPE") || "local";
   const ifNoneMatch = request.headers.get("if-none-match");
   const ifModifiedSince = request.headers.get("if-modified-since");
-  const requestUrl = new URL(request.url);
+  // `event.url` is already parsed by the adapter; re-wrapping `request.url` would
+  // add a URL parse to every served file.
+  const requestUrl = url;
 
   // ====================== SECURITY GATES (local & cloud) ======================
   const { base: basePath, folder: normalizedFolder } = getMediaPaths();
@@ -688,6 +691,7 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
       size: stats.size,
       mimeType: resolvedMimeType,
       pathTenant,
+      basePath,
       ifNoneMatch,
       ifModifiedSince,
       responseHeaders: privateCacheHeaders,

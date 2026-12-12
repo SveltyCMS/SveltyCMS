@@ -24,6 +24,9 @@ import { stableSerialize } from "@utils/collection-query-filter-meta";
  * collection whose schema is identical, and the sync re-INSERTs it. Hashing the
  * stable serialization (sorted keys) makes source and active agree across every
  * adapter. This hash is only compared in-memory, never persisted or verified.
+ *
+ * Synchronous on purpose: `createChecksum` returns a string, so callers hash each
+ * entity inline instead of wrapping every item in a promise.
  */
 const syncHash = (data: unknown): string => createChecksum(stableSerialize(data));
 import { decodePreferenceValue } from "@utils/preference-value";
@@ -975,22 +978,17 @@ export class ConfigService {
     const { contentSystem } = await loadContentModule();
     const collections = await contentSystem.getCollections(tenantId);
 
-    const tasks = collections.map(async (collection) => {
-      if (!(collection._id && collection.name)) return null;
+    for (const collection of collections) {
+      if (!(collection._id && collection.name)) continue;
       const entity = toSerializableConfigEntity(collection);
-      const hash = await syncHash(entity);
-      return {
-        uuid: String(collection._id),
+      const uuid = String(collection._id);
+      state.set(uuid, {
+        uuid,
         type: "collection",
         name: collection.name,
-        hash,
+        hash: syncHash(entity),
         entity,
-      };
-    });
-
-    const results = await Promise.all(tasks);
-    for (const res of results) {
-      if (res) state.set(res.uuid, res);
+      });
     }
     return state;
   }
@@ -1000,18 +998,12 @@ export class ConfigService {
     if (!dbAdapter?.auth) return state;
     try {
       const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
-      // Each role hashes independently; resolve in parallel, then set in source order.
-      const entries = await Promise.all(
-        roles.map(async (role) => {
-          const id = String(role._id);
-          if (!id || !role.name) return null;
-          const entity = role as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          return { id, config: { uuid: id, type: "role", name: role.name, hash, entity } };
-        }),
-      );
-      for (const entry of entries) {
-        if (entry) state.set(entry.id, entry.config);
+      // Hashing is synchronous; build each entry inline and keep source order.
+      for (const role of roles) {
+        const id = String(role._id);
+        if (!id || !role.name) continue;
+        const entity = role as unknown as Record<string, unknown>;
+        state.set(id, { uuid: id, type: "role", name: role.name, hash: syncHash(entity), entity });
       }
     } catch (err) {
       logger.error("Failed to scan roles for config sync:", err);
@@ -1033,12 +1025,11 @@ export class ConfigService {
           if (!permId || seen.has(permId)) continue;
           seen.add(permId);
           const entity: Record<string, unknown> = { _id: permId, name: permId };
-          const hash = await syncHash(entity);
           state.set(permId, {
             uuid: permId,
             type: "permission",
             name: permId,
-            hash,
+            hash: syncHash(entity),
             entity,
           });
         }
@@ -1065,14 +1056,8 @@ export class ConfigService {
           // Defense-in-depth: skip anything that looks secret
           if (isSecretKey(key)) continue;
           const entity = settingConfigEntity(key, value);
-          const hash = await syncHash(entity);
-          state.set(`setting:${key}`, {
-            uuid: `setting:${key}`,
-            type: "setting",
-            name: key,
-            hash,
-            entity,
-          });
+          const uuid = `setting:${key}`;
+          state.set(uuid, { uuid, type: "setting", name: key, hash: syncHash(entity), entity });
         }
       }
     } catch (err) {
@@ -1088,18 +1073,18 @@ export class ConfigService {
       const result = await dbAdapter.system.widgets.findAll();
       if (result.success && Array.isArray(result.data)) {
         const widgets = result.data as Widget[];
-        // Each widget hashes independently; resolve in parallel, then set in source order.
-        const entries = await Promise.all(
-          widgets.map(async (widget) => {
-            const id = String(widget._id);
-            if (!id || !widget.name) return null;
-            const entity = widget as unknown as Record<string, unknown>;
-            const hash = await syncHash(entity);
-            return { id, config: { uuid: id, type: "widget", name: widget.name, hash, entity } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep source order.
+        for (const widget of widgets) {
+          const id = String(widget._id);
+          if (!id || !widget.name) continue;
+          const entity = widget as unknown as Record<string, unknown>;
+          state.set(id, {
+            uuid: id,
+            type: "widget",
+            name: widget.name,
+            hash: syncHash(entity),
+            entity,
+          });
         }
       }
     } catch (err) {
@@ -1115,18 +1100,18 @@ export class ConfigService {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
         tenantId: tenantId as DatabaseId,
       });
-      // Each theme hashes independently; resolve in parallel, then set in source order.
-      const entries = await Promise.all(
-        themes.map(async (theme) => {
-          const id = String(theme._id);
-          if (!id || !theme.name) return null;
-          const entity = theme as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          return { id, config: { uuid: id, type: "theme", name: theme.name, hash, entity } };
-        }),
-      );
-      for (const entry of entries) {
-        if (entry) state.set(entry.id, entry.config);
+      // Hashing is synchronous; build each entry inline and keep source order.
+      for (const theme of themes) {
+        const id = String(theme._id);
+        if (!id || !theme.name) continue;
+        const entity = theme as unknown as Record<string, unknown>;
+        state.set(id, {
+          uuid: id,
+          type: "theme",
+          name: theme.name,
+          hash: syncHash(entity),
+          entity,
+        });
       }
     } catch (err) {
       logger.error("Failed to scan themes for config sync:", err);
@@ -1147,18 +1132,12 @@ export class ConfigService {
       );
       if (result.success && Array.isArray(result.data)) {
         const items = result.data as unknown as Record<string, unknown>[];
-        // Each record hashes independently; resolve in parallel, then set in source order.
-        const entries = await Promise.all(
-          items.map(async (item) => {
-            const id = String(item._id ?? "");
-            const name = String(item.name ?? id);
-            if (!id) return null;
-            const hash = await syncHash(item);
-            return { id, config: { uuid: id, type: "webhook", name, hash, entity: item } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep source order.
+        for (const item of items) {
+          const id = String(item._id ?? "");
+          if (!id) continue;
+          const name = String(item.name ?? id);
+          state.set(id, { uuid: id, type: "webhook", name, hash: syncHash(item), entity: item });
         }
       }
     } catch (err) {
@@ -1180,18 +1159,12 @@ export class ConfigService {
       );
       if (result.success && Array.isArray(result.data)) {
         const items = result.data as unknown as Record<string, unknown>[];
-        // Each record hashes independently; resolve in parallel, then set in source order.
-        const entries = await Promise.all(
-          items.map(async (item) => {
-            const id = String(item._id ?? "");
-            const name = String(item.name ?? id);
-            if (!id) return null;
-            const hash = await syncHash(item);
-            return { id, config: { uuid: id, type: "automation", name, hash, entity: item } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep source order.
+        for (const item of items) {
+          const id = String(item._id ?? "");
+          if (!id) continue;
+          const name = String(item.name ?? id);
+          state.set(id, { uuid: id, type: "automation", name, hash: syncHash(item), entity: item });
         }
       }
     } catch (err) {
@@ -1249,27 +1222,27 @@ export class ConfigService {
       );
 
       if (collectionsResult.success && Array.isArray(collectionsResult.data)) {
-        const tasks = (collectionsResult.data as unknown as Record<string, unknown>[]).map(
-          async (node) => {
-            let schema = (node as any).collectionDef;
-            if (typeof schema === "string") {
-              try {
-                schema = JSON.parse(schema);
-              } catch {
-                /* ignore */
-              }
+        // Hashing is synchronous; build each entry inline and keep fetch order.
+        for (const node of collectionsResult.data as unknown as Record<string, unknown>[]) {
+          let schema = (node as any).collectionDef;
+          if (typeof schema === "string") {
+            try {
+              schema = JSON.parse(schema);
+            } catch {
+              /* ignore */
             }
-            if (!schema) return null;
-            const id = String(schema._id || node._id || "");
-            const name = String(schema.name || node.name || "");
-            if (!(id && name)) return null;
-            const hash = await syncHash(schema);
-            return { uuid: id, type: "collection", name, hash, entity: schema };
-          },
-        );
-        const results = await Promise.all(tasks);
-        for (const res of results) {
-          if (res) state.set(res.uuid, res);
+          }
+          if (!schema) continue;
+          const id = String(schema._id || node._id || "");
+          const name = String(schema.name || node.name || "");
+          if (!(id && name)) continue;
+          state.set(id, {
+            uuid: id,
+            type: "collection",
+            name,
+            hash: syncHash(schema),
+            entity: schema,
+          });
         }
       }
     } catch (err) {
@@ -1283,18 +1256,12 @@ export class ConfigService {
     if (!dbAdapter?.auth) return state;
     try {
       const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
-      // Each role hashes independently; resolve in parallel, then set in fetch order.
-      const entries = await Promise.all(
-        roles.map(async (role) => {
-          const id = String(role._id);
-          if (!id || !role.name) return null;
-          const entity = role as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          return { id, config: { uuid: id, type: "role", name: role.name, hash, entity } };
-        }),
-      );
-      for (const entry of entries) {
-        if (entry) state.set(entry.id, entry.config);
+      // Hashing is synchronous; build each entry inline and keep fetch order.
+      for (const role of roles) {
+        const id = String(role._id);
+        if (!id || !role.name) continue;
+        const entity = role as unknown as Record<string, unknown>;
+        state.set(id, { uuid: id, type: "role", name: role.name, hash: syncHash(entity), entity });
       }
     } catch (err) {
       logger.error("Failed to fetch roles from DB for config sync:", err);
@@ -1314,12 +1281,11 @@ export class ConfigService {
           if (!permId || seen.has(permId)) continue;
           seen.add(permId);
           const entity: Record<string, unknown> = { _id: permId, name: permId };
-          const hash = await syncHash(entity);
           state.set(permId, {
             uuid: permId,
             type: "permission",
             name: permId,
-            hash,
+            hash: syncHash(entity),
             entity,
           });
         }
@@ -1351,14 +1317,8 @@ export class ConfigService {
           if (isSecretKey(key)) continue;
           if (!key) continue;
           const entity = settingConfigEntity(key, setting.value);
-          const hash = await syncHash(entity);
-          state.set(`setting:${key}`, {
-            uuid: `setting:${key}`,
-            type: "setting",
-            name: key,
-            hash,
-            entity,
-          });
+          const uuid = `setting:${key}`;
+          state.set(uuid, { uuid, type: "setting", name: key, hash: syncHash(entity), entity });
         }
       }
     } catch (err) {
@@ -1374,18 +1334,18 @@ export class ConfigService {
       const result = await dbAdapter.system.widgets.findAll();
       if (result.success && Array.isArray(result.data)) {
         const widgets = result.data as Widget[];
-        // Each widget hashes independently; resolve in parallel, then set in fetch order.
-        const entries = await Promise.all(
-          widgets.map(async (widget) => {
-            const id = String(widget._id);
-            if (!id || !widget.name) return null;
-            const entity = widget as unknown as Record<string, unknown>;
-            const hash = await syncHash(entity);
-            return { id, config: { uuid: id, type: "widget", name: widget.name, hash, entity } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep fetch order.
+        for (const widget of widgets) {
+          const id = String(widget._id);
+          if (!id || !widget.name) continue;
+          const entity = widget as unknown as Record<string, unknown>;
+          state.set(id, {
+            uuid: id,
+            type: "widget",
+            name: widget.name,
+            hash: syncHash(entity),
+            entity,
+          });
         }
       }
     } catch (err) {
@@ -1401,18 +1361,18 @@ export class ConfigService {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
         tenantId: tenantId as DatabaseId,
       });
-      // Each theme hashes independently; resolve in parallel, then set in fetch order.
-      const entries = await Promise.all(
-        themes.map(async (theme) => {
-          const id = String(theme._id);
-          if (!id || !theme.name) return null;
-          const entity = theme as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          return { id, config: { uuid: id, type: "theme", name: theme.name, hash, entity } };
-        }),
-      );
-      for (const entry of entries) {
-        if (entry) state.set(entry.id, entry.config);
+      // Hashing is synchronous; build each entry inline and keep fetch order.
+      for (const theme of themes) {
+        const id = String(theme._id);
+        if (!id || !theme.name) continue;
+        const entity = theme as unknown as Record<string, unknown>;
+        state.set(id, {
+          uuid: id,
+          type: "theme",
+          name: theme.name,
+          hash: syncHash(entity),
+          entity,
+        });
       }
     } catch (err) {
       logger.error("Failed to fetch themes from DB for config sync:", err);
@@ -1433,18 +1393,12 @@ export class ConfigService {
       );
       if (result.success && Array.isArray(result.data)) {
         const items = result.data as unknown as Record<string, unknown>[];
-        // Each record hashes independently; resolve in parallel, then set in fetch order.
-        const entries = await Promise.all(
-          items.map(async (item) => {
-            const id = String(item._id ?? "");
-            const name = String(item.name ?? id);
-            if (!id) return null;
-            const hash = await syncHash(item);
-            return { id, config: { uuid: id, type: "webhook", name, hash, entity: item } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep fetch order.
+        for (const item of items) {
+          const id = String(item._id ?? "");
+          if (!id) continue;
+          const name = String(item.name ?? id);
+          state.set(id, { uuid: id, type: "webhook", name, hash: syncHash(item), entity: item });
         }
       }
     } catch (err) {
@@ -1466,18 +1420,12 @@ export class ConfigService {
       );
       if (result.success && Array.isArray(result.data)) {
         const items = result.data as unknown as Record<string, unknown>[];
-        // Each record hashes independently; resolve in parallel, then set in fetch order.
-        const entries = await Promise.all(
-          items.map(async (item) => {
-            const id = String(item._id ?? "");
-            const name = String(item.name ?? id);
-            if (!id) return null;
-            const hash = await syncHash(item);
-            return { id, config: { uuid: id, type: "automation", name, hash, entity: item } };
-          }),
-        );
-        for (const entry of entries) {
-          if (entry) state.set(entry.id, entry.config);
+        // Hashing is synchronous; build each entry inline and keep fetch order.
+        for (const item of items) {
+          const id = String(item._id ?? "");
+          if (!id) continue;
+          const name = String(item.name ?? id);
+          state.set(id, { uuid: id, type: "automation", name, hash: syncHash(item), entity: item });
         }
       }
     } catch (err) {

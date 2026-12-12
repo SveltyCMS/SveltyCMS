@@ -34,6 +34,13 @@ a change there fails the gate even when the rest of the surface is unchanged.
 > endpoint's `X-Upload-Token` on `HEAD`/`PATCH` (and persists it for resume), so
 > files above the 6 MiB threshold no longer fail with "Invalid upload token".
 
+> **Review 2026-12-12** — the `/files/**` delivery path now defaults private-media
+> enforcement on (an explicit `MEDIA_ENFORCE_PRIVATE_ACCESS=false` opts out) and
+> reuses the resolved `event.url` / `basePath` instead of re-parsing the request
+> URL and re-resolving the media folder per transform. Gate order, the 60 s
+> LRU TTL, the fail-closed 503 on a metadata outage and response headers are
+> unchanged; only redundant per-request work was removed.
+
 ## STRIDE
 
 | Threat                                                                        | Surface                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Residual risk                                                                                                                                                                                             |

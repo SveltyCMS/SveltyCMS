@@ -22,9 +22,21 @@
 /** Identifier quote character: ANSI (`"`) or MariaDB backtick (`` ` ``). */
 export type SqlIdentifierQuote = "`" | '"';
 
+/**
+ * Compiled doubling regex per quote char. `replaceAll` with a string search is
+ * measurably slower in Bun/JSC than a global regex, and this runs for every
+ * identifier of every statement.
+ */
+const QUOTE_DOUBLING: Readonly<Record<SqlIdentifierQuote, RegExp>> = {
+  '"': /"/g,
+  "`": /`/g,
+};
+
 /** Quote one SQL identifier, doubling an embedded quote character. */
 export function quoteSqlIdentifier(name: string, quote: SqlIdentifierQuote = '"'): string {
-  return `${quote}${name.split(quote).join(quote + quote)}${quote}`;
+  // Fast path: an identifier almost never contains its own quote char.
+  if (!name.includes(quote)) return `${quote}${name}${quote}`;
+  return `${quote}${name.replace(QUOTE_DOUBLING[quote], quote + quote)}${quote}`;
 }
 
 /** Quote a comma-separated identifier list (`"a", "b"`). */
@@ -42,7 +54,8 @@ export function jsonPathSegments(field: string): string[] {
 
 /** MariaDB JSON path literal (`a.b` → `$.a.b`). */
 export function buildMariaDbJsonPath(field: string): string {
-  return `$.${jsonPathSegments(field).join(".")}`;
+  // `split(".").join(".")` is the identity, so the literal is just `$.` + field.
+  return `$.${field}`;
 }
 
 /**
@@ -50,8 +63,8 @@ export function buildMariaDbJsonPath(field: string): string {
  * so the caller keeps the cheaper `data->>field` operator instead of `#>>`.
  */
 export function buildPostgresJsonPath(field: string): string | null {
-  const segments = jsonPathSegments(field);
-  return segments.length > 1 ? `{${segments.join(",")}}` : null;
+  if (!field.includes(".")) return null;
+  return `{${field.split(".").join(",")}}`;
 }
 
 /**
