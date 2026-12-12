@@ -228,7 +228,10 @@ export function checkEndpointPermission(
     // Specific user routes: /api/user/[userId]
     // If modifying or reading own profile:
     if (!user) return false;
-    if (segments.length >= 2 && segments[1] === user._id) {
+    // Compare as strings: `_id` is a branded `DatabaseId` on some adapters (Mongo
+    // ObjectId, numeric ids) and the URL segment is always a string. A strict
+    // `===` silently turns a legitimate self-read into a `user:read` denial.
+    if (segments.length >= 2 && String(segments[1]) === String(user._id)) {
       return true;
     }
     // Other user management endpoints require admin or user permissions

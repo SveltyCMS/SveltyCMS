@@ -240,13 +240,14 @@ describe("handleSystemState - State Machine Logic", () => {
       expect(response.status).toBe(200);
     });
 
-    it("should throw 503 for non-setup routes during IDLE state", async () => {
+    it("redirects non-setup pages to /setup during IDLE state", async () => {
       const event = createMockEvent("/dashboard");
 
-      // Restricted states now throw 503 (SvelteKit error page) instead of redirecting
-      await expect(handleSystemState({ event, resolve: mockResolve })).rejects.toMatchObject({
-        status: 503,
-      });
+      // An abandoned setup (config written, no admin) is setup-in-progress, not
+      // a database outage: the page redirects to the wizard.
+      const response = await handleSystemState({ event, resolve: mockResolve });
+      expect(response.status).toBe(302);
+      expect(response.headers.get("Location")).toBe("/setup");
     });
 
     it("should block API routes (non-setup) during IDLE state", async () => {
@@ -387,6 +388,16 @@ describe("handleSystemState - State Machine Logic", () => {
       const response = await handleSystemState({ event, resolve: mockResolve });
 
       expect(response.status).toBe(200);
+    });
+
+    it("redirects a normal page to /setup when setup is still incomplete", async () => {
+      // The wizard wrote config/private.ts but never created the admin: the deep
+      // setup check is incomplete. That is setup-in-progress, not a DB outage.
+      const event = createMockEvent("/dashboard");
+      const response = await handleSystemState({ event, resolve: mockResolve });
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get("Location")).toBe("/setup");
     });
 
     it("should allow /assets during IDLE state", async () => {
