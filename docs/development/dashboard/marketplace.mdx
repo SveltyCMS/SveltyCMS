@@ -24,12 +24,12 @@ A dashboard widget package is the **whole folder**: component, `widget.json` man
 
 ### Required package contents
 
-| File                 | Required | Purpose                                                                                                                 |
-| :------------------- | :------- | :---------------------------------------------------------------------------------------------------------------------- |
-| `<component>.svelte` | ✅       | Widget component (with `widgetMeta`).                                                                                   |
-| `widget.json`        | ✅       | Manifest — id, name, license, size, …                                                                                   |
-| `<component>.mdx`    | ✅       | **Marketplace description** — features, licensing, data source, metadata. Used for the package listing and detail page. |
-| `tests/`             | optional | Unit tests run in CI for your package.                                                                                  |
+| File           | Required | Purpose                                                                                                                 |
+| :------------- | :------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `index.svelte` | ✅       | Widget component (with `widgetMeta`). Fixed filename.                                                                   |
+| `widget.json`  | ✅       | Manifest — id, name, license, size, `sveltycms`, …                                                                      |
+| `readme.mdx`   | ✅       | **Marketplace description** — features, licensing, data source, metadata. Used for the package listing and detail page. |
+| `tests/`       | optional | Unit tests run in CI for your package.                                                                                  |
 
 ### Manifest
 
@@ -44,13 +44,14 @@ A dashboard widget package is the **whole folder**: component, `widget.json` man
   "author": "SveltyCMS",
   "license": "freemium",
   "price": 6.99,
-  "component": "logs-widget",
+  "component": "index",
   "defaultSize": { "w": 2, "h": 2 },
-  "category": "logs"
+  "category": "logs",
+  "sveltycms": ">=0.0.8"
 }
 ```
 
-`type` is always `"dashboard-widget"`. The marketplace catalog (`GET /api/packages?type=dashboard-widget`) and the in-app catalog (`GET /api/marketplace?type=dashboard`) use it for filtering.
+`type` is always `"dashboard-widget"`. The in-app catalog (`GET /api/marketplace?type=dashboard`) uses it for filtering. `sveltycms` is required by the manifest validator; a package without it does not register.
 
 Optional access fields narrow where the package is offered: `requiresPlugin` hides it until the named plugin is enabled, `requiresPermission` requires an RBAC grant (for example `dashboard:read`), and `requiresAdmin` restricts it to administrators. The dashboard server filters the picker for all three, and an already-persisted tile re-checks the manifest requirement at runtime.
 

@@ -22,15 +22,15 @@ Every dashboard widget is a **Portable Module**: a self-contained folder that ca
 
 ```text
 widgets/<kebab-folder>/
-├── <component>.svelte    # Required — the widget component
+├── index.svelte          # Required — the widget component (fixed filename)
 ├── widget.json           # Required — marketplace/telemetry manifest
-├── <component>.mdx       # Required — marketplace description (features, licensing, data source)
+├── readme.mdx            # Required — marketplace description (features, licensing, data source)
 └── tests/                # Optional — unit tests
 ```
 
 ### Why a folder per widget?
 
-- **Marketplace uploads** — the marketplace API accepts package folders directly; `widget.json` is the package manifest and the co-located `<component>.mdx` is the package description used for the marketplace listing.
+- **Marketplace uploads** — the marketplace API accepts package folders directly; `widget.json` is the package manifest and the co-located `readme.mdx` is the package description used for the marketplace listing.
 - **Clean installs** — `installDashboardWidget()` writes the whole folder via the package `installPath`, no file-by-file merging.
 - **Stable registry keys** — the **folder id** (`widget.json.id`) is the key persisted in `system-preferences`. The entry filename is always `index.svelte`; renaming the implementation file never resets user layouts.
 
@@ -166,7 +166,7 @@ Example (`cache-monitor/index.svelte`):
 `manifest-registry.ts` exposes the installed inventory for consumers that must not compile Svelte:
 
 ```typescript
-import { getInstalledDashboardWidgets } from "./widgets/manifest-registry";
+import { getInstalledDashboardWidgets } from "@src/services/core/dashboard-manifest-registry";
 
 const packages = getInstalledDashboardWidgets(); // sorted by name
 // → [{ id: "system-health", name: "System Health", license: "free", … }]

@@ -27,13 +27,20 @@ The External Importers API provides a unified interface for importing content fr
 
 ## ⚡ Quick Reference
 
-| Feature             | HTTP Endpoint                | Method | Permission       |
-| :------------------ | :--------------------------- | :----- | :--------------- |
-| **List Sources**    | `/api/importers/sources`     | `GET`  | `content:read`   |
-| **Validate Source** | `/api/importers/validate`    | `POST` | `content:import` |
-| **Preview Import**  | `/api/importers/preview`     | `POST` | `content:import` |
-| **Run Import**      | `/api/importers/run`         | `POST` | `content:import` |
-| **Job Status**      | `/api/importers/jobs/:jobId` | `GET`  | `content:read`   |
+| Feature             | HTTP Endpoint                | Method | Permission       | Status                                     |
+| :------------------ | :--------------------------- | :----- | :--------------- | :----------------------------------------- |
+| **List Sources**    | `/api/importers/sources`     | `GET`  | `content:read`   | Available                                  |
+| **Validate Source** | `/api/importers/validate`    | `POST` | `content:import` | **501** — not implemented on this endpoint |
+| **Preview Import**  | `/api/importers/preview`     | `POST` | `content:import` | **501** — not implemented on this endpoint |
+| **Run Import**      | `/api/importers/run`         | `POST` | `content:import` | **404** — no action branch                 |
+| **Job Status**      | `/api/importers/jobs/:jobId` | `GET`  | `content:read`   | **501** — not implemented                  |
+
+> [!WARNING]
+> Only source discovery is wired on `/api/importers/*` in this release. Validating,
+> previewing and running an import through those routes answers `501`/`404`
+> (`src/routes/api/[...path]/handlers/content-transfer.ts:491-520`). The supported
+> file-upload path is **`POST /api/migration/import`** (and the Smart Importer
+> workspace), which validate the package and run the import.
 
 > [!NOTE]
 > Permission ids in this table are the **namespaced API route** vocabulary, authorized fail-closed against `ENDPOINT_PERMISSIONS` in `src/routes/api/[...path]/+server.ts` (the `importers` entry maps `POST` ⇒ `content:import`, everything else ⇒ `content:read`). Admin UI tiles resolve through their own map (`src/routes/(app)/config/config-tile-permissions.ts`), which points at real `PERMISSION_CATALOG` ids (`system:admin` for admin-only pages) — the two contracts are separate.

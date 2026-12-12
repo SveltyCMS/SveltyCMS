@@ -197,6 +197,19 @@ None (TreeView has its own keyboard navigation)
 				pendingDuplicates.length > 0)
 	);
 
+	// A reload or a typed URL is a full-page unload: `beforeNavigate` cannot
+	// resume it, so the native prompt is the only way to keep the draft. Register
+	// it only while the draft is actually dirty.
+	$effect(() => {
+		if (typeof window === 'undefined' || !hasUnsavedChanges) return;
+		const handler = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+			event.returnValue = '';
+		};
+		window.addEventListener('beforeunload', handler);
+		return () => window.removeEventListener('beforeunload', handler);
+	});
+
 	beforeNavigate(
 		createUnsavedLeaveHandler({
 			isDirty: () => hasUnsavedChanges,

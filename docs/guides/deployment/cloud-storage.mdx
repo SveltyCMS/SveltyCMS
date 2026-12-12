@@ -135,12 +135,18 @@ The `MEDIA_FOLDER` setting acts as a path prefix in all storage types:
 }
 ```
 
-**Environment Variables** (`.env`):
+**Credentials are settings, not `.env`.** The adapter reads them through
+`getPublicSettingSync` (`src/utils/media/storage-adapters.ts:200-215`), so set them in
+**Admin → System Settings → Media**:
 
 ```
-MEDIA_ACCESS_KEY_ID=AKIA...
-MEDIA_SECRET_ACCESS_KEY=wJalrXUtn...
+MEDIA_BUCKET_NAME: 'my-cms-media'      // the bucket, not the prefix
+MEDIA_ACCESS_KEY_ID: 'AKIA...'
+MEDIA_SECRET_ACCESS_KEY: 'wJalrXUtn...'
 ```
+
+There is no `MEDIA_*` environment override; a value in `.env` is ignored by the
+storage adapter.
 
 **S3 Bucket Policy** (Permissions → Bucket Policy):
 
@@ -195,12 +201,9 @@ MEDIA_SECRET_ACCESS_KEY=wJalrXUtn...
 }
 ```
 
-**Environment Variables:**
-
-```
-MEDIA_ACCESS_KEY_ID=your-r2-access-key-id
-MEDIA_SECRET_ACCESS_KEY=your-r2-secret-access-key
-```
+**Credentials:** set `MEDIA_BUCKET_NAME`, `MEDIA_ACCESS_KEY_ID` and
+`MEDIA_SECRET_ACCESS_KEY` in **Admin → System Settings → Media** (same keys as the S3
+section; they are settings rows, not `.env` values).
 
 **R2 Setup Steps:**
 
@@ -410,20 +413,24 @@ const { avatarUrl } = await response.json();
 
 ### Direct Cloud Upload (Advanced)
 
-```
-// Server-side
-import { upload, getUrl } from "@utils/media/cloud-storage";
+The storage adapter is exposed by `src/utils/media/storage-adapters.ts`. It is an
+internal module with no stable public export surface, so call the media service
+(`cms.media.upload(...)`) or `getStorageAdapter()` from that file rather than importing a
+package that does not exist:
 
-const buffer = await file.arrayBuffer();
-const publicUrl = await upload(Buffer.from(buffer), "avatars/image.avif");
-// Returns: https://cdn.example.com/cms-media/avatars/image.avif
+```ts
+// Server-side, inside the CMS
+import { getStorageAdapter, getUrl } from "@utils/media/storage-adapters";
+
+const adapter = getStorageAdapter();
+const publicUrl = getUrl("avatars/image.avif");
 ```
 
 ### Check Storage Type
 
-```
+```ts
 // Server-side
-import { isCloud, getConfig } from "@utils/media/cloud-storage";
+import { isCloud, getConfig } from "@utils/media/storage-adapters";
 
 if (isCloud()) {
   const config = getConfig();

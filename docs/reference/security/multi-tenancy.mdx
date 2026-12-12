@@ -46,8 +46,8 @@ Furthermore, SveltyCMS protects the GraphQL interface with:
 
 - **AST Depth Limitation**: Limits query depth to 8 via `createDepthLimitRule` wired into the Yoga `onValidate` hook, preventing nested relation Denial of Service (DoS) attacks.
 - **Max Aliases Limitation**: Limits query aliases to 15 via `createMaxAliasesRule`, preventing alias-based batching DoS attacks.
-- **Strict Tenant Enforcement**: All GraphQL resolvers strictly check that the request's context `tenantId` precisely matches the entity's `tenantId`. Mismatches result in immediate query termination and an audit log event, unless triggered by a Super-Admin with `bypassTenantIsolation`.
-- **Tenant-Scoped Rate Limits**: Leverages Redis-backed rate-limiters scoped directly to `rate:tenant:${tenantId}:graphql:minute` ensuring fair usage and protecting infrastructure from tenant-specific floods.
+- **Strict Tenant Enforcement**: All GraphQL resolvers strictly check that the request's context `tenantId` precisely matches the entity's `tenantId`. Mismatches result in immediate query termination and an audit log event. The collection resolver reads an optional `bypassTenantIsolation` context flag, but **no code path sets it** in this release — there is no super-admin bypass today (`src/routes/api/graphql/resolvers/collections.ts:529-546`).
+- **Tenant-Scoped Rate Limits**: Redis-backed rate-limiters are keyed per tenant and lane (`tenant:<tenant>:<lane>`, `src/hooks/handle-rate-limit.ts:520-533`), protecting infrastructure from tenant-specific floods.
 
 ### 3.2 Real-Time Event Stream (SSE)
 

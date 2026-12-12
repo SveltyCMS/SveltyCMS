@@ -56,6 +56,14 @@ when a supporting page changes.
 > save → invalidate → list path. No page guard, permission or payload shape
 > changed.
 
+> **Review 2026-12-12 (unload guard + banner contrast)** — the shared
+> `createUnsavedLeaveHandler` no longer calls `cancel()` on a full-page unload
+> (that silently swallowed reloads and typed URLs); the Collection Builder
+> registers a native `beforeunload` prompt while its draft is dirty, so the
+> browser asks before discarding. The widget-discovery banner now uses the
+> inherited body text colour on the warning wash — `text-warning-500` failed
+> 4.5:1 on the light surface in RTL. No page guard or permission changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

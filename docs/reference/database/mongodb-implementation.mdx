@@ -226,34 +226,18 @@ export async function registerSystemModels(connection: Connection): Promise<void
 
 ---
 
-## 💎 ACID Transactions (Unified API)
+## Transactions
 
-SveltyCMS provides a unified transaction API that works identically across SQL and NoSQL. The MongoDB implementation utilizes native **Distributed Sessions**.
+**MongoDB transactions are not enabled in this release.** `db.transaction()` on the
+Mongo adapter returns `TRANSACTIONS_DISABLED` (`src/databases/mongodb/mongo-db-adapter.ts:222-235`)
+and multi-document writes are not atomic across collections. The unified transaction API
+is provided by the SQL adapters (SQLite, PostgreSQL, MariaDB).
 
-### Implementation Detail
-
-The `MongoTransactionModule` wraps the native MongoDB session to satisfy the CMS interface:
-
-```
-async execute<T>(fn: (tx: DatabaseTransaction) => Promise<DatabaseResult<T>>) {
-  const session = await this.adapter.connection.startSession();
-  session.startTransaction();
-
-  const tx = {
-    insert: (coll, data) => this.adapter.crud.insert(coll, data, { session }),
-    commit: () => session.commitTransaction(),
-    // ...
-  };
-
-  return await fn(tx);
-}
-```
-
-**Benefits**:
-
-- **Atomicity**: Complex relational seeding either succeeds entirely or rolls back.
-- **Portability**: The exact same business logic runs on MongoDB and MariaDB.
-- **Safety**: Automated rollback on any unhandled exception within the transaction block.
+Code that needs all-or-nothing writes must check
+`adapter.capabilities.supportsTransactions` (false for the default standalone Mongo
+connection) and fall back to ordered writes plus compensating cleanup. A
+`MongoTransactionModule` skeleton exists for replica-set deployments, but it is not wired
+into the default adapter.
 
 ---
 
@@ -297,22 +281,18 @@ SessionSchema.index({ expires: 1 }, { expireAfterSeconds: 0 });
 
 #### auth_users Collection
 
+The user schema carries three compound indexes and **no TTL index**
+(`src/databases/mongodb/auth-user.ts:68-74`):
+
 ```
-// File: src/databases/mongodb/models/authUser.ts
-
-// Auto-delete expired password reset tokens after 1 hour
-UserSchema.index({ "resetToken.expires": 1 }, { sparse: true, expireAfterSeconds: 3600 });
-
-// Auto-delete temporary/unverified users after expiration
-UserSchema.index({ expiresAt: 1 }, { sparse: true, expireAfterSeconds: 0 });
+// File: src/databases/mongodb/auth-user.ts
+UserSchema.index({ tenantId: 1, email: 1 });
+UserSchema.index({ tenantId: 1, role: 1, blocked: 1 });
+UserSchema.index({ tenantId: 1, username: 1 }, { sparse: true });
 ```
 
-**Benefits**:
-
-- Password reset tokens auto-expire
-- Temporary users auto-deleted
-- Improved security
-- Cleaner user database
+Password-reset tokens are removed by the reset flow when they are consumed or replaced;
+there is no MongoDB TTL monitor for `resetToken.expires` or `expiresAt` in this release.
 
 ---
 
