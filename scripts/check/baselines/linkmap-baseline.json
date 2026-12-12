@@ -19,7 +19,7 @@
     "runtimeCycleCount": 0,
     "clientServerLeakCount": 0,
     "clientReachableFiles": 469,
-    "clientReachableKB": 4273,
+    "clientReachableKB": 4296,
     "byArea": {
       "src/hooks.client.ts": {
         "files": 1,

@@ -43,7 +43,7 @@ This page dynamically switches between List views and Field editors based on the
 	} from '@utils/api';
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { nowISODateString } from '@utils/date';
-	import { guardNavigationAutosave } from '@utils/entry-autosave';
+	import { guardNavigationAutosave, shouldWarnBeforeUnload } from '@utils/entry-autosave';
 	import {
 		discardEntryDrafts,
 		draftDiscardKey,
@@ -741,6 +741,31 @@ This page dynamically switches between List views and Field editors based on the
 			document.removeEventListener('entrySaved', handleEntrySaved);
 			document.removeEventListener('entryDeleted', handleEntryDeleted);
 		};
+	});
+
+	// Browser tab close / reload cannot be intercepted by `beforeNavigate`; the
+	// native prompt is the only way to keep the author's unsaved edits.
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const active = collections.activeValue;
+		const dirty =
+			Boolean(active) &&
+			initialCollectionValue !== '' &&
+			JSON.stringify(active) !== initialCollectionValue;
+		const shouldWarn = shouldWarnBeforeUnload({
+			isReadOnly,
+			isLockedUnderReview,
+			mode: collections.mode,
+			hasForm: Boolean(active),
+			dirty
+		});
+		if (!shouldWarn) return;
+		const handler = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+			event.returnValue = '';
+		};
+		window.addEventListener('beforeunload', handler);
+		return () => window.removeEventListener('beforeunload', handler);
 	});
 
 	// Navigation guard: auto-save draft if changes exist

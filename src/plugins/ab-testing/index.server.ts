@@ -32,7 +32,7 @@ import {
   type AssignmentContext,
   type ExperimentState,
 } from "./assignment";
-import { AB_CONSENT_COOKIE, hasAbConsent } from "./consent";
+import { AB_CONSENT_COOKIE, hasAbConsent, type ConsentCookieReader } from "./consent";
 import {
   AB_EXPERIMENTS_COLLECTION,
   findAssignment,
@@ -354,6 +354,14 @@ function triggerGuardrailSweep(tenantId: string): void {
   });
 }
 
+/** Typed result of resolving a render variant for a placement. */
+export interface RenderVariantResult {
+  experimentId: string;
+  variantId: string;
+  variant: AbVariant;
+  goal: string;
+}
+
 /**
  * Server-side variant resolution for host renderers (site starter, headless
  * SSR). Call after `ensureAbPlacementsLoaded(tenantId)`; returns null when no
@@ -364,7 +372,7 @@ export function resolveActiveVariant(
   placement: string,
   visitorId: string,
   context: AssignmentContext = {},
-): { experimentId: string; variantId: string; variant: AbVariant; goal: string } | null {
+): RenderVariantResult | null {
   for (const experiment of abRegistry.get(tenantId, placement)) {
     const variant = assignVariant(experiment, visitorId, context);
     if (variant) {
@@ -372,6 +380,52 @@ export function resolveActiveVariant(
     }
   }
   return null;
+}
+
+/**
+ * Canonical enablement check: a persisted per-tenant plugin state wins over the
+ * plugin's static `metadata.enabled` default (the same pattern the commerce and
+ * unified-data-hub plugins use). Cached through the plugin settings service.
+ */
+async function isAbTestingEnabled(tenantId: string): Promise<boolean> {
+  const plugin = pluginRegistry.get(PLUGIN_ID);
+  if (!plugin) return false;
+  try {
+    const state = await pluginRegistry.getPluginState(PLUGIN_ID, tenantId);
+    if (state) return state.enabled === true;
+  } catch (err) {
+    // catch-allow: the settings service may not be initialised during early boot;
+    // fall back to the static default rather than failing the render.
+    logger.debug("[ab-testing] plugin state lookup failed; using static default", { err });
+  }
+  return plugin.metadata.enabled === true;
+}
+
+/**
+ * Full resolution for the public render path: enablement → consent → cached
+ * placement load → sticky assignment. Returns null on every inert path so a
+ * page without an experiment renders exactly as before.
+ */
+export async function resolveRenderVariant(input: {
+  tenantId: string;
+  placement: string;
+  visitorId: string;
+  cookies?: ConsentCookieReader | null;
+  context?: AssignmentContext;
+}): Promise<RenderVariantResult | null> {
+  const { tenantId, placement, visitorId, cookies, context } = input;
+  if (!tenantId || !placement || !visitorId) return null;
+  if (!(await isAbTestingEnabled(tenantId))) return null;
+
+  const settings = await resolveSettings(tenantId);
+  if (!hasAbConsent(cookies, settings.consentCookieName)) return null;
+
+  await ensureAbPlacementsLoaded(tenantId);
+  // Idle fast path: this is an in-memory lookup. `ensureAbPlacementsLoaded` is
+  // cached per tenant, so a tenant/placement with no active experiment costs no
+  // database query after the first load.
+  if (abRegistry.get(tenantId, placement).length === 0) return null;
+  return resolveActiveVariant(tenantId, placement, visitorId, context);
 }
 
 // --- Routes -----------------------------------------------------------------

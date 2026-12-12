@@ -14,6 +14,7 @@ import {
   guardNavigationAutosave,
   isEmptyEntryValue,
   isPristineEntry,
+  shouldWarnBeforeUnload,
 } from "../../../src/utils/entry-autosave";
 
 const NOW = "2026-10-19T12:00:00.000Z";
@@ -299,5 +300,34 @@ describe("entry-autosave - beforeNavigate path", () => {
     expect(harness.router.state.cancelled).toBe(0);
     expect(harness.router.settle().navigations).toBe(1);
     expect(harness.saves).toHaveLength(0);
+  });
+});
+
+describe("shouldWarnBeforeUnload", () => {
+  const editable = {
+    isReadOnly: false,
+    isLockedUnderReview: false,
+    mode: "edit",
+    hasForm: true,
+    dirty: true,
+  } as const;
+
+  it("warns when an editable form has unsaved changes", () => {
+    expect(shouldWarnBeforeUnload(editable)).toBe(true);
+    expect(shouldWarnBeforeUnload({ ...editable, mode: "create" })).toBe(true);
+  });
+
+  it("stays silent for a clean form", () => {
+    expect(shouldWarnBeforeUnload({ ...editable, dirty: false })).toBe(false);
+  });
+
+  it("stays silent in view mode or with no mounted form", () => {
+    expect(shouldWarnBeforeUnload({ ...editable, mode: "view" })).toBe(false);
+    expect(shouldWarnBeforeUnload({ ...editable, hasForm: false })).toBe(false);
+  });
+
+  it("stays silent when the entry is read-only or locked under review", () => {
+    expect(shouldWarnBeforeUnload({ ...editable, isReadOnly: true })).toBe(false);
+    expect(shouldWarnBeforeUnload({ ...editable, isLockedUnderReview: true })).toBe(false);
   });
 });

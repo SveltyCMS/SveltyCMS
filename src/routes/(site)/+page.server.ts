@@ -7,7 +7,9 @@ import { contentSystem } from "@src/content/index.server";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { localizeSitePage, resolveSitePage } from "@src/services/site/page-resolver.server";
-import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
+import { isSiteStarterEnabled, pathToPageSlug } from "@src/services/site/site-config.server";
+import { loadSiteAbVariant } from "@src/services/site/ab-render.server";
+import type { SiteAbVariant } from "@src/services/site/types";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { loadSeoHeadForPage } from "@src/services/content/seo/seo-head.server";
 import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
@@ -53,10 +55,13 @@ export const load: PageServerLoad = async ({
   locals,
   parent,
   url,
+  cookies,
+  setHeaders,
 }): Promise<{
   page: ReturnType<typeof localizeSitePage>;
   localized: ReturnType<typeof localizeSitePage>;
   editable: boolean | undefined;
+  abVariant: SiteAbVariant | null;
   seoHead?: SeoHeadResult;
 }> => {
   const user = locals.user;
@@ -101,6 +106,19 @@ export const load: PageServerLoad = async ({
     throw error(404, "Page not found");
   }
 
+  // A/B variant for the homepage placement (`home`). Inert unless the plugin is
+  // enabled, consent is granted and an active experiment targets this page.
+  const abVariant = await loadSiteAbVariant({
+    tenantId,
+    placement: pathToPageSlug("/"),
+    isPreview: Boolean(parentData.isPreview),
+    isDraft: Boolean(parentData.isDraft),
+    signedIn: Boolean(parentData.signedIn),
+    cookies,
+    url,
+    setHeaders,
+  });
+
   // SEO head metadata from the SEO widget's stored data (media IDs resolved).
   let seoHead: Awaited<ReturnType<typeof loadSeoHeadForPage>> | undefined;
   try {
@@ -127,6 +145,7 @@ export const load: PageServerLoad = async ({
     page,
     localized: localizeSitePage(page, lang),
     editable: parentData.isPreview,
+    abVariant,
     seoHead,
   };
 };

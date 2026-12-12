@@ -253,3 +253,29 @@ export async function guardNavigationAutosave(
   notify("success", "Changes auto-saved");
   return { action: "saved" };
 }
+
+/** Everything the browser tab-close guard reads from the entry form. */
+export interface BeforeUnloadGuardInput {
+  isReadOnly: boolean;
+  isLockedUnderReview: boolean;
+  /** `collections.mode`: only `edit`/`create` can hold unsaved editor work. */
+  mode: string;
+  /** A form is actually mounted. */
+  hasForm: boolean;
+  /** The form differs from its loaded baseline (and a baseline exists). */
+  dirty: boolean;
+}
+
+/**
+ * Whether closing/reloading the tab should trigger the browser's native
+ * "Leave site?" prompt.
+ *
+ * `beforeNavigate` covers in-app links; it cannot intercept a tab close, a
+ * reload, or a typed URL. This predicate is the tab-close half of the same
+ * protection, kept pure so the rule is unit-testable without a DOM.
+ */
+export function shouldWarnBeforeUnload(input: BeforeUnloadGuardInput): boolean {
+  if (input.isReadOnly || input.isLockedUnderReview) return false;
+  if (input.mode !== "edit" && input.mode !== "create") return false;
+  return input.hasForm && input.dirty;
+}

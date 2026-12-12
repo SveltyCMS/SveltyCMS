@@ -12,7 +12,12 @@
 	import Button from '@components/ui/button.svelte';
 	import Card from '@components/ui/card.svelte';
 	import { parseSveditContent, type SveditDocument } from '@src/services/site/svedit/types';
-	import type { SiteContentBlock, SitePage, SitePageContent } from '@src/services/site/types';
+	import type {
+		SiteContentBlock,
+		SitePage,
+		SitePageContent,
+		SiteAbVariant
+	} from '@src/services/site/types';
 	import { postDocumentUpdate, postFieldClick } from '@utils/site-preview-bridge';
 	import { safeHref } from '@utils/sanitize-html';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
@@ -38,9 +43,11 @@
 	interface Props {
 		page: SitePage;
 		editable?: boolean;
+		/** Server-resolved A/B variant; its sanitized blocks replace the page blocks. */
+		abVariant?: SiteAbVariant | null;
 	}
 
-	let { page, editable = false }: Props = $props();
+	let { page, editable = false, abVariant = undefined }: Props = $props();
 
 	function handleFieldClick(fieldName: string) {
 		if (!editable) return;
@@ -60,8 +67,10 @@
 		return raw.blocks || [];
 	}
 
-	const blocks = $derived(parseContent(page.content));
-	const sveditDocument = $derived(parseSveditContent(page.content));
+	const blocks = $derived(abVariant?.content?.blocks ?? parseContent(page.content));
+	// A block-model variant overrides a Svedit page for this request only; a
+	// metadata-only variant leaves the existing render untouched.
+	const sveditDocument = $derived(abVariant?.content ? null : parseSveditContent(page.content));
 	const hasHero = $derived(!!(page.heroHeading || page.heroSubheading || page.ctaText));
 	/**
 	 * `ctaHref` comes from a free-text collection field, so it is untrusted: an

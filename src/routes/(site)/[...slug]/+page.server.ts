@@ -8,6 +8,8 @@ import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { localizeSitePage, resolveSitePage } from "@src/services/site/page-resolver.server";
 import { isSiteStarterEnabled, pathToPageSlug } from "@src/services/site/site-config.server";
+import { loadSiteAbVariant } from "@src/services/site/ab-render.server";
+import type { SiteAbVariant } from "@src/services/site/types";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { loadSeoHeadForPage } from "@src/services/content/seo/seo-head.server";
 import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
@@ -20,6 +22,7 @@ interface SlugPageData {
   localized: ReturnType<typeof localizeSitePage>;
   editable: boolean | undefined;
   slug: string;
+  abVariant: SiteAbVariant | null;
   seoHead?: SeoHeadResult;
 }
 
@@ -28,6 +31,8 @@ export const load: PageServerLoad = async ({
   locals,
   parent,
   url,
+  cookies,
+  setHeaders,
 }): Promise<SlugPageData> => {
   if (!isSiteStarterEnabled()) {
     throw redirect(302, "/login");
@@ -54,6 +59,19 @@ export const load: PageServerLoad = async ({
   if (page.status && page.status !== "publish" && !parentData.isDraft) {
     throw error(404, "Page not found");
   }
+
+  // A/B variant keyed by the page slug. Inert unless the plugin is enabled,
+  // consent is granted and an active experiment targets this page.
+  const abVariant = await loadSiteAbVariant({
+    tenantId,
+    placement: pathToPageSlug(pathname),
+    isPreview: Boolean(parentData.isPreview),
+    isDraft: Boolean(parentData.isDraft),
+    signedIn: Boolean(parentData.signedIn),
+    cookies,
+    url,
+    setHeaders,
+  });
 
   // SEO head metadata from the SEO widget's stored data (media IDs resolved).
   let seoHead: Awaited<ReturnType<typeof loadSeoHeadForPage>> | undefined;
@@ -82,6 +100,7 @@ export const load: PageServerLoad = async ({
     localized: localizeSitePage(page, lang),
     editable: parentData.isPreview,
     slug: pathToPageSlug(pathname),
+    abVariant,
     seoHead,
   };
 };

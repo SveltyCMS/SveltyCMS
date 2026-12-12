@@ -43,7 +43,7 @@
 		enabled={editable}
 		onEntryChange={(next) => (previewEntry = next as SitePage | null)}
 	/>
-	<PageRenderer {page} {editable} />
+	<PageRenderer {page} {editable} abVariant={data.abVariant} />
 {:else}
 	<SiteFallbackHome siteName={data.siteName || 'SveltyCMS'} />
 {/if}

@@ -36,6 +36,21 @@ export interface SitePage {
   seo?: Record<string, unknown>;
 }
 
+/**
+ * A/B variant resolved server-side for the site starter.
+ *
+ * `content` is present only when the experiment's opaque `content` payload
+ * matched the site block model (`{ blocks: [...] }` or a bare block array) and
+ * every rich-text body was sanitized. A mismatched payload exposes the variant
+ * metadata alone so the page keeps rendering the default content.
+ */
+export interface SiteAbVariant {
+  experimentId: string;
+  variantId: string;
+  goal: string;
+  content?: SitePageContent;
+}
+
 export interface SiteLayoutData {
   siteName: string;
   isPreview: boolean;
