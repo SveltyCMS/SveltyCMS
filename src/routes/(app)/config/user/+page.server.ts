@@ -9,12 +9,12 @@
  * assertion never settles where it expects.
  *
  * This page only redirects; `/user` keeps the `user:manage` checks and renders
- * the caller's own profile for a user without that grant.
+ * the caller's own profile for a user without that grant. Typed with the generic
+ * `ServerLoad` so the file does not depend on the generated `./$types` module.
  */
 
-import { redirect } from "@sveltejs/kit";
-import type { PageServerLoad } from "./$types";
+import { redirect, type ServerLoad } from "@sveltejs/kit";
 
-export const load: PageServerLoad = async () => {
+export const load: ServerLoad = async () => {
   throw redirect(302, "/user");
 };

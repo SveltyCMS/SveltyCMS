@@ -104,7 +104,7 @@ export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
   {
     route: "config/user",
     testFiles: [
-      "tests/unit/routes/config-user-redirect.test.ts",
+      "tests/unit/routes/config-user-redirect-route.test.ts",
       "tests/e2e/routes/system/rbac.spec.ts",
     ],
   },
