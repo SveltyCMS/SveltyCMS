@@ -255,6 +255,22 @@ async function runWithConcurrency<T, R>(
 }
 
 /**
+ * Merges per-type config state maps in a fixed declaration order.
+ *
+ * Every resource type shares one `uuid` keyspace, so a cross-type id collision is
+ * resolved by this order — never by whichever parallel read happened to settle
+ * first. The order matches the previous sequential insertion order, so
+ * `compareStates` output and export grouping stay stable.
+ */
+function mergeConfigStates(...states: Array<Map<string, ConfigEntity>>): Map<string, ConfigEntity> {
+  const merged = new Map<string, ConfigEntity>();
+  for (const state of states) {
+    for (const [uuid, entity] of state) merged.set(uuid, entity);
+  }
+  return merged;
+}
+
+/**
  * Configuration Synchronization Service
  */
 export class ConfigService {
@@ -923,40 +939,39 @@ export class ConfigService {
   // -----------------------------------------------------------------------
 
   private async getSourceState(tenantId?: string): Promise<Map<string, ConfigEntity>> {
-    const state = new Map<string, ConfigEntity>();
     const { contentSystem } = await loadContentModule();
     await contentSystem.initialize(tenantId);
 
-    // 1. Collections
-    await this.scanCollections(state, tenantId);
+    // Every scanner fills its own map, so the eight reads run concurrently; the
+    // fixed merge order below decides key collisions, not resolution order.
+    const [collections, roles, permissions, settings, widgets, themes, webhooks, automations] =
+      await Promise.all([
+        this.scanCollections(tenantId),
+        this.scanRoles(tenantId),
+        this.scanPermissions(tenantId),
+        this.scanSettings(tenantId),
+        this.scanWidgets(tenantId),
+        this.scanThemes(tenantId),
+        this.scanWebhooks(tenantId),
+        this.scanAutomations(tenantId),
+      ]);
 
-    // 2. Roles
-    await this.scanRoles(state, tenantId);
-
-    // 3. Permissions
-    await this.scanPermissions(state, tenantId);
-
-    // 4. Settings (non-secret only)
-    await this.scanSettings(state, tenantId);
-
-    // 5. Widgets
-    await this.scanWidgets(state, tenantId);
-
-    // 6. Themes
-    await this.scanThemes(state, tenantId);
-
-    // 7. Webhooks
-    await this.scanWebhooks(state, tenantId);
-
-    // 8. Automations
-    await this.scanAutomations(state, tenantId);
-
-    return state;
+    return mergeConfigStates(
+      collections,
+      roles,
+      permissions,
+      settings,
+      widgets,
+      themes,
+      webhooks,
+      automations,
+    );
   }
 
   // --- Per-type scanners (source) ----------------------------------------
 
-  private async scanCollections(state: Map<string, ConfigEntity>, tenantId?: string) {
+  private async scanCollections(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
     const { contentSystem } = await loadContentModule();
     const collections = await contentSystem.getCollections(tenantId);
 
@@ -977,26 +992,36 @@ export class ConfigService {
     for (const res of results) {
       if (res) state.set(res.uuid, res);
     }
+    return state;
   }
 
-  private async scanRoles(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.auth) return;
+  private async scanRoles(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.auth) return state;
     try {
       const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
-      for (const role of roles) {
-        const id = String(role._id);
-        if (!id || !role.name) continue;
-        const entity = role as unknown as Record<string, unknown>;
-        const hash = await syncHash(entity);
-        state.set(id, { uuid: id, type: "role", name: role.name, hash, entity });
+      // Each role hashes independently; resolve in parallel, then set in source order.
+      const entries = await Promise.all(
+        roles.map(async (role) => {
+          const id = String(role._id);
+          if (!id || !role.name) return null;
+          const entity = role as unknown as Record<string, unknown>;
+          const hash = await syncHash(entity);
+          return { id, config: { uuid: id, type: "role", name: role.name, hash, entity } };
+        }),
+      );
+      for (const entry of entries) {
+        if (entry) state.set(entry.id, entry.config);
       }
     } catch (err) {
       logger.error("Failed to scan roles for config sync:", err);
     }
+    return state;
   }
 
-  private async scanPermissions(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.auth) return;
+  private async scanPermissions(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.auth) return state;
     try {
       // Permissions are embedded in roles; collect unique permission entries.
       // Some adapters may expose a separate permissions table.
@@ -1021,12 +1046,14 @@ export class ConfigService {
     } catch (err) {
       logger.error("Failed to scan permissions for config sync:", err);
     }
+    return state;
   }
 
-  private async scanSettings(state: Map<string, ConfigEntity>, _tenantId?: string) {
-    if (!dbAdapter?.system?.preferences) return;
+  private async scanSettings(_tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.preferences) return state;
     // Fall back gracefully if getByCategory is not implemented
-    if (typeof (dbAdapter.system.preferences as any).getByCategory !== "function") return;
+    if (typeof (dbAdapter.system.preferences as any).getByCategory !== "function") return state;
     try {
       // Fetch public-category settings via the preference adapter.
       const result = await dbAdapter.system.preferences.getByCategory<unknown>("public", {
@@ -1051,46 +1078,65 @@ export class ConfigService {
     } catch (err) {
       logger.error("Failed to scan settings for config sync:", err);
     }
+    return state;
   }
 
-  private async scanWidgets(state: Map<string, ConfigEntity>, _tenantId?: string) {
-    if (!dbAdapter?.system?.widgets) return;
+  private async scanWidgets(_tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.widgets) return state;
     try {
       const result = await dbAdapter.system.widgets.findAll();
       if (result.success && Array.isArray(result.data)) {
-        for (const widget of result.data as Widget[]) {
-          const id = String(widget._id);
-          if (!id || !widget.name) continue;
-          const entity = widget as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          state.set(id, { uuid: id, type: "widget", name: widget.name, hash, entity });
+        const widgets = result.data as Widget[];
+        // Each widget hashes independently; resolve in parallel, then set in source order.
+        const entries = await Promise.all(
+          widgets.map(async (widget) => {
+            const id = String(widget._id);
+            if (!id || !widget.name) return null;
+            const entity = widget as unknown as Record<string, unknown>;
+            const hash = await syncHash(entity);
+            return { id, config: { uuid: id, type: "widget", name: widget.name, hash, entity } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to scan widgets for config sync:", err);
     }
+    return state;
   }
 
-  private async scanThemes(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.system?.themes) return;
+  private async scanThemes(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.themes) return state;
     try {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
         tenantId: tenantId as DatabaseId,
       });
-      for (const theme of themes) {
-        const id = String(theme._id);
-        if (!id || !theme.name) continue;
-        const entity = theme as unknown as Record<string, unknown>;
-        const hash = await syncHash(entity);
-        state.set(id, { uuid: id, type: "theme", name: theme.name, hash, entity });
+      // Each theme hashes independently; resolve in parallel, then set in source order.
+      const entries = await Promise.all(
+        themes.map(async (theme) => {
+          const id = String(theme._id);
+          if (!id || !theme.name) return null;
+          const entity = theme as unknown as Record<string, unknown>;
+          const hash = await syncHash(entity);
+          return { id, config: { uuid: id, type: "theme", name: theme.name, hash, entity } };
+        }),
+      );
+      for (const entry of entries) {
+        if (entry) state.set(entry.id, entry.config);
       }
     } catch (err) {
       logger.error("Failed to scan themes for config sync:", err);
     }
+    return state;
   }
 
-  private async scanWebhooks(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter) return;
+  private async scanWebhooks(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter) return state;
     try {
       const result = await dbAdapter.crud.findMany(
         "webhooks",
@@ -1100,21 +1146,30 @@ export class ConfigService {
         },
       );
       if (result.success && Array.isArray(result.data)) {
-        for (const item of result.data as unknown as Record<string, unknown>[]) {
-          const id = String(item._id ?? "");
-          const name = String(item.name ?? id);
-          if (!id) continue;
-          const hash = await syncHash(item);
-          state.set(id, { uuid: id, type: "webhook", name, hash, entity: item });
+        const items = result.data as unknown as Record<string, unknown>[];
+        // Each record hashes independently; resolve in parallel, then set in source order.
+        const entries = await Promise.all(
+          items.map(async (item) => {
+            const id = String(item._id ?? "");
+            const name = String(item.name ?? id);
+            if (!id) return null;
+            const hash = await syncHash(item);
+            return { id, config: { uuid: id, type: "webhook", name, hash, entity: item } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to scan webhooks for config sync:", err);
     }
+    return state;
   }
 
-  private async scanAutomations(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter) return;
+  private async scanAutomations(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter) return state;
     try {
       const result = await dbAdapter.crud.findMany(
         "automations",
@@ -1124,17 +1179,25 @@ export class ConfigService {
         },
       );
       if (result.success && Array.isArray(result.data)) {
-        for (const item of result.data as unknown as Record<string, unknown>[]) {
-          const id = String(item._id ?? "");
-          const name = String(item.name ?? id);
-          if (!id) continue;
-          const hash = await syncHash(item);
-          state.set(id, { uuid: id, type: "automation", name, hash, entity: item });
+        const items = result.data as unknown as Record<string, unknown>[];
+        // Each record hashes independently; resolve in parallel, then set in source order.
+        const entries = await Promise.all(
+          items.map(async (item) => {
+            const id = String(item._id ?? "");
+            const name = String(item.name ?? id);
+            if (!id) return null;
+            const hash = await syncHash(item);
+            return { id, config: { uuid: id, type: "automation", name, hash, entity: item } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to scan automations for config sync:", err);
     }
+    return state;
   }
 
   // -----------------------------------------------------------------------
@@ -1145,38 +1208,37 @@ export class ConfigService {
     if (!dbAdapter) {
       throw new Error("Database adapter not available.");
     }
-    const state = new Map<string, ConfigEntity>();
 
-    // Collections
-    await this.fetchCollectionsFromDb(state, tenantId);
+    // Every fetcher fills its own map, so the eight reads run concurrently; the
+    // fixed merge order below decides key collisions, not resolution order.
+    const [collections, roles, permissions, settings, widgets, themes, webhooks, automations] =
+      await Promise.all([
+        this.fetchCollectionsFromDb(tenantId),
+        this.fetchRolesFromDb(tenantId),
+        this.fetchPermissionsFromDb(tenantId),
+        this.fetchSettingsFromDb(tenantId),
+        this.fetchWidgetsFromDb(tenantId),
+        this.fetchThemesFromDb(tenantId),
+        this.fetchWebhooksFromDb(tenantId),
+        this.fetchAutomationsFromDb(tenantId),
+      ]);
 
-    // Roles
-    await this.fetchRolesFromDb(state, tenantId);
-
-    // Permissions
-    await this.fetchPermissionsFromDb(state, tenantId);
-
-    // Settings (non-secret)
-    await this.fetchSettingsFromDb(state, tenantId);
-
-    // Widgets
-    await this.fetchWidgetsFromDb(state, tenantId);
-
-    // Themes
-    await this.fetchThemesFromDb(state, tenantId);
-
-    // Webhooks
-    await this.fetchWebhooksFromDb(state, tenantId);
-
-    // Automations
-    await this.fetchAutomationsFromDb(state, tenantId);
-
-    return state;
+    return mergeConfigStates(
+      collections,
+      roles,
+      permissions,
+      settings,
+      widgets,
+      themes,
+      webhooks,
+      automations,
+    );
   }
 
   // --- Per-type fetchers (active) ----------------------------------------
 
-  private async fetchCollectionsFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
+  private async fetchCollectionsFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
     try {
       // Collection schemas are stored as content_nodes with nodeType="collection"
       // and the schema definition in the collectionDef JSON column.
@@ -1213,26 +1275,36 @@ export class ConfigService {
     } catch (err) {
       logger.error("Failed to fetch collections from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchRolesFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.auth) return;
+  private async fetchRolesFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.auth) return state;
     try {
       const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
-      for (const role of roles) {
-        const id = String(role._id);
-        if (!id || !role.name) continue;
-        const entity = role as unknown as Record<string, unknown>;
-        const hash = await syncHash(entity);
-        state.set(id, { uuid: id, type: "role", name: role.name, hash, entity });
+      // Each role hashes independently; resolve in parallel, then set in fetch order.
+      const entries = await Promise.all(
+        roles.map(async (role) => {
+          const id = String(role._id);
+          if (!id || !role.name) return null;
+          const entity = role as unknown as Record<string, unknown>;
+          const hash = await syncHash(entity);
+          return { id, config: { uuid: id, type: "role", name: role.name, hash, entity } };
+        }),
+      );
+      for (const entry of entries) {
+        if (entry) state.set(entry.id, entry.config);
       }
     } catch (err) {
       logger.error("Failed to fetch roles from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchPermissionsFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.auth) return;
+  private async fetchPermissionsFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.auth) return state;
     try {
       const roles: Role[] = await dbAdapter.auth.getAllRoles({ tenantId: tenantId as DatabaseId });
       const seen = new Set<string>();
@@ -1255,10 +1327,12 @@ export class ConfigService {
     } catch (err) {
       logger.error("Failed to fetch permissions from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchSettingsFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.system?.preferences) return;
+  private async fetchSettingsFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.preferences) return state;
     try {
       // Use findMany on system_settings for full visibility across adapters
       const result = await dbAdapter.crud.findMany(
@@ -1290,46 +1364,65 @@ export class ConfigService {
     } catch (err) {
       logger.error("Failed to fetch settings from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchWidgetsFromDb(state: Map<string, ConfigEntity>, _tenantId?: string) {
-    if (!dbAdapter?.system?.widgets) return;
+  private async fetchWidgetsFromDb(_tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.widgets) return state;
     try {
       const result = await dbAdapter.system.widgets.findAll();
       if (result.success && Array.isArray(result.data)) {
-        for (const widget of result.data as Widget[]) {
-          const id = String(widget._id);
-          if (!id || !widget.name) continue;
-          const entity = widget as unknown as Record<string, unknown>;
-          const hash = await syncHash(entity);
-          state.set(id, { uuid: id, type: "widget", name: widget.name, hash, entity });
+        const widgets = result.data as Widget[];
+        // Each widget hashes independently; resolve in parallel, then set in fetch order.
+        const entries = await Promise.all(
+          widgets.map(async (widget) => {
+            const id = String(widget._id);
+            if (!id || !widget.name) return null;
+            const entity = widget as unknown as Record<string, unknown>;
+            const hash = await syncHash(entity);
+            return { id, config: { uuid: id, type: "widget", name: widget.name, hash, entity } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to fetch widgets from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchThemesFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter?.system?.themes) return;
+  private async fetchThemesFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter?.system?.themes) return state;
     try {
       const themes: Theme[] = await dbAdapter.system.themes.getAllThemes({
         tenantId: tenantId as DatabaseId,
       });
-      for (const theme of themes) {
-        const id = String(theme._id);
-        if (!id || !theme.name) continue;
-        const entity = theme as unknown as Record<string, unknown>;
-        const hash = await syncHash(entity);
-        state.set(id, { uuid: id, type: "theme", name: theme.name, hash, entity });
+      // Each theme hashes independently; resolve in parallel, then set in fetch order.
+      const entries = await Promise.all(
+        themes.map(async (theme) => {
+          const id = String(theme._id);
+          if (!id || !theme.name) return null;
+          const entity = theme as unknown as Record<string, unknown>;
+          const hash = await syncHash(entity);
+          return { id, config: { uuid: id, type: "theme", name: theme.name, hash, entity } };
+        }),
+      );
+      for (const entry of entries) {
+        if (entry) state.set(entry.id, entry.config);
       }
     } catch (err) {
       logger.error("Failed to fetch themes from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchWebhooksFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter) return;
+  private async fetchWebhooksFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter) return state;
     try {
       const result = await dbAdapter.crud.findMany(
         "webhooks",
@@ -1339,21 +1432,30 @@ export class ConfigService {
         },
       );
       if (result.success && Array.isArray(result.data)) {
-        for (const item of result.data as unknown as Record<string, unknown>[]) {
-          const id = String(item._id ?? "");
-          const name = String(item.name ?? id);
-          if (!id) continue;
-          const hash = await syncHash(item);
-          state.set(id, { uuid: id, type: "webhook", name, hash, entity: item });
+        const items = result.data as unknown as Record<string, unknown>[];
+        // Each record hashes independently; resolve in parallel, then set in fetch order.
+        const entries = await Promise.all(
+          items.map(async (item) => {
+            const id = String(item._id ?? "");
+            const name = String(item.name ?? id);
+            if (!id) return null;
+            const hash = await syncHash(item);
+            return { id, config: { uuid: id, type: "webhook", name, hash, entity: item } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to fetch webhooks from DB for config sync:", err);
     }
+    return state;
   }
 
-  private async fetchAutomationsFromDb(state: Map<string, ConfigEntity>, tenantId?: string) {
-    if (!dbAdapter) return;
+  private async fetchAutomationsFromDb(tenantId?: string): Promise<Map<string, ConfigEntity>> {
+    const state = new Map<string, ConfigEntity>();
+    if (!dbAdapter) return state;
     try {
       const result = await dbAdapter.crud.findMany(
         "automations",
@@ -1363,17 +1465,25 @@ export class ConfigService {
         },
       );
       if (result.success && Array.isArray(result.data)) {
-        for (const item of result.data as unknown as Record<string, unknown>[]) {
-          const id = String(item._id ?? "");
-          const name = String(item.name ?? id);
-          if (!id) continue;
-          const hash = await syncHash(item);
-          state.set(id, { uuid: id, type: "automation", name, hash, entity: item });
+        const items = result.data as unknown as Record<string, unknown>[];
+        // Each record hashes independently; resolve in parallel, then set in fetch order.
+        const entries = await Promise.all(
+          items.map(async (item) => {
+            const id = String(item._id ?? "");
+            const name = String(item.name ?? id);
+            if (!id) return null;
+            const hash = await syncHash(item);
+            return { id, config: { uuid: id, type: "automation", name, hash, entity: item } };
+          }),
+        );
+        for (const entry of entries) {
+          if (entry) state.set(entry.id, entry.config);
         }
       }
     } catch (err) {
       logger.error("Failed to fetch automations from DB for config sync:", err);
     }
+    return state;
   }
 
   /** Compares filesystem and DB states → returns new, updated, deleted. */

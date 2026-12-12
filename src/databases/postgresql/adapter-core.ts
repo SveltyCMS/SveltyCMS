@@ -36,6 +36,14 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { POSTGRES_DIALECT, type SqlDialect } from "../core/sql-query-builder";
+import {
+  buildDynamicColumnAdditions,
+  buildJsonDataReadSql,
+  buildMultiRowValuesSql,
+  buildPostgresJsonPath,
+  jsonPathSegments,
+  quoteSqlIdentifierList,
+} from "@databases/shared/sql-adapter-helpers";
 import { isDefaultListSort } from "../core/page-utils";
 import { PostgresWireStreamEngine } from "./postgresql-wire-stream";
 import { parseJsonDataBlob } from "../core/query-primitives";
@@ -322,7 +330,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     if (hit) return hit;
 
     const colMeta = cols.map((c) => ({ key: c, ...this.getColumnTypePlan(table, c) }));
-    const colList = colMeta.map((m) => `"${m.safeCol}"`).join(", ");
+    const colList = quoteSqlIdentifierList(colMeta.map((m) => m.safeCol));
     const safeTable = assertSafeSqlIdentifier(tableName, "table");
 
     const unnestPlaceholders = colMeta.map((_, i) => `$${i + 1}::text[]`).join(", ");
@@ -356,7 +364,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       const safeTableName = assertSafeSqlIdentifier(tableName, "table");
       const plans = synthCols.map((c) => this.getColumnTypePlan(table, c));
       const isJsonMap = plans.map((p) => p.isJson);
-      const colList = plans.map((p) => `"${p.safeCol}"`).join(", ");
+      const colList = quoteSqlIdentifierList(plans.map((p) => p.safeCol));
       const placeholders = plans.map((p, i) => (p.isJson ? `$${i + 1}::jsonb` : `$${i + 1}`));
       const unnestPlaceholders = synthCols.map((_, i) => `$${i + 1}::text[]`).join(", ");
       const selectCols = plans
@@ -616,9 +624,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
       // for a real tenant, and `AND "tenantId" IS NULL` (empty params) for the
       // canonical global scope. The old `hasTenant` flag treated IS NULL as `= $2`,
       // producing a missing $2 and silently returning null for global-scope rows.
-      const sqlText =
-        `SELECT "data" FROM "${assertSafeSqlIdentifier(tableName, "table")}"` +
-        ` WHERE "${assertSafeSqlIdentifier(idColName, "column")}" = $1${tenantClause.sql} LIMIT 1`;
+      const sqlText = buildJsonDataReadSql({
+        tableName: assertSafeSqlIdentifier(tableName, "table"),
+        idColumn: assertSafeSqlIdentifier(idColName, "column"),
+        quote: '"',
+        idPlaceholder: POSTGRES_DIALECT.bindAt(0),
+        tenantSql: tenantClause.sql,
+      });
       const params = [String(id), ...tenantClause.params];
       const rows = await exec.unsafe(sqlText, params as PostgresUnsafeParams, { prepare: true });
       return parseJsonDataBlob(Array.isArray(rows) && rows.length > 0 ? rows[0]?.data : null);
@@ -996,25 +1008,22 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
               }
             } else {
               // Fallback for rows with undefined columns needing DB DEFAULT
-              const params: unknown[] = [];
-              const valuesSql: string[] = [];
-              for (let r = 0; r < chunk.length; r++) {
-                const row = chunk[r];
-                const rowPlaceholders: string[] = [];
-                for (let c = 0; c < tpl.keys.length; c++) {
-                  const key = tpl.keys[c];
-                  const isJson = tpl.isJsonMap[c];
-                  const v = row[key];
-                  if (v === undefined) {
-                    rowPlaceholders.push("default");
-                    continue;
-                  }
-                  params.push(bindPgParam(v, isJson));
-                  rowPlaceholders.push(isJson ? `$${params.length}::jsonb` : `$${params.length}`);
-                }
-                valuesSql.push(`(${rowPlaceholders.join(", ")})`);
-              }
-              const sqlText = `INSERT INTO "${tpl.safeTable}" (${tpl.colList}) VALUES ${valuesSql.join(", ")}${skipReturning ? "" : " RETURNING *"}`;
+              const isJsonByColumn = new Map<string, boolean>(
+                tpl.keys.map((key, index) => [key, tpl.isJsonMap[index]]),
+              );
+              const { valuesSql, params } = buildMultiRowValuesSql(chunk, {
+                columns: tpl.keys,
+                defaultSql: "default",
+                bind: (value, column, paramIndex) => {
+                  if (value === undefined) return null;
+                  const isJson = isJsonByColumn.get(column) === true;
+                  return {
+                    placeholder: isJson ? `$${paramIndex + 1}::jsonb` : `$${paramIndex + 1}`,
+                    param: bindPgParam(value, isJson),
+                  };
+                },
+              });
+              const sqlText = `INSERT INTO "${tpl.safeTable}" (${tpl.colList}) VALUES ${valuesSql}${skipReturning ? "" : " RETURNING *"}`;
               // prepare: false so unique chunk shapes do not crowd out the statement cache
               const rows = await exec.unsafe(sqlText, params as PostgresUnsafeParams, {
                 prepare: false,
@@ -1238,10 +1247,8 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   public readonly schema = schema;
 
   public getJsonField(field: string): SQL {
-    if (field.includes(".")) {
-      const path = `{${field.split(".").join(",")}}`;
-      return drizzleSql`data#>>${path}`;
-    }
+    const path = buildPostgresJsonPath(field);
+    if (path) return drizzleSql`data#>>${path}`;
     return drizzleSql`data->>${field}`;
   }
 
@@ -1453,11 +1460,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     op: "$gt" | "$gte" | "$lt" | "$lte",
   ): SQL | null {
     if (typeof value !== "number" || !Number.isFinite(value)) return null;
-    const segments = field.split(".");
-    const path =
-      segments.length === 1
-        ? drizzleSql`data->${segments[0]}`
-        : drizzleSql`data#>${`{${segments.join(",")}}`}`;
+    const segments = jsonPathSegments(field);
+    const jsonPath = buildPostgresJsonPath(field);
+    const path = jsonPath ? drizzleSql`data#>${jsonPath}` : drizzleSql`data->${segments[0]}`;
     const guard = drizzleSql`jsonb_typeof(${path}) = 'number'`;
     const probe = JSON.stringify(value);
     const cmp =
@@ -1533,7 +1538,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     // Dotted paths probe a nested object (`a.b` → `{"a":{"b": value}}`), matching
     // the `data#>>'{a,b}'` extraction form. `undefined`/`null` key segments are
     // impossible: SQL path identifiers never contain a bare dot twice.
-    const segments = field.split(".");
+    const segments = jsonPathSegments(field);
     const probe: Record<string, unknown> = {};
     let cursor = probe;
     for (let i = 0; i < segments.length - 1; i++) {
@@ -2122,17 +2127,16 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     };
 
     if (columnsToAdd) {
-      for (const [colName, colType] of columnsToAdd.entries()) {
-        if (RESERVED_DYNAMIC_COLUMNS.has(colName)) continue;
-        if (colType === "integer") {
-          columns[colName] = integer(colName);
-        } else if (colType === "boolean") {
-          columns[colName] = boolean(colName);
-          booleanCols.push(colName);
-        } else {
-          columns[colName] = varchar(colName, { length: 255 });
-        }
+      const additions = buildDynamicColumnAdditions(columnsToAdd, RESERVED_DYNAMIC_COLUMNS);
+      for (const { name, kind } of additions.columns) {
+        columns[name] =
+          kind === "integer"
+            ? integer(name)
+            : kind === "boolean"
+              ? boolean(name)
+              : varchar(name, { length: 255 });
       }
+      booleanCols.push(...additions.booleanColumns);
     }
 
     registerTableSchema(tableName, Object.keys(columns), booleanCols);

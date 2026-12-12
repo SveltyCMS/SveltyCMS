@@ -24,6 +24,7 @@
  * - pure JSON-merge / value-preparation / soft-delete predicates live in `core/`
  */
 import { BaseAdapter } from "./base-adapter";
+import { quoteSqlIdentifier } from "@databases/shared/sql-adapter-helpers";
 import { logger } from "@utils/logger";
 import type {
   BaseEntity,
@@ -984,7 +985,7 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
    * (it is NOT in MariaDB's default sql_mode, so double quotes mean strings).
    */
   protected quoteIdentifier(name: string): string {
-    return `"${name.replace(/"/g, '""')}"`;
+    return quoteSqlIdentifier(name, '"');
   }
 
   /** Cached parameterized SQL statements for raw point reads. */

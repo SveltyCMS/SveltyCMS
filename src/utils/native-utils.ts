@@ -140,6 +140,9 @@ export function generateSecureToken(bytes = 32): string {
  * structured-serialization overhead hurts plain data).
  *
  * Semantics match the legacy JSON round-trip:
+ * - Dates are preserved as `Date` instances (unlike JSON, which would emit
+ *   ISO strings) — `new Date(value.getTime())` keeps callers that read
+ *   `updatedAt`/`createdAt` timestamps working.
  * - Function-bearing values fall back to JSON (strips them, as before)
  * - Cyclic values fall back to JSON at depth >500 (throws, like JSON.stringify,
  *   so existing try/catch callers behave identically)
@@ -151,11 +154,15 @@ export function deepClone<T>(value: T): T {
 function cloneInternal(value: unknown, depth: number): unknown {
   if (value === null || typeof value !== "object") return value;
   if (value instanceof Date) return new Date(value.getTime());
+  // Deliberately not `structuredClone`: it handles cycles natively and would
+  // silently succeed, whereas callers rely on JSON.stringify throwing here.
   if (depth > 500) return JSON.parse(JSON.stringify(value));
   if (Array.isArray(value)) {
     const arr = Array.from({ length: value.length });
     for (let i = 0; i < value.length; i++) {
       const item = value[i];
+      // Deliberately not `structuredClone`: it throws on functions, while the
+      // legacy JSON round-trip strips them (kept for behavioural parity).
       if (typeof item === "function") return JSON.parse(JSON.stringify(value));
       arr[i] = cloneInternal(item, depth + 1);
     }
@@ -166,6 +173,8 @@ function cloneInternal(value: unknown, depth: number): unknown {
     if (!Object.hasOwn(value, key)) continue;
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     const v = (value as Record<string, unknown>)[key];
+    // Deliberately not `structuredClone`: it throws on functions, while the
+    // legacy JSON round-trip strips them (kept for behavioural parity).
     if (typeof v === "function") return JSON.parse(JSON.stringify(value));
     out[key] = cloneInternal(v, depth + 1);
   }

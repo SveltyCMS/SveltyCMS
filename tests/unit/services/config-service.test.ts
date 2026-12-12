@@ -14,7 +14,7 @@
  * to return empty data to isolate the test surface to the type under test.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -52,6 +52,15 @@ const { mockClearTurboAuthCache } = vi.hoisted(() => ({
   mockClearTurboAuthCache: vi.fn(),
 }));
 
+const { mockGetAllRoles, mockGetAllThemes, mockFindAllWidgets } = vi.hoisted(() => ({
+  mockGetAllRoles: vi.fn(async (): Promise<Record<string, unknown>[]> => []),
+  mockGetAllThemes: vi.fn(async (): Promise<Record<string, unknown>[]> => []),
+  mockFindAllWidgets: vi.fn(async () => ({
+    success: true,
+    data: [] as Record<string, unknown>[],
+  })),
+}));
+
 // Isolate filesystem side-effects only. Use real node:path (pure, complete API).
 vi.mock("node:fs/promises", () => ({
   default: {
@@ -86,7 +95,7 @@ vi.mock("@src/databases/db", () => ({
     },
     auth: {
       // Used by fetchRolesFromDb, fetchPermissionsFromDb
-      getAllRoles: vi.fn().mockResolvedValue([]),
+      getAllRoles: mockGetAllRoles,
       getUserById: vi.fn(),
       getSessionTokenData: vi.fn(),
       getUserBySamlId: vi.fn(),
@@ -123,10 +132,10 @@ vi.mock("@src/databases/db", () => ({
       // Used by fetchWidgetsFromDb, fetchThemesFromDb
       widgets: {
         getActiveWidgets: vi.fn().mockResolvedValue(mockEmptyData),
-        findAll: vi.fn().mockResolvedValue(mockEmptyData),
+        findAll: mockFindAllWidgets,
       },
       themes: {
-        getAllThemes: vi.fn().mockResolvedValue([]),
+        getAllThemes: mockGetAllThemes,
         getTheme: vi.fn().mockResolvedValue(null),
       },
     },
@@ -179,6 +188,7 @@ vi.mock("@src/content/index.server", () => ({
 // ---------------------------------------------------------------------------
 
 import { ConfigService } from "@src/services/core/config-service";
+import { logger } from "@utils/logger";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -213,6 +223,23 @@ function makeConfigEntity(uuid: string, overrides: Partial<{ name: string; type:
     hash: `hash-${uuid}`,
     entity: { _id: uuid, name: overrides.name ?? `entity-${uuid}` },
   };
+}
+
+/** Parse the JSON written for one resource type during performExport(). */
+function exportedEntities(plural: string): Array<Record<string, unknown>> {
+  const calls = mockWriteFile.mock.calls as unknown as [string, string][];
+  const call = calls.find(([filePath]) => filePath.replace(/\\/g, "/").endsWith(`/${plural}.json`));
+  if (!call) throw new Error(`missing ${plural}.json export`);
+  return JSON.parse(call[1]) as Array<Record<string, unknown>>;
+}
+
+/** A promise plus its resolver, for tests that control completion order. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
 }
 
 // ---------------------------------------------------------------------------
@@ -799,6 +826,183 @@ describe("ConfigService", () => {
       expect(snapshots[0]?.totalResources).toBe(5);
       expect(snapshots[1]?.dirName).toBe("export_t-1_1000");
       expect(snapshots[1]?.totalResources).toBe(3);
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Parallel per-item read fan-out
+  // ─────────────────────────────────────────────────────────────────────────
+
+  describe("parallel per-item scan/fetch loops", () => {
+    afterEach(() => {
+      mockGetAllRoles.mockResolvedValue([]);
+      mockGetAllThemes.mockResolvedValue([]);
+      mockFindAllWidgets.mockResolvedValue({ success: true, data: [] });
+    });
+
+    it("collects every entity from the parallelised loops", async () => {
+      mockGetAllRoles.mockResolvedValue([
+        { _id: "role-a", name: "Admin" },
+        { _id: "role-b", name: "Editor" },
+        { _id: "role-c", name: "Viewer" },
+      ]);
+      mockGetAllThemes.mockResolvedValue([
+        { _id: "theme-a", name: "light" },
+        { _id: "theme-b", name: "dark" },
+      ]);
+      mockFindAllWidgets.mockResolvedValue({
+        success: true,
+        data: [
+          { _id: "widget-a", name: "Text" },
+          { _id: "widget-b", name: "Number" },
+        ],
+      });
+      mockFindMany.mockImplementation(async (collection: string) => {
+        if (collection === "webhooks") {
+          return { success: true, data: [{ _id: "hook-a", name: "deploy" }] };
+        }
+        if (collection === "automations") {
+          return { success: true, data: [{ _id: "auto-a", name: "nightly" }] };
+        }
+        return { success: true, data: [] };
+      });
+
+      await service.performExport({ tenantId: "t-1" });
+
+      const ids = (plural: string) => exportedEntities(plural).map((entry) => String(entry._id));
+      expect(ids("roles")).toEqual(["role-a", "role-b", "role-c"]);
+      expect(ids("themes")).toEqual(["theme-a", "theme-b"]);
+      expect(ids("widgets")).toEqual(["widget-a", "widget-b"]);
+      expect(ids("webhooks")).toEqual(["hook-a"]);
+      expect(ids("automations")).toEqual(["auto-a"]);
+    });
+
+    it("is order-independent and skips incomplete rows", async () => {
+      const rows = [
+        { _id: "role-a", name: "Admin", permissions: ["media:read"] },
+        { _id: "role-b", name: "Editor", permissions: ["media:write"] },
+        { _id: "", name: "broken" },
+      ];
+      mockGetAllRoles.mockResolvedValue(rows);
+
+      const forward = await service.getStatus("t-1");
+      mockGetAllRoles.mockResolvedValue([...rows].reverse());
+      const reversed = await service.getStatus("t-1");
+
+      // Source and active states derive from the same rows, so a dropped or
+      // duplicated entry would surface as drift instead of staying in_sync.
+      expect(forward.status).toBe("in_sync");
+      expect(reversed.status).toBe("in_sync");
+      expect(forward.unmetRequirements).toEqual(reversed.unmetRequirements);
+    });
+
+    it("still surfaces a per-type read failure without dropping other types", async () => {
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+      try {
+        mockGetAllRoles.mockRejectedValue(new Error("roles table offline"));
+        mockGetAllThemes.mockResolvedValue([{ _id: "theme-a", name: "light" }]);
+
+        const status = await service.getStatus("t-1");
+
+        // Both role loops fail closed: no role entries, no thrown error.
+        expect(status.changes.new).toHaveLength(0);
+        expect(status.changes.deleted).toHaveLength(0);
+
+        const loggedErrors = errorSpy.mock.calls.map(([message]) => String(message));
+        expect(loggedErrors).toContain("Failed to scan roles for config sync:");
+        expect(loggedErrors).toContain("Failed to fetch roles from DB for config sync:");
+        const scanCall = errorSpy.mock.calls.find(
+          ([message]) => message === "Failed to scan roles for config sync:",
+        );
+        expect(scanCall).toBeDefined();
+        const scanError = scanCall![1];
+        expect((scanError as Error).message).toBe("roles table offline");
+
+        // Themes are independent of the failed role loop and still load.
+        await service.performExport({ tenantId: "t-1" });
+        expect(exportedEntities("themes").map((theme) => theme._id)).toEqual(["theme-a"]);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("getSourceState()/getActiveState() fan-out", () => {
+    afterEach(() => {
+      mockGetAllRoles.mockResolvedValue([]);
+      mockGetAllThemes.mockResolvedValue([]);
+      mockFindAllWidgets.mockResolvedValue({ success: true, data: [] });
+    });
+
+    it("starts all eight resource reads concurrently", async () => {
+      let startedReads = 0;
+      const allStarted = deferred<void>();
+      const gate = async <T>(value: T): Promise<T> => {
+        startedReads += 1;
+        if (startedReads === 8) allStarted.resolve();
+        await allStarted.promise;
+        return value;
+      };
+
+      mockGetAllRoles.mockImplementation(() => gate([] as Record<string, unknown>[]));
+      mockGetAllThemes.mockImplementation(() => gate([] as Record<string, unknown>[]));
+      mockFindAllWidgets.mockImplementation(() =>
+        gate({ success: true, data: [] as Record<string, unknown>[] }),
+      );
+      mockFindMany.mockImplementation(() =>
+        gate({ success: true, data: [] as Record<string, unknown>[] }),
+      );
+
+      await service.performExport({ tenantId: "t-1" });
+
+      // Each read waits for all eight to have started, so a sequential fan-out
+      // would deadlock here instead of completing.
+      expect(startedReads).toBe(8);
+    });
+
+    it("merges types in a fixed order regardless of which read resolves first", async () => {
+      const themeRows = [
+        { _id: "shared", name: "theme-loses" },
+        { _id: "theme-only", name: "light" },
+      ];
+      const webhookRows = [{ _id: "shared", name: "webhook-wins" }];
+
+      const run = async (releaseInCallOrder: boolean) => {
+        const themesRead = deferred<Record<string, unknown>[]>();
+        const webhooksRead = deferred<{ success: boolean; data: Record<string, unknown>[] }>();
+        mockGetAllThemes.mockImplementation(() => themesRead.promise);
+        mockFindMany.mockImplementation((collection: string) =>
+          collection === "webhooks"
+            ? webhooksRead.promise
+            : Promise.resolve({ success: true, data: [] as Record<string, unknown>[] }),
+        );
+
+        const pending = service.performExport({ tenantId: "t-1" });
+        // Let the fan-out attach every read before releasing, so the release order
+        // decides which read settles first.
+        await Promise.resolve();
+        await Promise.resolve();
+        if (releaseInCallOrder) {
+          themesRead.resolve(themeRows);
+          webhooksRead.resolve({ success: true, data: webhookRows });
+        } else {
+          webhooksRead.resolve({ success: true, data: webhookRows });
+          themesRead.resolve(themeRows);
+        }
+        await pending;
+
+        return {
+          themes: exportedEntities("themes").map((entry) => String(entry._id)),
+          webhooks: exportedEntities("webhooks").map((entry) => String(entry._id)),
+        };
+      };
+
+      const themesFirst = await run(true);
+      const webhooksFirst = await run(false);
+
+      // "shared" is owned by webhook (merged after theme) in both completion orders.
+      expect(themesFirst).toEqual({ themes: ["theme-only"], webhooks: ["shared"] });
+      expect(webhooksFirst).toEqual({ themes: ["theme-only"], webhooks: ["shared"] });
     });
   });
 

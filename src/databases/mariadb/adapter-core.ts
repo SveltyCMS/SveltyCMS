@@ -33,6 +33,15 @@ import {
 } from "../core/sql-adapter-core";
 import { MariadbWireStreamEngine } from "./mariadb-wire-stream";
 import { MARIADB_DIALECT, type SqlDialect } from "../core/sql-query-builder";
+import {
+  buildDynamicColumnAdditions,
+  buildJsonDataReadSql,
+  buildMariaDbJsonPath,
+  buildMultiRowValuesSql,
+  computeRowChunkSize,
+  quoteSqlIdentifier,
+  quoteSqlIdentifierList,
+} from "@databases/shared/sql-adapter-helpers";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
 import {
   getJsonDataPatch,
@@ -322,7 +331,13 @@ export abstract class AdapterCore extends SqlAdapterCore {
     const idColName = this.getIdColumn(table)?.name ?? "_id";
     const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
     const rows = (await this.getRawExec(options)(
-      `SELECT \`data\` FROM \`${assertSafeSqlIdentifier(tableName, "table")}\` WHERE \`${assertSafeSqlIdentifier(idColName, "column")}\` = ?${tenantSql} LIMIT 1`,
+      buildJsonDataReadSql({
+        tableName: assertSafeSqlIdentifier(tableName, "table"),
+        idColumn: assertSafeSqlIdentifier(idColName, "column"),
+        quote: "`",
+        idPlaceholder: MARIADB_DIALECT.bindAt(0),
+        tenantSql,
+      }),
       [String(id), ...tenantParams],
     )) as Array<{ data?: unknown }> | undefined;
     return parseJsonDataBlob(rows?.[0]?.data);
@@ -409,7 +424,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
   /** MariaDB default sql_mode has no ANSI_QUOTES — identifiers need backticks. */
   protected override quoteIdentifier(name: string): string {
-    return `\`${name.replace(/`/g, "``")}\``;
+    return quoteSqlIdentifier(name, "`");
   }
 
   public override get convertDatesOptions(): Record<string, unknown> {
@@ -428,7 +443,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
   public readonly schema = schema;
 
   public getJsonField(field: string): SQL {
-    const path = `$.${field}`;
+    const path = buildMariaDbJsonPath(field);
     return sql`JSON_UNQUOTE(JSON_EXTRACT(data, ${path}))`;
   }
 
@@ -794,17 +809,16 @@ export abstract class AdapterCore extends SqlAdapterCore {
     };
 
     if (columnsToAdd) {
-      for (const [colName, colType] of columnsToAdd.entries()) {
-        if (RESERVED_DYNAMIC_COLUMNS.has(colName)) continue;
-        if (colType === "integer") {
-          columns[colName] = int(colName);
-        } else if (colType === "boolean") {
-          columns[colName] = boolean(colName);
-          booleanCols.push(colName);
-        } else {
-          columns[colName] = varchar(colName, { length: 255 });
-        }
+      const additions = buildDynamicColumnAdditions(columnsToAdd, RESERVED_DYNAMIC_COLUMNS);
+      for (const { name, kind } of additions.columns) {
+        columns[name] =
+          kind === "integer"
+            ? int(name)
+            : kind === "boolean"
+              ? boolean(name)
+              : varchar(name, { length: 255 });
       }
+      booleanCols.push(...additions.booleanColumns);
     }
 
     registerTableSchema(tableName, Object.keys(columns), booleanCols);
@@ -951,7 +965,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
   /** JSON-path token + bound params for the `data` column increment. */
   private mariaJsonPathTokens(safeField: string): { token: string; params: unknown[] } {
-    const path = `$.${safeField}`;
+    const path = buildMariaDbJsonPath(safeField);
     if (this._jsonPathParamsSupported === false) {
       return { token: `'${path}'`, params: [] };
     }
@@ -1094,7 +1108,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
       if (!sqlText) {
         const physicalName = (c: string) =>
           assertSafeSqlIdentifier(this.getColumn(table, c)?.name ?? c, "column");
-        const colList = cols.map((c) => `\`${physicalName(c)}\``).join(", ");
+        const colList = quoteSqlIdentifierList(
+          cols.map((c) => physicalName(c)),
+          "`",
+        );
         const placeholders = cols.map(() => "?").join(", ");
         // 🛡️ TENANT ISOLATION: never rewrite `tenantId` on the conflict branch, and
         // no-op every other assignment when the existing row belongs to a different
@@ -1431,33 +1448,23 @@ export abstract class AdapterCore extends SqlAdapterCore {
       if (cols.length === 0) return [];
 
       const maxParams = 65000;
-      const chunkSize = Math.max(1, Math.floor(maxParams / cols.length));
-      const colList = cols
-        .map((c) => {
-          const phys = this.getColumn(table, c);
-          return `\`${assertSafeSqlIdentifier(phys?.name ?? c, "column")}\``;
-        })
-        .join(", ");
+      const chunkSize = computeRowChunkSize(cols.length, maxParams);
+      const colList = quoteSqlIdentifierList(
+        cols.map((c) => assertSafeSqlIdentifier(this.getColumn(table, c)?.name ?? c, "column")),
+        "`",
+      );
 
       for (let start = 0; start < len; start += chunkSize) {
         const chunk = synthesizedRows.slice(start, start + chunkSize);
-        const params: unknown[] = [];
-        const valuesSql: string[] = [];
-        for (let r = 0; r < chunk.length; r++) {
-          const row = chunk[r];
-          const rowPlaceholders: string[] = [];
-          for (const c of cols) {
-            const v = row[c];
-            if (v === undefined) {
-              rowPlaceholders.push("DEFAULT");
-              continue;
-            }
-            params.push(AdapterCore.bindMariaValue(v));
-            rowPlaceholders.push("?");
-          }
-          valuesSql.push(`(${rowPlaceholders.join(", ")})`);
-        }
-        const sqlText = `INSERT INTO \`${safeTableName}\` (${colList}) VALUES ${valuesSql.join(", ")}`;
+        const { valuesSql, params } = buildMultiRowValuesSql(chunk, {
+          columns: cols,
+          defaultSql: "DEFAULT",
+          bind: (value) =>
+            value === undefined
+              ? null
+              : { placeholder: "?", param: AdapterCore.bindMariaValue(value) },
+        });
+        const sqlText = `INSERT INTO \`${safeTableName}\` (${colList}) VALUES ${valuesSql}`;
         // 🔬 Parity with the single-row `db:ins:stmt` — one mark per *chunk*
         // statement (chunkSize is params-bound, so long batches emit several).
         const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
@@ -1990,7 +1997,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     // MariaDB max placeholders (65535) — same conservative chunking as the
     // other adapters; CASE columns cost 2 params/row + 1 id in WHERE IN.
     const maxParams = 65_000;
-    const maxRowsPerChunk = Math.max(1, Math.floor(maxParams / (setCols.length * 2 + 1)));
+    const maxRowsPerChunk = computeRowChunkSize(setCols.length * 2 + 1, maxParams);
 
     let modifiedCount = 0;
     const runChunks = async (rawExec: MysqlChunkExecutor) => {

@@ -8,6 +8,8 @@
  * - Performance: Macrotask scheduling (setTimeout) for non-blocking audit writes —
  *   deferred until after the response flushes to the client.
  * - Correctness: Removed __turboAuth mutation bypass that skipped audit on some sessions.
+ * - Observability: Bounded drop counter plus rate-limited warnings on outbox
+ *   overflow and on a stalled drain (no per-drop logging, no extra timers).
  * - IP via `getClientIp()` only (no X-Forwarded-For spoofing).
  */
 
@@ -42,8 +44,75 @@ interface QueuedAuditItem {
 }
 
 const AUDIT_OUTBOX_CAPACITY = 2048;
+/** Emit the first drop warning, then every Nth eviction — never per drop. */
+const AUDIT_DROP_WARN_EVERY = 100;
+/** A flush still pending after this long is reported as a stalled drain. */
+const AUDIT_DRAIN_STALL_WARN_MS = 5000;
+
+/** Observed outbox limits — exported so tests/monitoring need not hardcode them. */
+export const AUDIT_OUTBOX_LIMITS = {
+  capacity: AUDIT_OUTBOX_CAPACITY,
+  dropWarnEvery: AUDIT_DROP_WARN_EVERY,
+  drainStallWarnMs: AUDIT_DRAIN_STALL_WARN_MS,
+} as const;
+
 const auditOutboxQueue: QueuedAuditItem[] = [];
 let isOutboxFlushing = false;
+
+/** Monotonic count of entries evicted from the ring buffer (observability). */
+let auditOutboxDroppedTotal = 0;
+/** Timestamp of the pending flush tick, or 0 when idle — used for stall detection. */
+let outboxFlushScheduledAt = 0;
+/** Last time a stalled-drain warning was emitted, to keep it rate-limited. */
+let lastDrainStallWarnAt = 0;
+
+/** Read-only outbox telemetry for monitoring/tests. */
+export interface AuditOutboxStats {
+  readonly queued: number;
+  readonly capacity: number;
+  readonly dropped: number;
+  readonly flushPending: boolean;
+}
+
+export function getAuditOutboxStats(): AuditOutboxStats {
+  return {
+    queued: auditOutboxQueue.length,
+    capacity: AUDIT_OUTBOX_CAPACITY,
+    dropped: auditOutboxDroppedTotal,
+    flushPending: outboxFlushScheduledAt !== 0,
+  };
+}
+
+/** Warn on the first eviction, then on every `AUDIT_DROP_WARN_EVERY` drop. */
+function warnOnOutboxDrop(): void {
+  if (auditOutboxDroppedTotal !== 1 && auditOutboxDroppedTotal % AUDIT_DROP_WARN_EVERY !== 0) {
+    return;
+  }
+  logger.warn("[AUDIT Outbox] Dropped oldest audit entry — outbox at capacity", {
+    dropped: auditOutboxDroppedTotal,
+    capacity: AUDIT_OUTBOX_CAPACITY,
+    queued: auditOutboxQueue.length,
+  });
+}
+
+/**
+ * Passive watchdog: called on enqueue, never schedules a timer of its own.
+ * Warns (rate-limited) when a scheduled flush is still pending past the threshold
+ * while entries remain buffered.
+ */
+function warnIfDrainStalled(): void {
+  if (outboxFlushScheduledAt === 0 || auditOutboxQueue.length === 0) return;
+  const now = Date.now();
+  const stalledForMs = now - outboxFlushScheduledAt;
+  if (stalledForMs < AUDIT_DRAIN_STALL_WARN_MS) return;
+  if (now - lastDrainStallWarnAt < AUDIT_DRAIN_STALL_WARN_MS) return;
+  lastDrainStallWarnAt = now;
+  logger.warn("[AUDIT Outbox] Flush appears stalled — audit entries remain buffered", {
+    queued: auditOutboxQueue.length,
+    stalledForMs,
+    capacity: AUDIT_OUTBOX_CAPACITY,
+  });
+}
 
 /** Materialize the log payload only when the level is actually emitted. */
 function auditLogEntry(item: QueuedAuditItem): Record<string, unknown> {
@@ -64,6 +133,7 @@ function auditLogEntry(item: QueuedAuditItem): Record<string, unknown> {
 function flushAuditOutbox() {
   if (isOutboxFlushing || auditOutboxQueue.length === 0) return;
   isOutboxFlushing = true;
+  outboxFlushScheduledAt = Date.now();
 
   // Schedule microtask or next-tick drain
   queueMicrotask(() => {
@@ -96,14 +166,18 @@ function flushAuditOutbox() {
       logger.error("[AUDIT Fallback] Secondary log pipeline failed:", err);
     } finally {
       isOutboxFlushing = false;
+      outboxFlushScheduledAt = 0;
     }
   });
 }
 
 function enqueueAuditRecord(item: QueuedAuditItem) {
+  warnIfDrainStalled();
   if (auditOutboxQueue.length >= AUDIT_OUTBOX_CAPACITY) {
     // Drop oldest to avoid unbounded memory growth under extreme load
     auditOutboxQueue.shift();
+    auditOutboxDroppedTotal += 1;
+    warnOnOutboxDrop();
   }
   auditOutboxQueue.push(item);
   flushAuditOutbox();

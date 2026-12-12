@@ -6,10 +6,16 @@
  * - `recordAuditEntry` happy path (success entry) and error path
  * - `handleAuditLogging` middleware success + thrown-error status extraction
  * - Fast exits: non-API paths, read-only methods, test bypass, env disable
+ * - Outbox overflow: bounded drop counter + rate-limited (not per-drop) warnings
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { recordAuditEntry, handleAuditLogging } from "@src/hooks/handle-audit-logging";
+import {
+  AUDIT_OUTBOX_LIMITS,
+  getAuditOutboxStats,
+  handleAuditLogging,
+  recordAuditEntry,
+} from "@src/hooks/handle-audit-logging";
 import { createMockEvent, mockResolve } from "./test-utils";
 import { logger } from "@utils/logger";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
@@ -122,6 +128,53 @@ describe("recordAuditEntry", () => {
     await flushAuditOutboxMicrotasks();
 
     expect(appendSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("audit outbox overflow observability", () => {
+  it("counts evicted entries, keeps the queue bounded, and warns only on the first drop then every N", async () => {
+    process.env.TEST_MODE = "false";
+    vi.spyOn(rollingMerkleAccumulator, "appendLeaves").mockResolvedValue("root-hash");
+
+    // Drained start so capacity math is deterministic.
+    await flushAuditOutboxMicrotasks();
+
+    const before = getAuditOutboxStats();
+    // Enough overflow to cross exactly one rate-limit boundary (drop 100).
+    const overflowBy = AUDIT_OUTBOX_LIMITS.dropWarnEvery + 2;
+    const totalEnqueued = AUDIT_OUTBOX_LIMITS.capacity + overflowBy;
+    const event = createMockEvent("/api/collections/Articles", { method: "POST" });
+
+    // Synchronous loop: the scheduled microtask drain cannot run mid-loop, so
+    // the ring buffer fills and evicts exactly `overflowBy` entries.
+    for (let i = 0; i < totalEnqueued; i++) {
+      recordAuditEntry(event, 200, "0.1");
+    }
+
+    const after = getAuditOutboxStats();
+    expect(after.queued).toBe(after.capacity);
+    expect(after.dropped - before.dropped).toBe(overflowBy);
+
+    // Drop warnings are rate-limited: first eviction, then every Nth — never each.
+    const expectedWarnDrops: number[] = [];
+    for (let d = before.dropped + 1; d <= before.dropped + overflowBy; d++) {
+      if (d === 1 || d % AUDIT_OUTBOX_LIMITS.dropWarnEvery === 0) expectedWarnDrops.push(d);
+    }
+    expect(expectedWarnDrops.length).toBeLessThan(overflowBy);
+
+    const warnCalls = (logger.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    const dropWarns = warnCalls.filter(
+      (call) => call[0] === "[AUDIT Outbox] Dropped oldest audit entry — outbox at capacity",
+    );
+    expect(dropWarns).toHaveLength(expectedWarnDrops.length);
+    expect(dropWarns.map((call) => (call[1] as { dropped: number }).dropped)).toEqual(
+      expectedWarnDrops,
+    );
+    expect((dropWarns[0]![1] as { capacity: number }).capacity).toBe(after.capacity);
+
+    // Drain so the shared module state does not leak into later tests.
+    await flushAuditOutboxMicrotasks();
+    expect(getAuditOutboxStats().queued).toBe(0);
   });
 });
 
