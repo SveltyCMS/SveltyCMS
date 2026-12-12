@@ -15,6 +15,7 @@
  */
 
 import type { SettingsPart } from "../settings-declaration";
+import { PROTECTED_COLLECTIONS } from "../protected-collections";
 
 export const SEARCH_PLUGIN_ID = "search";
 
@@ -103,7 +104,10 @@ export function normalizeSearchSettings(raw: unknown): SearchSettings {
       record.enabledCollections ?? record.collections,
       COLLECTION_IDENTIFIER,
       SEARCH_MAX_COLLECTIONS,
-    ),
+      // Auth/system/secret tables are never searchable, even if an operator
+      // pastes them into the allowlist: the public route queries the raw
+      // adapter, so a `users` entry would project private rows.
+    ).filter((collection) => !PROTECTED_COLLECTIONS.has(collection)),
     fields: sanitizeList(
       record.searchableFields ?? record.fields,
       FIELD_IDENTIFIER,

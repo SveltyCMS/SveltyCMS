@@ -22,6 +22,7 @@
 import { raise } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { safeFetch } from "@utils/egress-guard";
+import { resolvePluginTenantKey } from "../tenant-key";
 
 /** Providers supported by the plugin. */
 export type CaptchaProvider = "turnstile" | "hcaptcha";
@@ -193,15 +194,16 @@ export async function resolveCaptchaRuntimeConfig(
   tenantId: string,
 ): Promise<CaptchaRuntimeConfig | null> {
   try {
+    const tenantKey = resolvePluginTenantKey(tenantId);
     const { pluginRegistry } = await import("@src/plugins/registry");
     const plugin = pluginRegistry.get("captcha");
     if (!plugin) return null;
 
-    const state = await pluginRegistry.getPluginState("captcha", tenantId);
+    const state = await pluginRegistry.getPluginState("captcha", tenantKey);
     const enabled = state ? state.enabled === true : plugin.metadata.enabled === true;
     if (!enabled) return null;
 
-    const settings = (await pluginRegistry.getDecryptedSettings("captcha", tenantId)) ?? {};
+    const settings = (await pluginRegistry.getDecryptedSettings("captcha", tenantKey)) ?? {};
     const provider = normalizeProvider(settings.provider);
     if (provider === "none") return null;
 

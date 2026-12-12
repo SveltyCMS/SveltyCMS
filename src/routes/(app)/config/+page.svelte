@@ -606,8 +606,7 @@
 							inline={true}
 							props={{
 								pluginStates: data?.pluginStates ?? {},
-								isPro: false,
-								enabled: data?.pluginStates?.['smart-importer'] ?? true
+								isPro: false
 							}}
 						/>
 					</PermissionGuard>

@@ -13,6 +13,7 @@
 import path from "node:path";
 import type { IDBAdapter } from "@databases/db-interface";
 import { logger } from "@utils/logger";
+import { PROTECTED_COLLECTIONS } from "./protected-collections";
 import type {
   PluginCapability,
   PluginContext,
@@ -39,17 +40,14 @@ const MAX_QUERIES_PER_HOOK = 100;
 /** Maximum execution time per hook (ms) */
 const HOOK_TIMEOUT_MS = 5000;
 
-/** Collections that plugins can NEVER access even if listed in a manifest */
-export const PROTECTED_COLLECTIONS = new Set([
-  "users",
-  "sessions",
-  "tokens",
-  "roles",
-  "system_settings",
-  "private_settings",
-  "audit_logs",
-  "system_api_keys",
-]);
+/**
+ * Collections that plugins can NEVER access even if listed in a manifest.
+ *
+ * Re-exported from the pure `protected-collections` module so client-safe plugin
+ * code (the search allowlist) can share the exact same set without importing
+ * `node:path`.
+ */
+export { PROTECTED_COLLECTIONS };
 
 const READ_OPS = new Set(["findOne", "findMany", "findById", "findByIds", "count", "streamMany"]);
 const BENIGN_PROXY_PROPS = new Set(["toString", "valueOf", "toJSON"]);

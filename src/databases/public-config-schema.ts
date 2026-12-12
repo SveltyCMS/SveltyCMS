@@ -152,6 +152,14 @@ export const publicConfigSchema = object({
    * default to `public`, so enabling this does not lock out new media.
    */
   MEDIA_ENFORCE_PRIVATE_ACCESS: optional(boolean()),
+
+  /**
+   * Opt-in: serve published collection reads to cookie-less anonymous callers
+   * through the warm read lane. Off by default — `/api/collections` is not a
+   * public route, so enabling this deliberately publishes read-only, published
+   * rows. Drafts, previews and tenant overrides remain refused.
+   */
+  PUBLIC_COLLECTION_READS: optional(boolean()),
 });
 
 export type PublicConfig = InferOutput<typeof publicConfigSchema>;

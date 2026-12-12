@@ -117,6 +117,14 @@ describe("search settings", () => {
     expect(clampMaxResults(Number.NaN)).toBe(SEARCH_DEFAULT_MAX_RESULTS);
   });
 
+  it("never allowlists auth/system collections, even when configured", () => {
+    const settings = normalizeSearchSettings({
+      enabledCollections: "users,audit_logs,system_settings,roles,pages,pages",
+    });
+
+    expect(settings.collections).toEqual(["pages"]);
+  });
+
   it("fails closed when no collection is allowlisted", async () => {
     const { reader, calls } = createReader({ pages: [makeRow(1)] });
     const settings = normalizeSearchSettings({ enabledCollections: "" });

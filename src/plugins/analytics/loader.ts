@@ -127,3 +127,47 @@ export function bootstrapGa4(win: Window, measurementId: string): void {
   gtag("js", new Date());
   gtag("config", measurementId);
 }
+
+/** Cookie names GA4 writes; all of them are first-party. */
+const GA4_COOKIE_PREFIXES = ["_ga", "_gid", "_gat"] as const;
+
+function expireCookie(doc: Document, name: string): void {
+  // Try the host and the bare (www-stripped) domain: GA writes `_ga` on the
+  // registrable domain, which is not always reachable from the subdomain.
+  doc.cookie = `${name}=; Max-Age=0; path=/`;
+  const host = doc.location?.hostname;
+  if (!host) return;
+  doc.cookie = `${name}=; Max-Age=0; path=/; domain=${host}`;
+  const bare = host.replace(/^www\./, "");
+  if (bare && bare !== host) {
+    doc.cookie = `${name}=; Max-Age=0; path=/; domain=.${bare}`;
+  }
+}
+
+/**
+ * Expire the GA4 first-party cookies that are visible to this document. A
+ * withdrawn consent must stop future collection **and** remove what the script
+ * already wrote; removing the `<script>` alone left `_ga` readable.
+ */
+export function removeAnalyticsCookies(doc: Document): void {
+  if (!doc?.cookie) return;
+  for (const part of doc.cookie.split(";")) {
+    const name = part.split("=")[0]?.trim();
+    if (!name) continue;
+    const isGa4 = GA4_COOKIE_PREFIXES.some(
+      (prefix) => name === prefix || name.startsWith(`${prefix}_`),
+    );
+    if (isGa4) expireCookie(doc, name);
+  }
+}
+
+/**
+ * Undo an injection: drop the script, reset the GA command queue globals and
+ * expire the cookies the provider wrote. Safe to call when nothing was injected.
+ */
+export function teardownAnalytics(win: Window, doc: Document = win.document): void {
+  const target = win as Window & GtagWindow;
+  delete target.gtag;
+  delete target.dataLayer;
+  removeAnalyticsCookies(doc);
+}

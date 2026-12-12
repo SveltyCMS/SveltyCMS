@@ -62,6 +62,21 @@ unchanged.
 > legitimate self-read into a `user:read` denial. Cross-user reads still require
 > `user:read`, and the handler's own cross-user guards are unchanged.
 
+> **Review 2026-12-12 (plugin state tenant key)** — plugin state and settings now
+> resolve their tenant through `resolvePluginTenantKey()`
+> (`src/plugins/tenant-key.ts`): a missing tenant maps to `"default"`, and legacy
+> `"null"`/`"undefined"` keys are read as `"default"`. The dispatcher, the plugin
+> toggle route, the site layout, the settings handler and the search/captcha
+> consumers previously used four different spellings, so an admin could enable a
+> plugin (or save its keys) while the runtime read a different row — a
+> fail-safe-looking misconfiguration that made the gate evaluate the wrong state.
+> Authorization is unchanged: the dispatcher still rejects a disabled plugin route
+> with 403 and the settings route still requires the plugin-settings capability.
+> The settings handler also validates against the declaration read from `parts`
+> and merges stored values, so a default-disabled plugin can no longer persist an
+> unvalidated secret (secrets are encrypted/masked on that path). No
+> `ENDPOINT_PERMISSIONS` entry changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Residual risk                                                                                                                                                                        |

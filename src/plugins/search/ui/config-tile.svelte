@@ -3,7 +3,7 @@
   @component
   **Config grid tile for Site Search.**
   Opens the Extensions → Plugins page, where the plugin settings form is rendered.
-  @props pluginId, enabled, subtitle
+  @props pluginId, enabled, subtitle, pluginStates
 
   ### Features:
   - Native link (keyboard accessible, no bespoke click handler)
@@ -17,20 +17,25 @@
 		pluginId?: string;
 		enabled?: boolean;
 		subtitle?: string;
+		/** Per-plugin state map forwarded by the config grid; lets the tile reflect its own state. */
+		pluginStates?: Record<string, boolean>;
 	}
 
 	let {
 		pluginId = 'search',
-		enabled = true,
-		subtitle = 'Published content · tenant-scoped'
+		enabled,
+		subtitle = 'Published content · tenant-scoped',
+		pluginStates
 	}: Props = $props();
+
+	const isEnabled = $derived(enabled ?? pluginStates?.[pluginId] ?? true);
 </script>
 
 <a
 	href="/config/extensions"
-	class="{CONFIG_TILE_CLASS} {enabled ? '' : 'pointer-events-none opacity-60 grayscale'}"
+	class="{CONFIG_TILE_CLASS} {isEnabled ? '' : 'pointer-events-none opacity-60 grayscale'}"
 	aria-label="Open Site Search settings"
-	aria-disabled={!enabled}
+	aria-disabled={!isEnabled}
 	data-plugin-id={pluginId}
 >
 	<iconify-icon

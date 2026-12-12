@@ -205,4 +205,23 @@ describe("buildFormsEmbedSnippet", () => {
     expect(snippet).not.toContain("<img");
     expect(snippet).toContain("&lt;img");
   });
+
+  it("renders the CAPTCHA widget when the plugin is configured", () => {
+    const snippet = buildFormsEmbedSnippet(goodDefinition, {
+      captcha: { provider: "turnstile", siteKey: "0x4AAAAAA-site" },
+    });
+
+    expect(snippet).toContain('class="cf-turnstile"');
+    expect(snippet).toContain('data-sitekey="0x4AAAAAA-site"');
+    expect(snippet).toContain("challenges.cloudflare.com/turnstile/v0/api.js");
+  });
+
+  it("never emits a half-configured CAPTCHA widget", () => {
+    const snippet = buildFormsEmbedSnippet(goodDefinition, {
+      captcha: { provider: "hcaptcha", siteKey: "   " },
+    });
+
+    expect(snippet).not.toContain("h-captcha");
+    expect(snippet).not.toContain("js.hcaptcha.com");
+  });
 });

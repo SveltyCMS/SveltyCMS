@@ -40,6 +40,14 @@ when a supporting page changes.
 > baseline exists. This is a client-side UX gate only: save/delete permissions,
 > the page guard and the server-side write checks are unchanged.
 
+> **Review 2026-12-12 (plugin config tiles)** — the Extensions config grid no
+> longer forwards one plugin's enabled flag (`smart-importer`) to every tile.
+> Each plugin tile resolves its own state from the `pluginStates` map it already
+> receives, so a disabled plugin's tile is inert and an enabled one is not
+> greyed out. The grid stays admin-only (`config_grid` slots declare
+> `permissions: ["admin"]`); no page guard, route permission or payload shape
+> changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

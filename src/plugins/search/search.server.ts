@@ -38,6 +38,7 @@ import {
   SEARCH_PLUGIN_ID,
   type SearchSettings,
 } from "./settings";
+import { resolvePluginTenantKey } from "../tenant-key";
 
 /** A content row as returned by the adapter. Extra columns are never exposed. */
 export interface SearchRow extends BaseEntity {
@@ -289,7 +290,7 @@ function consumeSearchRateLimit(tenantId: string, address: string): RateDecision
 
 function readTenantId(event: RequestEvent): string {
   const locals = event.locals as { tenantId?: string | null };
-  return String(locals.tenantId ?? "default");
+  return resolvePluginTenantKey(locals.tenantId);
 }
 
 function readClientAddress(event: RequestEvent): string {

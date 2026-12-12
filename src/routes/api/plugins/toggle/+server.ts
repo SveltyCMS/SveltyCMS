@@ -14,6 +14,7 @@
 import { json } from "@sveltejs/kit";
 import { isAdmin, isSecureCookieContext } from "@src/databases/auth/constants";
 import { pluginRegistry } from "@src/plugins/registry";
+import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 import { handleApiError, raise } from "@utils/error-handling";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
@@ -63,7 +64,7 @@ export const POST: RequestHandler = async (event) => {
       raise(404, `Plugin not found: ${pluginId}`, "NOT_FOUND");
     }
 
-    const tenantId = (locals.tenantId as string | undefined) ?? "default";
+    const tenantId = resolvePluginTenantKey(locals.tenantId);
     const ok = await pluginRegistry.togglePlugin(pluginId, body.enabled, tenantId);
     if (!ok) {
       raise(500, `Failed to toggle plugin '${pluginId}'`, "PLUGIN_TOGGLE_FAILED");

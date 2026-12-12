@@ -9,6 +9,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { successResponse } from "../base";
 import { pluginRegistry } from "@src/plugins/registry";
+import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 import { validatePluginSettings } from "@src/plugins/settings-declaration";
 import { capabilityRegistry } from "@src/services/security/capability-registry";
 
@@ -44,8 +45,9 @@ export async function handlePluginSettingsRoutes(
   }
 
   // If plugin has requiredCapabilities, check those too
-  if (plugin.settings?.requiredCapabilities) {
-    for (const cap of plugin.settings.requiredCapabilities) {
+  const declaration = plugin.settings ?? pluginRegistry.getSettingsDeclaration(pluginId);
+  if (declaration?.requiredCapabilities) {
+    for (const cap of declaration.requiredCapabilities) {
       if (!capabilityRegistry.hasCapability(user, cap, roles)) {
         throw new AppError(
           `Plugin "${pluginId}" requires capability "${cap}" to manage its settings`,
@@ -56,7 +58,7 @@ export async function handlePluginSettingsRoutes(
     }
   }
 
-  const tenantIdStr = String(tenantId);
+  const tenantIdStr = resolvePluginTenantKey(tenantId);
 
   if (request.method === "GET") {
     const settings = await pluginRegistry.getPluginSettings(pluginId, tenantIdStr);
@@ -64,12 +66,24 @@ export async function handlePluginSettingsRoutes(
   }
 
   if (request.method === "PUT" || request.method === "POST") {
-    const body = await request.json().catch(() => ({}));
-    const submitted = body.settings || body;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const submittedRaw = body.settings || body;
+    const submitted =
+      submittedRaw && typeof submittedRaw === "object" && !Array.isArray(submittedRaw)
+        ? (submittedRaw as Record<string, unknown>)
+        : {};
 
-    // Validate against declaration if available
-    if (plugin.settings) {
-      const issues = validatePluginSettings(submitted, plugin.settings);
+    // Validate against the declaration if available. A default-disabled plugin
+    // has not resolved its parts yet, so read the declaration from `parts`.
+    if (declaration) {
+      // Merge over the stored values so a masked/unchanged secret counts as
+      // present when a cross-field `validate()` runs.
+      const existing = (await pluginRegistry.getPluginSettings(pluginId, tenantIdStr)) ?? {};
+      const merged: Record<string, unknown> = { ...existing };
+      for (const [key, value] of Object.entries(submitted)) {
+        if (value !== undefined && value !== null && value !== "") merged[key] = value;
+      }
+      const issues = validatePluginSettings(merged, declaration);
       if (issues.length > 0) {
         return successResponse(event, { error: "Validation failed", issues }, 400);
       }

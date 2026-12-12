@@ -41,14 +41,22 @@ An extension is a plugin, a content widget, or a dashboard widget. This page is 
 
 ```text
 src/plugins/my-plugin/
-  plugin.json          # id, name, description, version, cmsVersionRange, capabilities, license
+  plugin.json          # generated: id, name, description, version, cmsVersionRange, capabilities, license, pricing
   index.ts             # client-safe entry: definePlugin({ metadata, ui, parts })
   index.server.ts      # only when hooks, migrations, or server routes exist
   my-plugin.mdx        # plugin documentation
-  tests/               # optional package tests
+  tests/               # optional here — a test elsewhere in the repo also counts (see below)
 ```
 
-`plugin.json` is the marketplace contract. `index.ts` must export `definePlugin(...)` or a default plugin; the folder name, manifest `id`, and runtime `metadata.id` must all match.
+`plugin.json` is the marketplace contract; `bun run extension:manifests` regenerates it from `definePlugin({ metadata })`. `index.ts` must export `definePlugin(...)` or a default plugin; the folder name and manifest `id` must match (conformance compares those two — it does not read the runtime `metadata.id`).
+
+**Tests are mandatory.** `marketplace:conformance` proves test evidence exists in at least one of these locations:
+
+- `tests/unit/plugins/<plugin-id>.test.ts` (or `tests/unit/plugins/<plugin-id>/…`)
+- `src/plugins/<plugin-id>/tests/**/*.test.ts`
+- `src/plugins/<plugin-id>/*.test.ts`
+
+A package with no test evidence fails conformance. In-repo package tests are the convention (the six shipped plugin smoke tests live in `tests/unit/plugins/`).
 
 ### Custom content widget
 
@@ -58,7 +66,7 @@ src/widgets/custom/phone-number/
   input.svelte
   display.svelte
   phone-number.mdx     # or readme.mdx
-  tests/               # optional package tests
+  tests/               # REQUIRED: tests/**/*.test.ts inside the widget folder
 ```
 
 **Naming invariant:** `widgetNameToFolder(Name) === folder`. Folder is kebab-case, factory `Name` is PascalCase. Registration fails closed when the pair does not match, so the loader never looks for the wrong path.
@@ -68,10 +76,12 @@ src/widgets/custom/phone-number/
 ```text
 src/routes/(app)/dashboard/widgets/request-rate/
   index.svelte         # fixed entry component name
-  widget.json          # id = folder, type = "dashboard-widget", sveltycms
+  widget.json          # id = folder, type = "dashboard-widget", sveltycms, name, icon, version, author, license, defaultSize, component
   readme.mdx           # required marketplace description
-  tests/               # optional package tests
+  tests/               # optional in-package; evidence may be the shared contract test
 ```
+
+`widget.json` needs more than an id: certification also requires `name`, `icon`, a strict-SemVer `version`, `author`, `license` (`free` | `freemium` | `paid`), `defaultSize` (`w`/`h` ≥ 1), and `component` resolving to an existing file. Widget test evidence may be the shared `tests/unit/routes/dashboard-widget-contract.test.ts` rather than a per-widget file.
 
 The dashboard registry keys layouts by the **folder id**, not the component filename.
 
@@ -93,7 +103,7 @@ export const myPlugin = definePlugin({
     version: "1.0.0",
     author: "Your Name",
     icon: "mdi:star",
-    enabled: false, // marketplace installs ship disabled
+    enabled: false, // recommended: installs should ship disabled
     category: "content",
     capabilities: ["db:read", "settings:read"],
   },
@@ -129,7 +139,7 @@ const serverModule: PluginServerModule = {
 export default serverModule;
 ```
 
-**UI slots** are registered in `ui.slots`. Each slot needs `id`, `zone`, a lazy `component`, and optional `permissions`, `position`, `props`, `condition`, `server`. Supported zones include:
+**UI slots** are registered in `ui.slots`. A slot needs `id` and a `zone`; the type also declares a lazy `component`, plus optional `permissions`, `position`, `props`, `condition`, `server`. Conformance currently proves `id` + `zone` (and id uniqueness); the `component` contract is enforced when the slot renders. Supported zones include:
 
 | Zone               | Where it renders                    |
 | :----------------- | :---------------------------------- |
@@ -207,7 +217,7 @@ Every package ships documentation next to its code:
 | Content widget   | `<name>.mdx` or `readme.mdx` |
 | Dashboard widget | `readme.mdx`                 |
 
-Cover these four sections:
+Cover these four sections (recommended structure — certification only requires the file to be non-empty, so a missing section will not fail the gate but will make the package hard to operate):
 
 1. **Purpose** — what the extension adds, and when an operator should use it.
 2. **Enablement** — default state, the `Config → Extensions` toggle, required permissions, and whether a restart is needed.
@@ -223,24 +233,27 @@ A dashboard `readme.mdx` also documents its licensing model, feature list, data 
 Run all three checks before publishing or installing a package.
 
 ```bash
-# 1. Tree-wide static safety gate (also part of `bun run check`)
+# 1. Tree-wide static safety gate (also part of `bun run check`, together with conformance)
 bun run marketplace:safety
 
-# 2. Static contract audit — 8 checks per plugin package
-#    (the package script for scripts/marketplace/conformance.ts)
+# 2. Static contract audit — 9 checks per plugin package (repo-wide, all packages)
+#    The `tests` check proves the package ships test evidence.
 bun run marketplace:conformance
 
-# 3. Package safety + certification — manifest, docs, tests, security scan, SHA-256
-bun run marketplace:certify -- --path=src/plugins/my-plugin --type=plugin --require-tests
+# 3. Package safety + certification — manifest, docs, security scan, SHA-256
+#    `--require-tests` only counts `*.test.ts`/`*.spec.ts` INSIDE the package,
+#    so a package whose tests live in `tests/unit/plugins/` fails this flag.
+#    Run without `--require-tests` for the standard (evidence-based) check.
+bun run marketplace:certify -- --path=src/plugins/my-plugin --type=plugin
 ```
 
 `marketplace:safety` scans every plugin, custom widget and dashboard widget and
 fails (exit 1) on crash/safety classes only:
 
-| Severity  | Rules                                                                                                                                                                                                           |
-| :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **error** | server-only import in a client entry (`node:fs`, `node:crypto`, `@src/databases/db`, `*.server`), `require(` in ESM, `eval(`, `new Function(`, `child_process`, `process.exit(`, and a failed `--runtime` probe |
-| **warn**  | missing entry/manifest, enabled by default, module-scope timer, kebab-case, widget factory/version/author/input/display, missing widget tests, dashboard widget manifest/entry                                  |
+| Severity  | Rules                                                                                                                                                                                                                                                                       |
+| :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **error** | server-only import in a client entry (`node:fs`, `node:path`, `node:crypto`, `node:child_process`, `@src/databases/db`, `@src/plugins/settings`, `*.server`), `require(` in ESM, `eval(`, `new Function(`, `child_process`, `process.exit(`, and a failed `--runtime` probe |
+| **warn**  | missing entry/manifest, `plugin.json` that is not a JSON object, enabled by default, module-scope timer, kebab-case, widget factory/version/author/input/display, missing widget tests, dashboard widget manifest/entry                                                     |
 
 Pass `--runtime` for a bounded (2–3 s) import probe of each plugin; Svelte-rune
 modules are reported as `skipped (rune module)` because plain Bun cannot execute
@@ -248,38 +261,38 @@ runes. Packaging gaps are warnings; only the crash/safety classes fail the gate.
 
 `marketplace:conformance` runs `scripts/marketplace/conformance.ts` and proves:
 
-| Check               | What it proves                                                                                            |
-| :------------------ | :-------------------------------------------------------------------------------------------------------- |
-| `manifest`          | `plugin.json` or `definePlugin({ metadata })` supplies id, name, description, version, range, permissions |
-| `entry-point`       | `index.ts` exports `definePlugin(...)` or a default plugin                                                |
-| `version`           | `version` is strict SemVer                                                                                |
-| `cms-version-range` | `cmsVersionRange` is present and valid                                                                    |
-| `permissions`       | Every declared capability exists in the `PluginCapability` registry                                       |
-| `slots`             | Every slot has an id and a zone in `InjectionZone`; ids are unique per plugin                             |
-| `id`                | Manifest id matches the folder name                                                                       |
-| `duplicate-id`      | No other plugin declares the same id                                                                      |
+| Check               | What it proves                                                                                                                                                                                                     |
+| :------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest`          | `plugin.json` or `definePlugin({ metadata })` supplies id, name, description, version and capabilities (an entry-metadata plugin inherits `cmsVersionRange: >=<host>`, and missing `capabilities` default to `[]`) |
+| `entry-point`       | `index.ts` exports `definePlugin(...)` or a default plugin                                                                                                                                                         |
+| `version`           | `version` is strict SemVer                                                                                                                                                                                         |
+| `cms-version-range` | `cmsVersionRange` is present and valid                                                                                                                                                                             |
+| `permissions`       | Every declared capability exists in the `PluginCapability` registry                                                                                                                                                |
+| `slots`             | Every slot has an id and a zone in `InjectionZone`; ids are unique per plugin                                                                                                                                      |
+| `id`                | Manifest id matches the folder name                                                                                                                                                                                |
+| `duplicate-id`      | No other plugin declares the same id                                                                                                                                                                               |
+| `tests`             | Test evidence exists (in-package `tests/`, `tests/unit/plugins/…`, or `<plugin>.test.ts`)                                                                                                                          |
 
-`marketplace:certify` runs `assertExtensionDirectorySafe()` and `scanExtensionFiles()` in `"marketplace"` mode. It proves a package:
+`marketplace:certify` runs `assertExtensionDirectorySafe()` and `scanExtensionFiles()` — in `"first-party"` mode for in-repo packages, `"marketplace"` mode for an external `--path`. An external plugin must also declare an **explicit** `cmsVersionRange` (an inherited range is an error). It proves a package:
 
 - contains **no dangerous code at any scope, including module top level**: `eval`, `new Function`, `node:vm`, `node:child_process`, `node:worker_threads`, `Bun.spawn`, `process.exit`, `process.kill`, `createRequire`;
 - has **no server-only imports in a client entry**: `config/private`, `settings-crypto`, `@databases/db`, `mongoose`, `better-sqlite3`, `drizzle-orm`, or raw `process.env`;
 - has **no prototype pollution or unsafe DOM**: `__proto__`, `constructor.prototype`, `document.write`, or an unsanitized `{@html}` expression;
 - contains no symlinks, dotfiles, hidden segments, disallowed extensions, or oversized files, and produces a canonical SHA-256 package hash;
-- declares capabilities and sandbox access that the registry accepts. `validatePluginManifest()` also rejects any manifest that claims a protected collection.
+- declares capabilities and sandbox access that the registry accepts. A manifest that claims a protected collection is rejected by `validatePluginManifest()` at registration (not by certify).
 
-The static scan reads source text and never imports extension code, so a malicious package is rejected before it executes. Installs are inert by default — the package lands on disk but contributes no routes, hooks, capabilities, or migrations until an admin enables it. `bun run test:extensions` then runs the certification suite and exercises the runtime contract on an in-memory SQLite sandbox.
+The static scan reads source text and never imports extension code, so a malicious package is rejected before it executes. A default-disabled package lands on disk and contributes no routes, hooks, capabilities, or migrations until an admin enables it (the shipped packages that enable themselves are a convention exception, surfaced as a safety warning). `bun run test:extensions` then runs the certification suite and exercises the runtime contract on an in-memory SQLite sandbox.
 
 ### Runtime protections already in place
 
-| Protection                 | Behavior                                                                                                                          |
-| :------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| **Error boundary**         | `wrapHook` / `wrapSSRHook` in `src/plugins/sandbox.ts` catch failures, log them, and return a safe fallback                       |
-| **Hook timeout**           | 5 s per hook; a timed-out hook cannot hang the save path                                                                          |
-| **Migration budget**       | 30 s per migration, with a higher query budget for schema provisioning                                                            |
-| **Query cap**              | 100 queries per hook (up to 500 for migrations)                                                                                   |
-| **Protected collections**  | `users`, `sessions`, `tokens`, `roles`, `system_settings`, `private_settings`, `audit_logs`, `system_api_keys` are always blocked |
-| **Per-tenant enablement**  | `pluginStates` records the enabled flag per tenant; enabling tenant A does not enable tenant B                                    |
-| **Installs ship disabled** | A marketplace install writes the package but contributes no routes, hooks, capabilities, or migrations until an admin enables it  |
+| Protection                | Behavior                                                                                                                              |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------ |
+| **Error boundary**        | `wrapHook` / `wrapSSRHook` in `src/plugins/sandbox.ts` catch failures, log them, and return a safe fallback                           |
+| **Hook timeout**          | 5 s per hook (`HOOK_TIMEOUT_MS`); a timed-out hook cannot hang the save path                                                          |
+| **Query cap**             | 100 queries per hook (`MAX_QUERIES_PER_HOOK`). Migrations run outside the sandbox and are not query-counted.                          |
+| **Protected collections** | `users`, `sessions`, `tokens`, `roles`, `system_settings`, `private_settings`, `audit_logs`, `system_api_keys` are always blocked     |
+| **Per-tenant enablement** | `pluginStates` records the enabled flag per tenant; enabling tenant A does not enable tenant B                                        |
+| **Enabling is requested** | Marketplace installs should ship `enabled: false`; the safety gate **warns** (does not fail) when a package enables itself by default |
 
 ---
 
@@ -301,11 +314,11 @@ bun run lint:marketplace
 bun run extension:manifests
 ```
 
-`extension:extract <type> <name> [outputDir]` accepts `widget`, `dashboard`, or `plugin`. `extension:manifests` regenerates every plugin's `plugin.json` from its live `definePlugin({ metadata })`.
+`extension:extract <type> <name> [outputDir]` accepts `widget`, `dashboard`, or `plugin`. `extension:manifests` regenerates every plugin's `plugin.json` from its live `definePlugin({ metadata })`; when a module cannot be imported (it uses runes) the generator parses the `metadata:` block from source instead, and it always overwrites `cmsVersionRange` with `>=<host version>`.
 
 `lint:marketplace` runs the catalog sync, `marketplace:conformance` and
-`marketplace:safety` together; the fast `bun run check` tier also runs the static
-safety gate, so an unsafe package cannot land without failing CI.
+`marketplace:safety` together; `bun run check` runs the static safety gate **and**
+conformance, so an unsafe or non-conforming package cannot land without failing CI.
 
 ---
 

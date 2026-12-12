@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-224 files in the `plugins` area.
+226 files in the `plugins` area.
 
 | File | Description |
 | :--- | :--- |
@@ -107,6 +107,7 @@ tags:
 | `src/plugins/plugin-page-registry.svelte.ts` | Registry of plugin-contributed admin pages and their nav items. |
 | `src/plugins/plugin-route-registry.ts` | Runtime table for 'definePlugin' '&#123; type: "route" &#125;' parts. |
 | `src/plugins/plugin-server-registry.ts` | Maps plugin ids to server action modules for '/api/plugins/[pluginId]'. |
+| `src/plugins/protected-collections.ts` | Collections an extension may never read or write, kept in a |
 | `src/plugins/redirect-manager/index.server.ts` | Server-side logic for Headless Redirect Router. |
 | `src/plugins/redirect-manager/index.ts` | Headless Redirect Router — enterprise-grade redirect manager for SveltyCMS. |
 | `src/plugins/register-plugins.ts` | Isomorphic plugin registration loop shared by the server catalog |
@@ -179,6 +180,7 @@ tags:
 | `src/plugins/taxjar/index.server.ts` | Registers the TaxJar tax provider at plugin boot. |
 | `src/plugins/taxjar/index.ts` | Paid TaxJar plugin for live sales-tax quotes. |
 | `src/plugins/taxjar/provider.ts` | TaxProvider for TaxJar. Unlicensed / disabled → null (table rates). |
+| `src/plugins/tenant-key.ts` | Canonical tenant key for plugin state and plugin settings rows. |
 | `src/plugins/types.ts` | Type definitions for the SveltyCMS plugin system |
 | `src/plugins/unified-data-hub/components/config-tile.svelte` | Config grid tile for Unified Data Hub plugin workspace launcher. |
 | `src/plugins/unified-data-hub/components/connector-health-widget.svelte` | Dashboard widget showing federated connector health summary. |
