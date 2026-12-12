@@ -14,7 +14,6 @@ import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
 import { Auth } from "@src/databases/auth";
-import { generateCsrfToken } from "@utils/security/csrf-utils";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";
 import { verifyReauthToken } from "@utils/server/session-reauth.server";
@@ -24,11 +23,11 @@ import { successResponse, rawResponse } from "./base";
 import {
   enforcePasswordProofLimit,
   enforceRateLimit,
+  establishSessionCookies,
   getCookieConfig,
   handleSessionReauth,
   notAllowed,
   resolveCurrentSessionId,
-  setSessionCookie,
   terminateLocalSession,
   verifyCurrentUserPassword,
 } from "./auth-shared";
@@ -134,8 +133,7 @@ export async function handleLogin(
   if (result.user.blocked) {
     throw new AppError("Account is blocked", 403);
   }
-  setSessionCookie(event, result.session._id);
-  generateCsrfToken(cookies, getCookieConfig(event).isSecure, result.session._id);
+  establishSessionCookies(event, result.session._id, cookies);
   // Warm turbo-auth at login so the first collection write hits the write lane.
   primeSessionMemoryCache(result.session._id, result.user, tenantId);
 

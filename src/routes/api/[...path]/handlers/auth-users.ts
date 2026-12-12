@@ -18,8 +18,6 @@ import {
   recordSystemAdminAudit,
   roleRowsGrantAdmin,
 } from "@src/databases/auth/system-admin";
-import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
-import type { User } from "@src/databases/auth/types";
 import { successResponse, rawResponse } from "./base";
 import { hasMediaPermission } from "./media-permissions";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
@@ -37,7 +35,7 @@ import {
 import { getClientIp } from "@utils/hook-utils";
 import { recordListQuery } from "@utils/list-query-metrics";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
-import { notAllowed, toRestrictedUserListRow } from "./auth-shared";
+import { callerHasUserPermission, notAllowed, toRestrictedUserListRow } from "./auth-shared";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
@@ -103,10 +101,7 @@ export async function handleListUsers(event: RequestEvent, cms: LocalCMS, tenant
       ? (inner as { data: unknown[] }).data
       : [];
   const caller = event.locals.user;
-  const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
-  const canManageUsers =
-    Boolean(caller) &&
-    (isAdmin(caller) || hasPermissionWithRoles(caller as User, "user:manage", roles));
+  const canManageUsers = callerHasUserPermission(event, caller, "user:manage");
   const safe = items.map((u) => {
     const sanitized = sanitizeUserForClient(u);
     return canManageUsers ? sanitized : toRestrictedUserListRow(sanitized);
@@ -343,10 +338,7 @@ export async function handleSaveAvatarRoute(
   // set their own avatar; without this check any session could rewrite another
   // user's avatar by supplying `user_id` (IDOR).
   if (String(targetId) !== String(caller._id)) {
-    const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
-    const canManageUsers =
-      isAdmin(caller) || hasPermissionWithRoles(caller as User, "user:write", roles);
-    if (!canManageUsers) {
+    if (!callerHasUserPermission(event, caller, "user:write")) {
       raise(403, "Forbidden: cannot change another user's avatar", "FORBIDDEN");
     }
   }
@@ -497,10 +489,7 @@ export async function handleUserSpecificRoutes(
     const caller = event.locals.user;
     if (!caller) raise(401, "Authentication required", "UNAUTHORIZED");
     if (String(userId) !== String(caller._id)) {
-      const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
-      const canManageUsers =
-        isAdmin(caller) || hasPermissionWithRoles(caller as User, "user:write", roles);
-      if (!canManageUsers) {
+      if (!callerHasUserPermission(event, caller, "user:write")) {
         raise(403, "Forbidden: cannot change another user's avatar", "FORBIDDEN");
       }
     }

@@ -258,10 +258,9 @@ export async function handleAuthUserRoutes(
   const { user } = locals;
   const namespace = segments[0];
   const method = segments[1];
-  const reqMethod =
-    request.method === "GET" || request.method === "POST" || request.method === "DELETE"
-      ? request.method
-      : request.method.toUpperCase();
+  // Fetch normalises the standard verbs; custom ones arrive as sent, so
+  // uppercasing is all the lookup tables need.
+  const reqMethod = request.method.toUpperCase();
 
   try {
     if (!method) {

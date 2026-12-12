@@ -2,14 +2,21 @@
  * @file src/routes/api/[...path]/handlers/auth-shared.ts
  * @description Shared internal helpers for the split auth handler modules: rate
  * limiting, password proof/verification, session cookie configuration, local
- * session termination, re-authentication, method gating and OIDC state signing.
- * This module must not import any of the feature auth modules.
+ * session termination, re-authentication, user-permission checks, method gating
+ * and OIDC state signing. This module must not import any of the feature auth
+ * modules.
  */
 import type { RequestEvent } from "@sveltejs/kit";
 import { AppError, raise } from "@utils/error-handling";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
-import { getSessionCookieName, isSecureCookieContext } from "@src/databases/auth/constants";
+import {
+  getSessionCookieName,
+  isAdmin,
+  isSecureCookieContext,
+} from "@src/databases/auth/constants";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import type { User } from "@src/databases/auth/types";
 import { readSessionCookie, clearAllSessionCookies } from "@utils/security/session-cookie";
 import { adoptSessionSurface, invalidateSessionCache } from "@src/hooks/handle-authentication";
 import { verifyPassword } from "@src/databases/auth";
@@ -94,6 +101,21 @@ export function toRestrictedUserListRow(user: unknown): Record<string, unknown> 
   return row;
 }
 
+/**
+ * Whether `caller` holds `permission` (admins always pass). The `user:manage` /
+ * `user:write` gates in the user handlers all resolve `event.locals.roles` the
+ * same way, so the cast lives here instead of at each call site.
+ */
+export function callerHasUserPermission(
+  event: RequestEvent,
+  caller: User | null | undefined,
+  permission: string,
+): boolean {
+  if (!caller) return false;
+  const roles = (event.locals.roles ?? []) as Parameters<typeof hasPermissionWithRoles>[2];
+  return isAdmin(caller) || hasPermissionWithRoles(caller, permission, roles);
+}
+
 export interface CookieConfig {
   name: string;
   isSecure: boolean;
@@ -108,16 +130,42 @@ export function getCookieConfig(event: RequestEvent): CookieConfig {
   };
 }
 
-/** Sets the session cookie with the appropriate security flags. */
-export function setSessionCookie(event: RequestEvent, sessionId: string) {
+export interface SessionCookieOptions {
+  /** Jar to write to; defaults to `event.cookies`. */
+  cookies?: RequestEvent["cookies"];
+  /** Cookie lifetime in seconds; defaults to 24 hours. */
+  maxAge?: number;
+  sameSite?: "strict" | "lax";
+}
+
+/**
+ * Sets the session cookie with the appropriate security flags and returns
+ * whether the secure tier was used (for a matching CSRF binding).
+ */
+export function setSessionCookie(
+  event: RequestEvent,
+  sessionId: string,
+  options: SessionCookieOptions = {},
+): boolean {
   const { name, isSecure } = getCookieConfig(event);
-  event.cookies.set(name, sessionId, {
+  (options.cookies ?? event.cookies).set(name, sessionId, {
     path: "/",
     httpOnly: true,
-    sameSite: isSecure ? "strict" : "lax",
+    sameSite: options.sameSite ?? (isSecure ? "strict" : "lax"),
     secure: isSecure,
-    maxAge: 60 * 60 * 24, // 24 hours
+    maxAge: options.maxAge ?? 60 * 60 * 24, // 24 hours
   });
+  return isSecure;
+}
+
+/** Establishes a fresh browser session: session cookie + CSRF rotation. */
+export function establishSessionCookies(
+  event: RequestEvent,
+  sessionId: string,
+  cookies: RequestEvent["cookies"] = event.cookies,
+): void {
+  const isSecure = setSessionCookie(event, sessionId, { cookies });
+  generateCsrfToken(cookies, isSecure, sessionId);
 }
 
 /** Deletes both secure and non-secure variants of the session cookie with matching attributes. */

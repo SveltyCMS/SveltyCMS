@@ -11,7 +11,7 @@ import { lazyModule } from "@utils/lazy-module";
 import { AppError, raise } from "@utils/error-handling";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
-import { isAdmin, SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { isAdmin } from "@src/databases/auth/constants";
 import { invalidatePermissionCache, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
@@ -27,6 +27,7 @@ import {
   clearSessionCookies,
   getCookieConfig,
   notAllowed,
+  setSessionCookie,
   signOidcLoginState,
   terminateLocalSession,
   verifyOidcLoginState,
@@ -461,20 +462,14 @@ export async function handleOidcLoginCallback(
     }
   }
 
-  {
-    const { isSecure, name: resolvedName } = getCookieConfig(event);
-    const name = resolvedName || SESSION_COOKIE_NAME;
-    cookies.set(name, sessionId, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "strict" as const,
-      secure: isSecure,
-      maxAge: 60 * 60 * 24 * 7,
-    });
-    // Bind the existing token to the new session (keep the raw value so an open
-    // tab that loaded the login page keeps a valid header).
-    bindCsrfToSession(cookies, isSecure, sessionId, { rebind: true });
-  }
+  const isSecure = setSessionCookie(event, sessionId, {
+    cookies,
+    maxAge: 60 * 60 * 24 * 7,
+    sameSite: "strict",
+  });
+  // Bind the existing token to the new session (keep the raw value so an open
+  // tab that loaded the login page keeps a valid header).
+  bindCsrfToSession(cookies, isSecure, sessionId, { rebind: true });
   primeSessionMemoryCache(sessionId, user, tenantId);
 
   return new Response(null, {

@@ -10,7 +10,6 @@ import type { DatabaseId, ISODateString } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
 import { primeSessionMemoryCache } from "@src/hooks/handle-authentication";
-import { generateCsrfToken } from "@utils/security/csrf-utils";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";
@@ -22,9 +21,8 @@ import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import { successResponse } from "./base";
 import {
   enforceRateLimit,
-  getCookieConfig,
+  establishSessionCookies,
   notAllowed,
-  setSessionCookie,
   verifyCurrentUserPassword,
 } from "./auth-shared";
 
@@ -181,8 +179,7 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       const sessionId = created?._id ?? created?.id;
       if (!sessionId) throw new AppError("Failed to create session", 500);
 
-      setSessionCookie(event, sessionId);
-      generateCsrfToken(event.cookies, getCookieConfig(event).isSecure, sessionId);
+      establishSessionCookies(event, sessionId);
       primeSessionMemoryCache(sessionId, freshUser, tenantId, ["pwd", "mfa"]);
 
       if (trustDevice && result.trustedDeviceToken) {
