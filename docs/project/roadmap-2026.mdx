@@ -111,7 +111,7 @@ tags:
 - **Integration wall-time**: consolidate remaining `prepareAuthenticatedContext` sites, remove redundant `cleanupTestDatabase()` hooks, move hermetic suites to unit, collapse SQL adapter smokes into one engine-parameterized contract, and replace remaining fixed sleeps with condition waits.
 
 - **Design decision — brand palette vs WCAG AA**: `--color-primary-500` cannot serve as text (1.58:1) or white-on-fill (1.94:1); darken the ramp or amend the status-shade contract before the Auth & Branding audit can go green.
-- **TypeScript 7 blocker**: stay on 6.0.3 until `svelte-check` accepts `^7` and the native compiler API.
+- **TypeScript 7 blocker**: stay on 6.0.3. `svelte-check@4.8` peers on `^7.1.0` (Dependabot's 7.0.2 PR is unsatisfiable and is ignored below 7.1), and `run-typecheck` / ts-morph still use the TS 6 compiler API; revisit at 7.1+.
 
 ---
 

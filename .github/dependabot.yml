@@ -10,6 +10,13 @@ updates:
     groups:
       production-dependencies:
         dependency-type: "production"
+    # TypeScript 7 is the native (Go) compiler. `svelte-check@4.8` peers on
+    # `^7.1.0`, so the 7.0.x line Dependabot keeps proposing cannot satisfy the
+    # peer range, and `run-typecheck` / ts-morph still use the TS 6 compiler API.
+    # Lift this ignore once 7.1+ passes the full type gate.
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">=7.0.0 <7.1.0"]
     open-pull-requests-limit: 10
   - package-ecosystem: "github-actions"
     directory: "/"
