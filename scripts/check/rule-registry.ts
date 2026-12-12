@@ -190,6 +190,13 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     kind: "static",
     owner: "docs",
   },
+  {
+    id: "marketplace-catalog",
+    script: "scripts/sync-marketplace-catalog.ts",
+    args: ["--check"],
+    kind: "policy",
+    owner: "marketplace",
+  },
 ];
 
 /** Conservative AST-rule contract: the scanner must expose a pure core function. */
