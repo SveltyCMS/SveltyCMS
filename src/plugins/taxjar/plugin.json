@@ -1,0 +1,16 @@
+{
+  "id": "taxjar",
+  "name": "TaxJar",
+  "description": "Paid live sales-tax quotes for Commerce checkout. Preset tax_rates remain the free table.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": true,
+  "category": "commerce",
+  "icon": "mdi:receipt-text-outline",
+  "capabilities": ["network:fetch"],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

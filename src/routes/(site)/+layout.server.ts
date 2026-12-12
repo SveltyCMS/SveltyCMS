@@ -6,6 +6,8 @@
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import { previewService } from "@src/services/content/preview-service";
+import { pluginRegistry } from "@src/plugins/registry";
+import { logger } from "@utils/logger";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
@@ -30,6 +32,25 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
   const contentLanguage =
     url.searchParams.get("lang") || getPublicSettingSync("DEFAULT_CONTENT_LANGUAGE") || "en";
 
+  // Analytics extension: public identifiers only (provider, measurement id or
+  // domain). The client loader still waits for cookie consent before it injects
+  // anything. A disabled plugin exposes nothing.
+  let analytics: { provider: string; measurementId: string; domain: string } | null = null;
+  try {
+    const tenantKey = String(locals.tenantId ?? "global");
+    const state = await pluginRegistry.getPluginState("analytics", tenantKey);
+    if (state?.enabled) {
+      const settings = await pluginRegistry.getPluginSettings("analytics", tenantKey);
+      analytics = {
+        provider: String(settings?.provider ?? "ga4"),
+        measurementId: String(settings?.measurementId ?? ""),
+        domain: String(settings?.domain ?? ""),
+      };
+    }
+  } catch (err) {
+    logger.debug("[site] analytics settings unavailable", err);
+  }
+
   return {
     siteStarterEnabled: true,
     siteName: getPublicSettingSync("SITE_NAME") || "SveltyCMS",
@@ -37,6 +58,7 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     isDraft,
     contentLanguage,
     previewEntryId,
+    analytics,
     signedIn: Boolean(locals.user && !(locals.user as { isAnonymous?: boolean }).isAnonymous),
   };
 };

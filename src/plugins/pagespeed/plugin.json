@@ -1,0 +1,16 @@
+{
+  "id": "pagespeed",
+  "name": "Google PageSpeed Insights",
+  "description": "Monitors Core Web Vitals and performance scores using Google PageSpeed Insights API with caching.",
+  "version": "1.1.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": false,
+  "category": "performance",
+  "icon": "mdi:speedometer",
+  "capabilities": [],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

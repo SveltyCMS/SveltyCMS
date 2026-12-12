@@ -23,6 +23,7 @@ import { DEFAULT_THEME } from "@src/databases/theme-manager";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
 import { getPrivateSetting } from "@src/services/core/settings-service";
+import { getWidgetDiscovery } from "@src/services/core/widget-discovery.server";
 import { getCollectionOrder } from "@utils/collection-order.server";
 import {
   predictNextPath,
@@ -177,11 +178,24 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       : null;
 
     const canWriteMedia = hasPagePermission(locals, "media:write");
+
+    // Discovered-but-unregistered widgets: admins get a one-click enable banner.
+    // Cached for 60 s and never allowed to break the shell.
+    let pendingWidgets: string[] = [];
+    if (locals.isAdmin) {
+      try {
+        pendingWidgets = (await getWidgetDiscovery(String(tenantId ?? "global"))).pending;
+      } catch (err) {
+        logger.debug("[layout] widget discovery failed", err);
+      }
+    }
+
     return {
       theme: safeTheme,
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia,
+      pendingWidgets,
 
       user: safeUser,
       // Layout-owned copy of the same snapshot. Page loads may legitimately return
@@ -234,6 +248,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       predictedNextPath: null,
       streamed: {},
       pluginStates: {} as Record<string, boolean>,
+      pendingWidgets: [] as string[],
       layoutError: createLayoutError(err, "Failed to load application data"),
     };
   }

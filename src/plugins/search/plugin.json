@@ -1,0 +1,15 @@
+{
+  "id": "search",
+  "name": "Site Search",
+  "description": "Free native site search over published content, scoped to an operator-defined collection allowlist with a bounded result cap.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "content",
+  "icon": "mdi:file-search-outline",
+  "capabilities": ["db:read", "settings:read"]
+}

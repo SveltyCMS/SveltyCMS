@@ -1,0 +1,16 @@
+{
+  "id": "unified-data-hub",
+  "name": "Unified Data Hub",
+  "description": "Governed multi-source data federation — Postgres, MariaDB, SQLite, MongoDB, and opt-in REST write-back virtual collections with same-source joins, native stitch enrich, and optional cross-source alpha.",
+  "version": "2.4.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "paid",
+  "price": 0,
+  "commercial": false,
+  "category": "data-platform",
+  "icon": "mdi:database-sync",
+  "capabilities": ["db:read", "db:write", "network:fetch", "ui:slot", "ui:page", "event:subscribe"],
+  "pricingNote": "Requires a license after the 14-day trial"
+}

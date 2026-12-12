@@ -29,6 +29,7 @@ import {
   saveCollectionSchema,
   uniqueCollectionFixture,
 } from "../../helpers/collection-builder-flow";
+import { confirmUnsavedLeave } from "../../helpers/confirm-modal";
 import { dismissCookieBannerIfPresent } from "../../helpers/stable";
 import { dismissCookieConsent, seedCookieConsent } from "../../helpers/cookie-consent";
 
@@ -175,6 +176,10 @@ test.describe("Collection Builder (Testing 2026 — shell + golden)", () => {
 
     // Soft HMR: still authenticated after schema compile
     await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 });
+
+    // Leaving the builder for the entry list clears a pending "Unsaved Changes"
+    // prompt when a staged board change is still dirty (no-op otherwise).
+    await confirmUnsavedLeave(page, { timeout: 750 });
 
     // Poll API until registered, then open entry list (canonical path preferred)
     await openCollectionEntries(page, fixture.slug);

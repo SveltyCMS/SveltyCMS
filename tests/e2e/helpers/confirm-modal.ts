@@ -1,6 +1,6 @@
 /**
  * @file tests/e2e/helpers/confirm-modal.ts
- * @description Click the app showConfirm primary action (no soft-skip).
+ * @description Click the app showConfirm primary/cancel action (no soft-skip).
  *
  * Prefer data-testid + app dialog scoping so we never hit:
  * - table row "Delete" buttons (accessible name often just "Delete")
@@ -45,4 +45,49 @@ export async function confirmModal(page: Page, timeout = ACTION_TIMEOUT) {
 
   await expect(confirmInDialog.first()).toBeVisible({ timeout });
   await confirmInDialog.first().click({ timeout });
+}
+
+export interface ConfirmUnsavedLeaveOptions {
+  /** Click the confirm/discard action (`true`) or the cancel/keep-editing one (`false`). */
+  accept?: boolean;
+  /** How long to wait for the prompt before treating its absence as "form is clean". */
+  timeout?: number;
+}
+
+const UNSAVED_CONFIRM = /^(confirm|discard( changes)?|leave( without saving)?|yes|ok)$/i;
+const UNSAVED_CANCEL = /^(cancel|keep editing|stay( on (this )?page)?|dismiss|no)$/i;
+
+/**
+ * Clear the shared "Unsaved Changes" prompt raised by
+ * `createUnsavedLeaveHandler` when a spec leaves a form for another route.
+ *
+ * Resolves `false` and does nothing when no prompt appears within `timeout`,
+ * so it is safe to call unconditionally in specs that are usually clean.
+ *
+ * Page-level role queries on purpose (AGENTS pitfall #9): the confirm dialog is
+ * portaled, so a dialog-scoped locator can resolve before its wrapper exists.
+ */
+export async function confirmUnsavedLeave(
+  page: Page,
+  { accept = true, timeout = 1_500 }: ConfirmUnsavedLeaveOptions = {},
+): Promise<boolean> {
+  // Gate on the dedicated unsaved prompt: an unrelated dialog (a migration plan,
+  // a delete confirmation) must not be clicked by this helper.
+  const prompt = page
+    .getByRole("dialog")
+    .filter({ hasText: /unsaved changes/i })
+    .first();
+  const appeared = await prompt
+    .waitFor({ state: "visible", timeout })
+    .then(() => true)
+    .catch(() => false);
+  if (!appeared) return false;
+
+  const control = page
+    .getByRole("button", { name: accept ? UNSAVED_CONFIRM : UNSAVED_CANCEL })
+    .filter({ visible: true })
+    .first();
+  await expect(control).toBeVisible({ timeout: ACTION_TIMEOUT });
+  await control.click({ timeout: ACTION_TIMEOUT });
+  return true;
 }

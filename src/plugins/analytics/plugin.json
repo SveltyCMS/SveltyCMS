@@ -1,0 +1,15 @@
+{
+  "id": "analytics",
+  "name": "Web Analytics",
+  "description": "Consent-aware Google Analytics 4 or Plausible loader. The provider script is injected only after the visitor grants analytics consent through the Cookie Consent Manager.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "analytics",
+  "icon": "mdi:chart-arc",
+  "capabilities": ["settings:read"]
+}

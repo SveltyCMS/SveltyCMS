@@ -1,0 +1,15 @@
+{
+  "id": "ab-testing",
+  "name": "A/B Testing",
+  "description": "Always-valid A/B and split tests for blocks and placements, with a database-portable ledger, consent-gated exposure, signed assignment tickets and guardrail auto-pause.",
+  "version": "1.1.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "analytics",
+  "icon": "mdi:ab-testing",
+  "capabilities": ["db:read", "db:write", "settings:read", "event:subscribe"]
+}

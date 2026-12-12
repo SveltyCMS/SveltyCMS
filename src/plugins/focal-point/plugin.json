@@ -1,0 +1,15 @@
+{
+  "id": "focal-point",
+  "name": "Focal Point & Aspect Preview",
+  "description": "Visual aspect ratio preview with draggable focal point. See how images crop to 16:9, 1:1, 4:3, and more — all updated live as you drag. Modeled after Drupal Focal Point + Payload Aspect Preview.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "media",
+  "icon": "mdi:crosshairs-gps",
+  "capabilities": ["media:read", "media:write", "ui:slot"]
+}

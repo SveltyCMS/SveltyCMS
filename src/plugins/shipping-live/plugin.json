@@ -1,0 +1,16 @@
+{
+  "id": "shipping-live",
+  "name": "Live Shipping (UPS / FedEx / DHL)",
+  "description": "Paid live carrier quotes for Commerce checkout. UPS, FedEx, and DHL keys stay in this plugin — table-rate shipping_zones remain free.",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 0,
+  "commercial": true,
+  "category": "commerce",
+  "icon": "mdi:truck-delivery-outline",
+  "capabilities": ["network:fetch"],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}

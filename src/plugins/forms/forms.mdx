@@ -1,0 +1,53 @@
+---
+path: "src/plugins/forms/forms.mdx"
+title: "Forms Plugin"
+description: "Form definitions and an admin workspace over the secure first-party ingestion endpoint, with an embed contract and no new public route."
+order: 126
+icon: "mdi:form-select"
+author: "SveltyCMS Team"
+license: "Free — included with SveltyCMS"
+created: "2026-12-12"
+updated: "2026-12-12"
+tags:
+  - "plugin"
+  - "forms"
+  - "content"
+  - "leads"
+---
+
+# Forms Plugin
+
+Defines contact, lead and newsletter forms and stores submissions in an
+opted-in collection. It does **not** add a public endpoint: submissions continue
+to use `POST /api/forms/:collection`, which already enforces the schema allowlist,
+honeypot, rate limit and privacy-safe metadata.
+
+## Enablement
+
+1. Enable the plugin in `Config → Extensions`.
+2. Target an existing collection and set `formEnabled: true` on it (the ingestion
+   handler rejects collections that do not opt in).
+3. Create a definition in the Forms workspace: name, slug, target collection,
+   fields, success message and optional recipients.
+4. Copy the embed snippet into the site.
+
+## Embed contract
+
+```html
+<form method="post" action="/api/forms/posts">
+  <input name="title" required />
+  <input name="email" type="email" required />
+  <input name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+  <button type="submit">Send</button>
+</form>
+```
+
+Field names must match the target collection's schema-declared fields. Extra keys
+are dropped; privileged keys (`role`, `isAdmin`, `tenantId`, …) are stripped by the
+handler, and `status` is always server-controlled.
+
+## Notifications and automation
+
+A successful submission emits `form:submit` on the event bus, so an automation can
+send mail or call a webhook. Add the CAPTCHA plugin to require a challenge on
+public submissions.

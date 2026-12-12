@@ -1,0 +1,44 @@
+---
+path: "src/plugins/analytics/analytics.mdx"
+title: "Web Analytics Plugin"
+description: "Consent-aware GA4 or Plausible loader that injects nothing until the visitor grants analytics consent."
+order: 124
+icon: "mdi:chart-arc"
+author: "SveltyCMS Team"
+license: "Free — included with SveltyCMS"
+created: "2026-12-12"
+updated: "2026-12-12"
+tags:
+  - "plugin"
+  - "analytics"
+  - "privacy"
+  - "consent"
+---
+
+# Web Analytics Plugin
+
+Adds Google Analytics 4 or Plausible to the site starter **without** collecting
+anything before consent. The plugin is disabled by default; enable it in
+`Config → Extensions`, choose a provider and enter the public identifier.
+
+## Behaviour
+
+- **Consent-gated.** The loader reads the Cookie Consent Manager's analytics
+  category. Until `responded && analytics`, it injects no script, writes no cookie
+  and makes no network request.
+- **CSP-safe.** Exactly one script tag is appended with the SvelteKit nonce; there
+  are no inline `onload`/`onclick` handlers.
+- **Withdrawal respected.** Revoking consent removes the script.
+- **Fail-closed configuration.** An invalid GA4 measurement ID or Plausible domain
+  loads nothing.
+
+## Configuration
+
+| Setting         | Provider  | Notes                           |
+| --------------- | --------- | ------------------------------- |
+| `provider`      | both      | `ga4` or `plausible`            |
+| `measurementId` | GA4       | `G-XXXXXXXXXX`                  |
+| `domain`        | Plausible | Domain without protocol or path |
+
+The site shell reads these public values server-side and renders the loader only
+when the plugin is enabled.
