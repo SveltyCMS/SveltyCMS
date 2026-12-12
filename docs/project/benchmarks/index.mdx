@@ -45,7 +45,7 @@ Row values are the `HOOKS_TRACE` entry of the [SQLite ledger](./benchmark_sqlite
 | REST with API caching         | 2.23ms | 0.320ms  | 0.416ms | 2,823    |
 | Mutation (audit logging off)  | 3.13ms | 0.590ms  | 0.874ms | 1,503    |
 
-**Self-measured re-run (SQLite, 2026-09-22, same command):** static ~0.8 ms · turbo ~0.4 ms · full auth + security ~0.47 ms · REST-cached ~0.40 ms · mutation ~2.0 ms. Machine-dependent; single-run variance on this harness is ~±10%, so quote the trend, not one run. Zero-overhead hook dispatch and the asynchronous outbox ring buffer stay in place. See [Server Hooks](../../reference/architecture/server-hooks.mdx) and [SQLite ledger](./benchmark_sqlite.mdx).
+**Self-measured re-run (SQLite, 2026-09-22, same command):** static ~0.8 ms · turbo ~0.4 ms · full auth + security ~0.47 ms · REST-cached ~0.40 ms · mutation ~2.0 ms. Machine-dependent; single-run variance on this harness is ~±10%, so quote the trend, not one run. Zero-overhead hook dispatch and the asynchronous outbox ring buffer stay in place. Extension overhead has its own suite (`bun run benchmark:plugin-overhead`): 18 registered plugins, 200k `hasAnyHook()` lookups and 200/500 registry walks, so a plugin-cost regression cannot hide behind the zero-plugin pre-check. See [Server Hooks](../../reference/architecture/server-hooks.mdx) and [SQLite ledger](./benchmark_sqlite.mdx).
 
 ## CRUD / findById baseline suites
 

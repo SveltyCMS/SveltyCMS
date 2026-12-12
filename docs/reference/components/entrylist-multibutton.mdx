@@ -1,7 +1,7 @@
 ---
 path: "docs/reference/components/entrylist-multibutton.mdx"
 title: "Enterprise MultiButton Component"
-description: "Complete documentation for the enterprise-grade MultiButton with action queue, retry mechanism, and keyboard navigation."
+description: "Documentation for the bulk-action MultiButton: immediate execution, optimistic UI, keyboard navigation and selection export."
 order: 1
 icon: "mdi:lightning-bolt"
 author: "SveltyCMS Team"
@@ -17,7 +17,13 @@ tags:
 
 # Enterprise MultiButton Component
 
-The `entry-list-multi-button` is an enterprise-grade component for managing bulk actions on collection entries with advanced features like action queuing, optimistic UI, keyboard navigation, and selection export.
+> [!WARNING]
+> The current component executes actions **immediately** — there is no action queue, no
+> automatic retry and no undo window (`src/components/.../entry-list-multi-button.svelte:460`,
+> "IMMEDIATE EXECUTION - No Queue, No Undo"). Sections below that describe a queue,
+> retry/backoff or `Alt+Z` undo document a **planned** design, not shipped behaviour.
+
+The `entry-list-multi-button` manages bulk actions on collection entries with optimistic UI, keyboard navigation and selection export.
 
 ---
 

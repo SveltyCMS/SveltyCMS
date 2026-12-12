@@ -26,7 +26,7 @@ The Content API manages the structural and cross-collection aspects of SveltyCMS
 
 | Feature           | HTTP Endpoint            | Method | Permission Required |
 | :---------------- | :----------------------- | :----- | :------------------ |
-| **Get Version**   | `/api/content/version`   | `GET`  | **Public**          |
+| **Get Version**   | `/api/content/version`   | `GET`  | `collection:read`   |
 | **Get Structure** | `/api/content-structure` | `GET`  | `collection:read`   |
 | **Global Search** | `/api/search`            | `GET`  | `collection:read`   |
 | **SSE Events**    | `/api/content/events`    | `GET`  | `collection:read`   |

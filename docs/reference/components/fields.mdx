@@ -477,11 +477,10 @@ The `widget-loader` component handles loading failures gracefully:
 
 ```
 interface fieldsProps {
-  fields: FieldDefinition[];
-  collection: Collection;
-  entry: Entry;
-  entryId: string;
-  collectionValue: ValueStore;
+  /** Optional collection row; the active store row is used when omitted. */
+  collection?: Collection;
+  /** Optional field list; the collection's fields are used when omitted. */
+  fields?: FieldDefinition[];
   revisions?: Revision[];
   contentLanguage?: string;
 }
@@ -528,7 +527,7 @@ Works with the optional [SvelteKit Site Starter](/docs/development/site-starter.
 
 Only visible for admin users. Shows:
 
-- **API URL** for the current entry: `/api/collection/{collectionId}/{entryId}`
+- **API URL** for the current entry: `/api/collections/{collectionId}/{entryId}`
 - **Copy button** for the URL
 - **Raw JSON view** of the entry data
 

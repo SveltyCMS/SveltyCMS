@@ -77,33 +77,47 @@ Request → classifyRequest (O(1))
 
 ## 🏗️ Middleware Pipeline (2026 Optimized)
 
-The pipeline is **dynamically dispatched** based on system state and request lane, using **pre-compiled, cached sequences**:
+The pipeline is **dynamically dispatched** based on system state and request lane, using **pre-compiled, cached sequences**. There are **three distinct API/page sequences**, not one shared list (`src/hooks.server.ts:366-432`):
 
-- **API Lanes Pipeline** (`API_READ`, `API_WRITE`, `HYPER_TURBO` - 14 hooks): Bypasses page-only SSR hooks (`redirects`, `aeo-headers`, `user-preferences`) while strictly preserving full security, rate limiting, authentication, authorization, and CSRF protection.
-- **READY / APP_SSR Pipeline** (17 hooks): Full production middleware chain for admin and SSR page rendering.
-- **SETUP Pipeline** (2 hooks): Minimal bootstrap chain during initial setup.
+- **`API_WRITE`** (11 handlers, 12 in test mode): `turbo-pipeline → [test-isolation] → security → rate-limit → system-state → compression → authentication → authorization → local-context → audit-logging → api-requests → token-resolution`. No `turbo-get` (GET-only) and no `redirects`/`user-preferences`.
+- **`API_READ` / `HYPER_TURBO`** (10 handlers): `turbo-pipeline → [test-isolation] → security → system-state → turbo-get → compression → authentication → authorization → local-context → api-requests → token-resolution`. No rate-limit or audit-logging (mutation-only).
+- **`READY` / `APP_SSR`** (14 handlers, 15 in test mode): the full chain adds `rate-limit`, `turbo-get`, `redirects`, `user-preferences` and `audit-logging`.
+- **`SETUP`** (2 handlers): minimal bootstrap chain.
 
 ```typescript
-// API Lanes Pipeline (API_READ / API_WRITE / HYPER_TURBO):
-const apiPipeline = [
-  handleTurboPipeline, //  1. CONSOLIDATED GATEWAY & Security Headers
-  handleSecurity, //  2. Firewall, GraphQL Shield, WAF Load Shedding
-  handleRateLimit, //  3. Per-IP Fixed-Window Rate Limiting (mutations only)
-  handleSystemState, //  4. AUTHORITATIVE GATEKEEPER
-  handleTurboGet, //  5. 🚀 TURBO GET (Session Cache + responseCache L1 for GETs)
-  handleCompression, //  6. ESM-Native Streaming (Zstd/Brotli/Gzip)
-  handleAuthentication, //  7. Identity, Session Token Validation (__Host-auth_sessions) → sets locals.permMask
-  handleAuthorization, //  8. RBAC: bitmask (Phase 2) + role bitset + legacy fallback, sets locals.roles
-  handleLocalContext, //  9. Zero-Latency CMS Bridge (LocalCMS) & Content System per Tenant
-  handleAuditLogging, // 10. Fire-and-Forget Audit Trails (mutations only)
-  handleApiRequests, // 11. API Caching (ETags, L1 Sync Cache)
-  handleTokenResolution, // 12. RBAC Token Replacement (reads only)
+// API_WRITE (src/hooks.server.ts:366-387)
+const apiWrite = [
+  handleTurboPipeline, //  1. consolidated gateway & security headers
+  handleSecurity, //      2. firewall, GraphQL shield, WAF load shedding
+  handleRateLimit, //     3. per-IP fixed-window limiter (mutations)
+  handleSystemState, //   4. authoritative gatekeeper
+  handleCompression, //   5. zstd/brotli/gzip
+  handleAuthentication, //6. identity + session token → locals.permMask
+  handleAuthorization, // 7. RBAC bitmask + role bitset
+  handleLocalContext, //  8. LocalCMS bridge + tenant content init
+  handleAuditLogging, //  9. fire-and-forget audit trails
+  handleApiRequests, //  10. API caching (ETag, L1 sync cache)
+  handleTokenResolution, // 11. FLAC redaction of the write response
+];
+
+// API_READ / HYPER_TURBO (src/hooks.server.ts:389-409)
+const apiRead = [
+  handleTurboPipeline,
+  handleSecurity,
+  handleSystemState,
+  handleTurboGet, //      turbo L1 + responseCache
+  handleCompression,
+  handleAuthentication,
+  handleAuthorization,
+  handleLocalContext,
+  handleApiRequests,
+  handleTokenResolution,
 ];
 ```
 
 > **August 2026 Pipeline Hardening & Zero-Overhead Dispatch**:
 >
-> - **API Lane Fast-Path**: API endpoints automatically bypass SSR-only hooks (`handleRedirects`, `handleAeoHeaders`, `handleUserPreferences`), saving 3 middleware invocations per API request.
+> - **API Lane Fast-Path**: API endpoints bypass the SSR-only hooks (`handleRedirects`, `handleUserPreferences`). Reads additionally skip `handleRateLimit` and `handleAuditLogging`; writes additionally skip `handleTurboGet`.
 > - **Read vs. Write Execution Parity**:
 >   - **Read Operations (`findById`, `find`, `list`)**: Safe HTTP methods (`GET`, `HEAD`, `OPTIONS`) completely bypass CSRF checks (0µs overhead), leverage synchronous L1 cache hits, and execute direct prepared statements.
 >   - **Write Operations (`create`, `update`, `bulk`)**: Single CSRF verification via double-submit `X-CSRF-Token` header + `__Host-csrf_token` cookie, single schema LRU resolve, single-pass unified validation (`prepareWritePayload`), and detached non-blocking post-write hooks (`schedulePostWrite`).
@@ -522,7 +536,7 @@ Comparative overhead figures must be like-for-like: our own numbers above are **
 | RBAC Permission RPS        | 12.1M/s        | 15.2M/s       | **🚀 24.9%**     |
 | Indexed Filtered Query     | baseline       | -80% avg      | **🚀 5× faster** |
 
-**Latency Tiers (2026-07 ledger verified)**:
+**Latency Tiers (2026-07 ledger verified)** — the earlier table above is a pre-optimization baseline; these rows are the current run. Compare only within one machine/config:
 
 | Tier                                    | Latency     | p95     | RPS       | When                         |
 | --------------------------------------- | ----------- | ------- | --------- | ---------------------------- |
@@ -536,7 +550,7 @@ Comparative overhead figures must be like-for-like: our own numbers above are **
 
 - Positioned after security gates (rate limiting, firewall) but before auth/authz.
 - On cache hit, skips `handleAuthentication`, `handleAuthorization`, CSRF, tenant resolution, and all dynamic imports — reducing warm-path latency from ~3.5ms to ~0.9ms (**~4× faster** for admin browsing).
-- Universal auth context cache (60s TTL, 1000-entry LRU) makes ALL subsequent requests skip auth overhead, not just cacheable GETs.
+- Universal auth context cache (25s TTL, Map with first-key eviction) makes ALL subsequent requests skip auth overhead, not just cacheable GETs.
 - Security: rate limiting and firewall still apply; security headers included in response; session revocation wired into invalidation.
 
 **Per-Hook Latency Breakdown** (measured via `getHookTimings()` on `/api/system/health`):
@@ -621,7 +635,7 @@ Request → classifyRequest → … → security → rate-limit → system-state
   ├─ Gate 1: GET/HEAD/OPTIONS only (no mutation bypass)
   ├─ Gate 2: Cacheable API path? (CACHEABLE_PREFIXES: collections, content, settings, system, graphql, media, dashboard, …)
   ├─ Gate 3: Session cookie (`auth_sessions` / Host|Secure prefix) or Authorization present?
-  ├─ Gate 4: Auth context in turbo cache? (60s TTL, LRU)
+  ├─ Gate 4: Auth context in turbo cache? (25s TTL, LRU)
   ├─ Gate 5: Response body in responseCache L1 (user-scoped key)?
   ├─ HIT  → Return pre-encoded response + security headers + x-svelty-lane (skip auth/authz)
   └─ MISS → Inject auth context into locals → passthrough to normal pipeline
@@ -649,7 +663,7 @@ The auth context (`{ user, roles, bitset, tenantId }`) is populated by `handleAu
 | Rate-limit abuse    | Runs after `handleSecurity` (rate limiter + firewall)                |
 | Security headers    | `applyAllSecurityHeaders()` on turbo HIT response                    |
 | Session revoked     | `invalidateTurboAuthContext()` wired into `invalidateSessionCache()` |
-| Role changed        | 60s TTL auto-expiry, then full re-validation                         |
+| Role changed        | 25s TTL auto-expiry, then full re-validation                         |
 | Mutation bypass     | Gate 1 rejects POST/PUT/DELETE immediately                           |
 | Cross-tenant access | Auth context keyed by session ID + tenant                            |
 
@@ -659,7 +673,7 @@ The auth context (`{ user, roles, bitset, tenantId }`) is populated by `handleAu
 
 ### Collection write lane
 
-A warm admin session is served by `tryCollectionWriteLane` / `tryGraphqlWriteLane` on the SvelteKit `API_WRITE` path, before the ten-hook chain. A cold session falls through with the body unread. The socket twin stays off unless `SVELTY_FAST_LANE_WRITE=1`. Every lane decline — cold session, maintenance state, heap pressure, or a tripped registry guard — returns `null` with the body unread, so the full pipeline replays the untouched request.
+A warm admin session is served by `tryCollectionWriteLane` / `tryGraphqlWriteLane` on the SvelteKit `API_WRITE` path, before the ten-hook chain. A cold session falls through with the body unread. The socket twin is **on by default**; `SVELTY_FAST_LANE_WRITE=0` opts out (`src/hooks/fast-lane.server.ts:123-131`). Every lane decline — cold session, maintenance state, heap pressure, or a tripped registry guard — returns `null` with the body unread, so the full pipeline replays the untouched request.
 
 The lane admits `POST /api/collections/:id`, `PATCH`/`PUT /api/collections/:id/:entryId`, and the same collection's `batch`, `batch-clone`, `bulk`, `increment`, and `status` actions, plus `POST /api/graphql`. A non-admin on an extended action falls through before the body is read. The lane still applies the operational-state gate, the header and path scan, the declared body cap, CSRF once (GraphQL does not check the token a second time), the user-agent step-up, the admin check, and the mutation limiter. The transport reader shares `API_MAX_BODY_SIZE_BYTES` with the dispatcher (published at boot; a chunked body over the cap is answered with `413 PAYLOAD_TOO_LARGE`), so the lane cannot accept a body the pipeline would reject. `Prefer: return=minimal` skips the row read-back on create, update, increment, and status. With no `Prefer` header the response is the full document. The full-document PostgreSQL update stays dominated by the durable commit; this lane does not change that commit.
 
@@ -670,7 +684,7 @@ The lane admits `POST /api/collections/:id`, `PATCH`/`PUT /api/collections/:id/:
 `handle`'s pipeline runs. It is not a second implementation: it calls the same
 `tryCollectionReadLane` the pipeline calls, only the transport differs, and `BENCH_VERIFY_RAW=1`
 proves both transports byte-identical in one server run. The read lane is **default on**
-(`SVELTY_FAST_LANE=0` opts out); the write lane is opt-in (`SVELTY_FAST_LANE_WRITE=1`) because it
+(`SVELTY_FAST_LANE=0` opts out); the write lane is **on by default** (`SVELTY_FAST_LANE_WRITE=0` opts out) because it
 carries mutation bodies. For the request-class framing — which reads belong to the Wire Plane and
 which to the Domain Plane — see [Two-Plane Core](./two-plane-core.mdx).
 
@@ -999,7 +1013,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
 - **Granular RBAC**: Validates actions against user roles and permissions.
 - **Tenant Isolation**: Uses `locals.tenantId` to ensure data boundaries.
 - **Efficient Redirects**: Smartly moves unauthenticated users to login or root.
-- **🚀 Turbo Auth Population**: After successful role resolution, calls `_populateTurboAuth()` to cache `{ user, roles, bitset, tenantId }` keyed by session ID. This enables subsequent requests (within 60s TTL) to skip both `handleAuthentication` and `handleAuthorization` entirely via the universal turbo auth check.
+- **🚀 Turbo Auth Population**: After successful role resolution, calls `_populateTurboAuth()` to cache `{ user, roles, bitset, tenantId }` keyed by session ID. This enables subsequent requests (within 25s TTL) to skip both `handleAuthentication` and `handleAuthorization` entirely via the universal turbo auth check.
 - **Admin Fast-Path**: Admin users skip role loading entirely — their turbo context is populated with an empty roles array since the dispatcher's admin check bypasses permission resolution.
 
 ---
@@ -1016,7 +1030,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
 ### handleLocalContext - Zero-Latency CMS Bridge & Content Initialization (Pipeline #15)
 
 **File**: `src/hooks/handle-local-context.ts`
-**Service**: `@src/services/local-cms`, `@src/content/index.server`
+**Service**: `@src/services/sdk`, `@src/content/index.server`
 **Purpose**: Injects the `LocalCMS` SDK into `locals.cms` and ensures tenant content system initialization in a single unified atomic middleware step.
 
 **Key Features**:
@@ -1097,7 +1111,7 @@ and the global security guard in `hooks.server.ts`. No longer a standalone pipel
 
 ```
 // SHA1 ETag (hardware-accelerated on modern CPUs)
-etag = `"${crypto.createHash("sha1").update(responseBody).digest("hex").substring(0, 16)}"`;
+etag = `"${fnv1a64Hex(responseBody)}"`; // ≤1 KiB; larger bodies use `"s256|<sha256>"`
 
 // Conditional request: return 304 if unchanged
 if (request.headers.get("if-none-match") === etag) {

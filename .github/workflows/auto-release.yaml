@@ -301,6 +301,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN || secrets.GITHUB_TOKEN }}
 
+      # Machine-verifiable release telemetry (version, commit, SBOM digest,
+      # coverage/mutation/contract summaries, canonical SHA-256). Attached to the
+      # release so a consumer can verify the published tarball against the build.
+      - name: Generate release trust manifest
+        if: steps.version.outputs.skip != 'true'
+        run: bun run release:trust-manifest
+
+      - name: Attach trust manifest to the release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: gh release upload "v$VERSION" artifacts/release-trust-manifest.json --clobber
+
       # Fail loudly when a "successful" job produced no artifacts. The tag and the
       # Release are the products of this workflow — assert both exist.
       - name: Verify release artifacts

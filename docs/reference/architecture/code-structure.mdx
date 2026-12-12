@@ -108,6 +108,8 @@ The database layer provides a **unified interface** for different database backe
 
 **IDBAdapter Interface Structure:**
 
+The sketch below is **illustrative**. The authoritative namespaces are `auth`, `content`, `crud`, `media`, `system` (holds `themes`, `widgets`, `preferences`), `monitoring` (holds `performance`, `cache`), `batch` and `collection` (`src/databases/db-interface.ts:1656-1668`).
+
 ```
 interface IDBAdapter {
   // Connection Management
@@ -182,7 +184,7 @@ interface IDBAdapter {
     };
   };
 
-  // Theme & Widget Management
+  // Theme & Widget Management (system.themes / system.widgets)
   themes: {
     getActive(): Promise<DatabaseResult<Theme>>;
     setDefault(themeId: DatabaseId): Promise<DatabaseResult<void>>;
@@ -239,7 +241,7 @@ interface IDBAdapter {
     };
   };
 
-  // Performance & Caching
+  // Performance & Caching (monitoring.performance / monitoring.cache)
   performance: {
     getMetrics(): Promise<DatabaseResult<PerformanceMetrics>>;
     clearMetrics(): Promise<DatabaseResult<void>>;
@@ -284,7 +286,7 @@ type DatabaseResult<T> =
 - ✅ **MongoDB** (`/src/databases/mongodb/`) - Via Mongoose
 - ✅ **MariaDB** (`/src/databases/mariadb/`) - Via mariadb driver
 - ✅ **PostgreSQL** (`/src/databases/postgresql/`) - Via pg driver
-- ✅ **SQLite** (`/src/databases/sqlite/`) - Via bun:sqlite
+- ✅ **SQLite** (`/src/databases/sqlite/`) - Shared surface for `bun:sqlite` and `node:sqlite`
 
 **Why Adapter Pattern?**
 
@@ -306,7 +308,7 @@ Handles user authentication, authorization, and session management.
 - OAuth integration (Google, GitHub)
 - Role-based access control (RBAC)
 - 2FA (Two-Factor Authentication)
-- Password hashing (Argon2 or Bcrypt)
+- Password hashing (Argon2id, with a documented bcrypt fallback)
 
 **Key Components:**
 
@@ -330,26 +332,21 @@ hasPermissionWithRoles() → role bitset lookup → allow/deny
 
 ### 3. Component Library (`src/components/`)
 
-Reusable UI components following **Atomic Design** principles. Standardized strictly to **lowercase (kebab-case)** for Linux/CI compatibility.
+Reusable UI components organised by **surface** (not atomic-design folders). Standardised strictly to **lowercase (kebab-case)** for Linux/CI compatibility.
 
 **Structure:**
 
 ```
 components/
-├── atoms/              # Basic building blocks
-│   ├── button.svelte
-│   ├── input.svelte
-│   └── icon.svelte
-│
-├── molecules/          # Combinations of atoms
-│   ├── form-field.svelte
-│   ├── search-bar.svelte
-│   └── card.svelte
-│
-└── organisms/          # Complex UI sections
-    ├── header.svelte
-    ├── sidebar.svelte
-    └── data-table.svelte
+├── ui/                 # Native primitives: Button, Input, Select, Modal, Toggle, Tabs
+├── collection-display/ # Entry list, fields, smart table, widget loader
+├── media/              # Gallery, previews, details, image editor
+├── system/             # Shell pieces: slot, banners, layout ids
+├── audit/              # Audit-log views
+├── user/               # Profile + account modals
+├── plugins/            # Plugin-owned UI helpers
+├── site/               # Public-site components
+└── emails/             # Mail templates
 ```
 
 **Svelte 5 Patterns:**
@@ -557,7 +554,7 @@ Provides a unified interface for different database implementations.
 ```
 // Usage in API endpoint
 export async function GET({ locals }) {
-  const db = getDB(locals.dbType); // Gets correct adapter
+  const db = getDb(); // the bound singleton adapter
   const items = await db.find("posts", {});
   return json(items);
 }
@@ -774,7 +771,7 @@ export const contentLanguage = {
 ```
 // +page.server.ts
 export async function load({ locals, params }) {
-  const db = getDB(locals.dbType);
+  const db = getDb();
   const post = await db.findOne("posts", { slug: params.slug });
 
   return {

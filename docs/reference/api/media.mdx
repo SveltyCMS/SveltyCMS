@@ -53,7 +53,6 @@ The Media API provides a centralized interface for managing all assets within Sv
 | **Direct Complete**     | `/api/media/direct-upload/complete` | `POST`              | `media:write`       |
 | **TUS Create**          | `/api/media/tus`                    | `POST`              | `media:write`       |
 | **TUS Continue**        | `/api/media/tus/{id}`               | `HEAD/PATCH/DELETE` | `media:write`       |
-| **Job Status**          | `/api/media/jobs/{id}`              | `GET`               | `media:read`        |
 
 > Byte delivery and on-demand image transforms live on `/files/**?w=&h=&q=&fmt=` — see [§5 Delivery — On-Demand Image Transforms](#5-delivery-on-demand-image-transforms).
 
@@ -168,17 +167,13 @@ Folder tree CRUD remains on `/api/system-virtual-folder` (create/rename/reorder/
 
 The media engine calculates high-entropy hashes (SHA-256) for every upload. If an identical file already exists in the system, SveltyCMS will automatically link the new metadata to the existing physical file, saving storage space.
 
-### Asynchronous Operations
+### Long-Running Operations
 
-For long-running tasks (AI tagging, batch transforms, heavy ingestion), the API returns a `202 Accepted` status with an **`OperationID`**.
-
-**Endpoint**: `GET /api/media/jobs/{id}`  
-**Returns**:
-
-- `pending`: Job is in queue.
-- `processing`: Job is currently executing.
-- `completed`: Job finished successfully.
-- `failed`: Job encountered an error (includes error details).
+Uploads are served **synchronously** — `POST /api/media` returns the stored item, not a
+`202` + job id. There is no `GET /api/media/jobs/{id}` route: a `jobs` segment falls
+through to `cms.media.findById("jobs")` and returns 404. Batch transforms, transcodes and
+AI tagging are invoked through their own POST endpoints and complete in that request
+(bounded by the request body limits and the lane timeout).
 
 ### Batch Processing (`processType=batch`)
 
