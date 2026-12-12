@@ -67,6 +67,27 @@ export const captchaPlugin = definePlugin({
               "Server-only. AES-256-GCM encrypted at rest and never sent to the browser.",
           },
         ],
+        // A provider without keys would pass per-field validation (a secret may
+        // be blank to mean "keep existing") and then reject every public form
+        // submission at runtime. Reject the half-configured save instead.
+        validate: (values) => {
+          const provider = typeof values.provider === "string" ? values.provider : "none";
+          if (provider === "none") return [];
+          const issues: { field: string; message: string }[] = [];
+          if (!values.siteKey) {
+            issues.push({
+              field: "siteKey",
+              message: "A site key is required when a CAPTCHA provider is selected.",
+            });
+          }
+          if (!values.secretKey) {
+            issues.push({
+              field: "secretKey",
+              message: "A secret key is required when a CAPTCHA provider is selected.",
+            });
+          }
+          return issues;
+        },
       },
     },
     {

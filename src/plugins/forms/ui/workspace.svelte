@@ -35,6 +35,13 @@
 		enabled?: boolean;
 	}
 
+	type CaptchaProvider = 'turnstile' | 'hcaptcha';
+
+	interface CaptchaConfig {
+		provider: CaptchaProvider;
+		siteKey: string;
+	}
+
 	function isRecord(value: unknown): value is Record<string, unknown> {
 		return typeof value === 'object' && value !== null && !Array.isArray(value);
 	}
@@ -56,32 +63,73 @@
 	let definitions = $state<DefinitionRow[]>([]);
 	let selectedId = $state('');
 	let busy = $state(false);
+	let loadError = $state('');
+	let captchaConfig = $state<CaptchaConfig | null>(null);
 	let loadedOnce = false;
 
 	const active = $derived(pluginWorkspace.activePluginId === 'forms');
 	const selected = $derived(
 		definitions.find((definition) => definition._id === selectedId) ?? null
 	);
+	const selectedFields = $derived(selected ? parseFormsFields(selected.fields) : []);
 	const embedSnippet = $derived.by(() => {
-		if (!selected?.targetCollection) return '';
-		return buildFormsEmbedSnippet({
-			targetCollection: selected.targetCollection,
-			fields: parseFormsFields(selected.fields)
-		});
+		if (!selected?.targetCollection || selectedFields.length === 0) return '';
+		return buildFormsEmbedSnippet(
+			{
+				targetCollection: selected.targetCollection,
+				fields: selectedFields
+			},
+			captchaConfig ? { captcha: captchaConfig } : {}
+		);
 	});
+
+	function readCaptchaConfig(value: unknown): CaptchaConfig | null {
+		if (!isRecord(value)) return null;
+		const settings = isRecord(value.settings) ? value.settings : value;
+		const provider = settings.provider;
+		const siteKey = settings.siteKey;
+		if (provider !== 'turnstile' && provider !== 'hcaptcha') return null;
+		if (typeof siteKey !== 'string' || siteKey.trim().length === 0) return null;
+		return { provider, siteKey: siteKey.trim() };
+	}
+
+	async function loadCaptchaConfig(): Promise<void> {
+		try {
+			const res = await fetch('/api/plugin-settings/captcha', {
+				headers: { Accept: 'application/json' }
+			});
+			if (!res.ok) return;
+			const payload: unknown = await res.json().catch(() => null);
+			captchaConfig = isRecord(payload) ? readCaptchaConfig(payload.data) : null;
+		} catch {
+			// The CAPTCHA plugin may be absent or unconfigured; the embed stays valid without it.
+			captchaConfig = null;
+		}
+	}
 
 	async function loadDefinitions(): Promise<void> {
 		busy = true;
+		loadError = '';
 		try {
 			const res = await fetch(
 				`/api/collections/${FORMS_DEFINITIONS_COLLECTION}?limit=100&sort=-updatedAt`,
 				{ headers: { Accept: 'application/json' } }
 			);
-			const payload: unknown = await res.json();
+			const payload: unknown = await res.json().catch(() => null);
+			if (!res.ok || (isRecord(payload) && payload.success === false)) {
+				const message =
+					isRecord(payload) && typeof payload.message === 'string'
+						? payload.message
+						: `Request failed (${res.status})`;
+				loadError = message;
+				toast.error('Could not load form definitions');
+				return;
+			}
 			const rows = isRecord(payload) && Array.isArray(payload.data) ? payload.data : [];
 			definitions = rows.map(toDefinitionRow).filter((row): row is DefinitionRow => row !== null);
 			if (!selectedId && definitions.length > 0) selectedId = definitions[0]._id;
 		} catch {
+			loadError = 'Network error while loading form definitions.';
 			toast.error('Could not load form definitions');
 		} finally {
 			busy = false;
@@ -112,6 +160,7 @@
 		if (loadedOnce) return;
 		loadedOnce = true;
 		void loadDefinitions();
+		void loadCaptchaConfig();
 	});
 </script>
 
@@ -138,13 +187,28 @@
 			</AdminCard>
 
 			<AdminCard class="p-4 sm:p-6">
-				{#if definitions.length === 0}
+				{#if busy && definitions.length === 0}
+					<p class="py-8 text-center text-sm text-(--admin-text-muted)" role="status">
+						Loading form definitions…
+					</p>
+				{:else if loadError}
+					<div class="py-8 text-center" role="alert">
+						<p class="text-sm text-error-500">{loadError}</p>
+						<Button variant="tertiary" size="sm" class="mt-3" onclick={loadDefinitions}
+							>Retry</Button
+						>
+					</div>
+				{:else if definitions.length === 0}
 					<p class="py-8 text-center text-sm text-(--admin-text-muted)">
 						No form definitions yet. Create one in the
-						<strong>{FORMS_DEFINITIONS_COLLECTION}</strong> collection.
+						<a
+							class="underline"
+							href="/collections/{FORMS_DEFINITIONS_COLLECTION}"
+							data-preload="hover">{FORMS_DEFINITIONS_COLLECTION}</a
+						> collection.
 					</p>
 				{:else}
-					<div class="mb-4 flex flex-wrap gap-2" aria-label="Form definitions">
+					<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Form definitions">
 						{#each definitions as definition (definition._id)}
 							<button
 								type="button"
@@ -195,7 +259,9 @@
 									></pre>
 							{:else}
 								<p class="rounded border border-warning-500/40 bg-warning-500/10 p-3 text-sm">
-									Add a target collection to this definition to generate the embed.
+									{selected?.targetCollection
+										? 'Add at least one field to this definition to generate the embed.'
+										: 'Add a target collection to this definition to generate the embed.'}
 								</p>
 							{/if}
 						</section>

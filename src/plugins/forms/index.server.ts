@@ -59,7 +59,11 @@ export const migrations: PluginMigration[] = [
         ]);
         logger.info("[forms] Provisioned form definitions collection");
       } catch (err) {
+        // Rethrow: the registry only records a migration as applied when `up`
+        // resolves. Swallowing the error made the plugin look enabled with no
+        // collection and the workspace showed an empty list forever.
         logger.error("[forms] Definitions migration failed", { err });
+        throw err;
       }
     },
   },

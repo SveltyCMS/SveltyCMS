@@ -105,6 +105,12 @@ export interface FormsValidationOptions {
 
 export interface FormsEmbedOptions {
   submitLabel?: string;
+  /**
+   * When the CAPTCHA plugin is enabled, the embed must render the provider
+   * widget — otherwise every submission carries no token and the server gate
+   * (correctly) rejects it. Only the public site key is used here.
+   */
+  captcha?: { provider: "turnstile" | "hcaptcha"; siteKey: string };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -359,10 +365,35 @@ export function parseFormsFields(raw: unknown): FormsFieldDefinition[] {
   return fields;
 }
 
+const CAPTCHA_WIDGETS = {
+  turnstile: {
+    script: "https://challenges.cloudflare.com/turnstile/v0/api.js",
+    className: "cf-turnstile",
+  },
+  hcaptcha: {
+    script: "https://js.hcaptcha.com/1/api.js",
+    className: "h-captcha",
+  },
+} as const;
+
+/**
+ * Render a CAPTCHA widget for the embed. Returns an empty string when the
+ * config is incomplete, so a half-configured plugin never emits a broken widget.
+ */
+function renderCaptcha(captcha: FormsEmbedOptions["captcha"]): string {
+  if (!captcha) return "";
+  const siteKey = captcha.siteKey.trim();
+  const widget = CAPTCHA_WIDGETS[captcha.provider];
+  if (!siteKey || !widget) return "";
+  return `  <div class="${widget.className}" data-sitekey="${escapeHtml(siteKey)}"></div>
+  <script src="${widget.script}" async defer></script>`;
+}
+
 /**
  * Build the copy-paste embed for a definition. The markup posts to the existing
  * first-party ingestion route, includes the invisible honeypot and escapes all
- * author-supplied labels and names.
+ * author-supplied labels and names. When the CAPTCHA plugin is enabled the
+ * caller passes its public config so the provider widget is rendered too.
  */
 export function buildFormsEmbedSnippet(
   definition: Pick<FormsDefinition, "targetCollection" | "fields">,
@@ -371,6 +402,7 @@ export function buildFormsEmbedSnippet(
   const action = `/api/forms/${encodeURIComponent(definition.targetCollection)}`;
   const submitLabel = options.submitLabel?.trim() || "Send";
   const inputs = definition.fields.map(renderField).join("\n");
+  const captcha = renderCaptcha(options.captcha);
 
   return `<form action="${escapeHtml(action)}" method="post">
   <!-- Field names must match the target collection's schema-declared fields. -->
@@ -378,7 +410,7 @@ ${inputs}
   <!-- Honeypot: hidden from humans; bots that fill it are silently dropped. -->
   <div aria-hidden="true" style="position:absolute;inset-inline-start:-9999px">
     <input name="_hp" type="text" tabindex="-1" autocomplete="off" />
-  </div>
+  </div>${captcha ? `\n${captcha}` : ""}
   <button type="submit">${escapeHtml(submitLabel)}</button>
 </form>`;
 }

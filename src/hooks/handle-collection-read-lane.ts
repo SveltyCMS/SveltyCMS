@@ -12,7 +12,13 @@
  *
  * ### Features:
  * - GET/HEAD `/api/collections/:collection` (list) or `/:collection/:entryId`
- * - Requires a warm turbo-auth session (cold requests fall through)
+ * - Warm turbo-auth session, or a pure anonymous published read admitted only
+ *   when the request is wire-admissible and tenant-scoped from `locals` (never a
+ *   client `?tenantId`). Cold/credentialed requests fall through unchanged.
+ * - Anonymous cache entries use the dispatcher write key (`anon:…`) so the
+ *   bodies the dispatcher/predictive stash already wrote are readable here.
+ * - Anonymous responses carry a public, CDN-shareable `Cache-Control`; any
+ *   credentialed caller keeps `private, must-revalidate`.
  * - Runs the same path/query/header threat scan as `handleSecurity` before
  *   any cache or database read. Heap shedding and the Redis WAF limiter stay
  *   on the full hook.
@@ -67,6 +73,7 @@ import { resolveRequestTenant } from "./request-tenant";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
+import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { applyAdapterTenantContext } from "@src/databases/tenant-adapter";
 
 import {
@@ -91,6 +98,7 @@ import { versionTokenString } from "@utils/optimistic-lock";
 import { resolvePublicationFilter } from "@utils/security/publication-policy";
 import { serializeSuccessEnvelope, STATIC_ENVELOPES } from "@utils/fast-json";
 import { SingleflightGroup } from "@utils/singleflight";
+import { applyAnonymousPublicReadPolicy } from "./collection-read-cache-policy";
 
 /**
  * Canonical tenant for content reads.
@@ -1456,6 +1464,117 @@ function laneThreatResponse(event: RequestEvent): Response | null {
   return handleApiError(new AppError(wafCheck.reason ?? "Security Policy Violation", 400), event);
 }
 
+/**
+ * Pure anonymous: no session cookie, no bearer API key, no website token.
+ * A request that carries any of them keeps the existing pipeline path even when
+ * its session is cold — an authenticated-but-expired request must not be served
+ * as public.
+ */
+function isCredentiallessAnonymous(event: RequestEvent): boolean {
+  if (sessionIdOf(event)) return false;
+  const headers = event.request.headers;
+  return (
+    !headers.get("authorization") && !headers.get("x-api-key") && !headers.get("x-website-token")
+  );
+}
+
+/**
+ * Anonymous published read. Returns `null` on any doubt so the caller keeps the
+ * existing pipeline (fail-safe, never fail-open).
+ *
+ * Admitted only when ALL hold:
+ * 1. No credentials at all (see `isCredentiallessAnonymous`).
+ * 2. No client `?tenantId` — the tenant comes from `locals` only.
+ * 3. Single-tenant, or a tenant already bound on `locals`.
+ * 4. `isWirePlaneAdmissible` — published status, no draft/preview flags or
+ *    cookies, default projection/locale, no mutating hooks. The wire builder
+ *    receives `requirePublished: true` because `locals.user` is forced to null.
+ * 5. The schema has no FLAC-guarded field (`isLaneFlacExempt`).
+ *
+ * `laneThreatResponse` (L1 firewall blocklist + WAF guard) runs before this
+ * branch for every lane request. The distributed rate limiter and the full
+ * `handleSecurity` scan stay on the pipeline, exactly as they do for the
+ * warm-session path — anonymous admission widens who may read, not which
+ * security layers apply.
+ *
+ * The cache key is the dispatcher's anonymous write key (`anon:path?search`),
+ * not the session list namespace (`…#no-collection`), so an entry written by
+ * the dispatcher or predictive stash is readable here and the lane's own writes
+ * are readable by the same shape (F2 read/write parity).
+ */
+function executeAnonymousCollectionRead(
+  event: RequestEvent,
+): Response | Promise<Response | null> | null {
+  const { url, locals } = event;
+  const target = resolveReadLaneTarget(event);
+  if (!target) return null;
+  const { collectionId, entryId } = target;
+
+  // Tenant is server-owned: a client `?tenantId` must never redirect the read.
+  if (url.searchParams.has("tenantId")) return null;
+  const tenant = (locals.tenantId as string | null | undefined) ?? null;
+  if (!tenant && isMultiTenantEnabled()) return null;
+
+  // Bind the anonymous predicate BEFORE admission: a middleware-injected guest
+  // actor (handleAuthentication) must not widen the clamp or the FLAC decision.
+  locals.user = null;
+  locals.roles = [];
+  locals.isAdmin = false;
+  locals.tenantId = tenant as typeof locals.tenantId;
+  locals.dbAdapter = dbAdapter as typeof locals.dbAdapter;
+  (locals as { dbAdapterUnscoped?: unknown }).dbAdapterUnscoped = dbAdapter;
+
+  const wireMeta = getCollectionWireMeta(collectionId, tenant);
+  if (!wireMeta || !isWirePlaneAdmissible(event, wireMeta)) return null;
+  if (!isLaneFlacExempt(collectionId, tenant, "guest")) return null;
+
+  const rawSearch = url.search;
+  const maybeBypass =
+    rawSearch.length > 0 &&
+    (rawSearch.includes("refresh=true") ||
+      rawSearch.includes("nocache=true") ||
+      rawSearch.includes("bypassCache=true") ||
+      rawSearch.includes("stream=true"));
+
+  const ccHeader = !entryId && !maybeBypass ? event.request.headers.get("cache-control") : null;
+  const stalePolicy = ccHeader ? parseCacheControlStalePolicy(ccHeader) : null;
+
+  const srvT0 = STAMP_SRV_DUR || STAMP_SRV_SPLIT ? performance.now() : 0;
+  const marks = STAMP_SRV_SPLIT ? new Map<string, number>() : null;
+  const pathKey = buildUserResponseCacheKey(url.pathname, rawSearch);
+  const cached = maybeBypass
+    ? null
+    : entryId
+      ? responseCache.getPoint(pathKey, tenant)
+      : responseCache.get(
+          pathKey,
+          tenant,
+          false,
+          stalePolicy?.enabled ? { stalePolicy } : undefined,
+        );
+
+  if (cached?.body) {
+    const res = serveTurboCacheEntry(event, cached, stalePolicy);
+    applyAnonymousPublicReadPolicy(res);
+    return res;
+  }
+
+  return finishWarmCollectionReadMiss(
+    event,
+    pathKey,
+    tenant,
+    collectionId,
+    entryId,
+    rawSearch,
+    maybeBypass,
+    srvT0,
+    marks,
+  ).then((res) => {
+    if (res) applyAnonymousPublicReadPolicy(res);
+    return res;
+  });
+}
+
 export const tryCollectionReadLane: Handle = ({ event, resolve }) => {
   if (!isSimpleCollectionRead(event) || !dbAdapter || !isLaneServingAllowed()) {
     return resolve(event);
@@ -1463,7 +1582,29 @@ export const tryCollectionReadLane: Handle = ({ event, resolve }) => {
   const threat = laneThreatResponse(event);
   if (threat) return threat;
   const sessionId = sessionIdOf(event);
-  if (!sessionId) return resolve(event);
+  if (!sessionId) {
+    // 🚀 Anonymous admission (F1): only a credential-less, wire-admissible,
+    // published read leaves the pipeline; everything else resolves as before.
+    if (!isCredentiallessAnonymous(event)) return resolve(event);
+    // Safety gate: `/api/collections` is not a public route. Serving anonymous
+    // reads is an explicit operator choice, never a default.
+    if (getPublicSettingSync("PUBLIC_COLLECTION_READS") !== true) return resolve(event);
+    try {
+      const anonymous = executeAnonymousCollectionRead(event);
+      if (anonymous instanceof Promise) {
+        return anonymous
+          .then((res) => res ?? resolve(event))
+          .catch((err) => {
+            if (event.url.pathname.startsWith("/api/")) return handleApiError(err, event);
+            throw err;
+          });
+      }
+      return anonymous ?? resolve(event);
+    } catch (err) {
+      if (event.url.pathname.startsWith("/api/")) return handleApiError(err, event);
+      throw err;
+    }
+  }
   const turbo = getTurboAuthContext(sessionId);
   if (!turbo) return resolve(event);
   try {

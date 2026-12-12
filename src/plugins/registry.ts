@@ -19,11 +19,13 @@ import type { DatabaseResult, IDBAdapter } from "@databases/db-interface";
 import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 import type { PluginSettingsService } from "./settings";
+import type { SettingsPart } from "./settings-declaration";
 import { capabilityRegistry } from "@src/services/security/capability-registry";
 import { registerSugarType } from "@src/widgets/desugar-field";
 import { pluginRouteRegistry } from "./plugin-route-registry";
 import { pluginServerRegistry } from "./plugin-server-registry";
 import { validatePluginManifest } from "./sandbox";
+import { resolvePluginTenantKey } from "./tenant-key";
 import type { PluginCapability } from "./types";
 import type {
   IPluginService,
@@ -302,7 +304,7 @@ export class PluginRegistry implements IPluginService {
     schema?: unknown,
   ): Promise<PluginSSRHook[]> {
     const hooks: PluginSSRHook[] = [];
-    const activeTenantId = tenantId || "default";
+    const activeTenantId = resolvePluginTenantKey(tenantId);
 
     for (const entry of this.plugins.values()) {
       const plugin = entry.plugin;
@@ -348,7 +350,7 @@ export class PluginRegistry implements IPluginService {
     schema?: any,
   ): Promise<Exclude<import("./types").PluginLifecycleHooks[K], undefined>[]> {
     const hooks: Exclude<import("./types").PluginLifecycleHooks[K], undefined>[] = [];
-    const activeTenantId = tenantId || "default";
+    const activeTenantId = resolvePluginTenantKey(tenantId);
 
     for (const entry of this.plugins.values()) {
       const plugin = entry.plugin;
@@ -443,8 +445,11 @@ export class PluginRegistry implements IPluginService {
     // 1. Check persistent state
     let enabled = plugin.metadata.enabled; // Default from metadata
 
-    if (this.settingsService && tenantId) {
-      const state = await this.settingsService.getPluginState(pluginId, tenantId);
+    if (this.settingsService) {
+      const state = await this.settingsService.getPluginState(
+        pluginId,
+        resolvePluginTenantKey(tenantId),
+      );
       if (state) {
         enabled = state.enabled;
       }
@@ -471,13 +476,33 @@ export class PluginRegistry implements IPluginService {
     return true;
   }
 
+  /**
+   * The settings declaration for a plugin, **including a disabled plugin**.
+   *
+   * `resolveParts()` only runs for active plugins, so a default-disabled plugin
+   * has `plugin.settings === undefined`. Reading the declaration straight from
+   * `parts` keeps secret-field encryption/masking and field validation working
+   * on a settings save made before the plugin is enabled.
+   */
+  getSettingsDeclaration(pluginId: string): SettingsPart | undefined {
+    const plugin = this.get(pluginId);
+    if (!plugin) return undefined;
+    if (plugin.settings) return plugin.settings;
+    const parts = plugin.parts;
+    if (!parts) return undefined;
+    for (const part of parts) {
+      if (part.type === "settings" && part.declaration) return part.declaration;
+    }
+    return undefined;
+  }
+
   // Get state for a specific plugin and tenant
   async getPluginState(pluginId: string, tenantId: string) {
     if (!this.settingsService) {
       logger.warn("PluginSettingsService not initialized");
       return null;
     }
-    return await this.settingsService.getPluginState(pluginId, tenantId);
+    return await this.settingsService.getPluginState(pluginId, resolvePluginTenantKey(tenantId));
   }
 
   /** One findMany for every plugin state in a tenant (layout / feature gates). */
@@ -485,7 +510,7 @@ export class PluginRegistry implements IPluginService {
     if (!this.settingsService) {
       return [];
     }
-    return this.settingsService.getAllPluginStates(tenantId);
+    return this.settingsService.getAllPluginStates(resolvePluginTenantKey(tenantId));
   }
 
   // Toggle a plugin's enabled state
@@ -516,14 +541,15 @@ export class PluginRegistry implements IPluginService {
     // Lazy activation: boot only loads default-enabled plugins, so enabling a
     // disabled plugin here must also wire its server module, parts, and
     // migrations — otherwise the plugin stays enabled-but-inert until reboot.
+    const tenantKey = resolvePluginTenantKey(tenantId);
     if (enabled) {
-      const activated = await this.activatePlugin(pluginId, tenantId, dbAdapter);
+      const activated = await this.activatePlugin(pluginId, tenantKey, dbAdapter);
       if (!activated) {
         return false;
       }
     }
 
-    return await this.settingsService.setPluginState(pluginId, tenantId, enabled, userId);
+    return await this.settingsService.setPluginState(pluginId, tenantKey, enabled, userId);
   }
 
   /**
@@ -606,8 +632,11 @@ export class PluginRegistry implements IPluginService {
     tenantId: string,
   ): Promise<Record<string, unknown> | null> {
     if (!this.settingsService) return null;
-    const plugin = this.get(pluginId);
-    return this.settingsService.getPluginSettings(pluginId, tenantId, plugin?.settings);
+    return this.settingsService.getPluginSettings(
+      pluginId,
+      resolvePluginTenantKey(tenantId),
+      this.getSettingsDeclaration(pluginId),
+    );
   }
 
   /**
@@ -619,8 +648,11 @@ export class PluginRegistry implements IPluginService {
     tenantId: string,
   ): Promise<Record<string, unknown> | null> {
     if (!this.settingsService) return null;
-    const plugin = this.get(pluginId);
-    return this.settingsService.getDecryptedSettings(pluginId, tenantId, plugin?.settings);
+    return this.settingsService.getDecryptedSettings(
+      pluginId,
+      resolvePluginTenantKey(tenantId),
+      this.getSettingsDeclaration(pluginId),
+    );
   }
 
   /**
@@ -632,8 +664,12 @@ export class PluginRegistry implements IPluginService {
     settings: Record<string, unknown>,
   ): Promise<boolean> {
     if (!this.settingsService) return false;
-    const plugin = this.get(pluginId);
-    return this.settingsService.savePluginSettings(pluginId, tenantId, settings, plugin?.settings);
+    return this.settingsService.savePluginSettings(
+      pluginId,
+      resolvePluginTenantKey(tenantId),
+      settings,
+      this.getSettingsDeclaration(pluginId),
+    );
   }
 
   /**

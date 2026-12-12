@@ -22,6 +22,8 @@ import {
   verifyCaptchaToken,
   type CaptchaRuntimeConfig,
 } from "@src/plugins/captcha/captcha.server";
+import { captchaPlugin } from "@src/plugins/captcha/index";
+import { validatePluginSettings } from "@src/plugins/settings-declaration";
 
 const mockSafeFetch = vi.mocked(safeFetch);
 
@@ -30,6 +32,34 @@ const TURNSTILE_CONFIG: CaptchaRuntimeConfig = {
   secretKey: "super-secret",
   siteKey: "site-key",
 };
+
+describe("captcha settings declaration", () => {
+  function declaration() {
+    const part = captchaPlugin.parts?.find((entry) => entry.type === "settings");
+    if (!part || part.type !== "settings") throw new Error("captcha settings part is missing");
+    return part.declaration;
+  }
+
+  it("accepts the honeypot-only default", () => {
+    expect(validatePluginSettings({ provider: "none" }, declaration())).toEqual([]);
+  });
+
+  it("rejects a provider with no keys instead of breaking every public form", () => {
+    const issues = validatePluginSettings({ provider: "turnstile" }, declaration());
+    expect(issues.map((issue) => issue.field)).toEqual(
+      expect.arrayContaining(["siteKey", "secretKey"]),
+    );
+  });
+
+  it("accepts a provider once both keys are present", () => {
+    expect(
+      validatePluginSettings(
+        { provider: "hcaptcha", siteKey: "site-key", secretKey: "secret" },
+        declaration(),
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe("verifyCaptchaToken", () => {
   beforeEach(() => {

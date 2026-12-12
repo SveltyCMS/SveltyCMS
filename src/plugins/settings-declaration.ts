@@ -108,6 +108,15 @@ export interface SettingsPart {
    * is sufficient.
    */
   requiredCapabilities?: PluginCapability[];
+
+  /**
+   * Optional cross-field validation, run after per-field checks. A plugin uses
+   * this for invariants a single field cannot express ("a provider was chosen,
+   * so its key is required"). The `values` argument is the submitted settings
+   * merged over the stored ones, so an unchanged secret (served masked) reads
+   * as present rather than empty.
+   */
+  validate?: (values: Record<string, unknown>) => SettingsValidationIssue[];
 }
 
 // ============================================================================
@@ -208,6 +217,10 @@ export function validatePluginSettings(
         break;
       }
     }
+  }
+
+  if (declaration.validate) {
+    issues.push(...declaration.validate(submitted));
   }
 
   return issues;

@@ -13,7 +13,7 @@
   - Zero output until `responded && analytics` consent
   - GA4 / Plausible identifier validation (invalid config loads nothing)
   - Nonce-aware injection with no inline `onload`/`onclick` attributes
-  - Removes the script if consent is withdrawn
+  - Removes the script, the GA globals and the GA cookies if consent is withdrawn
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -23,6 +23,7 @@
 		injectAnalyticsScript,
 		isConsentGranted,
 		resolveAnalyticsScript,
+		teardownAnalytics,
 		type AnalyticsProvider
 	} from '../loader';
 
@@ -53,6 +54,9 @@
 			return () => {
 				script?.remove();
 				script = null;
+				// Consent was withdrawn or the config became invalid: also drop the
+				// GA globals and the cookies the script already wrote.
+				teardownAnalytics(window);
 			};
 		}
 
@@ -72,6 +76,7 @@
 		return () => {
 			script?.remove();
 			script = null;
+			teardownAnalytics(window);
 		};
 	});
 </script>

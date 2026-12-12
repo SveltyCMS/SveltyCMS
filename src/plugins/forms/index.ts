@@ -19,6 +19,9 @@
 
 import { definePlugin } from "../define-plugin";
 
+/** Kept as a literal so the client entry never imports the definition module. */
+const FORMS_DEFINITIONS_COLLECTION = "plugin_forms_definitions";
+
 export const formsPlugin = definePlugin({
   metadata: {
     id: "forms",
@@ -29,6 +32,9 @@ export const formsPlugin = definePlugin({
     enabled: false,
     category: "content",
     icon: "mdi:form-select",
+    // The runtime part below declares the same set; keep the manifest in sync
+    // so the marketplace listing matches what the sandbox actually grants.
+    capabilities: ["db:read", "db:write"],
   },
   config: {
     public: {
@@ -93,6 +99,33 @@ export const formsPlugin = definePlugin({
       },
     },
   ],
+  hooks: {
+    /**
+     * A definition is a contract the public embed relies on: a malformed
+     * `targetCollection`, duplicate/reserved field names or a `javascript:`
+     * redirect would either post nowhere or render an unusable form. Reject it
+     * at write time so `validateFormsDefinition` is an enforced boundary rather
+     * than a helper only the tests call.
+     */
+    beforeSave: async (_context, collection, data) => {
+      if (!import.meta.env.SSR || collection !== FORMS_DEFINITIONS_COLLECTION) return data;
+      // Dynamic imports keep the validator and the error primitive out of the
+      // client-reachable graph of this plugin's `index.ts`.
+      const [{ validateFormsDefinition }, { raise }] = await Promise.all([
+        import("./forms-definition"),
+        import("@utils/error-handling"),
+      ]);
+      const issues = validateFormsDefinition(data);
+      if (issues.length > 0) {
+        raise(
+          400,
+          `Invalid form definition — ${issues.map((issue) => `${issue.field}: ${issue.message}`).join("; ")}`,
+          "INVALID_FORM_DEFINITION",
+        );
+      }
+      return data;
+    },
+  },
   ui: {
     slots: [
       {

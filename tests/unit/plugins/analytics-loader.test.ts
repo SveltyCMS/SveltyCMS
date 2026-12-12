@@ -16,7 +16,9 @@ import {
   bootstrapGa4,
   injectAnalyticsScript,
   isConsentGranted,
+  removeAnalyticsCookies,
   resolveAnalyticsScript,
+  teardownAnalytics,
 } from "@src/plugins/analytics/loader";
 import AnalyticsLoader from "@src/plugins/analytics/ui/analytics-loader.svelte";
 
@@ -132,5 +134,40 @@ describe("bootstrapGa4", () => {
     expect(win.dataLayer?.[0]?.[0]).toBe("js");
     expect(win.dataLayer?.[0]?.[1]).toBeInstanceOf(Date);
     expect(win.dataLayer?.[1]).toEqual(["config", "G-ABC1234"]);
+  });
+});
+
+describe("teardownAnalytics", () => {
+  it("clears the GA globals and expires every GA cookie", () => {
+    const written: string[] = [];
+    const doc = {
+      location: { hostname: "www.example.com" },
+      get cookie() {
+        return "_ga=GA1.1.123; _ga_ABC123=GS1.1.456; sessionid=keep; _gid=789";
+      },
+      set cookie(value: string) {
+        written.push(value);
+      },
+    } as unknown as Document;
+    const win = { document: doc, dataLayer: [], gtag: vi.fn() } as unknown as Window & {
+      dataLayer?: unknown[][];
+      gtag?: (...args: unknown[]) => void;
+    };
+
+    teardownAnalytics(win, doc);
+
+    expect(win.dataLayer).toBeUndefined();
+    expect(win.gtag).toBeUndefined();
+    // Every GA cookie expires; the unrelated `sessionid` is left alone.
+    expect(written.some((value) => value.startsWith("_ga="))).toBe(true);
+    expect(written.some((value) => value.startsWith("_ga_ABC123="))).toBe(true);
+    expect(written.some((value) => value.startsWith("_gid="))).toBe(true);
+    expect(written.some((value) => value.startsWith("sessionid="))).toBe(false);
+    expect(written.every((value) => value.includes("Max-Age=0"))).toBe(true);
+  });
+
+  it("is a no-op when the document has no cookies", () => {
+    const doc = { cookie: "" } as unknown as Document;
+    expect(() => removeAnalyticsCookies(doc)).not.toThrow();
   });
 });

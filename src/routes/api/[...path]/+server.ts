@@ -61,6 +61,7 @@ import * as mediaHandler from "./handlers/media";
 import * as dashboardHandler from "./handlers/dashboard";
 import { responseRequiresFieldRedaction } from "./field-redaction-gate";
 import { ENDPOINT_PERMISSIONS } from "./endpoint-permissions";
+import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 
 /** Shared dispatcher signature every handler module exposes by config `fn` name. */
 type ApiHandler = (
@@ -561,7 +562,7 @@ export const _handler = async (event: RequestEvent) => {
   if (!config) {
     if (pluginMatch) {
       const { pluginRegistry } = await import("@src/plugins/registry");
-      const tenantKey = String(tenantId || "default");
+      const tenantKey = resolvePluginTenantKey(tenantId);
       const state = await pluginRegistry.getPluginState(pluginMatch.pluginId, tenantKey);
       const enabled = state
         ? state.enabled

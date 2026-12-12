@@ -7,6 +7,7 @@ import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import { previewService } from "@src/services/content/preview-service";
 import { pluginRegistry } from "@src/plugins/registry";
+import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 import { logger } from "@utils/logger";
 import type { LayoutServerLoad } from "./$types";
 
@@ -37,7 +38,7 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
   // anything. A disabled plugin exposes nothing.
   let analytics: { provider: string; measurementId: string; domain: string } | null = null;
   try {
-    const tenantKey = String(locals.tenantId ?? "global");
+    const tenantKey = resolvePluginTenantKey(locals.tenantId);
     const state = await pluginRegistry.getPluginState("analytics", tenantKey);
     if (state?.enabled) {
       const settings = await pluginRegistry.getPluginSettings("analytics", tenantKey);

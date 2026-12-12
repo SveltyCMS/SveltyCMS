@@ -11,5 +11,5 @@
   "commercial": false,
   "category": "content",
   "icon": "mdi:form-select",
-  "capabilities": []
+  "capabilities": ["db:read", "db:write"]
 }

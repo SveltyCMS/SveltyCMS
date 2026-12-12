@@ -4,7 +4,7 @@
   **Config grid tile for the Forms plugin.**
   Opens the slot-driven admin workspace — no dedicated route.
 
-  @props pluginId, enabled, subtitle
+  @props pluginId, enabled, subtitle, pluginStates
 
   ### Features:
   - Slot-driven launcher (plugin_workspace overlay)
@@ -20,25 +20,30 @@
 		pluginId?: string;
 		enabled?: boolean;
 		subtitle?: string;
+		/** Per-plugin state map forwarded by the config grid; lets the tile reflect its own state. */
+		pluginStates?: Record<string, boolean>;
 	}
 
 	let {
 		pluginId = 'forms',
-		enabled = true,
-		subtitle = 'Secure form definitions'
+		enabled,
+		subtitle = 'Secure form definitions',
+		pluginStates
 	}: Props = $props();
 
+	const isEnabled = $derived(enabled ?? pluginStates?.[pluginId] ?? true);
+
 	function openWorkspace() {
-		if (enabled) pluginWorkspace.open(pluginId);
+		if (isEnabled) pluginWorkspace.open(pluginId);
 	}
 </script>
 
 <button
 	type="button"
 	onclick={openWorkspace}
-	class="{CONFIG_TILE_CLASS} {enabled ? '' : 'pointer-events-none opacity-60 grayscale'}"
+	class="{CONFIG_TILE_CLASS} {isEnabled ? '' : 'pointer-events-none opacity-60 grayscale'}"
 	aria-label="Open Forms"
-	aria-disabled={!enabled}
+	aria-disabled={!isEnabled}
 >
 	<iconify-icon
 		icon="mdi:form-select"

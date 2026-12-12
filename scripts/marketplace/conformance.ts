@@ -20,12 +20,13 @@
  * - Runtime capability validation against the PluginCapability union
  * - UI slot zone validation against the InjectionZone union
  * - Duplicate plugin id and folder/id match checks
+ * - Test-file requirement for plugins, custom widgets, and dashboard widgets
  * - Narrow allowlist for reviewed exceptions
  * - JSON output and exit code 1 on failure (check mode is the default)
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 
 // ============================================================================
 // Public types
@@ -41,7 +42,8 @@ export type ConformanceCheckId =
   | "permissions"
   | "slots"
   | "id"
-  | "duplicate-id";
+  | "duplicate-id"
+  | "tests";
 
 export type ConformanceCheckStatus = "pass" | "fail" | "allowlisted";
 
@@ -165,6 +167,8 @@ interface ValidationContext {
   zones: ReadonlySet<string>;
   duplicateIds: ReadonlySet<string>;
   allowlist: readonly AllowlistEntry[];
+  /** Real plugin audits require a matching test file; fixture audits do not. */
+  enforceTests: boolean;
 }
 
 const SEMVER_RE =
@@ -673,6 +677,50 @@ function applyAllowlist(
   }
 }
 
+// ============================================================================
+// Test-file discovery (shared by plugin and widget audits)
+// ============================================================================
+
+/** Recursively lists `*.test.ts` files under a directory (empty when absent). */
+function listTestFiles(root: string): string[] {
+  if (!existsSync(root)) return [];
+  const files: string[] = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) continue;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(path);
+      } else if (entry.isFile() && entry.name.endsWith(".test.ts")) {
+        files.push(path);
+      }
+    }
+  }
+  return files.sort();
+}
+
+/**
+ * Plugin test evidence, in contract order:
+ * 1. `tests/unit/plugins/<id>*.test.ts` (or the `<id>/` directory)
+ * 2. `src/plugins/<id>/tests/**\/*.test.ts`
+ */
+function findPluginTestEvidence(repoRoot: string, directory: string): string | null {
+  const unitRoot = join(repoRoot, "tests", "unit", "plugins");
+  const direct = listTestFiles(unitRoot).filter((file) => {
+    const name = basename(file);
+    return name === `${directory}.test.ts` || name.startsWith(`${directory}-`);
+  });
+  if (direct.length > 0) return direct[0];
+
+  const nested = listTestFiles(join(unitRoot, directory));
+  if (nested.length > 0) return nested[0];
+
+  const packageTests = listTestFiles(join(repoRoot, "src", "plugins", directory, "tests"));
+  return packageTests[0] ?? null;
+}
+
 function validatePlugin(plugin: ParsedPlugin, context: ValidationContext): PluginAudit {
   const { candidate, manifest } = plugin;
   const checks: ConformanceCheck[] = [];
@@ -839,6 +887,20 @@ function validatePlugin(plugin: ParsedPlugin, context: ValidationContext): Plugi
     ),
   );
 
+  if (context.enforceTests) {
+    const evidence = findPluginTestEvidence(context.repoRoot, candidate.directory);
+    const expected = `tests/unit/plugins/${candidate.directory}*.test.ts or src/plugins/${candidate.directory}/tests/**/*.test.ts`;
+    checks.push(
+      makeCheck(
+        "tests",
+        evidence !== null,
+        `plugin tests found at ${evidence ? toRelativePath(context.repoRoot, evidence) : "unknown"}`,
+        `plugin "${candidate.directory}" ships no test file`,
+        evidence ? [] : [`expected ${expected}`],
+      ),
+    );
+  }
+
   applyAllowlist(checks, candidate.directory, manifest.id, context.allowlist);
 
   return {
@@ -920,6 +982,7 @@ export function auditPlugins(options: AuditOptions): AuditReport {
     zones,
     duplicateIds,
     allowlist,
+    enforceTests: resolve(pluginsRoot) === resolve(join(repoRoot, "src", "plugins")),
   };
   const plugins = parsed.map((plugin) => validatePlugin(plugin, context));
   const passed = plugins.filter((plugin) => plugin.ok).length;
@@ -1011,6 +1074,167 @@ export function formatHumanReport(report: AuditReport, verbose: boolean): string
 }
 
 // ============================================================================
+// Extension test conformance (custom widgets + dashboard widgets)
+// ============================================================================
+
+export type WidgetTestCategory = "custom-widget" | "dashboard-widget";
+
+export interface WidgetTestAudit {
+  category: WidgetTestCategory;
+  directory: string;
+  testFile: string | null;
+  ok: boolean;
+  checks: ConformanceCheck[];
+}
+
+export interface WidgetTestReport {
+  ok: boolean;
+  customWidgets: WidgetTestAudit[];
+  dashboardWidgets: WidgetTestAudit[];
+  summary: { total: number; passed: number; failed: number };
+}
+
+export interface WidgetTestOptions {
+  /** Repository root (the directory containing `package.json` and `src/`). */
+  repoRoot: string;
+  /** Custom widget root override for fixture-based tests. */
+  customWidgetsRoot?: string;
+  /** Dashboard widget root override for fixture-based tests. */
+  dashboardWidgetsRoot?: string;
+  /** Generic dashboard widget contract test path override. */
+  dashboardContractTest?: string;
+}
+
+function auditWidgetTestRoot(
+  repoRoot: string,
+  category: WidgetTestCategory,
+  root: string,
+  resolveEvidence: (directory: string) => { evidence: string | null; expected: string },
+): WidgetTestAudit[] {
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+    .map((directory) => {
+      const { evidence, expected } = resolveEvidence(directory);
+      const checks = [
+        makeCheck(
+          "tests",
+          evidence !== null,
+          `${category} tests found at ${evidence ? toRelativePath(repoRoot, evidence) : "unknown"}`,
+          `${category} "${directory}" ships no test file`,
+          evidence ? [] : [`expected ${expected}`],
+        ),
+      ];
+      return {
+        category,
+        directory,
+        testFile: evidence ? toRelativePath(repoRoot, evidence) : null,
+        ok: checks.every((check) => check.status !== "fail"),
+        checks,
+      };
+    });
+}
+
+/**
+ * Verifies that every custom widget and dashboard widget ships a test.
+ *
+ * - Custom widget: `src/widgets/custom/<name>/tests/**\/*.test.ts`
+ * - Dashboard widget: the generic `tests/unit/routes/dashboard-widget-contract.test.ts`
+ *   contract, or its own `tests/` directory under the widget package.
+ */
+export function auditExtensionTests(options: WidgetTestOptions): WidgetTestReport {
+  const repoRoot = resolve(options.repoRoot);
+  const customRoot = resolve(
+    options.customWidgetsRoot ?? join(repoRoot, "src", "widgets", "custom"),
+  );
+  const dashboardRoot = resolve(
+    options.dashboardWidgetsRoot ??
+      join(repoRoot, "src", "routes", "(app)", "dashboard", "widgets"),
+  );
+  const contractTest = resolve(
+    options.dashboardContractTest ??
+      join(repoRoot, "tests", "unit", "routes", "dashboard-widget-contract.test.ts"),
+  );
+
+  const customWidgets = auditWidgetTestRoot(repoRoot, "custom-widget", customRoot, (directory) => ({
+    evidence: listTestFiles(join(customRoot, directory, "tests"))[0] ?? null,
+    expected: `src/widgets/custom/${directory}/tests/**/*.test.ts`,
+  }));
+
+  const dashboardWidgets = auditWidgetTestRoot(
+    repoRoot,
+    "dashboard-widget",
+    dashboardRoot,
+    (directory) => {
+      const own = listTestFiles(join(dashboardRoot, directory, "tests"))[0] ?? null;
+      const evidence = existsSync(contractTest) ? contractTest : own;
+      return {
+        evidence,
+        expected: `tests/unit/routes/dashboard-widget-contract.test.ts or src/routes/(app)/dashboard/widgets/${directory}/tests/**/*.test.ts`,
+      };
+    },
+  );
+
+  const widgets = [...customWidgets, ...dashboardWidgets];
+  const passed = widgets.filter((widget) => widget.ok).length;
+
+  return {
+    ok: passed === widgets.length,
+    customWidgets,
+    dashboardWidgets,
+    summary: { total: widgets.length, passed, failed: widgets.length - passed },
+  };
+}
+
+/** Human-readable report for the widget test audit. */
+export function formatWidgetTestReport(report: WidgetTestReport, verbose: boolean): string {
+  const lines: string[] = [];
+  const rows = [...report.customWidgets, ...report.dashboardWidgets];
+  const directoryWidth = Math.max(9, ...rows.map((row) => row.directory.length));
+  const categoryWidth = Math.max(9, ...rows.map((row) => row.category.length));
+
+  lines.push(
+    `SveltyCMS extension test conformance — ${report.customWidgets.length} custom widget(s), ${report.dashboardWidgets.length} dashboard widget(s)`,
+  );
+  lines.push("");
+  lines.push(
+    `${"Extension".padEnd(directoryWidth)}  ${"Kind".padEnd(categoryWidth)}  Result  Test`,
+  );
+  lines.push(`${"-".repeat(directoryWidth)}  ${"-".repeat(categoryWidth)}  ------  ----`);
+
+  for (const row of rows) {
+    lines.push(
+      `${row.directory.padEnd(directoryWidth)}  ${row.category.padEnd(categoryWidth)}  ${(row.ok ? "PASS" : "FAIL").padEnd(6)}  ${row.testFile ?? "—"}`,
+    );
+    if (verbose) {
+      for (const check of row.checks) {
+        lines.push(`  ${check.status.toUpperCase()} ${check.id} — ${check.message}`);
+        for (const detail of check.details) lines.push(`       ${detail}`);
+      }
+    }
+  }
+
+  const failures = rows.filter((row) => !row.ok);
+  if (failures.length > 0) {
+    lines.push("");
+    lines.push("Failures:");
+    for (const row of failures) {
+      lines.push(`  ${row.category} ${row.directory}`);
+      for (const check of row.checks.filter((item) => item.status === "fail")) {
+        lines.push(`    ${check.id}: ${check.message}`);
+        for (const detail of check.details) lines.push(`      ${detail}`);
+      }
+    }
+  }
+
+  lines.push("");
+  lines.push(`Widget tests: ${report.summary.passed} passed, ${report.summary.failed} failed.`);
+  return lines.join("\n");
+}
+
+// ============================================================================
 // CLI
 // ============================================================================
 
@@ -1031,14 +1255,18 @@ function runCli(argv: readonly string[]): number {
   }
 
   const report = auditPlugins({ repoRoot: process.cwd() });
+  const widgetReport = auditExtensionTests({ repoRoot: process.cwd() });
 
   if (argv.includes("--json")) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ...report, extensionTests: widgetReport }, null, 2));
   } else {
-    console.log(formatHumanReport(report, argv.includes("--verbose")));
+    const verbose = argv.includes("--verbose");
+    console.log(formatHumanReport(report, verbose));
+    console.log("");
+    console.log(formatWidgetTestReport(widgetReport, verbose));
   }
 
-  return report.ok ? 0 : 1;
+  return report.ok && widgetReport.ok ? 0 : 1;
 }
 
 function isDirectRun(): boolean {

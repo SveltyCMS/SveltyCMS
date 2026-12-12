@@ -23,26 +23,39 @@ through the data layer with a bounded filter.
 ## Endpoint
 
 ```http
-GET /api/plugins/search?q=terms&collection=posts&limit=10
+GET /api/plugins/search?q=terms
 ```
 
 - `q` is trimmed and must be 2–100 characters (`400 INVALID_QUERY` otherwise).
-- `limit` defaults to 10 and is capped at 50.
-- The tenant comes from the authenticated request context, never from the query.
+- The result cap is operator-configured (`maxResults`, default 10, hard cap 50).
+  There is no client `limit` or `collection` parameter — the allowlist and the cap
+  are server-side policy.
+- The tenant comes from the request context (`locals`), never from the query
+  string. The route is public: it returns published rows only.
 - Only `status: "publish"` rows are returned; drafts, trash and unpublished
   entries are excluded.
 - Only collections in the operator allowlist are searched; an empty allowlist
-  returns no results (fail closed).
+  returns no results (fail closed). Auth/system tables (`users`, `sessions`,
+  `audit_logs`, `system_settings`, …) are rejected even if an operator lists
+  them.
 
 ## Result shape
 
 ```json
 {
-  "hits": [{ "id": "…", "collection": "posts", "title": "…", "slug": "…", "excerpt": "…" }]
+  "success": true,
+  "data": [{ "id": "…", "collection": "posts", "title": "…", "slug": "…", "excerpt": "…" }]
 }
 ```
 
-The projection is explicit: system columns (`tenantId`, `status`, `createdAt`,
+Errors use the standard envelope:
+
+```json
+{ "success": false, "error": "INVALID_QUERY", "message": "…" }
+```
+
+`429 RATE_LIMITED` carries a `Retry-After` header. The projection is explicit:
+PII (author, email, address), system columns (`tenantId`, `status`, `createdAt`,
 `isDeleted`, …) and private fields are never spread into the response.
 
 ## Configuration
