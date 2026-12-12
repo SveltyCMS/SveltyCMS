@@ -61,7 +61,7 @@ export async function handleVirtualCollectionsRoutes(
       const data = await parseWriteBody(request);
       const result = await cms.virtualCollections.create(slug, data, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
       });
       return successResponse(event, result, 201);
     }
@@ -70,7 +70,7 @@ export async function handleVirtualCollectionsRoutes(
       const data = await parseWriteBody(request);
       const result = await cms.virtualCollections.update(slug, entryId, data, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
       });
       return successResponse(event, result);
     }
@@ -78,7 +78,7 @@ export async function handleVirtualCollectionsRoutes(
     if (method === "DELETE" && slug && entryId && entryId !== "enrich" && sub !== "health") {
       const result = await cms.virtualCollections.delete(slug, entryId, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
       });
       return successResponse(event, result);
     }
@@ -91,7 +91,7 @@ export async function handleVirtualCollectionsRoutes(
     if (slug === "health" && entryId) {
       const result = await cms.virtualCollections.getConnectorHealth(entryId, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
       });
       return successResponse(event, result);
     }
@@ -100,7 +100,7 @@ export async function handleVirtualCollectionsRoutes(
     if (!slug) {
       const result = await cms.virtualCollections.listSchemas({
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
       });
       return successResponse(event, result);
     }
@@ -117,7 +117,7 @@ export async function handleVirtualCollectionsRoutes(
       const virtualKeyField = url.searchParams.get("field") ?? "id";
       const result = await cms.virtualCollections.enrichByKeys(slug, keys, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
         virtualKeyField,
         bypassCache: queryOpts.bypassCache,
       });
@@ -138,7 +138,7 @@ export async function handleVirtualCollectionsRoutes(
     if (entryId && sub !== "health") {
       const result = await cms.virtualCollections.findById(slug, entryId, {
         tenantId,
-        user: user as any,
+        user: user ?? undefined,
         ...queryOpts,
       });
       return successResponse(event, result);
@@ -147,7 +147,7 @@ export async function handleVirtualCollectionsRoutes(
     // GET /api/virtual-collections/:slug
     const result = await cms.virtualCollections.find(slug, {
       tenantId,
-      user: user as any,
+      user: user ?? undefined,
       ...queryOpts,
     });
 

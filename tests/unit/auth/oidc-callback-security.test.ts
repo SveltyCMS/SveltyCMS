@@ -49,7 +49,7 @@ vi.mock("@src/hooks/handle-authentication", async (importOriginal) => {
 import {
   handleOidcLoginStart,
   handleOidcLoginCallback,
-} from "@src/routes/api/[...path]/handlers/auth";
+} from "@src/routes/api/[...path]/handlers/auth-oidc";
 
 function makeCookieJar(initial: Record<string, string> = {}) {
   const jar = new Map(Object.entries(initial));

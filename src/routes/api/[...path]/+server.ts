@@ -21,6 +21,7 @@ import { getDb, getDbInitPromise, isDbConnected } from "@src/databases/db";
 import { getOverallState, isSystemReady } from "@src/stores/system/state.svelte.ts";
 import { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import type { User } from "@src/databases/auth/types";
 import {
   getUserCacheId,
   buildUserCacheKey,
@@ -53,6 +54,7 @@ import { isChunkedExportResponse, isStreamingResponse } from "./handlers/streami
 import * as collectionsHandler from "./handlers/collections";
 import * as contentHandler from "./handlers/content";
 import * as authHandler from "./handlers/auth";
+import * as authUsersHandler from "./handlers/auth-users";
 import * as systemHandler from "./handlers/system";
 import * as tokensHandler from "./handlers/tokens";
 import * as mediaHandler from "./handlers/media";
@@ -60,8 +62,19 @@ import * as dashboardHandler from "./handlers/dashboard";
 import { responseRequiresFieldRedaction } from "./field-redaction-gate";
 import { ENDPOINT_PERMISSIONS } from "./endpoint-permissions";
 
+/** Shared dispatcher signature every handler module exposes by config `fn` name. */
+type ApiHandler = (
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  segments: string[],
+) => Promise<Response>;
+
+/** Handler module namespace, resolved by export name after a dynamic import. */
+type ApiHandlerModule = Record<string, unknown>;
+
 // Dynamic handlers map for rarely-used/cold domains to keep initial memory footprint lean.
-const DYNAMIC_HANDLERS: Record<string, () => Promise<any>> = {
+const DYNAMIC_HANDLERS: Record<string, () => Promise<ApiHandlerModule>> = {
   "virtual-collections": () => import("./handlers/virtual-collections"),
   scim: () => import("./handlers/scim"),
   testing: () => import("./handlers/testing"),
@@ -76,10 +89,11 @@ const DYNAMIC_HANDLERS: Record<string, () => Promise<any>> = {
   forms: () => import("./handlers/forms"),
 };
 
-const LOADED_HANDLERS: Record<string, any> = {
+const LOADED_HANDLERS: Record<string, ApiHandlerModule> = {
   collections: collectionsHandler,
   content: contentHandler,
   auth: authHandler,
+  "auth-users": authUsersHandler,
   system: systemHandler,
   tokens: tokensHandler,
   media: mediaHandler,
@@ -167,7 +181,7 @@ const NAMESPACE_CONFIG: Record<string, { handler: string; fn: string }> = {
   "plugin-settings": { handler: "system", fn: "handlePluginSettingsRoutes" },
 
   // GDPR Right to Access / Erasure (self or admin)
-  gdpr: { handler: "auth", fn: "handleGdprRoutes" },
+  gdpr: { handler: "auth-users", fn: "handleGdprRoutes" },
   commerce: { handler: "commerce", fn: "handleCommerceRoutes" },
   stripe: { handler: "commerce", fn: "handleStripeRoutes" },
   seo: { handler: "utility", fn: "handleUtilityRoutes" },
@@ -211,7 +225,7 @@ function warmDispatcherTurboCache(
   locals: App.Locals,
   url: URL,
   segments: string[],
-  user: any,
+  user: User | null,
   tenantId: string | null,
   body: string,
   etag: string,
@@ -265,7 +279,7 @@ export const _handler = async (event: RequestEvent) => {
   const segments = apiRoute.segments;
   const namespace = apiRoute.namespace;
   let user = locals.user;
-  let tenantId = (locals.tenantId as string) || null;
+  let tenantId: DatabaseId | null = locals.tenantId || null;
 
   // 🔒 TENANT BACKSTOP: adopt the authenticated user's own tenant when the request-
   // scoped tenant was not resolved. This mirrors the post-session bind in the auth
@@ -348,7 +362,7 @@ export const _handler = async (event: RequestEvent) => {
   }
 
   // 🛡️ ADAPTER ACQUISITION: Optimized for speed
-  let adapter = locals.dbAdapter as any;
+  let adapter = locals.dbAdapter;
 
   // 🚀 HARDENING: If adapter is missing or disconnected (e.g. after reinitialize), refresh it
   if (!adapter || (typeof adapter.isConnected === "function" && !adapter.isConnected())) {
@@ -373,28 +387,26 @@ export const _handler = async (event: RequestEvent) => {
     const sessionId = readSessionCookie(cookies, isSecure);
 
     if (sessionId && adapter?.auth?.getSessionTokenData && adapter?.auth?.getUserById) {
-      const sessionResult = await adapter.auth.getSessionTokenData(sessionId as any);
+      // Brand boundary: the cookie value is an opaque session id that the auth
+      // store indexes by `DatabaseId`; nothing is narrowed from user input here.
+      const sessionResult = await adapter.auth.getSessionTokenData(sessionId as DatabaseId);
 
-      let resolvedUser: any = null;
+      let resolvedUser: User | null = null;
       if (sessionResult?.success && sessionResult.data) {
         const expiresAt = new Date(sessionResult.data.expiresAt).getTime();
         if (!Number.isNaN(expiresAt) && expiresAt > Date.now()) {
-          const userResult = await adapter.auth.getUserById(sessionResult.data.user_id as any, {
+          const userResult = await adapter.auth.getUserById(sessionResult.data.user_id, {
             suppressErrorLog: true,
           });
-          resolvedUser =
-            userResult && typeof userResult === "object" && "success" in userResult
-              ? userResult.data
-              : userResult;
+          resolvedUser = userResult.success ? userResult.data : null;
         }
       }
 
       if (resolvedUser) {
         user = resolvedUser;
         locals.user = resolvedUser;
-        tenantId =
-          (locals.tenantId as string) || ((resolvedUser as any).tenantId as string) || null;
-        locals.tenantId = tenantId as any;
+        tenantId = locals.tenantId || resolvedUser.tenantId || null;
+        locals.tenantId = tenantId;
       }
     }
   }
@@ -408,16 +420,16 @@ export const _handler = async (event: RequestEvent) => {
   // ⚠️ Always apply for the testing namespace so x-test-tenant-id is
   // respected even when an authenticated user session already exists
   // (tenant-isolation tests need per-request tenant header overrides).
-  if (namespace === "testing" && !(locals as any).__testBypass) {
+  if (namespace === "testing" && !locals.__testBypass) {
     const { applyTestBypassFromRequest } = await import("@utils/test-bypass.server");
-    if (applyTestBypassFromRequest(request, locals as App.Locals)) {
-      if (!user) user = locals.user as any;
-      tenantId = (locals.tenantId as string) || tenantId;
+    if (applyTestBypassFromRequest(request, locals)) {
+      if (!user) user = locals.user;
+      tenantId = locals.tenantId || tenantId;
     }
   }
 
   // Fail-closed authentication — refresh `apiRoute` only if `__testBypass` flipped above.
-  if (apiRoute.testBypass !== ((locals as { __testBypass?: boolean }).__testBypass === true)) {
+  if (apiRoute.testBypass !== (locals.__testBypass === true)) {
     apiRoute = resolveApiRoute(locals, request.method, url.pathname);
   }
   const isPublic = apiRoute.isPublic;
@@ -430,10 +442,10 @@ export const _handler = async (event: RequestEvent) => {
   // Fail-closed authorization (core namespaces). Plugin `{ type: "route" }`
   // entries skip ENDPOINT_PERMISSIONS and use requiredCapabilities instead.
   if (
-    !(locals as { __endpointAuthorized?: boolean }).__endpointAuthorized &&
+    !locals.__endpointAuthorized &&
     !isPublic &&
     !pluginMatch &&
-    !(locals as any).__testBypass &&
+    !locals.__testBypass &&
     request.method.toUpperCase() !== "OPTIONS"
   ) {
     // Fallback for requests that did not pass `handle-api-requests` (fast
@@ -477,9 +489,9 @@ export const _handler = async (event: RequestEvent) => {
     (!isPublic || commerceMutation) &&
     !stripeWebhook &&
     !pluginRoutePublic &&
-    !(locals as any).__testBypass &&
-    !(user as any)?.isApiKey &&
-    !(user as any)?.isApiToken &&
+    !locals.__testBypass &&
+    !user?.isApiKey &&
+    !user?.isApiToken &&
     MUTATION_HTTP_METHODS.has(request.method.toUpperCase())
   ) {
     // Only mutations reach this branch, so the env probe below (three
@@ -577,7 +589,7 @@ export const _handler = async (event: RequestEvent) => {
     throw new AppError(`API Namespace "/api/${namespace}" not found`, 403, "NAMESPACE_FORBIDDEN");
   }
 
-  let handlerModule = LOADED_HANDLERS[config.handler];
+  let handlerModule: ApiHandlerModule | undefined = LOADED_HANDLERS[config.handler];
   if (!handlerModule && DYNAMIC_HANDLERS[config.handler]) {
     handlerModule = await DYNAMIC_HANDLERS[config.handler]();
     LOADED_HANDLERS[config.handler] = handlerModule;
@@ -592,7 +604,9 @@ export const _handler = async (event: RequestEvent) => {
     );
   }
 
-  const response = await fn(routedEvent, cms, tenantId as DatabaseId, segments);
+  // Dynamic dispatch: the export name is data-driven, so the callable is
+  // asserted to the shared dispatcher signature after the `typeof` guard.
+  const response = await (fn as ApiHandler)(routedEvent, cms, tenantId as DatabaseId, segments);
 
   if (!(response instanceof Response)) {
     throw new AppError(

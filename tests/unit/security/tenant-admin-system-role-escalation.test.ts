@@ -29,7 +29,7 @@ import {
   roleRowsGrantAdmin,
 } from "@src/databases/auth/system-admin";
 import { logger } from "@utils/logger";
-import { handleCreateUser } from "@src/routes/api/[...path]/handlers/auth";
+import { handleCreateUser } from "@src/routes/api/[...path]/handlers/auth-users";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
 import { AuthNamespace } from "@src/services/sdk/namespaces/auth-namespace";
 import { auditLogService } from "@src/services/security/audit-service";

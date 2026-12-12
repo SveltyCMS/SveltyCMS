@@ -623,7 +623,8 @@ import { PermissionAction, PermissionType, type Role, type User } from "@src/dat
 // Permission Registration
 // ---------------------------------------------------------------------------
 const accessManagementPermission = {
-  _id: "manage-access",
+  // Brand boundary: permission ids are opaque `DatabaseId` strings in the registry.
+  _id: "manage-access" as DatabaseId,
   name: "Manage Access",
   action: PermissionAction.MANAGE,
   type: PermissionType.SYSTEM,
@@ -631,7 +632,7 @@ const accessManagementPermission = {
   description: "Manage system access and permissions",
 };
 
-registerPermission(accessManagementPermission as any);
+registerPermission(accessManagementPermission);
 
 // ---------------------------------------------------------------------------
 // Schema Construction
@@ -700,8 +701,10 @@ async function createGraphQLSchema(dbAdapter: any, tenantId?: string | null) {
       ...dataOperationsQueryResolvers(dbAdapter, tenantId),
     },
     Mutation: {
-      ...(systemResolvers as any).Mutation,
-      ...(collectionResolversMap as any).Mutation,
+      // `systemResolvers` only declares Query; Mutation is added dynamically by
+      // the collections map, so probe it as an optional record rather than `any`.
+      ...(systemResolvers as { Mutation?: Record<string, unknown> }).Mutation,
+      ...collectionResolversMap.Mutation,
       ...virtualCollectionsMutationResolvers(dbAdapter, tenantId),
       ...dataOperationsMutationResolvers(dbAdapter, tenantId),
     },
@@ -861,6 +864,8 @@ export async function _getYogaApp(dbAdapter: any, tenantId?: string | null) {
     ];
 
     const app = createYoga({
+      // Cast boundary: Yoga's `schema` option expects its own normalized schema
+      // type, which differs from the `GraphQLSchema` this module constructs.
       schema: schema as any,
       graphqlEndpoint: "/api/graphql",
       landingPage: true,
@@ -1124,9 +1129,9 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   if (
     request.method === "POST" &&
     !(locals as { __laneCsrfChecked?: boolean }).__laneCsrfChecked &&
-    !(locals.user as { isApiKey?: boolean })?.isApiKey &&
-    !(locals.user as { isApiToken?: boolean })?.isApiToken &&
-    (globalThis as any).process?.env?.TEST_MODE !== "true"
+    !locals.user?.isApiKey &&
+    !locals.user?.isApiToken &&
+    (typeof process === "undefined" || process.env?.TEST_MODE !== "true")
   ) {
     const isSecure = isSecureCookieContext(url.protocol, url.hostname);
     const csrf = validateCsrfForRequest(event.cookies, request, isSecure);
@@ -1162,11 +1167,11 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         ? bodyFromSecurity
         : await request.text().catch(() => "");
 
-    const parsedFromSecurity = (locals as any).__graphqlParsedBody;
+    const parsedFromSecurity = locals.__graphqlParsedBody;
     if (parsedFromSecurity && typeof parsedFromSecurity === "object") {
       parsedBody = parsedFromSecurity;
-      query = parsedFromSecurity?.query || "";
-      variables = parsedFromSecurity?.variables;
+      query = typeof parsedFromSecurity.query === "string" ? parsedFromSecurity.query : "";
+      variables = parsedFromSecurity.variables;
     } else {
       try {
         parsedBody = JSON.parse(bodyText);
@@ -1441,7 +1446,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         parsedDocument: locals.__graphqlAst,
         get loaders() {
           if (!_loaders) {
-            _loaders = createLoaders(adapter, (locals.tenantId as any) || null, publicationFilter);
+            _loaders = createLoaders(adapter, locals.tenantId || null, publicationFilter);
           }
           return _loaders;
         },

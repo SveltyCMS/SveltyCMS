@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "note": "Two-level ratchet: per-file caps for files with >= 3 occurrences plus the rule total. A new file is allowed 2. Run --update after lowering a count.",
   "rules": {
     "any": {
@@ -13,7 +13,7 @@
         "paraglide": 3,
         "plugins": 325,
         "root": 39,
-        "routes": 595,
+        "routes": 548,
         "services": 574,
         "widgets": 262
       },
@@ -160,12 +160,11 @@
         "src/routes/(app)/user/components/multibutton.svelte": 9,
         "src/routes/(app)/user/components/user-management.svelte": 6,
         "src/routes/(app)/user/user.remote.ts": 3,
-        "src/routes/api/[...path]/+server.ts": 14,
-        "src/routes/api/[...path]/handlers/auth.ts": 32,
-        "src/routes/api/[...path]/handlers/base.ts": 14,
-        "src/routes/api/[...path]/handlers/content-transfer.ts": 3,
+        "src/routes/api/[...path]/handlers/auth-oidc.ts": 15,
+        "src/routes/api/[...path]/handlers/auth-session.ts": 8,
+        "src/routes/api/[...path]/handlers/auth-users.ts": 4,
+        "src/routes/api/[...path]/handlers/base.ts": 7,
         "src/routes/api/[...path]/handlers/content.ts": 4,
-        "src/routes/api/[...path]/handlers/migrations.ts": 5,
         "src/routes/api/[...path]/handlers/scim.ts": 16,
         "src/routes/api/[...path]/handlers/setup.ts": 4,
         "src/routes/api/[...path]/handlers/streaming.ts": 5,
@@ -180,8 +179,7 @@
         "src/routes/api/[...path]/handlers/testing/testing-users-gdpr.ts": 17,
         "src/routes/api/[...path]/handlers/tokens.ts": 8,
         "src/routes/api/[...path]/handlers/utility.ts": 9,
-        "src/routes/api/[...path]/handlers/virtual-collections.ts": 8,
-        "src/routes/api/graphql/+server.ts": 42,
+        "src/routes/api/graphql/+server.ts": 36,
         "src/routes/api/graphql/loaders.ts": 5,
         "src/routes/api/graphql/resolvers/collections.ts": 21,
         "src/routes/api/graphql/resolvers/data-operations.ts": 21,
@@ -273,7 +271,7 @@
         "src/widgets/scanner.ts": 7,
         "src/widgets/types.ts": 3
       },
-      "total": 2939
+      "total": 2892
     },
     "appError": {
       "label": "throw new AppError()",
@@ -294,7 +292,12 @@
         "src/hooks/handle-system-state.ts": 5,
         "src/routes/(app)/user/user.remote.ts": 6,
         "src/routes/api/[...path]/+server.ts": 11,
-        "src/routes/api/[...path]/handlers/auth.ts": 77,
+        "src/routes/api/[...path]/handlers/auth-2fa.ts": 14,
+        "src/routes/api/[...path]/handlers/auth-oidc.ts": 23,
+        "src/routes/api/[...path]/handlers/auth-session.ts": 10,
+        "src/routes/api/[...path]/handlers/auth-shared.ts": 3,
+        "src/routes/api/[...path]/handlers/auth-users.ts": 20,
+        "src/routes/api/[...path]/handlers/auth.ts": 7,
         "src/routes/api/[...path]/handlers/base.ts": 3,
         "src/routes/api/[...path]/handlers/collections.ts": 35,
         "src/routes/api/[...path]/handlers/content-transfer.ts": 6,

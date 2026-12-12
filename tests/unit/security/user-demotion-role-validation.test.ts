@@ -7,7 +7,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
-import { handleUpdateRoles } from "@src/routes/api/[...path]/handlers/auth";
+import { handleUpdateRoles } from "@src/routes/api/[...path]/handlers/auth-users";
 import { isAdmin } from "@src/databases/auth/constants";
 
 vi.mock("@src/hooks/handle-authentication", () => ({

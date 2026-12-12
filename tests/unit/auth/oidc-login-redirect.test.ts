@@ -18,7 +18,7 @@ vi.mock("@src/databases/auth/sso-session", () => ({
   })),
 }));
 
-import { handleOidcLoginStart } from "@src/routes/api/[...path]/handlers/auth";
+import { handleOidcLoginStart } from "@src/routes/api/[...path]/handlers/auth-oidc";
 
 function mkEvent(search: string) {
   const url = new URL(`https://cms.example.com/api/auth/oidc-login${search}`);

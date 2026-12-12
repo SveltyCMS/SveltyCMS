@@ -25,8 +25,8 @@ export async function handlePluginSettingsRoutes(
 ) {
   const { request, locals } = event;
   const pluginId = segments[1];
-  const user = locals.user as any;
-  const roles = (locals.roles || []) as any[];
+  const { user } = locals;
+  const roles = locals.roles || [];
 
   if (!pluginId) {
     throw new AppError("pluginId is required in path", 400);

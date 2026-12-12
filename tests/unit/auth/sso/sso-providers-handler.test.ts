@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { handleSsoProvidersRoute } from "@src/routes/api/[...path]/handlers/auth";
+import { handleSsoProvidersRoute } from "@src/routes/api/[...path]/handlers/auth-oidc";
 import { isPublicRoute } from "@utils/hook-utils";
 import type { DatabaseId } from "@src/content/types";
 import {

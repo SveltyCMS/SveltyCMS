@@ -6,7 +6,7 @@ order: 70
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-06"
+updated: "2026-12-12"
 tags:
   - "security"
   - "threat-model"
@@ -46,6 +46,15 @@ unchanged.
 > `PATCH`/`PUT`. Updates are guarded by the SDK against the stored row, so an
 > unchanged restricted field no longer 403s the save (ENTRY-13); creates and
 > deletes still run the pre-handler guard first.
+
+> **Review 2026-12-12** — type-boundary hardening, no authorization change. The
+> REST dispatcher and GraphQL entry shed their `as any` escapes: `locals.dbAdapter`,
+> `locals.user`, `tenantId` and the parsed-body cache are now read through their
+> declared `App.Locals` types, and name-driven handler dispatch uses a typed
+> `ApiHandler` signature instead of `Record<string, any>`. Virtual API-key and
+> website-token users gained explicit `isApiKey`/`isApiToken` markers on `User`
+> so the CSRF bypass check no longer casts. Endpoint permission resolution,
+> fail-closed unmapped namespaces, CSRF and MFA checks are unchanged.
 
 ## STRIDE
 

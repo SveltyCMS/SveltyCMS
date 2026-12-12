@@ -31,6 +31,10 @@ export interface User extends BaseEntity {
   id?: DatabaseId; // Alias for _id, used in some contexts
   is2FAEnabled?: boolean; // Indicates if the user has enabled two-factor authentication
   isAdmin?: boolean; // Indicates if the user has admin privileges
+  /** Virtual user marker set by API-key authentication (no persisted user row). */
+  isApiKey?: boolean;
+  /** Virtual user marker set by website-token authentication (no persisted user row). */
+  isApiToken?: boolean;
   isRegistered?: boolean; // Indicates if the user has completed registration
   last2FAVerification?: ISODateString; // Timestamp of last successful 2FA verification
   lastAccess?: ISODateString; // Last access timestamp

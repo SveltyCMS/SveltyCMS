@@ -22,8 +22,8 @@
         "src/databases/auth/endpoint-authorization.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-11",
-      "fingerprint": "112332fd3c5d60eded1b5afe1c884c9596fc6dd2d0eff8b97c709c5442cee6c7",
+      "reviewed_at": "2026-12-12",
+      "fingerprint": "9e7d9e669552953ff8c4c0d7898b8872266c323e7af675102792e2d0f17200d8",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -34,7 +34,7 @@
         "src/hooks/handle-request-classifier.ts",
         "src/databases/auth/endpoint-authorization.ts"
       ],
-      "critical_fingerprint": "c88f908aca1ac40f0ea423591eaf7b37996dc9179da0732c67d1a8d123072835",
+      "critical_fingerprint": "875be63909008c8b23a9014c6e94b9b2ffea52e55b9d5772605183408bb01ba4",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
@@ -57,8 +57,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-12-11",
-      "fingerprint": "ef4189fd667ca025a8289e79db98ebd335bd667765787d235a17f6fd16dd3a77",
+      "reviewed_at": "2026-12-12",
+      "fingerprint": "d429de6c771b8b0286061509215c14dc3889a05ca8e22d588aa2f76a7ab968fd",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -104,8 +104,8 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-12-11",
-      "fingerprint": "6e25a44bdacb7a0181f88a21d20c040911cbe7ef756fd3c2ef8dc2ef7cac9c2a",
+      "reviewed_at": "2026-12-12",
+      "fingerprint": "a011dfea931be7725eb0c645a2162e0587cde42c17fb9d61e6e29ebfaae22196",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -130,8 +130,8 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-12-11",
-      "fingerprint": "82ecaeb5f4ce89f2eda8e417e488f039b1a533c3359c202e9f215322f65607a4",
+      "reviewed_at": "2026-12-12",
+      "fingerprint": "c464b7bf3fe8168d09be11a3cd947008eeadc8f777f972b6f396f592f41dbd23",
       "owner": "media",
       "review_interval_days": 90,
       "critical_paths": [
@@ -140,7 +140,7 @@
         "src/routes/files/**",
         "src/utils/media/**"
       ],
-      "critical_fingerprint": "dba290a0537b2f0fe7dec98ae7254f450c06a992939296f64d9009aeae8fa069",
+      "critical_fingerprint": "2ae001ef326a8ebfbc5c85aa44a4efdb91b1ae2a6d5d1f27f44d9eb6d859111b",
       "related_surfaces": ["api-dispatch", "content-write", "system-ops"]
     },
     {
@@ -156,7 +156,7 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-12-11",
+      "reviewed_at": "2026-12-12",
       "fingerprint": "f3803410265c31e880701fc69a3d10c5a326a9ce848a9af145d0036d62d5d8e3",
       "owner": "admin",
       "review_interval_days": 180,
@@ -212,8 +212,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-11",
-      "fingerprint": "27f9c692416479a1e36ca6a09f154fd855789cc4a47f1066e01cf6882d133e40",
+      "reviewed_at": "2026-12-12",
+      "fingerprint": "787831c311f999abd79ee599ca4d799033621c76c6ded2a3c87a9b1570fc5762",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [

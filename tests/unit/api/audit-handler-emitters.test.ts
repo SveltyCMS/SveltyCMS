@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
-import { handleCreateUser } from "@src/routes/api/[...path]/handlers/auth";
+import { handleCreateUser } from "@src/routes/api/[...path]/handlers/auth-users";
 import { handleMediaPostDelete } from "@src/routes/api/[...path]/handlers/media";
 import { handleSettingsRoutes } from "@src/routes/api/[...path]/handlers/system/system-settings";
 import type { RequestEvent } from "@sveltejs/kit";

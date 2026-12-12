@@ -22,10 +22,10 @@ import {
 export { STATIC_ENVELOPES } from "@utils/http/bridge-helpers";
 export { fastSuccessResponse, FastLaneJsonResponse };
 
-function sanitizePayloadData(data: any): any {
+function sanitizePayloadData(data: unknown): unknown {
   if (!data || typeof data !== "object") return data;
-  if ("stack" in data && typeof (data as any).stack === "string") {
-    const { stack: _stack, ...rest } = data as any;
+  if ("stack" in data && typeof data.stack === "string") {
+    const { stack: _stack, ...rest } = data;
     return rest;
   }
   return data;
@@ -33,7 +33,7 @@ function sanitizePayloadData(data: any): any {
 
 function buildJsonResponse(
   event: RequestEvent,
-  data: any,
+  data: unknown,
   status = 200,
   extraHeaders?: Record<string, string>,
 ): Response {
@@ -56,8 +56,8 @@ function buildJsonResponse(
     // locals is never serialized into responses or logs (handleApiError/handleError
     // scrub in production).
     // codeql[js/stack-trace-exposure]
-    (event.locals as any).apiData = data;
-    (event.locals as any).apiBody = serialized;
+    event.locals.apiData = data;
+    event.locals.apiBody = serialized;
   }
 
   const byteLen = getFastByteLength(serialized);

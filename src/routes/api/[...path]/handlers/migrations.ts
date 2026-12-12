@@ -120,13 +120,9 @@ export async function handleMigrationRoutes(
     }
 
     // Resolve code schema for the plan's target collection
-    const codeSchema =
-      (body.codeSchema as any) || (await resolveCodeSchema(body, plan.collectionId));
+    const codeSchema = body.codeSchema || (await resolveCodeSchema(body, plan.collectionId));
 
-    const appliedBy =
-      (event.locals as any).user?._id ||
-      (event.locals as any).user?.id ||
-      (event.locals as any).user?.email;
+    const appliedBy = event.locals.user?._id || event.locals.user?.id || event.locals.user?.email;
 
     const result = await MigrationEngine.applyMigration(plan, codeSchema, {
       confirmed: body.confirmed === true,

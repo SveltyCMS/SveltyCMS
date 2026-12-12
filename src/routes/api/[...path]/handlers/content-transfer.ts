@@ -119,7 +119,7 @@ export async function handleContentExportRoutes(
   segments: string[],
 ) {
   const { request, locals } = event;
-  const user = locals.user as any;
+  const { user } = locals;
   const userId = user?._id ?? user?.id ?? "system";
   const action = segments[1];
   const subId = segments[2]; // jobId for jobs/download actions
@@ -286,7 +286,7 @@ export async function handleContentImportRoutes(
   segments: string[],
 ) {
   const { request, locals } = event;
-  const user = locals.user as any;
+  const { user } = locals;
   const userId = user?._id ?? user?.id ?? "system";
   const action = segments[1];
   const subId = segments[2]; // jobId for jobs action

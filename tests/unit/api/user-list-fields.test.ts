@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { handleListUsers } from "@src/routes/api/[...path]/handlers/auth";
+import { handleListUsers } from "@src/routes/api/[...path]/handlers/auth-users";
 
 const roles = [
   { _id: "admin", name: "Administrator", isAdmin: true, permissions: [] },
