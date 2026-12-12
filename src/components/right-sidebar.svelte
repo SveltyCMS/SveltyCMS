@@ -65,6 +65,9 @@
 
 	// --- Derived from page & stores ---
 	let user = $derived(page.data.layoutUser ?? page.data.user);
+	// `GET /api/user/:id` is `user:read`-gated; without the grant the lookup only
+	// produces a forbidden request on every entry open.
+	let canReadUsers = $derived((page.data as { canReadUsers?: boolean }).canReadUsers === true);
 	let isAdmin = $derived(page.data.isAdmin === true);
 	let isReadOnly = $derived(
 		Boolean(page.data?.readOnly) ||
@@ -189,6 +192,7 @@
 	}
 
 	$effect(() => {
+		if (!canReadUsers) return;
 		const ids = [currentEntry?.createdBy, currentEntry?.updatedBy].filter(
 			(id): id is string =>
 				typeof id === 'string' &&

@@ -192,9 +192,12 @@ None (TreeView has its own keyboard navigation)
 
 	const hasUnsavedChanges = $derived(
 		!isLoading &&
-			(isStructureDirty(baselineStructure, currentConfig) ||
-				pendingPresetId !== null ||
-				pendingDuplicates.length > 0)
+			(pendingPresetId !== null ||
+				pendingDuplicates.length > 0 ||
+				// `nodesToSave` is the real staged work. Comparing the tree alone
+				// reported dirty on load (SSR vs store hydration shape), which made
+				// the native unload prompt cancel a plain navigation.
+				(Object.keys(nodesToSave).length > 0 && isStructureDirty(baselineStructure, currentConfig)))
 	);
 
 	// A reload or a typed URL is a full-page unload: `beforeNavigate` cannot

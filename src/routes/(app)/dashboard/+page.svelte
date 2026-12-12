@@ -60,7 +60,6 @@
 		button_cancel,
 		button_Collections,
 		button_retry,
-		dashboard_add_first_widget,
 		dashboard_add_widget,
 		dashboard_ai_connecting,
 		dashboard_ai_generating_title,
@@ -1489,7 +1488,6 @@
 						<Button
 							variant="outline"
 							onclick={() => (dropdownOpen = true)}
-							aria-label={dashboard_add_first_widget()}
 							aria-haspopup="true"
 							aria-expanded={dropdownOpen}
 							data-dashboard-menu="widget"

@@ -91,8 +91,13 @@ test.describe("Media gallery — server pagination", () => {
         }
         expect(await status.getAttribute("data-page")).toBe("2");
       }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
+      // `data-page` flips when the slice is requested; `data-loaded` follows once
+      // the rows append. Poll instead of sampling once — under a full run the
+      // render can trail the fetch by a tick.
+      await expect
+        .poll(async () => Number(await status.getAttribute("data-loaded")), { timeout: 30_000 })
+        .toBeGreaterThan(PAGE_SIZE);
       const loadedAfterScroll = Number(await status.getAttribute("data-loaded"));
-      expect(loadedAfterScroll).toBeGreaterThan(PAGE_SIZE);
 
       // Table view: its footer control must fetch the same next slice. Assertions stay
       // order-independent — in a shard the DB holds other specs' media, so "the 101st
@@ -108,8 +113,9 @@ test.describe("Media gallery — server pagination", () => {
         await expect(status).toHaveAttribute("data-page", String(pageBeforeTable + 1), {
           timeout: 30_000,
         });
-        const loadedAfterTable = Number(await status.getAttribute("data-loaded"));
-        expect(loadedAfterTable).toBeGreaterThan(loadedAfterScroll);
+        await expect
+          .poll(async () => Number(await status.getAttribute("data-loaded")), { timeout: 30_000 })
+          .toBeGreaterThan(loadedAfterScroll);
       } else {
         // Absent is only correct when the adapter had nothing left to serve.
         await expect(status).toHaveAttribute("data-has-more", "false");

@@ -283,26 +283,26 @@ describe("handleLocalContext", () => {
     it("redirects an admin with no collections to the collection builder", async () => {
       contentControl.isInitializedForTenant.mockReturnValue(false);
       contentControl.getCollections.mockReturnValue([]);
-      const event = createAdminEvent("/some-page");
+      // A language-prefixed path is a content route: only those need a collection.
+      const event = createAdminEvent("/en/some-page");
       (event.locals as any).__setupState = "COMPLETE";
 
       await expect(handleLocalContext({ event, resolve: mockResolve })).rejects.toMatchObject({
         status: 302,
         location: "/config/collectionbuilder",
       });
-      // The tenant-init flight was already in flight, so the redirect block
-      // reuses it instead of spawning contentSystem.initialize again.
+      // A content route ensures tenant init before the redirect decision; the
+      // redirect still lands on the builder because no collection exists.
       expect(contentControl.ensureContentInitialized).toHaveBeenCalledWith(
         event.locals.tenantId,
         false,
       );
-      expect(contentControl.initialize).not.toHaveBeenCalled();
     });
 
     it("redirects a non-admin with no collections to their profile", async () => {
       contentControl.isInitializedForTenant.mockReturnValue(true);
       contentControl.getCollections.mockReturnValue([]);
-      const event = createMockEvent("/some-page", {
+      const event = createMockEvent("/en/some-page", {
         user: { _id: "u1", email: "editor@test.com", role: "editor", isAdmin: false, roles: [] },
       });
       (event.locals as any).__setupState = "COMPLETE";
@@ -316,7 +316,7 @@ describe("handleLocalContext", () => {
     it("spawns contentSystem.initialize under the global flight key when the tenant is missing", async () => {
       contentControl.isInitializedForTenant.mockReturnValue(false);
       contentControl.getCollections.mockReturnValue([]);
-      const event = createAdminEvent("/some-page");
+      const event = createAdminEvent("/en/some-page");
       event.locals.tenantId = null;
       (event.locals as any).__setupState = "COMPLETE";
 
@@ -325,6 +325,19 @@ describe("handleLocalContext", () => {
         location: "/config/collectionbuilder",
       });
       expect(contentControl.initialize).toHaveBeenCalledWith(null, false);
+    });
+
+    it("does not redirect a non-content path with no collections (SV-087)", async () => {
+      contentControl.isInitializedForTenant.mockReturnValue(true);
+      contentControl.getCollections.mockReturnValue([]);
+      // A mistyped URL must reach the router so the error page renders; only a
+      // language-prefixed content route redirects to the builder.
+      const event = createAdminEvent("/this-page-does-not-exist");
+      (event.locals as any).__setupState = "COMPLETE";
+
+      await handleLocalContext({ event, resolve: mockResolve });
+
+      expect(mockResolve).toHaveBeenCalledWith(event);
     });
 
     it("resolves the root without redirecting when no collections exist", async () => {

@@ -34,12 +34,20 @@ export const load: PageServerLoad = async ({
   cookies,
   setHeaders,
 }): Promise<SlugPageData> => {
-  if (!isSiteStarterEnabled()) {
-    throw redirect(302, "/login");
-  }
-
   const slugPath = params.slug || "";
   const pathname = `/${slugPath}`;
+
+  if (!isSiteStarterEnabled()) {
+    // No public site on this install: an anonymous visitor belongs on the login
+    // screen. But a signed-in editor who mistypes a URL deserves a real 404 —
+    // bouncing them through /login silently delivered the Collection Builder
+    // instead of an error page (SV-087).
+    if (!locals.user || (locals.user as { isAnonymous?: boolean }).isAnonymous) {
+      throw redirect(302, "/login");
+    }
+    throw error(404, `Page not found: ${pathToPageSlug(pathname)}`);
+  }
+
   const parentData = await parent();
   const { tenantId } = locals as { tenantId?: string };
   const lang = parentData.contentLanguage || "en";

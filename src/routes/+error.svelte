@@ -150,6 +150,7 @@
 				<h1
 					id="error-heading"
 					class="text-8xl font-extrabold tracking-wider text-white sm:text-9xl"
+					aria-label={`${page.status} — ${errorTitle}`}
 				>
 					{page.status}
 				</h1>

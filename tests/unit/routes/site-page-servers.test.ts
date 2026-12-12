@@ -290,6 +290,35 @@ describe("(site) page server loaders", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
+  it("redirects an anonymous visitor on a disabled site starter to /login", async () => {
+    mocks.isSiteStarterEnabled.mockReturnValue(false);
+
+    await expect(
+      loadSlugPage(
+        makeEvent<typeof loadSlugPage>({
+          params: { slug: "unknown" },
+          parent: { contentLanguage: "en" },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 302, location: "/login" });
+  });
+
+  it("answers 404 for a signed-in visitor on a disabled site starter (SV-087)", async () => {
+    mocks.isSiteStarterEnabled.mockReturnValue(false);
+
+    await expect(
+      loadSlugPage(
+        makeEvent<typeof loadSlugPage>({
+          locals: {
+            user: { _id: "u1", email: "admin@test.com", role: "admin", isAdmin: true, roles: [] },
+          },
+          params: { slug: "unknown" },
+          parent: { contentLanguage: "en" },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it("returns published products with stock badges and consumer labels", async () => {
     const store = makeCommerceStore([SHOP_PRODUCT]);
     mocks.createCommerceStore.mockReturnValue(store);

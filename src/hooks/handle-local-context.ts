@@ -92,6 +92,12 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
     await getDbInitPromise(false, "CORE");
   }
 
+  // A language-prefixed path or an explicit `/content` segment is a content
+  // route: only those need a collection to render. Hoisted so the redirect
+  // branch below shares the same predicate.
+  const isContentRoute =
+    /^\/[a-z]{2,5}(?:-[a-zA-Z]+)?\//.test(pathname) || pathname.includes("/content");
+
   if (tenantId && !contentSystem.isInitializedForTenant(tenantId)) {
     let initPromise = tenantInitializationFlights.get(tenantId);
     if (!initPromise) {
@@ -105,8 +111,6 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
       tenantInitializationFlights.set(tenantId, initPromise);
     }
 
-    const isContentRoute =
-      /^\/[a-z]{2,5}(?:-[a-zA-Z]+)?\//.test(pathname) || pathname.includes("/content");
     const isApi = pathname.startsWith("/api") && !pathname.includes("/system/");
 
     if (locals.user && (isContentRoute || isApi || pathname === "/")) {
@@ -137,7 +141,10 @@ export const handleLocalContext: Handle = async ({ event, resolve }) => {
         const firstUrl = await contentSystem.getFirstCollectionRedirectUrl(lang, tenantId);
         if (firstUrl) throw redirect(302, firstUrl);
       }
-    } else if (collections.length === 0 && !WHITELIST_REGEX.test(pathname)) {
+    } else if (collections.length === 0 && isContentRoute && !WHITELIST_REGEX.test(pathname)) {
+      // Only a content route needs a collection. A genuine 404 (`/this-page…`)
+      // is not a content route: redirecting it to the builder hid the error page
+      // and made the request look like a successful navigation.
       if (locals.isAdmin) {
         throw redirect(302, "/config/collectionbuilder");
       } else {

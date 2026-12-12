@@ -64,6 +64,18 @@ when a supporting page changes.
 > inherited body text colour on the warning wash — `text-warning-500` failed
 > 4.5:1 on the light surface in RTL. No page guard or permission changed.
 
+> **Review 2026-12-12 (attribution gate + 404 boundary)** — the `(app)` layout
+> now exposes `canReadUsers` (the caller's `user:read` grant). The right sidebar
+> only calls `GET /api/user/:id` for the created-by/updated-by attribution line
+> when that grant is present, so a reviewer or author no longer eats a 403 on
+> every entry open, and the identity lookup is never attempted without the
+> permission that guards it. Separately, a zero-collection redirect now applies
+> only to a language-prefixed content route (a bad URL renders the error page
+> instead of silently landing on the Collection Builder), and an unknown public
+> slug on an install without the site starter answers 404 for a signed-in user
+> instead of bouncing through `/login` into the CMS. No endpoint permission or
+> role definition changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |
