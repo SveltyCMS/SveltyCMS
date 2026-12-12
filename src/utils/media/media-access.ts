@@ -6,13 +6,14 @@
  * module the route never read it: authorization was the tenant path prefix plus the
  * opt-in signed-URL check, so a `private` asset was protected only by content-hash
  * unguessability. `decideMediaAccess()` is the pure decision the route applies when
- * `MEDIA_ENFORCE_PRIVATE_ACCESS` is enabled.
+ * private-media enforcement is active (on by default).
  *
  * Features:
  * - Pure (no IO) so the decision table is unit-testable without storage or a DB
  * - `public` and legacy `undefined` stay open (a missing row is not a privacy claim)
  * - `private` / `protected` require an owning tenant, a system admin, or a signed URL
  * - Signed URL wins first: it is already HMAC-bound to the exact path and tenant
+ * - Enforcement defaults on; only an explicit `false` opts out (emergency escape)
  */
 
 export type MediaAccessValue = "public" | "private" | "protected" | undefined;
@@ -49,6 +50,18 @@ export interface MediaAccessDecision {
 /** A missing/legacy value is not a privacy claim — treat it as public. */
 function restricts(access: MediaAccessValue): boolean {
   return access === "private" || access === "protected";
+}
+
+/**
+ * Private-media enforcement is on unless the operator explicitly disables it.
+ *
+ * The setting is `MEDIA_ENFORCE_PRIVATE_ACCESS` (`optional(boolean())`): `undefined`
+ * means "not configured" and must not leave a stored `access: "private"` advisory.
+ * Only an explicit `false` opts out — the emergency escape for a library whose rows
+ * predate `scripts/media/mark-media-public.ts`.
+ */
+export function isPrivateAccessEnforced(setting: boolean | undefined | null): boolean {
+  return setting !== false;
 }
 
 export function decideMediaAccess(subject: MediaAccessSubject): MediaAccessDecision {

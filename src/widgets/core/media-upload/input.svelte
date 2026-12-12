@@ -37,6 +37,7 @@
 	import { getFieldName } from '@utils/schema/field-utils';
 	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import { getMimeType, isAllowedUploadMime, mediaDisplayUrl } from '@utils/media/media-utils';
+	import { MEDIA_MAX_UPLOAD_BYTES } from '@utils/media/media-upload-limits';
 	import Portal from '@components/ui/portal.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import { flip } from 'svelte/animate';
@@ -59,7 +60,7 @@
 
 	const tenantId = $derived(page.data?.tenantId);
 
-	const MAX_FILE_SIZE = 10 * 1024 * 1024;
+	const MAX_FILE_SIZE = MEDIA_MAX_UPLOAD_BYTES;
 
 	function validateFile(file: { name: string; type: string; size: number }): {
 		valid: boolean;
@@ -73,7 +74,7 @@
 		if (file.size > MAX_FILE_SIZE) {
 			return {
 				valid: false,
-				error: `File too large (max 10MB): ${(file.size / 1024 / 1024).toFixed(2)}MB`
+				error: `File too large (max ${(MAX_FILE_SIZE / 1024 / 1024).toFixed(0)}MB): ${(file.size / 1024 / 1024).toFixed(2)}MB`
 			};
 		}
 

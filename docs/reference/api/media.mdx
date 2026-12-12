@@ -437,9 +437,9 @@ GET /files/tenant-a/9f2c…/original/hero-9f2c….jpg?sig=…&exp=…&w=640   # 
 
 Uploads default to `access: "public"` (SDK, TUS, direct upload, media-upload widget). Pass `access: "private"` explicitly to restrict an asset.
 
-| Setting                        | Effect                                                                                                                                                                                                                               |
-| :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MEDIA_ENFORCE_PRIVATE_ACCESS` | Off by default. When on, `/files/**` resolves the media record by content hash (60 s LRU) and allows a `private`/`protected` asset only for a caller in the owning tenant, a system admin, or a request carrying a valid signed URL. |
+| Setting                        | Effect                                                                                                                                                                                                                                                                                                                                                                |
+| :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MEDIA_ENFORCE_PRIVATE_ACCESS` | **On by default.** `/files/**` resolves the media record by content hash (60 s LRU) and allows a `private`/`protected` asset only for a caller in the owning tenant, a system admin, or a request carrying a valid signed URL. Only an explicit `false` disables the gate — the emergency opt-out for a library whose rows predate the `mark-media-public` migration. |
 
 > [!IMPORTANT]
 > **Run the migration before enabling the flag.** Rows created before the default flip were stored `private` and would become unreachable:

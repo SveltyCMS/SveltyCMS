@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-343 files in the `routes` area.
+349 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -251,6 +251,12 @@ tags:
 | `src/routes/api/[...path]/+server.ts` | Optimized API Gatekeeper using dynamic chunked dispatching and fail-closed endpoint authorization. |
 | `src/routes/api/[...path]/endpoint-permissions.ts` | Single source of truth for the fail-closed namespace → permission |
 | `src/routes/api/[...path]/field-redaction-gate.ts` | Decide whether a dispatcher response must skip the pre-redaction turbo cache. |
+| `src/routes/api/[...path]/handlers/auth-2fa.ts` | Two-Factor Authentication handlers (setup, enable/verify, verify, |
+| `src/routes/api/[...path]/handlers/auth-oidc.ts` | Enterprise identity handlers: OpenID Connect (login, callback, |
+| `src/routes/api/[...path]/handlers/auth-session.ts` | Session-based authentication handlers: API login (with test-mode |
+| `src/routes/api/[...path]/handlers/auth-shared.ts` | Shared internal helpers for the split auth handler modules: rate |
+| `src/routes/api/[...path]/handlers/auth-users.ts` | User management handlers: listing, creation, attribute updates, |
+| `src/routes/api/[...path]/handlers/auth.ts` | Auth/user/permission dispatcher. Routes '/api/auth/*', |
 | `src/routes/api/[...path]/handlers/backups.ts` | Backup and disaster recovery handler — handles '/api/backups/*' routes. |
 | `src/routes/api/[...path]/handlers/base.ts` | Common response utilities, type guards, and helpers for API handlers. |
 | `src/routes/api/[...path]/handlers/collections.ts` | Enterprise collections CRUD, search, bulk operations, revision history, streaming, and atomic increments. |

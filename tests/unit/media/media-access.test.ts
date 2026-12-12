@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { decideMediaAccess } from "../../../src/utils/media/media-access";
+import { decideMediaAccess, isPrivateAccessEnforced } from "../../../src/utils/media/media-access";
 
 const base = { pathTenant: "tenant-a", authenticated: true, callerTenantId: "tenant-a" } as const;
 
@@ -92,5 +92,20 @@ describe("decideMediaAccess", () => {
         signedUrlValid: true,
       }),
     ).toEqual({ allowed: true, reason: "signed-url" });
+  });
+});
+
+describe("isPrivateAccessEnforced", () => {
+  it("enforces when the setting is unconfigured (fail closed by default)", () => {
+    expect(isPrivateAccessEnforced(undefined)).toBe(true);
+    expect(isPrivateAccessEnforced(null)).toBe(true);
+  });
+
+  it("enforces when the setting is explicitly true", () => {
+    expect(isPrivateAccessEnforced(true)).toBe(true);
+  });
+
+  it("only an explicit false opts out", () => {
+    expect(isPrivateAccessEnforced(false)).toBe(false);
   });
 });

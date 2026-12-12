@@ -44,7 +44,11 @@ import {
   transformVariantExists,
 } from "@src/services/media/image-variant-storage";
 import { resolveConfiguredMediaFolder } from "@src/utils/media/storage-adapters";
-import { decideMediaAccess, type MediaAccessValue } from "@src/utils/media/media-access";
+import {
+  decideMediaAccess,
+  isPrivateAccessEnforced,
+  type MediaAccessValue,
+} from "@src/utils/media/media-access";
 import { FastLRU } from "@utils/native-utils";
 import { resolveMimeTypeFromPath } from "@src/utils/media/slim-sniffer.server";
 import { getMimeType } from "@src/utils/media/media-utils";
@@ -62,10 +66,10 @@ const _baseHeaders = {
 };
 
 /**
- * Cached `access` lookup for the private-media gate (opt-in). Keyed by
- * `tenant:hash`; the 60 s TTL bounds staleness after a metadata edit and `max`
- * bounds memory on a large library. The lookup never runs while
- * `MEDIA_ENFORCE_PRIVATE_ACCESS` is off, so default deployments pay nothing.
+ * Cached `access` lookup for the private-media gate. Keyed by `tenant:hash`; the
+ * 60 s TTL bounds staleness after a metadata edit and `max` bounds memory on a
+ * large library. The lookup is skipped only when an operator explicitly sets
+ * `MEDIA_ENFORCE_PRIVATE_ACCESS` to `false` (the emergency opt-out).
  */
 type CachedAccess = MediaAccessValue | "unmarked" | "lookup-failed";
 const mediaAccessCache = new FastLRU<string, CachedAccess>({ max: 5000, ttl: 60_000 });
@@ -567,12 +571,12 @@ export const GET = apiHandler(async ({ params, request, locals }) => {
     }
   }
 
-  // 🛡️ Private-media enforcement (opt-in via MEDIA_ENFORCE_PRIVATE_ACCESS)
-  // The stored `access` field is authoritative only when this flag is on: uploads
-  // default to `public`, and the migration script (scripts/media/mark-media-public.ts)
-  // re-marks pre-existing `private` rows before the flag is enabled.
+  // 🛡️ Private-media enforcement (on by default; `false` is the emergency opt-out)
+  // The stored `access` field is authoritative: uploads default to `public`, and the
+  // migration script (scripts/media/mark-media-public.ts) re-marks pre-existing
+  // `private` rows if an operator must temporarily disable the gate.
   let privateMedia = false;
-  if (getPublicSettingSync("MEDIA_ENFORCE_PRIVATE_ACCESS")) {
+  if (isPrivateAccessEnforced(getPublicSettingSync("MEDIA_ENFORCE_PRIVATE_ACCESS"))) {
     const storedAccess = await resolveMediaAccess(pathTenant, normalizedRelative);
     if (storedAccess === "lookup-failed") {
       // Fail closed: a metadata outage must not turn a private asset public.
