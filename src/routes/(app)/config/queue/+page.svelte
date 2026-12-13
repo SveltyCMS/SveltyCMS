@@ -730,7 +730,7 @@
 								>
 									<td class={SMART_TABLE_TD}>
 										<Tooltip title={job._id}>
-											<span class="font-mono text-xs text-tertiary-500 dark:text-primary-500">
+											<span class="font-mono text-xs text-tertiary-600 dark:text-primary-500">
 												{job._id.slice(0, 8)}...
 											</span>
 										</Tooltip>
