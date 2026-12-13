@@ -51,10 +51,6 @@ export const load: PageServerLoad = async ({
     throw error(404, `Page not found: ${requestedPath}`);
   }
 
-  if (!isSiteStarterEnabled()) {
-    throw redirect(302, "/login");
-  }
-
   const slugPath = params.slug || "";
   const pathname = `/${slugPath}`;
 
