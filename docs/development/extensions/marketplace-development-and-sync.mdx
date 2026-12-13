@@ -128,7 +128,8 @@ What the script does:
   catalog and a catalog entry cannot advertise something the CMS no longer ships.
 
 The spec location is read from `MARKETPLACE_SPEC_PATH` when set, otherwise from the marketplace app
-checkout next to this repository. **If the spec file is absent the script prints a warning and exits `0`
+checkout next to this repository (`../telemetry/apps/marketplace/catalog/catalog.spec.json`). There is no
+stored absolute path as a fallback. **If the spec file is absent the script prints a warning and exits `0`
 without running the parity comparison** — that is a skip, not a pass. In CI without a marketplace checkout
 the parity half is therefore inert; run it locally (or set `MARKETPLACE_SPEC_PATH`) before you publish.
 

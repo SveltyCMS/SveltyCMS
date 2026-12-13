@@ -7,8 +7,8 @@
  * - src/routes/(app)/dashboard/widgets/* (dashboard widget packages)
  * - src/plugins/* (plugins)
  *
- * Compares against v:/telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json
- * (or local fallback) to eliminate catalog drift.
+ * Compares against the marketplace catalog spec (MARKETPLACE_SPEC_PATH, or the marketplace checkout
+ * next to this repository) to eliminate catalog drift. An unresolvable spec is reported as SKIPPED.
  *
  * Usage:
  *   bun run scripts/sync-marketplace-catalog.ts [--check]
@@ -46,21 +46,21 @@ interface MarketplaceSpec {
 
 const CMS_ROOT = process.cwd();
 /**
- * Marketplace catalog spec.
+ * Marketplace catalog spec, produced by the marketplace app (apps/marketplace/catalog/catalog.spec.json).
  *
- * A Windows-absolute path used to be hardcoded here, which made the parity check silently skip on
- * every non-Windows machine (and therefore in CI). Resolution order:
- *   1. MARKETPLACE_SPEC_PATH -- explicit path to the spec file
- *   2. a marketplace checkout next to this repository
- *   3. the legacy Windows layout
+ * Resolution order:
+ *   1. MARKETPLACE_SPEC_PATH -- explicit path, required for CI and for any non-standard checkout layout
+ *   2. the marketplace checkout next to this repository
+ *
+ * There is no fallback to a stored absolute path: an unresolvable spec is reported as SKIPPED, never
+ * silently treated as a pass.
  */
 const MARKETPLACE_SPEC_PATH = ((): string => {
   const fromEnv = process.env.MARKETPLACE_SPEC_PATH?.trim();
   if (fromEnv) return resolve(fromEnv);
   const candidates = [
-    resolve(CMS_ROOT, "..", "telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json"),
     resolve(CMS_ROOT, "..", "telemetry/apps/marketplace/catalog/catalog.spec.json"),
-    resolve("v:/telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json"),
+    resolve(CMS_ROOT, "..", "telemetry.sveltycms.com/apps/marketplace/catalog/catalog.spec.json"),
   ];
   return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
 })();
