@@ -276,6 +276,15 @@ describe("F-007 DOM: media:write gating & 403 upload error copy", () => {
   });
 
   it("LocalUpload does not tell a 403 user to sign in again", async () => {
+    // jsdom has no object-URL implementation, and Vitest's compat shim throws on a
+    // File/Blob preview ("cannot read the bytes of a jsdom Blob"). The upload path
+    // only needs a deterministic preview URL, matching the sibling LocalUpload tests.
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:preview-403"),
+      revokeObjectURL: vi.fn(),
+    });
+
     h.mockUploadMediaFilesHandle.mockReturnValue({
       promise: Promise.resolve({
         success: false,
