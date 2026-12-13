@@ -45,9 +45,25 @@ interface MarketplaceSpec {
 }
 
 const CMS_ROOT = process.cwd();
-const MARKETPLACE_SPEC_PATH = resolve(
-  "v:/telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json",
-);
+/**
+ * Marketplace catalog spec.
+ *
+ * A Windows-absolute path used to be hardcoded here, which made the parity check silently skip on
+ * every non-Windows machine (and therefore in CI). Resolution order:
+ *   1. MARKETPLACE_SPEC_PATH -- explicit path to the spec file
+ *   2. a marketplace checkout next to this repository
+ *   3. the legacy Windows layout
+ */
+const MARKETPLACE_SPEC_PATH = ((): string => {
+  const fromEnv = process.env.MARKETPLACE_SPEC_PATH?.trim();
+  if (fromEnv) return resolve(fromEnv);
+  const candidates = [
+    resolve(CMS_ROOT, "..", "telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json"),
+    resolve(CMS_ROOT, "..", "telemetry/apps/marketplace/catalog/catalog.spec.json"),
+    resolve("v:/telemetry-sveltycms/apps/marketplace/catalog/catalog.spec.json"),
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+})();
 
 function scanCustomWidgets(): string[] {
   const dir = join(CMS_ROOT, "src/widgets/custom");
@@ -96,7 +112,7 @@ async function main() {
 
   if (!existsSync(MARKETPLACE_SPEC_PATH)) {
     console.warn(`⚠️ Marketplace catalog spec not found at: ${MARKETPLACE_SPEC_PATH}`);
-    console.warn("  Skipping marketplace parity check.");
+    console.warn("  SKIPPED: marketplace parity was NOT verified (set MARKETPLACE_SPEC_PATH to enforce it).");
     process.exit(0);
   }
 

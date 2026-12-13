@@ -1,0 +1,161 @@
+---
+path: "docs/development/extensions/marketplace-development-and-sync.mdx"
+title: "Extension Marketplace — Development & Sync"
+description: "Develop SveltyCMS extensions outside the core repository, certify them, and keep the marketplace catalog in sync with what the CMS ships."
+order: 3
+icon: "mdi:sync"
+author: "SveltyCMS Team"
+created: "2026-12-13"
+updated: "2026-12-13"
+tags:
+  - "marketplace"
+  - "extensions"
+  - "catalog"
+  - "sync"
+  - "guide"
+---
+
+# Extension Marketplace — Development & Sync
+
+This page covers the delivery path for everything that is **not** part of the core CMS: how an extension
+is developed outside this repository, how it is certified, and how the marketplace catalog is synchronised
+with what the CMS actually ships.
+
+## 1. What lives in git — and what does not
+
+| Kind | Location | In this repository |
+| --- | --- | --- |
+| Core platform (engine, routing, auth, DB adapters, widget/plugin host API) | `src/` | **Yes** |
+| Core widgets | `src/widgets/core/` | **Yes** |
+| First-party optional extensions | separate package, published to the catalog | **No** |
+| Third-party extensions | vendor repository, published to the catalog | **No** |
+
+The rule behind this split is measurable: the client shell is budgeted. In-repo optional features grow the
+bundle for every visitor whether or not they use them. Installed extensions are fetched at runtime and
+loaded through the slot registry, so an installation only pays for what the user enabled.
+
+## 2. Extension types and required files
+
+* **Plugin** — `src/plugins/<id>/` with `plugin.json`, `index.ts` (client-safe) and `index.server.ts`
+  (server-only). Server code must never be imported from a client module.
+* **Content widget** — `src/widgets/custom/<name>/` with the widget entry component plus its manifest.
+* **Dashboard widget** — `src/routes/(app)/dashboard/widgets/<name>/` with a manifest validated by
+  `assertDashboardWidgetManifest()`.
+
+If you are adding a first-party extension *inside* this repo for development, follow
+[Adding a New Extension](/docs/development/extensions/index) for the scaffold layout.
+
+## 3. Out-of-repo extension project
+
+An optional extension is its own project. Nothing in it is pushed to the CMS repository.
+
+```
+my-extension/
+├── package.json          # name, version, private: true
+├── plugin.json           # the marketplace manifest (see below)
+├── src/
+│   ├── index.ts          # client-safe entry
+│   └── index.server.ts   # server entry (plugins only)
+├── tests/                # required for --require-tests certification
+└── README.mdx            # user-facing docs, shipped with the package
+```
+
+`plugin.json` is the contract the marketplace ingests. Verified field set from `src/plugins/forms/plugin.json`:
+
+```json
+{
+  "id": "forms",
+  "name": "Forms",
+  "description": "…",
+  "version": "1.0.0",
+  "cmsVersionRange": ">=0.21.0",
+  "author": "SveltyCMS",
+  "type": "plugin",
+  "license": "free",
+  "price": 0,
+  "commercial": false,
+  "category": "content",
+  "icon": "mdi:form-select",
+  "capabilities": ["db:read", "db:write"]
+}
+```
+
+`version` **must** be strict SemVer — conformance rejects anything else. `cmsVersionRange` is checked
+against the host version, so an extension is never offered to a CMS that cannot run it.
+
+## 4. Local development loop
+
+1. Build the extension in its own directory and link it into a *scratch* CMS instance — never into
+   `src/` of a checkout you intend to push.
+2. Certify it from the CMS checkout, pointing at the external directory:
+
+```bash
+bun run scripts/marketplace/certify-extension.ts --path=../my-extension --type=plugin --require-tests
+bun run scripts/marketplace/certify-extension.ts --path=../my-extension --type=plugin --json   # machine-readable
+```
+
+`certify-extension.ts` is the same code path used for in-repo extensions: manifest checks, strict SemVer,
+CMS version range, docs presence, test presence, the zero-tolerance marketplace security scan, plus a
+canonical SHA-256 checksum over the package. It exits `0` only when everything is certified.
+
+## 5. Gates (what CI actually runs)
+
+```bash
+bun run marketplace:conformance   # manifest/schema conformance, host version compatibility
+bun run marketplace:safety        # security scan of extension code
+bun run marketplace:certify       # full certification of every in-repo extension
+bun run lint:marketplace          # catalog parity --check + conformance + safety
+```
+
+`lint:marketplace` is composed in `package.json` and wired into the CI job that validates documentation
+and marketplace consistency. A pull request that adds an extension without a catalog entry fails there.
+
+## 6. Catalog sync
+
+The catalog is generated from the CMS side, not hand-maintained:
+
+```bash
+bun run scripts/sync-marketplace-catalog.ts           # report parity and drift
+bun run scripts/sync-marketplace-catalog.ts --check   # CI mode: non-zero exit on drift
+```
+
+What the script does:
+
+* scans `src/widgets/custom`, `src/routes/(app)/dashboard/widgets` and `src/plugins` for shipped extensions;
+* loads the marketplace spec (`catalog.spec.json`) and compares slugs per type — `widget`,
+  `dashboard-widget`, `plugin`;
+* reports entries that exist in one side only, so a shipped extension cannot silently disappear from the
+  catalog and a catalog entry cannot advertise something the CMS no longer ships.
+
+The spec location is read from `MARKETPLACE_SPEC_PATH` when set, otherwise from the marketplace app
+checkout next to this repository. **If the spec file is absent the script prints a warning and exits `0`
+without running the parity comparison** — that is a skip, not a pass. In CI without a marketplace checkout
+the parity half is therefore inert; run it locally (or set `MARKETPLACE_SPEC_PATH`) before you publish.
+
+## 7. Publishing checklist
+
+1. `bun run marketplace:certify -- --path=<dir> --type=<type> --require-tests` exits `0`.
+2. `plugin.json` carries a bumped strict-SemVer `version` and a `cmsVersionRange` that includes the
+   release you target.
+3. `MARKETPLACE_SPEC_PATH=<…>/catalog.spec.json bun run scripts/sync-marketplace-catalog.ts --check`
+   reports no drift.
+4. Package the artefact and record its SHA-256 (the certifier prints it).
+5. Submit to the catalog with that checksum; the marketplace stores it and the client verifies it on
+   install.
+
+## 8. Install path at runtime
+
+1. The client reads the catalog and resolves the package for the running CMS version.
+2. `marketplace-install.server.ts` downloads the artefact and verifies integrity against the catalog
+   checksum before anything is written.
+3. The extension is installed into the user's data directory — **not** into the source tree, so a CMS
+   upgrade never overwrites it.
+4. Install → enable → activate: the slot registry (`registerPluginSlots`) exposes it to the app only once
+   it is enabled, and licensing is enforced server-side.
+
+## 9. Definition of done for an extension
+
+* certification exits `0` with `--require-tests`;
+* catalog parity check is clean with the real spec file, not skipped;
+* the package version is bumped and its SHA-256 recorded;
+* the CMS bundle is unchanged for users who did not install it.
