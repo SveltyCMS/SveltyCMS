@@ -1042,7 +1042,9 @@ export default defineConfig(() => {
         project: "./project.inlang",
         outdir: "./src/paraglide",
         outputStructure: "message-modules",
-        messageModuleSize: 200,
+        // One module per message: shards of 200 messages pulled all 8 locales
+        // into every chunk that touched a single translation (~79 KB in the shell).
+        messageModuleSize: 1,
         emitTsDeclarations: true,
         isServer: "import.meta.env.SSR",
         lazyUrlPatternPolyfill: true,

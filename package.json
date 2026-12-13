@@ -218,7 +218,7 @@
     "version:sync": "bun run scripts/version-sync.ts",
     "maintenance:repair-timestamps": "bun run scripts/maintenance/repair-misstamped-timestamps.ts",
     "repair:drizzle": "node -e \"try{require('fs').accessSync('node_modules/drizzle-orm/sql/index.js');process.exit(0)}catch(e){process.exit(1)}\" || (npm remove drizzle-orm 2>/dev/null; npm install drizzle-orm)",
-    "paraglide": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --output-structure message-modules --message-module-size 200 --emit-ts-declarations --is-server 'import.meta.env.SSR'",
+    "paraglide": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --output-structure message-modules --message-module-size 1 --emit-ts-declarations --is-server 'import.meta.env.SSR'",
     "translate": "npx @inlang/cli machine translate --project ./project.inlang",
     "upgrade": "bun run scripts/upgrade.ts",
     "config": "bun run scripts/config-cli.ts",
