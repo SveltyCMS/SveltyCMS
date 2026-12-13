@@ -112,7 +112,9 @@ async function main() {
 
   if (!existsSync(MARKETPLACE_SPEC_PATH)) {
     console.warn(`⚠️ Marketplace catalog spec not found at: ${MARKETPLACE_SPEC_PATH}`);
-    console.warn("  SKIPPED: marketplace parity was NOT verified (set MARKETPLACE_SPEC_PATH to enforce it).");
+    console.warn(
+      "  SKIPPED: marketplace parity was NOT verified (set MARKETPLACE_SPEC_PATH to enforce it).",
+    );
     process.exit(0);
   }
 
