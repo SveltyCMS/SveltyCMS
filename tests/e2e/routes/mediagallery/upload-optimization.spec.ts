@@ -72,10 +72,14 @@ test.describe("Media upload — client-side optimization", () => {
     await page.goto("/mediagallery", { waitUntil: "domcontentloaded" });
     await waitForHydration(page);
 
+    // The optimizer re-encodes to WebP and the server aligns the extension to
+    // the sniffed bytes, so the stored name ends in `.webp` even though the
+    // source was `.png`. Search by the unique stem, not the original name.
+    const stem = filename.replace(/\.png$/i, "");
     const search = page.getByRole("searchbox", { name: /search media assets/i });
-    await search.fill(filename);
+    await search.fill(stem);
 
-    const card = page.getByTestId("media-item").filter({ hasText: filename }).first();
+    const card = page.getByTestId("media-item").filter({ hasText: stem }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
     const id = await card.getAttribute("data-media-id");
     expect(id, "uploaded card must expose a data-media-id").toBeTruthy();

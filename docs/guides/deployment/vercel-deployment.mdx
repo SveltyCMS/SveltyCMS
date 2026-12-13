@@ -22,6 +22,13 @@ tags:
 
 # Deploy SveltyCMS to Vercel (Serverless Guide)
 
+> [!WARNING]
+> **Vercel is not a supported target in this release.** SveltyCMS builds with the
+> Node/Bun adapter only (`vite.config.ts`); there is no `@sveltejs/adapter-vercel`
+> dependency and the output directory is not `.svelte-kit/vercel`. PlanetScale/MySQL
+> is also unsupported — the MariaDB adapter requires MariaDB 11.4+. This page is kept
+> as a design note; use the Docker or Node production guide.
+
 Deploying SveltyCMS to Vercel leverages SvelteKit's native serverless adapter. Because serverless environments utilize ephemeral filesystems, this guide covers configuring cloud databases (Neon PostgreSQL, MongoDB Atlas), persistent object storage (Cloudflare R2, AWS S3), and required production environment variables.
 
 ## Vercel Serverless Architecture & Ephemeral Filesystem Mechanics
@@ -72,9 +79,12 @@ When prompted, configure these settings:
 
 ```
 Build Command:   bun run build
-Output Directory: .svelte-kit/vercel
+Output Directory: build
 Install Command: bun install
 ```
+
+> The Node adapter writes to `build/`. `.svelte-kit/vercel` only exists when a Vercel
+> adapter is installed, which this release does not ship.
 
 ## Environment Variables
 
@@ -111,7 +121,7 @@ ORIGIN=https://your-app.vercel.app
 > Generate secure random strings with:
 >
 > ```bash
-> bun -e "console.log(crypto.randomBytes(32).toString('hex'))"
+> node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 > ```
 
 ## How it works on Vercel

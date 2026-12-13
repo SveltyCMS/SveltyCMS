@@ -178,6 +178,10 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       : null;
 
     const canWriteMedia = hasPagePermission(locals, "media:write");
+    // Attribution lookups (`GET /api/user/:id`) are `user:read`-gated. A reviewer
+    // or author does not hold that grant, so the right sidebar must not probe a
+    // co-author's record and eat a 403 on every entry open.
+    const canReadUsers = hasPagePermission(locals, "user:read");
 
     // Discovered-but-unregistered widgets: admins get a one-click enable banner.
     // Cached for 60 s and never allowed to break the shell.
@@ -195,6 +199,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia,
+      canReadUsers,
       pendingWidgets,
 
       user: safeUser,
@@ -238,6 +243,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia: !!locals.isAdmin,
+      canReadUsers: false,
       user: fallbackUser,
       layoutUser: fallbackUser,
       totalUsers: 1,

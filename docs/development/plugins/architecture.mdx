@@ -430,14 +430,16 @@ The recommended architecture for admin-facing plugins uses TWO layers:
 1. **Lazy Loading**: Use `() => import(...)` for UI components to keep bundle size low.
 2. **Type Safety**: Import from `@src/plugins/types` for all interfaces.
 3. **Sandbox Compliance**: Stay within 100 queries and 5s timeout per hook (migrations receive dynamic scaling).
-4. **Collection Prefixing**: Use `plugin_{id}_` for all plugin-owned collections. For abstract migrations, use `dbAdapter.schema.ensureCollection()` instead of raw `createModel`:
+4. **Collection Prefixing**: Use `plugin_{id}_` for all plugin-owned collections. Create them with the adapter-neutral `dbAdapter.collection.createModel()`:
 
    ```typescript
    // ✅ Recommended: abstract migration
    migrations: [
      {
        up: async (dbAdapter) => {
-         await dbAdapter.schema.ensureCollection("plugin_my-plugin_logs", {
+         await dbAdapter.collection.createModel({
+           _id: "plugin_my-plugin_logs",
+           name: "plugin_my-plugin_logs",
            fields: [
              { label: "Action", name: "action", type: "text", required: true },
              { label: "Timestamp", name: "timestamp", type: "text" },

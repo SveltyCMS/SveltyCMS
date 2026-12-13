@@ -37,16 +37,11 @@ The `TokenRegistry` generates a list of available tokens based on the schema and
 
 Since schemas and permissions change infrequently, this result is cached.
 
-- **Cache Category**: `computed`
-- **TTL**: 6 hours (default)
-- **Key Format**: `token_registry:{role}:{collection}:{locale}`
-- **Storage**:
-  - **L1 (Redis)**: Fast access for frequent requests.
-  - **L2 (MongoDB)**: Persistence across restarts.
+- **Storage**: one in-process `Map` (`src/services/token/engine.ts:47-51`).
+- **TTL**: 5 minutes.
+- **Category**: none — the registry cache is **not** part of `CacheService`, so it has no `CacheCategory`, no Redis L1 and no MongoDB L2. It is process-local and disappears on restart.
 
-### In-Memory Optimization (WeakRef)
-
-For extreme performance during a single request lifecycle or short bursts, the `TokenRegistry` service maintains an internal `Map` with a short TTL (5 minutes) to avoid hitting Redis for every field in a list.
+There is no second Redis/MongoDB tier for this cache; the in-memory map is the whole implementation.
 
 ## 2. Token Resolution (No-Cache)
 

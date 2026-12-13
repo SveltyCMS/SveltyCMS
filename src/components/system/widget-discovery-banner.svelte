@@ -88,7 +88,7 @@ Features:
 		aria-live="polite"
 		data-testid="widget-discovery-banner"
 	>
-		<p class="text-sm text-warning-500">
+		<p class="text-sm text-warning-900 dark:text-warning-400">
 			<strong>{builder_ts_available_widgets()}</strong>
 			<span class="ms-2">{preview.join(', ')}{overflow > 0 ? ` +${overflow}` : ''}</span>
 		</p>

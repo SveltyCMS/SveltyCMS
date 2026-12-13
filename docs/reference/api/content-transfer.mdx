@@ -59,7 +59,7 @@ Checks that the requested content can be exported without blocking issues.
 ```json
 {
   "collections": ["blog-posts", "authors"],
-  "filters": {
+  "filter": {
     "blog-posts": { "status": "published" }
   },
   "includeMedia": true
@@ -69,7 +69,7 @@ Checks that the requested content can be exported without blocking issues.
 | Field          | Type       | Required | Description                                     |
 | :------------- | :--------- | :------- | :---------------------------------------------- |
 | `collections`  | `string[]` | ✅       | Collection names to export                      |
-| `filters`      | `object`   | —        | Per-collection query filters                    |
+| `filter`       | `object`   | —        | Per-collection query filter                     |
 | `includeMedia` | `boolean`  | —        | Include referenced media assets (default: true) |
 
 **Response**:
@@ -100,7 +100,7 @@ Generates a detailed plan of the export with exact entry counts, media reference
 ```json
 {
   "collections": ["blog-posts", "authors"],
-  "filters": {
+  "filter": {
     "blog-posts": { "status": "published" }
   },
   "includeMedia": true

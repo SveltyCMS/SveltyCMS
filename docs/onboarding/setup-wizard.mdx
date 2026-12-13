@@ -24,12 +24,12 @@ If the deployment sets `SETUP_TOKEN`, open `/setup?setup_token=<value>` once to 
 
 Pick an engine and test the connection before Next. **Test** is a read-only probe — it writes no database file, tables, seed data, or `config/private.ts`; the explicit Next does that. The one exception is the confirmation the wizard shows when the target already holds tables: choosing **Overwrite** is destructive by design.
 
-| Engine     | When it fits                              | What you enter                                       |
-| :--------- | :---------------------------------------- | :--------------------------------------------------- |
-| SQLite     | Local development and a single small site | Nothing. The wizard creates `./db/sveltycms.db`.     |
-| PostgreSQL | More than one app instance                | Host, port `5432`, database, user, password          |
-| MariaDB    | A typical VPS                             | Host, port `3306`, database, user, password          |
-| MongoDB    | A document database or Atlas              | A `mongodb://` or `mongodb+srv://` connection string |
+| Engine     | When it fits                              | What you enter                                                                        |
+| :--------- | :---------------------------------------- | :------------------------------------------------------------------------------------ |
+| SQLite     | Local development and a single small site | Nothing. The wizard creates `config/database/sveltycms.db` (override with `DB_PATH`). |
+| PostgreSQL | More than one app instance                | Host, port `5432`, database, user, password                                           |
+| MariaDB    | A typical VPS                             | Host, port `3306`, database, user, password                                           |
+| MongoDB    | A document database or Atlas              | A `mongodb://` or `mongodb+srv://` connection string                                  |
 
 If the database already has tables, the wizard asks before it replaces them.
 

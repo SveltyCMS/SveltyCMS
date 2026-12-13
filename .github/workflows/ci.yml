@@ -280,6 +280,9 @@ jobs:
               bun run check:seams
               bun run version:verify
               echo "::endgroup::"
+              echo "::group::marketplace catalog, conformance & safety"
+              bun run lint:marketplace
+              echo "::endgroup::"
               echo "::group::security assurance (ledger, threat model, test strength, external validation)"
               bun run security:assurance
               echo "::endgroup::"

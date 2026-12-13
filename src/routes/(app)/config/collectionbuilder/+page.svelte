@@ -192,10 +192,26 @@ None (TreeView has its own keyboard navigation)
 
 	const hasUnsavedChanges = $derived(
 		!isLoading &&
-			(isStructureDirty(baselineStructure, currentConfig) ||
-				pendingPresetId !== null ||
-				pendingDuplicates.length > 0)
+			(pendingPresetId !== null ||
+				pendingDuplicates.length > 0 ||
+				// `nodesToSave` is the real staged work. Comparing the tree alone
+				// reported dirty on load (SSR vs store hydration shape), which made
+				// the native unload prompt cancel a plain navigation.
+				(Object.keys(nodesToSave).length > 0 && isStructureDirty(baselineStructure, currentConfig)))
 	);
+
+	// A reload or a typed URL is a full-page unload: `beforeNavigate` cannot
+	// resume it, so the native prompt is the only way to keep the draft. Register
+	// it only while the draft is actually dirty.
+	$effect(() => {
+		if (typeof window === 'undefined' || !hasUnsavedChanges) return;
+		const handler = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+			event.returnValue = '';
+		};
+		window.addEventListener('beforeunload', handler);
+		return () => window.removeEventListener('beforeunload', handler);
+	});
 
 	beforeNavigate(
 		createUnsavedLeaveHandler({

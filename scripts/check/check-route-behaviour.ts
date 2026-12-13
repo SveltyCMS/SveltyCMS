@@ -278,7 +278,13 @@ const STATELESS_PAGE_ROUTES = new Set([
  * by integration/E2E suites that the static block scanner cannot attribute to
  * the route module. Their load contract and failure path are still gated here.
  */
-const LOAD_ONLY_ROUTES = new Set(["src/routes/setup", "src/routes/login/oauth"]);
+const LOAD_ONLY_ROUTES = new Set([
+  "src/routes/setup",
+  "src/routes/login/oauth",
+  // Pure redirect stubs: they answer a load contract (302 → target) and can only
+  // fail that contract. Persistence/concurrency cells would be noise.
+  "src/routes/(app)/config/user",
+]);
 
 /**
  * Which classes can a route fail at?

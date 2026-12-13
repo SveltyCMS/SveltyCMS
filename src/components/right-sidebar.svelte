@@ -65,6 +65,9 @@
 
 	// --- Derived from page & stores ---
 	let user = $derived(page.data.layoutUser ?? page.data.user);
+	// `GET /api/user/:id` is `user:read`-gated; without the grant the lookup only
+	// produces a forbidden request on every entry open.
+	let canReadUsers = $derived((page.data as { canReadUsers?: boolean }).canReadUsers === true);
 	let isAdmin = $derived(page.data.isAdmin === true);
 	let isReadOnly = $derived(
 		Boolean(page.data?.readOnly) ||
@@ -189,6 +192,7 @@
 	}
 
 	$effect(() => {
+		if (!canReadUsers) return;
 		const ids = [currentEntry?.createdBy, currentEntry?.updatedBy].filter(
 			(id): id is string =>
 				typeof id === 'string' &&
@@ -396,7 +400,6 @@
 		}
 
 		failedSaveTarget = null;
-		const wasCreate = currentMode === 'create';
 		const success = await saveEntry(dataToSave);
 		if (!success) {
 			failedSaveTarget = saveTargetKey;
@@ -409,12 +412,11 @@
 		}
 
 		ui.forceUpdate();
-		const savedEntryId = (collections.activeValue?._id ?? dataToSave._id) as string | undefined;
-		if (wasCreate && savedEntryId) {
-			await navigationManager.toEdit(String(savedEntryId));
-		} else {
-			await navigationManager.toList();
-		}
+		// One Save contract: the header Save returns to the list, so the sidebar Save
+		// must too. Staying on `?edit=` after a create made the saved row invisible
+		// to the list the user expects (and split the E2E contract by which button
+		// the click landed on). The row is on the list; Edit re-opens it.
+		await navigationManager.toList();
 	}
 </script>
 

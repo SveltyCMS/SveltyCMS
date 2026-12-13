@@ -14,6 +14,7 @@ import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { loadSeoHeadForPage } from "@src/services/content/seo/seo-head.server";
 import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
 import { logger } from "@utils/logger";
+import { isAdminAppPathname } from "@src/hooks/handle-request-classifier";
 import { rethrow } from "@utils/error-handling";
 import type { PageServerLoad } from "./$types";
 
@@ -34,12 +35,36 @@ export const load: PageServerLoad = async ({
   cookies,
   setHeaders,
 }): Promise<SlugPageData> => {
-  if (!isSiteStarterEnabled()) {
-    throw redirect(302, "/login");
+  const requestedPath = `/${params.slug ?? ""}`.replace(/\/+$/, "");
+
+  // Legacy admin alias: `/config/user` was the historical user-management URL.
+  // Keep it as a deterministic redirect instead of letting it fall through to
+  // the site loader, which bounced authenticated admins into the collection
+  // builder via /login.
+  if (requestedPath === "/config/user") {
+    throw redirect(302, "/user");
+  }
+
+  // Reserved admin paths never render as site content: an unknown `/config/*`,
+  // `/dashboard/*`, `/user/*`, … URL is a stale admin bookmark, not a page.
+  if (isAdminAppPathname(requestedPath)) {
+    throw error(404, `Page not found: ${requestedPath}`);
   }
 
   const slugPath = params.slug || "";
   const pathname = `/${slugPath}`;
+
+  if (!isSiteStarterEnabled()) {
+    // No public site on this install: an anonymous visitor belongs on the login
+    // screen. But a signed-in editor who mistypes a URL deserves a real 404 —
+    // bouncing them through /login silently delivered the Collection Builder
+    // instead of an error page (SV-087).
+    if (!locals.user || (locals.user as { isAnonymous?: boolean }).isAnonymous) {
+      throw redirect(302, "/login");
+    }
+    throw error(404, `Page not found: ${pathToPageSlug(pathname)}`);
+  }
+
   const parentData = await parent();
   const { tenantId } = locals as { tenantId?: string };
   const lang = parentData.contentLanguage || "en";

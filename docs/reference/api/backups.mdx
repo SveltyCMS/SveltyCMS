@@ -107,7 +107,7 @@ Initiates a full-instance backup. Backups are stored in the `.svelty-backup` dir
 {
   "success": true,
   "jobId": "backup_job_d4e5f6",
-  "backupId": "backup_20260710_120000",
+  "backupPath": "/backups/backup_20260710_120000",
   "status": "processing",
   "message": "Backup started. Track progress via GET /api/backups/jobs/backup_job_d4e5f6"
 }
@@ -123,7 +123,7 @@ Initiates a full-instance backup. Backups are stored in the `.svelty-backup` dir
 {
   "jobId": "backup_job_d4e5f6",
   "status": "completed",
-  "backupId": "backup_20260710_120000",
+  "backupPath": "/backups/backup_20260710_120000",
   "progress": { "collections": 12, "entries": 1427, "media": 2163, "sizeBytes": 524288000 },
   "durationMs": 32000,
   "completedAt": "2026-07-10T12:00:32.000Z"
@@ -186,20 +186,20 @@ Checks the integrity and compatibility of a backup before planning a restore.
 
 ```json
 {
-  "backupId": "backup_20260710_120000"
+  "backupPath": "/backups/backup_20260710_120000"
 }
 ```
 
-| Field      | Type     | Required | Description                   |
-| :--------- | :------- | :------- | :---------------------------- |
-| `backupId` | `string` | ✅       | Backup identifier to validate |
+| Field        | Type     | Required | Description                                      |
+| :----------- | :------- | :------- | :----------------------------------------------- |
+| `backupPath` | `string` | ✅       | Path returned by the backup list/create response |
 
 **Response**:
 
 ```json
 {
   "valid": true,
-  "backupId": "backup_20260710_120000",
+  "backupPath": "/backups/backup_20260710_120000",
   "encrypted": true,
   "integrityCheck": "passed",
   "tenantMatch": true,
@@ -224,24 +224,24 @@ Generates a detailed plan showing what will be overwritten, created, or merged d
 
 ```json
 {
-  "backupId": "backup_20260710_120000",
+  "backupPath": "/backups/backup_20260710_120000",
   "mode": "full",
   "exclude": ["audit-logs"]
 }
 ```
 
-| Field      | Type       | Required | Description                                              |
-| :--------- | :--------- | :------- | :------------------------------------------------------- |
-| `backupId` | `string`   | ✅       | Backup identifier to plan from                           |
-| `mode`     | `string`   | —        | Restore mode: `full` or `content-only` (default: `full`) |
-| `exclude`  | `string[]` | —        | Resource categories to skip during restore               |
+| Field        | Type       | Required | Description                                              |
+| :----------- | :--------- | :------- | :------------------------------------------------------- |
+| `backupPath` | `string`   | ✅       | Path returned by the backup list/create response         |
+| `mode`       | `string`   | —        | Restore mode: `full` or `content-only` (default: `full`) |
+| `exclude`    | `string[]` | —        | Resource categories to skip during restore               |
 
 **Response**:
 
 ```json
 {
   "planId": "restore_plan_a1b2c3",
-  "backupId": "backup_20260710_120000",
+  "backupPath": "/backups/backup_20260710_120000",
   "mode": "full",
   "operations": [
     {
@@ -284,15 +284,15 @@ Applies the restore plan. Requires explicit confirmation and validates tenant is
 
 ```json
 {
-  "planId": "restore_plan_a1b2c3",
+  "backupPath": "/backups/backup_20260710_120000",
   "confirmed": true
 }
 ```
 
-| Field       | Type      | Required | Description                                                        |
-| :---------- | :-------- | :------- | :----------------------------------------------------------------- |
-| `planId`    | `string`  | ✅       | Plan identifier from the `POST /api/backups/restore-plan` response |
-| `confirmed` | `boolean` | ✅       | Must be `true` — explicit user confirmation required               |
+| Field        | Type      | Required | Description                                                        |
+| :----------- | :-------- | :------- | :----------------------------------------------------------------- |
+| `backupPath` | `string`  | ✅       | Path of the backup to restore (the plan is recomputed server-side) |
+| `confirmed`  | `boolean` | ✅       | Must be `true` — explicit user confirmation required               |
 
 **Response**:
 

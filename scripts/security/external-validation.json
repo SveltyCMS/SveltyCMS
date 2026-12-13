@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-11-16",
+  "updated_at": "2026-12-12",
   "penetration_test": {
     "status": "pending",
     "date": null,
@@ -21,12 +21,12 @@
     "report_url": "https://securityscorecards.dev/viewer/?uri=github.com/SveltyCMS/SveltyCMS"
   },
   "slsa": {
-    "status": "pending",
-    "level": null
+    "status": "achieved",
+    "level": 2
   },
   "sigstore": {
-    "status": "pending",
-    "identity": null
+    "status": "enabled",
+    "identity": "GitHub build attestations (Sigstore-backed) for the npm tarball"
   },
-  "last_reviewed_at": "2026-11-16"
+  "last_reviewed_at": "2026-12-12"
 }

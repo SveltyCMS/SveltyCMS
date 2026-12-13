@@ -98,7 +98,7 @@ tags:
 
 - **2027 verification pillars — open follow-ups**:
   - Wire `test:chaos-soak` into the nightly full tier.
-  - Attach `release:trust-manifest` output to every GitHub Release in `auto-release.yaml`.
+  - ~~Attach `release:trust-manifest` output to every GitHub Release in `auto-release.yaml`.~~ (shipped 2026-12-12)
   - Run the Firefox/WebKit projects on a nightly gate (`CROSS_BROWSER=true`; CI never sets it).
   - Burn down the remaining 16 serious `color-contrast` nodes (8/46 route/mode rows; burned down from 75 across 26 rows) recorded by the UX-audit ratchet.
   - Unify the 4-DB differential runner (fast tier uses `test:kernel`/SQLite; the full matrix uses `run-integration.ts`/`bun test`).
@@ -119,7 +119,7 @@ tags:
 
 - **Row-level access**: admin UI for rule authoring with validation and a generated-filter preview; richer operator expansion (`$ne`, relation traversal).
 - **Third-party security audit**: commission the independent penetration test before enterprise GA.
-- **AI-assisted assurance**: build the AI triage + human sign-off flow; add the zero-backport surface test; close the external-validation remainder (paid pentest, bounty, SLSA provenance, Sigstore signing).
+- **AI-assisted assurance**: build the AI triage + human sign-off flow; add the zero-backport surface test; close the external-validation remainder (paid pentest and bounty — SLSA provenance, release attestations and the trust manifest are shipped).
 - **GraphQL supergraph**: Apollo Federation v2 compatibility for multi-service deployments.
 - **Cross-source data merge**: federated queries across heterogeneous databases.
 - **Community & launch**: marketplace static OpenGraph card sync, docs "Was this page helpful?" feedback, and the public ecosystem launch.

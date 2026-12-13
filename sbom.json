@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:109c9d9c-41e8-4419-acba-bb0baaf7cb7d",
+  "serialNumber": "urn:uuid:5a089e25-8faa-4a92-aef3-2238fd116075",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-12T15:35:40.808Z",
+    "timestamp": "2026-12-13T10:48:42.824Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -1967,15 +1967,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.2.0",
+      "bom-ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
       "name": "@maplibre/maplibre-gl-style-spec",
-      "version": "27.2.0",
-      "purl": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.2.0",
+      "version": "27.3.0",
+      "purl": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-TSBYnB2VuT2NLZ9OUYwBPt8y4msL4eO2ZKfa/+Fs9xGUOUBVfwmUH+lBAHUwAV1Xtx6GBk99C6RtP9owuhyPrg=="
+          "content": "sha512-pKRK5YT+UB/kfVmtr7pJ6zKMYNtNYkgE6Fb7yO3kkpNb3k3mZtjy83msO4q0bttvfefvueU5wGB1W8FvOl8TPA=="
         }
       ]
     },
@@ -1995,15 +1995,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@maplibre/vt-pbf@4.3.4",
+      "bom-ref": "pkg:npm/@maplibre/vt-pbf@4.3.5",
       "name": "@maplibre/vt-pbf",
-      "version": "4.3.4",
-      "purl": "pkg:npm/@maplibre/vt-pbf@4.3.4",
+      "version": "4.3.5",
+      "purl": "pkg:npm/@maplibre/vt-pbf@4.3.5",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-JhgKgXpkbU+lHyn4dTFeVY1gAsWsybHR7WlbGx1kOm/PuwUE4xMieooPpHBlug1cJjQksC+wLnktrXeFyPBESw=="
+          "content": "sha512-2loiHy9DHRxNihvx59J1S8xl2xf75DztBQjkrWeBiO7sv7yP0i8CrPH9zN/x594APWnQMxWe7dnmJaG8MeeXvA=="
         }
       ]
     },
@@ -5341,15 +5341,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/argon2@0.45.2",
+      "bom-ref": "pkg:npm/argon2@0.45.3",
       "name": "argon2",
-      "version": "0.45.2",
-      "purl": "pkg:npm/argon2@0.45.2",
+      "version": "0.45.3",
+      "purl": "pkg:npm/argon2@0.45.3",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-41gOiSQBpQf+7H7HyLZbUqRZxrNk5ps39TsJKILjWuOyAOialUkztuIVL/Y/l+n5iSA2C4/jFg3FUYso/cX7TA=="
+          "content": "sha512-shNV0w6bACcEWcHIKYNXsqgP6d66qjG3U6gFwicYx9Em3L0mjEK3OTDpJeiMArBNuQrtg9E11f7PL6/3mLJvTg=="
         }
       ]
     },
@@ -5714,6 +5714,20 @@
         {
           "alg": "SHA-512",
           "content": "sha512-RpPp0asT/6ufRm//AJVwpViZbGM/MkjQFxJccQRHmISF/22NBtsHqAWmL+/pmkPWoIUJdWyeVleTl1wydHATVQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/character-entities@2.0.2",
+      "name": "character-entities",
+      "version": "2.0.2",
+      "purl": "pkg:npm/character-entities@2.0.2",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ=="
         }
       ]
     },
@@ -7189,15 +7203,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/jsdom@31.2.0",
+      "bom-ref": "pkg:npm/jsdom@31.3.0",
       "name": "jsdom",
-      "version": "31.2.0",
-      "purl": "pkg:npm/jsdom@31.2.0",
+      "version": "31.3.0",
+      "purl": "pkg:npm/jsdom@31.3.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-caXr7Roz//+6iDEMOs+qZr0Fs9CPMx2AErFoDQmmGA14mM4iefbbcikeY5odc8OtlqLaObaB/5P1nlgNzkh9RA=="
+          "content": "sha512-hyf2HAV7ephSEDFJmJDEgNqPb303dTULcAgSJWnbNMzSd1Rcaj/CNZ6NUKnA3b59WvlMnq4jufTJ1x9TNY1fmQ=="
         }
       ]
     },
@@ -7945,15 +7959,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/minimatch@11.0.12",
+      "bom-ref": "pkg:npm/minimatch@11.0.13",
       "name": "minimatch",
-      "version": "11.0.12",
-      "purl": "pkg:npm/minimatch@11.0.12",
+      "version": "11.0.13",
+      "purl": "pkg:npm/minimatch@11.0.13",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg=="
+          "content": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w=="
         }
       ]
     },
@@ -8813,15 +8827,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/prosemirror-transform@1.12.8",
+      "bom-ref": "pkg:npm/prosemirror-transform@1.13.0",
       "name": "prosemirror-transform",
-      "version": "1.12.8",
-      "purl": "pkg:npm/prosemirror-transform@1.12.8",
+      "version": "1.13.0",
+      "purl": "pkg:npm/prosemirror-transform@1.13.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-OmqKxAqqZzJlkTqxV3VSd/6puAHDEpM3brVPGWDj5O4Ji+VTA+zFIN93nVfyzCY9aRppUj/ZI74pZqzSHa2XEg=="
+          "content": "sha512-vWI7Z5+bhUhc7Ntx4zLAUKKUMTMBEFtDXLU33fiWqOcyq3TMZhB0TRtQwWVVJPf45rGAB6DRxc26EJa+PaGdAA=="
         }
       ]
     },
@@ -9317,15 +9331,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/sql-escaper@1.10.4",
+      "bom-ref": "pkg:npm/sql-escaper@1.10.5",
       "name": "sql-escaper",
-      "version": "1.10.4",
-      "purl": "pkg:npm/sql-escaper@1.10.4",
+      "version": "1.10.5",
+      "purl": "pkg:npm/sql-escaper@1.10.5",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-N7yM4fnRHBTiy6F2NZgwVRau+8SHEr6aoX+0tmb/p92syWReq8Tcgxh+H0+muUQoSPAqkDvowDXcOUxrNjosAw=="
+          "content": "sha512-DotNgN3M23/3vqZnryYwphKRx5gzKLgc/9jVQ73ZaD3JkgTvqLJh2dc+pXH//EbLbvORU9ibedWFbKUN389EFg=="
         }
       ]
     },
@@ -9499,15 +9513,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svelte@5.60.2",
+      "bom-ref": "pkg:npm/svelte@5.61.0",
       "name": "svelte",
-      "version": "5.60.2",
-      "purl": "pkg:npm/svelte@5.60.2",
+      "version": "5.61.0",
+      "purl": "pkg:npm/svelte@5.61.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A=="
+          "content": "sha512-XRrFBqxmxrG3E/XYjxjq0fplc+fjIS//mR6+3jJqybxWoClOMQ+zmByv/j1nY5oLwLfTvZCzBjbMCDLq5wdNUA=="
         }
       ]
     },
@@ -9625,29 +9639,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts-core@7.6.7",
+      "bom-ref": "pkg:npm/tldts-core@7.6.8",
       "name": "tldts-core",
-      "version": "7.6.7",
-      "purl": "pkg:npm/tldts-core@7.6.7",
+      "version": "7.6.8",
+      "purl": "pkg:npm/tldts-core@7.6.8",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-XKwBJNIoQbr1fSjG8c5XMlmRX4MEuSRSqKfwf/F7sfhRVAWR/azbpUdPJCnKo2c3T9bemDgCKPqAAH30Lr9k2A=="
+          "content": "sha512-CChhaCa8RBvOIB7nSEntIWHyh9OBUr0ZrrBEDRhBf8BqCeXqzZcDQMEArtwdMRPrgWNXNMburI7RbkPnrcaKQg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts@7.6.7",
+      "bom-ref": "pkg:npm/tldts@7.6.8",
       "name": "tldts",
-      "version": "7.6.7",
-      "purl": "pkg:npm/tldts@7.6.7",
+      "version": "7.6.8",
+      "purl": "pkg:npm/tldts@7.6.8",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-NXpO45vQGNakb48p6aosE8msUBe6DxBZQd3bRObCe5EXCYwRRrQLWQ26/cwaQbvMHvh6dsZn/c2QEzeBjPDRhw=="
+          "content": "sha512-ThrKz/7EJkhuYCHG89H9uWdrC22NGdmCVe741AiKpOTqVak56tpcx5U6GZGVS91tpOeuyNkrmlbuV5PumPgNdg=="
         }
       ]
     },
@@ -10185,15 +10199,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/whatwg-url@17.3.1",
+      "bom-ref": "pkg:npm/whatwg-url@17.3.2",
       "name": "whatwg-url",
-      "version": "17.3.1",
-      "purl": "pkg:npm/whatwg-url@17.3.1",
+      "version": "17.3.2",
+      "purl": "pkg:npm/whatwg-url@17.3.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-PjZzw+QY5MEyuQkR+i/QYIEUk7/27xBTibgmox/azhKrvn/UzcZrIIE3JvLl7KHCD3LmIvUmkbvdLlSbyLRbLw=="
+          "content": "sha512-geKklwTwLAni5atRuPoIyfEM4UnKir8/tK6UuloFwdtsZzf/7AHzqlKg0CAuY+ofhevq26WEub66RWVn9TTAAg=="
         }
       ]
     },
@@ -11298,7 +11312,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.2.0",
+      "ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
       "dependsOn": [
         "pkg:npm/@mapbox/jsonlint-lines-primitives@2.0.3",
         "pkg:npm/@mapbox/unitbezier@1.0.0",
@@ -11315,7 +11329,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@maplibre/vt-pbf@4.3.4",
+      "ref": "pkg:npm/@maplibre/vt-pbf@4.3.5",
       "dependsOn": [
         "pkg:npm/@mapbox/point-geometry@1.1.0",
         "pkg:npm/@types/geojson@7946.0.16",
@@ -12212,7 +12226,7 @@
         "pkg:npm/prosemirror-schema-list@1.6.1",
         "pkg:npm/prosemirror-state@1.4.4",
         "pkg:npm/prosemirror-tables@1.8.5",
-        "pkg:npm/prosemirror-transform@1.12.8",
+        "pkg:npm/prosemirror-transform@1.13.0",
         "pkg:npm/prosemirror-view@1.44.3"
       ]
     },
@@ -12248,7 +12262,7 @@
     {
       "ref": "pkg:npm/@ts-morph/common@0.29.1",
       "dependsOn": [
-        "pkg:npm/minimatch@11.0.12",
+        "pkg:npm/minimatch@11.0.13",
         "pkg:npm/path-browserify@1.0.1",
         "pkg:npm/tinyglobby@0.2.17"
       ]
@@ -12552,7 +12566,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/argon2@0.45.2",
+      "ref": "pkg:npm/argon2@0.45.3",
       "dependsOn": [
         "pkg:npm/@phc/format@1.0.0",
         "pkg:npm/cross-env@10.1.0",
@@ -12679,6 +12693,10 @@
     },
     {
       "ref": "pkg:npm/character-entities-legacy@3.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/character-entities@2.0.2",
       "dependsOn": []
     },
     {
@@ -13251,11 +13269,12 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/jsdom@31.2.0",
+      "ref": "pkg:npm/jsdom@31.3.0",
       "dependsOn": [
         "pkg:npm/@exodus/bytes@1.16.0",
         "pkg:npm/bcp-47-match@3.0.0",
         "pkg:npm/bcp-47@3.0.1",
+        "pkg:npm/character-entities@2.0.2",
         "pkg:npm/data-urls@8.0.0",
         "pkg:npm/decimal.js@10.6.0",
         "pkg:npm/html-encoding-sniffer@7.0.0",
@@ -13494,9 +13513,9 @@
         "pkg:npm/@mapbox/unitbezier@1.0.0",
         "pkg:npm/@mapbox/vector-tile@3.0.0",
         "pkg:npm/@maplibre/geojson-vt@7.0.1",
-        "pkg:npm/@maplibre/maplibre-gl-style-spec@27.2.0",
+        "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
         "pkg:npm/@maplibre/mlt@1.4.0",
-        "pkg:npm/@maplibre/vt-pbf@4.3.4",
+        "pkg:npm/@maplibre/vt-pbf@4.3.5",
         "pkg:npm/@types/geojson@7946.0.16",
         "pkg:npm/bidi-js@1.1.0",
         "pkg:npm/earcut@3.2.4",
@@ -13560,7 +13579,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.12",
+      "ref": "pkg:npm/minimatch@11.0.13",
       "dependsOn": [
         "pkg:npm/@isaacs/nonrecursive-glob-match@1.1.0",
         "pkg:npm/brace-expansion@5.1.4"
@@ -13637,7 +13656,7 @@
         "pkg:npm/iconv-lite@0.7.3",
         "pkg:npm/long@5.3.2",
         "pkg:npm/lru.min@1.1.5",
-        "pkg:npm/sql-escaper@1.10.4"
+        "pkg:npm/sql-escaper@1.10.5"
       ]
     },
     {
@@ -13828,7 +13847,7 @@
     {
       "ref": "pkg:npm/prosemirror-changeset@2.4.7",
       "dependsOn": [
-        "pkg:npm/prosemirror-transform@1.12.8"
+        "pkg:npm/prosemirror-transform@1.13.0"
       ]
     },
     {
@@ -13836,14 +13855,14 @@
       "dependsOn": [
         "pkg:npm/prosemirror-model@1.25.13",
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8"
+        "pkg:npm/prosemirror-transform@1.13.0"
       ]
     },
     {
       "ref": "pkg:npm/prosemirror-dropcursor@1.8.4",
       "dependsOn": [
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8",
+        "pkg:npm/prosemirror-transform@1.13.0",
         "pkg:npm/prosemirror-view@1.44.3"
       ]
     },
@@ -13860,7 +13879,7 @@
       "ref": "pkg:npm/prosemirror-history@1.5.3",
       "dependsOn": [
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8",
+        "pkg:npm/prosemirror-transform@1.13.0",
         "pkg:npm/prosemirror-view@1.44.3",
         "pkg:npm/rope-sequence@1.3.4"
       ]
@@ -13869,7 +13888,7 @@
       "ref": "pkg:npm/prosemirror-inputrules@1.7.0",
       "dependsOn": [
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8"
+        "pkg:npm/prosemirror-transform@1.13.0"
       ]
     },
     {
@@ -13890,14 +13909,14 @@
       "dependsOn": [
         "pkg:npm/prosemirror-model@1.25.13",
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8"
+        "pkg:npm/prosemirror-transform@1.13.0"
       ]
     },
     {
       "ref": "pkg:npm/prosemirror-state@1.4.4",
       "dependsOn": [
         "pkg:npm/prosemirror-model@1.25.13",
-        "pkg:npm/prosemirror-transform@1.12.8",
+        "pkg:npm/prosemirror-transform@1.13.0",
         "pkg:npm/prosemirror-view@1.44.3"
       ]
     },
@@ -13907,12 +13926,12 @@
         "pkg:npm/prosemirror-keymap@1.2.3",
         "pkg:npm/prosemirror-model@1.25.13",
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8",
+        "pkg:npm/prosemirror-transform@1.13.0",
         "pkg:npm/prosemirror-view@1.44.3"
       ]
     },
     {
-      "ref": "pkg:npm/prosemirror-transform@1.12.8",
+      "ref": "pkg:npm/prosemirror-transform@1.13.0",
       "dependsOn": [
         "pkg:npm/prosemirror-model@1.25.13"
       ]
@@ -13922,7 +13941,7 @@
       "dependsOn": [
         "pkg:npm/prosemirror-model@1.25.13",
         "pkg:npm/prosemirror-state@1.4.4",
-        "pkg:npm/prosemirror-transform@1.12.8"
+        "pkg:npm/prosemirror-transform@1.13.0"
       ]
     },
     {
@@ -14118,7 +14137,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/sql-escaper@1.10.4",
+      "ref": "pkg:npm/sql-escaper@1.10.5",
       "dependsOn": []
     },
     {
@@ -14181,7 +14200,7 @@
       "dependsOn": [
         "pkg:npm/canvas-size@1.2.6",
         "pkg:npm/hit-canvas@0.2.3",
-        "pkg:npm/svelte@5.60.2"
+        "pkg:npm/svelte@5.61.0"
       ]
     },
     {
@@ -14196,7 +14215,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/svelte@5.60.2",
+      "ref": "pkg:npm/svelte@5.61.0",
       "dependsOn": [
         "pkg:npm/@jridgewell/remapping@2.3.5",
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
@@ -14251,13 +14270,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts-core@7.6.7",
+      "ref": "pkg:npm/tldts-core@7.6.8",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts@7.6.7",
+      "ref": "pkg:npm/tldts@7.6.8",
       "dependsOn": [
-        "pkg:npm/tldts-core@7.6.7"
+        "pkg:npm/tldts-core@7.6.8"
       ]
     },
     {
@@ -14267,7 +14286,7 @@
     {
       "ref": "pkg:npm/tough-cookie@6.1.1",
       "dependsOn": [
-        "pkg:npm/tldts@7.6.7"
+        "pkg:npm/tldts@7.6.8"
       ]
     },
     {
@@ -14471,7 +14490,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/whatwg-url@17.3.1",
+      "ref": "pkg:npm/whatwg-url@17.3.2",
       "dependsOn": [
         "pkg:npm/@exodus/bytes@1.16.0",
         "pkg:npm/tr46@6.0.0",

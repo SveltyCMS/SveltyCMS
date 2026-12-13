@@ -8,10 +8,14 @@
 
 services:
   sveltycms:
-    # If building locally with your own Dockerfile:
-    # build: .
+    # Build the image from the in-repo Dockerfile. `docker compose up -d --build`
+    # needs this line; with only `image:` the command pulls instead of building.
+    build: .
     image: ${SVELTYCMS_IMAGE:-sveltycms:latest}
     restart: unless-stopped
+    volumes:
+      # Persist the database and config/private.ts across container recreation.
+      - ./config:/app/config
     ports:
       # Loopback by default: a fresh install is not remotely claimable before
       # setup completes. Set BIND_ADDRESS=0.0.0.0 when a containerized reverse
@@ -48,7 +52,14 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4173/healthz"]
+      # The node:*-slim runner has no curl; use the runtime's own fetch.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4173/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 30s
       timeout: 5s
       # Docker 25+: re-check every 1 s during start_period for fast ready-detection.

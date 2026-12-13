@@ -62,7 +62,7 @@ A manifest test belongs under `tests/unit/plugins/<plugin-id>/` so the default u
 ```typescript
 // tests/unit/plugins/my-plugin/manifest.test.ts
 import { describe, expect, it } from "vitest";
-import manifest from "../../../src/plugins/my-plugin/plugin.json";
+import manifest from "../../../../src/plugins/my-plugin/plugin.json";
 
 describe("plugin manifest", () => {
   it("matches the package directory and SemVer", () => {
@@ -100,7 +100,7 @@ Minimal lifecycle test:
 ```typescript
 import { describe, expect, it } from "vitest";
 import { pluginRegistry } from "@src/plugins";
-import { myPlugin } from "../../../src/plugins/my-plugin";
+import { myPlugin } from "../../../../src/plugins/my-plugin";
 
 describe("plugin lifecycle", () => {
   it("enables idempotently for a tenant", async () => {
@@ -323,8 +323,8 @@ SveltyCMS supports three extension types — **Plugins** (`src/plugins/<kebab-id
 1. **Choose a single `kebab-case` directory name** (never `storage`, `wasm`, `core`, or `node_modules`).
 2. **Declare a minimal `plugin.json` (or `manifest.json` for widgets)** with `id`, `name`, `version` (SemVer), `author`, `description`, `type`, `license`, and exact `capabilities` (`db:read`, `db:write`, `network:fetch`, `ui:slot`, etc. — least privilege only).
 3. **Use only sandboxed runtime APIs** inside server hooks and routes:
-   - Use `ctx.db.crud` for collection data (never import `@databases/db`, `mongoose`, or raw SQL clients).
-   - Use `ctx.fetch` (egress-guarded) and `ctx.fs` (directory-confined) instead of `node:child_process`, `node:fs` escapes, `eval`, or `new Function`.
+   - Use `context.dbAdapter.crud.*` for collection data (never import `@databases/db`, `mongoose`, or raw SQL clients).
+   - Declare network/FS/env needs in the plugin's sandbox manifest and call `assertPluginNetworkAllowed` / `assertPluginFsAllowed` / `readSandboxedEnv` (`src/plugins/sandbox.ts`); there is no `ctx.db` / `ctx.fetch` / `ctx.fs` object.
    - Keep all files within the 13-extension allowlist (`.ts`, `.js`, `.mjs`, `.svelte`, `.json`, `.css`, `.svg`, `.md`, `.mdx`, `.txt`, `.png`, `.jpg`, `.webp`) with no dotfiles or symlinks.
 4. **Add co-located tests** using `tests/extensions/extension-testkit.ts` (`createExtensionTestSandbox`, `assertPluginContract`, `assertCollectionWidgetContract`, `assertDashboardWidgetManifest`, `assertExtensionDirectorySafe`).
 5. **Certify before publishing or installing:**

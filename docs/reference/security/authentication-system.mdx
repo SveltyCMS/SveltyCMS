@@ -190,15 +190,20 @@ Integrated via **@node-saml/node-saml (latest)**, a lightweight SAML SP implemen
 
 Full **authorization-code** relying-party flow plus **RP-Initiated Logout**, implemented in `src/databases/auth/sso-session.ts` and `handlers/auth.ts`.
 
-| Capability              | Detail                                                                                                                                                             |
-| :---------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Login**               | `GET /api/auth/oidc-login?provider=` → 302 to OP authorize; HttpOnly `state`/`nonce` cookie                                                                        |
-| **Callback**            | `GET /api/auth/oidc-callback` — code exchange, **JWKS** id_token verify, local session                                                                             |
-| **Logout**              | `GET\|POST /api/auth/oidc-logout` — local session clear + optional OP `end_session_endpoint`                                                                       |
-| **OP-initiated logout** | Front- and back-channel messages terminate only the session they name, resolved through a shared index — a logout that lands on another node still finds the login |
-| **Discovery**           | `/.well-known/openid-configuration` (cached) fills authorize/token/jwks/logout endpoints                                                                           |
-| **Providers**           | Multi-provider registry via `SSO_PROVIDERS` setting (`SsoProviderConfig`)                                                                                          |
-| **Provisioning**        | Email claim must match an **existing** local user (or invite flow) — no silent create on OIDC callback                                                             |
+| Capability              | Detail                                                                                                                                                                                                   |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Login**               | `GET /api/auth/oidc-login?provider=` → 302 to OP authorize; HttpOnly `state`/`nonce` cookie                                                                                                              |
+| **Callback**            | `GET /api/auth/oidc-callback` — code exchange, **JWKS** id_token verify, local session                                                                                                                   |
+| **Logout**              | `GET\|POST /api/auth/oidc-logout` — local session clear + optional OP `end_session_endpoint`                                                                                                             |
+| **OP-initiated logout** | Front- and back-channel messages terminate only the session they name, resolved through a shared index — a logout that lands on another node still finds the login                                       |
+| **Discovery**           | `/.well-known/openid-configuration` (cached) fills authorize/token/jwks/logout endpoints                                                                                                                 |
+| **Providers**           | Multi-provider registry via `SSO_PROVIDERS` setting (`SsoProviderConfig`)                                                                                                                                |
+| **Provisioning**        | **JIT by default**: a first OIDC login creates the local user (`jitProvisioning !== false`, `handlers/auth-oidc.ts`). Set the provider's `jitProvisioning: false` to require an existing user or invite. |
+
+> [!WARNING]
+> Silent account creation is the default for OIDC and SAML. A deployment that requires
+> pre-provisioned identities must set `jitProvisioning: false` on every provider, or the
+> first successful assertion creates the account.
 
 Also supports social OAuth-style providers (**Google**, **GitHub**) where configured as OIDC/OAuth clients in settings. See [Auth API — OIDC](../api/auth.mdx#4-oidc-sso-openid-connect) for request parameters and security notes.
 

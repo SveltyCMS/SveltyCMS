@@ -34,8 +34,8 @@ The Utilities API provides a set of essential maintenance and support services t
 | **Swagger UI**           | `/api/docs`                 | `GET`  | **Unmapped → `403`**    |
 | **Cache Clear**          | `/api/cache/clear`          | `POST` | `system:admin`          |
 | **Cache Stats**          | `/api/cache/stats`          | `GET`  | `system:admin`          |
-| **Trash List**           | `/api/trash`                | `GET`  | `collection:read`       |
-| **Restore Entry**        | `/api/trash/restore`        | `POST` | `collection:write`      |
+| **Trash List**           | `/api/trash`                | `GET`  | `system:admin`          |
+| **Restore Entry**        | `/api/trash/restore`        | `POST` | `system:admin`          |
 | **Send Email**           | `/api/send-mail`            | `POST` | `system:settings`       |
 | **Version Check**        | `/api/version-check`        | `GET`  | `system:read`           |
 | ~~**Config Sync**~~      | `/api/config_sync`          | `GET`  | `config:read`           |
@@ -263,7 +263,7 @@ graph LR
 All utility namespaces are gated via the dispatcher's centralized `ENDPOINT_PERMISSIONS` mapping (see the Quick Reference table above):
 
 - Only `cache`, `debug` and `security` map to `system:admin`.
-- `trash` maps to `collection:read`/`collection:write`, `send-mail` to `system:settings`, `version-check`, `marketplace` and `openapi.json` to `system:read`/`system:settings`.
+- `trash` maps to `system:admin` (the trash handler also re-checks admin), `send-mail` to `system:settings`, `version-check`, `marketplace` and `openapi.json` to `system:read`/`system:settings`.
 - Editor tools (`remote-video`, `seo`) require `collection:read` — not `media:read`.
 - Unmapped namespaces (e.g. `docs`) fail closed with `403 Forbidden`.
 - Individual handlers perform defense-in-depth authorization checks.

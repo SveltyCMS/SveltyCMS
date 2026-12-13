@@ -176,11 +176,12 @@ hooks: {
 All external mutations (API, webhooks, AI agents) that create or update content MUST default to `draft` status. This prevents unauthorized publishing from non-human actors:
 
 ```typescript
-// ✅ Correct: Draft-by-Default airgap
+// ✅ Correct: non-human actors draft
 hooks: {
   beforeSave: async (context, collection, data) => {
-    // AI agents, webhooks, and headless API mutations always draft
-    if (context.source === 'api' || context.source === 'webhook') {
+    // API keys and agent tokens are flagged on the user row by the dispatcher.
+    const actor = context.user as { isApiKey?: boolean; isApiToken?: boolean } | undefined;
+    if (actor?.isApiKey || actor?.isApiToken) {
       data.status = 'draft';
     }
     return data;
@@ -220,29 +221,31 @@ ssrHook: async (context, entries) => {
 
 ## UI Injection Zones
 
-Plugins can inject UI components into 16 predefined zones. All zones are rendered via the `<Slot>` component (`src/components/system/slot.svelte`).
+Plugins can inject UI components into 21 predefined zones (`InjectionZone` in `src/plugins/types.ts`). All zones are rendered via the `<Slot>` component (`src/components/system/slot.svelte`).
 
-| Zone                 | Location             | Used By              |
-| -------------------- | -------------------- | -------------------- |
-| `dashboard`          | Main dashboard       | Stats, widgets       |
-| `sidebar`            | Admin sidebar        | Navigation links     |
-| `entry_edit`         | Entry editor         | Custom tabs/panels   |
-| `entry_edit_sidebar` | Entry editor sidebar | SEO metadata         |
-| `entry_edit_header`  | Entry editor header  | Workflow actions     |
-| `config`             | Settings page        | Plugin configuration |
-
-| `config_grid` | Config page icon grid | Conditional tiles |
-| `collection_builder` | Collection builder page | Schema extensions |
-| `media_gallery` | Media gallery page | Media plugins |
-| `media_gallery_toolbar` | Media gallery toolbar | Image optimizers |
-
-| `user_profile` | User profile page | Profile extensions |
-| `user_profile_sidebar` | User profile sidebar | Account settings |
-| `entry_list_actions` | Entry list | Custom actions |
-
-| `global-toolbar` | Top toolbar (layout) | System status |
-| `global-footer` | Footer (layout) | Debug info |
-| `sticky-action-bar` | Bottom sticky bar | Bulk operations |
+| Zone                    | Location                | Used by              |
+| :---------------------- | :---------------------- | :------------------- |
+| `dashboard`             | Main dashboard          | Stats, widgets       |
+| `sidebar`               | Admin sidebar           | Navigation links     |
+| `entry_edit`            | Entry editor            | Custom tabs/panels   |
+| `entry_edit_sidebar`    | Entry editor sidebar    | SEO metadata         |
+| `entry_edit_header`     | Entry editor header     | Workflow actions     |
+| `entry_list_actions`    | Entry list              | Custom row actions   |
+| `config`                | Settings page           | Plugin configuration |
+| `config_grid`           | Config icon grid        | Conditional tiles    |
+| `plugin_workspace`      | Fullscreen plugin GUI   | Slot-driven admin UI |
+| `collection_builder`    | Collection builder      | Schema extensions    |
+| `media_gallery`         | Media gallery           | Media plugins        |
+| `media_gallery_toolbar` | Media gallery toolbar   | Image optimizers     |
+| `user_profile`          | User profile page       | Profile extensions   |
+| `user_profile_sidebar`  | User profile sidebar    | Account settings     |
+| `user_security`         | User security section   | 2FA / sessions       |
+| `user_preferences`      | User preferences        | Locale / theme       |
+| `user_admin_strip`      | User admin actions      | Admin-only controls  |
+| `image_editor_tool`     | Image editor            | Editor tools         |
+| `global-toolbar`        | Top toolbar (all pages) | System status        |
+| `global-footer`         | Footer (all pages)      | Debug info           |
+| `sticky-action-bar`     | Bottom sticky bar       | Bulk operations      |
 
 ```typescript
 ui: {
@@ -265,7 +268,7 @@ ui: {
 
 ## Database Migrations
 
-Plugins create their own collections via abstract migrations using `dbAdapter.schema.ensureCollection()`:
+Plugins create their own collections via the adapter's `collection.createModel()`:
 
 ```typescript
 migrations: [
@@ -273,10 +276,11 @@ migrations: [
     id: "001_create_results",
     pluginId: "my-plugin",
     version: 1,
-    description: "Create results collection via abstract schema adapter",
+    description: "Create the plugin results collection",
     up: async (dbAdapter) => {
-      // ✅ Recommended: abstract ensureCollection
-      await dbAdapter.schema.ensureCollection("plugin_my-plugin_results", {
+      await dbAdapter.collection.createModel({
+        _id: "plugin_my-plugin_results",
+        name: "plugin_my-plugin_results",
         fields: [
           { label: "Score", name: "score", type: "number" },
           { label: "Timestamp", name: "timestamp", type: "text" },
@@ -288,20 +292,8 @@ migrations: [
 ];
 ```
 
-**Why `ensureCollection`?** It abstracts away database-specific details, works across all four adapters (MongoDB, PostgreSQL, MariaDB, SQLite), and handles idempotent creation (won't error if the collection already exists).
-
-```typescript
-// ❌ Legacy: raw createModel — adapter-specific, no abstraction
-up: async (dbAdapter) => {
-  await (dbAdapter as any).createModel({
-    _id: "plugin_my-plugin_results",
-    name: "plugin_my-plugin_results",
-    slug: "plugin_my-plugin_results",
-    fields: [...],
-    status: "publish",
-  } as any);
-};
-```
+`collection.createModel()` is the adapter-neutral API shared by all four engines and
+is idempotent for an existing collection. There is no `dbAdapter.schema` namespace.
 
 ## Headless API Contracts
 
@@ -404,7 +396,8 @@ await context.dbAdapter.crud.insert("plugin_my-plugin_logs", {
 });
 ```
 
-**Plugin migrations** must also pass tenant context when creating data:
+Plugins declare a `tenantId` field; the adapter stamps the row scope, so a migration
+does not receive a tenant argument (it runs once per tenant at activation):
 
 ```typescript
 migrations: [
@@ -412,19 +405,17 @@ migrations: [
     id: "001_create_results",
     pluginId: "my-plugin",
     version: 1,
-    description: "Create results collection with tenant isolation",
-    up: async (dbAdapter, context) => {
-      await dbAdapter.schema.ensureCollection(
-        "plugin_my-plugin_results",
-        {
-          fields: [
-            { label: "Score", name: "score", type: "number" },
-            { label: "Tenant", name: "tenantId", type: "string" }, // ← Include tenant field
-          ],
-          status: "publish",
-        },
-        { tenantId: context?.tenantId },
-      );
+    description: "Create results collection with a tenant field",
+    up: async (dbAdapter) => {
+      await dbAdapter.collection.createModel({
+        _id: "plugin_my-plugin_results",
+        name: "plugin_my-plugin_results",
+        fields: [
+          { label: "Score", name: "score", type: "number" },
+          { label: "Tenant", name: "tenantId", type: "text" },
+        ],
+        status: "publish",
+      });
     },
   },
 ];
@@ -470,7 +461,7 @@ Then in `+page.svelte`:
 1. **Always prefix** your collections with `plugin_<your-id>_`
 2. **Return data** from `beforeSave` — it's required
 3. **Handle errors** gracefully — thrown errors in hooks are caught by the sandbox
-4. **Use abstract migrations** — prefer `dbAdapter.schema.ensureCollection()` over raw `createModel`
+4. **Use abstract migrations** — create plugin-owned collections with `dbAdapter.collection.createModel()` (adapter-neutral, idempotent)
 5. **Keep hooks fast** — stay under the 5s timeout; use migrations for heavy provisioning
 6. **Test independently** — mock the `PluginContext` for unit tests
 7. **Use conditional tiles** — check `pluginRegistry` before showing config tiles
@@ -500,12 +491,12 @@ Intercept or block server-side mutations or services:
 import { checkExtensionLicense } from "@src/utils/license-manager";
 
 export const hooks = {
-  beforeSave: async (context: any) => {
+  beforeSave: async (context, collection, data) => {
     const status = await checkExtensionLicense("plugin", "my-plugin-id");
     if (!status.active) {
       throw new Error("403 Forbidden: Active license required for MyPlugin.");
     }
-    return context;
+    return data;
   },
 };
 ```

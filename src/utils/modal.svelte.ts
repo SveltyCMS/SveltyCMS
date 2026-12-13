@@ -464,8 +464,13 @@ export function createUnsavedLeaveHandler(opts: {
       if ((opts.ignoreSamePathname ?? true) && nav.to.url.pathname === nav.from.url.pathname)
         return;
     }
+    // A full-page unload cannot be resumed by `goto`; cancelling here silently
+    // swallows the navigation (the browser then auto-dismisses its own prompt).
+    // The page registers a `beforeunload` listener while dirty, so let the
+    // native prompt decide instead.
+    if (nav.willUnload) return;
     nav.cancel();
-    if (nav.willUnload || !nav.to?.url || confirming) return;
+    if (!nav.to?.url || confirming) return;
     const url = nav.to.url;
     confirming = true;
     void Promise.resolve(
