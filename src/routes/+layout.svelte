@@ -20,17 +20,10 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 <script lang="ts">
 	// Selected theme
 	import '../app.css';
-	// Register Iconify custom element globally
-	import 'iconify-icon';
-
-	// Plugin UI slot registration MUST run with the app shell — bundlers hoist a
-	// bare side-effect import into lazy route nodes when only route pages import
-	// it, leaving plugin workspaces (and other zones) unregistered on first load.
-	// A runtime call creates a hard dependency so the plugin catalog executes at
-	// app start even when the bundler ignores manualChunks (Rolldown client builds
-	// drop manualChunks when SvelteKit sets output.codeSplitting — see vite.config.ts).
-	import { registerPluginSlots } from '@src/plugins/client';
-	registerPluginSlots();
+	// The iconify runtime (~22 KB) is registered after hydration in the onMount
+	// block below: the SSR markup already carries the <iconify-icon> tags, and the
+	// custom element only needs the runtime to upgrade. Pages without icons never
+	// download it at all.
 
 	// Deterministic DOM ids: hand every render (each SSR request, each client hydration) a fresh id
 	// map. Without this, the UI kit's `generateId()` falls back to a process-global counter, so
@@ -300,6 +293,23 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 
 		// Initialize toast navigation handlers (must be called from onMount)
 		toast.init();
+
+		// Register the iconify custom element (~22 KB) after hydration, and only when
+		// the page actually renders icons: the SSR markup already carries the tags, so
+		// the runtime is a pure upgrade. Icons that appear later (dialogs, session
+		// banner, plugin zones) are caught by an observer that disconnects on the
+		// first hit, so it never runs for the lifetime of the page.
+		let iconsHandled = false;
+		const iconObserver = new MutationObserver(registerIcons);
+		function registerIcons() {
+			if (iconsHandled || !document.querySelector('iconify-icon')) return;
+			iconsHandled = true;
+			iconObserver.disconnect();
+			void import('iconify-icon');
+		}
+		registerIcons();
+		if (!iconsHandled) iconObserver.observe(document.body, { childList: true, subtree: true });
+		onDestroy(() => iconObserver.disconnect());
 
 		// Initialize WebMCP (Client-side AI Tools) lazily after hydration
 		if (browser) {

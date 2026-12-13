@@ -67,6 +67,12 @@ This layout provides the administrative shell, including sidebars and header con
 	import AdminZone from '@components/system/admin-zone.svelte';
 	import WidgetDiscoveryBanner from '@components/system/widget-discovery-banner.svelte';
 	import { setAdminZoneCapabilityChecker } from '@src/plugins/admin-zone-registry.svelte.ts';
+	// Plugin UI slots are an admin concern. The catalog (16 plugin indexes) used to
+	// ride in the public entry chunk; registering it here keeps it on admin routes
+	// only. The runtime call is deliberate: a bare side-effect import would be
+	// hoisted into lazy route nodes (see src/plugins/client.ts).
+	import { registerPluginSlots } from '@src/plugins/client';
+	registerPluginSlots();
 	import { pluginWorkspace } from '@src/stores/plugin-workspace.svelte';
 	import { setThemeContext } from '@src/components/ui/theme-context.svelte';
 	// Utils
