@@ -38,6 +38,12 @@ when the rest of the surface is unchanged.
 > all hook layers, and `sso-session.ts` enforces non-empty `jti` plus post-JWKS
 > single-use `jti` replay rejection on OIDC Back-Channel Logout tokens.
 
+> **Review 2026-12-14** — `handle-authentication.ts` reuses the request's
+> boundary-normalized method (`locals.__method`, falling back to
+> `normalizeHttpMethod()`) for the safe-method turbo-auth gate and API-key scope
+> actions. Unknown verbs still map to the `write` action (fail closed), and the
+> safe-method set (`GET`/`HEAD`/`OPTIONS`) is unchanged.
+
 ## STRIDE
 
 | Threat                                                                                                                                      | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

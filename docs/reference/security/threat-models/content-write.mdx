@@ -58,6 +58,15 @@ change there fails the gate even when the rest of the surface is unchanged.
 > field guard compares the payload against the stored row, so an unchanged
 > restricted field is ignored instead of rejected (ENTRY-13).
 
+> **Review 2026-12-14** — the `/status` lane now shares the update path's
+> publication decision: a status write to draft / unpublish / trash / delete on a
+> currently-live row requires `content:publish` (single and bulk; one batched
+> existence read, and only for callers without publish rights). The entry editor
+> renders write-denied fields disabled from the same `explainFieldPermissions`
+> predicate the write guard enforces (ENTRY-13). Outbox delivery now bridges
+> entry/media lifecycle events to the dedicated automation bus (never the SSE
+> wildcard), so entry-triggered flows run (HOOKS-DASH-04).
+
 ## STRIDE
 
 | Threat                                                                                                                     | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Residual risk                                                                                                                                                                                                                                                                                                                                                                                 |

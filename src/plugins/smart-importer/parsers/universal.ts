@@ -16,6 +16,7 @@
  */
 
 import { nowISODateString } from "@utils/date";
+import { hashQueryPayload } from "@utils/collection-query-filter-meta";
 import { detectDelimiter, parseDelimitedRow, splitDelimitedRows } from "../csv-detect";
 import type { SNCEnvelope, SNCEntry } from "../types";
 import { lazyModule } from "@utils/lazy-module";
@@ -95,7 +96,12 @@ export function parseSpreadsheet(
 
     const entries: SNCEntry[] = [];
     const rowErrors: Array<{ row: number; reason: string }> = [];
+    const seenSourceIds = new Map<string, number>();
     let acceptedRows = 0;
+
+    const idColumn = headers.find((header) =>
+      /^(?:id|_id|key|guid|external_?id)$/i.test(header.trim()),
+    );
 
     for (let i = dataStart; i < rows.length; i++) {
       const values = rows[i];
@@ -124,8 +130,19 @@ export function parseSpreadsheet(
       // Auto-detect slug from title or URL field
       const slug = findSlugField(raw, headers);
 
+      // Stable identity across re-imports: an explicit id column wins, otherwise
+      // fingerprint the row's headers+values. Never embed the per-run transaction
+      // token here — a fresh token made every re-import insert new duplicates.
+      const explicitId = idColumn ? String(raw[idColumn] ?? "").trim() : "";
+      const rowIdentity = explicitId
+        ? `id:${idColumn}:${explicitId}`
+        : headers.map((header) => `${header}=${String(raw[header] ?? "")}`).join("\u001f");
+      const rowHash = hashQueryPayload(rowIdentity);
+      const seen = seenSourceIds.get(rowHash) ?? 0;
+      seenSourceIds.set(rowHash, seen + 1);
+
       entries.push({
-        externalId: `csv_${i}_${transactionToken.slice(0, 8)}`,
+        externalId: `csv_${rowHash}${seen > 0 ? `_${seen}` : ""}`,
         title,
         slug,
         status: "draft",
@@ -845,32 +862,43 @@ export function parseJSONDatabase(
   transactionToken: string,
   sourceName: string = "json",
 ): SNCEnvelope | null {
+  let parsed: unknown;
   try {
-    const data = JSON.parse(jsonText);
+    parsed = JSON.parse(jsonText);
+  } catch {
+    // Mirror the WXR parser: malformed input gets an actionable message
+    // instead of collapsing into the generic "No entries found" result.
+    throw new Error("Invalid or incomplete JSON file");
+  }
+
+  try {
     let items: any[] = [];
 
     // Detect format
-    if (data.records && Array.isArray(data.records)) {
-      // Airtable
-      items = data.records.map((r: any) => ({
-        id: r.id,
-        ...r.fields,
-        _createdTime: r.createdTime,
-      }));
-    } else if (data.results && Array.isArray(data.results)) {
-      // Notion
-      items = data.results.map((r: any) => extractNotionProperties(r));
-    } else if (typeof data === "object" && !Array.isArray(data)) {
-      // Firebase Realtime DB (key-value object)
-      items = Object.entries(data).map(([key, value]) => ({
-        id: key,
-        ...(value as any),
-      }));
-    } else if (Array.isArray(data)) {
+    if (Array.isArray(parsed)) {
       // Plain array / MongoDB export
-      items = data;
-    } else if (data.data && Array.isArray(data.data)) {
-      items = data.data;
+      items = parsed;
+    } else if (parsed && typeof parsed === "object") {
+      const data = parsed as Record<string, unknown>;
+      if (Array.isArray(data.records)) {
+        // Airtable
+        items = data.records.map((r: any) => ({
+          id: r.id,
+          ...r.fields,
+          _createdTime: r.createdTime,
+        }));
+      } else if (Array.isArray(data.results)) {
+        // Notion
+        items = data.results.map((r: any) => extractNotionProperties(r));
+      } else if (Array.isArray(data.data)) {
+        items = data.data;
+      } else {
+        // Firebase Realtime DB (key-value object)
+        items = Object.entries(data).map(([key, value]) => ({
+          id: key,
+          ...(value as any),
+        }));
+      }
     }
 
     const entries: SNCEntry[] = items.map((item: any, idx: number) => {

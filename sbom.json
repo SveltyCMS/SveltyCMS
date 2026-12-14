@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:5a089e25-8faa-4a92-aef3-2238fd116075",
+  "serialNumber": "urn:uuid:433198f3-952f-46a5-b6d0-536e368f4375",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-13T10:48:42.824Z",
+    "timestamp": "2026-12-14T12:03:08.450Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -1967,15 +1967,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
+      "bom-ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.4.0",
       "name": "@maplibre/maplibre-gl-style-spec",
-      "version": "27.3.0",
-      "purl": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
+      "version": "27.4.0",
+      "purl": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.4.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-pKRK5YT+UB/kfVmtr7pJ6zKMYNtNYkgE6Fb7yO3kkpNb3k3mZtjy83msO4q0bttvfefvueU5wGB1W8FvOl8TPA=="
+          "content": "sha512-PrGIutrIVyJBi8wyVM+qBtJrqHDx73HRYV0gJvX1ZcDBXqC2SQtel9KRAOVEy4HcpuUmOP+kcnx0yGKiSmzfQg=="
         }
       ]
     },
@@ -2009,15 +2009,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
+      "bom-ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.1.2",
       "name": "@mcp-b/webmcp-polyfill",
-      "version": "7.0.0",
-      "purl": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
+      "version": "7.1.2",
+      "purl": "pkg:npm/@mcp-b/webmcp-polyfill@7.1.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Qin86+8L22KVrJSOce614PWqSWWfCvdoKjAr98bL91i2pizuhUfbLMrc3r4kljHtPoTwxrBOm1S2bmBgO2X+Uw=="
+          "content": "sha512-cvBOIN3zBG0tLL4NPFgAQLjUrT98mUTa3fpdxRmdvIpzdp3+WIsFzK1Q+Da0V1B9nAhBJxHJnq26iREUA1g3MQ=="
         }
       ]
     },
@@ -5131,15 +5131,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
+      "bom-ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.2",
       "name": "@w3c/webmcp-polyfill",
-      "version": "0.2.0",
-      "purl": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
+      "version": "0.2.2",
+      "purl": "pkg:npm/@w3c/webmcp-polyfill@0.2.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-L1ZbvOuqD4zNpmwJn5YbFwAi+7hI2duqlfdDqftZcFkEPcN/nfnFCYuxPcmvCVdw9OSjQ+EZGiwkn9OgDOo3+A=="
+          "content": "sha512-mlhBFVDF78JQmcuRcBe7MzCZcKmtrvA+IsPHv3KJGEzHD8PAZBBuE1LMDWhdDFy2uag1wT2mv7kAHxVjxhueYQ=="
         }
       ]
     },
@@ -8225,15 +8225,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/nodemailer@10.6.6",
+      "bom-ref": "pkg:npm/nodemailer@10.6.7",
       "name": "nodemailer",
-      "version": "10.6.6",
-      "purl": "pkg:npm/nodemailer@10.6.6",
+      "version": "10.6.7",
+      "purl": "pkg:npm/nodemailer@10.6.7",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA=="
+          "content": "sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ=="
         }
       ]
     },
@@ -8631,15 +8631,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/prettier@3.10.2",
+      "bom-ref": "pkg:npm/prettier@3.10.3",
       "name": "prettier",
-      "version": "3.10.2",
-      "purl": "pkg:npm/prettier@3.10.2",
+      "version": "3.10.3",
+      "purl": "pkg:npm/prettier@3.10.3",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ=="
+          "content": "sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA=="
         }
       ]
     },
@@ -10017,15 +10017,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/vite@8.4.2",
+      "bom-ref": "pkg:npm/vite@8.4.3",
       "name": "vite",
-      "version": "8.4.2",
-      "purl": "pkg:npm/vite@8.4.2",
+      "version": "8.4.3",
+      "purl": "pkg:npm/vite@8.4.3",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw=="
+          "content": "sha512-mnTcDbQ162pSk9n/6RODI/jK0pz5CbqL23sIqwq6QUB3yseRLQZQX0lzrKP73vccwiE0aKCcI/WDQVX2dlp2Yg=="
         }
       ]
     },
@@ -10110,20 +10110,6 @@
         {
           "alg": "SHA-512",
           "content": "sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ=="
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/webmcp-types@0.2.0",
-      "name": "webmcp-types",
-      "version": "0.2.0",
-      "purl": "pkg:npm/webmcp-types@0.2.0",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "sha512-YPuBdkpZbmOKHwH00buRfqNfYWK9o85iL53dn9KLSBAzMPMFVQ3xwtBqKv855lPwlMwAoHFUm7ypreiTPgyrng=="
         }
       ]
     },
@@ -10742,7 +10728,7 @@
       "ref": "pkg:npm/@better-svelte-email/preview@2.4.0",
       "dependsOn": [
         "pkg:npm/@better-svelte-email/server@2.4.0",
-        "pkg:npm/prettier@3.10.2",
+        "pkg:npm/prettier@3.10.3",
         "pkg:npm/resend@6.44.0"
       ]
     },
@@ -11312,7 +11298,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
+      "ref": "pkg:npm/@maplibre/maplibre-gl-style-spec@27.4.0",
       "dependsOn": [
         "pkg:npm/@mapbox/jsonlint-lines-primitives@2.0.3",
         "pkg:npm/@mapbox/unitbezier@1.0.0",
@@ -11337,10 +11323,10 @@
       ]
     },
     {
-      "ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.0.0",
+      "ref": "pkg:npm/@mcp-b/webmcp-polyfill@7.1.2",
       "dependsOn": [
-        "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
-        "pkg:npm/webmcp-types@0.2.0"
+        "pkg:npm/@w3c/webmcp-polyfill@0.2.2",
+        "pkg:npm/webmcp-types@0.2.1"
       ]
     },
     {
@@ -12476,9 +12462,9 @@
       ]
     },
     {
-      "ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.0",
+      "ref": "pkg:npm/@w3c/webmcp-polyfill@0.2.2",
       "dependsOn": [
-        "pkg:npm/webmcp-types@0.2.0"
+        "pkg:npm/webmcp-types@0.2.1"
       ]
     },
     {
@@ -13513,7 +13499,7 @@
         "pkg:npm/@mapbox/unitbezier@1.0.0",
         "pkg:npm/@mapbox/vector-tile@3.0.0",
         "pkg:npm/@maplibre/geojson-vt@7.0.1",
-        "pkg:npm/@maplibre/maplibre-gl-style-spec@27.3.0",
+        "pkg:npm/@maplibre/maplibre-gl-style-spec@27.4.0",
         "pkg:npm/@maplibre/mlt@1.4.0",
         "pkg:npm/@maplibre/vt-pbf@4.3.5",
         "pkg:npm/@types/geojson@7946.0.16",
@@ -13688,7 +13674,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/nodemailer@10.6.6",
+      "ref": "pkg:npm/nodemailer@10.6.7",
       "dependsOn": []
     },
     {
@@ -13829,7 +13815,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/prettier@3.10.2",
+      "ref": "pkg:npm/prettier@3.10.3",
       "dependsOn": []
     },
     {
@@ -14413,7 +14399,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/vite@8.4.2",
+      "ref": "pkg:npm/vite@8.4.3",
       "dependsOn": [
         "pkg:npm/lightningcss@1.33.0",
         "pkg:npm/picomatch@4.0.7",
@@ -14460,10 +14446,6 @@
     },
     {
       "ref": "pkg:npm/webidl-conversions@8.0.1",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:npm/webmcp-types@0.2.0",
       "dependsOn": []
     },
     {

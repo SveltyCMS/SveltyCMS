@@ -197,13 +197,13 @@ let _patternFlushTimer: ReturnType<typeof setTimeout> | null = null;
  */
 function isApiCacheEntryStale(
   entry: unknown,
-  pathname: string,
+  scope: string,
   tenantId: DatabaseId | null | undefined,
 ): boolean {
   if (!entry || typeof entry !== "object") return false;
   const { collection, gen } = entry as { collection?: unknown; gen?: unknown };
   if (typeof gen !== "number" || typeof collection !== "string") return false;
-  if (getCollectionFromPath(pathname) !== collection) return false;
+  if (scope !== collection) return false;
   return gen !== cacheService.getCollectionEpoch(collection, tenantId);
 }
 
@@ -296,7 +296,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     // the dispatcher's block; without a hydrated role list the flag stays unset
     // and the dispatcher's own gate decides — identical result, no early 403 on
     // a context that is still warming.
-    const apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+    const apiRoute = resolveApiRoute(locals, locals.__method ?? request.method, url.pathname);
     if (
       Array.isArray(locals.roles) &&
       locals.roles.length > 0 &&
@@ -345,11 +345,15 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       : "";
     // Captured BEFORE resolve() so a concurrent write can never stamp this
     // response with the post-write generation (which would make a superseded
-    // body look fresh). See `isApiCacheEntryStale`.
+    // body look fresh). See `isApiCacheEntryStale`. Non-collection API
+    // namespaces (`/api/website-tokens`, `/api/roles`, …) are fenced under
+    // their first path segment, matching the `invalidateCollection(apiEndpoint)`
+    // call in the mutation branch below.
     const apiCacheCollection = isGet ? getCollectionFromPath(url.pathname) : null;
+    const apiCacheScope = isGet ? (apiCacheCollection ?? apiEndpoint) : null;
     const apiCacheGeneration =
-      apiCacheCollection !== null
-        ? cacheService.getCollectionEpoch(apiCacheCollection, locals.tenantId)
+      apiCacheScope !== null
+        ? cacheService.getCollectionEpoch(apiCacheScope, locals.tenantId)
         : undefined;
 
     const refresh = isGet && url.searchParams.get("refresh") === "true";
@@ -389,7 +393,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
           const cached =
             syncCached ?? (await cacheService.get<ApiCacheEntry>(cacheKey, locals.tenantId));
           if (cached) {
-            if (isApiCacheEntryStale(cached, url.pathname, locals.tenantId)) {
+            if (isApiCacheEntryStale(cached, apiCacheScope ?? apiEndpoint, locals.tenantId)) {
               // Drop it before resolve() so the dispatcher's sync L1 probe
               // (`cacheService.getSync`) cannot serve it right after this hook.
               void cacheService.delete(cacheKey, locals.tenantId).catch(() => {});
@@ -624,8 +628,8 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                     const cacheEntry = {
                       data: getResponseData(),
                       body: responseBody,
-                      ...(apiCacheCollection !== null && apiCacheGeneration !== undefined
-                        ? { collection: apiCacheCollection, gen: apiCacheGeneration }
+                      ...(apiCacheScope !== null && apiCacheGeneration !== undefined
+                        ? { collection: apiCacheScope, gen: apiCacheGeneration }
                         : {}),
                       compressed: Object.keys(compressedPayloads).length
                         ? compressedPayloads

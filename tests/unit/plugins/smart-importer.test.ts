@@ -6,6 +6,13 @@
 import { describe, it, expect } from "vitest";
 
 describe("WordPress WXR Parser", () => {
+  it("rejects malformed JSON with an actionable message (PREVIEW-MIG-16)", async () => {
+    const { parseJSONDatabase } = await import("@plugins/smart-importer/parsers/universal");
+    expect(() => parseJSONDatabase("{ not json", "t1", "json")).toThrow(
+      "Invalid or incomplete JSON file",
+    );
+    expect(parseJSONDatabase('[{"_id":"1","title":"A"}]', "t1", "json")?.entries).toHaveLength(1);
+  });
   it("parses WXR with posts, categories, tags, media", async () => {
     const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
     const wxr =

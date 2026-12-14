@@ -761,7 +761,13 @@ export function classifyTurboKey(key: string): TurboKeyClass | null {
     seg = key.slice(pos, segEnd);
   }
 
-  if (seg !== "collections" && seg !== "content") return null;
+  if (seg !== "collections" && seg !== "content") {
+    // Any other API namespace (`/api/website-tokens`, `/api/roles`, …) is still a
+    // cacheable list surface. Treat it as a namespace-scoped collection so a
+    // mutation bumps its generation, evicts its L1 entries, and clears its L2
+    // tags — without inventing a per-entry point tier for its sub-paths.
+    return seg ? { graphql: false, collection: seg } : null;
+  }
 
   pos = segEnd + 1;
   while (pos < end && key.charCodeAt(pos) === 47) pos++;
@@ -1624,6 +1630,12 @@ class ResponseCacheService {
 
     const ttlSec = Math.max(1, Math.ceil(ttlMs / 1000));
     const tags = opts?.tags ? [...opts.tags] : ["res:all"];
+    if (slot && !slot.graphql && slot.collection) {
+      const collectionTag = `collection:${slot.collection}`;
+      const resTag = `res:${slot.collection}`;
+      if (!tags.includes(collectionTag)) tags.push(collectionTag);
+      if (!tags.includes(resTag)) tags.push(resTag);
+    }
     if (slot?.graphql) {
       if (slot.collection) {
         tags.push(`res:graphql:${slot.collection}`);

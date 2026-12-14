@@ -120,6 +120,8 @@ declare global {
       routeSpec?: import("@src/services/core/route-resource-state-machine").RouteResourceSpec;
       /** Request lane selected by the pipeline. */
       lane?: string;
+      /** HTTP method uppercased once in `hooks.server.ts`; reuse instead of re-normalizing. */
+      __method?: string;
     }
   }
 

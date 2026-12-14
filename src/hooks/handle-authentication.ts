@@ -73,6 +73,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { error } from "@sveltejs/kit";
 import { AppError, getErrorMessage, handleApiError, isAppError } from "@utils/error-handling";
+import { normalizeHttpMethod } from "@utils/http/method";
 import { logger } from "@utils/logger";
 import { RateLimiter } from "./handle-rate-limit";
 import { resolveRequestTenant } from "./request-tenant";
@@ -90,7 +91,7 @@ type ApiKeyAction = "read" | "write" | "delete";
 
 /** Map an HTTP method to the API-key action it requires. */
 function apiKeyActionForMethod(method: string): ApiKeyAction {
-  switch (method.toUpperCase()) {
+  switch (normalizeHttpMethod(method)) {
     case "GET":
     case "HEAD":
     case "OPTIONS":
@@ -1623,7 +1624,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
   const stripCookies = hasPolicy((locals as { policy?: number }).policy ?? 0, Policy.STRIP_COOKIES);
   const turboSessionId = stripCookies ? null : readSessionCookie(cookies, isSecure);
   // 🛡️ Turbo-auth only for safe methods — mutations must go through CSRF
-  const method = event.request.method;
+  const method = locals.__method ?? normalizeHttpMethod(event.request.method);
   const isSafeMethod = method === "GET" || method === "HEAD" || method === "OPTIONS";
   if (turboSessionId && isSafeMethod) {
     // Use the checked accessor: it re-verifies max lifetime, security stamp,

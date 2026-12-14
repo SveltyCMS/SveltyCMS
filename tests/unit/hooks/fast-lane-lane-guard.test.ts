@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastLaneInput, FastLaneResult } from "@src/hooks/fast-lane.server";
+import { FAST_LANE_REGISTRY } from "@src/hooks/fast-lane-liveness";
 
 const mocks = vi.hoisted(() => ({
   heapRatio: 0.5,
@@ -48,7 +49,7 @@ async function loadGuard(): Promise<{ mod: FastLaneModule; dispatch: Dispatch }>
   vi.resetModules();
   const mod = await import("@src/hooks/fast-lane.server");
   mod.installFastLanes();
-  const dispatch = (globalThis as Record<string, unknown>)[mod.FAST_LANE_REGISTRY] as
+  const dispatch = (globalThis as Record<string, unknown>)[FAST_LANE_REGISTRY] as
     | Dispatch
     | undefined;
   if (!dispatch) throw new Error("fast-lane dispatcher not published");

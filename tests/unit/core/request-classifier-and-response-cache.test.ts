@@ -3,12 +3,13 @@
  * @description Unit tests for Request Classifier lane routing, Response Cache service, GraphQL parity, and multi-user security isolation.
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   classifyRequest,
   RequestLane,
   CACHEABLE_PREFIXES,
 } from "@src/hooks/handle-request-classifier";
+import { normalizeHttpMethod } from "@utils/http/method";
 import {
   responseCache,
   buildUserResponseCacheKey,
@@ -114,13 +115,40 @@ describe("Request Classifier Lane Router", () => {
     const blogUrl = new URL("http://localhost:5173/blog");
     // /en-US is not a configured locale (locales are en|de) — stays public.
     const enUsUrl = new URL("http://localhost:5173/en-US/products");
+    // A locale prefix needs a `/` or end-of-string boundary: /enigma is not /en.
+    const enigmaUrl = new URL("http://localhost:5173/enigma");
     // Real locale prefix on a public path is stripped, then re-classified.
     const enAboutUrl = new URL("http://localhost:5173/en/about");
+    // Bare locale prefixes normalize to "/" — the admin root lane (pre-existing).
+    const bareEnUrl = new URL("http://localhost:5173/en");
+    const bareDeUrl = new URL("http://localhost:5173/de/");
+    // A locale prefix followed by an admin segment keeps APP_SSR.
+    const deDashboardUrl = new URL("http://localhost:5173/de/dashboard");
 
     expect(classifyRequest(aboutUrl, "GET", headers)).toBe(RequestLane.PUBLIC_SITE);
     expect(classifyRequest(blogUrl, "GET", headers)).toBe(RequestLane.PUBLIC_SITE);
     expect(classifyRequest(enUsUrl, "GET", headers)).toBe(RequestLane.PUBLIC_SITE);
+    expect(classifyRequest(enigmaUrl, "GET", headers)).toBe(RequestLane.PUBLIC_SITE);
     expect(classifyRequest(enAboutUrl, "GET", headers)).toBe(RequestLane.PUBLIC_SITE);
+    expect(classifyRequest(bareEnUrl, "GET", headers)).toBe(RequestLane.APP_SSR);
+    expect(classifyRequest(bareDeUrl, "GET", headers)).toBe(RequestLane.APP_SSR);
+    expect(classifyRequest(deDashboardUrl, "GET", headers)).toBe(RequestLane.APP_SSR);
+  });
+
+  test("normalizes lower/mixed-case methods once without reallocating uppercase input", () => {
+    const collectionsUrl = new URL("http://localhost:5173/api/collections/posts");
+    const headers = new Headers();
+
+    // Already-uppercase input passes through unchanged — the hot path allocates nothing.
+    expect(normalizeHttpMethod("GET")).toBe("GET");
+    expect(normalizeHttpMethod("DELETE")).toBe("DELETE");
+    expect(normalizeHttpMethod("get")).toBe("GET");
+    expect(normalizeHttpMethod("pOsT")).toBe("POST");
+
+    expect(classifyRequest(collectionsUrl, "get", headers)).toBe(RequestLane.API_READ);
+    expect(classifyRequest(collectionsUrl, "Get", headers)).toBe(RequestLane.API_READ);
+    expect(classifyRequest(collectionsUrl, "post", headers)).toBe(RequestLane.API_WRITE);
+    expect(classifyRequest(collectionsUrl, "delete", headers)).toBe(RequestLane.API_WRITE);
   });
 
   test("classifies API_WRITE for mutation methods", () => {
@@ -289,6 +317,41 @@ describe("Unified Response Cache Security & GraphQL Parity", () => {
       graphql: false,
       collection: "posts",
     });
+  });
+
+  test("non-collection API namespaces classify as list surfaces and clear on mutation", async () => {
+    const { cacheService } = await import("@src/databases/cache/cache-service");
+    vi.mocked(cacheService.clearByTags).mockClear();
+    const tenant = "ns-turbo";
+    const tokensKey = buildUserResponseCacheKey(
+      "/api/website-tokens",
+      "?page=1&limit=10",
+      "user-1",
+    );
+    const rolesKey = buildUserResponseCacheKey("/api/roles", "", "user-1");
+
+    expect(classifyTurboKey(tokensKey)).toEqual({
+      graphql: false,
+      collection: "website-tokens",
+    });
+    // Sub-paths stay namespace-scoped (no per-entry point tier).
+    expect(classifyTurboKey("u:1:/api/website-tokens/abc")).toEqual({
+      graphql: false,
+      collection: "website-tokens",
+    });
+
+    responseCache.set(tokensKey, { body: '{"data":[]}', etag: '"t"' }, 60_000, tenant);
+    responseCache.set(rolesKey, { body: '{"data":[1]}', etag: '"r"' }, 60_000, tenant);
+    expect(responseCache.get(tokensKey, tenant)?.body).toBe('{"data":[]}');
+
+    await responseCache.invalidateCollection("website-tokens", tenant);
+
+    expect(responseCache.get(tokensKey, tenant)).toBeNull();
+    expect(responseCache.get(rolesKey, tenant)?.body).toBe('{"data":[1]}');
+    expect(vi.mocked(cacheService.clearByTags)).toHaveBeenCalledWith(
+      expect.arrayContaining(["res:website-tokens", "collection:website-tokens"]),
+      tenant,
+    );
   });
 
   test("collectionResponseCacheTags never puts list tags on point-reads", () => {

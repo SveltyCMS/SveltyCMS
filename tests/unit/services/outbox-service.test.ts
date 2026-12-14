@@ -15,6 +15,7 @@ const {
   countMock,
   publishMock,
   webhookTriggerMock,
+  automationEmitMock,
   dbState,
 } = vi.hoisted(() => ({
   insertMock: vi.fn(),
@@ -25,6 +26,7 @@ const {
   countMock: vi.fn(),
   publishMock: vi.fn(),
   webhookTriggerMock: vi.fn(),
+  automationEmitMock: vi.fn(),
   /** Flip to simulate the DB registry being empty (mid-boot / broken boot). */
   dbState: { available: true },
 }));
@@ -51,6 +53,10 @@ vi.mock("@src/services/background/pub-sub", () => ({
 
 vi.mock("@src/services/background/webhook-service", () => ({
   webhookService: { trigger: webhookTriggerMock },
+}));
+
+vi.mock("@src/services/background/automation/event-bus", () => ({
+  eventBus: { emit: automationEmitMock },
 }));
 
 vi.mock("@utils/logger", () => ({
@@ -272,6 +278,42 @@ describe("outboxService.processBatch", () => {
         systemScope: expect.objectContaining({ kind: "system", reason: "scheduler" }),
       }),
     );
+  });
+
+  it("bridges an entry event to the automation bus so entry flows trigger (HOOKS-DASH-04)", async () => {
+    const event = makeEvent({
+      eventType: "entry:update",
+      payload: { collection: "posts", id: "doc-1", data: { title: "Hi" }, userId: "u-9" },
+    });
+    findManyMock.mockResolvedValue({ success: true, data: [event] });
+    publishMock.mockResolvedValue(undefined);
+    webhookTriggerMock.mockResolvedValue(undefined);
+    updateMock.mockResolvedValue({ success: true });
+
+    await outboxService.processBatch(10);
+
+    expect(automationEmitMock).toHaveBeenCalledWith(
+      "entry:update",
+      expect.objectContaining({
+        tenantId: "t1",
+        collection: "posts",
+        entryId: "doc-1",
+        data: { title: "Hi" },
+        user: { _id: "u-9" },
+      }),
+    );
+  });
+
+  it("does not bridge config events their services already emit on the automation bus", async () => {
+    const event = makeEvent({ eventType: "config.exported", payload: { data: { ok: true } } });
+    findManyMock.mockResolvedValue({ success: true, data: [event] });
+    publishMock.mockResolvedValue(undefined);
+    webhookTriggerMock.mockResolvedValue(undefined);
+    updateMock.mockResolvedValue({ success: true });
+
+    await outboxService.processBatch(10);
+
+    expect(automationEmitMock).not.toHaveBeenCalled();
   });
 
   it("increments attempts and keeps pending on failure", async () => {

@@ -10,6 +10,7 @@
  */
 import type { RequestEvent } from "@sveltejs/kit";
 import { AppError, raise, rethrow, isAppError } from "@utils/error-handling";
+import { normalizeHttpMethod } from "@utils/http/method";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
@@ -260,7 +261,7 @@ export async function handleAuthUserRoutes(
   const method = segments[1];
   // Fetch normalises the standard verbs; custom ones arrive as sent, so
   // uppercasing is all the lookup tables need.
-  const reqMethod = request.method.toUpperCase();
+  const reqMethod = normalizeHttpMethod(request.method);
 
   try {
     if (!method) {

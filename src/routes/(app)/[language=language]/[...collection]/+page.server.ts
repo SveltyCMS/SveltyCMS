@@ -53,6 +53,7 @@ import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { loadDraftResume } from "@utils/entry-drafts.server";
 import { workflowService } from "@src/services/background/workflow-service";
+import { explainFieldPermissions } from "@src/services/security/field-permission-service";
 import type { PageServerLoad } from "./$types";
 
 const SYSTEM_PAGES = new Set(["config", "user", "dashboard", "imageEditor", "email-previews"]);
@@ -342,6 +343,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       readOnly: effectiveReadOnly,
       lockedUnderReview: isLockedUnderReview,
       reviewStateLabel: currentWorkflowState?.label ?? null,
+      // ENTRY-13: fields the actor may read but not write stay visible (their
+      // stored value is part of the record) and render disabled. Computed from
+      // the same predicate the write guard enforces, so UI and server agree.
+      fieldWriteDenied: explainFieldPermissions(collectionSchema?.fields ?? [], typedUser)
+        .filter((decision) => !decision.write)
+        .map((decision) => decision.path),
       statusFacets,
       listMetrics,
     };

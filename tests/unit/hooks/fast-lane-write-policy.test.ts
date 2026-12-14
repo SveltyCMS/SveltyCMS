@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { FAST_LANE_REGISTRY } from "@src/hooks/fast-lane-liveness";
 
 const mocks = vi.hoisted(() => ({
   tryCollectionWriteLane: vi.fn(),
@@ -42,7 +43,7 @@ async function loadDispatcher(): Promise<Dispatch> {
   vi.resetModules();
   const mod = await import("@src/hooks/fast-lane.server");
   mod.installFastLanes();
-  const dispatch = (globalThis as Record<string, unknown>)[mod.FAST_LANE_REGISTRY] as
+  const dispatch = (globalThis as Record<string, unknown>)[FAST_LANE_REGISTRY] as
     | Dispatch
     | undefined;
   if (!dispatch) throw new Error("fast-lane dispatcher not published");

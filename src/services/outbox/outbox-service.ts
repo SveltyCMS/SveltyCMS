@@ -29,6 +29,7 @@
  * - immediate post-flush delivery kick (microtask; no 5s poll-tick wait)
  * - exponential backoff for failed deliveries (updatedAt + 2^attempts, capped)
  * - tenant-scoped event isolation
+ * - automation trigger bridge (entry/media lifecycle → automation event bus)
  * - integration with webhook delivery pipeline
  * - DISABLE_OUTBOX kill-switch
  */
@@ -39,6 +40,8 @@ import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { lazyModule } from "@utils/lazy-module";
 import { pubSub } from "@src/services/background/pub-sub";
+import { eventBus as automationEventBus } from "@src/services/background/automation/event-bus";
+import type { AutomationEvent } from "@src/services/background/automation/types";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { isMultiTenantMode } from "@src/utils/security/safe-query";
 import type {
@@ -149,6 +152,26 @@ const OUTBOX_TO_WEBHOOK_EVENT: Record<string, string | undefined> = {
   "content.sync.started": "content.sync.started",
   "content.sync.completed": "content.sync.completed",
 };
+
+/**
+ * Outbox events that also trigger automations.
+ *
+ * Only entry/media lifecycle events: config/content/backup/migration events are
+ * emitted on the automation bus by their own services already, so bridging them
+ * here would run every matching flow twice. The automation bus is deliberately
+ * separate from pubSub / `@utils/event-bus` — these payloads carry entry data and
+ * must not reach the SSE wildcard stream.
+ */
+const OUTBOX_TO_AUTOMATION_EVENT: ReadonlySet<string> = new Set([
+  "entry:create",
+  "entry:update",
+  "entry:delete",
+  "entry:publish",
+  "entry:unpublish",
+  "entry:restore",
+  "media:upload",
+  "media:delete",
+]);
 
 /**
  * Exponential backoff delay after `attempts` failures.
@@ -587,7 +610,24 @@ class OutboxServiceImpl {
         } as any,
       );
 
-      // 2. Webhook fan-out for mapped event types
+      // 2. Automation triggers (entry/media lifecycle). The dedicated automation
+      // bus, not pubSub: automations listen there and the payload may contain
+      // entry data, which must never reach the SSE wildcard stream.
+      if (OUTBOX_TO_AUTOMATION_EVENT.has(event.eventType)) {
+        const payload = (event.payload ?? {}) as Record<string, unknown>;
+        automationEventBus.emit(event.eventType as AutomationEvent, {
+          tenantId: event.tenantId ?? "global",
+          collection: typeof payload.collection === "string" ? payload.collection : undefined,
+          entryId: event.aggregateId,
+          data: (payload.data as Record<string, unknown> | null | undefined) ?? undefined,
+          user:
+            payload.userId === undefined || payload.userId === null
+              ? undefined
+              : { _id: String(payload.userId) },
+        });
+      }
+
+      // 3. Webhook fan-out for mapped event types
       const webhookEvent = OUTBOX_TO_WEBHOOK_EVENT[event.eventType];
       if (webhookEvent) {
         const webhookService = await getWebhookServiceLazy();

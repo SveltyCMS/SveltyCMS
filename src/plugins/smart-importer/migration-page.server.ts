@@ -174,7 +174,7 @@ export const actions = {
                   ? parsed.results.length
                   : 0;
         } catch {
-          format = "unknown";
+          return fail(400, { error: "Invalid or incomplete JSON file" });
         }
       }
 

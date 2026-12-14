@@ -54,6 +54,13 @@ a change there fails the gate even when a supporting endpoint changes.
 > every API path keep their previous gate, so this changes only the UI surface a
 > half-configured install exposes — no new unauthenticated access.
 
+> **Review 2026-12-14** — fast-lane liveness is now observable on `/health`
+> (`lanes.registry` = dispatcher published, `lanes.entry` = post-build entry patch
+> intercepted a request, `lanes.active` = both). The patched adapter entry sets a
+> `globalThis` marker; a missed regex patch now fails visibly instead of only
+> logging a build warning. The lane state gate, heap/rate guards and lane fallback
+> behaviour are unchanged, and the probe exposes no request or tenant data.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Residual risk                                                                                                                                                                        |

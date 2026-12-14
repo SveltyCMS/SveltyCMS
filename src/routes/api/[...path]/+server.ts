@@ -5,6 +5,8 @@
  */
 
 import { logger } from "@utils/logger";
+import { normalizeHttpMethod } from "@utils/http/method";
+import { getFastLaneLiveness } from "@src/hooks/fast-lane-liveness";
 import { mergeResponseHeaders } from "./response-headers";
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
@@ -272,11 +274,14 @@ const _noCacheHeaders = Object.freeze({
 export const _handler = async (event: RequestEvent) => {
   if (process.env.BENCHMARK_DEBUG === "true") logger.debug(`🔥 Dispatcher: ${event.url.pathname}`);
   const { request, url, locals, cookies } = event;
+  // One normalization per request: `hooks.server.ts` sets this before the
+  // classifier. Direct handler invocations (tests) fall back to the raw method.
+  const method = locals.__method ?? normalizeHttpMethod(request.method);
 
   // 🚀 SINGLE ROUTE RESOLVE: reuse the memoised per-request parse/public/plugin
   // facts computed by `handle-api-requests` (or compute once on direct calls).
   // Re-derives automatically if `__testBypass` flips below.
-  let apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+  let apiRoute = resolveApiRoute(locals, method, url.pathname);
   const segments = apiRoute.segments;
   const namespace = apiRoute.namespace;
   let user = locals.user;
@@ -357,6 +362,7 @@ export const _handler = async (event: RequestEvent) => {
         database: connected,
         uptime: process.uptime(),
         timestamp: Date.now(),
+        lanes: getFastLaneLiveness(),
       },
       { status: connected ? 200 : 533 }, // Use 533 to differentiate from standard 503 if needed
     );
@@ -431,7 +437,7 @@ export const _handler = async (event: RequestEvent) => {
 
   // Fail-closed authentication — refresh `apiRoute` only if `__testBypass` flipped above.
   if (apiRoute.testBypass !== (locals.__testBypass === true)) {
-    apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+    apiRoute = resolveApiRoute(locals, method, url.pathname);
   }
   const isPublic = apiRoute.isPublic;
   const pluginMatch = apiRoute.pluginMatch;
@@ -447,7 +453,7 @@ export const _handler = async (event: RequestEvent) => {
     !isPublic &&
     !pluginMatch &&
     !locals.__testBypass &&
-    request.method.toUpperCase() !== "OPTIONS"
+    method !== "OPTIONS"
   ) {
     // Fallback for requests that did not pass `handle-api-requests` (fast
     // lanes, plugin routes, test bypass, no hydrated roles). The hook evaluates
@@ -458,7 +464,7 @@ export const _handler = async (event: RequestEvent) => {
       !_checkEndpointPermission(
         user,
         roles,
-        request.method,
+        method,
         namespace,
         segments,
         locals.sessionAmr,
@@ -483,8 +489,7 @@ export const _handler = async (event: RequestEvent) => {
   // Guest commerce mutations are public but still CSRF-gated. Stripe webhooks
   // and plugin routes declared `requiredCapabilities: "public"` use their own
   // authenticity check (signature, etc.).
-  const commerceMutation =
-    namespace === "commerce" && MUTATION_HTTP_METHODS.has(request.method.toUpperCase());
+  const commerceMutation = namespace === "commerce" && MUTATION_HTTP_METHODS.has(method);
   const stripeWebhook = namespace === "stripe" && segments[1] === "webhook";
   if (
     (!isPublic || commerceMutation) &&
@@ -493,7 +498,7 @@ export const _handler = async (event: RequestEvent) => {
     !locals.__testBypass &&
     !user?.isApiKey &&
     !user?.isApiToken &&
-    MUTATION_HTTP_METHODS.has(request.method.toUpperCase())
+    MUTATION_HTTP_METHODS.has(method)
   ) {
     // Only mutations reach this branch, so the env probe below (three
     // `process.env` reads) is no longer paid by every read request.
@@ -517,7 +522,7 @@ export const _handler = async (event: RequestEvent) => {
   // received — otherwise every `request.json()` / `request.formData()` below would
   // buffer an unbounded body into heap.
   let routedEvent = event;
-  if (WRITE_HTTP_METHODS.has(request.method) && request.body) {
+  if (WRITE_HTTP_METHODS.has(method) && request.body) {
     const declaredLength = request.headers.get("content-length");
     if (declaredLength !== null) {
       const contentLength = parseInt(declaredLength, 10);
@@ -533,7 +538,7 @@ export const _handler = async (event: RequestEvent) => {
   }
 
   // 🚀 PERFORMANCE: L1 Synchronous Cache Hit AFTER Auth — pre-computed ETag avoids re-hash
-  if (request.method === "GET") {
+  if (method === "GET") {
     const userIdStr = getUserCacheId(user);
     const dispatchCacheKey = buildUserCacheKey(url.pathname, url.search, userIdStr);
     const cached = cacheService.getSync?.(dispatchCacheKey, tenantId);
@@ -624,7 +629,7 @@ export const _handler = async (event: RequestEvent) => {
   const isChunkedExport = isChunkedExportResponse(response);
 
   // ⚡ CONTENT-BASED ETag & Turbo Cache: single unified path for stashed + streamed GET 200s.
-  if (request.method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
+  if (method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
     const stashedBody = locals.apiBody;
     if (stashedBody) {
       const existingEtag = response.headers.get("etag") || response.headers.get("ETag") || "";

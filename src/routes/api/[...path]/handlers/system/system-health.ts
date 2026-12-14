@@ -10,6 +10,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { nowISODateString } from "@utils/date";
 import { bootPhases, markBoot, reportBootOnce } from "@utils/boot-profile";
+import { getFastLaneLiveness } from "@src/hooks/fast-lane-liveness";
 
 let lastHealthReport = "";
 let lastHealthTime = 0;
@@ -91,6 +92,9 @@ export async function handleHealthRoutes(
     serverTime: nowISODateString(),
     uptime: process.uptime(),
     dbType: process.env.DB_TYPE || "unknown",
+    // Fast-lane liveness: a missed post-build patch leaves `entry` false, so an
+    // operator sees a silent perf cliff as an explicit health signal.
+    lanes: getFastLaneLiveness(),
     resilience: {
       circuitState: metrics.circuitState,
       totalRetries: metrics.totalRetries,

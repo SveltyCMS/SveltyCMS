@@ -10,12 +10,16 @@ import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  FAST_LANE_REGISTRY,
   LANE_BYPASSED_HOOKS,
   installFastLanes,
   registerFastLane,
   resetFastLanesForTest,
 } from "@src/hooks/fast-lane.server";
+import {
+  FAST_LANE_ENTRY_MARKER,
+  FAST_LANE_REGISTRY,
+  getFastLaneLiveness,
+} from "@src/hooks/fast-lane-liveness";
 import { isLaneServingAllowed } from "@src/hooks/lane-state-gate";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 
@@ -23,6 +27,10 @@ const hooksServerSource = readFileSync(join(process.cwd(), "src", "hooks.server.
 
 type RegistryHost = typeof globalThis & {
   [FAST_LANE_REGISTRY]?: (input: unknown) => Promise<unknown>;
+};
+
+type EntryHost = typeof globalThis & {
+  [FAST_LANE_ENTRY_MARKER]?: boolean;
 };
 
 const laneInput = {
@@ -37,6 +45,7 @@ describe("fast-lane bypass policy", () => {
 
   beforeEach(() => {
     delete (globalThis as RegistryHost)[FAST_LANE_REGISTRY];
+    delete (globalThis as EntryHost)[FAST_LANE_ENTRY_MARKER];
     resetFastLanesForTest();
     // The gate declines every state except the operational set, so a lane test
     // must start from an operational state or it would pass for the gate's
@@ -46,6 +55,7 @@ describe("fast-lane bypass policy", () => {
 
   afterEach(() => {
     delete (globalThis as RegistryHost)[FAST_LANE_REGISTRY];
+    delete (globalThis as EntryHost)[FAST_LANE_ENTRY_MARKER];
     resetFastLanesForTest();
     setSystemState("READY");
     if (savedFlag === undefined) delete process.env.SVELTY_FAST_LANE;
@@ -80,6 +90,23 @@ describe("fast-lane bypass policy", () => {
     expect(cap).toBeGreaterThan(0);
     const vite = readFileSync(join(process.cwd(), "vite.config.ts"), "utf8");
     expect(vite).toContain("__SVELTY_LANE_BODY_CAP__");
+  });
+
+  it("reports registry and entry liveness, so a missed build patch is observable", () => {
+    delete process.env.SVELTY_FAST_LANE;
+    expect(getFastLaneLiveness()).toEqual({ registry: false, entry: false, active: false });
+
+    // The adapter entry marker alone proves the patch ran but no dispatcher exists.
+    (globalThis as EntryHost)[FAST_LANE_ENTRY_MARKER] = true;
+    expect(getFastLaneLiveness()).toEqual({ registry: false, entry: true, active: false });
+
+    installFastLanes();
+    expect(getFastLaneLiveness()).toEqual({ registry: true, entry: true, active: true });
+
+    // The entry patch (vite postBuild) and this probe must share the same key.
+    const vite = readFileSync(join(process.cwd(), "vite.config.ts"), "utf8");
+    expect(FAST_LANE_ENTRY_MARKER).toBe("__SVELTY_FAST_LANE_ENTRY__");
+    expect(vite).toContain(`${FAST_LANE_ENTRY_MARKER}=!0`);
   });
 
   it("serves only in operational states", () => {

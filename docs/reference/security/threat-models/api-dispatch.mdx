@@ -77,6 +77,24 @@ unchanged.
 > unvalidated secret (secrets are encrypted/masked on that path). No
 > `ENDPOINT_PERMISSIONS` entry changed.
 
+> **Review 2026-12-14** — the HTTP method is normalized once at the pipeline
+> boundary (`hooks.server.ts` → `locals.__method` via `normalizeHttpMethod()`) and
+> every dispatcher, endpoint-permission and API-key-scope decision compares that
+> same value. Case-insensitive behaviour is unchanged for probes (`get`, `Post`);
+> the `OPTIONS` fail-closed exemption, the mutation/CSRF method sets and unknown-verb
+> write default are identical, and the locale-prefix strip now uses the configured
+> locale list with a `/`/end boundary instead of a per-path regex. Health gained a
+> `lanes` block (`registry`/`entry`/`active`) that reports build/runtime state only.
+
+> **Review 2026-12-14 (namespace cache invalidation)** — turbo/response-cache
+> entries for non-collection API namespaces (`/api/website-tokens`, `/api/roles`, …)
+> are now classified by their first path segment, epoch-fenced, and tagged for
+> invalidation; the plain API cache entry is fenced under the same namespace
+> scope. A mutation clears the stale list immediately instead of waiting for the
+> response-cache TTL, so a newly created credential appears on reload (API-05).
+> Authorization, CSRF and permission decisions are unchanged — only cache
+> invalidation scope changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Residual risk                                                                                                                                                                        |

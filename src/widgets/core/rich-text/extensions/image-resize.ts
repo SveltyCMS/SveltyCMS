@@ -139,6 +139,12 @@ const ImageResize = ImageExtension.extend({
 
   renderHTML({ HTMLAttributes }: { HTMLAttributes: Record<string, any> }) {
     const { float, w, h, margin, textAlign, description, caption, ...rest } = HTMLAttributes;
+    // ProseMirror's DOM spec is `[tagName, attrs, ...children]` — the image
+    // attributes must be ONE merged map, never a third "child" argument (an
+    // attribute object there threw `Invalid array passed to renderSpec`, so
+    // `getHTML()` failed whenever a document contained an image and the editor
+    // never synced the image or text typed after it).
+    const imgSpec = ["img", { ...this.options.HTMLAttributes, ...rest }];
     const captionText = caption || description || "";
     if (captionText) {
       return [
@@ -147,7 +153,7 @@ const ImageResize = ImageExtension.extend({
           class: "image-figure",
           style: `text-align: ${textAlign || "center"}; float: ${float}; width: ${w}; height: ${h}; margin: ${margin || "1em auto"}; position: relative; display: inline-block;`,
         },
-        ["img", this.options.HTMLAttributes, rest],
+        imgSpec,
         [
           "figcaption",
           {
@@ -163,7 +169,7 @@ const ImageResize = ImageExtension.extend({
       {
         style: `text-align: ${textAlign};float: ${float};width: ${w};height: ${h}; margin: ${margin}; position: relative; display: inline-block;`,
       },
-      ["img", this.options.HTMLAttributes, rest],
+      imgSpec,
     ];
   },
 

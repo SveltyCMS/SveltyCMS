@@ -100,6 +100,8 @@ import {
 import { generateUUID } from "@utils/native-utils";
 import { startCpuProfilerIfEnabled } from "@utils/cpu-profiler";
 import { installFastLanes } from "./hooks/fast-lane.server";
+import { getFastLaneLiveness } from "./hooks/fast-lane-liveness";
+import { normalizeHttpMethod } from "@utils/http/method";
 import { Policy, hasPolicy } from "./hooks/policy";
 import { resolveRoutePolicy } from "./hooks/route-table";
 import { assertProductionPreflight } from "@src/server/preflight";
@@ -901,7 +903,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   const lane = classifyRequest(
     event.url,
-    event.request.method,
+    (event.locals.__method = normalizeHttpMethod(event.request.method)),
     event.request.headers,
     event.locals,
   );
@@ -997,7 +999,9 @@ export const handle: Handle = async ({ event, resolve }) => {
           cachedHealthState = rawState;
           cachedHealthStateJson = JSON.stringify(rawState);
         }
-        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready},"database":"${isDbConnected ? "connected" : "disconnected"}","timestamp":${now},"uptime":${cachedHealthUptimeStr},"dbType":${cachedHealthDbTypeJson}}`;
+        const lanes = getFastLaneLiveness();
+        const lanesJson = `{"registry":${lanes.registry},"entry":${lanes.entry},"active":${lanes.active}}`;
+        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready},"database":"${isDbConnected ? "connected" : "disconnected"}","timestamp":${now},"uptime":${cachedHealthUptimeStr},"dbType":${cachedHealthDbTypeJson},"lanes":${lanesJson}}`;
         return new Response(fastBody, { status: 200, headers: HEALTH_HEADERS_WITH_LANE });
       }
 
@@ -1049,6 +1053,7 @@ export const handle: Handle = async ({ event, resolve }) => {
           getHardwareProfile(),
           getHeapStatistics().heap_size_limit,
         );
+        health.lanes = getFastLaneLiveness();
       }
 
       const healthRes = Response.json(health, { headers: HEALTH_HEADERS });

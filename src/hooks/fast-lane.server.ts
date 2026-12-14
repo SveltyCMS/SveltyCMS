@@ -38,6 +38,7 @@ import { readSessionIdFromCookieHeader } from "@utils/security/session-cookie";
 import { isSimpleCollectionRead, tryCollectionReadLane } from "./handle-collection-read-lane";
 import { tryCollectionWriteLane, tryGraphqlWriteLane } from "./handle-collection-write-lane";
 import { isLaneServingAllowed } from "./lane-state-gate";
+import { FAST_LANE_REGISTRY } from "./fast-lane-liveness";
 import { RequestLane } from "./handle-request-classifier";
 
 /** What the server entry writes to the socket. */
@@ -75,9 +76,6 @@ export interface FastLaneInput {
 export type FastLane = (
   input: FastLaneInput,
 ) => FastLaneResult | null | Promise<FastLaneResult | null>;
-
-/** `globalThis` key the app publishes the dispatcher on; read by the server entry. */
-export const FAST_LANE_REGISTRY = "__SVELTY_FAST_LANES__";
 
 /**
  * Pipeline hooks a lane-served request never reaches.

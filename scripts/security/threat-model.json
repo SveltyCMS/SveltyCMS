@@ -22,8 +22,8 @@
         "src/databases/auth/endpoint-authorization.ts"
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
-      "reviewed_at": "2026-12-13",
-      "fingerprint": "19d76f9820ce333ea2ce1033bbf5dfc635bd53a73355ebf6de05c646488613a7",
+      "reviewed_at": "2026-12-14",
+      "fingerprint": "3434af227c7ed8fd82a331eec9f76ed111fccc82d3e9bb983a23b893332e8548",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -34,7 +34,7 @@
         "src/hooks/handle-request-classifier.ts",
         "src/databases/auth/endpoint-authorization.ts"
       ],
-      "critical_fingerprint": "22a610e8d2b5b4a48e42b86e39fd2540bf2f6c914ee162b0877cbc62fd67d05a",
+      "critical_fingerprint": "ea309491858981b879530e4fd6a461bca800d08c682412cfb5d8fa2fad9ffc84",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {
@@ -57,8 +57,8 @@
         "src/routes/api/[...path]/handlers/scim.ts"
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
-      "reviewed_at": "2026-12-13",
-      "fingerprint": "2ab5670ac5e205710b93a74b3dc92b8c91e5a04e6ef8f08a5280ef3cf3200a64",
+      "reviewed_at": "2026-12-14",
+      "fingerprint": "3e95318cfc328b934246076bc82a4e2fefc5755204a75cbd7b5517271e6d7954",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -75,7 +75,7 @@
         "src/hooks/handle-authorization.ts",
         "src/hooks/handle-security.ts"
       ],
-      "critical_fingerprint": "d33d73f04b35f1b6e8326ccc105d3cc2b1d84341adf45c7175445d8453357f46",
+      "critical_fingerprint": "ec500bfc8d4b53a45b1a20cda5548ded43a4b065c1aeb78f800e4a656b7d9a62",
       "related_surfaces": ["api-dispatch", "system-ops", "admin-pages"]
     },
     {
@@ -104,8 +104,8 @@
         "src/hooks/handle-collection-write-lane.ts"
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
-      "reviewed_at": "2026-12-13",
-      "fingerprint": "8272bdd44aef501f0ac661b26bae75b749b4c93c5dbda0604f48a0b47d808f76",
+      "reviewed_at": "2026-12-14",
+      "fingerprint": "dfb74c7ec938529f16c4b53bcffc11df96311063115870e110f46728b8e221af",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -113,7 +113,7 @@
         "src/routes/api/[...path]/handlers/collections.ts",
         "src/services/sdk/namespaces/collections/**"
       ],
-      "critical_fingerprint": "78954b737da7f9e04275e9debbaee23869b84504afaa2280bbc2e84f8463ab71",
+      "critical_fingerprint": "868111fb8ade0d1759bf1ea6fe23404081b59ff7756e3e029ccc1486703dd325",
       "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
     },
     {
@@ -130,7 +130,7 @@
         "src/routes/api/[...path]/handlers/media-transcode.ts"
       ],
       "model": "docs/reference/security/threat-models/media-files.mdx",
-      "reviewed_at": "2026-12-13",
+      "reviewed_at": "2026-12-14",
       "fingerprint": "ced4ea2a6fb417a05f9837d0e935183e5d59e19d2dec2c4dbcd28076ffa7fd28",
       "owner": "media",
       "review_interval_days": 90,
@@ -156,7 +156,7 @@
         "src/utils/page-guards.server.ts"
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
-      "reviewed_at": "2026-12-13",
+      "reviewed_at": "2026-12-14",
       "fingerprint": "fef2f5c7d1743e87776d390f2ef0f37681704aea4ff3d16081385a99471ffb49",
       "owner": "admin",
       "review_interval_days": 180,
@@ -212,8 +212,8 @@
         "src/utils/test-bypass.server.ts"
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
-      "reviewed_at": "2026-12-13",
-      "fingerprint": "3e27d3fd957e0c533eedb9f896734046558c42aa71abe4627d661d9f72b5236c",
+      "reviewed_at": "2026-12-14",
+      "fingerprint": "c3c793f5a482cc1b1449025dce7231d12ff5fa2f2f8c7d7b293d4dce2f600b9b",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -226,7 +226,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "532131c15fe9b79502cda47af02e0fdd6bde6fc983dce468d642b767d7cdca74",
+      "critical_fingerprint": "a4b3ea8e4c9d7943b6ac0872dcba099fb0de202ea5ddc6168645ad60d443426d",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]

@@ -339,7 +339,17 @@
 
 	// References Tab State
 	let isScanningRefs = $state(false);
-	let references = $state<{ entryId: string; collection: string; field: string }[]>([]);
+	type UsageReference = {
+		entryId: string;
+		collection?: string;
+		collectionName?: string;
+		collectionId?: string;
+		field?: string;
+		fieldPath?: string;
+		fieldName?: string;
+		entryName?: string;
+	};
+	let references = $state<UsageReference[]>([]);
 
 	// Share Tab State
 	let expiryHours = $state<number | null>(24);
@@ -685,7 +695,8 @@
 			} else {
 				toast.error('Failed to load references scan');
 			}
-		} catch (err) {
+		} catch {
+			references = [];
 			toast.error('An error occurred scanning references');
 		} finally {
 			isScanningRefs = false;
@@ -1649,17 +1660,21 @@
 							</p>
 
 							<div class="flex flex-col gap-2">
-								{#each references as ref (ref.entryId)}
+								<!-- One entry can reference the asset from several fields; keying on
+								     entryId alone threw a duplicate-key error and left the tab stuck. -->
+								{#each references as ref, index (`${ref.collectionId ?? ref.collectionName ?? ref.collection ?? ''}:${ref.entryId}:${ref.fieldPath ?? ref.fieldName ?? ref.field ?? ''}:${index}`)}
 									<div
 										class="flex flex-col gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
 									>
 										<div class="min-w-0">
 											<span
 												class="text-[10px] font-semibold uppercase tracking-wide text-tertiary-600 dark:text-primary-400"
-												>{ref.collection}</span
+												>{ref.collection ?? ref.collectionName ?? ref.collectionId}</span
 											>
 											<p class="mt-0.5 text-xs font-medium text-surface-600 dark:text-surface-100">
-												Field: <span class="font-mono">{ref.field}</span>
+												Field: <span class="font-mono"
+													>{ref.fieldPath ?? ref.fieldName ?? ref.field}</span
+												>
 											</p>
 											<p class="mt-0.5 font-mono text-[11px] text-(--admin-text-muted)">
 												Entry ID: {ref.entryId}
@@ -1669,7 +1684,9 @@
 										<Button
 											variant="surface"
 											size="sm"
-											href="/content/{ref.collection}/{ref.entryId}"
+											href="/content/{ref.collection ??
+												ref.collectionName ??
+												ref.collectionId}/{ref.entryId}"
 											class="h-8 shrink-0 self-end px-3 sm:self-auto"
 										>
 											Go to Entry
