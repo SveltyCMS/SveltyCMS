@@ -427,7 +427,6 @@ export class SettingsService {
     // SITE_STARTER_ENABLED and the next request gates the public site on it).
     this.getOrCreateCache(effectiveTenantId).private[key] = value;
     this.invalidateCache(effectiveTenantId);
-    this.invalidateCache();
   }
 
   public async setPublicSetting<K extends keyof PublicEnv>(
@@ -456,7 +455,6 @@ export class SettingsService {
     // Write through — see `setPrivateSetting` for the sync-reader rationale.
     this.getOrCreateCache(effectiveTenantId).public[key] = value;
     this.invalidateCache(effectiveTenantId);
-    this.invalidateCache();
   }
 
   public async getAllSettings(tenantId?: string): Promise<Record<string, unknown>> {
