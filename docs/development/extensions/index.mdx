@@ -334,7 +334,7 @@ The trial is anchored to the first administrator's creation timestamp, so no key
 
 ### Plugin tiers
 
-Every shipped plugin is currently installed and fully usable during the launch period — the tier recorded in its `plugin.json` (`license`) only controls what happens **after the 14-day trial or without a license**. While everything ships included, `price` stays `0`; non-free tiers also carry a `pricingNote` in the manifest.
+Every shipped plugin is currently installed and fully usable during the launch period — the tier recorded in its `plugin.json` (`license`) only controls what happens **after the 14-day trial or without a license**. `price` records the EUR marketplace list price (`0` for free plugins); non-free tiers also carry a `pricingNote` in the manifest and `commercial: true`.
 
 | Plugin id          | Tier         | Rationale                                                                                                                              |
 | :----------------- | :----------- | :------------------------------------------------------------------------------------------------------------------------------------- |
@@ -357,7 +357,7 @@ Every shipped plugin is currently installed and fully usable during the launch p
 | `unified-data-hub` | **paid**     | Virtual collection reads/writes return `403 LICENSE_REQUIRED` after the trial; no free fallback.                                       |
 | `webmcp`           | **paid**     | MCP and OAuth routes return `403` after the trial; no free fallback.                                                                   |
 
-The manifests are generated from the `PRICING` map in `scripts/generate-plugin-manifests.ts`, so the tier here always matches `plugin.json`.
+The manifests are generated from the `PRICING` and `PRICE` maps in `scripts/generate-plugin-manifests.ts`, so the tier and price here always match `plugin.json`.
 
 - **Server gate:** call `checkExtensionLicense("plugin", "<id>")` in `index.server.ts` and `raise(403, "...", "LICENSE_REQUIRED")` when it is inactive. Dashboard endpoints use `checkExtensionLicense("dashboard", "<id>")` and the `DASHBOARD_ENDPOINT_LICENSE` map.
 - **UI gate:** render `<UpgradePrompt extensionId="plugin:<id>" price="€X.XX" />` when the license is inactive.

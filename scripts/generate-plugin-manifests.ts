@@ -9,11 +9,11 @@
  * `category`, `icon` and `capabilities` from drifting.
  *
  * Internal runtime primitives (`storage`, `wasm`) are not user-facing packages
- * and are skipped. Every extension currently ships with the core, so `price`
- * stays `0`; the `license` field records its commercial tier (`free`,
- * `freemium`, `paid`) from the `PRICING` map below, and non-free tiers carry a
+ * and are skipped. The `license` field records the commercial tier (`free`,
+ * `freemium`, `paid`) from the `PRICING` map below, `price` carries the EUR
+ * marketplace list price from the `PRICE` map, and non-free tiers carry a
  * `pricingNote` describing what remains free after the 14-day trial.
- * `commercial: true` keeps marking the set planned for a paid tier.
+ * `commercial: true` marks every monetized (freemium or paid) package.
  *
  * Usage:
  *   bun run scripts/generate-plugin-manifests.ts
@@ -40,8 +40,19 @@ interface PluginLike {
 
 /** Internal runtime primitives, not marketplace packages. */
 const INTERNAL = new Set(["storage", "wasm"]);
-/** Planned commercial tier; still included with the core for now. */
-const COMMERCIAL = new Set(["commerce", "stripe", "shipping-live", "taxjar"]);
+
+/** Marketplace list price in EUR per plugin id; free plugins default to 0. */
+const PRICE: Record<string, number> = {
+  commerce: 49,
+  "editable-website": 14.99,
+  pagespeed: 19.99,
+  "shipping-live": 19,
+  "smart-importer": 99,
+  stripe: 4.99,
+  taxjar: 19,
+  "unified-data-hub": 59,
+  webmcp: 29.99,
+};
 
 /**
  * Commercial tier per plugin id, based on the `checkExtensionLicense` call sites
@@ -173,8 +184,8 @@ for (const name of readdirSync(root).sort()) {
     author: metadata.author ?? "SveltyCMS",
     type: "plugin",
     license: tier,
-    price: 0,
-    commercial: COMMERCIAL.has(metadata.id),
+    price: PRICE[metadata.id] ?? 0,
+    commercial: tier !== "free",
     category: metadata.category ?? "content",
     icon: metadata.icon ?? "mdi:puzzle",
     capabilities: metadata.capabilities ?? [],
