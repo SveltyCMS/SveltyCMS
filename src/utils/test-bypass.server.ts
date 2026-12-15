@@ -22,6 +22,7 @@ import { createHash, timingSafeEqual as nodeTimingSafeEqual } from "node:crypto"
 import { getTestSecret } from "@utils/server/setup-check";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
+import { readTestBypassTenantHeader } from "./tenant-header-override.server";
 
 // ── Shared test-secret resolution (single source for middleware gates) ─────
 // Moved here from handle-security.ts so the rate-limit hook does not depend on
@@ -203,8 +204,7 @@ export function applyTestBypassFromRequest(
   }
 
   // 5. Tenant Injection — sanitized (supports both x-tenant-id and x-test-tenant-id)
-  const tenantHeader =
-    request.headers.get("x-tenant-id") || request.headers.get("x-test-tenant-id");
+  const tenantHeader = readTestBypassTenantHeader((name) => request.headers.get(name));
   if (tenantHeader && /^[a-zA-Z0-9_-]+$/.test(tenantHeader)) {
     locals.tenantId = tenantHeader as BypassLocals["tenantId"];
   }

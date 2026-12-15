@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-09"
+updated: "2026-12-15"
 tags:
   - "security"
   - "threat-model"
@@ -43,6 +43,15 @@ when the rest of the surface is unchanged.
 > `normalizeHttpMethod()`) for the safe-method turbo-auth gate and API-key scope
 > actions. Unknown verbs still map to the `write` action (fail closed), and the
 > safe-method set (`GET`/`HEAD`/`OPTIONS`) is unchanged.
+
+> **Review 2026-12-15** — test-mode tenant override reads (`x-test-tenant-id` /
+> `x-tenant-id`) in `handle-authentication.ts`, `hooks.ws.ts`,
+> `test-bypass.server.ts` and `request-tenant.ts` go through
+> `src/utils/tenant-header-override.server.ts`. `testBackdoorStripperPlugin`
+> replaces that module with a null-returning virtual no-op in production builds,
+> and `verify-prod-build-backdoor.ts --mode=deploy` fails the build gate if any
+> server chunk still reads either header. Session, authorization and the
+> secret-gated bypass rules are otherwise unchanged.
 
 ## STRIDE
 

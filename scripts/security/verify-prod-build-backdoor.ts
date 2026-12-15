@@ -106,6 +106,42 @@ export function inspectChunk(content: string): { full: boolean; stub: boolean } 
   };
 }
 
+/**
+ * A read of the tenant override headers in a server chunk: `.headers.get(...)`
+ * / `.get(...)` or the WebSocket `getHeader(ctx, ...)` accessor. Deploy builds
+ * route every read through `src/utils/tenant-header-override.server.ts`, which
+ * testBackdoorStripperPlugin replaces with a virtual no-op when stripping.
+ * Setters such as `headers["X-Tenant-ID"] = tenantId` in API clients are normal
+ * multi-tenant traffic, not an override read path, and are not matched.
+ */
+export const TENANT_HEADER_READ_RE =
+  /(?:\.get|getHeader)\(\s*(?:ctx,\s*)?["'`](x-(?:test-)?tenant-id)["'`]/gi;
+
+/** Header names read in a chunk (empty when the chunk reads none). */
+export function inspectTenantHeaderReads(content: string): string[] {
+  return [
+    ...new Set([...content.matchAll(TENANT_HEADER_READ_RE)].map((m) => (m[1] ?? "").toLowerCase())),
+  ];
+}
+
+/** Files whose content still reads a tenant-override header. */
+export function scanTenantHeaderReads(
+  files: readonly string[],
+): { file: string; headers: string[] }[] {
+  const hits: { file: string; headers: string[] }[] = [];
+  for (const file of files) {
+    let content: string;
+    try {
+      content = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const headers = inspectTenantHeaderReads(content);
+    if (headers.length > 0) hits.push({ file, headers });
+  }
+  return hits;
+}
+
 /** Collect files under `dir` whose name ends in one of `extensions`, recursively. */
 export function collectFiles(
   dir: string,
@@ -130,7 +166,12 @@ export function collectFiles(
   return out;
 }
 
-function scanFiles(files: string[]): { full: boolean; stub: boolean; scanned: number } {
+function scanFiles(files: string[]): {
+  full: boolean;
+  stub: boolean;
+  scanned: number;
+  files: string[];
+} {
   let full = false;
   let stub = false;
 
@@ -146,7 +187,7 @@ function scanFiles(files: string[]): { full: boolean; stub: boolean; scanned: nu
     stub ||= verdict.stub;
   }
 
-  return { full, stub, scanned: files.length };
+  return { full, stub, scanned: files.length, files };
 }
 
 function scanBuildChunks(): {
@@ -154,6 +195,7 @@ function scanBuildChunks(): {
   stub: boolean;
   scanned: number;
   source: string;
+  files: string[];
 } {
   // Prefer adapter output (build/) — what CI archives and downstream jobs consume.
   // adapter-node@5.x uses path-based manualChunks, so on Linux/macOS chunks land in
@@ -389,7 +431,7 @@ function main() {
     console.log(`   ⚠️  ${buildEntry} missing — scanning SvelteKit output directly.`);
   }
 
-  const { full, stub, scanned, source } = scanBuildChunks();
+  const { full, stub, scanned, source, files } = scanBuildChunks();
   console.log(`🔍 Build backdoor scan (${mode} mode, ${scanned} chunks from ${source})`);
 
   if (scanned === 0) {
@@ -418,6 +460,21 @@ function main() {
       stub
         ? "  ✅ Production build: testing backdoor stripped (noop stub present)."
         : "  ✅ Production build: no full testing handler markers (safe).",
+    );
+    const tenantHits = scanTenantHeaderReads(files);
+    if (tenantHits.length > 0) {
+      console.error("❌ Tenant-header override read path still present in deploy build:");
+      for (const hit of tenantHits.slice(0, 10)) {
+        const rel = hit.file.replace(ROOT, "").replace(/\\/g, "/").replace(/^\/+/, "");
+        console.error(`   ${rel} → ${hit.headers.join(", ")}`);
+      }
+      console.error(
+        "   Route the read through src/utils/tenant-header-override.server.ts so testBackdoorStripperPlugin replaces it in production builds (bun run build).",
+      );
+      process.exit(1);
+    }
+    console.log(
+      "  ✅ Production build: tenant-header override stubbed (no raw x-tenant-id/x-test-tenant-id reads in server chunks).",
     );
     if (!reportClientSecretScan(mode)) process.exit(1);
     if (!reportSourcemaps(mode)) process.exit(1);

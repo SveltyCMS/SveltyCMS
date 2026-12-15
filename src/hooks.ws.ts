@@ -20,6 +20,7 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { constantTimeBufferEqual } from "@utils/security/constant-time";
 import { resolveTestMode } from "@utils/security/test-mode";
+import { readTestBypassTenantHeader } from "@utils/tenant-header-override.server";
 import { logger } from "@utils/logger";
 import { getDbInitPromise } from "@src/databases/db";
 import { getTenantIdFromHostname } from "@utils/tenant";
@@ -243,7 +244,7 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
     const bearerToken = bearerMatch?.[1]?.trim() || null;
     // 🛡️ Header only: a secret in the query string lands in proxy/access logs and browser history.
     const testSecret = getHeader(ctx, "x-test-secret");
-    const tenantIdHeader = getHeader(ctx, "x-tenant-id");
+    const tenantIdHeader = readTestBypassTenantHeader((name) => getHeader(ctx, name));
 
     // Cookie name handling (secure prefix)
     const isSecure = isSecureCookieContext(url.protocol, url.hostname);

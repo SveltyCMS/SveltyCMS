@@ -16,9 +16,7 @@
  */
 
 import type { DatabaseId } from "@src/content/types";
-
-/** Tenant ids are opaque slugs — reject anything that is not a plain identifier. */
-const TENANT_ID_RE = /^[a-zA-Z0-9_-]+$/;
+import { readTenantHeaderOverride } from "@utils/tenant-header-override.server";
 
 /**
  * Boot-time fast check: in normal production (`NODE_ENV=production` without
@@ -44,10 +42,8 @@ export function resolveRequestTenant(
     (env.TEST_MODE === "true" || env.PLAYWRIGHT_TEST === "true") &&
     (!isProd || Boolean(env.TEST_API_SECRET) || env.ALLOW_TEST_MODE_IN_PROD === "true");
   if (testModeAllowed) {
-    const header = request.headers.get("x-test-tenant-id") ?? request.headers.get("x-tenant-id");
-    if (header && header !== "null" && TENANT_ID_RE.test(header)) {
-      return header as DatabaseId;
-    }
+    const header = readTenantHeaderOverride((name) => request.headers.get(name));
+    if (header) return header as DatabaseId;
   }
   return sessionTenant ?? null;
 }
