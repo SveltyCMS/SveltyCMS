@@ -126,6 +126,9 @@ function makeEvent<TLoader extends (...args: never[]) => unknown>(
       delete: () => {},
       serialize: () => "",
     },
+    // Real SvelteKit events always carry setHeaders (the page-cache policy writes
+    // the public Cache-Control + CDN tags through it).
+    setHeaders: () => {},
   } as unknown as Parameters<TLoader>[0];
 }
 

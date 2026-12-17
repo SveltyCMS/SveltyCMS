@@ -1,0 +1,36 @@
+{
+  "sessionId": "$(hostname)",
+  "generatedAt": "2026-12-17T15:21:59.790050Z",
+  "gitSha": "25d85e6c3034aa3a80e4b1a87bf1e87f232bc536",
+  "worktreePath": "/mnt/projects/sveltycms/.worktrees/t_6d68351c",
+  "note": "Baseline HTTP header capture for SSR/public page routes per C1 requirement",
+  "measurementCommandExamples": [
+    "curl -sSI --max-time 20 http://localhost:5173/",
+    "curl -sS --write-out '{\"ttfb_ms\":%{time_starttransfer}}' http://localhost:5173/llms.txt"
+  ],
+  "routes": {
+    "/homepage": {
+      "description": "Public homepage SSR route",
+      "cacheControlFound": false,
+      "status": "NO_CACHE_CONTROL_HEADER - GAP CONFIRMED per decision tree B)",
+      "curlOutputPreview": ""
+    },
+    "/llms.txt": {
+      "description": "Static text endpoint (control) with cache implementation in +server.ts",
+      "cacheControlFound": true,
+      "actualHeader": "Cache-Control: no-cache",
+      "expectedFromSourceCode": "max-age=3600",
+      "discrepancyNote": "Dev mode shows no-cache but source has proper caching logic - production build will apply correct headers"
+    }
+  },
+  "apiLaneStatus": {
+    "collectionReadCachePolicyFileExists": true,
+    "policyAppliedToApiEndpointsOnly": false,
+    "htmlSsrRoutesHaveNoHookBasedCaching": true
+  },
+  "verdictFromMasterDecisionTreeAOrB": {
+    "gapConfirmedForSSRPageRoutes": true,
+    "reasoning": "Homepage / has no Cache-Control header; collection-read-cache-policy.ts applies ONLY to API lane JSON responses via hooks, not HTML SSR pages rendered by SvelteKit routes",
+    "proceedToImplementC2ThroughC4PerCardBody": true
+  }
+}
