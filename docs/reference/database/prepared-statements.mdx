@@ -1,0 +1,53 @@
+---
+path: "docs/reference/database/prepared-statements.mdx"
+title: "Prepared Statement Caching"
+description: "How SveltyCMS relies on the PostgreSQL and MariaDB drivers' bounded prepared-statement caches instead of adding a second cache layer."
+order: 8
+icon: "mdi:database-cog-outline"
+author: "SveltyCMS Team"
+created: "2026-12-17"
+updated: "2026-12-17"
+tags:
+  - "database"
+  - "performance"
+  - "prepared-statements"
+---
+
+# Prepared Statement Caching
+
+SveltyCMS keeps **one** prepared-statement cache per driver connection and does not stack an
+application-level cache on top of it. The SQLite adapter owns its cache because `node:sqlite` has
+none; PostgreSQL and MariaDB are served by their drivers.
+
+## Measured driver facts
+
+| Engine     | Driver                     | Cache                                                | Bound                                                                       | Evidence                                           |
+| ---------- | -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
+| SQLite     | `node:sqlite`              | `FastLRU<string, Statement>` in the adapter          | 2 000 entries                                                               | `src/databases/sqlite/adapter-core.ts:2265`        |
+| PostgreSQL | `postgres` (postgres.js 4) | per-connection `prepared` Map, LRU eviction + close  | 1 000 statements per connection                                             | `node_modules/postgres/src/connection.js:14,36,236-247` |
+| MariaDB    | `mysql2` (3.x)             | per-connection `createStatementCache` (lru.min)      | `maxPreparedStatements` — 2 000 default, `MARIADB_MAX_PREPARED` env-tunable | `node_modules/mysql2/lib/base/connection.js:107`, `lib/statement_cache.js`, `src/databases/mariadb/adapter-core.ts:514,525,548,2276` |
+
+The PostgreSQL adapter opts into the driver cache explicitly on every dynamic point/list path:
+`exec.unsafe(sqlText, params, { prepare: true })` at
+`src/databases/postgresql/adapter-core.ts:431,502,635,651,840`.
+
+The MariaDB adapter passes `maxPreparedStatements` in every pool variant (socket, URI, object,
+fallback `:2276`) so mysql2's LRU matches the 2 000-entry bound of the SQLite adapter.
+
+## Why no second layer
+
+Both drivers already key prepared statements on the SQL text per connection and evict oldest
+entries when the bound is reached, closing the server-side statement on eviction
+(postgres.js `connection.js:242-247`, mysql2 `statement_cache.js` `onEviction`). Wrapping them in an
+adapter-level LRU would duplicate memory, risk evicting a statement the driver still holds, and
+would not reduce server-side parse work.
+
+## Known gap: Drizzle-originated MariaDB queries
+
+`drizzle-orm/mysql2` executes parameterised statements through `client.query(sql, params)`
+(`node_modules/drizzle-orm/mysql2/session.js:47-79`) — the mysql2 **text protocol**, so those
+queries are not server-side prepared and bypass `statement_cache.js`. The adapter's own raw paths
+(`pool.execute` at `src/databases/mariadb/adapter-core.ts:751,865,885,889,1149,1213,1266,1274,1714`)
+do use the prepared cache. Routing Drizzle's MariaDB calls through `execute` needs a dedicated
+change and a binary-vs-text result-shape check; it is tracked as a follow-up, not part of this
+verification.
