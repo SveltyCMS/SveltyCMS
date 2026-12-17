@@ -63,6 +63,11 @@ interface GateMetricSpec {
   /** Budget key resolved through the adapter overrides. */
   budgetKey: BudgetKey;
   label: string;
+  /**
+   * Source globs whose files count as this metric's hot path. When a PR touches
+   * one of them a regression must block even under the warn-only PR policy.
+   */
+  hotPaths?: readonly string[];
 }
 
 /**
@@ -93,6 +98,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "collections",
     label: "REST list p95",
+    hotPaths: ["src/routes/**", "src/services/**"],
   },
   {
     testFile: "rest-api-performance",
@@ -101,6 +107,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "collections",
     label: "REST point read p95",
+    hotPaths: ["src/routes/**", "src/services/**"],
   },
   {
     testFile: "rest-api-performance",
@@ -108,6 +115,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "collections",
     label: "REST search p95",
+    hotPaths: ["src/routes/**", "src/services/**"],
   },
   {
     testFile: "hooks-performance",
@@ -116,6 +124,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "securityMs",
     label: "Hooks/security p95",
+    hotPaths: ["src/hooks/**", "src/hooks.server.ts", "src/databases/auth/**"],
   },
   {
     testFile: "database-performance",
@@ -123,6 +132,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "dbRaw",
     label: "Adapter FIND ONE p95",
+    hotPaths: ["src/databases/**"],
   },
   {
     testFile: "database-performance",
@@ -130,6 +140,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "indexPressure",
     label: "Adapter dynamic filter p95",
+    hotPaths: ["src/databases/**"],
   },
   {
     testFile: "cache-performance",
@@ -137,6 +148,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "collections",
     label: "L1 cache hit p95",
+    hotPaths: ["src/databases/cache/**"],
   },
   {
     testFile: "transaction-acid",
@@ -144,6 +156,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "dbRaw",
     label: "TX commit p95",
+    hotPaths: ["src/databases/**"],
   },
   {
     testFile: "virtual-query-federation",
@@ -151,6 +164,7 @@ export const GATE_METRICS: readonly GateMetricSpec[] = [
     stat: "p95",
     budgetKey: "indexPressure",
     label: "UDH WordPress REST p95",
+    hotPaths: ["src/services/**", "src/routes/**"],
   },
   {
     metricKey: "adapter.read.avg",
@@ -195,6 +209,8 @@ export interface GateSample {
   label: string;
   value: number;
   budget: number;
+  /** Hot-path globs of the metric (p95 metrics only). */
+  hotPaths?: readonly string[];
 }
 
 export interface GateMetricResult {
@@ -210,6 +226,8 @@ export interface GateMetricResult {
   severe: boolean;
   /** Consecutive severe observations, including this one. */
   streak: number;
+  /** True when the run changed a file under one of the metric's hot paths. */
+  touched: boolean;
 }
 
 export interface GateBaseline {
@@ -241,6 +259,8 @@ export interface GateOptions {
   /** ISO timestamp marking the start of this benchmark invocation. */
   sinceIso: string;
   policy?: GatePolicy;
+  /** Files changed by the PR (defaults to `$BENCHMARK_CHANGED_FILES`). */
+  changedFiles?: readonly string[];
   /** Defaults to `$RESULTS_DIR` or `tests/benchmarks/results`. */
   resultsDir?: string;
   /** Disable filesystem writes (unit tests). */
@@ -280,12 +300,41 @@ export function budgetFor(db: string, key: BudgetKey): number {
  * Pure threshold evaluation. Exported so the policy can be unit-tested without
  * touching the filesystem or a benchmark run.
  */
+/**
+ * True when a changed file lies under one of the metric's hot-path globs.
+ * A glob ending in `/**` matches the directory itself and everything below it;
+ * any other glob must equal the changed path.
+ */
+export function isHotPathTouched(
+  hotPaths: readonly string[] | undefined,
+  changedFiles: readonly string[],
+): boolean {
+  if (!hotPaths?.length || changedFiles.length === 0) return false;
+  return changedFiles.some((raw) => {
+    const file = raw.replaceAll("\\", "/");
+    return hotPaths.some((glob) => {
+      const dir = glob.endsWith("/**") ? glob.slice(0, -3) : null;
+      return dir ? file === dir || file.startsWith(`${dir}/`) : file === glob;
+    });
+  });
+}
+
+/** Parse a newline- or comma-separated changed-file list (env / CLI). */
+export function parseChangedFiles(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\n,]+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 export function evaluateSamples(
   db: string,
   policy: GatePolicy,
   current: readonly GateSample[],
   series: Record<string, number[]>,
   priorStreak: Record<string, number> = {},
+  changedFiles: readonly string[] = [],
 ): GateResult {
   const metrics: GateMetricResult[] = [];
   let warnings = 0;
@@ -297,6 +346,7 @@ export function evaluateSamples(
     const hasBaseline = history.length >= MIN_BASELINE_RUNS;
     const baseline = hasBaseline ? median(history) : null;
     const budgetExceeded = sample.value > sample.budget;
+    const touched = isHotPathTouched(sample.hotPaths, changedFiles);
 
     baselineRuns = Math.max(baselineRuns, history.length);
 
@@ -326,12 +376,26 @@ export function evaluateSamples(
         severity = "warn";
         reason = `drifted ${changePct.toFixed(0)}% vs ${baseline.toFixed(3)}ms baseline`;
       }
+
+      // A PR that touched this metric's hot path owns the regression: block it
+      // even when the shared-runner policy is `warn`, without a confirmation run.
+      if (touched && (severe || moderate)) {
+        severity = "fail";
+        reason = `${severe ? "regressed" : "drifted"} ${changePct.toFixed(0)}% vs ${baseline.toFixed(3)}ms baseline on a touched hot path`;
+      }
     }
 
     if (budgetExceeded) {
-      // Absolute budgets are a documented SLA — they fail even on `next`.
-      severity = "fail";
-      reason = `budget exceeded: ${sample.value.toFixed(3)}ms > ${sample.budget}ms`;
+      if (!hasBaseline) {
+        // Baseline-building exception: a cold cache has no comparison point and
+        // must record its value, so the first run stays warn-only.
+        severity = "warn";
+        reason = `budget exceeded while building baseline (${history.length}/${MIN_BASELINE_RUNS}): ${sample.value.toFixed(3)}ms > ${sample.budget}ms`;
+      } else {
+        // Absolute budgets are a documented SLA — they fail even on `next`.
+        severity = "fail";
+        reason = `budget exceeded: ${sample.value.toFixed(3)}ms > ${sample.budget}ms`;
+      }
     }
 
     if (severity === "fail") failures++;
@@ -348,6 +412,7 @@ export function evaluateSamples(
       reason,
       severe,
       streak,
+      touched,
     });
   }
 
@@ -446,6 +511,7 @@ function collectCurrentSamples(
       label: spec.label,
       value,
       budget: budgetFor(db, spec.budgetKey),
+      hotPaths: spec.hotPaths,
     });
   }
 
@@ -470,8 +536,10 @@ export function evaluateBenchmarkGate(options: GateOptions): GateResult {
     stored?.mode.runMode === mode.runMode && stored?.mode.serverMode === mode.serverMode;
   const series = modeMatches ? { ...stored.series } : {};
   const priorStreak = modeMatches ? (stored?.severeStreak ?? {}) : {};
+  const changedFiles =
+    options.changedFiles ?? parseChangedFiles(process.env.BENCHMARK_CHANGED_FILES);
 
-  const result = evaluateSamples(db, policy, samples, series, priorStreak);
+  const result = evaluateSamples(db, policy, samples, series, priorStreak, changedFiles);
 
   if (write) {
     mkdirSync(resultsDir, { recursive: true });
@@ -481,7 +549,9 @@ export function evaluateBenchmarkGate(options: GateOptions): GateResult {
       // Freeze the baseline on an unconfirmed severe drift so the next run
       // compares against the pre-regression level instead of re-baselining it.
       const awaitingConfirmation =
-        policy === "fail" && metric.severe && metric.streak < SEVERE_CONFIRMATIONS;
+        (policy === "fail" || metric.touched) &&
+        metric.severe &&
+        metric.streak < SEVERE_CONFIRMATIONS;
       if (awaitingConfirmation) continue;
       const next = [...(series[metric.label] ?? []), metric.current].slice(-BASELINE_WINDOW);
       series[metric.label] = next;
@@ -611,6 +681,7 @@ if (import.meta.main) {
     db,
     sinceIso: args.since ?? "1970-01-01T00:00:00.000Z",
     policy,
+    changedFiles: parseChangedFiles(args["changed-files"] ?? process.env.BENCHMARK_CHANGED_FILES),
   });
   reportBenchmarkGate(result);
   process.exit(result.passed ? 0 : 1);

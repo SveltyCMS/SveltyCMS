@@ -15,6 +15,7 @@ import {
   budgetFor,
   evaluateBenchmarkGate,
   evaluateSamples,
+  isHotPathTouched,
   renderGateMarkdown,
   resolvePolicy,
   type GateBaseline,
@@ -341,5 +342,56 @@ describe("CI performance gate (filesystem)", () => {
     expect(result.metrics[0]?.changePct).toBeNull();
     expect(result.status).toBe("pass");
     expect(baseline(dir).series[LABEL]).toEqual([4]);
+  });
+
+  it("fails a p95 regression on a hot path touched by the PR, even under warn policy", () => {
+    const result = evaluateSamples(
+      "sqlite",
+      "warn",
+      [{ label: LABEL, value: 3, budget: 5, hotPaths: ["src/hooks/**"] }],
+      { [LABEL]: [1, 1] },
+      {},
+      ["src/hooks/handle-security.ts"],
+    );
+    expect(result.status).toBe("fail");
+    expect(result.passed).toBe(false);
+    expect(result.metrics[0]?.touched).toBe(true);
+    expect(result.metrics[0]?.reason).toContain("touched hot path");
+  });
+
+  it("keeps an untouched path on the warn-only PR policy", () => {
+    const result = evaluateSamples(
+      "sqlite",
+      "warn",
+      [{ label: LABEL, value: 3, budget: 5, hotPaths: ["src/hooks/**"] }],
+      { [LABEL]: [1, 1] },
+      {},
+      ["docs/guide.mdx"],
+    );
+    expect(result.status).toBe("warn");
+    expect(result.passed).toBe(true);
+    expect(result.metrics[0]?.touched).toBe(false);
+  });
+
+  it("keeps the baseline-building run warn-only, even when the PR touched the path", () => {
+    const result = evaluateSamples(
+      "sqlite",
+      "warn",
+      [{ label: LABEL, value: 9, budget: 5, hotPaths: ["src/hooks/**"] }],
+      {},
+      {},
+      ["src/hooks/handle-security.ts"],
+    );
+    expect(result.status).toBe("warn");
+    expect(result.passed).toBe(true);
+    expect(result.metrics[0]?.reason).toContain("building baseline");
+  });
+
+  it("matches hot-path globs for directories and single files", () => {
+    expect(isHotPathTouched(["src/hooks/**"], ["src/hooks/a.ts"])).toBe(true);
+    expect(isHotPathTouched(["src/hooks/**"], ["src/hooks"])).toBe(true);
+    expect(isHotPathTouched(["src/hooks/**"], ["src/hooks.server.ts"])).toBe(false);
+    expect(isHotPathTouched(["src/hooks.server.ts"], ["src/hooks.server.ts"])).toBe(true);
+    expect(isHotPathTouched(["src/hooks/**"], ["docs/x.md"])).toBe(false);
   });
 });
