@@ -1,0 +1,50 @@
+{
+  "sessionId": "t_edc6e82a-page-cache-after-2026-12-17T180442Z",
+  "generatedAt": "2026-12-17T19:04:42+01:00",
+  "gitSha": "25d85e6c3034aa3a80e4b1a87bf1e87f232bc536",
+  "worktreePath": "/mnt/projects/sveltycms/.worktrees/t_6d68351c",
+  "baselineArtifact": "/mnt/projects/sveltycms/.worktrees/t_6d68351c/results/page-cache-baseline-2026-12-17T142126UTC.json",
+  "server": "vite dev on http://localhost:5173 (BENCHMARK=true NODE_ENV=test TEST_MODE=true DB_NAME=e2e_page_cache_test)",
+  "seed": "POST /api/testing {action: seed-website-starter} -> {success:true, collectionsSeeded:1, homepageSeeded:true}",
+  "routes": [
+    {
+      "path": "/",
+      "httpStatus": 200,
+      "cacheControl": "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+      "vary": "Accept-Encoding",
+      "cacheTag": "t:global,c:pages,e:01a2852d-1b64-7288-b9b0-e202739b03c2",
+      "surrogateKey": "t:global c:pages e:01a2852d-1b64-7288-b9b0-e202739b03c2",
+      "contentType": "text/html",
+      "ttfbMs": 0.030288,
+      "sizeBytes": 485946,
+      "verdict": "C2 WIRED: Cache-Control present on public HTML SSR page"
+    },
+    {
+      "path": "/home",
+      "httpStatus": 200,
+      "cacheControl": "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+      "vary": "Accept-Encoding",
+      "cacheTag": "t:global,c:pages,e:01a2852d-1b64-7288-b9b0-e202739b03c2",
+      "surrogateKey": "t:global c:pages e:01a2852d-1b64-7288-b9b0-e202739b03c2",
+      "contentType": "text/html",
+      "ttfbMs": 0.027675,
+      "sizeBytes": 485920,
+      "verdict": "C2 WIRED: slug route also carries policy"
+    },
+    {
+      "path": "/llms.txt",
+      "httpStatus": 200,
+      "cacheControl": "no-cache",
+      "contentType": "text/plain",
+      "verdict": "CONTROL unchanged (not a site route loader)"
+    }
+  ],
+  "invalidationChain": {
+    "writePath": "base-adapter.invalidateQueryCache -> cacheService.clearByTags(buildCollectionCacheTags('pages') + doc:pages:<id>)",
+    "publish": "cache-service.clearByTags -> publishInvalidation(null, tenantId, tags) -> triggerCdnPurge",
+    "purgeExpansion": "collection:pages -> c:pages ; doc:pages:<id> -> e:<id>",
+    "pageEmits": "c:pages + e:<id> in Cache-Tag and Surrogate-Key",
+    "verdict": "TAG-BASED INVALIDATION REACHES CACHED HTML PAGE via existing path, no new mechanism"
+  },
+  "verdict": "C2-C4 COMPLETE: public HTML SSR pages now carry a tag-purgeable Cache-Control; private policy for draft/signed-in/A-B variant"
+}
