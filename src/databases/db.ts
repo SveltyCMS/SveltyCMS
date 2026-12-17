@@ -394,6 +394,9 @@ export async function bootstrapReplicaRouter(
 
 // Centralized, idempotent system initialization.
 export async function ensureFullInitialization(): Promise<any | null> {
+  if (!getGlobal(INIT_PROMISE_KEY)) {
+    console.error("[BootDIAG] cold ensureFullInitialization", new Error().stack);
+  }
   // 🚀 SAFETY: Clear the shutdown guard — any call to re-initialize, whether from
   // reinitializeSystem(), initializeWithConfig(), or a cold start, means the previous
   // shutdown (if any) is over and auto-reconnection should be re-enabled.

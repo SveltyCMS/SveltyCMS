@@ -491,13 +491,17 @@ class OutboxServiceImpl {
     batchSize = 50,
   ): Promise<{ processed: number; delivered: number; failed: number }> {
     const empty = { processed: 0, delivered: 0, failed: 0 };
-    if (this.isProcessing) return empty;
+    if (this.isProcessing) {
+      logger.error("[OutboxDIAG] skip: isProcessing=true");
+      return empty;
+    }
     this.isProcessing = true;
 
     const db = getDb();
     if (!db) {
       this.isProcessing = false;
       logger.debug("[Outbox] processBatch skipped: database not available");
+      logger.error("[OutboxDIAG] skip: getDb()=null");
       return empty;
     }
 
@@ -515,7 +519,10 @@ class OutboxServiceImpl {
       // Over-fetch so backoff-skipped events don't starve the batch
       const pendingEvents = await this._fetchPending(db, batchSize * 3);
       const ready = pendingEvents.filter((e) => isOutboxEventReady(e)).slice(0, batchSize);
-      if (ready.length === 0) return empty;
+      if (ready.length === 0) {
+        logger.error(`[OutboxDIAG] ready=0 pending=${pendingEvents.length} batchSize=${batchSize}`);
+        return empty;
+      }
 
       // Independent events fan out concurrently; status persistence is batched below.
       const outcomes = await runWithConcurrency(ready, OUTBOX_DELIVERY_CONCURRENCY, (event) =>
@@ -586,7 +593,15 @@ class OutboxServiceImpl {
       sort: { createdAt: "asc" },
     })) as unknown as DatabaseResult<OutboxEvent[]>;
 
-    return result.success && result.data ? result.data : [];
+    if (!(result.success && result.data)) {
+      const e: any = (result as any).error;
+      logger.error(
+        "[OutboxDIAG] fetch failed: " +
+          (e && (e.message || e.code) ? String(e.message || e.code) : JSON.stringify(e || result)),
+      );
+      return [];
+    }
+    return result.data;
   }
 
   /**
