@@ -77,6 +77,10 @@ import { normalizeHttpMethod } from "@utils/http/method";
 import { logger } from "@utils/logger";
 import { RateLimiter } from "./handle-rate-limit";
 import { resolveRequestTenant } from "./request-tenant";
+import {
+  readRawTestTenantHeader,
+  sanitizeTenantHeaderValue,
+} from "@utils/tenant-header-override.server";
 
 /** Mask an email for log safety: r***s@web.de */
 function maskEmail(email: string): string {
@@ -1687,7 +1691,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     const { multiTenant, isDemoMode } = getCachedSettings();
     const tenantIsolation = multiTenant || isDemoMode;
     const testMode = resolveTestMode(process.env);
-    const explicitTestTenant = testMode ? event.request.headers.get("x-test-tenant-id") : null;
+    const explicitTestTenant = testMode
+      ? readRawTestTenantHeader((name) => event.request.headers.get(name))
+      : null;
     if (
       isDemoMode &&
       !locals.tenantId &&
@@ -1742,8 +1748,10 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     // a bare process flag must not let any client pick its tenant.
     const testMode = isTestBypassRequest(event);
     if (testMode) {
-      const explicitTenant = event.request.headers.get("x-test-tenant-id");
-      if (explicitTenant && explicitTenant.length > 0 && explicitTenant !== "null") {
+      const explicitTenant = sanitizeTenantHeaderValue(
+        readRawTestTenantHeader((name) => event.request.headers.get(name)),
+      );
+      if (explicitTenant) {
         locals.tenantId = explicitTenant as DatabaseId;
       }
     }

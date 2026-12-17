@@ -23,6 +23,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
 import { isSetupComplete } from "./src/utils/setup-check-fast.ts";
 import { securityCheckPlugin } from "./src/utils/vite-plugin-security-check.ts";
+import { testBackdoorStripperPlugin } from "./scripts/security/test-backdoor-stripper-plugin.ts";
 import { pathAliases } from "./path-aliases.ts";
 
 process.env.ESBUILD_WORKER_THREADS = "0";
@@ -256,45 +257,6 @@ function shouldEnableInspector(): boolean {
 }
 
 // ── Vite Plugins ────────────────────────────────────────────────────────────
-
-/** Strips test backdoors in production and stubs TipTap/ProseMirror in SSR. */
-function testBackdoorStripperPlugin(): Plugin {
-  return {
-    name: "test-backdoor-stripper",
-    enforce: "pre",
-    resolveId(id, _importer, options) {
-      if (!id.includes("/") && !id.includes("\\")) return null;
-      const norm = id.replace(/\\/g, "/");
-      if (options?.ssr && (norm.includes("tiptap") || norm.includes("prosemirror"))) {
-        return `\0virtual:ssr-stub:${id}`;
-      }
-      if (
-        process.env.NODE_ENV === "production" &&
-        !process.env.TEST_MODE &&
-        process.env.COMPILE_ALL_ADAPTERS !== "true" &&
-        (norm.includes("handlers/testing") || norm.includes("src/hooks/handle-test-isolation"))
-      ) {
-        return "\0virtual:test-noop";
-      }
-      return null;
-    },
-    load(id) {
-      if (id === "\0virtual:test-noop") {
-        return {
-          code: 'export const POST=()=>new Response("Not Found",{status:404});export const handleTestIsolation=({event,resolve})=>resolve(event);export const SVELTY_TEST_BACKDOOR_STRIPPED=true;export default{};',
-          map: null,
-        };
-      }
-      if (id.startsWith("\0virtual:ssr-stub:")) {
-        return {
-          code: "export const createEditor=()=>({});const noop=()=>({});export default new Proxy({},{get:()=>noop});",
-          map: null,
-        };
-      }
-      return null;
-    },
-  };
-}
 
 /** Redirects private config in test harnesses and provides virtual fallback when missing. */
 function privateConfigFallbackPlugin(): Plugin {
@@ -995,7 +957,7 @@ export default defineConfig(() => {
       tailwindcss() as any,
       ...(process.env.SVELTY_API_ONLY === "1" ? [apiOnlyRouteStubPlugin()] : []),
       databaseAdapterStripperPlugin(),
-      testBackdoorStripperPlugin(),
+      testBackdoorStripperPlugin(), // Strips /api/testing + tenant-header override in production builds.
       privateConfigFallbackPlugin(),
       stubServerModulesPlugin(),
       browserShimsPlugin(),

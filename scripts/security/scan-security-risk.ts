@@ -491,7 +491,7 @@ export function scanGlobalRisk(relPath: string, content: string): RiskViolation[
     // ── Tenant spoofing via raw x-tenant-id header lookup outside sanctioned tenant resolvers (error)
     if (
       isServerFile &&
-      !/request-tenant\.ts$|handle-local-context\.ts$|tenant-security\.ts$|test-bypass\.server\.ts$|handlers[\\/]testing\.ts$/.test(
+      !/request-tenant\.ts$|handle-local-context\.ts$|tenant-security\.ts$|test-bypass\.server\.ts$|tenant-header-override\.server\.ts$|handlers[\\/]testing\.ts$/.test(
         relPath,
       ) &&
       /headers\.(?:get|has)\s*\(\s*["']x-tenant-id["']\s*\)/i.test(line)
