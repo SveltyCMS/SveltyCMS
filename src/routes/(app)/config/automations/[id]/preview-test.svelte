@@ -94,9 +94,9 @@ token reference stay out of the initial chunk.
 			{#if flow.active}
 				<Badge variant="success" size="sm" class="uppercase">{common_active()}</Badge>
 			{:else}
-				<Badge preset="tonal" color="surface" size="sm" class="uppercase"
-					>{automation_paused()}</Badge
-				>
+				<Badge preset="tonal" color="surface" size="sm" class="uppercase">
+					{automation_paused()}
+				</Badge>
 			{/if}
 		</div>
 
@@ -166,8 +166,9 @@ token reference stay out of the initial chunk.
 				{:else}
 					<iconify-icon icon="mdi:play-outline"></iconify-icon>
 					<span>{automation_run_test()}</span>
-					<span class="text-[10px] opacity-60 ms-1 hidden sm:inline">{automation_ctrl_enter()}</span
-					>
+					<span class="text-[10px] opacity-60 ms-1 hidden sm:inline">
+						{automation_ctrl_enter()}
+					</span>
 				{/if}
 			</Button>
 			{#if isNew}
@@ -229,8 +230,9 @@ token reference stay out of the initial chunk.
 						{/if}
 
 						<details class="text-[10px] opacity-60">
-							<summary class="cursor-pointer hover:opacity-100">{automation_show_details()}</summary
-							>
+							<summary class="cursor-pointer hover:opacity-100">
+								{automation_show_details()}
+							</summary>
 							<pre
 								class="bg-surface-900 text-surface-100 p-2 rounded mt-1 overflow-auto max-h-32">{JSON.stringify(
 									opResult,

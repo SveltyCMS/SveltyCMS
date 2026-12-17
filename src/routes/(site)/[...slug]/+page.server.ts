@@ -16,6 +16,7 @@ import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
 import { logger } from "@utils/logger";
 import { isAdminAppPathname } from "@src/hooks/handle-request-classifier";
 import { rethrow } from "@utils/error-handling";
+import { applyPublicPageHeaders } from "@src/hooks/page-response-cache-policy";
 import type { PageServerLoad } from "./$types";
 
 interface SlugPageData {
@@ -119,6 +120,14 @@ export const load: PageServerLoad = async ({
     rethrow(err);
     logger.warn("[Site] SEO head assembly failed — rendering title-only head", { error: err });
   }
+
+  applyPublicPageHeaders(setHeaders, {
+    tenantId: tenantId ?? null,
+    entryId: page._id ?? null,
+    isDraft: Boolean(parentData.isDraft),
+    signedIn: Boolean(parentData.signedIn),
+    hasAbVariant: Boolean(abVariant),
+  });
 
   return {
     page,

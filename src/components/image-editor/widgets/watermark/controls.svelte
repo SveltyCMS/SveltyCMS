@@ -97,9 +97,9 @@ Pintura-style watermark bottom dock controls.
 		{/if}
 
 		{#if watermarkCount > 0}
-			<span class="text-[9px] font-semibold text-(--editor-chrome-text) opacity-60"
-				>{watermarkCount} active</span
-			>
+			<span class="text-[9px] font-semibold text-(--editor-chrome-text) opacity-60">
+				{watermarkCount} active
+			</span>
 		{/if}
 
 		{#if hasSelection}
@@ -122,8 +122,10 @@ Pintura-style watermark bottom dock controls.
 		>
 			<label
 				class="text-[11px] font-normal text-(--editor-chrome-text) opacity-60 lowercase"
-				for="watermark-text">text</label
+				for="watermark-text"
 			>
+				text
+			</label>
 			<input
 				aria-label="Opacity"
 				id="watermark-text"
@@ -147,9 +149,9 @@ Pintura-style watermark bottom dock controls.
 		<div
 			class="flex gap-1.5 items-center justify-center w-full min-w-0 min-h-0 leading-none flex-nowrap overflow-x-auto overflow-y-hidden pb-0 scrollbar-thin [scrollbar-color:var(--editor-chrome-border)_transparent] [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-(--editor-chrome-border) [&::-webkit-scrollbar-thumb]:rounded-full"
 		>
-			<span class="text-[11px] font-normal text-(--editor-chrome-text) opacity-60 lowercase"
-				>position</span
-			>
+			<span class="text-[11px] font-normal text-(--editor-chrome-text) opacity-60 lowercase">
+				position
+			</span>
 			<div
 				class="flex-[0_0_auto] grid grid-cols-3 gap-0.5 items-center h-auto min-h-0 p-0.5 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-lg"
 			>
@@ -174,12 +176,14 @@ Pintura-style watermark bottom dock controls.
 				{#if onOpacityChange}
 					<div class="flex flex-col gap-1 w-full flex-[1_1_10rem] max-w-64 mx-0">
 						<div class="flex items-center justify-between">
-							<span class="text-[11px] font-normal text-(--editor-chrome-text) opacity-60 lowercase"
-								>opacity</span
+							<span
+								class="text-[11px] font-normal text-(--editor-chrome-text) opacity-60 lowercase"
 							>
-							<span class="min-w-8 text-xs font-medium text-end text-(--editor-chrome-text)"
-								>{Math.round(currentOpacity * 100)}%</span
-							>
+								opacity
+							</span>
+							<span class="min-w-8 text-xs font-medium text-end text-(--editor-chrome-text)">
+								{Math.round(currentOpacity * 100)}%
+							</span>
 						</div>
 						<div class="flex gap-2.5 items-center">
 							<input

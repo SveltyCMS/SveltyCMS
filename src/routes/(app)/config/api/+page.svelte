@@ -565,9 +565,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 								{api_gql_query()}
 							</h3>
 							<div class="flex flex-wrap items-center gap-2">
-								<code class="font-mono text-xs text-surface-600 dark:text-surface-400"
-									>{data.graphqlEndpoint}</code
-								>
+								<code class="font-mono text-xs text-surface-600 dark:text-surface-400">
+									{data.graphqlEndpoint}
+								</code>
 								{#if data.graphqlPlaygroundEnabled}
 									<a
 										href={data.graphqlEndpoint}

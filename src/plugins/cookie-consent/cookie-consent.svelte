@@ -202,8 +202,9 @@
 				<a
 					href="/privacy-policy"
 					class="text-surface-600 underline underline-offset-2 hover:text-tertiary-500 dark:text-primary-500"
-					>{cookie_privacy_policy()}</a
 				>
+					{cookie_privacy_policy()}
+				</a>
 			</p>
 		</div>
 	</div>

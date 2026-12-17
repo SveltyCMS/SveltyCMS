@@ -1,0 +1,6 @@
+=== Baseline Header Measurement ===
+--- / ---
+NOT FOUND
+--- /llms.txt ---
+ETag: W/"6492-1797509558081"
+Cache-Control: no-cache

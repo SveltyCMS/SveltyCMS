@@ -158,20 +158,21 @@
 							<span class="font-bold tabular-nums text-sm">{mem.percent.toFixed(1)}%</span>
 							<span
 								class="text-(--admin-text-muted) dark:text-(--admin-text-muted) font-semibold uppercase tracking-wider text-[10px]"
-								>RAM</span
 							>
+								RAM
+							</span>
 						</div>
 						<div class="flex items-center gap-2 text-end">
-							<span class="font-semibold text-(--admin-text-body) tabular-nums"
-								>{mem.usedGB.toFixed(1)} / {mem.totalGB.toFixed(0)} GB</span
-							>
+							<span class="font-semibold text-(--admin-text-body) tabular-nums">
+								{mem.usedGB.toFixed(1)} / {mem.totalGB.toFixed(0)} GB
+							</span>
 							{#if mem.swapPercent !== null}
-								<span class="text-(--admin-text-muted) dark:text-(--admin-text-muted)"
-									>| {dashboard_memory_swap()}
-									<span class="font-semibold text-(--admin-text-muted)"
-										>{mem.swapPercent.toFixed(0)}%</span
-									></span
-								>
+								<span class="text-(--admin-text-muted) dark:text-(--admin-text-muted)">
+									| {dashboard_memory_swap()}
+									<span class="font-semibold text-(--admin-text-muted)">
+										{mem.swapPercent.toFixed(0)}%
+									</span>
+								</span>
 							{/if}
 						</div>
 					</div>
@@ -196,16 +197,18 @@
 								></div>
 							</div>
 							<div>
-								<span class="text-3xl font-semibold tabular-nums tracking-tighter"
-									>{mem.percent.toFixed(1)}</span
-								>
+								<span class="text-3xl font-semibold tabular-nums tracking-tighter">
+									{mem.percent.toFixed(1)}
+								</span>
 								<span class="text-xl font-medium text-(--admin-text-muted)">%</span>
 							</div>
 							<span
 								class="text-sm {theme === 'dark'
 									? 'text-(--admin-text-muted)'
-									: 'text-(--admin-text-muted)'}">{dashboard_memory_used()}</span
+									: 'text-(--admin-text-muted)'}"
 							>
+								{dashboard_memory_used()}
+							</span>
 						</div>
 
 						<div class="text-end">
@@ -214,8 +217,10 @@
 								<span
 									class="text-xs {theme === 'dark'
 										? 'text-(--admin-text-muted)'
-										: 'text-(--admin-text-muted)'}">{dashboard_memory_free()}</span
+										: 'text-(--admin-text-muted)'}"
 								>
+									{dashboard_memory_free()}
+								</span>
 							</div>
 						</div>
 					</div>
@@ -305,8 +310,9 @@
 									</span>
 									<span
 										class="text-[9px] font-bold tracking-widest uppercase text-(--admin-text-muted)"
-										>{dashboard_memory_ram_used()}</span
 									>
+										{dashboard_memory_ram_used()}
+									</span>
 								</div>
 							</div>
 						</Tooltip>
@@ -366,9 +372,9 @@
 									class="flex justify-between text-xs font-semibold text-(--admin-text-muted) mb-1.5 px-1"
 								>
 									<span>{dashboard_memory_swap_memory()}</span>
-									<span class="tabular-nums"
-										>{mem.swapPercent.toFixed(0)}{dashboard_memory_pct_used()}</span
-									>
+									<span class="tabular-nums">
+										{mem.swapPercent.toFixed(0)}{dashboard_memory_pct_used()}
+									</span>
 								</div>
 								<div class="grid grid-cols-3 gap-2 text-center text-xs">
 									<div>

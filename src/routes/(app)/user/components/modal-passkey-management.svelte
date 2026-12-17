@@ -293,9 +293,9 @@ Features:
 									{getDeviceLabel(auth, idx)}
 								</p>
 								<div class="flex items-center gap-2 text-xs text-(--admin-text-muted)">
-									<span class="font-mono text-[11px] opacity-75"
-										>{auth.credentialID.slice(0, 12)}…</span
-									>
+									<span class="font-mono text-[11px] opacity-75">
+										{auth.credentialID.slice(0, 12)}…
+									</span>
 									{#if auth.credentialBackedUp}
 										<span class="inline-flex items-center gap-0.5 text-success-500">
 											<iconify-icon icon="mdi:check-circle-outline" width={12} aria-hidden="true"

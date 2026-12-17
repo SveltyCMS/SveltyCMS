@@ -147,9 +147,9 @@
 		{:else if isCompact}
 			<!-- ===== Compact (h:1) ===== -->
 			<div class="flex h-full items-center gap-2 overflow-hidden">
-				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)"
-					>{widget_audit_events_count({ count: logs.length })}</span
-				>
+				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)">
+					{widget_audit_events_count({ count: logs.length })}
+				</span>
 				<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 				<div class="flex flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
 					{#each logs.slice(0, 8) as log (log._id || log.timestamp)}
@@ -247,8 +247,9 @@
 					target="_blank"
 					rel="noopener noreferrer"
 					class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
-					>{widget_audit_upgrade()}</a
 				>
+					{widget_audit_upgrade()}
+				</a>
 			</div>
 		{/if}
 	{/snippet}

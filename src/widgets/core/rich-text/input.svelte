@@ -820,14 +820,18 @@
 									variant="secondary"
 									size="sm"
 									onclick={closeDropdowns}
-									aria-label={widget_rt_cancel_link_aria()}>{button_cancel()}</Button
+									aria-label={widget_rt_cancel_link_aria()}
 								>
+									{button_cancel()}
+								</Button>
 								<Button
 									variant="primary"
 									size="sm"
 									onclick={setLink}
-									aria-label={widget_rt_set_link_aria()}>{widget_rt_set_link()}</Button
+									aria-label={widget_rt_set_link_aria()}
 								>
+									{widget_rt_set_link()}
+								</Button>
 							</div>
 						</div>
 					</div>
@@ -848,14 +852,18 @@
 									variant="secondary"
 									size="sm"
 									onclick={closeDropdowns}
-									aria-label={widget_rt_cancel_video_aria()}>{button_cancel()}</Button
+									aria-label={widget_rt_cancel_video_aria()}
 								>
+									{button_cancel()}
+								</Button>
 								<Button
 									variant="primary"
 									size="sm"
 									onclick={setVideo}
-									aria-label={widget_rt_embed_video_aria()}>{widget_rt_embed()}</Button
+									aria-label={widget_rt_embed_video_aria()}
 								>
+									{widget_rt_embed()}
+								</Button>
 							</div>
 						</div>
 					</div>

@@ -387,12 +387,12 @@ placeholders, and empty state.
 					{#if loading}
 						{#each Array(5) as _, i (i)}
 							<tr class="animate-pulse">
-								{#if selectable}<td class="p-4"
-										><div class="size-4 bg-(--admin-bg-chip) rounded-sm"></div></td
-									>{/if}
-								{#each columns as _, ci (ci)}<td class={densityClass}
-										><div class="h-4 w-full bg-(--admin-bg-chip) rounded"></div></td
-									>{/each}
+								{#if selectable}<td class="p-4">
+										<div class="size-4 bg-(--admin-bg-chip) rounded-sm"></div>
+									</td>{/if}
+								{#each columns as _, ci (ci)}<td class={densityClass}>
+										<div class="h-4 w-full bg-(--admin-bg-chip) rounded"></div>
+									</td>{/each}
 							</tr>
 						{/each}
 					{:else if data.length === 0}

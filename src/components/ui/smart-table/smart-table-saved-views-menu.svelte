@@ -97,8 +97,9 @@
 		{#if views.length > 0}
 			<span
 				class="hidden min-w-4 rounded-full bg-tertiary-500/10 px-1.5 text-[10px] font-bold sm:inline-flex dark:bg-primary-500/20"
-				>{views.length}</span
 			>
+				{views.length}
+			</span>
 		{/if}
 	</button>
 

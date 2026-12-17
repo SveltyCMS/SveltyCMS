@@ -97,8 +97,9 @@ aspect ratio preview with draggable focal point.
 		<label
 			for="focal-point-search"
 			class="mb-1 block text-xs font-medium text-surface-600 dark:text-surface-400"
-			>Search for an image</label
 		>
+			Search for an image
+		</label>
 		<input
 			id="focal-point-search"
 			type="text"

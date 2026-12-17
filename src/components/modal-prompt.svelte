@@ -58,11 +58,11 @@
 	</form>
 
 	<div class="flex justify-end gap-2 pt-2">
-		<Button variant="secondary" type="button" onclick={onCancel} data-testid="modal-prompt-cancel"
-			>Cancel</Button
-		>
-		<Button variant="primary" type="button" onclick={onConfirm} data-testid="modal-prompt-confirm"
-			>Confirm</Button
-		>
+		<Button variant="secondary" type="button" onclick={onCancel} data-testid="modal-prompt-cancel">
+			Cancel
+		</Button>
+		<Button variant="primary" type="button" onclick={onConfirm} data-testid="modal-prompt-confirm">
+			Confirm
+		</Button>
 	</div>
 </div>

@@ -721,8 +721,9 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				<a
 					href="#signin-form"
 					class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-2 focus:bg-white focus:text-black"
-					>Skip to sign-in form</a
 				>
+					Skip to sign-in form
+				</a>
 				<div class="flex flex-row gap-3 items-center">
 					<SveltyCMSLogo size={68} className="w-14" fill="red" />
 					<h1 class="text-3xl font-bold text-black lg:text-4xl">

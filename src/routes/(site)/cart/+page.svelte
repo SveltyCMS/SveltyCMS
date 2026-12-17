@@ -51,15 +51,19 @@ post to /api/commerce/cart and refresh the route data. No initial fetch.
 							variant="ghost"
 							size="sm"
 							aria-label="Decrease quantity"
-							onclick={() => setQty(line, line.qty - 1)}>-</Button
+							onclick={() => setQty(line, line.qty - 1)}
 						>
+							-
+						</Button>
 						<span class="tabular-nums">{line.qty}</span>
 						<Button
 							variant="ghost"
 							size="sm"
 							aria-label="Increase quantity"
-							onclick={() => setQty(line, line.qty + 1)}>+</Button
+							onclick={() => setQty(line, line.qty + 1)}
 						>
+							+
+						</Button>
 					</div>
 				</li>
 			{/each}

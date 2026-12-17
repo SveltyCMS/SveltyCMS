@@ -491,15 +491,16 @@
 									<div class="min-w-0 flex-1 text-start">
 										<div class="flex items-center gap-2">
 											<span class="text-sm font-medium">{t.name}</span>
-											<Badge variant="secondary" preset="tonal" class="text-[10px] uppercase"
-												>{t.type}</Badge
-											>
+											<Badge variant="secondary" preset="tonal" class="text-[10px] uppercase">
+												{t.type}
+											</Badge>
 										</div>
 										<div class="flex items-center gap-2 mt-0.5">
 											<code
 												class="code text-[11px] text-tertiary-500 dark:text-primary-500 font-mono"
-												>{`{{ ${t.token} }}`}</code
 											>
+												{`{{ ${t.token} }}`}
+											</code>
 										</div>
 										{#if t.description}
 											<p class="text-[11px] opacity-70 mt-0.5 leading-snug">{t.description}</p>

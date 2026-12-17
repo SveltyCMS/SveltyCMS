@@ -310,9 +310,9 @@ and rule-of-thirds grid overlay.
 				</div>
 
 				<div class="flex gap-2">
-					<Button variant="outline" onclick={handleClose} aria-keyshortcuts="Escape"
-						>{button_cancel()}</Button
-					>
+					<Button variant="outline" onclick={handleClose} aria-keyshortcuts="Escape">
+						{button_cancel()}
+					</Button>
 					<Button variant="tertiary" onclick={handleSave} aria-keyshortcuts="mod+s">
 						<iconify-icon icon="mdi:check" width="18"></iconify-icon>
 						<span>{button_save()}</span>

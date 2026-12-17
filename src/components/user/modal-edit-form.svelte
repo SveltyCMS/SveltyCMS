@@ -503,9 +503,9 @@ Efficiently manages user data updates with validation, role selection, and delet
 	>
 		<div class="flex items-center gap-4">
 			<!-- Cancel -->
-			<Button variant="outline" type="button" onclick={() => closeDialog()}
-				>{button_cancel()}</Button
-			>
+			<Button variant="outline" type="button" onclick={() => closeDialog()}>
+				{button_cancel()}
+			</Button>
 
 			<!-- Delete User Button (only if perm allows) -->
 			{#if showDeleteButton}

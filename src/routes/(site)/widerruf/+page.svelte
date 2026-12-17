@@ -54,9 +54,9 @@
 				aria-label="Order number"
 				placeholder="Order number"
 			/>
-			<Button type="submit" variant="primary"
-				>{data.labels?.confirm || 'Widerruf bestätigen'}</Button
-			>
+			<Button type="submit" variant="primary">
+				{data.labels?.confirm || 'Widerruf bestätigen'}
+			</Button>
 		</form>
 	{/if}
 	{#if data.labels}

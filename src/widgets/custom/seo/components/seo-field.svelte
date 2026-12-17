@@ -172,9 +172,9 @@
 								class="text-black dark:text-white"
 								aria-hidden="true"
 							></iconify-icon>
-							<span class="font-semibold text-tertiary-600 dark:text-primary-500"
-								>{lang.toUpperCase()}</span
-							>
+							<span class="font-semibold text-tertiary-600 dark:text-primary-500">
+								{lang.toUpperCase()}
+							</span>
 							<span
 								class="text-[11px] font-medium {translationPct === 100
 									? 'text-success-500'

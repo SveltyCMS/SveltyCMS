@@ -152,14 +152,14 @@
 						</p>
 					{/if}
 					<div class="flex gap-3 text-[11px] text-(--admin-text-muted)">
-						<span
-							><strong class="tabular-nums">{payload.tracked}</strong>
-							{widget_commerce_inventory_tracked()}</span
-						>
-						<span
-							><strong class="tabular-nums text-error-500">{payload.outOfStock}</strong>
-							{widget_commerce_inventory_out()}</span
-						>
+						<span>
+							<strong class="tabular-nums">{payload.tracked}</strong>
+							{widget_commerce_inventory_tracked()}
+						</span>
+						<span>
+							<strong class="tabular-nums text-error-500">{payload.outOfStock}</strong>
+							{widget_commerce_inventory_out()}
+						</span>
 					</div>
 					<ul
 						class="min-h-0 flex-1 space-y-1 overflow-y-auto"

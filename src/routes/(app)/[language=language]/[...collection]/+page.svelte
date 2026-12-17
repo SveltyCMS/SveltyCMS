@@ -824,9 +824,9 @@ This page dynamically switches between List views and Field editors based on the
 	});
 </script>
 
-<svelte:head
-	><title>{activeCollection?.name ?? 'Collection'} {page_title_suffix()}</title></svelte:head
->
+<svelte:head>
+	<title>{activeCollection?.name ?? 'Collection'} {page_title_suffix()}</title>
+</svelte:head>
 
 <div class="content flex min-h-0 flex-1 flex-col">
 	<!-- Auto-save indicator -->

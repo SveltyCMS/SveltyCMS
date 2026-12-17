@@ -249,12 +249,12 @@
 						class="ms-auto hidden shrink-0 self-center whitespace-nowrap px-2 text-xs text-(--admin-text-muted) lg:inline"
 						data-testid="access-permissions-admin-hint"
 					>
-						<span class="font-extrabold text-error-600 dark:text-error-100" aria-hidden="true"
-							>*</span
-						>
-						<span class="font-semibold text-tertiary-600 dark:text-primary-400"
-							>{adminRole.name}</span
-						>
+						<span class="font-extrabold text-error-600 dark:text-error-100" aria-hidden="true">
+							*
+						</span>
+						<span class="font-semibold text-tertiary-600 dark:text-primary-400">
+							{adminRole.name}
+						</span>
 						{access_permissions_role_all()}
 					</span>
 				{/if}

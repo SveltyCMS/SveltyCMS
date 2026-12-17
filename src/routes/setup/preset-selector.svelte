@@ -195,9 +195,9 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 								? 'text-primary-600 dark:text-primary-400'
 								: 'text-tertiary-500 dark:text-primary-500'}
 						></iconify-icon>
-						<span class="flex-1 font-bold text-[0.88rem] leading-[1.2] text-(--admin-text-body)"
-							>{preset.title}</span
-						>
+						<span class="flex-1 font-bold text-[0.88rem] leading-[1.2] text-(--admin-text-body)">
+							{preset.title}
+						</span>
 
 						{#if preset.recommended}
 							<Badge variant="primary" size="sm" class="absolute top-1 inset-e-1 shrink-0">

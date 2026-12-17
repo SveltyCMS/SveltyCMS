@@ -20,6 +20,7 @@ import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { safeRedirect } from "@utils/security/safe-redirect";
+import { applyPublicPageHeaders } from "@src/hooks/page-response-cache-policy";
 import type { PageServerLoad } from "./$types";
 
 async function redirectAuthenticatedUserToCms(locals: App.Locals, url: URL): Promise<never> {
@@ -140,6 +141,14 @@ export const load: PageServerLoad = async ({
     rethrow(err);
     logger.warn("[Site] SEO head assembly failed — rendering title-only head", { error: err });
   }
+
+  applyPublicPageHeaders(setHeaders, {
+    tenantId: tenantId ?? null,
+    entryId: page._id ?? null,
+    isDraft: Boolean(parentData.isDraft),
+    signedIn: Boolean(parentData.signedIn),
+    hasAbVariant: Boolean(abVariant),
+  });
 
   return {
     page,

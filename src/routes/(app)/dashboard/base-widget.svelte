@@ -613,13 +613,17 @@ Features:
 				></iconify-icon>
 				<span class="min-w-0 truncate" title={customLabel}>{customLabel}</span>
 				{#if license === 'freemium'}
-					<Badge variant="secondary" size="sm" class="text-[9px] px-1.5 py-0 leading-tight shrink-0"
-						>{widget_license_freemium()}</Badge
+					<Badge
+						variant="secondary"
+						size="sm"
+						class="text-[9px] px-1.5 py-0 leading-tight shrink-0"
 					>
+						{widget_license_freemium()}
+					</Badge>
 				{:else if license === 'paid'}
-					<Badge variant="primary" size="sm" class="text-[9px] px-1.5 py-0 leading-tight shrink-0"
-						>{widget_license_paid()}</Badge
-					>
+					<Badge variant="primary" size="sm" class="text-[9px] px-1.5 py-0 leading-tight shrink-0">
+						{widget_license_paid()}
+					</Badge>
 				{/if}
 			</h2>
 
@@ -874,8 +878,9 @@ Features:
 				<span class="text-xs text-(--admin-text-muted)">
 					{endpoint ? `${dashboard_widget_source()} ${endpoint}` : dashboard_widget_static()}
 				</span>
-				<Button variant="ghost" onclick={() => (showMaximizeModal = false)}>{button_close()}</Button
-				>
+				<Button variant="ghost" onclick={() => (showMaximizeModal = false)}>
+					{button_close()}
+				</Button>
 			</div>
 		{/snippet}
 	</Modal>

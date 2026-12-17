@@ -283,8 +283,10 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 				<p class="hidden sm:block text-sm text-(--admin-text-muted)">
 					{syssettings_intro_part1()}{' '}<span
 						class="font-semibold text-tertiary-600 dark:text-primary-400"
-						data-testid="system-settings-group-count">{availableGroups.length}</span
-					>{' '}{syssettings_logical_groups()}
+						data-testid="system-settings-group-count"
+					>
+						{availableGroups.length}
+					</span>{' '}{syssettings_logical_groups()}
 				</p>
 				<div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
 					<div class="w-full sm:w-64">
@@ -399,12 +401,12 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 				<div role="status" data-testid="system-settings-needs-config">
 					<Alert variant="warning">
 						<div class="text-sm">
-							<strong
-								>{syssettings_action_required()}
+							<strong>
+								{syssettings_action_required()}
 								{unconfiguredCount}
 								{unconfiguredCount === 1 ? syssettings_group_needs() : syssettings_groups_need()}
-								{syssettings_configure_before_prod()}</strong
-							>
+								{syssettings_configure_before_prod()}
+							</strong>
 							<div class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
 								<span>{syssettings_configure_following()}</span>
 								{#each availableGroups.filter( (g) => needsConfigIds.has(g.id) ) as group, i (group.id)}

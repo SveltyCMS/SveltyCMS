@@ -6,7 +6,7 @@ order: 6
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-14"
+updated: "2026-12-17"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-28 files in the `hooks` area.
+29 files in the `hooks` area.
 
 | File | Description |
 | :--- | :--- |
@@ -48,6 +48,7 @@ tags:
 | `src/hooks/handle-user-preferences.ts` | Synchronizes user preferences (language and theme) from cookies to stores and handles SSR theme rendering. |
 | `src/hooks/handle-waf-guard.ts` | Layer 0 WAF middleware guard. Threat matching is the ReDoS-safe linear |
 | `src/hooks/lane-state-gate.ts` | Operational-state gate shared by every fast lane. |
+| `src/hooks/page-response-cache-policy.ts` | Response 'Cache-Control' + CDN tag policy for public HTML SSR pages. |
 | `src/hooks/policy.ts` | Unified bitmask policy flags for request security and routing. |
 | `src/hooks/request-tenant.ts` | Per-request tenant resolution shared by every turbo fast path. |
 | `src/hooks/response-compression-stash.ts` | Off-request-path compression variants for L1 turbo entries. |

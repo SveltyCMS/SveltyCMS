@@ -244,9 +244,9 @@ Features:
 						class="flex h-8 w-full items-center gap-1.5 rounded border border-(--admin-border-default) bg-surface-500/10 px-3 font-mono text-[11px] font-medium tracking-wide text-(--admin-text-muted)"
 						title={String(user._id)}
 					>
-						<span class="min-w-0 flex-1 truncate text-start"
-							>ID: {String(user._id).slice(0, 12)}…</span
-						>
+						<span class="min-w-0 flex-1 truncate text-start">
+							ID: {String(user._id).slice(0, 12)}…
+						</span>
 						<SystemTooltip title={helpTitle('id')} triggerClass="shrink-0">
 							<HelpIcon ariaLabel={userpage_help_id_aria()} tabindex={0} class={HELP_BTN_CLASS} />
 						</SystemTooltip>
@@ -257,10 +257,10 @@ Features:
 						<span
 							class="flex h-9 w-full items-center gap-1.5 rounded-full bg-secondary-600 px-3 font-mono text-[11px] font-bold tracking-wide text-white"
 						>
-							<span class="min-w-0 flex-1 truncate text-start"
-								>{userpage_tenant()}
-								{String(user.tenantId).slice(0, 12)}…</span
-							>
+							<span class="min-w-0 flex-1 truncate text-start">
+								{userpage_tenant()}
+								{String(user.tenantId).slice(0, 12)}…
+							</span>
 							<SystemTooltip title={helpTitle('tenant')} triggerClass="shrink-0">
 								<HelpIcon
 									ariaLabel={userpage_help_tenant_aria()}
@@ -380,8 +380,9 @@ Features:
 				</p>
 				<p class="col-start-2 mt-1 text-xs text-(--admin-text-muted)">
 					{userpage_password_stored_prefix()}
-					<strong class="font-medium text-(--admin-text-muted)">{userpage_change_password()}</strong
-					>
+					<strong class="font-medium text-(--admin-text-muted)">
+						{userpage_change_password()}
+					</strong>
 					{userpage_password_stored_suffix()}
 				</p>
 			</div>

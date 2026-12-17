@@ -84,12 +84,12 @@ Features:
 		<!-- Step Indicator -->
 		<div class="shrink-0 text-center text-sm font-medium">
 			<span class="sm:hidden">{currentStep + 1} / {totalSteps}</span>
-			<span class="hidden sm:inline"
-				>{setup_progress_step_of({
+			<span class="hidden sm:inline">
+				{setup_progress_step_of({
 					current: String(currentStep + 1),
 					total: String(totalSteps)
-				})}</span
-			>
+				})}
+			</span>
 		</div>
 
 		<!-- Next/Complete Button -->

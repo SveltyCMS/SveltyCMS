@@ -133,9 +133,9 @@ Displays a preview of the shared link for different platforms.
 				{:else}
 					<div class="flex flex-col items-center text-(--admin-text-muted)">
 						<iconify-icon icon="mdi:image-off" width="24" class="text-4xl"></iconify-icon>
-						<span class="text-xs uppercase font-bold mt-2 tracking-wider"
-							>{seo_social_no_image()}</span
-						>
+						<span class="text-xs uppercase font-bold mt-2 tracking-wider">
+							{seo_social_no_image()}
+						</span>
 					</div>
 				{/if}
 			</div>

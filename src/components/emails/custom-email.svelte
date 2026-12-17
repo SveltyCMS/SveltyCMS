@@ -49,15 +49,15 @@
 	<Body class="font-sans bg-[#f6f9fc] py-5">
 		<Container class="max-w-150 mx-auto bg-white rounded overflow-hidden shadow-sm">
 			<Section class="p-8 text-center border-b border-gray-200">
-				<Link href={hostLink}
-					><Img
+				<Link href={hostLink}>
+					<Img
 						src={logoSrc}
 						alt="{sitename} logo"
 						width="120"
 						height="auto"
 						class="mx-auto block"
-					/></Link
-				>
+					/>
+				</Link>
 			</Section>
 
 			<Section class="p-6">
@@ -70,12 +70,12 @@
 			<Hr class="mx-6 border-gray-200" />
 
 			<Section class="p-6 text-center">
-				<Text class="text-(--admin-text-muted) text-xs mb-2"
-					>This is an automated notification from <strong>{sitename}</strong>.</Text
-				>
-				<Text class="text-(--admin-text-muted) text-[10px] uppercase tracking-wider"
-					>Server: {hostLink}</Text
-				>
+				<Text class="text-(--admin-text-muted) text-xs mb-2">
+					This is an automated notification from <strong>{sitename}</strong>.
+				</Text>
+				<Text class="text-(--admin-text-muted) text-[10px] uppercase tracking-wider">
+					Server: {hostLink}
+				</Text>
 			</Section>
 		</Container>
 	</Body>

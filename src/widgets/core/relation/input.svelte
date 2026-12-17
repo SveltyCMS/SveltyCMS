@@ -112,11 +112,11 @@ Interactive selector with "Select" button and clear functionality
 	<div class="flex flex-wrap gap-2">
 		{#each selectedEntries as entry (entry._id)}
 			<Badge variant="surface" class="flex items-center gap-2 p-2">
-				<span
-					>{entry[field.displayField as string]?.[lang] ||
+				<span>
+					{entry[field.displayField as string]?.[lang] ||
 						entry[field.displayField as string] ||
-						'...'}</span
-				>
+						'...'}
+				</span>
 				<Button
 					variant="ghost"
 					onclick={() => removeItem(entry._id)}

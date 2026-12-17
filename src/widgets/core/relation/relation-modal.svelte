@@ -199,9 +199,9 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 				<div class="flex flex-col items-center gap-2">
 					<iconify-icon icon="mdi:alert-circle" width="48"></iconify-icon>
 					<p>{error}</p>
-					<Button variant="error" onclick={fetchEntries} size="sm" class="mt-4"
-						>{button_retry()}</Button
-					>
+					<Button variant="error" onclick={fetchEntries} size="sm" class="mt-4">
+						{button_retry()}
+					</Button>
 				</div>
 			</div>
 		{:else if filteredEntries.length === 0}
@@ -235,9 +235,9 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 
 						<div class="flex flex-col overflow-hidden">
 							<span class="truncate font-medium">{entry[displayField] || idStr}</span>
-							<span class="truncate text-xs opacity-50 font-mono" class:text-white={isSelected}
-								>{idStr}</span
-							>
+							<span class="truncate text-xs opacity-50 font-mono" class:text-white={isSelected}>
+								{idStr}
+							</span>
 						</div>
 					</Button>
 				{/each}

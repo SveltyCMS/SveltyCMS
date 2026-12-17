@@ -18,10 +18,11 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-type ExtensionType = "widget" | "dashboard" | "plugin";
+export type ExtensionType = "widget" | "dashboard" | "plugin";
 
-function resolveSourceDir(type: ExtensionType, name: string): string {
-  const root = process.cwd();
+const EXTENSION_TYPES: readonly ExtensionType[] = ["widget", "dashboard", "plugin"];
+
+export function resolveSourceDir(type: ExtensionType, name: string, root = process.cwd()): string {
   switch (type) {
     case "widget":
       return join(root, "src/widgets/custom", name);
@@ -32,33 +33,35 @@ function resolveSourceDir(type: ExtensionType, name: string): string {
   }
 }
 
-async function main() {
-  const [typeArg, nameArg, outDirArg] = process.argv.slice(2);
+export interface ExtractResult {
+  type: ExtensionType;
+  name: string;
+  sourceDir: string;
+  targetDir: string;
+  manifestPath: string;
+  generatedManifest: boolean;
+}
 
-  if (!typeArg || !nameArg) {
-    console.error(
-      "Usage: bun run scripts/extract-extension.ts <widget|dashboard|plugin> <name> [outputDir]",
-    );
-    process.exit(1);
-  }
-
+/** Package the extension at `root/src/...` into `outputDir` (default dist/marketplace-packages). */
+export function extractExtension(
+  typeArg: string,
+  nameArg: string,
+  outDirArg?: string,
+  root = process.cwd(),
+): ExtractResult {
   const type = typeArg.toLowerCase() as ExtensionType;
-  if (!["widget", "dashboard", "plugin"].includes(type)) {
-    console.error(`Unknown extension type "${typeArg}". Expected: widget, dashboard, or plugin.`);
-    process.exit(1);
+  if (!EXTENSION_TYPES.includes(type)) {
+    throw new Error(`Unknown extension type "${typeArg}". Expected: widget, dashboard, or plugin.`);
   }
 
   const name = nameArg.trim().toLowerCase();
-  const srcDir = resolveSourceDir(type, name);
+  const srcDir = resolveSourceDir(type, name, root);
 
   if (!existsSync(srcDir)) {
-    console.error(`Source directory does not exist: ${srcDir}`);
-    process.exit(1);
+    throw new Error(`Source directory does not exist: ${srcDir}`);
   }
 
-  const outBase = outDirArg
-    ? resolve(outDirArg)
-    : resolve(process.cwd(), "dist/marketplace-packages");
+  const outBase = outDirArg ? resolve(outDirArg) : resolve(root, "dist/marketplace-packages");
   const targetDir = join(outBase, `${type === "dashboard" ? "dashboard-widget" : type}-${name}`);
 
   mkdirSync(targetDir, { recursive: true });
@@ -75,17 +78,10 @@ async function main() {
 
   // Ensure manifest exists
   const manifestPath = join(targetDir, type === "plugin" ? "plugin.json" : "widget.json");
-  let manifest: Record<string, unknown> = {};
+  let generatedManifest = false;
 
-  if (existsSync(manifestPath)) {
-    try {
-      manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
-    } catch {
-      /* ignore */
-    }
-  } else {
-    // Generate starter manifest
-    manifest = {
+  if (!existsSync(manifestPath)) {
+    const manifest = {
       id: name,
       name: name
         .split("-")
@@ -99,14 +95,36 @@ async function main() {
       category: type === "widget" ? "fields" : type === "dashboard" ? "diagnostics" : "utilities",
     };
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf-8");
+    generatedManifest = true;
     console.log(`  + Generated manifest: ${basename(manifestPath)}`);
+  } else {
+    // Manifest is copied verbatim; parse only to surface a broken manifest early.
+    try {
+      JSON.parse(readFileSync(manifestPath, "utf-8"));
+    } catch {
+      /* ignore — malformed manifests are reported by the marketplace certification */
+    }
   }
 
-  console.log(`✅ Extension "${name}" successfully extracted to:`);
-  console.log(`   ${targetDir}\n`);
+  return { type, name, sourceDir: srcDir, targetDir, manifestPath, generatedManifest };
 }
 
-main().catch((err) => {
-  console.error("Extraction error:", err);
-  process.exit(1);
-});
+if (import.meta.main) {
+  const [typeArg, nameArg, outDirArg] = process.argv.slice(2);
+
+  if (!typeArg || !nameArg) {
+    console.error(
+      "Usage: bun run scripts/extract-extension.ts <widget|dashboard|plugin> <name> [outputDir]",
+    );
+    process.exit(1);
+  }
+
+  try {
+    const result = extractExtension(typeArg, nameArg, outDirArg);
+    console.log(`✅ Extension "${result.name}" successfully extracted to:`);
+    console.log(`   ${result.targetDir}\n`);
+  } catch (err) {
+    console.error("Extraction error:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
+}

@@ -625,25 +625,30 @@
 									{#if previewFailed}
 										<span
 											class="preset-tonal-error rounded-full border border-error-500/30 px-1.5 py-0.5 text-[10px] font-semibold dark:border-error-500/40"
-											title="File missing — open the file details to replace it">File missing</span
+											title="File missing — open the file details to replace it"
 										>
+											File missing
+										</span>
 									{/if}
 									{#if processing === 'processing'}
 										<span
 											class="rounded-full bg-warning-500 px-1.5 py-0.5 text-[10px] font-semibold text-surface-950"
-											>Processing</span
 										>
+											Processing
+										</span>
 									{:else if processing === 'failed'}
 										<span
 											class="rounded-full bg-error-500 px-1.5 py-0.5 text-[10px] font-semibold text-white"
-											>Failed</span
 										>
+											Failed
+										</span>
 									{/if}
 									{#if inUse}
 										<span
 											class="rounded-full bg-tertiary-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-primary-500 dark:text-surface-950"
-											>In use</span
 										>
+											In use
+										</span>
 									{/if}
 								</div>
 							{/if}
@@ -797,8 +802,10 @@
 							scope="col"
 							class="media-table-actions {SMART_TABLE_TH} {pinCellClass(
 								'end'
-							)} w-11 shrink-0 text-end!">{trash_th_actions()}</th
+							)} w-11 shrink-0 text-end!"
 						>
+							{trash_th_actions()}
+						</th>
 					</tr>
 				</thead>
 
@@ -906,25 +913,29 @@
 											<span
 												class="preset-tonal-error rounded-full border border-error-500/30 px-1.5 py-0.5 text-[10px] font-semibold dark:border-error-500/40"
 												title="File missing — open the file details to replace it"
-												>File missing</span
 											>
+												File missing
+											</span>
 										{/if}
 										{#if processing === 'processing'}
 											<span
 												class="rounded-full bg-warning-500 px-1.5 py-0.5 text-[10px] font-semibold text-surface-950"
-												>Processing</span
 											>
+												Processing
+											</span>
 										{:else if processing === 'failed'}
 											<span
 												class="rounded-full bg-error-500 px-1.5 py-0.5 text-[10px] font-semibold text-white"
-												>Failed</span
 											>
+												Failed
+											</span>
 										{/if}
 										{#if inUse}
 											<span
 												class="rounded-full bg-tertiary-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-primary-500 dark:text-surface-950"
-												>In use</span
 											>
+												In use
+											</span>
 										{/if}
 									</div>
 								{/if}
@@ -943,9 +954,9 @@
 							<td
 								class="media-table-type {SMART_TABLE_TD} hidden shrink-0 whitespace-nowrap text-end! md:table-cell"
 							>
-								<span class="font-mono text-[10px] uppercase text-(--admin-text-muted)"
-									>{typeLabel(file)}</span
-								>
+								<span class="font-mono text-[10px] uppercase text-(--admin-text-muted)">
+									{typeLabel(file)}
+								</span>
 							</td>
 							<td
 								class="media-table-actions {SMART_TABLE_TD} {pinCellClass('end')} w-11 shrink-0"

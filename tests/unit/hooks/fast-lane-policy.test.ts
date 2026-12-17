@@ -64,7 +64,7 @@ describe("fast-lane bypass policy", () => {
 
   it("classifies every pipeline hook declared in hooks.server.ts", () => {
     const declared = new Set(
-      Array.from(hooksServerSource.matchAll(/wrapHandle\("([^"]+)"/g), (m) => m[1]),
+      Array.from(hooksServerSource.matchAll(/^\s*\["([a-z0-9-]+)", \(\) => handle/gm), (m) => m[1]),
     );
     // A regex that stops matching would make this guard vacuous.
     expect(declared.size).toBeGreaterThan(5);

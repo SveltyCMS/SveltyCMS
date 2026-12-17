@@ -459,9 +459,9 @@
 						{/if}
 					</button>
 					<div class="p-1">
-						<span class="block truncate text-center text-xs font-bold" title={file.name}
-							>{file.name}</span
-						>
+						<span class="block truncate text-center text-xs font-bold" title={file.name}>
+							{file.name}
+						</span>
 						{#if (file as any).aiTags?.length}
 							<div class="mt-1 flex flex-wrap justify-center gap-0.5">
 								{#each (file as any).aiTags.slice(0, 3) as tag, i (tag + i)}

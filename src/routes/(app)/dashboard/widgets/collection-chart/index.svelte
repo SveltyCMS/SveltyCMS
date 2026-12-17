@@ -374,9 +374,9 @@ Supports time-series binning and categorical distributions with live drill-down.
 					{#if chartData?.total !== undefined}
 						<span class="text-xs text-(--admin-text-muted)">
 							{widget_chart_total()}
-							<strong class="text-(--admin-text-muted)"
-								>{formatDisplayValue(chartData.total)}</strong
-							>
+							<strong class="text-(--admin-text-muted)">
+								{formatDisplayValue(chartData.total)}
+							</strong>
 						</span>
 					{/if}
 				</div>
@@ -570,9 +570,9 @@ Supports time-series binning and categorical distributions with live drill-down.
 						<span>{widget_chart_explore_records()}</span>
 						<iconify-icon icon="mdi:arrow-right" width={12}></iconify-icon>
 					</a>
-					<span class="text-(--admin-text-muted) capitalize"
-						>{widget_chart_mode({ mode: chartType })}</span
-					>
+					<span class="text-(--admin-text-muted) capitalize">
+						{widget_chart_mode({ mode: chartType })}
+					</span>
 				</div>
 			{/if}
 		</div>
@@ -700,9 +700,9 @@ Supports time-series binning and categorical distributions with live drill-down.
 
 			<!-- Modal Actions -->
 			<div class="mt-4 flex justify-end gap-2 border-t border-surface-500/20 pt-3">
-				<Button variant="outline" onclick={() => (showSettingsModal = false)}
-					>{widget_chart_cancel()}</Button
-				>
+				<Button variant="outline" onclick={() => (showSettingsModal = false)}>
+					{widget_chart_cancel()}
+				</Button>
 				<Button variant="primary" onclick={saveSettings}>{widget_chart_save()}</Button>
 			</div>
 		</div>

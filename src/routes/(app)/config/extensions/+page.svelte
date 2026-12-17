@@ -155,9 +155,9 @@
 								{data.plugins.length}
 							</Badge>
 						{:else if tab.id === 'widgets' && data?.widgets?.length}
-							<Badge variant="surface" size="sm" class="ms-1.5 font-normal"
-								>{data.widgets.length}</Badge
-							>
+							<Badge variant="surface" size="sm" class="ms-1.5 font-normal">
+								{data.widgets.length}
+							</Badge>
 						{:else if tab.id === 'dashboard' && data?.dashboardWidgets?.length}
 							<Badge variant="surface" size="sm" class="ms-1.5 font-normal">
 								{data.dashboardWidgets.length}
@@ -243,8 +243,10 @@
 		<p class="text-sm text-(--admin-text-muted)">
 			Enter your master license key from marketplace.sveltycms.com. One key activates all purchased
 			plugins and widgets across your installation. <code
-				class="text-xs bg-surface-500/10 px-1 py-0.5 rounded">SLM-DEMO-</code
-			> keys grant a 14-day trial.
+				class="text-xs bg-surface-500/10 px-1 py-0.5 rounded"
+			>
+				SLM-DEMO-
+			</code> keys grant a 14-day trial.
 		</p>
 		<div class="space-y-1">
 			<label for="master-license-key-input" class="text-xs font-semibold text-(--admin-text-body)">

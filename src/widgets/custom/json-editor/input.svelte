@@ -56,9 +56,9 @@
 
 <div class="relative group">
 	<div class="flex items-center justify-between mb-2 px-1">
-		<span class="text-[10px] uppercase tracking-widest text-surface-400 font-bold"
-			>{widget_json_data_label()}</span
-		>
+		<span class="text-[10px] uppercase tracking-widest text-surface-400 font-bold">
+			{widget_json_data_label()}
+		</span>
 		<Button variant="tertiary" size="sm" type="button" onclick={formatJson} disabled={!!parseError}>
 			{widget_json_format()}
 		</Button>

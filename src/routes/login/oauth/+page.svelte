@@ -148,9 +148,9 @@
 
 		<div class="mt-2 flex w-full justify-between gap-1 sm:gap-2">
 			<!-- Cancel Button -->
-			<Button variant="outline" type="button" onclick={handleCancel} aria-label={button_cancel()}
-				>{button_cancel()}</Button
-			>
+			<Button variant="outline" type="button" onclick={handleCancel} aria-label={button_cancel()}>
+				{button_cancel()}
+			</Button>
 
 			<!-- Submit Button -->
 			<Button

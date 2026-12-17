@@ -177,8 +177,9 @@
 								<a
 									href="/config/access-management"
 									class="text-tertiary-500 dark:text-primary-500 underline hover:text-tertiary-600 dark:hover:text-primary-400 transition-colors"
-									>{collection_permissions_inherited_link()}</a
-								>{collection_permissions_inherited_part2()}
+								>
+									{collection_permissions_inherited_link()}
+								</a>{collection_permissions_inherited_part2()}
 							</p>
 						</div>
 					{/snippet}
@@ -230,11 +231,12 @@
 				</h3>
 				<p class="mt-0 sm:mt-1 text-xs sm:text-sm text-(--admin-text-muted)">
 					{collection_permissions_form_intro_part1()}{' '}
-					<code class="rounded bg-surface-500/10 px-1 py-0.5" dir="ltr"
-						>POST /api/forms/&lt;collection&gt;</code
-					>{collection_permissions_form_intro_part2()}{' '}
-					<code class="rounded bg-surface-500/10 px-1 py-0.5" dir="ltr">_formStatus: "pending"</code
-					>{collection_permissions_form_intro_part3()}
+					<code class="rounded bg-surface-500/10 px-1 py-0.5" dir="ltr">
+						POST /api/forms/&lt;collection&gt;
+					</code>{collection_permissions_form_intro_part2()}{' '}
+					<code class="rounded bg-surface-500/10 px-1 py-0.5" dir="ltr">
+						_formStatus: "pending"
+					</code>{collection_permissions_form_intro_part3()}
 				</p>
 			</div>
 			<div class="sm:hidden flex items-center justify-between gap-3 pt-1">
@@ -574,8 +576,9 @@
 						<a
 							href="/config/access-management"
 							class="text-tertiary-500 dark:text-primary-500 underline"
-							>{collection_permissions_inherited_link()}</a
 						>
+							{collection_permissions_inherited_link()}
+						</a>
 					</p>
 				</div>
 			{/if}
@@ -598,8 +601,9 @@
 						<a
 							href="/config/access-management"
 							class="text-tertiary-500 dark:text-primary-500 underline"
-							>{collection_permissions_inherited_link()}</a
-						>{collection_permissions_inherited_part2()}
+						>
+							{collection_permissions_inherited_link()}
+						</a>{collection_permissions_inherited_part2()}
 					</p>
 				</div>
 			</div>

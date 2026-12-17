@@ -35,6 +35,12 @@ import { defaultRoles } from "@src/databases/auth/default-roles";
 import { setGlobal } from "@utils/native-utils";
 import { AuthNamespace } from "@src/services/sdk/namespaces/auth-namespace";
 import { workflowService } from "@src/services/background/workflow-service";
+import {
+  computeUserPermMask,
+  getRoleBitsetVersion,
+  hasPermissionBitmask,
+} from "@src/databases/auth/permission-bitmask";
+import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
 
 const GLOBAL_ADAPTER_KEY = "__DB_ADAPTER_INSTANCE__";
 const GLOBAL_BOOT_PHASE_KEY = "__BOOT_PHASE__";
@@ -347,5 +353,46 @@ describe("admin-defined custom roles", () => {
     expect(await roleById(CUSTOM_ROLE_ID)).toBeUndefined();
     // Tenant B's role was never part of tenant A's save.
     expect((await rolesOf(OTHER_TENANT)).map((role) => String(role._id))).toContain(OTHER_ROLE_ID);
+  });
+
+  it("bumps the permission epoch on a role edit through the save path, staling a cached mask", async () => {
+    // Restore the custom role via the real access-management save path
+    // (`/api/user/update-roles`).
+    const seeded = loose(await saveRoles([adminRole, editorRole, customRole()]));
+    expect(seeded.success, seeded.message).toBe(true);
+
+    const cachedRoles = await rolesOf(TENANT);
+    const probe = {
+      _id: "epoch-probe-user",
+      email: "epoch-probe@example.test",
+      role: CUSTOM_ROLE_ID,
+      permissions: [],
+      isAdmin: false,
+    } as unknown as User;
+    const cachedMask = computeUserPermMask(probe, cachedRoles);
+    const cachedEpoch = getRoleBitsetVersion();
+    expect(hasPermissionBitmask(cachedMask, "collections:read")).toBe(true);
+
+    // The admin removes collections:read from the custom role.
+    const edited = loose(
+      await saveRoles([
+        adminRole,
+        editorRole,
+        { ...customRole(), permissions: ["workflow:transition"] } as Role,
+      ]),
+    );
+    expect(edited.success, edited.message).toBe(true);
+    expect(getRoleBitsetVersion()).toBeGreaterThan(cachedEpoch);
+
+    // The cached bitset stamped with the old epoch is stale: the next request
+    // re-resolves the mask and the removed grant is gone.
+    const resolution = await resolveSessionPermissions({
+      user: probe,
+      permMask: cachedMask,
+      permRev: cachedEpoch,
+      loadRoles: () => rolesOf(TENANT),
+    });
+    expect(resolution.refreshed).toBe(true);
+    expect(hasPermissionBitmask(resolution.permMask as bigint, "collections:read")).toBe(false);
   });
 });

@@ -106,16 +106,16 @@ this page is the staged queue for larger batches. Both read the same
 					<Tabs.Indicator />
 				</Tabs.List>
 
-				<Tabs.Content value="0"
-					><div class="p-4">
+				<Tabs.Content value="0">
+					<div class="p-4">
 						<LocalUpload {folder} onUploadComplete={handleUploadComplete} />
-					</div></Tabs.Content
-				>
-				<Tabs.Content value="1"
-					><div class="p-4">
+					</div>
+				</Tabs.Content>
+				<Tabs.Content value="1">
+					<div class="p-4">
 						<RemoteUpload {folder} onUploadComplete={handleUploadComplete} />
-					</div></Tabs.Content
-				>
+					</div>
+				</Tabs.Content>
 			</Tabs>
 		{/if}
 	</div>

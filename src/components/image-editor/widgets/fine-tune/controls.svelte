@@ -195,9 +195,9 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 					<iconify-icon icon={adj.icon} width="15" aria-hidden="true"></iconify-icon>
 					<span>{adj.label}</span>
 					{#if hasChange}
-						<span class="text-[9px] font-semibold text-(--editor-chrome-text) opacity-60"
-							>{(adjustments?.[adj.key] ?? 0) > 0 ? '+' : ''}{adjustments?.[adj.key] ?? 0}</span
-						>
+						<span class="text-[9px] font-semibold text-(--editor-chrome-text) opacity-60">
+							{(adjustments?.[adj.key] ?? 0) > 0 ? '+' : ''}{adjustments?.[adj.key] ?? 0}
+						</span>
 					{/if}
 				</button>
 			{/each}
@@ -251,8 +251,10 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 			<span
 				class="min-w-8 text-[11px] font-medium tabular-nums leading-7 text-center text-(--editor-chrome-text) opacity-60"
 				class:editor-pill-changed={value !== 0}
-				aria-live="polite">{displayValue}</span
+				aria-live="polite"
 			>
+				{displayValue}
+			</span>
 		</div>
 	</div>
 </div>

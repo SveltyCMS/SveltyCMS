@@ -546,14 +546,15 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 													<tr class={SMART_TABLE_ROW_HOVER}>
 														<td class="{SMART_TABLE_TD} text-start! font-medium">{item.name}</td>
 														<td class="{SMART_TABLE_TD} text-start!">
-															<Badge preset="tonal" color="surface" class="capitalize"
-																>{item.type}</Badge
-															>
+															<Badge preset="tonal" color="surface" class="capitalize">
+																{item.type}
+															</Badge>
 														</td>
 														<td
 															class="{SMART_TABLE_TD} text-start! font-mono text-xs text-(--admin-text-muted)"
-															>{item.uuid || '-'}</td
 														>
+															{item.uuid || '-'}
+														</td>
 														<td class="{SMART_TABLE_TD} text-end!">
 															{#if changeType === 'new'}
 																<Badge preset="tonal" color="tertiary">{sync_new_create()}</Badge>
@@ -621,9 +622,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 											<tbody class="divide-y divide-surface-200/30 dark:divide-surface-700/30">
 												{#each snapshots as snap (snap.dirName)}
 													<tr class={SMART_TABLE_ROW_HOVER}>
-														<td class="{SMART_TABLE_TD} text-start! font-mono text-xs"
-															>{snap.dirName}</td
-														>
+														<td class="{SMART_TABLE_TD} text-start! font-mono text-xs">
+															{snap.dirName}
+														</td>
 														<td class="{SMART_TABLE_TD} text-start!">
 															<Badge variant="surface">{snap.adapter}</Badge>
 														</td>
@@ -710,9 +711,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 						class="h-9 shrink-0 whitespace-nowrap sm:h-10 sm:px-4"
 					>
 						<span class="sm:hidden">{isExporting ? sync_exporting_btn() : 'Export'}</span>
-						<span class="hidden sm:inline"
-							>{isExporting ? sync_exporting_btn() : sync_export_btn()}</span
-						>
+						<span class="hidden sm:inline">
+							{isExporting ? sync_exporting_btn() : sync_export_btn()}
+						</span>
 					</Button>
 				</SystemTooltip>
 
@@ -727,9 +728,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 						aria-label={isLoading ? sync_checking_btn() : sync_refresh_btn()}
 						class="size-9 shrink-0 px-0 text-(--admin-text-muted) sm:h-10 sm:w-auto sm:px-4 whitespace-nowrap"
 					>
-						<span class="hidden sm:inline"
-							>{isLoading ? sync_checking_btn() : sync_refresh_btn()}</span
-						>
+						<span class="hidden sm:inline">
+							{isLoading ? sync_checking_btn() : sync_refresh_btn()}
+						</span>
 					</Button>
 				</SystemTooltip>
 

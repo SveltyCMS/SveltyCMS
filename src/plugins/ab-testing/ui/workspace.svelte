@@ -208,9 +208,9 @@
 								onclick={() => (selectedId = experiment._id)}
 							>
 								{experiment.name ?? experiment._id}
-								<span class="ms-2 text-xs text-(--admin-text-muted)"
-									>{experiment.status ?? 'draft'}</span
-								>
+								<span class="ms-2 text-xs text-(--admin-text-muted)">
+									{experiment.status ?? 'draft'}
+								</span>
 							</button>
 						{/each}
 					</div>
@@ -224,14 +224,18 @@
 								variant="tertiary"
 								size="sm"
 								disabled={busy}
-								onclick={() => setStatus('paused')}>Pause</Button
+								onclick={() => setStatus('paused')}
 							>
+								Pause
+							</Button>
 							<Button
 								variant="tertiary"
 								size="sm"
 								disabled={busy}
-								onclick={() => setStatus('active')}>Activate</Button
+								onclick={() => setStatus('active')}
 							>
+								Activate
+							</Button>
 						</div>
 
 						{#if report?.srmAlert}
@@ -297,9 +301,9 @@
 								</fieldset>
 							</div>
 							<div class="mt-3">
-								<Button variant="primary" disabled={busy} onclick={runGuardrail}
-									>Run guardrail check</Button
-								>
+								<Button variant="primary" disabled={busy} onclick={runGuardrail}>
+									Run guardrail check
+								</Button>
 							</div>
 						</section>
 					{/if}

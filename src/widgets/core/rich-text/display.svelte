@@ -40,9 +40,9 @@ Renders: Title heading + XSS-protected HTML in prose container
 
 {#if compact}
 	{#if excerpt}
-		<span class="truncate" title={excerpt}
-			>{excerpt.length > 50 ? `${excerpt.slice(0, 50)}...` : excerpt}</span
-		>
+		<span class="truncate" title={excerpt}>
+			{excerpt.length > 50 ? `${excerpt.slice(0, 50)}...` : excerpt}
+		</span>
 	{:else}
 		<span>–</span>
 	{/if}

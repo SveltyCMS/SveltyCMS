@@ -145,9 +145,9 @@ Features:
 <div class="space-y-4" data-testid="modal-schema-ingestion">
 	<p class="text-sm text-(--admin-text-muted) leading-relaxed">
 		{builder_ingest_intro_part1()}{' '}
-		<code class="font-mono text-tertiary-600 dark:text-primary-500"
-			>{builder_ingest_create_table()}</code
-		>{' '}
+		<code class="font-mono text-tertiary-600 dark:text-primary-500">
+			{builder_ingest_create_table()}
+		</code>{' '}
 		{builder_ingest_intro_part2()}
 	</p>
 
@@ -213,8 +213,9 @@ Features:
 				<p class="text-xs text-(--admin-text-muted)">
 					{builder_ingest_ddl_hint_part1()}{' '}<code
 						class="font-mono text-tertiary-600 dark:text-primary-500"
-						>{builder_ingest_create_table()}</code
-					>{' '}{builder_ingest_ddl_hint_part2()}
+					>
+						{builder_ingest_create_table()}
+					</code>{' '}{builder_ingest_ddl_hint_part2()}
 				</p>
 				<Button
 					variant="ghost"

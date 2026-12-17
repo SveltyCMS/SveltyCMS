@@ -423,9 +423,9 @@ Features:
 							class="text-tertiary-500 dark:text-primary-500"
 							aria-hidden="true"
 						></iconify-icon>
-						<span class="text-(--admin-text-body)"
-							>{setup_system_host_prod?.() || 'Production URL'}</span
-						>
+						<span class="text-(--admin-text-body)">
+							{setup_system_host_prod?.() || 'Production URL'}
+						</span>
 						<SystemTooltip title={setup_help_host_prod?.() || 'The production URL...'}>
 							<HelpIcon ariaLabel={setup_help_host_prod_aria()} />
 						</SystemTooltip>
@@ -472,9 +472,9 @@ Features:
 								variant="outline"
 								class="w-full h-10 justify-between border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-body) font-normal px-3 py-2"
 							>
-								<span class="truncate text-sm"
-									>{systemSettings.timezone || setup_select_timezone()}</span
-								>
+								<span class="truncate text-sm">
+									{systemSettings.timezone || setup_select_timezone()}
+								</span>
 								<iconify-icon
 									icon="mdi:chevron-down"
 									width="16"
@@ -506,9 +506,9 @@ Features:
 							class="text-tertiary-500 dark:text-primary-500"
 							aria-hidden="true"
 						></iconify-icon>
-						<span class="text-(--admin-text-body)"
-							>{setup_label_default_system_language?.() || 'Default System Language'}</span
-						>
+						<span class="text-(--admin-text-body)">
+							{setup_label_default_system_language?.() || 'Default System Language'}
+						</span>
 						<SystemTooltip title={setup_help_default_system_language()}>
 							<HelpIcon ariaLabel={setup_help_default_system_language_aria()} />
 						</SystemTooltip>
@@ -532,9 +532,9 @@ Features:
 								class="text-tertiary-500 dark:text-primary-500"
 								aria-hidden="true"
 							></iconify-icon>
-							<span class="text-(--admin-text-body)"
-								>{setup_label_system_languages?.() || 'System Languages'}</span
-							>
+							<span class="text-(--admin-text-body)">
+								{setup_label_system_languages?.() || 'System Languages'}
+							</span>
 							<SystemTooltip title={setup_help_system_languages()}>
 								<HelpIcon ariaLabel={setup_help_system_languages_aria()} />
 							</SystemTooltip>
@@ -551,18 +551,18 @@ Features:
 								>
 									<span class="text-xs font-medium">{displayLang(lang)}</span>
 									{#if getTextDirection(lang) === 'rtl'}
-										<span class="text-[9px] font-bold uppercase opacity-80"
-											>{setup_badge_rtl()}</span
-										>
+										<span class="text-[9px] font-bold uppercase opacity-80">
+											{setup_badge_rtl()}
+										</span>
 									{/if}
 									{#if isCompiledSystemLocale(lang)}
-										<span class="text-[9px] font-bold uppercase opacity-80"
-											>{setup_badge_translated()}</span
-										>
+										<span class="text-[9px] font-bold uppercase opacity-80">
+											{setup_badge_translated()}
+										</span>
 									{:else}
-										<span class="text-[9px] font-bold uppercase opacity-80"
-											>{setup_badge_english_ui()}</span
-										>
+										<span class="text-[9px] font-bold uppercase opacity-80">
+											{setup_badge_english_ui()}
+										</span>
 									{/if}
 									{#if lang !== systemSettings.defaultSystemLanguage}
 										<Button
@@ -628,15 +628,16 @@ Features:
 												onclick={() => addSystemLanguage(sug.code)}
 												aria-label="Add language: {sug.name}"
 											>
-												<span class="text-(--admin-text-body)"
-													>{sug.name} ({sug.code.toUpperCase()})
-													<span class="text-(--admin-text-muted)">- {sug.native}</span></span
-												>
+												<span class="text-(--admin-text-body)">
+													{sug.name} ({sug.code.toUpperCase()})
+													<span class="text-(--admin-text-muted)">- {sug.native}</span>
+												</span>
 												{#if getTextDirection(sug.code) === 'rtl'}
 													<span
 														class="text-[9px] font-bold uppercase text-tertiary-500 dark:text-primary-500"
-														>{setup_badge_rtl()}</span
 													>
+														{setup_badge_rtl()}
+													</span>
 												{/if}
 												<iconify-icon
 													icon="mdi:plus-circle-outline"
@@ -664,9 +665,9 @@ Features:
 							class="text-tertiary-500 dark:text-primary-500"
 							aria-hidden="true"
 						></iconify-icon>
-						<span class="text-(--admin-text-body)"
-							>{setup_label_default_content_language?.() || 'Default Content Language'}</span
-						>
+						<span class="text-(--admin-text-body)">
+							{setup_label_default_content_language?.() || 'Default Content Language'}
+						</span>
 						<SystemTooltip title={setup_help_default_content_language()}>
 							<HelpIcon ariaLabel={setup_help_default_content_language_aria()} />
 						</SystemTooltip>
@@ -690,9 +691,9 @@ Features:
 								class="text-tertiary-500 dark:text-primary-500"
 								aria-hidden="true"
 							></iconify-icon>
-							<span class="text-(--admin-text-body)"
-								>{setup_label_content_languages?.() || 'Content Languages'}</span
-							>
+							<span class="text-(--admin-text-body)">
+								{setup_label_content_languages?.() || 'Content Languages'}
+							</span>
 							<SystemTooltip title={setup_help_content_languages()}>
 								<HelpIcon ariaLabel={setup_help_content_languages_aria()} />
 							</SystemTooltip>
@@ -769,10 +770,10 @@ Features:
 												onclick={() => addContentLanguage(sug.code)}
 												aria-label="Add content language: {sug.name}"
 											>
-												<span class="text-(--admin-text-body)"
-													>{sug.name} ({sug.code.toUpperCase()})
-													<span class="text-(--admin-text-muted)">- {sug.native}</span></span
-												>
+												<span class="text-(--admin-text-body)">
+													{sug.name} ({sug.code.toUpperCase()})
+													<span class="text-(--admin-text-muted)">- {sug.native}</span>
+												</span>
 												<iconify-icon
 													icon="mdi:plus-circle-outline"
 													width="14"
@@ -807,9 +808,9 @@ Features:
 							class="text-tertiary-500 dark:text-primary-500"
 							aria-hidden="true"
 						></iconify-icon>
-						<span class="text-(--admin-text-body)"
-							>{setup_system_media_type?.() || 'Media Storage Type'}</span
-						>
+						<span class="text-(--admin-text-body)">
+							{setup_system_media_type?.() || 'Media Storage Type'}
+						</span>
 						<SystemTooltip title={setup_help_media_type?.() || setup_help_media_path()}>
 							<HelpIcon ariaLabel="Help: Media Storage Type" />
 						</SystemTooltip>

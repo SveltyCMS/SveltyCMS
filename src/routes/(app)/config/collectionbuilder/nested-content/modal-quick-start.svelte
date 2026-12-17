@@ -151,12 +151,12 @@ Selecting a template auto-creates the collections using the installTemplateColle
 				<div
 					class="mt-auto space-y-1.5 border-t border-surface-100 pt-3 dark:border-surface-500/40"
 				>
-					<span class="text-xs font-medium text-(--admin-text-muted)"
-						>{builder_quickstart_creates_label()}{' '}
+					<span class="text-xs font-medium text-(--admin-text-muted)">
+						{builder_quickstart_creates_label()}{' '}
 						{collections.length !== 1
 							? builder_quickstart_creates_plural({ count: collections.length })
-							: builder_quickstart_creates_singular({ count: collections.length })}</span
-					>
+							: builder_quickstart_creates_singular({ count: collections.length })}
+					</span>
 					<div class="flex flex-wrap gap-1">
 						{#each collections.slice(0, 4) as col (col.name)}
 							<span
@@ -174,8 +174,10 @@ Selecting a template auto-creates the collections using the installTemplateColle
 						{#if collections.length > 4}
 							<span
 								class="inline-flex items-center rounded-full bg-surface-500/10 px-2 py-0.5 text-xs text-(--admin-text-muted) dark:bg-surface-700 dark:text-(--admin-text-muted)"
-								>+{collections.length - 4} {builder_quickstart_more()}</span
 							>
+								+{collections.length - 4}
+								{builder_quickstart_more()}
+							</span>
 						{/if}
 					</div>
 				</div>

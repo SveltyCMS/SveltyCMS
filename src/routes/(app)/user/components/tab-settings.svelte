@@ -209,9 +209,9 @@ Features:
 				<div class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="user-quick-appearance">
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1.5">
-							<span class="text-sm font-semibold text-(--admin-text-muted)"
-								>{userpage_density()}</span
-							>
+							<span class="text-sm font-semibold text-(--admin-text-muted)">
+								{userpage_density()}
+							</span>
 							<SystemTooltip title={helpTitle('density')}>
 								<HelpIcon
 									ariaLabel={userpage_help_density_aria()}
@@ -233,9 +233,9 @@ Features:
 					</div>
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1.5">
-							<span class="text-sm font-semibold text-(--admin-text-muted)"
-								>{userpage_card_style()}</span
-							>
+							<span class="text-sm font-semibold text-(--admin-text-muted)">
+								{userpage_card_style()}
+							</span>
 							<SystemTooltip title={helpTitle('card-style')}>
 								<HelpIcon
 									ariaLabel={userpage_help_card_style_aria()}

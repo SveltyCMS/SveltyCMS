@@ -125,9 +125,9 @@ Mobile watermark controls — action/size strips + position grid; opacity slider
 
 	{#if hasSelection}
 		<div class="watermark-mobile-position-wrap" role="group" aria-label="Watermark position">
-			<span class="watermark-mobile-group-label watermark-mobile-position-label" aria-hidden="true"
-				>Position</span
-			>
+			<span class="watermark-mobile-group-label watermark-mobile-position-label" aria-hidden="true">
+				Position
+			</span>
 			<div class="watermark-mobile-position-grid">
 				{#each positions as pos (pos.value)}
 					<button

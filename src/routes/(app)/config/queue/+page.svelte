@@ -364,17 +364,19 @@
 				</p>
 				<ul class="list-disc space-y-1 ps-5">
 					<li>
-						<code class="font-mono" dir="ltr">publish-scheduled</code
-						>{' '}{queue_help_publish_scheduled()}
+						<code class="font-mono" dir="ltr">
+							publish-scheduled
+						</code>{' '}{queue_help_publish_scheduled()}
 					</li>
 					<li>
-						<code class="font-mono" dir="ltr">session-cleanup</code
-						>{' '}{queue_help_session_cleanup()}
+						<code class="font-mono" dir="ltr">
+							session-cleanup
+						</code>{' '}{queue_help_session_cleanup()}
 					</li>
 					<li>
-						<code class="font-mono" dir="ltr"
-							>process-media · webhook-delivery · import-data · bulk-translate</code
-						>{' '}{queue_help_work_tasks()}
+						<code class="font-mono" dir="ltr">
+							process-media · webhook-delivery · import-data · bulk-translate
+						</code>{' '}{queue_help_work_tasks()}
 					</li>
 				</ul>
 				<p>
@@ -581,9 +583,9 @@
 						{queue_filter()}
 						{page.url.searchParams.get('status')}
 					</Badge>
-					<Button variant="ghost" size="sm" href={getFilterUrl()} data-testid="queue-clear-filter"
-						>{queue_clear_filter()}</Button
-					>
+					<Button variant="ghost" size="sm" href={getFilterUrl()} data-testid="queue-clear-filter">
+						{queue_clear_filter()}
+					</Button>
 				{/if}
 			</div>
 
@@ -598,16 +600,14 @@
 					data-testid="queue-toggle-routine"
 					class="px-2 sm:px-3 text-xs whitespace-nowrap"
 				>
-					<span class="sm:hidden"
-						>{page.url.searchParams.get('hideRoutine') === 'true'
-							? 'User/Errors'
-							: 'Heartbeats'}</span
-					>
-					<span class="hidden sm:inline"
-						>{page.url.searchParams.get('hideRoutine') === 'true'
+					<span class="sm:hidden">
+						{page.url.searchParams.get('hideRoutine') === 'true' ? 'User/Errors' : 'Heartbeats'}
+					</span>
+					<span class="hidden sm:inline">
+						{page.url.searchParams.get('hideRoutine') === 'true'
 							? 'Showing User & Error Jobs'
-							: 'Hide Empty Heartbeats'}</span
-					>
+							: 'Hide Empty Heartbeats'}
+					</span>
 				</Button>
 
 				<Button

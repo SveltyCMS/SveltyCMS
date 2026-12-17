@@ -182,48 +182,52 @@
 						<div
 							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
 						>
-							<span class="text-[10px] font-medium text-(--admin-text-muted)"
-								>{widget_unified_resp()}</span
-							>
+							<span class="text-[10px] font-medium text-(--admin-text-muted)">
+								{widget_unified_resp()}
+							</span>
 							<span
 								class="text-xs font-bold tabular-nums {metricCls(
 									m.requests.avgResponseTime,
 									400,
 									800
-								)}">{fmtMs(m.requests.avgResponseTime)}</span
+								)}"
 							>
+								{fmtMs(m.requests.avgResponseTime)}
+							</span>
 						</div>
 						<div
 							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
 						>
-							<span class="text-[10px] font-medium text-(--admin-text-muted)"
-								>{widget_unified_errors()}</span
-							>
-							<span class="text-xs font-bold tabular-nums {metricCls(m.requests.errorRate, 1, 3)}"
-								>{m.requests.errorRate.toFixed(1)}%</span
-							>
+							<span class="text-[10px] font-medium text-(--admin-text-muted)">
+								{widget_unified_errors()}
+							</span>
+							<span class="text-xs font-bold tabular-nums {metricCls(m.requests.errorRate, 1, 3)}">
+								{m.requests.errorRate.toFixed(1)}%
+							</span>
 						</div>
 						<div
 							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
 						>
-							<span class="text-[10px] font-medium text-(--admin-text-muted)"
-								>{widget_unified_auth()}</span
-							>
+							<span class="text-[10px] font-medium text-(--admin-text-muted)">
+								{widget_unified_auth()}
+							</span>
 							<span
 								class="text-xs font-bold tabular-nums {m.authentication.successRate > 95
 									? 'text-success-500'
-									: 'text-warning-500'}">{m.authentication.successRate.toFixed(0)}%</span
+									: 'text-warning-500'}"
 							>
+								{m.authentication.successRate.toFixed(0)}%
+							</span>
 						</div>
 						<div
 							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
 						>
-							<span class="text-[10px] font-medium text-(--admin-text-muted)"
-								>{widget_unified_cache()}</span
-							>
-							<span class="text-xs font-bold tabular-nums text-tertiary-500"
-								>{avgCache.toFixed(0)}%</span
-							>
+							<span class="text-[10px] font-medium text-(--admin-text-muted)">
+								{widget_unified_cache()}
+							</span>
+							<span class="text-xs font-bold tabular-nums text-tertiary-500">
+								{avgCache.toFixed(0)}%
+							</span>
 						</div>
 					</div>
 				</div>
@@ -258,9 +262,9 @@
 										400,
 										800
 									)}"
-									>{m.requests.avgResponseTime.toFixed(0)}<span class="text-sm font-normal">ms</span
-									></span
 								>
+									{m.requests.avgResponseTime.toFixed(0)}<span class="text-sm font-normal">ms</span>
+								</span>
 							</div>
 						</div>
 						<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
@@ -271,8 +275,10 @@
 										m.requests.errorRate,
 										1,
 										3
-									)}">{m.requests.errorRate.toFixed(1)}%</span
+									)}"
 								>
+									{m.requests.errorRate.toFixed(1)}%
+								</span>
 							</div>
 							<div class="mt-1 text-[10px] text-(--admin-text-muted)">
 								{widget_unified_reqs_ratio({ errors: m.requests.errors, total: m.requests.total })}
@@ -286,8 +292,10 @@
 								<span
 									class="text-2xl font-semibold tabular-nums {m.authentication.successRate > 95
 										? 'text-success-500'
-										: 'text-warning-500'}">{m.authentication.successRate.toFixed(1)}%</span
+										: 'text-warning-500'}"
 								>
+									{m.authentication.successRate.toFixed(1)}%
+								</span>
 							</div>
 							<div class="mt-1 text-[10px] text-(--admin-text-muted)">
 								{widget_unified_auth_ratio({
@@ -301,9 +309,9 @@
 								{widget_unified_cache_hit_rate()}
 							</div>
 							<div class="mt-1">
-								<span class="text-2xl font-semibold tabular-nums text-tertiary-500"
-									>{avgCache.toFixed(1)}%</span
-								>
+								<span class="text-2xl font-semibold tabular-nums text-tertiary-500">
+									{avgCache.toFixed(1)}%
+								</span>
 							</div>
 						</div>
 					</div>
@@ -380,11 +388,11 @@
 								</h5>
 								<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-800">
 									<div class="flex items-center justify-between">
-										<span class="text-xs text-(--admin-text-muted)"
-											>{widget_unified_avg_hook_time()}</span
-										><span class="font-mono text-sm font-semibold tabular-nums"
-											>{fmtMs(m.performance.avgHookExecutionTime)}</span
-										>
+										<span class="text-xs text-(--admin-text-muted)">
+											{widget_unified_avg_hook_time()}
+										</span><span class="font-mono text-sm font-semibold tabular-nums">
+											{fmtMs(m.performance.avgHookExecutionTime)}
+										</span>
 									</div>
 								</div>
 							</div>
@@ -421,8 +429,9 @@
 								target="_blank"
 								rel="noopener noreferrer"
 								class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
-								>{widget_unified_upgrade()}</a
 							>
+								{widget_unified_upgrade()}
+							</a>
 						</div>
 					{/if}
 				</div>

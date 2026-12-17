@@ -784,8 +784,8 @@ Features:
 											</p>
 											<p class="mt-0.5 text-[11px] text-(--admin-text-muted)">
 												{#if group.isCurrent}
-													<span class="font-medium text-primary-600 dark:text-primary-500"
-														>{userpage_you_are_here()}
+													<span class="font-medium text-primary-600 dark:text-primary-500">
+														{userpage_you_are_here()}
 													</span>
 												{/if}
 												{group.deviceLabel}
