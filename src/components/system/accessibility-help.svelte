@@ -145,9 +145,9 @@
 				</caption>
 				<thead class="bg-(--admin-bg-card)">
 					<tr>
-						<th scope="col" class="px-4 py-3 text-start font-semibold dark:text-white"
-							>Key / Combination</th
-						>
+						<th scope="col" class="px-4 py-3 text-start font-semibold dark:text-white">
+							Key / Combination
+						</th>
 						<th scope="col" class="px-4 py-3 text-start font-semibold dark:text-white">Action</th>
 					</tr>
 				</thead>
@@ -172,8 +172,9 @@
 			Tip: Press
 			<kbd
 				class="inline-flex items-center rounded bg-surface-200 px-2 py-1 font-mono text-xs dark:bg-surface-700 dark:text-white"
-				>?</kbd
 			>
+				?
+			</kbd>
 			anywhere in the application to reopen this help.
 		</p>
 	</section>

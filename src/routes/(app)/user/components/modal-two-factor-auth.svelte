@@ -474,9 +474,9 @@ This component provides a user interface for managing 2FA settings:
 		class="modal-footer mt-4 flex shrink-0 justify-end gap-2 pt-4 border-t border-surface-500/20"
 	>
 		<!-- Close button -->
-		<Button variant="outline" onclick={() => close?.()} disabled={isLoading}
-			>{button_cancel()}</Button
-		>
+		<Button variant="outline" onclick={() => close?.()} disabled={isLoading}>
+			{button_cancel()}
+		</Button>
 
 		<!-- Action buttons -->
 		{#if !is2FAEnabled && setupData}

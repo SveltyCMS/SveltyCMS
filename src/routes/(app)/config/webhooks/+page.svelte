@@ -305,13 +305,13 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 											<div class="flex items-center gap-2 mb-1">
 												<span class="font-bold text-lg truncate">{webhook.name}</span>
 												{#if webhook.active}
-													<Badge variant="success" size="sm" class="uppercase"
-														>{common_active()}</Badge
-													>
+													<Badge variant="success" size="sm" class="uppercase">
+														{common_active()}
+													</Badge>
 												{:else}
-													<Badge preset="tonal" color="surface" size="sm" class="uppercase"
-														>{twofa_status_disabled()}</Badge
-													>
+													<Badge preset="tonal" color="surface" size="sm" class="uppercase">
+														{twofa_status_disabled()}
+													</Badge>
 												{/if}
 											</div>
 											<div class="text-xs font-mono opacity-60 truncate mb-2">{webhook.url}</div>
@@ -605,9 +605,9 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 						{#if !isSaving}
 							<iconify-icon icon="mdi:content-save"></iconify-icon>
 						{/if}
-						<span
-							>{isSaving ? 'Saving...' : activeWebhook.id ? 'Save Changes' : 'Create Webhook'}</span
-						>
+						<span>
+							{isSaving ? 'Saving...' : activeWebhook.id ? 'Save Changes' : 'Create Webhook'}
+						</span>
 					</Button>
 				</footer>
 			</AdminCard>

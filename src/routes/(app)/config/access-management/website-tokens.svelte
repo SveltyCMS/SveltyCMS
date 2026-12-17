@@ -844,8 +844,10 @@
 													<!-- copy:ignore -->
 													<span
 														aria-label="Token secret unavailable"
-														class="text-(--admin-text-muted)">••••••••••••</span
+														class="text-(--admin-text-muted)"
 													>
+														••••••••••••
+													</span>
 												{/if}
 											</code>
 											{#if tokenText}
@@ -913,9 +915,13 @@
 								</td>
 							{/each}
 							<td class="{SMART_TABLE_TD} {pinCellClass('end')}">
-								<Button variant="error" onclick={() => deleteToken(token._id, token.name)} size="sm"
-									>Delete</Button
+								<Button
+									variant="error"
+									onclick={() => deleteToken(token._id, token.name)}
+									size="sm"
 								>
+									Delete
+								</Button>
 							</td>
 						</tr>
 					{/each}

@@ -443,11 +443,12 @@
 										data-testid={`redirect-row-${redirect._id || 'new'}`}
 										data-from={redirect.from}
 									>
-										<td class="{SMART_TABLE_TD} text-start ps-3 font-mono text-xs"
-											>{redirect.from}</td
-										>
-										<td class="{SMART_TABLE_TD} text-start ps-3 font-mono text-xs">{redirect.to}</td
-										>
+										<td class="{SMART_TABLE_TD} text-start ps-3 font-mono text-xs">
+											{redirect.from}
+										</td>
+										<td class="{SMART_TABLE_TD} text-start ps-3 font-mono text-xs">
+											{redirect.to}
+										</td>
 										<td class={SMART_TABLE_TD}>
 											<Badge
 												variant={redirect.type === 301 || redirect.type === 308

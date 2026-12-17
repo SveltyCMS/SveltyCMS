@@ -317,8 +317,9 @@
 				<a
 					href="#signup-form"
 					class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-2 focus:bg-white focus:text-black"
-					>Skip to sign-up form</a
 				>
+					Skip to sign-up form
+				</a>
 				<div class="flex flex-row gap-3 items-center">
 					<SveltyCMSLogo size={68} className="w-14" fill="red" />
 
@@ -328,15 +329,15 @@
 						</div>
 						<div class="wrap-break-word lg:-mt-1">
 							{#if isInviteFlow}
-								{form_signup()}<span class="text-2xl text-primary-500 sm:text-3xl"
-									>: Complete Invitation</span
-								>
+								{form_signup()}<span class="text-2xl text-primary-500 sm:text-3xl">
+									: Complete Invitation
+								</span>
 							{:else}
 								<!-- No whitespace between the message and the label: Svelte collapsed it into
 								     "Sign Up : New User" (SV-050). -->
-								{form_signup()}<span class="text-2xl capitalize text-primary-500 sm:text-3xl"
-									>: New User</span
-								>
+								{form_signup()}<span class="text-2xl capitalize text-primary-500 sm:text-3xl">
+									: New User
+								</span>
 							{/if}
 						</div>
 					</h1>
@@ -414,9 +415,9 @@
 						errorMessage={signUpForm.errors.email?.[0] || ''}
 					/>
 					{#if isInviteEmailBound}
-						<span class="text-xs text-tertiary-500 dark:text-primary-500"
-							>? Email pre-filled from invitation</span
-						>
+						<span class="text-xs text-tertiary-500 dark:text-primary-500">
+							? Email pre-filled from invitation
+						</span>
 					{/if}
 
 					<!-- Password field -->
@@ -490,16 +491,16 @@
 							/>
 						</div>
 						{#if signUpForm.data.token && inviteError}
-							<span class="text-xs text-warning-400"
-								>Token was pre-filled from URL and will be validated against the server</span
-							>
+							<span class="text-xs text-warning-400">
+								Token was pre-filled from URL and will be validated against the server
+							</span>
 						{/if}
 					{:else if isInviteFlow}
 						<!-- Hidden token field for invite flow -->
 						<input type="hidden" name="token" value={token} aria-label="Input" />
-						<span class="text-xs text-tertiary-500 dark:text-primary-500"
-							>Using invitation token</span
-						>
+						<span class="text-xs text-tertiary-500 dark:text-primary-500">
+							Using invitation token
+						</span>
 					{/if}
 
 					{#if inviteError && !signUpForm.data.token}

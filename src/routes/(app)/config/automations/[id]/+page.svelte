@@ -555,9 +555,9 @@ and preview/test functionality. Reuses TokenPicker patterns.
 													<iconify-icon icon={eventMeta.icon} class="shrink-0 text-lg"
 													></iconify-icon>
 													<span class="min-w-0 flex-1 text-sm font-medium">{eventMeta.label}</span>
-													<Badge preset="tonal" color="surface" size="sm" class="shrink-0"
-														>{eventMeta.category}</Badge
-													>
+													<Badge preset="tonal" color="surface" size="sm" class="shrink-0">
+														{eventMeta.category}
+													</Badge>
 												</div>
 											{/each}
 										</div>
@@ -683,8 +683,10 @@ and preview/test functionality. Reuses TokenPicker patterns.
 								onclick={() => goto('/config/automations')}
 								aria-label={automation_cancel_aria()}
 								data-testid="automation-cancel"
-								class="w-full sm:w-auto h-9 sm:h-10 justify-center">{button_cancel()}</Button
+								class="w-full sm:w-auto h-9 sm:h-10 justify-center"
 							>
+								{button_cancel()}
+							</Button>
 						{/if}
 					</div>
 
@@ -716,9 +718,9 @@ and preview/test functionality. Reuses TokenPicker patterns.
 								{:else}
 									<iconify-icon icon="mdi:content-save"></iconify-icon>
 									{isNew ? 'Create Automation' : 'Save Changes'}
-									<span class="text-[10px] opacity-60 ms-1 hidden sm:inline"
-										>{automation_ctrl_s()}</span
-									>
+									<span class="text-[10px] opacity-60 ms-1 hidden sm:inline">
+										{automation_ctrl_s()}
+									</span>
 								{/if}
 							</Button>
 						{/if}

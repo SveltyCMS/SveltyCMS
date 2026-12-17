@@ -695,29 +695,33 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 			<span class="inline-flex items-center gap-1.5">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>↑↓</kbd
 				>
+					↑↓
+				</kbd>
 				{msg('global_search_nav_hint', 'Navigate')}
 			</span>
 			<span class="inline-flex items-center gap-1.5">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>↵</kbd
 				>
+					↵
+				</kbd>
 				{msg('global_search_select_hint', 'Select')}
 			</span>
 			<span class="inline-flex items-center gap-1.5">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>esc</kbd
 				>
+					esc
+				</kbd>
 				{msg('global_search_close_hint', 'Close')}
 			</span>
 			<span class="inline-flex items-center gap-1.5">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>{modLabel}+K</kbd
 				>
+					{modLabel}+K
+				</kbd>
 				{msg('global_search_open_hint', 'Open')}
 			</span>
 		</div>
@@ -882,22 +886,25 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 			<span class="inline-flex items-center gap-1">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>↑↓</kbd
 				>
+					↑↓
+				</kbd>
 				{msg('global_search_nav_hint', 'Navigate')}
 			</span>
 			<span class="inline-flex items-center gap-1">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>↵</kbd
 				>
+					↵
+				</kbd>
 				{msg('global_search_select_hint', 'Select')}
 			</span>
 			<span class="inline-flex items-center gap-1">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>esc</kbd
 				>
+					esc
+				</kbd>
 				{msg('global_search_close_hint', 'Close')}
 			</span>
 		</div>
@@ -905,13 +912,15 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 			<span class="inline-flex items-center gap-1">
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>{modLabel}+K</kbd
 				>
+					{modLabel}+K
+				</kbd>
 				<span class="hidden sm:inline">·</span>
 				<kbd
 					class="rounded border border-surface-500/30 bg-surface-500/10 px-1 dark:border-surface-600 dark:bg-surface-800"
-					>Alt+G</kbd
 				>
+					Alt+G
+				</kbd>
 			</span>
 		</div>
 	</div>

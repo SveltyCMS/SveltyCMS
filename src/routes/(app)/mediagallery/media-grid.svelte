@@ -1030,8 +1030,9 @@
 									{#snippet children()}
 										<span
 											class="font-serif text-sm font-semibold italic leading-none text-primary-400 transition-colors group-hover/action:text-white"
-											>i</span
 										>
+											i
+										</span>
 									{/snippet}
 									{#snippet content()}
 										<div class="flex flex-col text-[11px] text-(--admin-text-muted) min-w-60">
@@ -1048,30 +1049,34 @@
 													>
 														<th
 															class="font-bold py-1 px-2 border-e border-(--admin-border-default) text-start"
-															>{mediagallery_name()}</th
 														>
+															{mediagallery_name()}
+														</th>
 														<th
 															class="font-bold py-1 px-2 border-e border-(--admin-border-default) text-center"
-															>{mediagallery_Pixel()}</th
 														>
-														<th class="font-bold py-1 px-2 text-end" colspan="2"
-															>{mediagallery_size()}</th
-														>
+															{mediagallery_Pixel()}
+														</th>
+														<th class="font-bold py-1 px-2 text-end" colspan="2">
+															{mediagallery_size()}
+														</th>
 													</tr>
 												</thead>
 												<tbody class="text-(--admin-text-muted)">
 													<tr class="border-b border-(--admin-border-default)">
 														<td
 															class="py-1 px-2 font-bold text-tertiary-600 dark:text-primary-400 border-e border-(--admin-border-default) text-start"
-															>{mediagallery_original()}</td
 														>
+															{mediagallery_original()}
+														</td>
 														<td
 															class="py-1 px-2 text-center border-e border-(--admin-border-default)"
-															>{getDimensionsLabel(file) || '-'}</td
 														>
-														<td class="py-1 px-2 text-end tabular-nums" colspan="2"
-															>{formatBytes(storedSize(file))}</td
-														>
+															{getDimensionsLabel(file) || '-'}
+														</td>
+														<td class="py-1 px-2 text-end tabular-nums" colspan="2">
+															{formatBytes(storedSize(file))}
+														</td>
 													</tr>
 													{#if file.thumbnails}
 														{@const hasWebp = hasWebpVariants(file.thumbnails)}
@@ -1095,8 +1100,9 @@
 															<tr class="border-b border-(--admin-border-default) last:border-0">
 																<td
 																	class="py-1 px-2 font-bold text-tertiary-600 dark:text-primary-400 border-e border-(--admin-border-default) text-start"
-																	>{sizeKey}</td
 																>
+																	{sizeKey}
+																</td>
 																<td
 																	class="py-1 px-2 text-center border-e border-(--admin-border-default)"
 																>
@@ -1114,8 +1120,9 @@
 																		{:else}
 																			<span
 																				class="text-(--admin-text-muted) dark:text-(--admin-text-muted)"
-																				>—</span
 																			>
+																				—
+																			</span>
 																		{/if}
 																	</td>
 																{:else}
@@ -1261,14 +1268,14 @@
 							: 'justify-between'}"
 					>
 						{#if gridSize !== 'tiny'}
-							<Badge preset="tonal" size="sm" class="shrink-0 whitespace-nowrap"
-								>{formatMimeType(storedMime(file))}</Badge
-							>
+							<Badge preset="tonal" size="sm" class="shrink-0 whitespace-nowrap">
+								{formatMimeType(storedMime(file))}
+							</Badge>
 						{/if}
 
-						<Badge preset="tonal" size="sm" class="shrink-0 whitespace-nowrap"
-							>{formatBytes(storedSize(file))}</Badge
-						>
+						<Badge preset="tonal" size="sm" class="shrink-0 whitespace-nowrap">
+							{formatBytes(storedSize(file))}
+						</Badge>
 					</div>
 				</div>
 			</div>

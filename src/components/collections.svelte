@@ -882,9 +882,9 @@ Provides an organized interface for navigating hierarchical content structures.
 					{:else if search || showOnlyFavorites || selectedTagFilter}
 						<iconify-icon icon="bi:search" width={28} class="text-surface-400"></iconify-icon>
 						<p class="text-sm text-surface-900 dark:text-white">{collections_none_match()}</p>
-						<Button variant="outline" type="button" size="sm" onclick={clearAllFilters}
-							>{collections_clear_filters()}</Button
-						>
+						<Button variant="outline" type="button" size="sm" onclick={clearAllFilters}>
+							{collections_clear_filters()}
+						</Button>
 					{:else}
 						<iconify-icon
 							icon="bi:collection"
@@ -952,9 +952,9 @@ Provides an organized interface for navigating hierarchical content structures.
 				Manage Tags
 			</h3>
 			<p class="text-xs text-(--admin-text-muted) mb-4">
-				Tags for <span class="font-semibold text-tertiary-500 dark:text-primary-500"
-					>{activeCollectionLabelForTagging}</span
-				>
+				Tags for <span class="font-semibold text-tertiary-500 dark:text-primary-500">
+					{activeCollectionLabelForTagging}
+				</span>
 			</p>
 
 			<div class="space-y-4">
@@ -964,9 +964,9 @@ Provides an organized interface for navigating hierarchical content structures.
 					placeholder="e.g. news, blog, features"
 					aria-describedby="tags-help"
 				/>
-				<span id="tags-help" class="text-[11px] text-surface-400 mt-1 block"
-					>Separate multiple tags with a comma.</span
-				>
+				<span id="tags-help" class="text-[11px] text-surface-400 mt-1 block">
+					Separate multiple tags with a comma.
+				</span>
 
 				{#if collectionMetadata.getTags(activeCollectionIdForTagging).length}
 					<div class="flex flex-wrap gap-1.5 mt-3">
@@ -987,17 +987,19 @@ Provides an organized interface for navigating hierarchical content structures.
 											.join(', ');
 									}}
 									class="rounded-full p-0.5 hover:text-error-500"
-									aria-label="Remove tag {tag}">&times;</Button
+									aria-label="Remove tag {tag}"
 								>
+									&times;
+								</Button>
 							</span>
 						{/each}
 					</div>
 				{/if}
 
 				<div class="flex justify-end gap-2 mt-6">
-					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}
-						>Cancel</Button
-					>
+					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}>
+						Cancel
+					</Button>
 					<Button variant="tertiary" type="button" onclick={saveTags}>Save</Button>
 				</div>
 			</div>

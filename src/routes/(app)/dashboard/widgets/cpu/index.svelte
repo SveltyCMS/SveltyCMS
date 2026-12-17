@@ -127,8 +127,10 @@
 						</div>
 						<span
 							class="text-[10px] text-(--admin-text-muted) dark:text-(--admin-text-muted) tabular-nums"
-							>{dashboard_cpu_avg()} {cpu.average.toFixed(1)}%</span
 						>
+							{dashboard_cpu_avg()}
+							{cpu.average.toFixed(1)}%
+						</span>
 					</div>
 				{:else}
 					<!-- Header Stats -->
@@ -281,12 +283,12 @@
 					<div
 						class="flex justify-between text-xs pt-1 text-(--admin-text-muted) border-t border-(--admin-border-default)"
 					>
-						<span
-							>{dashboard_cpu_cores()}
-							<span class="font-medium text-(--admin-text-body)"
-								>{data?.cpuInfo?.cores?.count ?? '—'}</span
-							></span
-						>
+						<span>
+							{dashboard_cpu_cores()}
+							<span class="font-medium text-(--admin-text-body)">
+								{data?.cpuInfo?.cores?.count ?? '—'}
+							</span>
+						</span>
 						<span class="text-end truncate max-w-85">
 							{data?.cpuInfo?.cores?.perCore?.[0]?.model?.split(' ').slice(0, 3).join(' ') ??
 								'Unknown'}

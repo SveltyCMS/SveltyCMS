@@ -22,14 +22,14 @@
 	class="mt-10 flex flex-wrap items-center gap-3 border-t border-surface-500/30 pt-4 text-sm dark:border-surface-500/40"
 	aria-label="Legal"
 >
-	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/impressum"
-		>{labels.impressum}</a
-	>
-	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/privacy"
-		>{labels.privacy}</a
-	>
-	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/terms"
-		>{labels.terms}</a
-	>
+	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/impressum">
+		{labels.impressum}
+	</a>
+	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/privacy">
+		{labels.privacy}
+	</a>
+	<a class="text-primary-500 underline-offset-2 hover:underline" href="/legal/terms">
+		{labels.terms}
+	</a>
 	<Button href="/widerruf" variant="outline" size="sm">{labels.withdraw}</Button>
 </nav>

@@ -101,8 +101,10 @@ Reads are server-loaded; mutations refresh the route data.
 				<li>
 					<a
 						href="/api/commerce/downloads?token={encodeURIComponent(file.token)}"
-						class="text-primary-600">{file.title}</a
+						class="text-primary-600"
 					>
+						{file.title}
+					</a>
 				</li>
 			{/each}
 		</ul>

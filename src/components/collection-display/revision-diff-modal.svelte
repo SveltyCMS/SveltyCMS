@@ -134,12 +134,12 @@
 							class="px-4 py-2 bg-surface-500/10 dark:bg-surface-500/10 flex items-center justify-between border-b border-(--admin-border-default)"
 						>
 							<div class="flex flex-col">
-								<span class="text-xs font-bold opacity-40 uppercase tracking-tighter"
-									>{diff.fieldName}</span
-								>
-								<span class="font-mono text-sm font-bold text-tertiary-600 dark:text-primary-600"
-									>{diff.label}</span
-								>
+								<span class="text-xs font-bold opacity-40 uppercase tracking-tighter">
+									{diff.fieldName}
+								</span>
+								<span class="font-mono text-sm font-bold text-tertiary-600 dark:text-primary-600">
+									{diff.label}
+								</span>
 							</div>
 							<Badge
 								size="sm"
@@ -196,18 +196,18 @@
 		class="p-4 bg-surface-500/10 dark:bg-surface-500/10 border-t border-(--admin-border-default) flex justify-between items-center"
 	>
 		<div class="flex gap-4 text-[10px] font-bold opacity-50 uppercase">
-			<span class="flex items-center gap-1"
-				><div class="h-2 w-2 rounded-full bg-success-500"></div>
-				Added</span
-			>
-			<span class="flex items-center gap-1"
-				><div class="h-2 w-2 rounded-full bg-error-500"></div>
-				Removed</span
-			>
-			<span class="flex items-center gap-1"
-				><div class="h-2 w-2 rounded-full bg-warning-500"></div>
-				Modified</span
-			>
+			<span class="flex items-center gap-1">
+				<div class="h-2 w-2 rounded-full bg-success-500"></div>
+				Added
+			</span>
+			<span class="flex items-center gap-1">
+				<div class="h-2 w-2 rounded-full bg-error-500"></div>
+				Removed
+			</span>
+			<span class="flex items-center gap-1">
+				<div class="h-2 w-2 rounded-full bg-warning-500"></div>
+				Modified
+			</span>
 		</div>
 		<p class="text-[10px] font-medium opacity-40 italic">
 			Smart Diff v1.1 — Forensic Content Analysis

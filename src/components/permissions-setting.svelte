@@ -332,9 +332,9 @@ Advanced permission management interface with bulk actions and presets.
 				<p class="font-semibold">Error</p>
 				<p class="mt-1 text-sm">{error}</p>
 			</div>
-			<Button variant="error" onclick={() => (error = null)} aria-label="Dismiss error" size="sm"
-				>Dismiss</Button
-			>
+			<Button variant="error" onclick={() => (error = null)} aria-label="Dismiss error" size="sm">
+				Dismiss
+			</Button>
 		</div>
 	</div>
 {:else}

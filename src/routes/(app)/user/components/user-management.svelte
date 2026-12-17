@@ -1168,9 +1168,9 @@
 								{:else if header.key === '_id'}
 									<!-- User ID with clipboard functionality and active sessions modal -->
 									<div class="flex items-center justify-center gap-1.5">
-										<span class="font-mono text-sm"
-											>{isUser(row) ? row._id : isToken(row) ? row._id : '-'}</span
-										>
+										<span class="font-mono text-sm">
+											{isUser(row) ? row._id : isToken(row) ? row._id : '-'}
+										</span>
 										<SystemTooltip title={useradmin_copy_user_id_tooltip()}>
 											<Button
 												variant="ghost"
@@ -1213,9 +1213,9 @@
 								{:else if header.key === 'token'}
 									<!-- Token with clipboard functionality -->
 									<div class="flex items-center justify-center gap-2">
-										<span class="max-w-50 truncate font-mono text-sm"
-											>{isToken(row) && header.key === 'token' ? row.token : '-'}</span
-										>
+										<span class="max-w-50 truncate font-mono text-sm">
+											{isToken(row) && header.key === 'token' ? row.token : '-'}
+										</span>
 										<SystemTooltip title={useradmin_copy_token_tooltip()}>
 											<Button
 												variant="ghost"

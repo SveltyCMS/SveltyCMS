@@ -164,14 +164,14 @@ It provides functionality to:
 		{#if hasChanges}
 			<p class="text-center text-sm sm:text-start">
 				{access_admin_role_selected()}
-				<span class="ms-2 font-semibold text-tertiary-600 dark:text-primary-400"
-					>{selectedRoleName}</span
-				>
+				<span class="ms-2 font-semibold text-tertiary-600 dark:text-primary-400">
+					{selectedRoleName}
+				</span>
 			</p>
 			<div class="flex gap-2 pt-1">
-				<Button variant="outline" onclick={cancelChanges} class="flex-1 sm:flex-initial"
-					>{button_cancel()}</Button
-				>
+				<Button variant="outline" onclick={cancelChanges} class="flex-1 sm:flex-initial">
+					{button_cancel()}
+				</Button>
 				<Button
 					variant="primary"
 					onclick={saveAdminRole}

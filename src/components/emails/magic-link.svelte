@@ -74,9 +74,9 @@
 				<Text style="font-size: 16px;">Hello <strong>{email}</strong>,</Text>
 
 				<Text style="font-size: 16px;">
-					Click the button below to sign in passwordless to your <strong
-						>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong
-					> account.
+					Click the button below to sign in passwordless to your <strong>
+						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
+					</strong> account.
 				</Text>
 
 				<!-- CTA Button -->
@@ -108,8 +108,10 @@
 					<Text style="text-align: center; font-weight: bold; font-size: 16px;">
 						<Link href="https://SveltyCMS.com">
 							Your <span style="color:#111;">Svelty</span><span
-								style="color:#22c55e;font-weight:bold;">CMS</span
+								style="color:#22c55e;font-weight:bold;"
 							>
+								CMS
+							</span>
 							team
 						</Link>
 					</Text>

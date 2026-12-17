@@ -309,23 +309,23 @@ Features:
 									})}
 								</span>
 								{#if s.isCurrent}
-									<Badge preset="tonal" color="success" size="sm"
-										>{usersessions_current_device()}</Badge
-									>
+									<Badge preset="tonal" color="success" size="sm">
+										{usersessions_current_device()}
+									</Badge>
 								{/if}
 							</div>
 							<div class="flex flex-wrap items-center gap-2 text-xs text-(--admin-text-muted)">
-								<span
-									>IP: <span class="font-mono font-medium"
-										>{s.ip || s.ipAddress || '127.0.0.1'}</span
-									></span
-								>
+								<span>
+									IP: <span class="font-mono font-medium">
+										{s.ip || s.ipAddress || '127.0.0.1'}
+									</span>
+								</span>
 								<span>•</span>
-								<span
-									>{usersessions_last_active({
+								<span>
+									{usersessions_last_active({
 										time: formatTime(s.lastAccess || s.lastActiveAt)
-									})}</span
-								>
+									})}
+								</span>
 							</div>
 						</div>
 					</div>
@@ -373,8 +373,8 @@ Features:
 				</Button>
 			{/if}
 		</div>
-		<Button variant="secondary" size="md" type="button" onclick={() => close()}
-			>{usersessions_close()}</Button
-		>
+		<Button variant="secondary" size="md" type="button" onclick={() => close()}>
+			{usersessions_close()}
+		</Button>
 	</div>
 </div>

@@ -711,9 +711,10 @@
 			class="shrink-0 border-t border-surface-500/30 bg-surface-500/10 px-4 py-2 text-[11px] text-(--admin-text-muted) dark:border-surface-500/40 dark:bg-surface-900/60 flex items-center justify-between"
 		>
 			<span>{builder_ts_parity_part1()} <code>{builder_ts_parity_code()}</code></span>
-			<span class="font-mono text-[10px] opacity-70"
-				>{items.length} {builder_ts_fields_defined()}</span
-			>
+			<span class="font-mono text-[10px] opacity-70">
+				{items.length}
+				{builder_ts_fields_defined()}
+			</span>
 		</div>
 	</div>
 {/snippet}
@@ -761,8 +762,9 @@
 								<p class="mt-0.5 opacity-90">
 									{builder_ts_duplicate_banner_body_part1()}{' '}<code
 										class="font-mono font-bold text-warning-600 dark:text-warning-400"
-										>"{Array.from(duplicateFieldNames).join(', ')}"</code
-									>{' '}{builder_ts_duplicate_banner_body_part2()}
+									>
+										"{Array.from(duplicateFieldNames).join(', ')}"
+									</code>{' '}{builder_ts_duplicate_banner_body_part2()}
 								</p>
 							</div>
 						</div>
@@ -812,9 +814,9 @@
 								{inferredWidget.displayName}
 								<span class="opacity-60">({inferredWidget.db_fieldName})</span>
 							</span>
-							<span class="text-(--admin-text-muted) ms-auto hidden sm:inline"
-								>{builder_ts_press_enter()}</span
-							>
+							<span class="text-(--admin-text-muted) ms-auto hidden sm:inline">
+								{builder_ts_press_enter()}
+							</span>
 						</div>
 					{/if}
 				</div>
@@ -903,9 +905,9 @@
 								<!-- Name & Metadata -->
 								<div class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
 									<div class="flex items-center gap-2 truncate">
-										<span class="truncate text-sm font-semibold text-(--admin-text-body)"
-											>{item.label || 'Unnamed Field'}</span
-										>
+										<span class="truncate text-sm font-semibold text-(--admin-text-body)">
+											{item.label || 'Unnamed Field'}
+										</span>
 										<span
 											class="shrink-0 rounded bg-surface-500/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-(--admin-text-muted) uppercase dark:bg-surface-700 dark:text-(--admin-text-muted)"
 										>
@@ -1259,8 +1261,9 @@
 											</div>
 											<span
 												class="text-xs leading-tight font-semibold text-(--admin-text-body) group-hover:text-tertiary-600 dark:group-hover:text-primary-400"
-												>{w.label}</span
 											>
+												{w.label}
+											</span>
 										</button>
 									{/each}
 								</div>

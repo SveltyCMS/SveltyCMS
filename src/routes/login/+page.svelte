@@ -368,7 +368,7 @@
 <svelte:head>
 	<meta name="robots" content="noindex, nofollow" />
 	{#if loginBranding?.brandedLogin && loginBranding.customCss}
-		<svelte:element this={"style"}>
+		<svelte:element this={'style'}>
 			{loginBranding.customCss}
 		</svelte:element>
 	{/if}
@@ -447,9 +447,9 @@
 						>
 							{db_error_reset_setup()}
 						</Button>
-						<Button variant="secondary" type="button" onclick={() => window.location.reload()}
-							>{db_error_refresh_page()}</Button
-						>
+						<Button variant="secondary" type="button" onclick={() => window.location.reload()}>
+							{db_error_refresh_page()}
+						</Button>
 					</div>
 				{/if}
 			</div>

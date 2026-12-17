@@ -66,8 +66,12 @@ Server-read; no initial fetch.
 			{order.currency}
 		</p>
 		{#if order.vatNote}<p class="mt-2 text-sm">{order.vatNote}</p>{/if}
-		<button type="button" class="mt-6 text-sm underline print:hidden" onclick={() => window.print()}
-			>Print / save as PDF</button
+		<button
+			type="button"
+			class="mt-6 text-sm underline print:hidden"
+			onclick={() => window.print()}
 		>
+			Print / save as PDF
+		</button>
 	</article>
 {/if}

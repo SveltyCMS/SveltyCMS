@@ -955,9 +955,9 @@ Handles all field types and validation automatically
 													size="sm"
 													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
 												>
-													<span class="text-xs font-medium"
-														>{displayLanguage(langCode)} ({langCode})</span
-													>
+													<span class="text-xs font-medium">
+														{displayLanguage(langCode)} ({langCode})
+													</span>
 													{#if !availableLangsField.readonly}
 														<Button
 															variant="transparent"
@@ -974,9 +974,9 @@ Handles all field types and validation automatically
 												</Badge>
 											{/each}
 										{:else if availableLangsField.placeholder}
-											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs"
-												>{availableLangsField.placeholder}</span
-											>
+											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs">
+												{availableLangsField.placeholder}
+											</span>
 										{/if}
 									</div>
 
@@ -1154,22 +1154,22 @@ Handles all field types and validation automatically
 													size="sm"
 													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
 												>
-													<span class="text-xs font-medium"
-														>{displayLanguage(langCode)} ({langCode})</span
-													>
+													<span class="text-xs font-medium">
+														{displayLanguage(langCode)} ({langCode})
+													</span>
 													{#if getTextDirection(langCode) === 'rtl'}
-														<span class="text-[9px] font-bold uppercase opacity-80"
-															>{setup_badge_rtl()}</span
-														>
+														<span class="text-[9px] font-bold uppercase opacity-80">
+															{setup_badge_rtl()}
+														</span>
 													{/if}
 													{#if isCompiledSystemLocale(langCode)}
-														<span class="text-[9px] font-bold uppercase opacity-80"
-															>{setup_badge_translated()}</span
-														>
+														<span class="text-[9px] font-bold uppercase opacity-80">
+															{setup_badge_translated()}
+														</span>
 													{:else}
-														<span class="text-[9px] font-bold uppercase opacity-80"
-															>{setup_badge_english_ui()}</span
-														>
+														<span class="text-[9px] font-bold uppercase opacity-80">
+															{setup_badge_english_ui()}
+														</span>
 													{/if}
 													{#if !localesField.readonly}
 														<Button
@@ -1194,9 +1194,9 @@ Handles all field types and validation automatically
 												</Badge>
 											{/each}
 										{:else if localesField.placeholder}
-											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs"
-												>{localesField.placeholder}</span
-											>
+											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs">
+												{localesField.placeholder}
+											</span>
 										{/if}
 									</div>
 
@@ -1271,15 +1271,16 @@ Handles all field types and validation automatically
 															}
 														}}
 													>
-														<span
-															>{lang.name} ({lang.code.toUpperCase()})
-															<span class="text-(--admin-text-muted)">- {lang.native}</span></span
-														>
+														<span>
+															{lang.name} ({lang.code.toUpperCase()})
+															<span class="text-(--admin-text-muted)">- {lang.native}</span>
+														</span>
 														{#if getTextDirection(lang.code) === 'rtl'}
 															<span
 																class="text-[9px] font-bold uppercase text-tertiary-500 dark:text-primary-500"
-																>{setup_badge_rtl()}</span
 															>
+																{setup_badge_rtl()}
+															</span>
 														{/if}
 														<iconify-icon
 															icon="mdi:plus-circle-outline"
@@ -1335,8 +1336,9 @@ Handles all field types and validation automatically
 									<label
 										for={field.key}
 										class="text-sm font-semibold text-(--admin-text-body) md:text-base"
-										>{field.label}</label
 									>
+										{field.label}
+									</label>
 									{#if field.required}
 										<span class="text-error-500">*</span>
 									{/if}
@@ -1545,9 +1547,9 @@ Handles all field types and validation automatically
 													size="sm"
 													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
 												>
-													<span class="text-xs font-medium"
-														>{displayLanguage(langCode)} ({langCode})</span
-													>
+													<span class="text-xs font-medium">
+														{displayLanguage(langCode)} ({langCode})
+													</span>
 													{#if !field.readonly}
 														<Button
 															variant="transparent"
@@ -1563,9 +1565,9 @@ Handles all field types and validation automatically
 												</Badge>
 											{/each}
 										{:else if field.placeholder}
-											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs"
-												>{field.placeholder}</span
-											>
+											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs">
+												{field.placeholder}
+											</span>
 										{/if}
 									</div>
 
@@ -1661,9 +1663,9 @@ Handles all field types and validation automatically
 												</Badge>
 											{/each}
 										{:else if field.placeholder}
-											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs"
-												>{field.placeholder}</span
-											>
+											<span class="text-(--admin-text-muted) dark:text-surface-50 text-xs">
+												{field.placeholder}
+											</span>
 										{/if}
 									</div>
 
@@ -1866,36 +1868,36 @@ Handles all field types and validation automatically
 						>
 							<div class="flex items-center gap-1.5 shrink-0">
 								<span class="text-2xl text-tertiary-500 dark:text-primary-500 leading-none">●</span>
-								<span class="font-semibold text-tertiary-500 dark:text-primary-500"
-									>{settings_system_operational()}</span
-								>
+								<span class="font-semibold text-tertiary-500 dark:text-primary-500">
+									{settings_system_operational()}
+								</span>
 							</div>
 							<span class="hidden sm:inline text-surface-500/40">|</span>
 							<div class="flex items-center gap-1 shrink-0">
-								<span class="text-(--admin-text-muted) dark:text-surface-50"
-									>{settings_status_settings()}</span
-								>
-								<span class="font-semibold text-tertiary-500 dark:text-primary-500"
-									>{settings_status_loaded()}</span
-								>
+								<span class="text-(--admin-text-muted) dark:text-surface-50">
+									{settings_status_settings()}
+								</span>
+								<span class="font-semibold text-tertiary-500 dark:text-primary-500">
+									{settings_status_loaded()}
+								</span>
 							</div>
 							<span class="hidden sm:inline text-surface-500/40">|</span>
 							<div class="flex items-center gap-1 shrink-0">
-								<span class="text-(--admin-text-muted) dark:text-surface-50"
-									>{settings_status_groups()}</span
-								>
-								<span class="font-semibold text-tertiary-500 dark:text-primary-500"
-									>{group.fields?.length ?? 0}</span
-								>
+								<span class="text-(--admin-text-muted) dark:text-surface-50">
+									{settings_status_groups()}
+								</span>
+								<span class="font-semibold text-tertiary-500 dark:text-primary-500">
+									{group.fields?.length ?? 0}
+								</span>
 							</div>
 							<span class="hidden sm:inline text-surface-500/40">|</span>
 							<div class="flex items-center gap-1 shrink-0">
-								<span class="text-(--admin-text-muted) dark:text-surface-50"
-									>{settings_status_environment()}</span
-								>
-								<span class="font-semibold text-tertiary-500 dark:text-primary-500"
-									>{settings_status_dynamic()}</span
-								>
+								<span class="text-(--admin-text-muted) dark:text-surface-50">
+									{settings_status_environment()}
+								</span>
+								<span class="font-semibold text-tertiary-500 dark:text-primary-500">
+									{settings_status_dynamic()}
+								</span>
 							</div>
 						</div>
 

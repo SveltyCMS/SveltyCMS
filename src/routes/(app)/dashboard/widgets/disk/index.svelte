@@ -175,9 +175,9 @@
 							></div>
 						</div>
 						<div>
-							<span class="text-3xl font-semibold tabular-nums tracking-tighter"
-								>{disk.percent.toFixed(1)}</span
-							>
+							<span class="text-3xl font-semibold tabular-nums tracking-tighter">
+								{disk.percent.toFixed(1)}
+							</span>
 							<span class="text-xl font-medium text-(--admin-text-muted)">%</span>
 						</div>
 						<span class="text-sm text-(--admin-text-muted)">{dashboard_disk_used()}</span>
@@ -311,15 +311,15 @@
 					<div
 						class="flex justify-between text-xs pt-2 border-t border-(--admin-border-default) text-(--admin-text-muted)"
 					>
-						<span
-							>{dashboard_disk_mount()}
-							<span class="font-mono text-(--admin-text-body) ms-1">{disk.mountPoint}</span></span
-						>
+						<span>
+							{dashboard_disk_mount()}
+							<span class="font-mono text-(--admin-text-body) ms-1">{disk.mountPoint}</span>
+						</span>
 						{#if disk.filesystem}
-							<span
-								>{dashboard_disk_fs()}
-								<span class="font-mono text-(--admin-text-body) ms-1">{disk.filesystem}</span></span
-							>
+							<span>
+								{dashboard_disk_fs()}
+								<span class="font-mono text-(--admin-text-body) ms-1">{disk.filesystem}</span>
+							</span>
 						{/if}
 					</div>
 				{/if}

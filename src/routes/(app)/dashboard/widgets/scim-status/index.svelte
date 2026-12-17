@@ -102,8 +102,9 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="text-xs font-medium text-primary-600 hover:text-primary-600 dark:text-primary-500"
-				>{widget_premium_upgrade_license()}</a
 			>
+				{widget_premium_upgrade_license()}
+			</a>
 		</div>
 	</BaseWidget>
 {:else}
@@ -174,17 +175,20 @@
 										? 'text-success-600 dark:text-success-400'
 										: scim.status === 'degraded'
 											? 'text-warning-600 dark:text-warning-400'
-											: 'text-error-500'}">{scim.status}</span
+											: 'text-error-500'}"
 								>
+									{scim.status}
+								</span>
 							</div>
 							<div class="flex items-center gap-2 text-end">
-								<span class="font-semibold text-(--admin-text-body) tabular-nums"
-									>{scim.activeUsers} {widget_scim_active_users()}</span
-								>
+								<span class="font-semibold text-(--admin-text-body) tabular-nums">
+									{scim.activeUsers}
+									{widget_scim_active_users()}
+								</span>
 								{#if scim.syncedToday > 0}
-									<span class="text-(--admin-text-muted) dark:text-(--admin-text-muted)"
-										>{widget_scim_today({ count: scim.syncedToday })}</span
-									>
+									<span class="text-(--admin-text-muted) dark:text-(--admin-text-muted)">
+										{widget_scim_today({ count: scim.syncedToday })}
+									</span>
 								{/if}
 							</div>
 						</div>
@@ -279,17 +283,17 @@
 						<div class="space-y-1 text-xs pt-1">
 							<div class="flex justify-between items-center py-0.5">
 								<span class="text-(--admin-text-muted)">{widget_scim_last_sync()}</span>
-								<span class="font-medium font-mono text-(--admin-text-body) tabular-nums"
-									>{scim.lastSync}</span
-								>
+								<span class="font-medium font-mono text-(--admin-text-body) tabular-nums">
+									{scim.lastSync}
+								</span>
 							</div>
 							<div
 								class="flex justify-between items-center py-0.5 border-b border-(--admin-border-default) pb-1"
 							>
 								<span class="text-(--admin-text-muted)">{widget_scim_provider()}</span>
-								<span class="font-mono text-tertiary-600 dark:text-primary-500 font-semibold"
-									>{scim.provider}</span
-								>
+								<span class="font-mono text-tertiary-600 dark:text-primary-500 font-semibold">
+									{scim.provider}
+								</span>
 							</div>
 
 							{#if scim.lastError}

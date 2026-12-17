@@ -320,8 +320,9 @@ Features:
 					<button
 						onclick={() => loadWidgets()}
 						class="mt-2 rounded bg-error-500 px-3 py-1 text-sm text-white hover:bg-error-600"
-						>{button_retry()}</button
 					>
+						{button_retry()}
+					</button>
 				</div>
 			</div>
 		</div>

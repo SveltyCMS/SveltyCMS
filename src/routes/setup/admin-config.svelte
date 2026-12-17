@@ -306,15 +306,15 @@
 							></div>
 						</div>
 						<div class="flex justify-between text-[10px] font-bold uppercase tracking-wider">
-							<span class={passwordScore >= 1 ? 'text-error-500' : 'text-(--admin-text-muted)'}
-								>Weak</span
-							>
-							<span class={passwordScore >= 3 ? 'text-warning-500' : 'text-(--admin-text-muted)'}
-								>Moderate</span
-							>
-							<span class={passwordScore >= 5 ? 'text-success-500' : 'text-(--admin-text-muted)'}
-								>Strong</span
-							>
+							<span class={passwordScore >= 1 ? 'text-error-500' : 'text-(--admin-text-muted)'}>
+								Weak
+							</span>
+							<span class={passwordScore >= 3 ? 'text-warning-500' : 'text-(--admin-text-muted)'}>
+								Moderate
+							</span>
+							<span class={passwordScore >= 5 ? 'text-success-500' : 'text-(--admin-text-muted)'}>
+								Strong
+							</span>
 						</div>
 					</div>
 				{/if}
@@ -332,9 +332,9 @@
 						class="text-tertiary-500 dark:text-primary-500"
 						aria-hidden="true"
 					></iconify-icon>
-					<span class="text-(--admin-text-body)"
-						>{form_confirmpassword?.() || 'Confirm Password'}</span
-					>
+					<span class="text-(--admin-text-body)">
+						{form_confirmpassword?.() || 'Confirm Password'}
+					</span>
 					<SystemTooltip title={setup_help_admin_confirm_password()}>
 						<HelpIcon
 							ariaLabel={setup_help_admin_confirm_password?.() || 'Help: Confirm Password'}

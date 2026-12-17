@@ -135,8 +135,10 @@
 							<span
 								class={todo.done
 									? 'line-through text-(--admin-text-muted)'
-									: 'text-(--admin-text-muted) font-medium'}>{todo.text}</span
+									: 'text-(--admin-text-muted) font-medium'}
 							>
+								{todo.text}
+							</span>
 						</Button>
 						<Button
 							type="button"

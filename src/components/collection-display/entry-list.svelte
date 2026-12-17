@@ -1950,8 +1950,9 @@ bulk actions, and predictive preloading.
 											<td
 												colspan={visibleTableHeaders.length + 1}
 												class="p-4 text-center text-surface-500 dark:text-surface-50"
-												>No results found.</td
 											>
+												No results found.
+											</td>
 										</tr>
 									{/if}
 								</tbody>

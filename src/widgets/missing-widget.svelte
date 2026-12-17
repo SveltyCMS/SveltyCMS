@@ -104,21 +104,21 @@ Provides actionable information for developers and administrators.
 			class="mt-3 space-y-2 rounded border border-warning-500/30 bg-warning-500/10 p-3 text-xs font-mono dark:border-warning-500/40 dark:bg-warning-900"
 		>
 			<div class="flex gap-2">
-				<span class="font-semibold text-warning-600 dark:text-warning-400"
-					>{widget_missing_debug_widget()}</span
-				>
+				<span class="font-semibold text-warning-600 dark:text-warning-400">
+					{widget_missing_debug_widget()}
+				</span>
 				<span class="text-warning-600 dark:text-warning-400">{widgetName}</span>
 			</div>
 			<div class="flex gap-2">
-				<span class="font-semibold text-warning-600 dark:text-warning-400"
-					>{widget_missing_debug_field()}</span
-				>
+				<span class="font-semibold text-warning-600 dark:text-warning-400">
+					{widget_missing_debug_field()}
+				</span>
 				<span class="text-warning-600 dark:text-warning-400">{fieldName}</span>
 			</div>
 			<div class="flex gap-2">
-				<span class="font-semibold text-warning-600 dark:text-warning-400"
-					>{widget_missing_debug_label()}</span
-				>
+				<span class="font-semibold text-warning-600 dark:text-warning-400">
+					{widget_missing_debug_label()}
+				</span>
 				<span class="text-warning-600 dark:text-warning-400">{fieldLabel}</span>
 			</div>
 		</div>
@@ -133,14 +133,15 @@ Provides actionable information for developers and administrators.
 		<ul class="ms-4 space-y-1 text-sm text-warning-600 dark:text-warning-400">
 			<li class="flex items-start gap-2">
 				<span class="mt-0.5">•</span>
-				<span
-					>{widget_missing_solution_1a()}{' '}
+				<span>
+					{widget_missing_solution_1a()}{' '}
 					<a
 						href="/config/widgetManagement"
 						class="underline hover:text-warning-900 dark:hover:text-warning-100"
-						>{widget_missing_widget_management()}</a
-					></span
-				>
+					>
+						{widget_missing_widget_management()}
+					</a>
+				</span>
 			</li>
 			<li class="flex items-start gap-2">
 				<span class="mt-0.5">•</span>

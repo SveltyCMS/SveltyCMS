@@ -665,9 +665,9 @@
 					{widget_form_edit_field()} · {local.label || widget_form_unnamed()}
 				</h2>
 				<div class="flex min-w-0 items-center gap-2 text-xs text-(--admin-text-muted)">
-					<Badge variant="surface" size="sm" class="uppercase tracking-wider"
-						>{widgetKey || widget_form_unknown()}</Badge
-					>
+					<Badge variant="surface" size="sm" class="uppercase tracking-wider">
+						{widgetKey || widget_form_unknown()}
+					</Badge>
 					{#if local.db_fieldName}
 						<span class="truncate font-mono">{local.db_fieldName}</span>
 					{/if}
@@ -696,15 +696,13 @@
 				<div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<label for="field-label" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_field_label()}</label
-							>
+							<label for="field-label" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_field_label()}
+							</label>
 							<span class="text-error-500" aria-hidden="true">*</span>
-							<SystemTooltip title={widget_form_field_label_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_field_label() })}
-								/></SystemTooltip
-							>
+							<SystemTooltip title={widget_form_field_label_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_field_label() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-label"
@@ -721,15 +719,13 @@
 
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<label for="field-dbname" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_db_name()}</label
-							>
+							<label for="field-dbname" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_db_name()}
+							</label>
 							<span class="text-error-500" aria-hidden="true">*</span>
-							<SystemTooltip title={widget_form_db_name_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_db_name() })}
-								/></SystemTooltip
-							>
+							<SystemTooltip title={widget_form_db_name_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_db_name() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-dbname"
@@ -742,14 +738,12 @@
 
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<label for="field-placeholder" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_placeholder()}</label
-							>
-							<SystemTooltip title={widget_form_placeholder_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_placeholder() })}
-								/></SystemTooltip
-							>
+							<label for="field-placeholder" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_placeholder()}
+							</label>
+							<SystemTooltip title={widget_form_placeholder_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_placeholder() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-placeholder"
@@ -760,14 +754,12 @@
 
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<label for="field-default" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_default()}</label
-							>
-							<SystemTooltip title={widget_form_default_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_default() })}
-								/></SystemTooltip
-							>
+							<label for="field-default" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_default()}
+							</label>
+							<SystemTooltip title={widget_form_default_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_default() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-default"
@@ -778,14 +770,12 @@
 
 					<div class="flex flex-col gap-1.5 md:col-span-2">
 						<div class="flex items-center gap-1">
-							<label for="field-helper" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_help_text()}</label
-							>
-							<SystemTooltip title={widget_form_help_text_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_help_text() })}
-								/></SystemTooltip
-							>
+							<label for="field-helper" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_help_text()}
+							</label>
+							<SystemTooltip title={widget_form_help_text_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_help_text() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-helper"
@@ -796,14 +786,12 @@
 
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<label for="field-width" class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_width()}</label
-							>
-							<SystemTooltip title={widget_form_width_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_width() })}
-								/></SystemTooltip
-							>
+							<label for="field-width" class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_width()}
+							</label>
+							<SystemTooltip title={widget_form_width_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_width() })} />
+							</SystemTooltip>
 						</div>
 						<Input
 							id="field-width"
@@ -814,14 +802,12 @@
 
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1">
-							<span class="text-sm font-semibold text-(--admin-text-body)"
-								>{widget_form_icon()}</span
-							>
-							<SystemTooltip title={widget_form_icon_hint()}
-								><HelpIcon
-									ariaLabel={widget_form_help_aria({ field: widget_form_icon() })}
-								/></SystemTooltip
-							>
+							<span class="text-sm font-semibold text-(--admin-text-body)">
+								{widget_form_icon()}
+							</span>
+							<SystemTooltip title={widget_form_icon_hint()}>
+								<HelpIcon ariaLabel={widget_form_help_aria({ field: widget_form_icon() })} />
+							</SystemTooltip>
 						</div>
 						<!-- One source of truth: the picker writes `iconselected`; `icon` is only
 						     needed by InputSwitch's bind for widget-specific controls. -->
@@ -830,9 +816,9 @@
 
 					<!-- Layout Organization: Tabs & Sections -->
 					<div class="flex flex-col gap-1.5">
-						<label for="field-tab" class="text-sm font-semibold text-(--admin-text-body)"
-							>{widget_form_tab_assignment()}</label
-						>
+						<label for="field-tab" class="text-sm font-semibold text-(--admin-text-body)">
+							{widget_form_tab_assignment()}
+						</label>
 						<Input
 							id="field-tab"
 							bind:value={local.tab}
@@ -841,9 +827,9 @@
 					</div>
 
 					<div class="flex flex-col gap-1.5">
-						<label for="field-section" class="text-sm font-semibold text-(--admin-text-body)"
-							>{widget_form_section_heading()}</label
-						>
+						<label for="field-section" class="text-sm font-semibold text-(--admin-text-body)">
+							{widget_form_section_heading()}
+						</label>
 						<Input
 							id="field-section"
 							bind:value={local.section}
@@ -911,11 +897,9 @@
 								<div class="flex items-center gap-1">
 									<span class="text-sm font-semibold text-(--admin-text-body)">{title}</span>
 									{#if hint}
-										<SystemTooltip title={hint}
-											><HelpIcon
-												ariaLabel={widget_form_help_aria({ field: title })}
-											/></SystemTooltip
-										>
+										<SystemTooltip title={hint}>
+											<HelpIcon ariaLabel={widget_form_help_aria({ field: title })} />
+										</SystemTooltip>
 									{/if}
 								</div>
 								<InputSwitch
@@ -940,9 +924,9 @@
 						></iconify-icon>
 						<p class="text-sm">{widget_form_no_settings()}</p>
 						<p class="text-xs">
-							{widget_form_no_settings_part1()}{' '}<span class="font-semibold"
-								>{widgetKey || widget_form_selected()}</span
-							>{' '}
+							{widget_form_no_settings_part1()}{' '}<span class="font-semibold">
+								{widgetKey || widget_form_selected()}
+							</span>{' '}
 							{widget_form_no_settings_part2()}
 						</p>
 					</div>
@@ -978,8 +962,9 @@
 								<label
 									for="validation-preset"
 									class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_rule_preset()}</label
 								>
+									{widget_validation_rule_preset()}
+								</label>
 								<Select
 									id="validation-preset"
 									value={selectedPreset}
@@ -992,8 +977,9 @@
 								<label
 									for="validation-pattern"
 									class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_regex()}</label
 								>
+									{widget_validation_regex()}
+								</label>
 								<Input
 									id="validation-pattern"
 									bind:value={local.pattern}
@@ -1008,8 +994,9 @@
 								<label
 									for="validation-message"
 									class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_error_message()}</label
 								>
+									{widget_validation_error_message()}
+								</label>
 								<Input
 									id="validation-message"
 									bind:value={local.patternMessage}
@@ -1040,9 +1027,9 @@
 
 						<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 							<div class="flex flex-col gap-1.5">
-								<label for="val-min-len" class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_min_length()}</label
-								>
+								<label for="val-min-len" class="text-sm font-semibold text-(--admin-text-body)">
+									{widget_validation_min_length()}
+								</label>
 								<Input
 									id="val-min-len"
 									type="number"
@@ -1052,9 +1039,9 @@
 							</div>
 
 							<div class="flex flex-col gap-1.5">
-								<label for="val-max-len" class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_max_length()}</label
-								>
+								<label for="val-max-len" class="text-sm font-semibold text-(--admin-text-body)">
+									{widget_validation_max_length()}
+								</label>
 								<Input
 									id="val-max-len"
 									type="number"
@@ -1064,16 +1051,16 @@
 							</div>
 
 							<div class="flex flex-col gap-1.5">
-								<label for="val-min-val" class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_min_value()}</label
-								>
+								<label for="val-min-val" class="text-sm font-semibold text-(--admin-text-body)">
+									{widget_validation_min_value()}
+								</label>
 								<Input id="val-min-val" type="number" bind:value={local.min} placeholder="0" />
 							</div>
 
 							<div class="flex flex-col gap-1.5">
-								<label for="val-max-val" class="text-sm font-semibold text-(--admin-text-body)"
-									>{widget_validation_max_value()}</label
-								>
+								<label for="val-max-val" class="text-sm font-semibold text-(--admin-text-body)">
+									{widget_validation_max_value()}
+								</label>
 								<Input id="val-max-val" type="number" bind:value={local.max} placeholder="9999" />
 							</div>
 						</div>
@@ -1120,8 +1107,9 @@
 									<label
 										for="cond-show-field"
 										class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_target_field()}</label
 									>
+										{widget_conditions_target_field()}
+									</label>
 									<Input
 										id="cond-show-field"
 										bind:value={showIfField}
@@ -1131,9 +1119,9 @@
 								</div>
 
 								<div class="flex flex-col gap-1.5">
-									<label for="cond-show-op" class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_operator()}</label
-									>
+									<label for="cond-show-op" class="text-sm font-semibold text-(--admin-text-body)">
+										{widget_conditions_operator()}
+									</label>
 									<Select
 										id="cond-show-op"
 										value={showIfOperator}
@@ -1143,9 +1131,9 @@
 								</div>
 
 								<div class="flex flex-col gap-1.5">
-									<label for="cond-show-val" class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_match_value()}</label
-									>
+									<label for="cond-show-val" class="text-sm font-semibold text-(--admin-text-body)">
+										{widget_conditions_match_value()}
+									</label>
 									<Input
 										id="cond-show-val"
 										bind:value={showIfValue}
@@ -1191,9 +1179,12 @@
 						{#if requiredIfEnabled}
 							<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 								<div class="flex flex-col gap-1.5">
-									<label for="cond-req-field" class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_target_field()}</label
+									<label
+										for="cond-req-field"
+										class="text-sm font-semibold text-(--admin-text-body)"
 									>
+										{widget_conditions_target_field()}
+									</label>
 									<Input
 										id="cond-req-field"
 										bind:value={requiredIfField}
@@ -1203,9 +1194,9 @@
 								</div>
 
 								<div class="flex flex-col gap-1.5">
-									<label for="cond-req-op" class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_operator()}</label
-									>
+									<label for="cond-req-op" class="text-sm font-semibold text-(--admin-text-body)">
+										{widget_conditions_operator()}
+									</label>
 									<Select
 										id="cond-req-op"
 										value={requiredIfOperator}
@@ -1215,9 +1206,9 @@
 								</div>
 
 								<div class="flex flex-col gap-1.5">
-									<label for="cond-req-val" class="text-sm font-semibold text-(--admin-text-body)"
-										>{widget_conditions_match_value()}</label
-									>
+									<label for="cond-req-val" class="text-sm font-semibold text-(--admin-text-body)">
+										{widget_conditions_match_value()}
+									</label>
 									<Input id="cond-req-val" bind:value={requiredIfValue} placeholder="true" />
 								</div>
 							</div>
@@ -1306,15 +1297,15 @@
 								<table class="w-full text-sm">
 									<thead>
 										<tr class="text-xs font-semibold text-(--admin-text-muted)">
-											<th scope="col" class="px-4 py-2.5 text-start font-semibold"
-												>{widget_form_roles_role()}</th
-											>
-											<th scope="col" class="w-24 px-4 py-2.5 text-center font-semibold"
-												>{widget_form_roles_view()}</th
-											>
-											<th scope="col" class="w-24 px-4 py-2.5 text-center font-semibold"
-												>{widget_form_roles_edit()}</th
-											>
+											<th scope="col" class="px-4 py-2.5 text-start font-semibold">
+												{widget_form_roles_role()}
+											</th>
+											<th scope="col" class="w-24 px-4 py-2.5 text-center font-semibold">
+												{widget_form_roles_view()}
+											</th>
+											<th scope="col" class="w-24 px-4 py-2.5 text-center font-semibold">
+												{widget_form_roles_edit()}
+											</th>
 										</tr>
 									</thead>
 									<tbody>

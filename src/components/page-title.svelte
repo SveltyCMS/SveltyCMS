@@ -259,8 +259,9 @@
 							{#each titleParts as part, i (i)}
 								<span
 									class={i % 2 === 1 ? 'font-semibold text-tertiary-500 dark:text-primary-500' : ''}
-									>{part}</span
 								>
+									{part}
+								</span>
 							{/each}
 						</span>
 					</h1>

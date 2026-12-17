@@ -247,13 +247,13 @@ and first/last navigation used by the admin CMS.
 		{#if canPaginate}
 			<span>
 				{entrylist_page()}
-				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500"
-					>{currentPage}</span
-				>
+				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">
+					{currentPage}
+				</span>
 				{entrylist_of()}
-				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500"
-					>{computedPagesCount}</span
-				>
+				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">
+					{computedPagesCount}
+				</span>
 			</span>
 			<span
 				class="hidden h-3 w-px bg-surface-300 sm:inline-block dark:bg-surface-600"
@@ -263,13 +263,15 @@ and first/last navigation used by the admin CMS.
 		<span aria-label="Current items shown">
 			{#if totalItems > 0}
 				{entrylist_showing()}
-				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">{startItem}</span
-				>–<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">{endItem}</span
-				>
+				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">
+					{startItem}
+				</span>–<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">
+					{endItem}
+				</span>
 				{entrylist_of()}
-				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500"
-					>{totalItems}</span
-				>
+				<span class="font-semibold text-(--admin-text-body) dark:text-primary-500">
+					{totalItems}
+				</span>
 				{entrylist_items()}
 			{:else}
 				{entrylist_showing()} 0 {entrylist_of()} 0 {entrylist_items()}

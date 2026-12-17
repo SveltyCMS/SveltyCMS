@@ -129,9 +129,9 @@ Previews and previously rendered as a bare standalone page.
 			<AdminCard class="col-span-full p-8 text-center text-sm text-(--admin-text-muted)">
 				<p>
 					No email templates found in
-					<code class="rounded bg-surface-500/10 px-1 py-0.5"
-						>{data.path ?? 'src/components/emails'}</code
-					>.
+					<code class="rounded bg-surface-500/10 px-1 py-0.5">
+						{data.path ?? 'src/components/emails'}
+					</code>.
 				</p>
 			</AdminCard>
 		{/if}

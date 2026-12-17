@@ -231,18 +231,19 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 			>
 				<div class="flex items-center gap-2">
 					<iconify-icon icon="mdi:clock-alert-outline" width="24"></iconify-icon>
-					<span
-						><strong>{seo_input_trial_active()}</strong>{' '}
-						{seo_input_trial_body({ days: licenseStatus.daysRemaining })}</span
-					>
+					<span>
+						<strong>{seo_input_trial_active()}</strong>{' '}
+						{seo_input_trial_body({ days: licenseStatus.daysRemaining })}
+					</span>
 				</div>
 				<a
 					href="https://marketplace.sveltycms.com"
 					target="_blank"
 					rel="noopener noreferrer"
 					class="preset-filled-warning-500 rounded text-sm px-3 py-1 font-medium shadow-xs"
-					>{seo_input_get_license()}</a
 				>
+					{seo_input_get_license()}
+				</a>
 			</div>
 		{/if}
 	{/if}
@@ -303,15 +304,17 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 						<a
 							href="/config/extensions?license=1"
 							class="preset-filled-primary-500 w-full text-center py-2 px-4 rounded font-medium shadow-xs"
-							>Activate License</a
 						>
+							Activate License
+						</a>
 						<a
 							href="https://marketplace.sveltycms.com"
 							target="_blank"
 							rel="noopener noreferrer"
 							class="preset-filled-error-500 w-full text-center py-2 px-4 rounded font-medium shadow-xs"
-							>{seo_input_purchase_license()}</a
 						>
+							{seo_input_purchase_license()}
+						</a>
 					</div>
 				</div>
 			{/if}
@@ -360,8 +363,8 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 						onUpdate={(v: string) => updateField('focusKeyword', v)}
 						placeholder={seo_input_main_keyword()}
 					>
-						<!-- Example of using slot for extra icon if needed --></SeoField
-					>
+						<!-- Example of using slot for extra icon if needed -->
+					</SeoField>
 				</Tabs.Content>
 
 				{#if hasFeature('social')}
@@ -479,20 +482,20 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 						<div class="space-y-2">
 							<div class="flex items-center justify-between mb-1">
 								<div class="flex items-center gap-2">
-									<label for="seo-schemaMarkup" class="font-bold text-sm"
-										>{seo_input_schema_heading()}</label
-									>
+									<label for="seo-schemaMarkup" class="font-bold text-sm">
+										{seo_input_schema_heading()}
+									</label>
 									<iconify-icon icon="mdi:code-json" width="24"></iconify-icon>
 								</div>
 								{#if isTranslated}
 									<div class="flex items-center gap-1 text-xs">
 										<iconify-icon icon="bi:translate" width="24"></iconify-icon>
-										<span class="font-medium text-tertiary-500 dark:text-primary-500"
-											>{lang.toUpperCase()}</span
-										>
-										<span class="font-medium text-surface-400 dark:text-surface-400"
-											>({translationStats.schemaMarkup || 0}%)</span
-										>
+										<span class="font-medium text-tertiary-500 dark:text-primary-500">
+											{lang.toUpperCase()}
+										</span>
+										<span class="font-medium text-surface-400 dark:text-surface-400">
+											({translationStats.schemaMarkup || 0}%)
+										</span>
 									</div>
 								{/if}
 							</div>

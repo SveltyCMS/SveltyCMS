@@ -78,32 +78,40 @@ Displays detailed SEO analysis results in a modal overlay.
 						<span
 							class="font-bold {analysisResult.score.keywords >= 80
 								? 'text-success-500'
-								: 'text-warning-500'}">{analysisResult.score.keywords}%</span
+								: 'text-warning-500'}"
 						>
+							{analysisResult.score.keywords}%
+						</span>
 					</div>
 					<div class="flex flex-col">
 						<span class="opacity-70">{trash_th_content()}</span>
 						<span
 							class="font-bold {analysisResult.score.content >= 80
 								? 'text-success-500'
-								: 'text-warning-500'}">{analysisResult.score.content}%</span
+								: 'text-warning-500'}"
 						>
+							{analysisResult.score.content}%
+						</span>
 					</div>
 					<div class="flex flex-col">
 						<span class="opacity-70">{common_technical()}</span>
 						<span
 							class="font-bold {analysisResult.score.technical >= 80
 								? 'text-success-500'
-								: 'text-warning-500'}">{analysisResult.score.technical}%</span
+								: 'text-warning-500'}"
 						>
+							{analysisResult.score.technical}%
+						</span>
 					</div>
 					<div class="flex flex-col">
 						<span class="opacity-70">{common_readability()}</span>
 						<span
 							class="font-bold {analysisResult.score.readability >= 80
 								? 'text-success-500'
-								: 'text-warning-500'}">{analysisResult.score.readability}%</span
+								: 'text-warning-500'}"
 						>
+							{analysisResult.score.readability}%
+						</span>
 					</div>
 				</div>
 			</div>
@@ -161,9 +169,9 @@ Displays detailed SEO analysis results in a modal overlay.
 				<div class="card border-s-4 border-success-500 bg-success-500/10 p-4 flex items-center">
 					<iconify-icon icon="mdi:check-circle" class="text-2xl me-2 text-success-500"
 					></iconify-icon>
-					<span class="text-success-600 dark:text-success-400 font-medium"
-						>{seo_analysis_all_clear()}</span
-					>
+					<span class="text-success-600 dark:text-success-400 font-medium">
+						{seo_analysis_all_clear()}
+					</span>
 				</div>
 			{/if}
 		{:else}

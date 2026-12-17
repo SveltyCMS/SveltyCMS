@@ -763,12 +763,14 @@ Route-driven sidebar content (no dual collapsible section headers):
 											class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm cursor-pointer hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
 											onclick={() => handleLanguageSelection(lang)}
 										>
-											<span class="text-sm font-medium text-surface-900 dark:text-surface-400"
-												>{getLanguageName(lang)}</span
+											<span class="text-sm font-medium text-surface-900 dark:text-surface-400">
+												{getLanguageName(lang)}
+											</span>
+											<span
+												class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
 											>
-											<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
-												>{lang.toUpperCase()}</span
-											>
+												{lang.toUpperCase()}
+											</span>
 										</Button>
 									{/each}
 								</div>
@@ -780,9 +782,9 @@ Route-driven sidebar content (no dual collapsible section headers):
 										onclick={() => handleLanguageSelection(lang)}
 									>
 										<span class="text-sm font-medium">{getLanguageName(lang)}</span>
-										<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
-											>{lang.toUpperCase()}</span
-										>
+										<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2">
+											{lang.toUpperCase()}
+										</span>
 									</Button>
 								{/each}
 							{/if}

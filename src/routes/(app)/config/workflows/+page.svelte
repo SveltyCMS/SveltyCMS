@@ -1337,8 +1337,10 @@ Professional free-form canvas with:
 										<div class="shrink-0">
 											<label
 												class="mb-1 block text-[11px] font-medium text-(--admin-text-muted)"
-												for="accent-color">Color</label
+												for="accent-color"
 											>
+												Color
+											</label>
 											<input
 												id="accent-color"
 												type="color"
@@ -1518,26 +1520,30 @@ Professional free-form canvas with:
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
-												>Del</kbd
-											> Delete
+											>
+												Del
+											</kbd> Delete
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
-												>Esc</kbd
-											> Deselect
+											>
+												Esc
+											</kbd> Deselect
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
-												>Arrows</kbd
-											> Nudge
+											>
+												Arrows
+											</kbd> Nudge
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
-												>Alt+Drag</kbd
-											> Pan
+											>
+												Alt+Drag
+											</kbd> Pan
 										</p>
 									</div>
 								</div>

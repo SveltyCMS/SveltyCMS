@@ -24,9 +24,9 @@
 			<Button variant="ghost" size="sm" href="/shop" data-preload="hover">Shop</Button>
 			<Button variant="ghost" size="sm" href="/cart" data-preload="hover">Cart</Button>
 			{#if signedIn}
-				<Button variant="ghost" size="sm" href="/account/orders" data-preload="hover"
-					>Account</Button
-				>
+				<Button variant="ghost" size="sm" href="/account/orders" data-preload="hover">
+					Account
+				</Button>
 			{/if}
 			<Button variant="ghost" size="sm" href="/about">About</Button>
 			<Button variant="outline" size="sm" href="/login">CMS Login</Button>

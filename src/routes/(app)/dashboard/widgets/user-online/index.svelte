@@ -137,8 +137,9 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="text-xs font-medium text-primary-600 hover:text-primary-600 dark:text-primary-500"
-				>{widget_premium_upgrade_license()}</a
 			>
+				{widget_premium_upgrade_license()}
+			</a>
 		</div>
 	</BaseWidget>
 {:else}
@@ -236,8 +237,9 @@
 							>
 								{totalOnline}
 							</span>
-							<span class="text-sm text-(--admin-text-muted)">{widget_useronline_online_now()}</span
-							>
+							<span class="text-sm text-(--admin-text-muted)">
+								{widget_useronline_online_now()}
+							</span>
 						</div>
 
 						{#if badgeCount > 1}

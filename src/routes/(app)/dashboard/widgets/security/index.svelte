@@ -192,9 +192,9 @@
 							</div>
 							<div>
 								<span class="font-semibold capitalize {threatColor}">{overallThreatLevel}</span>
-								<span class="text-(--admin-text-muted) ms-1"
-									>{widget_security_active_count({ count: statsData.activeIncidents })}</span
-								>
+								<span class="text-(--admin-text-muted) ms-1">
+									{widget_security_active_count({ count: statsData.activeIncidents })}
+								</span>
 							</div>
 						</div>
 
@@ -408,9 +408,9 @@
 												<div
 													class="text-[10px] text-(--admin-text-muted) mt-1 flex justify-between"
 												>
-													<span
-														>{widget_security_indicators({ count: incident.indicatorCount })}</span
-													>
+													<span>
+														{widget_security_indicators({ count: incident.indicatorCount })}
+													</span>
 													<span>{formatTime(incident.timestamp)}</span>
 												</div>
 											</div>
@@ -449,8 +449,9 @@
 									target="_blank"
 									rel="noopener noreferrer"
 									class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
-									>{widget_security_upgrade()}</a
 								>
+									{widget_security_upgrade()}
+								</a>
 							</div>
 						{/if}
 					</div>

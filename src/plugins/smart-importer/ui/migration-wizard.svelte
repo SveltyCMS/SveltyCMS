@@ -473,9 +473,9 @@
 					<ol class="grid gap-2 text-xs sm:grid-cols-5">
 						{#each [{ title: 'Upload', text: 'Pick one export file; the format is detected automatically.' }, { title: 'Map fields', text: 'Review the suggested source → target fields.' }, { title: 'Validate', text: 'Dry-run every row without writing.' }, { title: 'Import', text: 'Write the drafts with live progress.' }, { title: 'Review', text: 'Check the result and roll back if needed.' }] as item, index (item.title)}
 							<li class="rounded border border-tertiary-500/30 bg-(--admin-bg-card) p-2">
-								<span class="block font-semibold text-(--admin-text-body)"
-									>{index + 1}. {item.title}</span
-								>
+								<span class="block font-semibold text-(--admin-text-body)">
+									{index + 1}. {item.title}
+								</span>
 								<span class="mt-0.5 block text-(--admin-text-muted)">{item.text}</span>
 							</li>
 						{/each}
@@ -489,9 +489,9 @@
 						<p>
 							<strong class="text-(--admin-text-body)">Large file?</strong> Browser uploads are
 							capped by the server request limit (15 MB minimum). For bigger exports use the CLI:
-							<code class="rounded bg-surface-500/10 px-1 py-0.5 font-mono"
-								>bun run migrate import --file=export.csv --format=csv --collection=posts</code
-							>
+							<code class="rounded bg-surface-500/10 px-1 py-0.5 font-mono">
+								bun run migrate import --file=export.csv --format=csv --collection=posts
+							</code>
 						</p>
 					</div>
 				</div>
@@ -593,8 +593,9 @@
 											)}
 										</p>
 									</div>
-									<Button variant="primary" size="md" aria-label="Browse files">Browse Files</Button
-									>
+									<Button variant="primary" size="md" aria-label="Browse files">
+										Browse Files
+									</Button>
 								</div>
 								<input
 									id="migration-file-input"
@@ -637,9 +638,9 @@
 													{formatLabels[detectedFormat] || detectedFormat}
 												</span>
 												{#if estimatedCount > 0}
-													<span class="ms-2 text-xs text-surface-500"
-														>~{formatNumber(estimatedCount)} entries</span
-													>
+													<span class="ms-2 text-xs text-surface-500">
+														~{formatNumber(estimatedCount)} entries
+													</span>
 												{/if}
 											{/if}
 										</div>
@@ -666,13 +667,13 @@
 									>
 										<iconify-icon icon="mdi:alert-outline" width="16" class="mt-0.5 shrink-0"
 										></iconify-icon>
-										<span
-											>This file may exceed the browser upload limit (15 MB minimum). If detection
-											fails, use the CLI: <code class="font-mono"
-												>bun run migrate import --file={file.name} --format=csv --collection={targetCollection ||
-													'imported_data'}</code
-											>.</span
-										>
+										<span>
+											This file may exceed the browser upload limit (15 MB minimum). If detection
+											fails, use the CLI: <code class="font-mono">
+												bun run migrate import --file={file.name} --format=csv --collection={targetCollection ||
+													'imported_data'}
+											</code>.
+										</span>
 									</p>
 								{/if}
 
@@ -791,18 +792,18 @@
 								<table class="w-full text-sm" aria-label="Field mapping table">
 									<thead class="sticky top-0 bg-surface-500/10 dark:bg-surface-800">
 										<tr>
-											<th class="px-4 py-2 text-start text-xs font-medium text-surface-500 w-[40%]"
-												>Source Field</th
-											>
-											<th class="px-2 py-2 text-center text-xs font-medium text-surface-500 w-8"
-												>→</th
-											>
-											<th class="px-4 py-2 text-start text-xs font-medium text-surface-500 w-[40%]"
-												>Target Field</th
-											>
-											<th class="px-4 py-2 text-center text-xs font-medium text-surface-500"
-												>Confidence</th
-											>
+											<th class="px-4 py-2 text-start text-xs font-medium text-surface-500 w-[40%]">
+												Source Field
+											</th>
+											<th class="px-2 py-2 text-center text-xs font-medium text-surface-500 w-8">
+												→
+											</th>
+											<th class="px-4 py-2 text-start text-xs font-medium text-surface-500 w-[40%]">
+												Target Field
+											</th>
+											<th class="px-4 py-2 text-center text-xs font-medium text-surface-500">
+												Confidence
+											</th>
 										</tr>
 									</thead>
 									<tbody class="divide-y divide-surface-100 dark:divide-surface-700">
@@ -810,8 +811,9 @@
 											<tr class="hover:bg-surface-500/10 dark:hover:bg-surface-800/50">
 												<td
 													class="px-4 py-2.5 font-mono text-xs text-surface-600 dark:text-surface-400"
-													>{mapping.source}</td
 												>
+													{mapping.source}
+												</td>
 												<td class="px-2 py-2.5 text-center text-surface-400">→</td>
 												<td class="px-4 py-2.5">
 													<input
@@ -968,9 +970,9 @@
 							<!-- Progress Bar -->
 							<div class="space-y-2">
 								<div class="flex items-center justify-between text-sm">
-									<span class="text-surface-600 dark:text-surface-400 capitalize"
-										>{importPhase || 'Ready'}</span
-									>
+									<span class="text-surface-600 dark:text-surface-400 capitalize">
+										{importPhase || 'Ready'}
+									</span>
 									<span class="font-mono text-surface-500">{Math.round(importPercent)}%</span>
 								</div>
 								<Progress value={importPercent} max={100} aria-label="Import progress" />
@@ -1100,9 +1102,9 @@
 									Start New Migration
 								</Button>
 								{#if transactionToken}
-									<Button variant="error" onclick={rollbackMigration}
-										>↩ Rollback This Migration</Button
-									>
+									<Button variant="error" onclick={rollbackMigration}>
+										↩ Rollback This Migration
+									</Button>
 								{/if}
 							</div>
 						</div>

@@ -301,9 +301,9 @@ Interactive menu builder with add/edit/reorder capabilities
 									'Untitled Item'}
 							</span>
 							{#if item.children?.length > 0}
-								<span class=" ms-2 text-xs text-surface-500 dark:text-surface-50"
-									>({widget_menu_children_count({ count: item.children.length })})</span
-								>
+								<span class=" ms-2 text-xs text-surface-500 dark:text-surface-50">
+									({widget_menu_children_count({ count: item.children.length })})
+								</span>
 							{/if}
 						</div>
 

@@ -230,8 +230,9 @@ Features:
 							{@const isDateField = fieldName === 'createdAt' || fieldName === 'updatedAt'}
 							{@const rawValue = (entry as Record<string, unknown>)[fieldName]}
 							<div class="flex items-start justify-between gap-3">
-								<span class="font-medium text-surface-500 capitalize shrink-0">{header.label}:</span
-								>
+								<span class="font-medium text-surface-500 capitalize shrink-0">
+									{header.label}:
+								</span>
 								<div
 									dir="auto"
 									class="font-semibold text-(--admin-text-muted) text-end min-w-0 max-w-[65%] wrap-break-word"
