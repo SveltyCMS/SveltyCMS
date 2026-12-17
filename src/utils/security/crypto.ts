@@ -16,11 +16,12 @@ import { logger } from "@utils/logger";
 // TEST_MODE=true would hash new passwords at 1 MB / t=1 (offline-bruteable).
 // Only genuine harness runtimes (Vitest, bun:test, NODE_ENV=test) get the
 // fast config — E2E/preview servers keep production parameters.
+// NODE_ENV=production always wins: a stray VITEST/BUN_TEST flag in a production
+// environment must not drop the cost to 1 MB.
+const NODE_ENV = typeof process !== "undefined" ? process.env.NODE_ENV : undefined;
 const IS_TEST =
-  typeof process !== "undefined" &&
-  (process.env.NODE_ENV === "test" ||
-    process.env.VITEST === "true" ||
-    process.env.BUN_TEST === "true");
+  NODE_ENV !== "production" &&
+  (NODE_ENV === "test" || process.env.VITEST === "true" || process.env.BUN_TEST === "true");
 
 export const ARGON2_CONFIG = IS_TEST
   ? ({
