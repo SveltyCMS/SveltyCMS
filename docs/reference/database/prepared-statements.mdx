@@ -21,11 +21,11 @@ none; PostgreSQL and MariaDB are served by their drivers.
 
 ## Measured driver facts
 
-| Engine     | Driver                     | Cache                                                | Bound                                                                       | Evidence                                           |
-| ---------- | -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
-| SQLite     | `node:sqlite`              | `FastLRU<string, Statement>` in the adapter          | 2 000 entries                                                               | `src/databases/sqlite/adapter-core.ts:2265`        |
-| PostgreSQL | `postgres` (postgres.js 4) | per-connection `prepared` Map, LRU eviction + close  | 1 000 statements per connection                                             | `node_modules/postgres/src/connection.js:14,36,236-247` |
-| MariaDB    | `mysql2` (3.x)             | per-connection `createStatementCache` (lru.min)      | `maxPreparedStatements` — 2 000 default, `MARIADB_MAX_PREPARED` env-tunable | `node_modules/mysql2/lib/base/connection.js:107`, `lib/statement_cache.js`, `src/databases/mariadb/adapter-core.ts:514,525,548,2276` |
+| Engine     | Driver                     | Cache                                               | Bound                                                                       | Evidence                                                                                                                             |
+| ---------- | -------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| SQLite     | `node:sqlite`              | `FastLRU<string, Statement>` in the adapter         | 2 000 entries                                                               | `src/databases/sqlite/adapter-core.ts:2265`                                                                                          |
+| PostgreSQL | `postgres` (postgres.js 4) | per-connection `prepared` Map, LRU eviction + close | 1 000 statements per connection                                             | `node_modules/postgres/src/connection.js:14,36,236-247`                                                                              |
+| MariaDB    | `mysql2` (3.x)             | per-connection `createStatementCache` (lru.min)     | `maxPreparedStatements` — 2 000 default, `MARIADB_MAX_PREPARED` env-tunable | `node_modules/mysql2/lib/base/connection.js:107`, `lib/statement_cache.js`, `src/databases/mariadb/adapter-core.ts:514,525,548,2276` |
 
 The PostgreSQL adapter opts into the driver cache explicitly on every dynamic point/list path:
 `exec.unsafe(sqlText, params, { prepare: true })` at
