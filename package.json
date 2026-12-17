@@ -131,6 +131,7 @@
     "marketplace:conformance": "bun run scripts/marketplace/conformance.ts",
     "marketplace:safety": "bun run scripts/marketplace/safety.ts",
     "marketplace:certify": "bun run scripts/marketplace/certify-extension.ts",
+    "extension:generate": "bun run scripts/generate-extension.ts",
     "extension:extract": "bun run scripts/extract-extension.ts",
     "extension:manifests": "bun run scripts/generate-plugin-manifests.ts",
     "lint:design": "bun run scripts/lint/lint-design.ts",
