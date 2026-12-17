@@ -681,9 +681,9 @@
 		<!-- User -->
 		<div class="space-y-1 text-xs">
 			<p>
-				Created by: <span class="text-tertiary-500 dark:text-primary-500 font-bold"
-					>{getDisplayName(currentEntry?.createdBy)}</span
-				>
+				Created by: <span class="text-tertiary-500 dark:text-primary-500 font-bold">
+					{getDisplayName(currentEntry?.createdBy)}
+				</span>
 			</p>
 			{#if currentEntry?.updatedBy}
 				<p class="text-tertiary-500 dark:text-primary-500">

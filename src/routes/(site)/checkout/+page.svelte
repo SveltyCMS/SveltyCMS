@@ -244,9 +244,9 @@ Gross total, VAT, and the trader are on the form before submit.
 			<p class="mt-6 text-sm" role="status">
 				Order placed. {instructions || 'We will confirm payment separately.'}
 			</p>
-			<a class="mt-3 inline-block text-sm text-primary-500" href="/account/orders/{orderId}"
-				>View order</a
-			>
+			<a class="mt-3 inline-block text-sm text-primary-500" href="/account/orders/{orderId}">
+				View order
+			</a>
 		{/if}
 	{/if}
 

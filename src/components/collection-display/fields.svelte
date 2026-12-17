@@ -985,9 +985,9 @@
 																class="text-black dark:text-white"
 																aria-hidden="true"
 															></iconify-icon>
-															<span class="font-semibold text-tertiary-600 dark:text-primary-500"
-																>{currentFieldLocale.toUpperCase()}</span
-															>
+															<span class="font-semibold text-tertiary-600 dark:text-primary-500">
+																{currentFieldLocale.toUpperCase()}
+															</span>
 															<span
 																class="text-[11px] font-medium {percent === 100
 																	? 'text-success-500'
@@ -1204,30 +1204,30 @@
 											<strong class="font-bold text-(--admin-text-muted)">{key}:</strong>
 											{#if ch.status === 'modified'}
 												<div class="mt-1 rounded border border-error-500/30 bg-error-500/10 p-2">
-													<span class="text-error-600 dark:text-error-400"
-														>- {JSON.stringify(ch.old)}</span
-													>
+													<span class="text-error-600 dark:text-error-400">
+														- {JSON.stringify(ch.old)}
+													</span>
 												</div>
 												<div
 													class="mt-1 rounded border border-success-500/30 bg-tertiary-500 dark:bg-primary-500/10 p-2"
 												>
-													<span class="text-success-600 dark:text-success-400"
-														>+ {JSON.stringify(ch.new)}</span
-													>
+													<span class="text-success-600 dark:text-success-400">
+														+ {JSON.stringify(ch.new)}
+													</span>
 												</div>
 											{:else if ch.status === 'added'}
 												<div
 													class="mt-1 rounded border border-success-500/30 bg-tertiary-500 dark:bg-primary-500/10 p-2"
 												>
-													<span class="text-success-600 dark:text-success-400"
-														>+ {JSON.stringify(ch.value)}</span
-													>
+													<span class="text-success-600 dark:text-success-400">
+														+ {JSON.stringify(ch.value)}
+													</span>
 												</div>
 											{:else if ch.status === 'deleted'}
 												<div class="mt-1 rounded border border-error-500/30 bg-error-500/10 p-2">
-													<span class="text-error-600 dark:text-error-400"
-														>- {JSON.stringify(ch.value)}</span
-													>
+													<span class="text-error-600 dark:text-error-400">
+														- {JSON.stringify(ch.value)}
+													</span>
 												</div>
 											{/if}
 										</div>
@@ -1251,8 +1251,9 @@
 					<label
 						for="api-url-input"
 						class="mb-1.5 block text-sm font-semibold text-tertiary-500 dark:text-primary-500"
-						>API URL</label
 					>
+						API URL
+					</label>
 					<div class="flex items-center gap-2">
 						<Input
 							id="api-url-input"

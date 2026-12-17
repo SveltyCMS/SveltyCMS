@@ -183,16 +183,18 @@ Features:
 	<!-- Name & Badge: flexible width for responsiveness -->
 	<div class="flex flex-1 flex-col gap-0.5 sm:gap-1 min-w-0">
 		<div class="flex items-center gap-1 sm:gap-2 flex-wrap">
-			<span class="font-bold text-xs sm:text-base truncate max-w-37.5 sm:max-w-95" title={name}
-				>{name}</span
-			>
+			<span class="font-bold text-xs sm:text-base truncate max-w-37.5 sm:max-w-95" title={name}>
+				{name}
+			</span>
 			{#if isCategory}
 				<Badge
 					variant="tertiary"
 					size="sm"
 					rounded={false}
-					class="text-[9px]! px-1.5! py-0! sm:text-xs! sm:px-2!">{builder_badge_category()}</Badge
+					class="text-[9px]! px-1.5! py-0! sm:text-xs! sm:px-2!"
 				>
+					{builder_badge_category()}
+				</Badge>
 				<span class="text-[10px] sm:text-xs text-(--admin-text-muted) font-medium">
 					{childCount === 1
 						? builder_count_items_singular({ count: childCount })
@@ -203,8 +205,10 @@ Features:
 					variant="error"
 					size="sm"
 					rounded={false}
-					class="text-[9px]! px-1.5! py-0! sm:text-xs! sm:px-2!">{builder_badge_collection()}</Badge
+					class="text-[9px]! px-1.5! py-0! sm:text-xs! sm:px-2!"
 				>
+					{builder_badge_collection()}
+				</Badge>
 			{/if}
 
 			{#if tags.length > 0}

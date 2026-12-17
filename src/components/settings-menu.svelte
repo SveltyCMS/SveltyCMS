@@ -87,16 +87,18 @@ Sidebar navigation for System Settings
 						<span
 							class="text-sm font-medium truncate w-full text-start {isFullSidebar
 								? ''
-								: 'hidden sm:block'}">{group.name}</span
+								: 'hidden sm:block'}"
 						>
+							{group.name}
+						</span>
 					</div>
 
 					{#if isFullSidebar}
 						<div class="flex items-center gap-1">
 							{#if groupsNeedingConfig.has(group.id)}
-								<span class="text-lg text-warning-500" title={settings_needs_configuration()}
-									>⚠️</span
-								>
+								<span class="text-lg text-warning-500" title={settings_needs_configuration()}>
+									⚠️
+								</span>
 							{/if}
 						</div>
 					{:else if groupsNeedingConfig.has(group.id)}

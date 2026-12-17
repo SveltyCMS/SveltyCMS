@@ -1072,8 +1072,9 @@
 											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 											onclick={startEditName}
 											aria-label="Edit asset name"
-											>{file.metadata?.name || file.filename || 'Untitled'}</Button
 										>
+											{file.metadata?.name || file.filename || 'Untitled'}
+										</Button>
 									{/if}
 								</dd>
 							</div>
@@ -1160,16 +1161,18 @@
 															class="h-10 px-3"
 															onclick={handleUseAltSuggestion}
 															data-testid="media-alt-apply-suggestion"
-															>{mediagallery_alt_use_suggestion()}</Button
 														>
+															{mediagallery_alt_use_suggestion()}
+														</Button>
 														<Button
 															variant="ghost"
 															size="sm"
 															class="h-10 px-3"
 															onclick={handleKeepCurrentAlt}
 															data-testid="media-alt-keep-suggestion"
-															>{mediagallery_alt_keep_current()}</Button
 														>
+															{mediagallery_alt_keep_current()}
+														</Button>
 													</div>
 												</div>
 											{:else if lastAltGeneration}
@@ -1208,8 +1211,10 @@
 												dir="auto"
 												class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 												onclick={startEditAlt}
-												aria-label="Edit alt text">{file.metadata?.alt || 'Add alt text…'}</Button
+												aria-label="Edit alt text"
 											>
+												{file.metadata?.alt || 'Add alt text…'}
+											</Button>
 										{/if}
 									</dd>
 								</div>
@@ -1253,8 +1258,10 @@
 											dir="auto"
 											class="w-full cursor-pointer text-start text-sm text-surface-600 hover:text-tertiary-600 dark:text-surface-100 dark:hover:text-primary-400"
 											onclick={startEditCaption}
-											aria-label="Edit caption">{file.metadata?.caption || 'Add caption…'}</Button
+											aria-label="Edit caption"
 										>
+											{file.metadata?.caption || 'Add caption…'}
+										</Button>
 									{/if}
 								</dd>
 							</div>
@@ -1297,9 +1304,9 @@
 										{processingStatus}
 									</Badge>
 									{#if processingStatus === 'failed' && file.metadata?.processingError}
-										<span class="text-[10px] text-error-600 dark:text-error-400"
-											>{file.metadata.processingError}</span
-										>
+										<span class="text-[10px] text-error-600 dark:text-error-400">
+											{file.metadata.processingError}
+										</span>
 									{/if}
 								</dd>
 							</div>
@@ -1531,24 +1538,24 @@
 												>
 													<p class="font-semibold text-surface-600 dark:text-surface-100">
 														{change.field}
-														<span class="ms-1 font-normal text-(--admin-text-muted)"
-															>({change.type})</span
-														>
+														<span class="ms-1 font-normal text-(--admin-text-muted)">
+															({change.type})
+														</span>
 													</p>
 													{#if change.oldValue !== undefined || change.newValue !== undefined}
 														<p class="mt-1 font-mono text-[11px] text-(--admin-text-muted)">
 															{#if change.oldValue !== undefined}
-																<span class="text-error-600 line-through dark:text-error-400"
-																	>{String(change.oldValue)}</span
-																>
+																<span class="text-error-600 line-through dark:text-error-400">
+																	{String(change.oldValue)}
+																</span>
 															{/if}
 															{#if change.oldValue !== undefined && change.newValue !== undefined}
 																<span class="mx-1">→</span>
 															{/if}
 															{#if change.newValue !== undefined}
-																<span class="text-success-600 dark:text-success-400"
-																	>{String(change.newValue)}</span
-																>
+																<span class="text-success-600 dark:text-success-400">
+																	{String(change.newValue)}
+																</span>
 															{/if}
 														</p>
 													{/if}
@@ -1646,9 +1653,9 @@
 						<div class="flex flex-col items-center justify-center gap-3 p-8">
 							<iconify-icon icon="mdi:loading" class="animate-spin text-primary-500" width="28"
 							></iconify-icon>
-							<span class="text-xs text-(--admin-text-muted)"
-								>Scanning collections for usage references…</span
-							>
+							<span class="text-xs text-(--admin-text-muted)">
+								Scanning collections for usage references…
+							</span>
 						</div>
 					{:else}
 						<div>
@@ -1669,12 +1676,13 @@
 										<div class="min-w-0">
 											<span
 												class="text-[10px] font-semibold uppercase tracking-wide text-tertiary-600 dark:text-primary-400"
-												>{ref.collection ?? ref.collectionName ?? ref.collectionId}</span
 											>
+												{ref.collection ?? ref.collectionName ?? ref.collectionId}
+											</span>
 											<p class="mt-0.5 text-xs font-medium text-surface-600 dark:text-surface-100">
-												Field: <span class="font-mono"
-													>{ref.fieldPath ?? ref.fieldName ?? ref.field}</span
-												>
+												Field: <span class="font-mono">
+													{ref.fieldPath ?? ref.fieldName ?? ref.field}
+												</span>
 											</p>
 											<p class="mt-0.5 font-mono text-[11px] text-(--admin-text-muted)">
 												Entry ID: {ref.entryId}
@@ -1776,9 +1784,9 @@
 											<span
 												class="h-2 w-2 rounded-full {expired ? 'bg-error-500' : 'bg-success-500'}"
 											></span>
-											<span class="font-mono text-[10px] uppercase text-(--admin-text-muted)"
-												>{expired ? 'Expired' : 'Active'}</span
-											>
+											<span class="font-mono text-[10px] uppercase text-(--admin-text-muted)">
+												{expired ? 'Expired' : 'Active'}
+											</span>
 											{#if link.passwordHash}
 												<iconify-icon
 													icon="mdi:lock"
@@ -1788,9 +1796,9 @@
 												></iconify-icon>
 											{/if}
 										</div>
-										<span class="font-mono text-[10px] text-(--admin-text-muted)"
-											>Downloads: {link.downloadCount || 0}</span
-										>
+										<span class="font-mono text-[10px] text-(--admin-text-muted)">
+											Downloads: {link.downloadCount || 0}
+										</span>
 									</div>
 
 									<div class="flex flex-col gap-2 sm:flex-row sm:items-end">

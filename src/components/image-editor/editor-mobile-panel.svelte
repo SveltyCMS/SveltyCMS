@@ -504,8 +504,10 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 				>
 					<label
 						class="flex-[0_0_auto] text-[11px] font-medium uppercase tracking-[0.04em] text-(--editor-chrome-text) opacity-70"
-						for="watermark-mobile-text">Text</label
+						for="watermark-mobile-text"
 					>
+						Text
+					</label>
 					<input
 						aria-label="Watermark text"
 						id="watermark-mobile-text"

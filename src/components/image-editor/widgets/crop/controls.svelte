@@ -123,9 +123,9 @@ Pintura-style crop bottom dock — pill buttons, horizontal scroll, no card chro
 		>
 			{#each [{ key: 'x', field: 'x', value: crop.x, min: 0 }, { key: 'y', field: 'y', value: crop.y, min: 0 }, { key: 'w', field: 'width', value: crop.width, min: 1 }, { key: 'h', field: 'height', value: crop.height, min: 1 }] as field (field.key)}
 				<label class="flex items-center gap-1" for="{fieldId}-{field.key}">
-					<span class="text-[10px] font-normal text-(--editor-chrome-text) opacity-60 lowercase"
-						>{field.key}</span
-					>
+					<span class="text-[10px] font-normal text-(--editor-chrome-text) opacity-60 lowercase">
+						{field.key}
+					</span>
 					<input
 						id="{fieldId}-{field.key}"
 						type="number"

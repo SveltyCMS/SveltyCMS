@@ -97,8 +97,10 @@
 				color="primary"
 				size="sm"
 				class="animate-pulse"
-				data-testid="monitor-syncing">{monitor_syncing()}</Badge
+				data-testid="monitor-syncing"
 			>
+				{monitor_syncing()}
+			</Badge>
 		{/if}
 		<Badge
 			preset="tonal"
@@ -140,18 +142,18 @@
 					</h3>
 					<p class="text-xl sm:text-3xl font-black leading-tight">
 						{data.security?.incidentCount || 0}
-						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
-							>{monitor_incidents()}</span
-						>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)">
+							{monitor_incidents()}
+						</span>
 					</p>
 				</div>
 				<div
 					class="flex justify-between border-t border-(--admin-border-default) pt-1.5 sm:pt-2 text-[11px] sm:text-xs"
 				>
-					<span
-						>{monitor_blocked()}
-						<b class="text-error-500">{data.security?.blockedIpsCount || 0}</b></span
-					>
+					<span>
+						{monitor_blocked()}
+						<b class="text-error-500">{data.security?.blockedIpsCount || 0}</b>
+					</span>
 					<span class="text-(--admin-text-muted)">{monitor_24h()}</span>
 				</div>
 			</AdminCard>
@@ -168,9 +170,9 @@
 						<iconify-icon icon="mdi:server-network" class="text-lg sm:text-2xl text-tertiary-500"
 						></iconify-icon>
 					</div>
-					<Badge variant={systemState?.overallState === 'READY' ? 'success' : 'warning'} size="sm"
-						>{systemState?.overallState || 'Unknown'}</Badge
-					>
+					<Badge variant={systemState?.overallState === 'READY' ? 'success' : 'warning'} size="sm">
+						{systemState?.overallState || 'Unknown'}
+					</Badge>
 				</div>
 				<div>
 					<h3
@@ -183,21 +185,21 @@
 						data-testid="monitor-uptime"
 					>
 						{formatUptimeMs(system?.uptime ?? 0)}
-						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
-							>{monitor_uptime()}</span
-						>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)">
+							{monitor_uptime()}
+						</span>
 					</p>
 				</div>
 				<div
 					class="flex justify-between border-t border-(--admin-border-default) pt-1.5 sm:pt-2 text-[11px] sm:text-xs"
 				>
 					<span>{monitor_services()} <b>{systemState?.services?.length ?? 0}</b></span>
-					<span class="text-(--admin-text-muted)"
-						>{monitor_avg()}
+					<span class="text-(--admin-text-muted)">
+						{monitor_avg()}
 						{system?.requests?.avgResponseTime != null
 							? `${Math.round(system.requests.avgResponseTime)}ms`
-							: 'N/A'}</span
-					>
+							: 'N/A'}
+					</span>
 				</div>
 			</AdminCard>
 
@@ -223,22 +225,22 @@
 					</h3>
 					<p class="text-xl sm:text-3xl font-black leading-tight">
 						{system?.requests?.total ?? 0}
-						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)"
-							>{monitor_total()}</span
-						>
+						<span class="text-xs sm:text-base font-normal text-(--admin-text-muted)">
+							{monitor_total()}
+						</span>
 					</p>
 				</div>
 				<div
 					class="flex justify-between border-t border-(--admin-border-default) pt-1.5 sm:pt-2 text-[11px] sm:text-xs"
 				>
-					<span
-						>{monitor_errors()} <b class="text-error-500">{system?.requests?.errors ?? 0}</b></span
-					>
-					<span class="text-(--admin-text-muted)"
-						>{system?.requests?.errorRate != null
+					<span>
+						{monitor_errors()} <b class="text-error-500">{system?.requests?.errors ?? 0}</b>
+					</span>
+					<span class="text-(--admin-text-muted)">
+						{system?.requests?.errorRate != null
 							? `${system.requests.errorRate.toFixed(1)}%`
-							: 'N/A'}</span
-					>
+							: 'N/A'}
+					</span>
 				</div>
 			</AdminCard>
 
@@ -298,24 +300,27 @@
 					<table class="w-full text-sm">
 						<thead>
 							<tr class="border-b border-surface-500/30 text-start dark:border-surface-500/40">
-								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
-									>{monitor_service()}</th
-								>
-								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
-									>{monitor_status()}</th
-								>
+								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)">
+									{monitor_service()}
+								</th>
+								<th class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)">
+									{monitor_status()}
+								</th>
 								<th
 									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) sm:table-cell"
-									>{monitor_init_time()}</th
 								>
+									{monitor_init_time()}
+								</th>
 								<th
 									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) md:table-cell"
-									>{monitor_failures()}</th
 								>
+									{monitor_failures()}
+								</th>
 								<th
 									class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) lg:table-cell"
-									>{monitor_message()}</th
 								>
+									{monitor_message()}
+								</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -338,13 +343,15 @@
 											{svc.status}
 										</Badge>
 									</td>
-									<td class="hidden py-2 text-(--admin-text-muted) sm:table-cell"
-										>{svc.initDuration != null ? svc.initDuration + 'ms' : '--'}</td
-									>
+									<td class="hidden py-2 text-(--admin-text-muted) sm:table-cell">
+										{svc.initDuration != null ? svc.initDuration + 'ms' : '--'}
+									</td>
 									<td class="hidden py-2 md:table-cell">{svc.failures > 0 ? svc.failures : '0'}</td>
-									<td class="max-w-50 truncate py-2 text-xs text-(--admin-text-muted) lg:table-cell"
-										>{svc.message || '--'}</td
+									<td
+										class="max-w-50 truncate py-2 text-xs text-(--admin-text-muted) lg:table-cell"
 									>
+										{svc.message || '--'}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -382,9 +389,9 @@
 										{inc.message}
 									</p>
 								</div>
-								<span class="text-xs text-(--admin-text-muted) shrink-0"
-									>{formatTime(inc.timestamp)}</span
-								>
+								<span class="text-xs text-(--admin-text-muted) shrink-0">
+									{formatTime(inc.timestamp)}
+								</span>
 							</div>
 						{/each}
 					{:else}
@@ -416,9 +423,9 @@
 						</div>
 						<div class="flex items-center justify-between text-sm">
 							<span class="text-(--admin-text-muted)">{monitor_error_rate()}</span>
-							<span class="font-bold text-tertiary-500 dark:text-primary-500"
-								>{webhooks?.total > 0 ? '0%' : 'N/A'}</span
-							>
+							<span class="font-bold text-tertiary-500 dark:text-primary-500">
+								{webhooks?.total > 0 ? '0%' : 'N/A'}
+							</span>
 						</div>
 					</div>
 				</AdminCard>
@@ -440,8 +447,9 @@
 					variant="ghost"
 					size="sm"
 					onclick={() => window.open('/api/logs/download?type=latest&format=text', '_blank')}
-					>{monitor_export_chain()}</Button
 				>
+					{monitor_export_chain()}
+				</Button>
 			</div>
 
 			{#if data.auditLogs && data.auditLogs.length > 0}

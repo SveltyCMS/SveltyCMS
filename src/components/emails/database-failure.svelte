@@ -106,8 +106,9 @@
 				<Heading
 					as="h1"
 					style="color: #ffffff; font-size: 28px; font-weight: bold; margin: 0 0 8px;"
-					>🚨 Critical Database Alert</Heading
 				>
+					🚨 Critical Database Alert
+				</Heading>
 				<Text style="color: #ffffff; font-size: 16px; margin: 0; opacity: 0.95;">{sitename}</Text>
 			</Section>
 
@@ -115,9 +116,9 @@
 			<Section
 				style="padding: 24px; background-color: #fef2f2; border-left: 4px solid #dc2626; margin: 24px;"
 			>
-				<Text style="color: #dc2626; font-size: 18px; font-weight: bold; margin: 0 0 8px;"
-					>Database Connection Failure</Text
-				>
+				<Text style="color: #dc2626; font-size: 18px; font-weight: bold; margin: 0 0 8px;">
+					Database Connection Failure
+				</Text>
 				<Text style="color: #991b1b; font-size: 14px; margin: 0; line-height: 1.5;">
 					The database connection has failed and automatic recovery attempts were unsuccessful.
 					Immediate action is required.
@@ -129,8 +130,9 @@
 				<Heading
 					as="h2"
 					style="color: #1f2937; font-size: 20px; font-weight: 600; margin: 0 0 16px;"
-					>Error Details</Heading
 				>
+					Error Details
+				</Heading>
 
 				<!-- Error Code -->
 				<Row style="margin-bottom: 12px;">
@@ -138,9 +140,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Error Code:</Text>
 					</Column>
 					<Column style="width: 60%; padding: 8px 0; vertical-align: top;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{error.code}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{error.code}
+						</Text>
 					</Column>
 				</Row>
 
@@ -150,9 +152,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Message:</Text>
 					</Column>
 					<Column style="width: 60%; padding: 8px 0; vertical-align: top;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{error.message}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{error.message}
+						</Text>
 					</Column>
 				</Row>
 
@@ -162,9 +164,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Timestamp:</Text>
 					</Column>
 					<Column style="width: 60%; padding: 8px 0; vertical-align: top;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{formatDateTime(timestamp, languageTag)}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{formatDateTime(timestamp, languageTag)}
+						</Text>
 					</Column>
 				</Row>
 			</Section>
@@ -176,32 +178,33 @@
 				<Heading
 					as="h2"
 					style="color: #1f2937; font-size: 20px; font-weight: 600; margin: 0 0 16px;"
-					>Recovery Attempts</Heading
 				>
+					Recovery Attempts
+				</Heading>
 
 				<Row style="margin-bottom: 12px;">
 					<Column style="width: 60%; padding: 8px 12px 8px 0;">
-						<Text style="color: #6b7280; font-size: 14px; margin: 0;"
-							>Total Reconnection Attempts:</Text
-						>
+						<Text style="color: #6b7280; font-size: 14px; margin: 0;">
+							Total Reconnection Attempts:
+						</Text>
 					</Column>
 					<Column style="width: 40%; padding: 8px 0;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{metrics.totalReconnections}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{metrics.totalReconnections}
+						</Text>
 					</Column>
 				</Row>
 
 				<Row style="margin-bottom: 12px;">
 					<Column style="width: 60%; padding: 8px 12px 8px 0;">
-						<Text style="color: #6b7280; font-size: 14px; margin: 0;"
-							>Successful Reconnections:</Text
-						>
+						<Text style="color: #6b7280; font-size: 14px; margin: 0;">
+							Successful Reconnections:
+						</Text>
 					</Column>
 					<Column style="width: 40%; padding: 8px 0;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{metrics.successfulReconnections}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{metrics.successfulReconnections}
+						</Text>
 					</Column>
 				</Row>
 
@@ -210,9 +213,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Failed Retries:</Text>
 					</Column>
 					<Column style="width: 40%; padding: 8px 0;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{metrics.failedRetries}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{metrics.failedRetries}
+						</Text>
 					</Column>
 				</Row>
 
@@ -221,9 +224,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Average Recovery Time:</Text>
 					</Column>
 					<Column style="width: 40%; padding: 8px 0;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{metrics.averageRecoveryTime}ms</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{metrics.averageRecoveryTime}ms
+						</Text>
 					</Column>
 				</Row>
 
@@ -232,9 +235,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Last Failure:</Text>
 					</Column>
 					<Column style="width: 40%; padding: 8px 0;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{formatDateTime(metrics.lastFailureTime, languageTag)}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{formatDateTime(metrics.lastFailureTime, languageTag)}
+						</Text>
 					</Column>
 				</Row>
 			</Section>
@@ -246,8 +249,9 @@
 				<Heading
 					as="h2"
 					style="color: #1f2937; font-size: 20px; font-weight: 600; margin: 0 0 16px;"
-					>System Status</Heading
 				>
+					System Status
+				</Heading>
 
 				<Row style="margin-bottom: 12px;">
 					<Column style="width: 50%; padding: 8px 12px 8px 0;">
@@ -280,9 +284,9 @@
 						<Text style="color: #6b7280; font-size: 14px; margin: 0;">Database Message:</Text>
 					</Column>
 					<Column style="width: 50%; padding: 8px 0; vertical-align: top;">
-						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;"
-							>{systemState.databaseMessage}</Text
-						>
+						<Text style="color: #1f2937; font-size: 14px; font-weight: 500; margin: 0;">
+							{systemState.databaseMessage}
+						</Text>
 					</Column>
 				</Row>
 			</Section>
@@ -296,30 +300,31 @@
 				<Heading
 					as="h2"
 					style="color: #92400e; font-size: 18px; font-weight: 600; margin: 0 0 12px;"
-					>Action Required</Heading
 				>
-				<Text style="color: #92400e; font-size: 14px; margin: 0 0 12px;"
-					>Please take the following steps:</Text
-				>
+					Action Required
+				</Heading>
+				<Text style="color: #92400e; font-size: 14px; margin: 0 0 12px;">
+					Please take the following steps:
+				</Text>
 
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>1. Check if MongoDB/PostgreSQL service is running</Text
-				>
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>2. Verify database credentials and connection settings</Text
-				>
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>3. Review server logs for detailed error information</Text
-				>
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>4. Check database server disk space and resources</Text
-				>
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>5. Verify network connectivity to database server</Text
-				>
-				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;"
-					>6. Consider restoring from backup if database is corrupted</Text
-				>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					1. Check if MongoDB/PostgreSQL service is running
+				</Text>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					2. Verify database credentials and connection settings
+				</Text>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					3. Review server logs for detailed error information
+				</Text>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					4. Check database server disk space and resources
+				</Text>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					5. Verify network connectivity to database server
+				</Text>
+				<Text style="color: #92400e; font-size: 14px; margin: 8px 0 4px; font-weight: 500;">
+					6. Consider restoring from backup if database is corrupted
+				</Text>
 			</Section>
 
 			<!-- Dashboard Button -->

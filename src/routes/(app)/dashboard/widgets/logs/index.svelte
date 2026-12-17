@@ -214,8 +214,9 @@
 					target="_blank"
 					rel="noopener noreferrer"
 					class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
-					>{widget_logs_upgrade()}</a
 				>
+					{widget_logs_upgrade()}
+				</a>
 			</div>
 		{/if}
 
@@ -234,9 +235,9 @@
 		{:else if isCompact}
 			<!-- Compact (h:1): horizontal scroll of log chips -->
 			<div class="flex h-full items-center gap-2 overflow-hidden">
-				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)"
-					>{widget_logs_count({ count: filtered.length })}</span
-				>
+				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)">
+					{widget_logs_count({ count: filtered.length })}
+				</span>
 				<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 				<div class="flex flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
 					{#each filtered.slice(0, 12) as log (log.timestamp + log.message)}

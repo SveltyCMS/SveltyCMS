@@ -1054,9 +1054,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 										class="text-xl text-tertiary-500 dark:text-primary-500"
 									></iconify-icon>
 									<h3 class="font-bold text-sm">{theme_my_overrides()}</h3>
-									<span class="text-xs" style="color: var(--admin-text-muted)"
-										>{theme_apply_instant()}</span
-									>
+									<span class="text-xs" style="color: var(--admin-text-muted)">
+										{theme_apply_instant()}
+									</span>
 								</div>
 								<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
 									<div>
@@ -1161,14 +1161,18 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 										variant="primary"
 										size="sm"
 										onclick={saveMyOverrides}
-										data-testid="appearance-save-overrides">{theme_save_preferences()}</Button
+										data-testid="appearance-save-overrides"
 									>
+										{theme_save_preferences()}
+									</Button>
 									<Button
 										variant="ghost"
 										size="sm"
 										onclick={clearMyOverrides}
-										data-testid="appearance-clear-overrides">{theme_clear_overrides()}</Button
+										data-testid="appearance-clear-overrides"
 									>
+										{theme_clear_overrides()}
+									</Button>
 								</div>
 							</div>
 
@@ -1221,11 +1225,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 																preset="tonal"
 																color="success"
 																size="sm"
-																data-testid="appearance-theme-active-badge">{theme_active()}</Badge
-															>{/if}
-														{#if t.isDefault}<Badge preset="tonal" color="surface" size="sm"
-																>{theme_default()}</Badge
-															>{/if}
+																data-testid="appearance-theme-active-badge"
+															>
+																{theme_active()}
+															</Badge>{/if}
+														{#if t.isDefault}<Badge preset="tonal" color="surface" size="sm">
+																{theme_default()}
+															</Badge>{/if}
 													</div>
 													<div class="text-xs text-(--admin-text-muted)">
 														{t.density || 'cozy'} · {t.variant || 'bordered'}
@@ -1238,8 +1244,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 															size="sm"
 															onclick={() => handleActivate(t.id)}
 															data-testid={`appearance-theme-activate-${t.id}`}
-															>{theme_activate()}</Button
 														>
+															{theme_activate()}
+														</Button>
 													{/if}
 													<Button
 														variant="ghost"
@@ -1291,8 +1298,10 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 												onclick={handleCreate}
 												leadingIcon="mdi:plus"
 												disabled={!newThemeName.trim()}
-												data-testid="appearance-theme-create-btn">{theme_create()}</Button
+												data-testid="appearance-theme-create-btn"
 											>
+												{theme_create()}
+											</Button>
 										</div>
 										<p class="text-xs text-(--admin-text-muted) mt-2">
 											{theme_create_intro()}
@@ -1316,8 +1325,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 											target="_blank"
 											rel="noopener"
 											class="text-tertiary-600 dark:text-primary-400 underline"
-											>{theme_marketplace_url()}</a
-										>.
+										>
+											{theme_marketplace_url()}
+										</a>.
 										{#if marketplaceSource === 'local'}
 											{theme_show_local()}
 										{:else}
@@ -1342,9 +1352,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 													<div class="flex items-center justify-between gap-2">
 														<Badge preset="tonal" color="surface" size="sm">{item.source}</Badge>
 														{#if item.installed}
-															<Badge preset="tonal" color="success" size="sm"
-																>{theme_installed()}</Badge
-															>
+															<Badge preset="tonal" color="success" size="sm">
+																{theme_installed()}
+															</Badge>
 														{:else if isAdmin}
 															<Button
 																variant="tertiary"
@@ -1750,8 +1760,10 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 											<Button
 												variant="error"
 												onclick={resetToDefaults}
-												leadingIcon="mdi:restore-alert">{theme_reset_defaults()}</Button
+												leadingIcon="mdi:restore-alert"
 											>
+												{theme_reset_defaults()}
+											</Button>
 										</AdminCard>
 									</div>
 								</section>

@@ -427,9 +427,9 @@ Features:
 									</div>
 									<div class="text-xs text-(--admin-text-muted)">
 										{#if missing.length === 0}
-											<span class="text-success-500 font-medium"
-												>{translation_cockpit_all_complete()}</span
-											>
+											<span class="text-success-500 font-medium">
+												{translation_cockpit_all_complete()}
+											</span>
 										{:else}
 											<span class="text-(--admin-text-muted)">
 												{translation_cockpit_missing_fields({ count: missing.length })}

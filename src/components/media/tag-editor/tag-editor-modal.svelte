@@ -296,9 +296,9 @@ Features:
 						{formatMimeType(activeFile.mimeType)}
 						{#if pendingCount > 0 || savedCount > 0}
 							<span class="text-(--admin-text-muted)"> · </span>
-							<span class="text-tertiary-600 dark:text-primary-400"
-								>{pendingCount + savedCount} tags</span
-							>
+							<span class="text-tertiary-600 dark:text-primary-400">
+								{pendingCount + savedCount} tags
+							</span>
 						{/if}
 					</p>
 				</div>

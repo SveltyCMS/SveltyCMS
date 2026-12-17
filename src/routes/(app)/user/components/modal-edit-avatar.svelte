@@ -431,9 +431,9 @@ Efficiently handles avatar uploads with validation, deletion, and real-time prev
 			</FileUpload>
 		</div>
 		{#if !files.length && !isUploading}
-			<small class="block text-center text-tertiary-500 opacity-75 dark:text-primary-500"
-				>{modaledit_avatarfilesize()}</small
-			>
+			<small class="block text-center text-tertiary-500 opacity-75 dark:text-primary-500">
+				{modaledit_avatarfilesize()}
+			</small>
 		{/if}
 		<!-- Progress Bar -->
 		{#if isUploading}
@@ -470,9 +470,9 @@ Efficiently handles avatar uploads with validation, deletion, and real-time prev
 		{/if}
 		<div class="flex justify-between gap-2">
 			<!-- Cancel -->
-			<Button variant="outline" onclick={() => modalState.close()} disabled={isUploading}
-				>{button_cancel()}</Button
-			>
+			<Button variant="outline" onclick={() => modalState.close()} disabled={isUploading}>
+				{button_cancel()}
+			</Button>
 			<!-- Save -->
 			<Button
 				variant="tertiary"

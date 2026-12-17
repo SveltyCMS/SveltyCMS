@@ -87,9 +87,9 @@
 				<Text>Hello there,</Text>
 
 				<Text>
-					You have been invited to join <strong
-						>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong
-					>
+					You have been invited to join <strong>
+						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
+					</strong>
 					as a
 					<strong>{role}</strong>. Please click the button below to create your account.
 				</Text>
@@ -114,9 +114,9 @@
 
 			<!-- CTA Button -->
 			<Section style="text-align: center;">
-				<Text style="text-align: center; font-weight: bold; font-size: 16px;"
-					>{usertoken_button()}</Text
-				>
+				<Text style="text-align: center; font-weight: bold; font-size: 16px;">
+					{usertoken_button()}
+				</Text>
 				<center>
 					<Button
 						href={tokenLink || '#'}
@@ -129,10 +129,9 @@
 				</center>
 			</Section>
 
-			<Section
-				><Text>This invitation is valid for a limited time and can only be used once.</Text
-				></Section
-			>
+			<Section>
+				<Text>This invitation is valid for a limited time and can only be used once.</Text>
+			</Section>
 
 			<!-- Fallback information for printed emails -->
 			<Section>
@@ -151,8 +150,10 @@
 				<Text style="text-align: center; font-weight: bold; font-size: 16px;">
 					<Link href="https://SveltyCMS.com">
 						Your <span style="color:#111;">Svelty</span><span
-							style="color:#22c55e;font-weight:bold;">CMS</span
+							style="color:#22c55e;font-weight:bold;"
 						>
+							CMS
+						</span>
 						team
 					</Link>
 				</Text>

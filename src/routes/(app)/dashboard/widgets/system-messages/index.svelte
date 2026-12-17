@@ -152,9 +152,9 @@
 			</div>
 		{:else if isCompact}
 			<div class="flex h-full items-center gap-2 overflow-hidden">
-				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)"
-					>{widget_sysmsg_count({ count: messages.length })}</span
-				>
+				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)">
+					{widget_sysmsg_count({ count: messages.length })}
+				</span>
 				<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 				<div class="flex flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
 					{#each messages.slice(0, 8) as msg (msg.id || msg.timestamp + msg.title)}

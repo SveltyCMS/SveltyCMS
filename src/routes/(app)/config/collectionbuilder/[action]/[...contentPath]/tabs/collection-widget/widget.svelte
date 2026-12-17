@@ -378,7 +378,8 @@
 				variant="tertiary"
 				onclick={() => modalSelectWidget()}
 				data-testid="collection-field-add"
-				>{collection_widgetfield_addFields()}
+			>
+				{collection_widgetfield_addFields()}
 			</Button>
 		</div>
 		<div class=" flex items-center justify-between">
@@ -386,8 +387,10 @@
 				variant="secondary"
 				type="button"
 				onclick={() => (ui.wizard.tabSetState = 1)}
-				class="mt-2 justify-end">{button_previous()}</Button
+				class="mt-2 justify-end"
 			>
+				{button_previous()}
+			</Button>
 			<Button
 				variant="tertiary"
 				type="button"

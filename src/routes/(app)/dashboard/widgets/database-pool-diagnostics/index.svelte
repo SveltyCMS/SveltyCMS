@@ -188,9 +188,9 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 			<!-- Utilization Bar -->
 			<div class="mb-6">
 				<div class="mb-2 flex items-center justify-between">
-					<span class="text-sm font-medium text-(--admin-text-muted)"
-						>{widget_dbpool_utilization()}</span
-					>
+					<span class="text-sm font-medium text-(--admin-text-muted)">
+						{widget_dbpool_utilization()}
+					</span>
 					<span class="text-sm font-semibold {getUtilizationColor(diagnostics.poolUtilization)}">
 						{diagnostics.poolUtilization.toFixed(1)}%
 					</span>
@@ -250,8 +250,9 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 						target="_blank"
 						rel="noopener noreferrer"
 						class="text-xs font-medium text-warning-600 dark:text-warning-400 hover:text-warning-600 underline shrink-0 ms-3"
-						>{widget_dbpool_upgrade()}</a
 					>
+						{widget_dbpool_upgrade()}
+					</a>
 				</div>
 			{/if}
 		{/if}

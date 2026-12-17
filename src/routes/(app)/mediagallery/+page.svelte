@@ -1677,9 +1677,9 @@
 						{uploadFileLabel}
 					</span>
 				{/if}
-				<span class="shrink-0 font-medium tabular-nums text-(--admin-text-muted)"
-					>{uploadProgress}%</span
-				>
+				<span class="shrink-0 font-medium tabular-nums text-(--admin-text-muted)">
+					{uploadProgress}%
+				</span>
 				<Button
 					variant="outline"
 					size="sm"
@@ -1704,12 +1704,12 @@
 					data-testid="media-bulk-bar"
 				>
 					<p class="text-xs text-(--admin-text-muted)">
-						<span class="font-medium text-(--admin-text-body)" data-testid="media-bulk-count"
-							>{assetStats.selected}{' '}{mediagallery_selected()}</span
-						>
+						<span class="font-medium text-(--admin-text-body)" data-testid="media-bulk-count">
+							{assetStats.selected}{' '}{mediagallery_selected()}
+						</span>
 						<span class="hidden text-(--admin-text-muted) sm:inline dark:text-(--admin-text-muted)">
-							{mediagallery_del_esc_hint()}</span
-						>
+							{mediagallery_del_esc_hint()}
+						</span>
 					</p>
 					<div class="flex flex-wrap items-center gap-2">
 						<div class="w-40 shrink-0">
@@ -1970,8 +1970,9 @@
 					>
 						<div class="flex gap-2">
 							{#if view === 'grid'}
-								<label for="media-type-filter-m" class="sr-only">{mediagallery_filter_type()}</label
-								>
+								<label for="media-type-filter-m" class="sr-only">
+									{mediagallery_filter_type()}
+								</label>
 								<Select
 									id="media-type-filter-m"
 									bind:value={selectedMediaType}
@@ -1980,9 +1981,9 @@
 									class="flex-1"
 								/>
 							{/if}
-							<label for="media-status-filter-m" class="sr-only"
-								>{mediagallery_filter_status()}</label
-							>
+							<label for="media-status-filter-m" class="sr-only">
+								{mediagallery_filter_status()}
+							</label>
 							<Select
 								id="media-status-filter-m"
 								bind:value={selectedProcessingStatus}

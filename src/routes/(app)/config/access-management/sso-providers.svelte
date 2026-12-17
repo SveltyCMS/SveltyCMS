@@ -400,8 +400,9 @@
 			<div>
 				<span
 					class="block text-xs font-semibold text-(--admin-text-muted) uppercase tracking-wider mb-2"
-					>{sso_quick_presets()}</span
 				>
+					{sso_quick_presets()}
+				</span>
 				<div class="flex flex-wrap gap-2">
 					{#each PRESET_PROVIDERS as preset (preset.id)}
 						<Button
@@ -426,9 +427,9 @@
 			<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-id" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_provider_id_label()}</label
-						>
+						<label for="sso-id" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_provider_id_label()}
+						</label>
 						<Tooltip
 							title="Unique machine identifier for this OIDC provider (e.g., google, azure-ad, keycloak)."
 						>
@@ -445,9 +446,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-name" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_display_name_label()}</label
-						>
+						<label for="sso-name" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_display_name_label()}
+						</label>
 						<Tooltip
 							title="User-facing button label displayed on the login screen (e.g., Google Workspace, Corporate SSO)."
 						>
@@ -464,9 +465,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-icon" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_icon_label()}</label
-						>
+						<label for="sso-icon" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_icon_label()}
+						</label>
 						<Tooltip
 							title="Iconify icon name displayed next to the sign-in button (e.g., devicon:google, mdi:microsoft-azure)."
 						>
@@ -517,9 +518,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-client-id" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_client_id_label()}</label
-						>
+						<label for="sso-client-id" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_client_id_label()}
+						</label>
 						<Tooltip
 							title="Public client identifier assigned by the identity provider application registration."
 						>
@@ -536,9 +537,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-client-secret" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_client_secret_label()}</label
-						>
+						<label for="sso-client-secret" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_client_secret_label()}
+						</label>
 						<Tooltip
 							title="Confidential client secret for token exchange. Stored securely and encrypted at rest."
 						>
@@ -557,9 +558,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-scopes" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_scopes_label()}</label
-						>
+						<label for="sso-scopes" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_scopes_label()}
+						</label>
 						<Tooltip
 							title="Space-separated OIDC scopes requested during login (standard: openid email profile)."
 						>
@@ -576,9 +577,9 @@
 
 				<div>
 					<div class="flex items-center gap-1.5 mb-1">
-						<label for="sso-redirect-uris" class="text-xs font-semibold text-(--admin-text-muted)"
-							>{sso_redirects_label()}</label
-						>
+						<label for="sso-redirect-uris" class="text-xs font-semibold text-(--admin-text-muted)">
+							{sso_redirects_label()}
+						</label>
 						<Tooltip
 							title="Authorized redirect URI callback configured in your IdP application settings."
 						>
@@ -605,10 +606,10 @@
 						class="text-current shrink-0"
 						aria-hidden="true"
 					></iconify-icon>
-					<span
-						><strong>{sso_pkce_active_strong()}</strong>{' '}
-						{sso_pkce_active_body()}</span
-					>
+					<span>
+						<strong>{sso_pkce_active_strong()}</strong>{' '}
+						{sso_pkce_active_body()}
+					</span>
 				</div>
 			</div>
 
@@ -635,8 +636,9 @@
 								<label
 									for="sso-default-role"
 									class="text-xs font-semibold text-(--admin-text-muted)"
-									>{sso_default_role_label()}</label
 								>
+									{sso_default_role_label()}
+								</label>
 								<Tooltip
 									title="Baseline local role granted to newly provisioned users who sign in via SSO."
 								>
@@ -659,9 +661,12 @@
 
 						<div>
 							<div class="flex items-center gap-1.5 mb-1">
-								<label for="sso-claim-field" class="text-xs font-semibold text-(--admin-text-muted)"
-									>{sso_claim_field_label()}</label
+								<label
+									for="sso-claim-field"
+									class="text-xs font-semibold text-(--admin-text-muted)"
 								>
+									{sso_claim_field_label()}
+								</label>
 								<Tooltip
 									title="The ID token claim inspected for role mapping (e.g., groups, roles, permissions)."
 								>
@@ -688,9 +693,11 @@
 					<!-- Rule Mapping Matrix -->
 					<div class="space-y-2">
 						<div class="flex items-center justify-between">
-							<span class="text-xs font-semibold text-(--admin-text-muted) uppercase tracking-wider"
-								>{sso_mappings_label()}</span
+							<span
+								class="text-xs font-semibold text-(--admin-text-muted) uppercase tracking-wider"
 							>
+								{sso_mappings_label()}
+							</span>
 							<Button
 								variant="ghost"
 								onclick={addMappingRule}
@@ -828,13 +835,14 @@
 								</h4>
 								<code
 									class="text-xs px-1.5 py-0.5 rounded bg-surface-500/10 text-(--admin-text-muted)"
-									>{provider.id}</code
 								>
+									{provider.id}
+								</code>
 								<Badge variant="success" class="text-xs">{sso_pkce_s256()}</Badge>
 								{#if provider.jitProvisioning !== false}
-									<Badge preset="tonal" color="tertiary" class="text-xs"
-										>JIT: {provider.defaultRole || 'user'}</Badge
-									>
+									<Badge preset="tonal" color="tertiary" class="text-xs">
+										JIT: {provider.defaultRole || 'user'}
+									</Badge>
 								{:else}
 									<Badge variant="surface" class="text-xs">{sso_jit_disabled()}</Badge>
 								{/if}

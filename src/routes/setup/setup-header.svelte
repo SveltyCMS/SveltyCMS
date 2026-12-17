@@ -110,9 +110,9 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 										class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded cursor-pointer hover:bg-(--admin-border-subtle) transition-colors font-normal!"
 									>
 										<span class="text-sm font-medium">{getLanguageName(lang)}</span>
-										<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500"
-											>{lang.toUpperCase()}</span
-										>
+										<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500">
+											{lang.toUpperCase()}
+										</span>
 									</Button>
 								{/each}
 							</div>
@@ -163,9 +163,9 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 									class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded cursor-pointer hover:bg-(--admin-border-subtle) transition-colors font-normal!"
 								>
 									<span class="text-sm font-medium">{getLanguageName(lang)}</span>
-									<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500"
-										>{lang.toUpperCase()}</span
-									>
+									<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500">
+										{lang.toUpperCase()}
+									</span>
 								</Button>
 							{/each}
 						</div>

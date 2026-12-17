@@ -360,9 +360,9 @@ It provides the following functionality:
 										>
 											<span class="truncate">{role.name}</span>
 											{#if role.isAdmin}
-												<Badge preset="filled" color="secondary" size="sm" class="ms-2 shrink-0"
-													>{access_tab_admin()}</Badge
-												>
+												<Badge preset="filled" color="secondary" size="sm" class="ms-2 shrink-0">
+													{access_tab_admin()}
+												</Badge>
 											{/if}
 										</span>
 									</div>

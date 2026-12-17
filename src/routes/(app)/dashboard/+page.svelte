@@ -1286,28 +1286,31 @@
 													variant="secondary"
 													size="sm"
 													class="text-[9px] px-1.5 py-0 leading-tight"
-													>{widget_license_freemium()}</Badge
 												>
+													{widget_license_freemium()}
+												</Badge>
 											{:else if widgetInfo?.license === 'paid'}
 												<Badge
 													variant="primary"
 													size="sm"
 													class="text-[9px] px-1.5 py-0 leading-tight"
-													>{widget_license_paid()}</Badge
 												>
+													{widget_license_paid()}
+												</Badge>
 											{:else}
 												<Badge
 													variant="surface"
 													size="sm"
 													class="text-[9px] px-1.5 py-0 leading-tight"
-													>{widget_license_free()}</Badge
 												>
+													{widget_license_free()}
+												</Badge>
 											{/if}
 										</div>
 										{#if widgetInfo?.description}
-											<span class="truncate text-[11px] text-(--admin-text-muted)"
-												>{widgetInfo.description}</span
-											>
+											<span class="truncate text-[11px] text-(--admin-text-muted)">
+												{widgetInfo.description}
+											</span>
 										{/if}
 									</div>
 								</Button>
@@ -1343,9 +1346,9 @@
 		<section class="w-full px-1 py-4" data-testid="dashboard-grid-section">
 			{#if hotCollectionLinks.length > 0}
 				<div class="w-full px-1 pb-1" data-testid="dashboard-hot-collections">
-					<span class="text-[10px] font-bold uppercase tracking-wider text-(--admin-text-muted)"
-						>{button_Collections()}</span
-					>
+					<span class="text-[10px] font-bold uppercase tracking-wider text-(--admin-text-muted)">
+						{button_Collections()}
+					</span>
 					<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
 						{#each hotCollectionLinks as link (link.id)}
 							<a
@@ -1518,9 +1521,9 @@
 											class="mb-1.5 text-tertiary-500 dark:text-primary-500"
 										></iconify-icon>
 										<span class="text-xs font-bold text-(--admin-text-body)">{preset.name}</span>
-										<span class="mt-0.5 line-clamp-2 text-[10px] text-(--admin-text-muted)"
-											>{preset.description}</span
-										>
+										<span class="mt-0.5 line-clamp-2 text-[10px] text-(--admin-text-muted)">
+											{preset.description}
+										</span>
 									</Button>
 								{/each}
 							</div>
@@ -1558,9 +1561,9 @@
 		{/if}
 		{#snippet footer()}
 			<div class="flex items-center justify-end gap-2">
-				<Button variant="ghost" onclick={() => (presetConfirmOpen = false)}
-					>{button_cancel()}</Button
-				>
+				<Button variant="ghost" onclick={() => (presetConfirmOpen = false)}>
+					{button_cancel()}
+				</Button>
 				<Button variant="primary" onclick={() => pendingPreset && applyPreset(pendingPreset.id)}>
 					{dashboard_apply_preset()}
 				</Button>

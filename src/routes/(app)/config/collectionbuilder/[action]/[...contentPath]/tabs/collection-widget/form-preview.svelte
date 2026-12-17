@@ -188,9 +188,9 @@ before saving to the database.
 	>
 		<!-- Left: Viewport Switcher -->
 		<div class="flex items-center gap-1">
-			<span class="me-2 text-xs font-semibold text-(--admin-text-muted)"
-				>{preview_viewport_label()}</span
-			>
+			<span class="me-2 text-xs font-semibold text-(--admin-text-muted)">
+				{preview_viewport_label()}
+			</span>
 			<div
 				class="flex items-center rounded-lg border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40"
 				role="group"
@@ -443,8 +443,9 @@ before saving to the database.
 										<p class="text-xs font-medium text-(--admin-text-muted)">
 											{preview_drag_drop_part1()}{' '}<span
 												class="text-tertiary-500 dark:text-primary-500 underline"
-												>{preview_browse()}</span
 											>
+												{preview_browse()}
+											</span>
 										</p>
 										<span class="text-[10px] text-(--admin-text-muted) mt-1">
 											{preview_supports_files()}

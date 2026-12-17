@@ -525,9 +525,9 @@
 					>
 						<iconify-icon icon="mdi:filter-remove-outline" width={32}></iconify-icon>
 						<p class="text-base">{mediagallery_picker_empty_filtered()}</p>
-						<Button variant="outline" size="sm" onclick={resetFilters}
-							>{mediagallery_picker_reset_filters()}</Button
-						>
+						<Button variant="outline" size="sm" onclick={resetFilters}>
+							{mediagallery_picker_reset_filters()}
+						</Button>
 					</div>
 				{:else}
 					<div class={gridClass} data-testid="media-library-grid">

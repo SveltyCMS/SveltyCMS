@@ -172,9 +172,9 @@ URL) for LCP / INP / CLS, color-coded by the Web Vitals thresholds.
 				{seo_cwv_lab_measurement({
 					timestamp: report.labMeasuredAt.slice(0, 16).replace('T', ' ')
 				})}{' '}
-				<a href="https://web.dev/vitals/" class="text-tertiary-500 underline"
-					>{seo_cwv_webdev_link()}</a
-				>
+				<a href="https://web.dev/vitals/" class="text-tertiary-500 underline">
+					{seo_cwv_webdev_link()}
+				</a>
 			</p>
 		{/if}
 	{/if}

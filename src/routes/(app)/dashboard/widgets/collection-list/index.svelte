@@ -431,9 +431,9 @@ status pills, relative timestamps, and one-click drill-down into the entry edito
 
 			<!-- Modal Actions -->
 			<div class="mt-4 flex justify-end gap-2 border-t border-surface-500/20 pt-3">
-				<Button variant="outline" onclick={() => (showSettingsModal = false)}
-					>{widget_list_cancel()}</Button
-				>
+				<Button variant="outline" onclick={() => (showSettingsModal = false)}>
+					{widget_list_cancel()}
+				</Button>
 				<Button variant="primary" onclick={saveSettings}>{widget_list_save()}</Button>
 			</div>
 		</div>

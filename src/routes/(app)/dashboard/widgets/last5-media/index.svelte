@@ -119,9 +119,9 @@
 			</div>
 		{:else if isCompact}
 			<div class="flex h-full items-center gap-2 overflow-hidden">
-				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)"
-					>{widget_media_files_count({ count: files.length })}</span
-				>
+				<span class="shrink-0 text-xs font-semibold text-(--admin-text-muted)">
+					{widget_media_files_count({ count: files.length })}
+				</span>
 				<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 				<div class="flex flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
 					{#each files.slice(0, 8) as f (f.id)}

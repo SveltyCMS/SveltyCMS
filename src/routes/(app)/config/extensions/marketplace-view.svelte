@@ -200,9 +200,9 @@
 <div class="flex flex-col gap-4" data-testid="marketplace-catalog">
 	<div class="flex flex-wrap items-end gap-3">
 		<div class="min-w-50 flex-1">
-			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-search"
-				>{mp_search()}</label
-			>
+			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-search">
+				{mp_search()}
+			</label>
 			<Input
 				id="mp-search"
 				bind:value={query}
@@ -215,9 +215,9 @@
 			/>
 		</div>
 		<div class="w-40">
-			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-type"
-				>{mp_type()}</label
-			>
+			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-type">
+				{mp_type()}
+			</label>
 			<Select
 				id="mp-type"
 				bind:value={typeFilter}
@@ -343,9 +343,10 @@
 							</a>
 						{/if}
 						{#if item.downloads != null}
-							<span class="text-xs text-(--admin-text-muted)"
-								>{item.downloads} {mp_downloads()}</span
-							>
+							<span class="text-xs text-(--admin-text-muted)">
+								{item.downloads}
+								{mp_downloads()}
+							</span>
 						{/if}
 						<Button
 							variant="ghost"
@@ -396,9 +397,9 @@
 			{licenseTarget?.name ?? 'this package'}
 			{mp_enter_license_part2()}
 		</p>
-		<label class="text-xs font-medium text-(--admin-text-muted)" for="mp-license-key"
-			>{mp_license_key()}</label
-		>
+		<label class="text-xs font-medium text-(--admin-text-muted)" for="mp-license-key">
+			{mp_license_key()}
+		</label>
 		<Input
 			id="mp-license-key"
 			bind:value={licenseKey}

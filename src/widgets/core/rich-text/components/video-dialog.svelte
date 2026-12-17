@@ -124,9 +124,9 @@
 				<p>{widget_rt_or()}</p>
 				<div class="flex w-full justify-center gap-2">
 					<Button variant="outline" class="w-full" disabled>{widget_rt_browse_locally()}</Button>
-					<Button variant="secondary" class="w-full" onclick={() => (insertUrl = true)}
-						>{widget_rt_youtube()}</Button
-					>
+					<Button variant="secondary" class="w-full" onclick={() => (insertUrl = true)}>
+						{widget_rt_youtube()}
+					</Button>
 				</div>
 			</div>
 		{/if}

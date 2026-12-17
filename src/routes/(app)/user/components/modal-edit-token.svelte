@@ -376,8 +376,10 @@ It handles token creation, updates, and deletion with proper validation and erro
 					variant="outline"
 					type="button"
 					onclick={() => closeDialog({ success: true })}
-					class="px-8">{usertoken_close()}</Button
+					class="px-8"
 				>
+					{usertoken_close()}
+				</Button>
 			</div>
 		</AdminCard>
 	{:else}
@@ -456,9 +458,9 @@ It handles token creation, updates, and deletion with proper validation and erro
 			>
 				<div class="flex items-center gap-4">
 					<!-- Cancel -->
-					<Button variant="outline" type="button" onclick={() => closeDialog()}
-						>{button_cancel()}</Button
-					>
+					<Button variant="outline" type="button" onclick={() => closeDialog()}>
+						{button_cancel()}
+					</Button>
 
 					<!-- Delete - Only show for existing tokens -->
 					{#if tokenForm.data.token}

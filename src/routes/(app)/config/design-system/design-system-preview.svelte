@@ -215,9 +215,9 @@ so preview stays in sync with Layout & Visual Style tabs.
 			<Select label="Density" bind:value={density} options={densityOptions} />
 			<Select label="Card variant" bind:value={variant} options={variantOptions} />
 			<div class="flex flex-col gap-2">
-				<span class="text-sm font-medium" style="color: var(--admin-text-body)"
-					>{dsp_color_mode()}</span
-				>
+				<span class="text-sm font-medium" style="color: var(--admin-text-body)">
+					{dsp_color_mode()}
+				</span>
 				<ThemeToggle showTooltip={false} />
 			</div>
 			{#if showAppearanceLink}
@@ -263,9 +263,9 @@ so preview stays in sync with Layout & Visual Style tabs.
 			{dsp_semantic_palettes()}
 		</h2>
 		<p class="mb-4 text-sm" style="color: var(--admin-text-muted)">
-			{dsp_utilities_map()}{' '}<code class="text-xs"
-				>{dsp_color_prefix()}-{'{palette}'}-{'{shade}'}</code
-			>{' '}
+			{dsp_utilities_map()}{' '}<code class="text-xs">
+				{dsp_color_prefix()}-{'{palette}'}-{'{shade}'}
+			</code>{' '}
 			{dsp_utilities_map_part1()}{' '}<code class="text-xs">{dsp_themes_glob()}</code>.
 		</p>
 		<div class="space-y-4">
@@ -369,13 +369,15 @@ so preview stays in sync with Layout & Visual Style tabs.
 			{dsp_motion_heading()}
 		</h2>
 		<p class="mb-4 text-sm" style="color: var(--admin-text-muted)">
-			{dsp_motion_intro_part1()}{' '}<code class="text-xs">{dsp_admin_transitions_util()}</code
-			>{' '}
+			{dsp_motion_intro_part1()}{' '}<code class="text-xs">
+				{dsp_admin_transitions_util()}
+			</code>{' '}
 			{dsp_motion_intro_part2()}
 			<code class="text-xs">{dsp_prefers_reduced_motion()}</code>{dsp_motion_intro_part3()}
 			<code class="text-xs">{dsp_adminpage_code()}</code>{' '}
-			{dsp_motion_intro_part4()}{' '}<code class="text-xs">{dsp_adminstagger_code()}</code
-			>{dsp_motion_intro_part5()}{' '}
+			{dsp_motion_intro_part4()}{' '}<code class="text-xs">
+				{dsp_adminstagger_code()}
+			</code>{dsp_motion_intro_part5()}{' '}
 			<code class="text-xs">{dsp_adminslide_code()}</code>{dsp_motion_intro_part6()}
 		</p>
 		<div
@@ -389,9 +391,9 @@ so preview stays in sync with Layout & Visual Style tabs.
 		</div>
 
 		<div class="mb-3">
-			<Button variant="tertiary" size="sm" onclick={replayMotion} leadingIcon="mdi:replay"
-				>{dsp_replay_all()}</Button
-			>
+			<Button variant="tertiary" size="sm" onclick={replayMotion} leadingIcon="mdi:replay">
+				{dsp_replay_all()}
+			</Button>
 		</div>
 
 		{#key motionDemoKey}
@@ -496,9 +498,9 @@ so preview stays in sync with Layout & Visual Style tabs.
 					{#each structuralTokens as row (row.label)}
 						<tr style="color: var(--admin-text-body)">
 							<td class="py-2 pe-4 font-medium">{row.label}</td>
-							<td class="py-2 font-mono text-xs" style="color: var(--admin-text-muted)"
-								>{row.value}</td
-							>
+							<td class="py-2 font-mono text-xs" style="color: var(--admin-text-muted)">
+								{row.value}
+							</td>
 						</tr>
 					{/each}
 				</tbody>

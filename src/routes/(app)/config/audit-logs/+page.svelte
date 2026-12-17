@@ -324,8 +324,9 @@ Features:
 				<span>Page {data.page} of {totalPages}</span>
 				<div class="flex items-center gap-2">
 					{#if data.page > 1}
-						<Button href={buildQueryUrl(data.page - 1)} variant="surface" size="sm">Previous</Button
-						>
+						<Button href={buildQueryUrl(data.page - 1)} variant="surface" size="sm">
+							Previous
+						</Button>
 					{/if}
 					{#if data.page < totalPages}
 						<Button href={buildQueryUrl(data.page + 1)} variant="surface" size="sm">Next</Button>

@@ -386,9 +386,9 @@
 			>
 				<div>
 					<span class="text-(--admin-text-muted) block">{dwv_author()}</span>
-					<span class="font-medium text-(--admin-text-body)"
-						>{detailWidget.author || 'SveltyCMS'}</span
-					>
+					<span class="font-medium text-(--admin-text-body)">
+						{detailWidget.author || 'SveltyCMS'}
+					</span>
 				</div>
 				<div>
 					<span class="text-(--admin-text-muted) block">{dwv_license_model()}</span>
@@ -403,29 +403,29 @@
 				</div>
 				<div>
 					<span class="text-(--admin-text-muted) block">{dwv_default_grid()}</span>
-					<span class="font-medium text-(--admin-text-body)"
-						>{detailWidget.defaultSize.w}
+					<span class="font-medium text-(--admin-text-body)">
+						{detailWidget.defaultSize.w}
 						{dwv_grid_cols()}
 						{detailWidget.defaultSize.h}
-						{dwv_grid_rows()}</span
-					>
+						{dwv_grid_rows()}
+					</span>
 				</div>
 			</div>
 
 			{#if detailWidget.requiresPlugin}
 				<div class="flex items-center gap-2 rounded-lg preset-tonal-warning p-2.5 text-xs">
 					<iconify-icon icon="mdi:alert-circle-outline" width="16"></iconify-icon>
-					<span
-						>{dwv_plugin_req_part1()} <strong>{detailWidget.requiresPlugin}</strong>{' '}
-						{dwv_plugin_req_part2()}</span
-					>
+					<span>
+						{dwv_plugin_req_part1()} <strong>{detailWidget.requiresPlugin}</strong>{' '}
+						{dwv_plugin_req_part2()}
+					</span>
 				</div>
 			{/if}
 
 			<div class="flex justify-end gap-2 pt-2">
-				<Button variant="outline" size="sm" onclick={() => (detailOpen = false)}
-					>{button_close()}</Button
-				>
+				<Button variant="outline" size="sm" onclick={() => (detailOpen = false)}>
+					{button_close()}
+				</Button>
 			</div>
 		</div>
 	{/if}

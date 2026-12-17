@@ -143,9 +143,9 @@ Features:
 			>
 				<span class="truncate font-medium text-sm text-(--admin-text-body)">{snapName}</span>
 				{#if nestTargetName}
-					<span class="truncate text-[11px] font-semibold text-warning-500 dark:text-warning-400"
-						>{builder_tree_inside({ name: nestTargetName })}</span
-					>
+					<span class="truncate text-[11px] font-semibold text-warning-500 dark:text-warning-400">
+						{builder_tree_inside({ name: nestTargetName })}
+					</span>
 				{/if}
 			</div>
 		</div>

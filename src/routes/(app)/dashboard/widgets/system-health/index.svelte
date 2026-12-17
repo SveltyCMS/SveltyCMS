@@ -199,12 +199,13 @@
 								class="text-lg {overallColor}"
 							></iconify-icon>
 							<div>
-								<span class="font-semibold capitalize {overallColor}"
-									>{healthData.overallStatus}</span
-								>
-								<span class="text-(--admin-text-muted) ms-1"
-									>{dashboard_health_uptime()} {formatUptime(healthData.uptime)}</span
-								>
+								<span class="font-semibold capitalize {overallColor}">
+									{healthData.overallStatus}
+								</span>
+								<span class="text-(--admin-text-muted) ms-1">
+									{dashboard_health_uptime()}
+									{formatUptime(healthData.uptime)}
+								</span>
 							</div>
 						</div>
 
@@ -225,9 +226,9 @@
 														: 'bg-warning-500'}"
 											></span>
 										</span>
-										<span class="text-[10px] opacity-80"
-											>{formatServiceName(name).substring(0, 2)}</span
-										>
+										<span class="text-[10px] opacity-80">
+											{formatServiceName(name).substring(0, 2)}
+										</span>
 									</div>
 								</Tooltip>
 							{/each}
@@ -288,8 +289,9 @@
 											{/if}
 											<span
 												class="text-sm font-semibold truncate text-(--admin-text-muted) dark:text-surface-100"
-												>{formatServiceName(name)}</span
 											>
+												{formatServiceName(name)}
+											</span>
 										</div>
 										<Tooltip title={service.message} positioning={{ placement: 'top' }}>
 											<div class="text-xs text-(--admin-text-muted) line-clamp-1 mt-0.5">

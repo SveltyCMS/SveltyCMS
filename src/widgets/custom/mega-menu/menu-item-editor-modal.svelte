@@ -74,9 +74,9 @@ menu item at a specific level. Uses the standard widget loading system.
 			<h2 class="text-2xl font-bold text-(--admin-text-body)">
 				{widget_menu_item_title({ action: meta.isNew ? 'Add' : 'Edit' })}
 			</h2>
-			<span class="text-xs font-medium uppercase tracking-wider text-surface-500"
-				>{widget_menu_level_config({ level: meta.level + 1 })}</span
-			>
+			<span class="text-xs font-medium uppercase tracking-wider text-surface-500">
+				{widget_menu_level_config({ level: meta.level + 1 })}
+			</span>
 		</div>
 		<Button
 			variant="surface"

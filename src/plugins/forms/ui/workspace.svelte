@@ -175,9 +175,9 @@
 				<h2 class="text-base font-semibold">How submissions work</h2>
 				<p class="mt-2 text-sm text-(--admin-text-muted)">
 					Forms adds no public endpoint. The embed below posts to the existing
-					<code class="rounded bg-(--admin-bg-chip) px-1 py-0.5 text-xs"
-						>{'/api/forms/<collection>'}</code
-					>
+					<code class="rounded bg-(--admin-bg-chip) px-1 py-0.5 text-xs">
+						{'/api/forms/<collection>'}
+					</code>
 					handler, which stores submissions in the target collection.
 				</p>
 				<p class="mt-3 rounded border border-warning-500/40 bg-warning-500/10 p-3 text-sm">
@@ -194,9 +194,9 @@
 				{:else if loadError}
 					<div class="py-8 text-center" role="alert">
 						<p class="text-sm text-error-500">{loadError}</p>
-						<Button variant="tertiary" size="sm" class="mt-3" onclick={loadDefinitions}
-							>Retry</Button
-						>
+						<Button variant="tertiary" size="sm" class="mt-3" onclick={loadDefinitions}>
+							Retry
+						</Button>
 					</div>
 				{:else if definitions.length === 0}
 					<p class="py-8 text-center text-sm text-(--admin-text-muted)">
@@ -204,8 +204,10 @@
 						<a
 							class="underline"
 							href="/collections/{FORMS_DEFINITIONS_COLLECTION}"
-							data-preload="hover">{FORMS_DEFINITIONS_COLLECTION}</a
-						> collection.
+							data-preload="hover"
+						>
+							{FORMS_DEFINITIONS_COLLECTION}
+						</a> collection.
 					</p>
 				{:else}
 					<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Form definitions">
@@ -220,9 +222,9 @@
 								onclick={() => (selectedId = definition._id)}
 							>
 								{definition.name ?? definition._id}
-								<span class="ms-2 text-xs text-(--admin-text-muted)"
-									>{definition.targetCollection ?? 'no target'}</span
-								>
+								<span class="ms-2 text-xs text-(--admin-text-muted)">
+									{definition.targetCollection ?? 'no target'}
+								</span>
 							</button>
 						{/each}
 					</div>
@@ -248,8 +250,10 @@
 									size="sm"
 									disabled={busy || !embedSnippet}
 									aria-label="Copy embed snippet"
-									onclick={copyEmbed}>Copy embed snippet</Button
+									onclick={copyEmbed}
 								>
+									Copy embed snippet
+								</Button>
 							</div>
 
 							{#if embedSnippet}

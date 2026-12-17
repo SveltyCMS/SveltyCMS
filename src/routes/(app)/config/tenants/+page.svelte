@@ -362,11 +362,11 @@
 									</td>
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
 										<div class="flex flex-col text-xs">
-											<span
-												>{formatBytes(tenant.usage.storageBytes)} / {formatBytes(
+											<span>
+												{formatBytes(tenant.usage.storageBytes)} / {formatBytes(
 													tenant.quota.maxStorageBytes
-												)}</span
-											>
+												)}
+											</span>
 											<progress
 												class="progress mt-1 h-1 w-16"
 												value={tenant.usage.storageBytes}
@@ -374,13 +374,14 @@
 											></progress>
 										</div>
 									</td>
-									<td class="{SMART_TABLE_TD} text-start! px-4!"
-										>{tenant.usage.collectionsCount} / {tenant.quota.maxCollections}</td
-									>
+									<td class="{SMART_TABLE_TD} text-start! px-4!">
+										{tenant.usage.collectionsCount} / {tenant.quota.maxCollections}
+									</td>
 									<td
 										class="{SMART_TABLE_TD} text-start! px-4! text-xs font-bold uppercase text-(--admin-text-muted)"
-										>{tenant.plan}</td
 									>
+										{tenant.plan}
+									</td>
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
 										{formatDate(tenant.createdAt, page.data.systemLanguage)}
 									</td>
@@ -427,9 +428,9 @@
 							{/each}
 							{#if tenants.length === 0}
 								<tr>
-									<td colspan="8" class="{SMART_TABLE_TD} py-10! text-(--admin-text-muted)"
-										>No tenants found.</td
-									>
+									<td colspan="8" class="{SMART_TABLE_TD} py-10! text-(--admin-text-muted)">
+										No tenants found.
+									</td>
 								</tr>
 							{/if}
 						</tbody>

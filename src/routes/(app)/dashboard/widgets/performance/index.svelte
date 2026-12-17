@@ -137,8 +137,9 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="text-xs font-medium text-primary-600 hover:text-primary-600 dark:text-primary-500"
-				>{dashboard_ext_upgrade_arrow()}</a
 			>
+				{dashboard_ext_upgrade_arrow()}
+			</a>
 		</div>
 	</BaseWidget>
 {:else}
@@ -330,17 +331,17 @@
 									class="flex justify-between items-center bg-surface-500/10 dark:bg-surface-800 rounded px-4 py-2.5 border border-transparent dark:border-(--admin-border-default)"
 								>
 									<span class="text-(--admin-text-muted)">{widget_perf_total()}</span>
-									<span class="font-mono font-semibold tabular-nums text-(--admin-text-body)"
-										>{formatNumber(metrics.requests.total)}</span
-									>
+									<span class="font-mono font-semibold tabular-nums text-(--admin-text-body)">
+										{formatNumber(metrics.requests.total)}
+									</span>
 								</div>
 								<div
 									class="flex justify-between items-center bg-surface-500/10 dark:bg-surface-800 rounded px-4 py-2.5 border border-transparent dark:border-(--admin-border-default)"
 								>
 									<span class="text-(--admin-text-muted)">{widget_perf_errors()}</span>
-									<span class="font-mono font-semibold tabular-nums text-error-500"
-										>{metrics.requests.errors}</span
-									>
+									<span class="font-mono font-semibold tabular-nums text-error-500">
+										{metrics.requests.errors}
+									</span>
 								</div>
 							</div>
 
@@ -359,25 +360,25 @@
 											<span class="text-(--admin-text-muted)">{widget_perf_memory_used()}</span>
 											<span class="font-mono text-(--admin-text-body) tabular-nums">
 												{formatMemory(metrics.system.memory.used)}
-												<span class="text-xs text-(--admin-text-muted)"
-													>/ {formatMemory(metrics.system.memory.total)}</span
-												>
+												<span class="text-xs text-(--admin-text-muted)">
+													/ {formatMemory(metrics.system.memory.total)}
+												</span>
 											</span>
 										</div>
 										<div class="flex justify-between">
 											<span class="text-(--admin-text-muted)">{widget_perf_uptime()}</span>
-											<span class="font-mono text-(--admin-text-body) tabular-nums"
-												>{formatUptime(metrics.system.uptime)}</span
-											>
+											<span class="font-mono text-(--admin-text-body) tabular-nums">
+												{formatUptime(metrics.system.uptime)}
+											</span>
 										</div>
 										{#if size.w >= 2}
 											<div
 												class="flex justify-between border-t border-(--admin-border-default) pt-2.5 mt-1"
 											>
 												<span class="text-(--admin-text-muted)">{widget_perf_node()}</span>
-												<span class="font-mono text-xs text-(--admin-text-muted)"
-													>{metrics.system.nodeVersion}</span
-												>
+												<span class="font-mono text-xs text-(--admin-text-muted)">
+													{metrics.system.nodeVersion}
+												</span>
 											</div>
 										{/if}
 									</div>
@@ -391,12 +392,12 @@
 								class="flex justify-between items-center text-[10px] text-(--admin-text-muted) pt-2 border-t border-(--admin-border-default) px-1"
 							>
 								<span>{widget_perf_tracked_since()}</span>
-								<span class="font-mono font-medium"
-									>{formatDateTime(metrics.lastReset, {
+								<span class="font-mono font-medium">
+									{formatDateTime(metrics.lastReset, {
 										dateStyle: 'short',
 										timeStyle: 'short'
-									})}</span
-								>
+									})}
+								</span>
 							</div>
 						{/if}
 					{/if}

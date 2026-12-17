@@ -359,9 +359,9 @@
 					</Badge>
 				{/if}
 				{#if field?.suffix}
-					<span class="text-(--admin-text-muted)" aria-label={`${field.suffix} suffix`}
-						>{field?.suffix}</span
-					>
+					<span class="text-(--admin-text-muted)" aria-label={`${field.suffix} suffix`}>
+						{field?.suffix}
+					</span>
 				{/if}
 			</div>
 		{/if}
