@@ -260,6 +260,15 @@ See [License Gate Inventory](../reference/security/license-endpoint-inventory.md
 The same workflow covers a first release and an update. An update is just a new
 `version` (and, if needed, a new `sveltycms` range) for an existing slug.
 
+### 0. Generate a starter for a new extension
+
+```bash
+bun run extension:generate plugin pagespeed
+bun run extension:generate widget phone-number
+```
+
+`extension:generate <type> <name> [rootDir]` creates `src/plugins/<name>`, `src/widgets/custom/<name>` or `src/routes/(app)/dashboard/widgets/<name>` with its manifest, definition, README and a test, ready for `extension:extract`.
+
 ### 1. Extract a portable package
 
 ```bash

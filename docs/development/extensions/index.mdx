@@ -306,6 +306,10 @@ The static scan reads source text and never imports extension code, so a malicio
 bun run test:unit
 bun run test:extensions
 
+bun run extension:generate widget phone-number
+bun run extension:generate dashboard request-rate
+bun run extension:generate plugin my-plugin
+
 bun run extension:extract widget phone-number
 bun run extension:extract dashboard request-rate
 bun run extension:extract plugin my-plugin
@@ -314,7 +318,7 @@ bun run lint:marketplace
 bun run extension:manifests
 ```
 
-`extension:extract <type> <name> [outputDir]` accepts `widget`, `dashboard`, or `plugin`. `extension:manifests` regenerates every plugin's `plugin.json` from its live `definePlugin({ metadata })`; when a module cannot be imported (it uses runes) the generator parses the `metadata:` block from source instead, and it always overwrites `cmsVersionRange` with `>=<host version>`.
+`extension:generate <type> <name> [rootDir]` scaffolds the folder shape the extractor resolves (manifest, definition, README and a colocated test), so a new extension starts from a valid package instead of an empty directory. `extension:extract <type> <name> [outputDir]` accepts `widget`, `dashboard`, or `plugin`. `extension:manifests` regenerates every plugin's `plugin.json` from its live `definePlugin({ metadata })`; when a module cannot be imported (it uses runes) the generator parses the `metadata:` block from source instead, and it always overwrites `cmsVersionRange` with `>=<host version>`.
 
 `lint:marketplace` runs the catalog sync, `marketplace:conformance` and
 `marketplace:safety` together; `bun run check` runs the static safety gate **and**
