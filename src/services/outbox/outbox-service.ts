@@ -221,6 +221,8 @@ class OutboxServiceImpl {
 
   private pollInterval: ReturnType<typeof setInterval> | null = null;
   private isProcessing = false;
+  /** Settles when the in-flight pass finishes; lets concurrent callers wait. */
+  private activeBatch: Promise<void> | null = null;
   /** Non-transactional emit buffer — one insertMany instead of N mutex inserts. */
   private emitBuffer: OutboxEvent[] = [];
   private emitFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -491,27 +493,37 @@ class OutboxServiceImpl {
     batchSize = 50,
   ): Promise<{ processed: number; delivered: number; failed: number }> {
     const empty = { processed: 0, delivered: 0, failed: 0 };
-    if (this.isProcessing) return empty;
+    // A pass may already be in flight (poll tick, immediate kick after a
+    // buffered flush, or a concurrent caller). Returning zeros right away
+    // told those callers the outbox was empty and silently skipped their
+    // drain — kernel chaos test saw {0,0,0} while an event was pending.
+    // Wait for the in-flight pass to settle, then run our own batch.
+    while (this.activeBatch) {
+      await this.activeBatch;
+    }
     this.isProcessing = true;
-
-    const db = getDb();
-    if (!db) {
-      this.isProcessing = false;
-      logger.debug("[Outbox] processBatch skipped: database not available");
-      return empty;
-    }
-
-    // Buffered emits must reach the DB before this tick processes events —
-    // otherwise events emitted milliseconds ago are invisible to the batch.
-    if (this.emitBuffer.length > 0) {
-      await this.flushEmitBuffer();
-    }
+    let settleActive!: () => void;
+    this.activeBatch = new Promise<void>((resolve) => {
+      settleActive = resolve;
+    });
 
     let delivered = 0;
     let failed = 0;
     let processed = 0;
 
     try {
+      const db = getDb();
+      if (!db) {
+        logger.debug("[Outbox] processBatch skipped: database not available");
+        return empty;
+      }
+
+      // Buffered emits must reach the DB before this tick processes events —
+      // otherwise events emitted milliseconds ago are invisible to the batch.
+      if (this.emitBuffer.length > 0) {
+        await this.flushEmitBuffer();
+      }
+
       // Over-fetch so backoff-skipped events don't starve the batch
       const pendingEvents = await this._fetchPending(db, batchSize * 3);
       const ready = pendingEvents.filter((e) => isOutboxEventReady(e)).slice(0, batchSize);
@@ -566,6 +578,8 @@ class OutboxServiceImpl {
       logger.error("[Outbox] Batch processing error:", error);
     } finally {
       this.isProcessing = false;
+      this.activeBatch = null;
+      settleActive();
     }
 
     return { processed, delivered, failed };

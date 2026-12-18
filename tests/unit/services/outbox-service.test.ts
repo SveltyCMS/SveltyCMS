@@ -371,6 +371,48 @@ describe("outboxService.processBatch", () => {
     expect(stats.processed).toBe(0);
     expect(publishMock).not.toHaveBeenCalled();
   });
+
+  it("waits for an in-flight pass, then runs its own batch (never returns a silent zero)", async () => {
+    const first = makeEvent({ _id: "evt-1" });
+    const second = makeEvent({ _id: "evt-2" });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    findManyMock.mockResolvedValueOnce({ success: true, data: [first] });
+    findManyMock.mockResolvedValueOnce({ success: true, data: [second] });
+    publishMock.mockImplementationOnce(() => gate);
+    publishMock.mockResolvedValue(undefined);
+    webhookTriggerMock.mockResolvedValue(undefined);
+    updateMock.mockResolvedValue({ success: true });
+
+    // Pass 1 is held open inside _deliverEffects by the publish gate.
+    const inFlight = outboxService.processBatch(10);
+    await vi.waitFor(() => expect(findManyMock).toHaveBeenCalledTimes(1));
+
+    // A concurrent caller must not get {0,0,0} while the lock is held: it
+    // waits for pass 1 and then drains its own backlog.
+    const queued = outboxService.processBatch(10);
+    let queuedSettled = false;
+    void queued.then(() => {
+      queuedSettled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(queuedSettled).toBe(false);
+
+    release();
+    const [firstStats, queuedStats] = await Promise.all([inFlight, queued]);
+    expect(firstStats).toMatchObject({ processed: 1, delivered: 1, failed: 0 });
+    expect(queuedStats).toMatchObject({ processed: 1, delivered: 1, failed: 0 });
+    expect(findManyMock).toHaveBeenCalledTimes(2);
+    expect(updateMock).toHaveBeenCalledWith(
+      "svelty_outbox",
+      "evt-2",
+      expect.objectContaining({ status: "delivered" }),
+      expect.anything(),
+    );
+  });
 });
 
 describe("outboxService.cleanup", () => {
