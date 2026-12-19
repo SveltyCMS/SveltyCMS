@@ -6,7 +6,7 @@ order: 7
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-12"
+updated: "2026-12-19"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-226 files in the `plugins` area.
+224 files in the `plugins` area.
 
 | File | Description |
 | :--- | :--- |
@@ -83,7 +83,6 @@ tags:
 | `src/plugins/editable-website/license-gate.server.ts` | Server-side license gate for Live Preview bridge APIs only. |
 | `src/plugins/editable-website/license-gate.ts` | Shared constants and client license status for the Editable Website bridge. |
 | `src/plugins/editable-website/live-preview.svelte` | Live Preview with bidirectional handshake and visual editing. |
-| `src/plugins/editable-website/preview-bridge.ts` | Browser-side preview bridge for the Editable Website plugin. |
 | `src/plugins/editable-website/protocol.ts` | Helpers for the editable-website postMessage protocol. |
 | `src/plugins/editable-website/stega.ts` | Steganography cleaning utilities for preview content. |
 | `src/plugins/editable-website/types.ts` | Type definitions for communication between CMS and Live Preview. |
@@ -101,9 +100,8 @@ tags:
 | `src/plugins/pagespeed/components/score.svelte` | PageSpeed Score Display. |
 | `src/plugins/pagespeed/index.server.ts` | Server-only logic for PageSpeed plugin (migrations and hooks). |
 | `src/plugins/pagespeed/index.ts` | Google PageSpeed Insights integration for performance monitoring. |
-| `src/plugins/pagespeed/service.ts` | Google PageSpeed Insights API integration and data management. |
+| `src/plugins/pagespeed/service.ts` | Google PageSpeed Insights cached result retrieval. |
 | `src/plugins/pagespeed/types.ts` | Type definitions for Google PageSpeed Insights plugin |
-| `src/plugins/pagespeed/url-utils.ts` | URL derivation and validation utilities for PageSpeed plugin. |
 | `src/plugins/plugin-page-registry.svelte.ts` | Registry of plugin-contributed admin pages and their nav items. |
 | `src/plugins/plugin-route-registry.ts` | Runtime table for 'definePlugin' '&#123; type: "route" &#125;' parts. |
 | `src/plugins/plugin-server-registry.ts` | Maps plugin ids to server action modules for '/api/plugins/[pluginId]'. |

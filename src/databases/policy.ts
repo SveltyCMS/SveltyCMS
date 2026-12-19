@@ -54,10 +54,6 @@ export interface WritePolicy {
 /** Combined data-access policy. */
 export type DataAccessPolicy = ReadPolicy & WritePolicy;
 
-/** Safe defaults — product code never needs to pass a policy explicitly. */
-export const DEFAULT_READ_POLICY: ReadPolicy = {};
-export const DEFAULT_WRITE_POLICY: WritePolicy = {};
-
 /**
  * Expand a policy into the flat options the adapters consume.
  * The ONLY place policy fields map to option flags — adding a new flag here

@@ -78,4 +78,25 @@ describe("buildFieldSkeleton", () => {
     expect(buildFieldSkeleton(null, null, { locale: "en", isNewEntry: true })).toEqual({});
     expect(buildFieldSkeleton(undefined, [], { locale: "en", isNewEntry: true })).toEqual({});
   });
+
+  it("seeds every switchable locale so a language switch never binds undefined (ENTRY-09)", () => {
+    const markdownFields = [
+      {
+        db_fieldName: "body",
+        label: "Body",
+        widget: { Name: "Markdown" },
+        translated: true,
+      },
+    ];
+
+    // Existing entry only has English; opening the editor in German must still
+    // give the Markdown widget a string (its `$bindable(null)` fallback throws on undefined).
+    const skeleton = buildFieldSkeleton({ _id: "abc", body: { en: "# Hello" } }, markdownFields, {
+      locale: "de",
+      locales: ["en", "de"],
+      isNewEntry: false,
+    });
+
+    expect(skeleton.body).toEqual({ en: "# Hello", de: "" });
+  });
 });

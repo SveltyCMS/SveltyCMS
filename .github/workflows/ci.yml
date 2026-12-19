@@ -657,6 +657,15 @@ jobs:
           fi
           export TEST_API_SECRET
           set -o pipefail
+          # A severe p95 regression on a hot path this PR touched fails even under
+          # the warn-only policy (ci-regression-gate). The first baseline-building
+          # run stays warn-only: a first observation cannot be a regression.
+          if [ -n "${{ github.event.pull_request.number }}" ]; then
+            BENCHMARK_CHANGED_FILES=$(gh api --paginate \
+              "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+              --jq '.[].filename' | paste -sd, -)
+            export BENCHMARK_CHANGED_FILES
+          fi
           bun run scripts/runs/run-core-benchmarks.ts --db=${{ matrix.db }} 2>&1 | tee bench-output.log
 
       - name: Upload benchmark report

@@ -3,7 +3,8 @@
  * @description Adversarial security: session fixation, cookie poisoning, bypass attempts.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { handleAuthentication, clearAllSessionCaches } from "@src/hooks/handle-authentication";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 
 vi.mock("$app/environment", () => ({ dev: true, browser: false }));

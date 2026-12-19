@@ -51,8 +51,9 @@ Pintura-style annotate bottom dock — single centered row with colors, text, an
 		>
 			<span
 				class="text-[10px] font-normal text-(--editor-chrome-text) opacity-80 lowercase whitespace-nowrap"
-				>line</span
 			>
+				line
+			</span>
 			<label class="relative block size-5.5 shrink-0 cursor-pointer" title="Stroke color">
 				<input
 					aria-label="Annotation color"
@@ -73,8 +74,9 @@ Pintura-style annotate bottom dock — single centered row with colors, text, an
 		>
 			<span
 				class="text-[10px] font-normal text-(--editor-chrome-text) opacity-80 lowercase whitespace-nowrap"
-				>fill</span
 			>
+				fill
+			</span>
 			<label class="relative block size-5.5 shrink-0 cursor-pointer" title="Fill color">
 				<input
 					aria-label="Font size"
@@ -96,8 +98,9 @@ Pintura-style annotate bottom dock — single centered row with colors, text, an
 			>
 				<span
 					class="text-[10px] font-normal text-(--editor-chrome-text) opacity-80 lowercase whitespace-nowrap"
-					>text</span
 				>
+					text
+				</span>
 				<input
 					aria-label="Stroke width"
 					id="annotation-text"

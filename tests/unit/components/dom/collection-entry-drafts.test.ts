@@ -209,9 +209,9 @@ describe("entry editor — autosave writes a draft", () => {
 describe("entry editor — resume offer", () => {
   it("shows the banner from the server read without applying anything", async () => {
     const { target } = mountCreate(RESUME);
-    await settle();
-
-    expect(target.querySelector('[data-testid="draft-resume-banner"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-testid="draft-resume-banner"]')).not.toBeNull();
+    });
     // The server loader already read this draft: no duplicate client fetch.
     expect(api.getDraft).not.toHaveBeenCalled();
     // A draft is an offer — the form still holds the empty skeleton.
@@ -221,7 +221,9 @@ describe("entry editor — resume offer", () => {
 
   it("restores the draft into the form without creating an entry", async () => {
     const { target } = mountCreate(RESUME);
-    await settle();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-testid="draft-resume-restore"]')).not.toBeNull();
+    });
 
     await click(target.querySelector('[data-testid="draft-resume-restore"]'));
 
@@ -237,13 +239,14 @@ describe("entry editor — resume offer", () => {
 
   it("discards the draft and keeps the empty baseline when Discard is clicked", async () => {
     const { target } = mountCreate(RESUME);
-    await settle();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-testid="draft-resume-discard"]')).not.toBeNull();
+    });
 
     await click(target.querySelector('[data-testid="draft-resume-discard"]'));
-    await settle();
-    await settle();
-
-    expect(api.discardDraft).toHaveBeenCalledWith(COLLECTION, "draft-1");
+    await vi.waitFor(() => {
+      expect(api.discardDraft).toHaveBeenCalledWith(COLLECTION, "draft-1");
+    });
     expect(target.querySelector('[data-testid="draft-resume-banner"]')).toBeNull();
     // Discard is not Restore: the form is untouched.
     expect(formState().title).toBeNull();
@@ -252,9 +255,11 @@ describe("entry editor — resume offer", () => {
 
   it("leaves an ordinary open unchanged when there is no draft", async () => {
     const { target } = mountCreate(null);
+    await vi.waitFor(() => {
+      expect(api.getDraft).toHaveBeenCalledTimes(1);
+    });
     await settle();
 
-    expect(api.getDraft).toHaveBeenCalledTimes(1);
     expect(api.getDraft).toHaveBeenCalledWith(COLLECTION, undefined);
     expect(target.querySelector('[data-testid="draft-resume-banner"]')).toBeNull();
     expect(formState().title).toBeNull();
@@ -265,7 +270,9 @@ describe("entry editor — resume offer", () => {
 describe("entry editor — draft lifecycle after a commit", () => {
   it("discards a restored new-entry draft by its own id after the entry is created", async () => {
     const { target } = mountCreate(RESUME);
-    await settle();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-testid="draft-resume-restore"]')).not.toBeNull();
+    });
     await click(target.querySelector('[data-testid="draft-resume-restore"]'));
 
     // The new row's id names an entry the draft never belonged to.
@@ -275,10 +282,9 @@ describe("entry editor — draft lifecycle after a commit", () => {
         detail: { collectionId: COLLECTION, entryId: "entry-new" },
       }),
     );
-    await settle();
-    await settle();
-
-    expect(api.discardDraft).toHaveBeenCalledWith(COLLECTION, "draft-1");
+    await vi.waitFor(() => {
+      expect(api.discardDraft).toHaveBeenCalledWith(COLLECTION, "draft-1");
+    });
     expect(api.discardDraftsForEntry).not.toHaveBeenCalled();
   });
 
@@ -300,11 +306,10 @@ describe("entry editor — draft lifecycle after a commit", () => {
       entries: [{ _id: "entry-1", title: "Live title", status: "publish" }],
       pagination: { totalItems: 1, pagesCount: 1, currentPage: 1, pageSize: 10 },
     });
-    await settle();
-    await settle();
-
-    expect(api.getDraft).toHaveBeenCalledWith(COLLECTION, "entry-1");
-    expect(target.querySelector('[data-testid="draft-resume-banner"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(api.getDraft).toHaveBeenCalledWith(COLLECTION, "entry-1");
+      expect(target.querySelector('[data-testid="draft-resume-restore"]')).not.toBeNull();
+    });
 
     await click(target.querySelector('[data-testid="draft-resume-restore"]'));
     // The restored form keeps the LIVE id — never the draft row's own id.
@@ -317,10 +322,9 @@ describe("entry editor — draft lifecycle after a commit", () => {
         detail: { collectionId: COLLECTION, entryId: "entry-1" },
       }),
     );
-    await settle();
-    await settle();
-
-    expect(api.discardDraftsForEntry).toHaveBeenCalledWith(COLLECTION, "entry-1");
+    await vi.waitFor(() => {
+      expect(api.discardDraftsForEntry).toHaveBeenCalledWith(COLLECTION, "entry-1");
+    });
     expect(api.discardDraft).not.toHaveBeenCalled();
   });
 

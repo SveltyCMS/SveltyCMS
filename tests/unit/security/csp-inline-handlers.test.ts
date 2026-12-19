@@ -28,7 +28,7 @@ vi.mock("@src/databases/db", () => ({
   getDb: () => ({ auth: { deleteSession: samlMocks.deleteSession } }),
 }));
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: samlMocks.invalidateSessionCache,
 }));
 

@@ -1063,8 +1063,9 @@ offset within the row on the native `dragover` event — that event carries
 			>
 				<iconify-icon icon="mdi:unfold-more-horizontal" width={20} aria-hidden="true"
 				></iconify-icon>
-				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold">{builder_expand_all()}</span
-				>
+				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold">
+					{builder_expand_all()}
+				</span>
 			</Button>
 		</SystemTooltip>
 		<SystemTooltip title={builder_collapse_all_aria()}>
@@ -1077,27 +1078,27 @@ offset within the row on the native `dragover` event — that event carries
 			>
 				<iconify-icon icon="mdi:unfold-less-horizontal" width={20} aria-hidden="true"
 				></iconify-icon>
-				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold"
-					>{builder_collapse_all()}</span
-				>
+				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold">
+					{builder_collapse_all()}
+				</span>
 			</Button>
 		</SystemTooltip>
 		{#if treeStats.collections > 0 || treeStats.categories > 0}
 			<div
 				class="hidden sm:flex items-center px-2 py-1 rounded bg-surface-500/10 text-xs font-medium text-(--admin-text-muted)"
 			>
-				<span
-					>{treeStats.collections === 1
+				<span>
+					{treeStats.collections === 1
 						? builder_stat_collections_singular({ count: treeStats.collections })
-						: builder_stat_collections_plural({ count: treeStats.collections })}</span
-				>
+						: builder_stat_collections_plural({ count: treeStats.collections })}
+				</span>
 				{#if treeStats.categories > 0}
 					<span class="mx-1.5 opacity-40">·</span>
-					<span
-						>{treeStats.categories === 1
+					<span>
+						{treeStats.categories === 1
 							? builder_stat_categories_singular({ count: treeStats.categories })
-							: builder_stat_categories_plural({ count: treeStats.categories })}</span
-					>
+							: builder_stat_categories_plural({ count: treeStats.categories })}
+					</span>
 				{/if}
 			</div>
 		{/if}
@@ -1256,9 +1257,9 @@ offset within the row on the native `dragover` event — that event carries
 			</h3>
 			<p class="text-xs text-(--admin-text-muted) mb-4">
 				{builder_tags_for()}
-				<span class="font-semibold text-tertiary-500 dark:text-primary-500"
-					>{activeItemForTagging.name}</span
-				>
+				<span class="font-semibold text-tertiary-500 dark:text-primary-500">
+					{activeItemForTagging.name}
+				</span>
 			</p>
 
 			<div class="space-y-4">
@@ -1280,9 +1281,9 @@ offset within the row on the native `dragover` event — that event carries
 					aria-describedby="board-tags-help"
 					data-testid="board-tags-input"
 				/>
-				<span id="board-tags-help" class="text-[11px] text-(--admin-text-muted) mt-1 block"
-					>{builder_tag_help()}</span
-				>
+				<span id="board-tags-help" class="text-[11px] text-(--admin-text-muted) mt-1 block">
+					{builder_tag_help()}
+				</span>
 
 				{#if collectionMetadata.getTags(activeItemForTagging.id).length}
 					<div class="flex flex-wrap gap-1.5 mt-3">
@@ -1303,17 +1304,19 @@ offset within the row on the native `dragover` event — that event carries
 											.join(', ');
 									}}
 									class="rounded-full p-0.5 hover:text-error-500"
-									aria-label={builder_remove_tag({ tag })}>&times;</Button
+									aria-label={builder_remove_tag({ tag })}
 								>
+									&times;
+								</Button>
 							</span>
 						{/each}
 					</div>
 				{/if}
 
 				<div class="flex justify-end gap-2 mt-6">
-					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}
-						>{button_cancel()}</Button
-					>
+					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}>
+						{button_cancel()}
+					</Button>
 					<Button
 						variant="tertiary"
 						type="button"
@@ -1325,8 +1328,10 @@ offset within the row on the native `dragover` event — that event carries
 								.filter(Boolean);
 							collectionMetadata.setTags(activeItemForTagging!.id, parsed);
 							showTagModal = false;
-						}}>{button_save()}</Button
+						}}
 					>
+						{button_save()}
+					</Button>
 				</div>
 			</div>
 		</AdminCard>

@@ -10,6 +10,7 @@
  */
 
 import { AppError } from "@utils/error-handling";
+import { normalizeHttpMethod } from "@utils/http/method";
 import { hasPermissionWithRoles, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import {
   getStaticPermissionBit,
@@ -76,7 +77,7 @@ export function resolveApiRoute(
   pathname: string,
 ): ApiRouteContext {
   const testBypass = locals.__testBypass === true;
-  const upperMethod = method.toUpperCase();
+  const upperMethod = normalizeHttpMethod(method);
   const cached = locals.__apiRoute;
   if (
     cached &&

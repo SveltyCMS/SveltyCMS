@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Component } from "svelte";
 import Fields from "@src/components/collection-display/fields.svelte";
 import TokenPicker from "@src/components/token-picker.svelte";
+import { page } from "$app/state";
 import MockWidgetInput from "./mocks/mock-widget-input.svelte";
 import { validationStore } from "@src/stores/validation-store.svelte";
 import { collections } from "@src/stores/collection-store.svelte";
@@ -391,5 +392,53 @@ describe("entry fields showIf and requiredIf DOM interactions", () => {
     const headlineInput = target.querySelector<HTMLInputElement>('[data-testid="input-headline"]');
     expect(headlineInput?.value).toMatch(/^\{\{.*\}\}$/);
     expect((collections.activeValue as Record<string, unknown>)?.headline).toMatch(/^\{\{.*\}\}$/);
+  });
+
+  it("disables a write-denied field while leaving allowed fields editable (ENTRY-13)", async () => {
+    const schema: Schema = {
+      _id: "secrets_col" as any,
+      name: "Secrets",
+      slug: "secrets",
+      fields: [
+        {
+          db_fieldName: "title",
+          label: "Title",
+          widget: { Name: "Input" } as any,
+          required: false,
+          translated: false,
+        },
+        {
+          db_fieldName: "secret",
+          label: "Secret",
+          widget: { Name: "Input" } as any,
+          required: false,
+          translated: false,
+        },
+      ],
+    };
+
+    // The server marks the Secret path write-denied for this actor.
+    (page.data as Record<string, unknown>).fieldWriteDenied = ["secret"];
+    collections.activeValue = { title: "public", secret: "stored" };
+    try {
+      const { target, cleanup } = renderComponent(FieldsComponent, {
+        collection: schema,
+        fields: schema.fields,
+      });
+      cleanupFn = cleanup;
+      await settle();
+
+      const secret = target.querySelector<HTMLInputElement>('[data-testid="input-secret"]');
+      const title = target.querySelector<HTMLInputElement>('[data-testid="input-title"]');
+      expect(secret).not.toBeNull();
+      expect(title).not.toBeNull();
+      // The denied field stays visible (its stored value is part of the record)
+      // but is disabled by its wrapping fieldset; the allowed field is not.
+      expect(secret!.matches(":disabled")).toBe(true);
+      expect(secret!.closest("fieldset")?.disabled).toBe(true);
+      expect(title!.matches(":disabled")).toBe(false);
+    } finally {
+      delete (page.data as Record<string, unknown>).fieldWriteDenied;
+    }
   });
 });

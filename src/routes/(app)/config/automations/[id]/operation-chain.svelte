@@ -176,8 +176,10 @@ config forms never enter the initial chunk.
 	</div>
 	<p class="text-sm opacity-60">
 		{automation_chain_hint_part1()}{' '}<code
-			class="px-1 py-0.5 bg-surface-200 dark:bg-surface-700 rounded text-xs">{'{{ tokens }}'}</code
-		>{' '}{automation_chain_hint_part2()}
+			class="px-1 py-0.5 bg-surface-200 dark:bg-surface-700 rounded text-xs"
+		>
+			{'{{ tokens }}'}
+		</code>{' '}{automation_chain_hint_part2()}
 	</p>
 
 	<!-- Operation List -->
@@ -305,8 +307,9 @@ config forms never enter the initial chunk.
 													size="sm"
 													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
 													onclick={() => onInsertToken(i, 'body', token.value)}
-													>{token.label}</Button
 												>
+													{token.label}
+												</Button>
 											{/each}
 										</div>
 									</div>
@@ -360,8 +363,10 @@ config forms never enter the initial chunk.
 													variant="ghost"
 													size="sm"
 													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
-													onclick={() => onInsertToken(i, 'to', token.value)}>{token.label}</Button
+													onclick={() => onInsertToken(i, 'to', token.value)}
 												>
+													{token.label}
+												</Button>
 											{/each}
 										</div>
 									</div>
@@ -398,8 +403,10 @@ config forms never enter the initial chunk.
 													onclick={() => onInsertToken(i, 'subject', token.value)}
 													aria-label={automation_token_insert_aria({
 														token: token.label
-													})}>{token.label}</Button
+													})}
 												>
+													{token.label}
+												</Button>
 											{/each}
 										</div>
 									</div>
@@ -436,8 +443,10 @@ config forms never enter the initial chunk.
 													onclick={() => onInsertToken(i, 'body', token.value)}
 													aria-label={automation_body_token_aria({
 														token: token.label
-													})}>{token.label}</Button
+													})}
 												>
+													{token.label}
+												</Button>
 											{/each}
 										</div>
 									</div>
@@ -480,8 +489,9 @@ config forms never enter the initial chunk.
 														size="sm"
 														class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
 														onclick={() => onInsertToken(i, 'message', token.value)}
-														>{token.label}</Button
 													>
+														{token.label}
+													</Button>
 												{/each}
 											</div>
 										</div>
@@ -537,8 +547,10 @@ config forms never enter the initial chunk.
 													onclick={() => onInsertToken(i, 'value', token.value)}
 													aria-label={automation_value_token_aria({
 														token: token.label
-													})}>{token.label}</Button
+													})}
 												>
+													{token.label}
+												</Button>
 											{/each}
 										</div>
 									</div>

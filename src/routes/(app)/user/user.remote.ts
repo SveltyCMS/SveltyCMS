@@ -15,7 +15,7 @@ import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import { resolveTestMode } from "@utils/hook-utils";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
-import { invalidateSessionCache } from "@src/hooks/handle-authentication";
+import { invalidateSessionCache } from "@src/databases/auth/session-cache";
 import type { User } from "@src/databases/auth/types";
 
 const updateProfileSchema = v.record(v.string(), v.unknown());

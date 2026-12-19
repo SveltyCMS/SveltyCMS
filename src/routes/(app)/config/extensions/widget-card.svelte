@@ -144,9 +144,9 @@ canManage: boolean;
 			<!-- Toggle Active Status -->
 			{#if widget.isCore}
 				<!-- Core widgets are always active and cannot be deactivated -->
-				<Badge variant="primary" title={widgetcard_always_active_title()}
-					>{widgetcard_always_active()}</Badge
-				>
+				<Badge variant="primary" title={widgetcard_always_active_title()}>
+					{widgetcard_always_active()}
+				</Badge>
 			{:else if canManage && widget.canDisable}
 				<Button
 					variant="error"

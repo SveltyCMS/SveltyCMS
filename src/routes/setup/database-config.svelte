@@ -456,18 +456,18 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					<ul class="mt-2 space-y-1 text-sm">
 						<li class="flex items-start gap-2">
 							<span class="text-tertiary-500 dark:text-primary-500">1.</span>
-							<span
-								>In MongoDB Atlas, click <strong>"Connect"</strong> → <strong>"Compass"</strong> or
-								<strong>"VS Code"</strong></span
-							>
+							<span>
+								In MongoDB Atlas, click <strong>"Connect"</strong> → <strong>"Compass"</strong> or
+								<strong>"VS Code"</strong>
+							</span>
 						</li>
 						<li class="flex items-start gap-2">
 							<span class="text-tertiary-500 dark:text-primary-500">2.</span>
-							<span
-								>Copy the connection string: <code class="text-xs"
-									>mongodb+srv://username:password@cluster0.abcde.mongodb.net/</code
-								></span
-							>
+							<span>
+								Copy the connection string: <code class="text-xs">
+									mongodb+srv://username:password@cluster0.abcde.mongodb.net/
+								</code>
+							</span>
 						</li>
 						<li class="flex items-start gap-2">
 							<span class="text-tertiary-500 dark:text-primary-500">3.</span>
@@ -475,9 +475,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						</li>
 					</ul>
 					<p class="mt-2 text-xs italic">
-						💡 The Host field will show only the cluster hostname (e.g., <code
-							>cluster0.abcde.mongodb.net</code
-						>) after parsing.
+						💡 The Host field will show only the cluster hostname (e.g., <code>
+							cluster0.abcde.mongodb.net
+						</code>) after parsing.
 					</p>
 				</div>
 			{/if}
@@ -944,11 +944,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 							icon={wizard.showDbDetails ? 'mdi:chevron-up' : 'mdi:chevron-down'}
 							class="h-4 w-4"
 						></iconify-icon>
-						<span class="hidden sm:inline"
-							>{wizard.showDbDetails
-								? setup_db_test_details_hide()
-								: setup_db_test_details_show()}</span
-						>
+						<span class="hidden sm:inline">
+							{wizard.showDbDetails ? setup_db_test_details_hide() : setup_db_test_details_show()}
+						</span>
 					</Button>
 					<Button
 						variant="outline"
@@ -972,62 +970,74 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						<div class="flex flex-col">
 							<span
 								class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-								>{setup_db_test_latency()}:</span
 							>
-							<span class="text-tertiary-500 dark:text-primary-500 font-bold"
-								>{wizard.lastDbTestResult.latencyMs ?? '—'} ms</span
-							>
+								{setup_db_test_latency()}:
+							</span>
+							<span class="text-tertiary-500 dark:text-primary-500 font-bold">
+								{wizard.lastDbTestResult.latencyMs ?? '—'} ms
+							</span>
 						</div>
 						<div class="flex flex-col">
 							<span
 								class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-								>{setup_db_test_engine()}:</span
 							>
-							<span class="text-tertiary-500 dark:text-primary-500 font-bold"
-								>{wizard.dbConfig.type}</span
-							>
+								{setup_db_test_engine()}:
+							</span>
+							<span class="text-tertiary-500 dark:text-primary-500 font-bold">
+								{wizard.dbConfig.type}
+							</span>
 						</div>
 						<div class="flex flex-col">
 							<span
 								class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-								>{label_host()}:</span
 							>
+								{label_host()}:
+							</span>
 							<span
 								class="text-tertiary-500 dark:text-primary-500 font-bold truncate"
-								title={wizard.dbConfig.host}>{wizard.dbConfig.host}</span
+								title={wizard.dbConfig.host}
 							>
+								{wizard.dbConfig.host}
+							</span>
 						</div>
 						{#if !isFullUri}
 							<div class="flex flex-col">
 								<span
 									class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-									>{label_port()}:</span
 								>
-								<span class="text-tertiary-500 dark:text-primary-500 font-bold"
-									>{wizard.dbConfig.port}</span
-								>
+									{label_port()}:
+								</span>
+								<span class="text-tertiary-500 dark:text-primary-500 font-bold">
+									{wizard.dbConfig.port}
+								</span>
 							</div>
 						{/if}
 						<div class="flex flex-col">
 							<span
 								class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-								>{label_database()}:</span
 							>
+								{label_database()}:
+							</span>
 							<span
 								class="text-tertiary-500 dark:text-primary-500 font-bold truncate"
-								title={wizard.dbConfig.name}>{wizard.dbConfig.name}</span
+								title={wizard.dbConfig.name}
 							>
+								{wizard.dbConfig.name}
+							</span>
 						</div>
 						{#if wizard.dbConfig.user}
 							<div class="flex flex-col">
 								<span
 									class="font-semibold text-(--admin-text-muted) uppercase text-[10px] tracking-wider"
-									>{label_user?.() || setup_db_test_user()}:</span
 								>
+									{label_user?.() || setup_db_test_user()}:
+								</span>
 								<span
 									class="text-tertiary-500 dark:text-primary-500 font-bold truncate"
-									title={wizard.dbConfig.user}>{wizard.dbConfig.user}</span
+									title={wizard.dbConfig.user}
 								>
+									{wizard.dbConfig.user}
+								</span>
 							</div>
 						{/if}
 					</div>
@@ -1039,9 +1049,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 								class="flex items-center gap-2 font-bold text-warning-600 dark:text-warning-400 mb-2"
 							>
 								<iconify-icon icon="mdi:lightbulb-outline" class="text-lg"></iconify-icon>
-								<span class="uppercase tracking-widest text-[10px]"
-									>Troubleshooting Suggestions</span
-								>
+								<span class="uppercase tracking-widest text-[10px]">
+									Troubleshooting Suggestions
+								</span>
 							</div>
 							<div class="space-y-2">
 								{#each wizard.lastDbTestResult.hint.split('\n') as step (step)}

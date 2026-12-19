@@ -25,13 +25,36 @@ import {
   resolveKeyRing,
   type ResolvedKeyRing,
 } from "@utils/security/envelope";
-import {
-  isHybridEnvelope,
-  hybridSeal,
-  hybridOpen,
-  isMlKemAvailable,
-} from "@utils/security/hybrid-kem";
-import { cloudKms } from "@utils/security/cloud-kms";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadHybridKemModule = /* @__PURE__ */ lazyModule(() => import("@utils/security/hybrid-kem"));
+const loadCloudKmsModule = /* @__PURE__ */ lazyModule(() => import("@utils/security/cloud-kms"));
+
+interface CloudKmsSyncProvider {
+  isEnabled(): boolean;
+  getActiveDekSync(): { keyId: string; plaintext: Buffer } | null;
+  getCachedDekSync(keyId: string): Buffer | null;
+}
+
+const CLOUD_KMS_SYMBOL = Symbol.for("sveltycms.cloudKms");
+
+function getRegisteredCloudKms(): CloudKmsSyncProvider | undefined {
+  return (globalThis as Record<symbol, CloudKmsSyncProvider | undefined>)[CLOUD_KMS_SYMBOL];
+}
+
+function isKmsEnvConfigured(): boolean {
+  if (typeof process === "undefined") return false;
+  const provider = process.env.KMS_PROVIDER;
+  return Boolean(provider && provider !== "none");
+}
+
+/** Lightweight inline check for hybrid ML-KEM (`v1:`, 9 parts) or X25519+ML-KEM (`v2:`, 10 parts) envelopes. */
+function isHybridEnvelope(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  if (!value.startsWith("v1:") && !value.startsWith("v2:")) return false;
+  const parts = value.split(":");
+  return (parts[0] === "v1" && parts.length === 9) || (parts[0] === "v2" && parts.length === 10);
+}
 
 const ALGORITHM = ENCRYPTION_CONFIG.algorithm;
 const IV_LENGTH = ENCRYPTION_CONFIG.ivLength;
@@ -122,8 +145,9 @@ export function hasHybridEnvelopeInResult(result: unknown, fieldNames: readonly 
  * Synchronous static AES key resolver (cached after first resolution).
  */
 export function getFieldKeysSync(): ResolvedKeyRing | null {
-  if (cloudKms.isEnabled()) {
-    const kmsDek = cloudKms.getActiveDekSync();
+  const kms = getRegisteredCloudKms();
+  if (kms?.isEnabled()) {
+    const kmsDek = kms.getActiveDekSync();
     if (kmsDek) {
       return {
         primaryId: kmsDek.keyId,
@@ -256,6 +280,7 @@ export async function encryptFieldValue(
         "PQC_FIELD_ENCRYPTION_UNAVAILABLE",
       );
     }
+    const { isMlKemAvailable, hybridSeal } = await loadHybridKemModule();
     if (!(await isMlKemAvailable())) {
       raise(
         503,
@@ -276,6 +301,9 @@ export async function encryptFieldValue(
       // Ephemeral plaintext must not outlive the seal call in the V8 heap.
       plaintext.fill(0);
     }
+  }
+  if (!getRegisteredCloudKms() && isKmsEnvConfigured()) {
+    await loadCloudKmsModule();
   }
   return encryptFieldValueSync(value, context, fieldName);
 }
@@ -312,7 +340,7 @@ export function decryptFieldValueSync(
     }
     const selection = keysForEnvelope(keys, parsed);
     if (selection.unknownKeyId && parsed.keyId?.startsWith("kms.")) {
-      const cachedDek = cloudKms.getCachedDekSync(parsed.keyId);
+      const cachedDek = getRegisteredCloudKms()?.getCachedDekSync(parsed.keyId);
       if (cachedDek) {
         selection.keys = [cachedDek];
         selection.unknownKeyId = false;
@@ -363,7 +391,8 @@ export async function decryptFieldValue(
   fieldName: string,
 ): Promise<unknown> {
   if (!isFieldEncryptionEnvelope(stored)) return stored;
-  if (isHybridEnvelope(stored)) {
+  const envelope: string = stored;
+  if (isHybridEnvelope(envelope)) {
     const kemPrivateKey = readKemPrivateKey();
     if (!kemPrivateKey) {
       logger.error(
@@ -375,9 +404,10 @@ export async function decryptFieldValue(
       return null;
     }
     try {
+      const { hybridOpen } = await loadHybridKemModule();
       const aad = buildAad(context, fieldName);
       const classicalPrivateKey = readClassicalPrivateKey();
-      const plaintextBytes = await hybridOpen(stored, {
+      const plaintextBytes = await hybridOpen(envelope, {
         privateKey: kemPrivateKey,
         classicalPrivateKey,
         aad,
@@ -395,7 +425,10 @@ export async function decryptFieldValue(
       return null;
     }
   }
-  return decryptFieldValueSync(stored, context, fieldName);
+  if (!getRegisteredCloudKms() && envelope.startsWith("v2:kms.")) {
+    await loadCloudKmsModule();
+  }
+  return decryptFieldValueSync(envelope, context, fieldName);
 }
 
 function isEmptyFieldValue(value: unknown): boolean {

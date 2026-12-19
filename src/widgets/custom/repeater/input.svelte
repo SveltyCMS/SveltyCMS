@@ -22,6 +22,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	import { widgets } from '@src/stores/widget-store.svelte';
 	import { getCachedWidgetInputLoader } from '@widgets/widget-loader-registry';
 	import { getFieldName } from '@utils/schema/field-utils';
+	import { locale } from '@src/stores/locale-store.svelte';
 	import { flip } from 'svelte/animate';
 	import { untrack } from 'svelte';
 	import { liftAndCarry } from '@utils/media/media-lift-drag';
@@ -46,6 +47,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		type?: string;
 		default?: unknown;
 		width?: string;
+		translated?: boolean;
 	}
 
 	interface RepeaterFieldConfig {
@@ -61,7 +63,17 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	const repeaterField = $derived(field as unknown as RepeaterFieldConfig);
 
 	function subFieldsOf(config: RepeaterFieldConfig | undefined): RepeaterSubField[] {
-		const raw = config?.fields;
+		let raw = config?.fields;
+		// The Collection Builder (and older presets) may persist the JSON widget
+		// value as a string — parse it instead of rendering an empty row.
+		if (typeof raw === 'string') {
+			try {
+				const parsed: unknown = JSON.parse(raw);
+				raw = parsed as RepeaterFieldConfig['fields'];
+			} catch {
+				return [];
+			}
+		}
 		if (Array.isArray(raw)) return raw.filter(isRepeaterSubField);
 		if (raw && typeof raw === 'object') {
 			return Object.values(raw).filter(isRepeaterSubField);
@@ -141,7 +153,15 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		for (const f of subFieldsOf(repeaterField)) {
 			const name = f.db_fieldName || getFieldName(f as Parameters<typeof getFieldName>[0]);
 			if (!name) continue;
-			newItemData[name] = f.default !== undefined ? f.default : null;
+			const initial = f.default !== undefined ? f.default : '';
+			// A translated sub-field binds a locale record (the Input reads
+			// `value[locale]`); seeding a scalar hides the default and leaves the
+			// new row looking empty until typed into.
+			newItemData[name] = f.translated
+				? { [locale.contentLanguage]: initial }
+				: f.default !== undefined
+					? f.default
+					: null;
 		}
 
 		items = [...items, { id: newItemId, data: newItemData }];
@@ -298,6 +318,12 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 									class="col-span-1 {subField.width ? `lg:col-span-${subField.width}` : ''} w-full"
 								>
 									{#if widgetLoader}
+										{@const subFieldLabel = subField.label || subFieldName.replace(/_/g, ' ')}
+										{#if subFieldLabel}
+											<span class="mb-1 block text-xs font-medium text-(--admin-text-muted)">
+												{subFieldLabel}
+											</span>
+										{/if}
 										<!-- Bind to item.data[subFieldName] directly? item.data is reactive? Svelte 5 state needed? -->
 										<!-- items is $state, so items[index].data is reactive -->
 										<WidgetLoader

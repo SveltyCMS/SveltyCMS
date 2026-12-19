@@ -149,8 +149,9 @@
 <Modal bind:open={isOpen} title="Bulk Edit Entries" size="md" onclose={closeModal}>
 	<div class="space-y-4">
 		<p class="text-xs text-(--admin-text-muted)">
-			Updating <span class="font-bold text-tertiary-500 dark:text-primary-500">{selectedCount}</span
-			>
+			Updating <span class="font-bold text-tertiary-500 dark:text-primary-500">
+				{selectedCount}
+			</span>
 			selected {selectedCount === 1 ? 'entry' : 'entries'}.
 		</p>
 

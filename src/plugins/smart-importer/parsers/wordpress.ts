@@ -18,6 +18,7 @@
  */
 
 import { nowISODateString } from "@utils/date";
+import { hashQueryPayload } from "@utils/collection-query-filter-meta";
 import { logger } from "@utils/logger";
 import type { SNCEnvelope, SNCEntry } from "../types";
 import { buildWooCommerceEcommerce } from "./ecommerce";
@@ -100,6 +101,8 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
     // ── Parse items (posts, pages, attachments, custom post types) ──
     const itemRegex = /<item>([\s\S]*?)<\/item>/g;
     let itemMatch: RegExpExecArray | null;
+    let itemIndex = 0;
+    const seenFallbackIds = new Map<string, number>();
 
     while ((itemMatch = itemRegex.exec(xmlText)) !== null) {
       const itemXml = itemMatch[1];
@@ -107,13 +110,26 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
 
       // Skip navigation menu items
       if (postType === "nav_menu_item") continue;
+      itemIndex++;
+
+      const title = decodeHtmlEntities(extractTag(itemXml, "title") || "Untitled");
+      const slug = extractCData(itemXml, "wp:post_name") || "";
+      const postId = extractCData(itemXml, "wp:post_id") || extractTag(itemXml, "guid");
+      // Deterministic fallback identity: a wall-clock timestamp here made every
+      // re-import of an id-less export insert duplicates.
+      let externalId = postId;
+      if (!externalId) {
+        const fallbackHash = hashQueryPayload(`${slug}|${title}|${itemIndex}`);
+        const seen = seenFallbackIds.get(fallbackHash) ?? 0;
+        seenFallbackIds.set(fallbackHash, seen + 1);
+        externalId = `wp_${fallbackHash}${seen > 0 ? `_${seen}` : ""}`;
+      }
 
       // ── Base entry fields ──
       const entry: SNCEntry = {
-        externalId:
-          extractCData(itemXml, "wp:post_id") || extractTag(itemXml, "guid") || `wp_${Date.now()}`,
-        title: decodeHtmlEntities(extractTag(itemXml, "title") || "Untitled"),
-        slug: extractCData(itemXml, "wp:post_name") || "",
+        externalId,
+        title,
+        slug,
         status: mapWPStatus(extractCData(itemXml, "wp:status")),
         content: extractContentEncoded(itemXml),
         excerpt: extractExcerpt(itemXml),

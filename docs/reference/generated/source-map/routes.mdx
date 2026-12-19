@@ -6,7 +6,7 @@ order: 9
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-13"
+updated: "2026-12-19"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-351 files in the `routes` area.
+352 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -35,6 +35,7 @@ tags:
 | `src/routes/(app)/config/+page.server.ts` | Server-side logic for Config page authentication and authorization. |
 | `src/routes/(app)/config/access-management/+page.server.ts` | Server-side logic for Access Management page using simplified auth system. |
 | `src/routes/(app)/config/access-management/+page.svelte` | This page manages the Access Management system, including roles and permissions |
+| `src/routes/(app)/config/access-management/access-matrix.svelte` | Visual Access Matrix &amp; Effective Access Simulator |
 | `src/routes/(app)/config/access-management/admin-role.svelte` | This component manages the selection and updating of the administrator role within the application |
 | `src/routes/(app)/config/access-management/permissions.svelte` | This component manages permissions in the access management system. It provides functionality to display existing permissions, search and filter permissions, modify permission settings, bulk delete se |
 | `src/routes/(app)/config/access-management/role-modal.svelte` | This component provides a modal for creating and editing roles in the access management system. It allows users to enter role name, description, and select associated permissions. |
@@ -143,7 +144,6 @@ tags:
 | `src/routes/(app)/dashboard/widget-scope.svelte` | Per-tile reactive scope for dashboard widgets |
 | `src/routes/(app)/dashboard/widget-sdk.ts` | Developer SDK for building SveltyCMS dashboard widgets. |
 | `src/routes/(app)/dashboard/widget-settings-modal.svelte` | In-place settings modal for configuring individual dashboard widgets |
-| `src/routes/(app)/dashboard/widget-ssr.ts` | Build-time eager registry for the dashboard widgets that paint in the first screenful. |
 | `src/routes/(app)/dashboard/widget-storage.ts` | Isolated, sandboxed client-side storage for SveltyCMS dashboard widgets. |
 | `src/routes/(app)/dashboard/widgets/audit-log/index.svelte` | Modern Audit Log Widget — Recent system activity with compact and rich layouts |
 | `src/routes/(app)/dashboard/widgets/cache-monitor/index.svelte` | Modern Cache Performance Monitor — Hit rates, throughput, and cache size with adaptive layouts |
@@ -317,6 +317,7 @@ tags:
 | `src/routes/api/[...path]/handlers/utility.ts` | Utility handlers — OpenAPI, Cache, Marketplace, Version Check, Trash, Debug, Config Sync, Email. |
 | `src/routes/api/[...path]/handlers/virtual-collections.ts` | HTTP API for federated virtual collections (headless consumers). |
 | `src/routes/api/[...path]/response-headers.ts` | Case-insensitive merge of handler response headers with the dispatcher defaults. |
+| `src/routes/api/[...path]/route-table.ts` | Single declarative source of truth for catch-all API namespaces: |
 | `src/routes/api/collaboration/yjs/+server.ts` | API endpoint for receiving Yjs updates from clients. |
 | `src/routes/api/collaboration/yjs/yjs-access.ts` | Access helpers for the Yjs collaboration endpoint. |
 | `src/routes/api/graphql/+server.ts` | GraphQL API endpoint using GraphQL Yoga + Unified Dispatcher. |

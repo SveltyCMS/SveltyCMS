@@ -38,6 +38,14 @@
 
 	const user = $derived(page.data?.user);
 	const tenantId = $derived(page.data?.tenantId);
+	// ENTRY-13: fields the actor may read but not write. The server load computes
+	// the same predicate the write guard enforces; a denied field is disabled
+	// instead of looking editable (the server would reject the save anyway).
+	const fieldWriteDenied = $derived(
+		new Set<string>(
+			Array.isArray(page.data?.fieldWriteDenied) ? (page.data.fieldWriteDenied as string[]) : []
+		)
+	);
 
 	import Tabs from '@components/ui/tabs';
 	import Tooltip from '@components/ui/tooltip.svelte';
@@ -154,6 +162,17 @@
 
 	const activeCollection = $derived(propCollection ?? collections.active);
 
+	// Get available languages (declared before the skeleton so translated fields
+	// seed a defined value for every switchable locale before first render).
+	let availableLanguages = $derived.by<Locale[]>(() => {
+		// Wait for publicEnv to be initialized
+		const languages = publicEnv?.AVAILABLE_CONTENT_LANGUAGES;
+		if (!(languages && Array.isArray(languages))) {
+			return ['en'] as Locale[];
+		}
+		return languages as Locale[];
+	});
+
 	// --- 2. SIMPLIFIED STATE ---
 	let localTabSet = $state('0');
 	let apiUrl = $state('');
@@ -178,6 +197,11 @@
 	let currentCollectionValue = $state<Record<string, any>>(
 		buildFieldSkeleton(initialEntryValue, initialFieldList, {
 			locale: untrack(() => contentLanguage.value) as string,
+			locales: untrack(() => {
+				const langs = new Set<string>(availableLanguages);
+				langs.add(contentLanguage.value);
+				return [...langs];
+			}),
 			isNewEntry: !initialEntryValue?._id
 		})
 	);
@@ -327,16 +351,6 @@
 
 	// --- 4. SIMPLIFIED LOGIC ---
 	let derivedFields = $derived(fields || activeCollection?.fields || []);
-
-	// Get available languages
-	let availableLanguages = $derived.by<Locale[]>(() => {
-		// Wait for publicEnv to be initialized
-		const languages = publicEnv?.AVAILABLE_CONTENT_LANGUAGES;
-		if (!(languages && Array.isArray(languages))) {
-			return ['en'] as Locale[];
-		}
-		return languages as Locale[];
-	});
 
 	function ensureFieldProperties(field: any) {
 		if (!field) {
@@ -500,6 +514,25 @@
 					data[fieldName] = {
 						[currentContentLanguage]: isNewEntry && defaultValue !== undefined ? defaultValue : ''
 					};
+				} else if (typeof value === 'object' && !Array.isArray(value)) {
+					// ENTRY-09: every switchable locale needs a defined slot. Binding
+					// `record[fieldLocale]` = undefined to a widget with a `$bindable`
+					// fallback (Markdown's `$bindable(null)`) throws `props_invalid_value`
+					// when the editor switches to a language the entry has not used yet.
+					const record = value as Record<string, unknown>;
+					const next: Record<string, unknown> = { ...record };
+					let added = false;
+					for (const lang of availableLanguages) {
+						if (next[lang] === undefined) {
+							next[lang] = '';
+							added = true;
+						}
+					}
+					if (next[currentContentLanguage] === undefined) {
+						next[currentContentLanguage] = '';
+						added = true;
+					}
+					if (added) data[fieldName] = next;
 				}
 				continue;
 			}
@@ -952,9 +985,9 @@
 																class="text-black dark:text-white"
 																aria-hidden="true"
 															></iconify-icon>
-															<span class="font-semibold text-tertiary-600 dark:text-primary-500"
-																>{currentFieldLocale.toUpperCase()}</span
-															>
+															<span class="font-semibold text-tertiary-600 dark:text-primary-500">
+																{currentFieldLocale.toUpperCase()}
+															</span>
 															<span
 																class="text-[11px] font-medium {percent === 100
 																	? 'text-success-500'
@@ -1024,6 +1057,7 @@
 
 									{#if loadedWidget}
 										{@const fieldName = getFieldName(field, false)}
+										{@const isWriteDenied = fieldWriteDenied.has(fieldName)}
 										{#if field.translated}
 											<!-- Per-field localization: determine locale (pure read —
                            mutating the $state map during render is a reactivity loop) -->
@@ -1043,29 +1077,47 @@
                              mounts one flush later once the record is filled. -->
 												{#if isLocaleRecord(currentCollectionValue[fieldName])}
 													<!-- Widget remounts when per-field locale changes -->
-													<WidgetLoader
-														loader={loadedWidget}
-														field={{ ...field, translated: false }}
-														requiredOverride={isRequired}
-														WidgetData={{}}
-														bind:value={currentCollectionValue[fieldName][fieldLocale]}
-														onFieldSync={() => syncFieldToStore(fieldName)}
-														{tenantId}
-														collectionName={activeCollection?.name}
-													/>
+													<fieldset
+														disabled={isWriteDenied}
+														class="contents"
+														data-field-write-denied={isWriteDenied ? 'true' : undefined}
+														title={isWriteDenied
+															? 'Read-only: your role may not edit this field'
+															: undefined}
+													>
+														<WidgetLoader
+															loader={loadedWidget}
+															field={{ ...field, translated: false }}
+															requiredOverride={isRequired}
+															WidgetData={{}}
+															bind:value={currentCollectionValue[fieldName][fieldLocale]}
+															onFieldSync={() => syncFieldToStore(fieldName)}
+															{tenantId}
+															collectionName={activeCollection?.name}
+														/>
+													</fieldset>
 												{/if}
 											{/key}
 										{:else}
-											<WidgetLoader
-												loader={loadedWidget}
-												{field}
-												requiredOverride={isRequired}
-												WidgetData={{}}
-												bind:value={currentCollectionValue[fieldName]}
-												onFieldSync={() => syncFieldToStore(fieldName)}
-												{tenantId}
-												collectionName={activeCollection?.name}
-											/>
+											<fieldset
+												disabled={isWriteDenied}
+												class="contents"
+												data-field-write-denied={isWriteDenied ? 'true' : undefined}
+												title={isWriteDenied
+													? 'Read-only: your role may not edit this field'
+													: undefined}
+											>
+												<WidgetLoader
+													loader={loadedWidget}
+													{field}
+													requiredOverride={isRequired}
+													WidgetData={{}}
+													bind:value={currentCollectionValue[fieldName]}
+													onFieldSync={() => syncFieldToStore(fieldName)}
+													{tenantId}
+													collectionName={activeCollection?.name}
+												/>
+											</fieldset>
 										{/if}
 									{:else if widgets.loading}
 										<div class="h-10 w-full animate-pulse rounded bg-surface-500/10"></div>
@@ -1152,30 +1204,30 @@
 											<strong class="font-bold text-(--admin-text-muted)">{key}:</strong>
 											{#if ch.status === 'modified'}
 												<div class="mt-1 rounded border border-error-500/30 bg-error-500/10 p-2">
-													<span class="text-error-600 dark:text-error-400"
-														>- {JSON.stringify(ch.old)}</span
-													>
+													<span class="text-error-600 dark:text-error-400">
+														- {JSON.stringify(ch.old)}
+													</span>
 												</div>
 												<div
 													class="mt-1 rounded border border-success-500/30 bg-tertiary-500 dark:bg-primary-500/10 p-2"
 												>
-													<span class="text-success-600 dark:text-success-400"
-														>+ {JSON.stringify(ch.new)}</span
-													>
+													<span class="text-success-600 dark:text-success-400">
+														+ {JSON.stringify(ch.new)}
+													</span>
 												</div>
 											{:else if ch.status === 'added'}
 												<div
 													class="mt-1 rounded border border-success-500/30 bg-tertiary-500 dark:bg-primary-500/10 p-2"
 												>
-													<span class="text-success-600 dark:text-success-400"
-														>+ {JSON.stringify(ch.value)}</span
-													>
+													<span class="text-success-600 dark:text-success-400">
+														+ {JSON.stringify(ch.value)}
+													</span>
 												</div>
 											{:else if ch.status === 'deleted'}
 												<div class="mt-1 rounded border border-error-500/30 bg-error-500/10 p-2">
-													<span class="text-error-600 dark:text-error-400"
-														>- {JSON.stringify(ch.value)}</span
-													>
+													<span class="text-error-600 dark:text-error-400">
+														- {JSON.stringify(ch.value)}
+													</span>
 												</div>
 											{/if}
 										</div>
@@ -1199,8 +1251,9 @@
 					<label
 						for="api-url-input"
 						class="mb-1.5 block text-sm font-semibold text-tertiary-500 dark:text-primary-500"
-						>API URL</label
 					>
+						API URL
+					</label>
 					<div class="flex items-center gap-2">
 						<Input
 							id="api-url-input"

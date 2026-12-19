@@ -6,7 +6,7 @@ order: 11
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-12"
+updated: "2026-12-19"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-189 files in the `services` area.
+191 files in the `services` area.
 
 | File | Description |
 | :--- | :--- |
@@ -97,6 +97,7 @@ tags:
 | `src/services/content/seo/sitemap-builder.ts` | Pure serializers for the dynamic XML sitemap and robots.txt. |
 | `src/services/content/seo/sitemap-cache.ts` | In-memory cache for dynamic sitemaps. |
 | `src/services/content/seo/sitemap-plan.server.ts` | Builds the chunked sitemap plan (index + child urlset files) for one tenant. |
+| `src/services/content/trash-service.ts` | Service layer for loading soft-deleted content entries across tenant collections. |
 | `src/services/core/admin-theme-service.ts` | Server-side service for admin theme management. |
 | `src/services/core/ai-service.ts` | Integrated AI Service for SveltyCMS. |
 | `src/services/core/backup-service.ts` | Core BackupService for disaster recovery backups and restores. |
@@ -107,6 +108,7 @@ tags:
 | `src/services/core/dashboard-manifest-registry.ts` | Compile-time registry of installed dashboard widget packages. |
 | `src/services/core/marketplace-service.ts` | Offline-first marketplace catalog for themes, plugins, dashboard widgets, and packages. |
 | `src/services/core/migration-engine.ts` | Enterprise-grade Schema Migration Engine with ledger tracking, idempotent apply, |
+| `src/services/core/redirect-service.ts` | Service layer for redirect materialized-view ('redirectsMV') persistence. |
 | `src/services/core/relation-link-service.ts` | Normalized many-to-many junction storage ('content_relations'). |
 | `src/services/core/route-resource-state-machine.ts` | Microsecond Route Resource State Machine for SveltyCMS. |
 | `src/services/core/settings-service.ts` | Server-only settings cache and management |
@@ -117,7 +119,7 @@ tags:
 | `src/services/core/widget-registry-service.ts` | High-performance, benchmark-friendly widget registry. |
 | `src/services/intelligence/ai-codegen/widget-scaffolder.ts` | AI-assisted widget code generator for SveltyCMS 3-pillar architecture. |
 | `src/services/intelligence/behavioral-learner.ts` | Lightweight server-side behavioral learning engine. |
-| `src/services/intelligence/content-insights.ts` | Content intelligence service — smart defaults, similarity suggestions, |
+| `src/services/intelligence/content-insights.ts` | Content intelligence service — auto-tagging via Ollama NPU or keyword extraction. |
 | `src/services/intelligence/embedding-service.ts` | Pluggable embedding backend for semantic search indexing. |
 | `src/services/intelligence/marketplace-client.ts` | Catalog client for the SveltyCMS Marketplace API (marketplace.sveltycms.com). |
 | `src/services/intelligence/marketplace-install.server.ts` | Server-only half of the marketplace: download, fail-closed checksum |
@@ -172,7 +174,7 @@ tags:
 | `src/services/security/audit-service.ts` | Unified Audit Service providing high-integrity, multi-tenant audit logging. |
 | `src/services/security/auth-guard.ts` | Unified Security Context Service (AuthGuardService). |
 | `src/services/security/capability-registry.ts` | Merged capability catalog for core + plugin capabilities. |
-| `src/services/security/field-permission-service.ts` | Field-level read permissions — cached, DB-driven via system settings. |
+| `src/services/security/field-permission-service.ts` | Field-level read &amp; write permissions — cached, DB-driven via system settings, |
 | `src/services/security/gdpr-service.ts` | GDPR Compliance Service for SveltyCMS. |
 | `src/services/security/response-service.ts` | Enterprise-grade automated security response system with dynamic threat detection |
 | `src/services/security/rolling-merkle.ts` | O(1) Constant-Time Rolling Merkle Tree Accumulator for SveltyCMS audit logging. |

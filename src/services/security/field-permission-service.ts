@@ -1,29 +1,35 @@
 /**
  * @file src/services/security/field-permission-service.ts
  * @description
- * Field-level read permissions — cached, DB-driven via system settings.
+ * Field-level read & write permissions — cached, DB-driven via system settings,
+ * plus effective-access evaluation combining row rules and field policies.
  *
  * Adds a field-granularity layer on top of endpoint-level RBAC: a role may be
  * allowed to call `/api/collections/posts` (endpoint permission) but only read
- * `title`/`body` — never `internal_notes` or `revenue`.
+ * `title`/`body` — never `internal_notes` or `revenue` — and only write `title`.
  *
  * ### Configuration (private setting `FIELD_PERMISSIONS`, JSON object)
+ * Supports BOTH legacy `string[]` (read allowlist, 100% backward compatible)
+ * and structured `{ read?: string[]; write?: string[]; locked?: boolean }` rules:
  * ```json
  * {
  *   "posts": {
  *     "editor": ["title", "body", "slug"],
- *     "writer": ["title"]
+ *     "writer": { "read": ["title", "body"], "write": ["title"] },
+ *     "auditor": { "read": ["title", "body"], "locked": true }
  *   }
  * }
  * ```
- * Meaning: for collection `posts`, role `editor` may READ only the listed
- * fields; `writer` only `title`. Admins and roles without an entry keep full
- * access. An absent / empty config disables filtering entirely (zero cost).
+ * Admins and roles without an entry keep full access. An absent / empty config
+ * disables filtering entirely (zero cost).
  *
  * ### Features:
  * - module-level memo with TTL (60s) + explicit invalidation on settings change
  * - sync fast-path (`getPrivateSettingSync`) — no async hop on the hot path
- * - admin fast-path — admins always see every field
+ * - admin fast-path — admins always see and write every field
+ * - legacy `string[]` and structured `{ read?, write?, locked? }` field rules
+ * - `getWritableFieldsForRole` / `filterWritableFields` for zero-overhead write enforcement
+ * - `evaluateEffectiveAccess` combining `access-rule-service` row filters + read/write fields
  * - recursive stripping of nested objects inside list/entry payloads
  * - `explainCollectionAccess` — pure read/write matrix + per-field reason, derived
  *   from the same `canAccessField` predicate the enforcement paths use
@@ -36,6 +42,11 @@ import { enforceFieldAccess, canAccessField } from "@utils/field-access";
 import { fieldDeclaresGuard, fieldDeclaresGuardDeep, childFieldsOf } from "@utils/field-guard";
 import { isAdmin } from "@src/databases/auth/constants";
 import { lazyModule } from "@utils/lazy-module";
+import {
+  buildOperationConstraint,
+  getAccessRuleConfig,
+  type AccessRuleContext,
+} from "@src/services/security/access-rule-service";
 import type { DatabaseId, FieldInstance } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
 
@@ -46,14 +57,25 @@ const loadContentRegistryModule = /* @__PURE__ */ lazyModule(
   () => import("@src/stores/content-registry.svelte"),
 );
 
+/** Structured field-level read/write rule for a (collection, role) pair. */
+export interface StructuredFieldPermissionRule {
+  read?: string[];
+  write?: string[];
+  locked?: boolean;
+}
+
+/** Per-role rule: legacy `string[]` (read allowlist) or structured `{ read, write, locked }`. */
+export type FieldPermissionRule = string[] | StructuredFieldPermissionRule;
+
 /** Shape of the FIELD_PERMISSIONS setting. */
-export type FieldPermissionConfig = Record<string, Record<string, string[]>>;
+export type FieldPermissionConfig = Record<string, Record<string, FieldPermissionRule>>;
 
 const CONFIG_TTL_MS = 60_000;
 let cachedConfig: FieldPermissionConfig | null = null;
 let cachedAt = 0;
 let hasConfig = false;
 const cachedAllowedSets = new Map<string, Set<string> | null>();
+const cachedWritableSets = new Map<string, Set<string> | null>();
 
 /**
  * Returns the parsed field-permission config (memoized, 60s TTL).
@@ -82,6 +104,7 @@ export function getFieldPermissionConfig(): FieldPermissionConfig | null {
   cachedConfig = parsed;
   cachedAt = now;
   cachedAllowedSets.clear();
+  cachedWritableSets.clear();
   return hasConfig ? parsed : null;
 }
 
@@ -91,11 +114,13 @@ export function invalidateFieldPermissionCache(): void {
   hasConfig = false;
   cachedAt = 0;
   cachedAllowedSets.clear();
+  cachedWritableSets.clear();
 }
 
 /**
- * Returns the pre-compiled allowed field Set for a (collection, role) pair.
- * Returns `null` when there is no restrictive policy for this role (full access).
+ * Returns the pre-compiled allowed READ field Set for a (collection, role) pair.
+ * Supports both legacy `string[]` and structured `{ read?, write?, locked? }` rules.
+ * Returns `null` when there is no restrictive read policy for this role (full access).
  */
 export function getAllowedFieldSet(
   collection: string,
@@ -110,7 +135,13 @@ export function getAllowedFieldSet(
     return cachedAllowedSets.get(key) ?? null;
   }
 
-  const allowed = config[collection]?.[role];
+  const rule = config[collection]?.[role];
+  const allowed = Array.isArray(rule)
+    ? rule
+    : rule && typeof rule === "object" && Array.isArray(rule.read)
+      ? rule.read
+      : null;
+
   if (!allowed || allowed.length === 0) {
     cachedAllowedSets.set(key, null);
     return null;
@@ -120,6 +151,218 @@ export function getAllowedFieldSet(
   set.add("_id"); // `_id` is the record identity — never strip it.
   cachedAllowedSets.set(key, set);
   return set;
+}
+
+/**
+ * Returns the pre-compiled allowed WRITE field Set for a (collection, role) pair.
+ * - Returns `null` when unrestricted (admin, no config, legacy `string[]` rule,
+ *   or structured rule without `write` / `locked: true`).
+ * - Returns an empty `Set` when `locked: true` or `write: []` (read-only).
+ * - Returns `Set(rule.write)` when a `write` allowlist is configured.
+ */
+export function getWritableFieldsForRole(
+  collectionKey: string,
+  role: string | undefined,
+  isAdminFlag = false,
+): Set<string> | null {
+  if (isAdminFlag || !role || !collectionKey) return null;
+  const config = getFieldPermissionConfig();
+  if (!config) return null;
+
+  const key = `${collectionKey}:${role}`;
+  if (cachedWritableSets.has(key)) {
+    return cachedWritableSets.get(key) ?? null;
+  }
+
+  const rule = config[collectionKey]?.[role];
+  if (!rule || Array.isArray(rule) || typeof rule !== "object") {
+    cachedWritableSets.set(key, null);
+    return null;
+  }
+
+  if (rule.locked === true) {
+    const empty = new Set<string>();
+    cachedWritableSets.set(key, empty);
+    return empty;
+  }
+
+  if (!Array.isArray(rule.write)) {
+    cachedWritableSets.set(key, null);
+    return null;
+  }
+
+  const set = new Set<string>(rule.write);
+  cachedWritableSets.set(key, set);
+  return set;
+}
+
+export interface FilterWritableFieldsOptions {
+  /** Stored row on update: unchanged echoed fields are not treated as denied mutations. */
+  existingEntry?: Record<string, unknown>;
+  /** System-managed keys (e.g. `updatedAt`, `tenantId`) that bypass field write allowlists. */
+  ignoredKeys?: ReadonlySet<string>;
+}
+
+export interface FilterWritableFieldsResult<
+  T extends Record<string, unknown> = Record<string, unknown>,
+> {
+  /** Payload containing only permitted fields (same reference when unrestricted). */
+  allowed: T;
+  /** Keys present in the payload that were denied by the write policy. */
+  deniedFields: string[];
+  /** True when a restrictive write rule applied to this (collection, role). */
+  restricted: boolean;
+}
+
+/**
+ * Filters a write payload against the configured `FIELD_PERMISSIONS` write rule
+ * for `(collectionKey, role)`. Zero allocation on the unrestricted fast path
+ * (admin or no write rule configured).
+ */
+export function filterWritableFields<T extends Record<string, unknown>>(
+  collectionKey: string,
+  role: string | undefined,
+  isAdminFlag: boolean,
+  payload: T,
+  options?: FilterWritableFieldsOptions,
+): FilterWritableFieldsResult<T> {
+  if (isAdminFlag || !role || !collectionKey || !payload || typeof payload !== "object") {
+    return { allowed: payload, deniedFields: [], restricted: false };
+  }
+
+  const writableSet = getWritableFieldsForRole(collectionKey, role, false);
+  if (!writableSet) {
+    return { allowed: payload, deniedFields: [], restricted: false };
+  }
+
+  const allowed: Record<string, unknown> = {};
+  const deniedFields: string[] = [];
+  const existing = options?.existingEntry;
+  const ignored = options?.ignoredKeys;
+
+  for (const key in payload) {
+    if (!Object.hasOwn(payload, key)) continue;
+    if (ignored?.has(key) || writableSet.has(key)) {
+      allowed[key] = payload[key];
+      continue;
+    }
+    if (
+      existing &&
+      Object.hasOwn(existing, key) &&
+      JSON.stringify(payload[key]) === JSON.stringify(existing[key])
+    ) {
+      allowed[key] = payload[key];
+      continue;
+    }
+    deniedFields.push(key);
+  }
+
+  return { allowed: allowed as T, deniedFields, restricted: true };
+}
+
+export type FieldAccessMode = "hidden" | "read-only" | "editable";
+
+export interface EvaluateEffectiveAccessInput {
+  collectionKey: string;
+  role: string | undefined;
+  isAdmin?: boolean;
+  userId?: string;
+  tenantId?: string | null;
+  /** Optional list of schema field names to classify as hidden / read-only / editable. */
+  schemaFields?: readonly string[];
+}
+
+export interface EffectiveAccessResult {
+  collectionKey: string;
+  role: string;
+  isAdmin: boolean;
+  rowFilters: {
+    read: Record<string, unknown> | null;
+    create: Record<string, unknown> | null;
+    update: Record<string, unknown> | null;
+    delete: Record<string, unknown> | null;
+  };
+  fields: {
+    /** `null` = unrestricted (all fields readable). */
+    readable: string[] | null;
+    /** `null` = unrestricted (all fields writable); `[]` = read-only / locked. */
+    writable: string[] | null;
+    locked: boolean;
+    byField?: Record<string, FieldAccessMode>;
+  };
+}
+
+/**
+ * Evaluates the exact effective row-level and field-level policy for a
+ * `(collectionKey, role)` pair by combining `access-rule-service` row filters
+ * with `field-permission-service` read/write rules.
+ */
+export function evaluateEffectiveAccess(
+  input: EvaluateEffectiveAccessInput,
+): EffectiveAccessResult {
+  const { collectionKey, role, userId, tenantId, schemaFields } = input;
+  const adminFlag = Boolean(input.isAdmin);
+  const resolvedRole = role || "public";
+
+  if (adminFlag) {
+    const byField = schemaFields
+      ? Object.fromEntries(schemaFields.map((f) => [f, "editable" as const]))
+      : undefined;
+    return {
+      collectionKey,
+      role: resolvedRole,
+      isAdmin: true,
+      rowFilters: { read: null, create: null, update: null, delete: null },
+      fields: {
+        readable: null,
+        writable: null,
+        locked: false,
+        ...(byField ? { byField } : {}),
+      },
+    };
+  }
+
+  const accessConfig = getAccessRuleConfig();
+  const ctx: AccessRuleContext = {
+    role,
+    tenantId: tenantId ?? null,
+    user: { _id: userId ?? "", role: role ?? "" },
+  };
+
+  const rowFilters = {
+    read: buildOperationConstraint(accessConfig, collectionKey, "read", ctx),
+    create: buildOperationConstraint(accessConfig, collectionKey, "create", ctx),
+    update: buildOperationConstraint(accessConfig, collectionKey, "update", ctx),
+    delete: buildOperationConstraint(accessConfig, collectionKey, "delete", ctx),
+  };
+
+  const readSet = getAllowedFieldSet(collectionKey, role);
+  const writeSet = getWritableFieldsForRole(collectionKey, role, false);
+  const rawRule = role ? getFieldPermissionConfig()?.[collectionKey]?.[role] : undefined;
+  const locked = Boolean(rawRule && !Array.isArray(rawRule) && rawRule.locked === true);
+
+  let byField: Record<string, FieldAccessMode> | undefined;
+  if (schemaFields) {
+    byField = {};
+    for (const fieldName of schemaFields) {
+      const canRead = readSet === null || readSet.has(fieldName);
+      const canWrite = canRead && !locked && (writeSet === null || writeSet.has(fieldName));
+      byField[fieldName] = !canRead ? "hidden" : canWrite ? "editable" : "read-only";
+    }
+  }
+
+  return {
+    collectionKey,
+    role: resolvedRole,
+    isAdmin: false,
+    rowFilters,
+    fields: {
+      readable: readSet ? Array.from(readSet) : null,
+      writable: writeSet ? Array.from(writeSet) : null,
+      locked,
+      ...(byField ? { byField } : {}),
+    },
+  };
 }
 
 /**

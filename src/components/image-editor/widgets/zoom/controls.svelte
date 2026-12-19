@@ -115,8 +115,10 @@ Pintura-style zoom bottom dock controls.
 						/>
 						<span
 							class="shrink-0 text-[11px] font-medium leading-none text-(--editor-chrome-text)"
-							aria-hidden="true">%</span
+							aria-hidden="true"
 						>
+							%
+						</span>
 					</label>
 				</div>
 			</div>

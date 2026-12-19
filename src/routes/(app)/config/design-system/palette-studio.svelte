@@ -240,9 +240,9 @@ into theme customCss (marked block), and preview on native components.
 		<div class="space-y-2">
 			{#each Object.keys(seedRecord) as paletteKey (paletteKey)}
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="w-20 text-xs font-semibold capitalize" style="color: var(--admin-text-body)"
-						>{paletteKey}</span
-					>
+					<span class="w-20 text-xs font-semibold capitalize" style="color: var(--admin-text-body)">
+						{paletteKey}
+					</span>
 					{#each SWATCH_SHADES as shade (shade)}
 						{@const varName = `--color-${paletteKey}-${shade}`}
 						{@const val = expandedLonghand[varName]}

@@ -1,55 +1,142 @@
 ---
 path: "docs/development/index.mdx"
 title: "Development Guide"
-description: "Extend and customize SveltyCMS — widget development, plugin architecture, automation, AI integration, and SDK references."
+description: "Build, package, trial, and publish SveltyCMS extensions — plugins, content widgets, dashboard widgets, and themes — for the marketplace-first architecture."
 order: 1
 icon: "mdi:code-braces"
 author: "SveltyCMS Team"
 created: "2026-06-27"
-updated: "2026-10-11"
+updated: "2026-12-15"
 tags:
   - "development"
-  - "widgets"
+  - "extensions"
   - "plugins"
-  - "automation"
-  - "ai"
+  - "widgets"
+  - "marketplace"
   - "sdk"
   - "index"
 ---
 
 # Development
 
-Build on SveltyCMS: widgets, plugins, dashboard widgets, and the way server code calls the core. Operating the admin is [Guides](../guides/index.mdx). The product model is [Concepts](../concepts.mdx). Lookup pages are the [Reference](../reference/index.mdx).
+Build extensions for SveltyCMS: plugins, content widgets, dashboard widgets, and
+themes. In the final setup the Git repository contains only the **core CMS**;
+optional extensions are installed from
+[marketplace.sveltycms.com](https://marketplace.sveltycms.com) and can be built
+by any developer.
+
+Operating the admin is [Guides](../guides/index.mdx). The product model is
+[Concepts](../concepts.mdx). Lookup pages are the
+[Reference](../reference/index.mdx).
 
 > [!TIP]
-> **New to extensions?** [Adding a New Extension](./extensions/index.mdx) is the start-to-finish guide for plugins, content widgets, and dashboard widgets.
+> **New to extensions?** Start with
+> [Adding a New Extension](./extensions/index.mdx) — it walks through choosing
+> an extension type, scaffolding it, running the safety pre-flight, testing with
+> a developer licence, and packaging it for the marketplace.
 
-**Find the code in the browser:** run `bun run dev`, press `Alt+X`, and click the UI. [Svelte Inspector](./svelte-inspector.mdx) opens the `.svelte` component that rendered the element.
+**Find the code in the browser:** run `bun run dev`, press `Alt+X`, and click the
+UI. [Svelte Inspector](./svelte-inspector.mdx) opens the `.svelte` component
+that rendered the element.
+
+---
+
+## Core vs marketplace
+
+| Layer                   | In the core Git repo                                                     | Published on the marketplace                                |
+| :---------------------- | :----------------------------------------------------------------------- | :---------------------------------------------------------- |
+| **Engine**              | `LocalCMS`, database adapters, types, services                           | —                                                           |
+| **Admin shell**         | `(app)` routes, `src/components/ui`, Collection Builder                  | —                                                           |
+| **Field widgets**       | Foundational widgets (`input`, `checkbox`, `select`, `rich-text`, …)     | Custom and premium field widgets                            |
+| **Plugins**             | Extension loader, registry, sandbox, license manager, marketplace client | Optional plugins (commerce, Stripe, PageSpeed, importer, …) |
+| **Dashboard**           | Dashboard shell and widget registry                                      | Dashboard widgets                                           |
+| **Themes**              | Default admin theme                                                      | Community and premium themes                                |
+| **Catalog & licensing** | `checkExtensionLicense`, `marketplace` client                            | Catalog, checkout, licences, reviews, downloads             |
+
+Every extension declares a version and a supported SveltyCMS range. Core checks
+that range before loading anything from a package, so a core update can never
+silently run an incompatible extension.
+
+---
+
+## Start here
+
+- [🧱 **Adding a New Extension**](./extensions/index.mdx) — Choose a plugin,
+  content widget, or dashboard widget; scaffold it; pass the safety pre-flight;
+  package it.
+- [🔄 **Extension Lifecycle, Updates & Compatibility**](./extension-lifecycle.mdx)
+  — How extensions move to the marketplace, how updates work, compatibility
+  ranges, and crash safeguards.
+- [🏪 **Marketplace Developer Guide**](./plugins/marketplace.mdx) — Package
+  format, developer portal, **30-day `SLM-DEMO-` developer licence**, pricing
+  tiers, publishing updates, and the licensing API.
+- [📦 **Marketplace Development & Sync**](./extensions/marketplace-development-and-sync.mdx)
+  — Keeping the local extension catalog in sync with the marketplace spec.
+
+### The extension workflow in seven steps
+
+1. **Scaffold** the extension in its standard location (see the type table
+   below).
+2. **Declare compatibility** — strict-SemVer `version` and `sveltycms` /
+   `cmsVersionRange`.
+3. **Write docs** next to the code (`<id>.mdx` / `readme.mdx`).
+4. **Test and certify** — conformance, safety, certification, and package tests.
+5. **Get a developer licence** — submitting a package issues a 30-day
+   `SLM-DEMO-…` key for development/staging testing.
+6. **Submit and publish** — upload the archive; a reviewer publishes it after
+   certification.
+7. **Ship updates** — bump the version and upload a new archive for the same
+   package id.
+
+```bash
+# Validate before publishing
+bun run extension:manifests
+bun run marketplace:safety
+bun run marketplace:conformance
+bun run marketplace:certify -- --path=src/plugins/my-plugin --type=plugin
+bun run lint:marketplace
+
+# Package for the marketplace
+bun run extension:extract plugin my-plugin
+bun run extension:extract widget phone-number
+bun run extension:extract dashboard request-rate
+```
+
+| Extension type       | Source location                                | Manifest / contract                            |
+| :------------------- | :--------------------------------------------- | :--------------------------------------------- |
+| **Plugin**           | `src/plugins/<id>/`                            | `plugin.json` + `definePlugin` entry           |
+| **Content widget**   | `src/widgets/custom/<slug>/`                   | `createWidget` (definition, input, display)    |
+| **Dashboard widget** | `src/routes/(app)/dashboard/widgets/<folder>/` | `widget.json` + `index.svelte`                 |
+| **Theme**            | `src/themes/<id>/`                             | theme package (marketplace-only once migrated) |
 
 ---
 
 ## Admin pages
 
-`(app)` routes, widget inputs, and plugin views share one kit: `AdminPageShell`, `AdminCard`, and the controls in `src/components/ui`.
+`(app)` routes, widget inputs, and plugin views share one kit: `AdminPageShell`,
+`AdminCard`, and the controls in `src/components/ui`.
 
 - [🧩 **Native UI**](./ui/index.mdx) — Catalog, import paths, and the rest of the barrel
 - [📐 **Page shells**](./ui/shells.mdx) — How `AdminPageShell` and `AdminCard` divide a page
 - [🎛️ **Native controls**](./ui/primitives.mdx) — Button, Badge, Input, Select, Textarea, Toggle, Checkbox, Modal
 
-Shade, RTL, and motion rules stay in the [GUI styling guide](../contributing/style-guide-gui.mdx). Theme setup for operators is [Design System & Admin Theme Settings](../guides/configuration/admin-theme-settings.mdx).
+Shade, RTL, and motion rules stay in the [GUI styling guide](../contributing/style-guide-gui.mdx).
+Theme setup for operators is [Design System & Admin Theme Settings](../guides/configuration/admin-theme-settings.mdx).
 
 ---
 
 ## 🧩 Widget System
 
-Build custom field types using the 3-pillar architecture (Definition, Input, Display) with full Valibot validation and Tailwind v4 theming.
+Build custom field types using the 3-pillar architecture (Definition, Input,
+Display) with full Valibot validation and Tailwind v4 theming.
 
 - [📖 **Widget System Overview**](./widgets/index.mdx) — Architecture, lifecycle, and registration
 - [🛠️ **Widget Development Guide**](./widgets/development.mdx) — Step-by-step tutorial for creating widgets
-- [🏗️ **Widget Architecture**](./widgets/development.mdx) — The 3-pillar strategy in depth
-- [🔧 **Widget Development**](./widgets/development.mdx) — API reference and best practices
-- [🏪 **Widget Marketplace**](./widgets/marketplace.mdx) — Publishing and discovering community widgets
-- [📋 **Widget Index**](./widgets/index.mdx) — Complete widget catalog
+- [🏪 **Widget Marketplace**](./widgets/marketplace.mdx) — Publishing, installing, and updating widgets
+
+Custom widgets are marketplace packages in the final setup. The folder and
+factory `Name` must match (`widgetNameToFolder(Name) === folder`) so schemas keep
+resolving after an extension moves out of core.
 
 ---
 
@@ -59,7 +146,13 @@ Extend SveltyCMS with server-side logic via the hook-based plugin architecture.
 
 - [🏗️ **Plugin Architecture**](./plugins/architecture.mdx) — Hook system, lifecycle, and registration
 - [🔧 **Plugin Development**](./plugins/development.mdx) — Building and testing plugins
-- [🛒 **E-Commerce Overview**](../guides/content/ecommerce.mdx) — Four surfaces only: plugins, field widgets, dashboard widgets, gated API handlers (core stays a CMS)
+- [🏪 **Marketplace Developer Guide**](./plugins/marketplace.mdx) — Packaging, developer licence, publishing, and monetization
+- [🛒 **E-Commerce Overview**](../guides/content/ecommerce.mdx) — Four surfaces only: plugins, field widgets, dashboard widgets, gated API handlers
+
+Plugins run against a scoped database adapter with protected collections,
+per-hook query caps, a 5-second hook timeout, and an error boundary. A failing
+plugin cannot take down the admin. See
+[Safeguards](./extension-lifecycle.mdx) for the full list.
 
 ---
 
@@ -76,16 +169,16 @@ Build self-contained, marketplace-portable widgets for the admin dashboard grid.
 
 ## 🔄 Extension lifecycle & updates
 
-Distribution, versioning, update flow, compatibility ranges, and crash safeguards for plugins, widgets, dashboard widgets, and themes — plus how WordPress, Drupal, and Strapi approach the same.
-
-- [🔄 **Extension Lifecycle, Updates & Compatibility**](./extension-lifecycle.mdx) — How extensions move to the marketplace, stay compatible with core, and never crash it
-- [🧱 **Adding a New Extension**](./extensions/index.mdx) — Choose a plugin, content widget, or dashboard widget, scaffold it, pass the safety pre-flight, and package it
+- [🔄 **Extension Lifecycle, Updates & Compatibility**](./extension-lifecycle.mdx) — Core updates vs extension updates, compatibility ranges, and crash safeguards
+- [🧱 **Adding a New Extension**](./extensions/index.mdx) — Scaffold, pre-flight, test, extract, and publish
+- [🏪 **Marketplace Developer Guide**](./plugins/marketplace.mdx) — Submission, 30-day developer licence, publishing updates, licensing API
 
 ---
 
 ## Automation and workflows
 
-Editors run these in the admin. The guides are the task. This section keeps the developer pages around them.
+Editors run these in the admin. The guides are the task; this section keeps the
+developer pages around them.
 
 - [⚡ **Automation System**](../guides/content/automations.mdx) — Event-driven triggers for webhooks, emails, and field updates
 - [📋 **Workflow Engine**](../guides/content/workflows.mdx) — Draft, review, and publishing state management
@@ -99,7 +192,7 @@ Editors run these in the admin. The guides are the task. This section keeps the 
 Leverage AI capabilities within SveltyCMS.
 
 - [🤖 **AI Integration**](./ai-integration.mdx) — Local Ollama, hosted MCP knowledge core, AI translation
-- [🧠 **AI-Assisted Builder Design**](./ai-builder-design.mdx) — Roadmap: design collections, widgets, pages, and automations with AI (Phase 0 gateway shipped)
+- [🧠 **AI-Assisted Builder Design**](./ai-builder-design.mdx) — Roadmap: design collections, widgets, pages, and automations with AI
 - [🧠 **Smart CMS Importer**](https://marketplace.sveltycms.com) — AI-powered migration from legacy platforms (marketplace plugin)
 
 ---
@@ -110,7 +203,7 @@ Build public sites on SveltyCMS — headless or with the optional in-repo starte
 
 - [🌐 **SvelteKit Site Starter**](./site-starter.mdx) — Optional `routes/(site)` public frontend (free)
 - [👁️ **Live Preview Architecture**](../reference/architecture/live-preview-architecture.mdx) — Preview tokens and postMessage protocol
-- [🔌 **Editable Website Plugin**](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/editable-website.mdx) — Premium live preview (€14.99)
+- [🔌 **Editable Website Plugin**](https://marketplace.sveltycms.com) — Live preview plugin (marketplace)
 
 ---
 
@@ -135,10 +228,10 @@ Developer tools for building on top of SveltyCMS.
 ## Next Steps
 
 - **Building an admin page?** Start with [Native UI](./ui/index.mdx)
-- **New to widget development?** Start with the [Widget System Overview](./widgets/index.mdx)
-- **Building a plugin?** See the [Plugin Architecture](./plugins/architecture.mdx)
 - **Adding any extension?** Start with [Adding a New Extension](./extensions/index.mdx)
+- **Publishing to the marketplace?** Read the [Marketplace Developer Guide](./plugins/marketplace.mdx)
+- **Keeping an extension compatible?** Read [Extension Lifecycle, Updates & Compatibility](./extension-lifecycle.mdx)
+- **Building a widget?** Start with the [Widget System Overview](./widgets/index.mdx)
+- **Building a plugin?** See the [Plugin Architecture](./plugins/architecture.mdx)
 - **Using the SDK?** Read the [Hybrid Package Model](./package-model.mdx)
-- **Automating workflows?** Check the [Automation System](../guides/content/automations.mdx)
-- **Using AI?** Read the [AI Integration Guide](./ai-integration.mdx)
 - **Need the API?** Visit the [API Reference](../reference/api/index.mdx)

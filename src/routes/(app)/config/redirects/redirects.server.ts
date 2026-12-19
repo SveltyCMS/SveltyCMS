@@ -17,6 +17,12 @@ import { error } from "@sveltejs/kit";
 import { LocalCMS } from "@src/services/sdk";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
+import {
+  deleteRedirectMvRow,
+  findRedirectMvRows,
+  isRedirectStorageReady,
+  upsertRedirectMvRow,
+} from "@src/services/core/redirect-service";
 import { invalidateRedirectCache } from "@src/hooks/handle-redirects";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { generateUUID } from "@utils/native-utils";
@@ -114,19 +120,10 @@ export async function listRedirects(
 ): Promise<Array<RedirectDraft & { _id?: string; id?: string }>> {
   requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!dbAdapter?.crud) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
 
   const tid = tenantKey(tenantId);
-  // Match both explicit tenant and legacy null-tenant rows when multi-tenant is off
-  const filter =
-    tenantId && tenantId !== "default"
-      ? { tenantId: tid }
-      : ({ $or: [{ tenantId: tid }, { tenantId: null }, { tenantId: "default" }] } as any);
-
-  const result = await dbAdapter.crud.findMany<any>("redirectsMV", filter, {
-    tenantId: tenantId ? tid : undefined,
-    limit: 500,
-  } as any);
+  const result = await findRedirectMvRows(tenantId, tid, 500);
 
   // redirectsMV is the source of truth for the admin UI + handle-redirects middleware.
   // When the MV query succeeds, trust the result even if empty — do NOT fall back to the
@@ -167,7 +164,7 @@ export async function saveRedirect(
 ): Promise<{ success: boolean; error?: string; id?: string }> {
   const user = requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!dbAdapter?.crud) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
 
   const payload = toRedirectPayload(rule);
   // Cycle detection needs the tenant's current rules: without them `/a → /b`
@@ -185,32 +182,15 @@ export async function saveRedirect(
 
   const id = String(payload.id || generateUUID());
   const row = toMvRow(payload, id, tenantId);
-
-  if (payload.id) {
-    const updated = await dbAdapter.crud.update("redirectsMV", id as DatabaseId, row as any, {
-      tenantId: tenantKey(tenantId),
-    });
-    if (!updated.success) {
-      const inserted = await dbAdapter.crud.insert("redirectsMV", row as any, {
-        tenantId: tenantKey(tenantId),
-      });
-      if (!inserted.success) {
-        throw error(400, inserted.message || "Failed to save redirect");
-      }
-    }
-  } else {
-    const inserted = await dbAdapter.crud.insert("redirectsMV", row as any, {
-      tenantId: tenantKey(tenantId),
-    });
-    if (!inserted.success) {
-      // Unique race — try update
-      const updated = await dbAdapter.crud.update("redirectsMV", id as DatabaseId, row as any, {
-        tenantId: tenantKey(tenantId),
-      });
-      if (!updated.success) {
-        throw error(400, inserted.message || "Failed to create redirect");
-      }
-    }
+  const saved = await upsertRedirectMvRow(row, {
+    isUpdate: Boolean(payload.id),
+    tenantId: tenantKey(tenantId),
+  });
+  if (!saved.success) {
+    throw error(
+      400,
+      saved.message || (payload.id ? "Failed to save redirect" : "Failed to create redirect"),
+    );
   }
 
   await mirrorContentCollection(user, tenantId, { ...payload, id }, "upsert");
@@ -224,15 +204,12 @@ export async function deleteRedirect(
 ): Promise<{ success: boolean }> {
   const user = requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!dbAdapter?.crud) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
   if (!id || typeof id !== "string") {
     throw error(400, "Redirect id is required");
   }
 
-  const deleted = await dbAdapter.crud.delete("redirectsMV", id as DatabaseId, {
-    tenantId: tenantKey(tenantId),
-    permanent: true,
-  });
+  const deleted = await deleteRedirectMvRow(id as DatabaseId, tenantKey(tenantId));
   if (!deleted.success) {
     // Fallback: delete by source path if id path missed (legacy rows / id skew)
     logger.warn("[redirects] delete by id failed, attempting source match", {

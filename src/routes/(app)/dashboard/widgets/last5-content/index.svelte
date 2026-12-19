@@ -156,8 +156,9 @@
 									>
 										<span
 											class="font-mono text-[10px] bg-(--admin-bg-chip) px-1 py-0.2 rounded-sm text-(--admin-text-muted) dark:text-(--admin-text-muted)"
-											>{item.collection}</span
 										>
+											{item.collection}
+										</span>
 										<span class="opacity-40">•</span>
 										<span class="tabular-nums">{formatRelativeDate(item.createdAt)}</span>
 									</div>

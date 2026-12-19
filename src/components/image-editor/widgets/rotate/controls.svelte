@@ -229,8 +229,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 		>
 			<span
 				class="min-w-9 text-[11px] font-medium tabular-nums leading-7 text-(--editor-chrome-text) text-center"
-				aria-live="polite">{displayAngle}°</span
+				aria-live="polite"
 			>
+				{displayAngle}°
+			</span>
 		</div>
 	</div>
 </div>

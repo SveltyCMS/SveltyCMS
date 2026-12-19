@@ -30,6 +30,7 @@ import type { MediaItem, SystemVirtualFolder } from "@root/src/databases/db-inte
 import type { MediaAccess } from "@root/src/utils/media/media-values";
 // Auth
 import { dbAdapter } from "@src/databases/db";
+import { LocalCMS } from "@src/services/sdk";
 import {
   allowMediaSortDirection,
   allowMediaSortField,
@@ -153,7 +154,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
           const cached = await cacheService.getOrSetSWR<SystemVirtualFolder[]>(
             vfCacheKey,
             async () => {
-              const result = await dbAdapter.system.virtualFolder.getAll({ tenantId });
+              const cms = new LocalCMS(dbAdapter);
+              const result = await cms.media.getVirtualFolders({ tenantId });
               if (!result.success) {
                 logger.warn("Virtual folder fetch failed — returning empty list");
                 return [];

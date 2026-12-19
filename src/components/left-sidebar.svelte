@@ -18,14 +18,13 @@ Route-driven sidebar content (no dual collapsible section headers):
 -->
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { systemLanguage } from '@src/stores/locale-store.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	// Native UI Components
 	import Dropdown from '@components/ui/dropdown.svelte';
 	import Collections from '@src/components/collections.svelte';
-	import SettingsMenu from '@src/components/settings-menu.svelte';
-	import MediaFolders from '@src/components/media-folders.svelte';
 	import SiteName from '@src/components/site-name.svelte';
 	// Components
 	import SveltyCMSLogo from '@src/components/system/icons/svelty-cms-logo.svelte';
@@ -35,7 +34,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 	import { pluginPageRegistry } from '@src/plugins/plugin-page-registry.svelte.ts';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import ThemeToggle from '@src/components/theme-toggle.svelte';
-	import VersionCheck from '@src/components/version-check.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import type { ContentNode } from '@src/content/types';
 	import { getFirstCollectionRedirectPathFromNodes } from '@src/content/first-collection';
 	// Paraglide Messages
@@ -77,6 +76,35 @@ Route-driven sidebar content (no dual collapsible section headers):
 	const MOBILE_BREAKPOINT = 768;
 	const LANGUAGE_DROPDOWN_THRESHOLD = 5;
 	const AVATAR_CACHE_BUSTER = Date.now();
+
+	const loadVersionCheck = memoizeLazyLoader(() => import('@src/components/version-check.svelte'));
+	const loadSettingsMenu = memoizeLazyLoader(() => import('@src/components/settings-menu.svelte'));
+	const loadMediaFolders = memoizeLazyLoader(() => import('@src/components/media-folders.svelte'));
+	let versionCheckReady = $state(false);
+
+	onMount(() => {
+		let idleHandle: number | undefined;
+		let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+		const showVersionCheck = () => {
+			idleHandle = undefined;
+			timeoutHandle = undefined;
+			versionCheckReady = true;
+		};
+
+		if (typeof window.requestIdleCallback === 'function') {
+			idleHandle = window.requestIdleCallback(showVersionCheck, { timeout: 2000 });
+		} else {
+			timeoutHandle = setTimeout(showVersionCheck, 0);
+		}
+
+		return () => {
+			if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
+				window.cancelIdleCallback(idleHandle);
+			}
+			if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+		};
+	});
 
 	// Types
 	type AvailableLanguage = string;
@@ -376,7 +404,9 @@ Route-driven sidebar content (no dual collapsible section headers):
 			: 'overflow-y-auto'}"
 	>
 		{#if ui.routeContext.isSystemSettings}
-			<SettingsMenu isFullSidebar={isSidebarFull} />
+			{#await loadSettingsMenu() then { default: SettingsMenu }}
+				<SettingsMenu isFullSidebar={isSidebarFull} />
+			{/await}
 		{:else}
 			<!-- 1. Pinned Items -->
 			{#if pinnedStore.items.length > 0}
@@ -463,7 +493,9 @@ Route-driven sidebar content (no dual collapsible section headers):
 				<!-- Media gallery: virtual folder tree (scrollable) + sticky bottom collections button -->
 				<div class="flex flex-col w-full" data-testid="sidebar-media-context">
 					<div class="w-full text-start space-y-2" role="region" aria-label="Media folders">
-						<MediaFolders />
+						{#await loadMediaFolders() then { default: MediaFolders }}
+							<MediaFolders />
+						{/await}
 					</div>
 
 					<div class="w-full pt-2 sticky bottom-0 z-10 bg-surface-500/10 dark:bg-surface-900">
@@ -763,12 +795,14 @@ Route-driven sidebar content (no dual collapsible section headers):
 											class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm cursor-pointer hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
 											onclick={() => handleLanguageSelection(lang)}
 										>
-											<span class="text-sm font-medium text-surface-900 dark:text-surface-400"
-												>{getLanguageName(lang)}</span
+											<span class="text-sm font-medium text-surface-900 dark:text-surface-400">
+												{getLanguageName(lang)}
+											</span>
+											<span
+												class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
 											>
-											<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
-												>{lang.toUpperCase()}</span
-											>
+												{lang.toUpperCase()}
+											</span>
 										</Button>
 									{/each}
 								</div>
@@ -780,9 +814,9 @@ Route-driven sidebar content (no dual collapsible section headers):
 										onclick={() => handleLanguageSelection(lang)}
 									>
 										<span class="text-sm font-medium">{getLanguageName(lang)}</span>
-										<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2"
-											>{lang.toUpperCase()}</span
-										>
+										<span class="text-xs font-normal text-tertiary-500 dark:text-primary-500 ms-2">
+											{lang.toUpperCase()}
+										</span>
 									</Button>
 								{/each}
 							{/if}
@@ -835,7 +869,11 @@ Route-driven sidebar content (no dual collapsible section headers):
 
 			<!-- Version -->
 			<div class="{isSidebarFull ? 'order-7' : 'order-6'} flex items-center justify-center">
-				<VersionCheck compact={true} />
+				{#if versionCheckReady}
+					{#await loadVersionCheck() then { default: VersionCheck }}
+						<VersionCheck compact={true} />
+					{/await}
+				{/if}
 			</div>
 
 			<!-- Community Links (only when expanded) -->

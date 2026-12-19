@@ -152,8 +152,9 @@ Active tool uses a soft rounded square highlight only.
 					</span>
 					<span
 						class="tool-label max-w-13 overflow-hidden text-[9px] font-medium leading-none text-center truncate tracking-[0.01em] text-current"
-						>{tool.name}</span
 					>
+						{tool.name}
+					</span>
 				</button>
 			</Tooltip>
 		{/each}

@@ -468,8 +468,9 @@ It provides the following functionality:
 											role={null}
 											tabindex={null}
 										>
-											<span class="text-xs font-semibold tracking-wider uppercase">{role.name}</span
-											>
+											<span class="text-xs font-semibold tracking-wider uppercase">
+												{role.name}
+											</span>
 										</SystemTooltip>
 										<div class="flex items-center gap-1.5 mt-0.5">
 											<span title={`Select/Deselect all filtered permissions for ${role.name}`}>

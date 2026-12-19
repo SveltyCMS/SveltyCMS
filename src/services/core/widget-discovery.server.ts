@@ -46,7 +46,7 @@ export function diffWidgetNames(
 }
 
 /** Drop the cached discovery (call after a registry mutation). */
-export function clearWidgetDiscoveryCache(): void {
+function clearWidgetDiscoveryCache(): void {
   discoveryCache.clear();
 }
 

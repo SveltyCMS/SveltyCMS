@@ -1,0 +1,790 @@
+---
+path: "docs/project/marketplace-transition-guide.mdx"
+title: "SveltyCMS Core → Marketplace Transition Guide"
+description: "Maintainer working guide for making marketplace.sveltycms.com production-ready and moving optional extensions out of the core Git repository."
+order: 101
+icon: "mdi:swap-horizontal-bold"
+author: "SveltyCMS Team"
+created: "2026-12-15"
+updated: "2026-12-15"
+tags:
+  - "marketplace"
+  - "transition"
+  - "migration"
+  - "maintainers"
+  - "extensions"
+---
+
+# SveltyCMS Core → Marketplace Transition Guide
+
+> Status: maintainer working document (2026-12-15)
+> Scope: make `marketplace.sveltycms.com` production-ready, move optional
+> extensions out of the core Git repo, and give external developers a clear
+> authoring / trial / publishing workflow.
+> Nothing in `apps/demo` or `apps/docs` is modified by this guide — both are
+> deployed from Git by `scripts/update-demo.sh`.
+
+---
+
+## 0. Executive summary
+
+The marketplace app currently runs as a **functional demo shell in mock mode**,
+not as a production licensing/payment service.
+
+**What already works**
+
+- Catalog generation/parity: `scripts/sync-marketplace-catalog.mjs` builds
+  `apps/marketplace/src/lib/mock-catalog.ts` and
+  `apps/marketplace/catalog/catalog.spec.json` from the synced SveltyCMS source
+  and checks 1-to-1 parity with SveltyCMS `scripts/sync-marketplace-catalog.ts`.
+  Current inventory: **61 packages** — 17 custom widgets, 26 dashboard widgets,
+  18 plugins; 36 free, 22 freemium, 3 paid (25 priced > 0).
+- Mobile layout improvements in the marketplace storefront (layout, home, browse).
+- In the CMS core, extension safety tooling exists: compatibility range gate,
+  plugin collection sandbox, 5 s hook timeout, 100-query cap, inert install /
+  lazy activation, widget validation, static safety + conformance + certify
+  scripts.
+
+**What does not work yet (blockers before any extension is removed from core)**
+
+1. **Mock mode only** — `apps/marketplace/.env` has `DATABASE_URL` commented
+   out. Every route checks `const isMock = !process.env.DATABASE_URL` and
+   serves mock data / accepts any login / accepts any `SLM-*` license key.
+2. **Stripe is not configured** — `apps/marketplace/.env` contains
+   `SECRET_STRIPE_KEY=pk_test_…` (a publishable key, wrong variable name) and
+   `PUBLIC_STRIPE_KEY=sk_test_…` (a secret key, wrong variable name). The code
+   reads `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; neither is set and
+   the publishable key is never read at all.
+3. **Buy flow is broken end-to-end** — package detail passes only `?package=<slug>`
+   to `/stripe`; the checkout page builds the item from URL query parameters
+   (`price` defaults to `0`) and posts `packageId = slug` to `/api/checkout`,
+   while real-mode checkout looks up `packages.id` (a UUID) and otherwise falls
+   back to hardcoded fake prices.
+4. **Real database mode is broken at the adapter layer** —
+   `libs/db/src/index.ts` exports `packages`, `purchases`, `users`, etc. as
+   **strings**, not Drizzle table objects. Any `db.select().from(packages)` or
+   `eq(packages.id, …)` in real mode will throw. The `.env` comment already
+   admits this TODO.
+5. **Developer test licences exist only in code paths that cannot work yet** —
+   `POST /api/packages` issues a **30-day `SLM-DEMO-…` key** in real mode and
+   stores it in `purchases`, but real mode is broken (point 4) and mock mode
+   returns a key without persisting anything. The mock dashboard shows
+   client-side fabricated `SLM-DEMO-<SLUG8>` keys.
+6. **Licensing can be bypassed from both sides**
+   - Marketplace `POST /api/v1/license/verify` catch block falls back to mock
+     mode on any DB error and returns `valid: true` for any `SLM-*` key.
+   - Core `apps/demo/src/utils/license-manager.ts` treats an HTTP **404** from
+     the verify endpoint as `{ active: true, hasLicense: true }`, while real
+     verify returns **404** for "License key not found".
+7. **Uploads/downloads are unsafe or non-persistent** — uploads default to
+   `process.cwd()/uploads` (probably `build/uploads` under Passenger, wiped on
+   rebuild); screenshots go to `process.cwd()/static/uploads/images` (not served
+   from the built app); `POST /api/upload` does not check package ownership;
+   `GET /api/download/[versionId]` lets any logged-in user download paid
+   packages without a purchase, and mis-detects `.tar.gz` archives as `.zip`.
+
+All seven must be fixed (Section 3) before moving extensions out of the core
+repo.
+
+---
+
+## 1. Marketplace readiness audit
+
+Paths are relative to `httpdocs/` unless stated otherwise.
+
+### 1.1 Runtime mode and authentication
+
+| Severity    | Finding                                                                              | Evidence                                                                                            |
+| :---------- | :----------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
+| **blocker** | `DATABASE_URL` is commented out, so every route runs in mock mode                    | `apps/marketplace/.env` (lines about Mock mode), `isMock = !process.env.DATABASE_URL` in ~12 routes |
+| **blocker** | Any `session` cookie becomes a mock admin (`RKroells@web.de`)                        | `apps/marketplace/src/hooks.server.ts` L104–113                                                     |
+| **blocker** | Login accepts any email/password in mock mode                                        | `apps/marketplace/src/routes/api/login/+server.ts` L16–21                                           |
+| **high**    | `POST /api/packages` requires auth only when `!isMock`                               | `apps/marketplace/src/routes/api/packages/+server.ts` L56–60                                        |
+| **high**    | License verify accepts any `SLM-*` as valid until 2099; `SLM-DEMO-*` returns 30 days | `apps/marketplace/src/routes/api/v1/license/verify/+server.ts` L32–53                               |
+| **high**    | Websocket/webhook mock paths report success without side effects                     | `apps/marketplace/src/routes/api/webhooks/stripe/+server.ts` L34–50                                 |
+
+`apps/marketplace/plesk-entry.cjs` loads `.env` manually from `build/.env` or
+`apps/marketplace/.env` before importing the built server, so real mode activates
+as soon as `DATABASE_URL` is present and Passenger is restarted
+(`touch apps/marketplace/tmp/restart.txt`).
+
+### 1.2 Stripe checkout
+
+| Severity    | Finding                                                                                                                                                                                  | Evidence / fix                                                                                                                       |
+| :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| **blocker** | Env names/keys wrong: `.env` has `SECRET_STRIPE_KEY=pk_test_…` and `PUBLIC_STRIPE_KEY=sk_test_…`; code reads `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`                             | Replace with `STRIPE_SECRET_KEY=sk_live_…` (or `sk_test_…` while testing), `PUBLIC_STRIPE_KEY=pk_…`, `STRIPE_WEBHOOK_SECRET=whsec_…` |
+| **blocker** | Package detail sends only slug: `getStripeCheckoutUrl()` → `/stripe?package=${pkg.slug}`                                                                                                 | `apps/marketplace/src/routes/[[lang]]/package/[slug]/+page.svelte` L119–121                                                          |
+| **blocker** | `/stripe` builds the line item from query params (`name`, `price`; `price` defaults to `0`) and never loads the package from the API                                                     | `apps/marketplace/src/routes/[[lang]]/stripe/+page.svelte` L23–39, L46–54                                                            |
+| **blocker** | Real mode looks up package by `packages.id` (UUID) but receives a slug; if not found it invents a package with hardcoded prices (14900 / 9900 / 7900 / 4900) based on substring matching | `apps/marketplace/src/routes/api/checkout/+server.ts` L49–71                                                                         |
+| **high**    | Mock checkout returns a simulated success when `isMock && !stripeKey` — no purchase row, no license key                                                                                  | `checkout/+server.ts` L40–45                                                                                                         |
+| **high**    | Free-package path inserts into `purchases` without checking `db` is non-null                                                                                                             | `checkout/+server.ts` L95–117                                                                                                        |
+| **high**    | Display adds 19 % VAT on the client, but Stripe charges `unit_amount: amount` with no tax configuration                                                                                  | `stripe/+page.svelte` L114–126 vs `checkout/+server.ts` L120–139                                                                     |
+| **medium**  | Developer form offers "subscription", but checkout always creates `mode: 'payment'`                                                                                                      | `developer/+page.svelte` L525–532 vs `checkout/+server.ts` L122                                                                      |
+
+**Recommended checkout shape**
+
+1. `/stripe` page gets a server load (`+page.ts`) that resolves the slug (or id)
+   through `GET /api/packages/{slug}` and passes `pkg.id`, `displayName`,
+   `priceCents`, `currency`, `pricingType`.
+2. `POST /api/checkout` accepts `packageId` **id** only; real mode reads the
+   package from DB, mock mode reads `getMockPackage`/`mockPackages`; 404 when not
+   found. Delete the fake-price fallback.
+3. Decide tax: either show VAT-inclusive prices (`priceCents` is gross) or set
+   `automatic_tax: { enabled: true }` in Stripe and show net prices. Never show
+   one total and charge another.
+4. Only allow `mode: 'payment'` until subscriptions are implemented end-to-end;
+   remove "subscription" from the developer form for now.
+
+### 1.3 Stripe webhook
+
+| Severity    | Finding                                                                                                                                                                                    | Evidence / fix                                                                                    |
+| :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| **blocker** | Missing `STRIPE_WEBHOOK_SECRET` → 500 on every event                                                                                                                                       | `webhooks/stripe/+server.ts` L57–61                                                               |
+| **high**    | No idempotency: duplicate `checkout.session.completed` deliveries create duplicate purchases/licenses                                                                                      | Check existing purchase by `stripeSessionId` before insert; add unique index on `stripeSessionId` |
+| **medium**  | `licenseKeyHash` is always written as empty string                                                                                                                                         | Compute and store hash, or remove the column if unused                                            |
+| **high**    | `customer.subscription.deleted` writes `status: 'expired'`, which is not in the `purchases.status` enum                                                                                    | Add `expired` to DB enum/schema                                                                   |
+| **medium**  | Subscription metadata: `checkout.session.completed` stores `stripeSubscriptionId`, so later subscription events can match, but `subscription_data.metadata` is not set on session creation | Set `subscription_data.metadata` when subscriptions are enabled                                   |
+
+Webhook endpoint to configure in Stripe:
+`https://marketplace.sveltycms.com/api/webhooks/stripe`
+(events: `checkout.session.completed`, `customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.payment_succeeded`, `invoice.payment_failed`).
+
+### 1.4 Developer limited-time licences
+
+**Current code**
+
+- `apps/marketplace/src/routes/[[lang]]/developer/+page.svelte` submits the
+  package to `POST /api/packages`, then optionally uploads an archive to
+  `POST /api/upload`.
+- `apps/marketplace/src/routes/api/packages/+server.ts` creates a package row
+  with `status: 'draft'` and `cmsVersionRange: '>=2.0.0 <3.0.0'` (hardcoded,
+  wrong: SveltyCMS is currently `0.22.0`), then inserts a `purchases` row with
+  `licenseKey: SLM-DEMO-<16hex>`, `amountCents: 0`, `status: 'completed'`,
+  `expiresAt: now + 30 days`, returned as `trialLicenseKey`.
+- `POST /api/v1/license/verify` accepts `SLM-DEMO-…` keys: real mode looks up
+  the purchase row and returns `tier: 'trial'` with remaining days until
+  `expiresAt` (403 once expired).
+
+**Verdict**
+
+- The **30-day developer licence design is present and usable in real mode**
+  once the DB adapter/schema are fixed. It is a package-scoped
+  `SLM-DEMO-` key stored as a zero-amount completed purchase; verify returns
+  `tier: 'trial'` and stops validating after 30 days.
+- In **mock mode** the key is not stored anywhere, the dashboard displays
+  fabricated keys derived from the slug, and verify accepts any `SLM-*` string.
+  A developer cannot actually test licensing through the demo.
+- `cmsVersionRange` must not be hardcoded: accept it from the submission
+  (default `>=<current host core version>`) or derive it from the CMS version
+  metadata, and validate it with the same range parser as core.
+- `POST /api/packages` only persists a subset of submitted fields (ignores
+  `readme`, `repoUrl`, `screenshots`, `termsAccepted`). Persist them or remove
+  the form fields.
+- The developer form's `pricingType` (`free | paid | subscription`) and package
+  `type` (`widget | theme | plugin | dashboard`) do not match the catalog
+  (`free | freemium | paid`, `widget | plugin | dashboard-widget`). Standardise
+  before real submissions.
+
+**Target behaviour for dev licences**
+
+- One 30-day `SLM-DEMO-` key per package submission, bound to the package and
+  the developer account, persisted in `purchases`, verifiable via
+  `POST /api/v1/license/verify`, expiring irreversibly after 30 days.
+- Mark dev keys in `verify` responses as `tier: 'trial'` and document them as
+  **development/staging only**; production installs must use a purchased or
+  issued production key.
+- Never accept arbitrary `SLM-*` keys in production; no mock fallback on DB
+  errors.
+
+### 1.5 Database layer and schema drift
+
+| Severity    | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Evidence                                                            |
+| :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| **blocker** | `@sveltycms/db` exports table names as strings (`export const packages: any = 'packages'`), not Drizzle tables; all Drizzle calls fail in real mode                                                                                                                                                                                                                                                                                                                                        | `libs/db/src/index.ts` L11–16, aliased in `vite.config.base.js` L81 |
+| **blocker** | Schema reference and code disagree: `users.password` vs `passwordHash`, missing `users.blocked`; `sessions.expires` vs `expiresAt` and missing `createdAt`; `purchases` missing `licenseKeyHash`, status enum missing `expired`; `packages.pricingType` enum missing `freemium`; `packages.type` uses `dashboard` while catalog uses `dashboard-widget`; `packages` missing `files`/review columns used by form; download increment uses SQL `download_count + 1` against camelCase column | `apps/marketplace/tmp/schema-reference.sql` vs route code           |
+| **high**    | No unique index / idempotency key on `purchases.stripeSessionId`                                                                                                                                                                                                                                                                                                                                                                                                                           | schema reference                                                    |
+| **high**    | `.env` comment itself says the DB adapter needs real schema objects with snake_case names matching the DB                                                                                                                                                                                                                                                                                                                                                                                  | `apps/marketplace/.env`                                             |
+
+**Fix approach (pick one, do not mix)**
+
+1. **Drizzle-first (recommended):** define `mysqlTable` objects in
+   `libs/db/src/schema.ts` with the real column names, export them from
+   `libs/db/src/index.ts`, generate/apply migrations with `drizzle-kit`, and
+   delete `tmp/schema-reference.sql` as the source of truth.
+2. **Raw SQL:** rewrite all routes to use the `query()` helper with explicit SQL
+   and update the schema reference to match.
+
+Whichever is chosen, add a smoke test that runs against a real MariaDB/MySQL
+database (register → login → submit package → dev licence verify → checkout →
+webhook → download).
+
+### 1.6 Uploads, downloads and ownership
+
+| Severity    | Finding                                                                                                                                          | Evidence / fix                                                                                                         |
+| :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| **blocker** | `UPLOAD_DIR` defaults to `join(process.cwd(), 'uploads')`; under Passenger the working directory is `build/`, so archives are lost on rebuild    | Set `UPLOAD_DIR` in `.env` to a persistent writable path (e.g. `apps/marketplace/uploads`)                             |
+| **blocker** | Screenshots default to `process.cwd()/static/uploads/images`, which is outside the built `client/` assets                                        | Set `IMAGE_UPLOAD_DIR` to a persistent served path and add a route/adapter to serve it (or store in object storage)    |
+| **high**    | `POST /api/upload` does not verify that `packageId` belongs to the authenticated user                                                            | Check `pkg.authorId === user.id`                                                                                       |
+| **high**    | `GET /api/download/[versionId]` allows any logged-in user to download any paid package without checking a purchase/licence                       | Require a completed `purchases` row for the current user and package (or a valid license key)                          |
+| **high**    | Download route guesses extension from `version.fileUrl`, which is always `/api/download/{versionId}` → `.tar.gz` uploads are looked up as `.zip` | Persist the file extension or try both formats / include it in the stored path                                         |
+| **medium**  | Upload success message says "passed security scan"; no server-side scan is performed                                                             | Run `marketplace:certify`-equivalent checks server-side before setting `pending_review`→publish, or change the message |
+| **medium**  | Uploading a new version sets package status back to `pending_review`, removing a published extension from the catalog until manual review        | Decide policy: review new versions asynchronously while old version stays live                                         |
+
+### 1.7 Licensing contract between core and marketplace
+
+| Severity     | Finding                                                                                                                                                                      | Evidence / fix                                                                                                                                                         |
+| :----------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **critical** | Core treats HTTP 404 from verify as **licensed** (`active: true, hasLicense: true`), but real verify uses 404 for "License key not found"                                    | `apps/demo/src/utils/license-manager.ts` ~L90–102 (fix in SveltyCMS `next`, not in `apps/demo`)                                                                        |
+| **critical** | Marketplace verify catch block returns mock validation (`valid: true` for any `SLM-*`) when the DB throws                                                                    | `apps/marketplace/src/routes/api/v1/license/verify/+server.ts` L138–160                                                                                                |
+| **high**     | Core `checkExtensionRegistration()` calls verify with only `{ extension }`; verify requires `license_key` and returns 400, so "not listed on marketplace → free" never works | `license-manager.ts` ~L116–131 vs verify L28–30; add `GET /api/v1/extensions/{type}/{slug}` returning `{ registered, free }` or resolve locally from packaged manifest |
+| **medium**   | Core `verifyKeyWithMarketplace` treats only `res.ok && valid` as licensed, but doesn't distinguish expired (403) vs unknown (404)                                            | Return consistent `{ valid: false, reason }` payloads and document the HTTP contract                                                                                   |
+| **medium**   | Mock `/api/packages/mine` returns a stale hardcoded list with old prices (e.g. PageSpeed paid 49.00 vs catalog freemium 19.99)                                               | Generate from `mockPackages` or remove in favour of real mode                                                                                                          |
+
+**Stable contract to implement**
+
+- `POST /api/v1/license/verify` `{ license_key, extension? }`
+  - `200 { valid: true, expires_at, days_remaining, extension, package_id, tier: 'premium' | 'trial' }`
+  - `200 { valid: false, error }` for invalid/expired/not-covering-extension (or keep 403/404 but the core must treat **only** `200 && valid === true` as licensed, and never fail-open on 404)
+- `GET /api/v1/extensions/{type}/{slug}` → `200 { registered: boolean, free: boolean }` (used by core registration check), `404` only when the extension type/path itself is unknown.
+- No mock fallbacks when `DATABASE_URL` is set. On DB failure return `503` and
+  `{ valid: false, error: 'Marketplace temporarily unavailable' }`; core then
+  applies its documented fail-open rule only when a license key is configured.
+
+### 1.8 Minor / consistency checks
+
+- `GET /api/packages` mock branch ignores `search`, `limit`, `offset` (browse
+  page filters client-side, but `limit=100` is not applied server-side).
+- `apps/marketplace/README.md` says `SLM-DEMO-` yields a 14-day trial; code and
+  UI use **30 days** for developer keys. Customer trial is 14 days in the CMS
+  (`computeTrialStatus()`), dev key is 30 days — keep them clearly separate in
+  docs.
+- `src/plugins/storage/` has no `plugin.json`, so the catalog sync skips it
+  (18 plugins in catalog vs 19 plugin folders; `wasm/` is core infrastructure,
+  not a plugin).
+- `src/themes/` currently contains only the built-in default theme; the
+  marketplace `theme` type exists in the developer form/schema but there are no
+  theme packages in the catalog yet.
+- `apps/demo/src/plugins/pagespeed/plugin.json` has `"license": "freemium"` and
+  `"price": 0`; the marketplace catalog preserves 19.99 via fallback. Manifests
+  that move to the marketplace should carry the real `price` so catalog
+  regeneration never depends on preserved state.
+- `apps/demo/docs/development/extensions/index.mdx` currently states that while
+  extensions ship included, `price` stays `0`. That conflicts with the pricing
+  policy (keep prices for free / freemium 14-day trial / paid). Update that
+  section in Git.
+
+---
+
+## 2. Target architecture
+
+### 2.1 Core vs marketplace boundary
+
+| Layer               | Stays in core Git                                                                                             | Marketplace package                                                                       |
+| :------------------ | :------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------- |
+| Engine              | `LocalCMS`, DB adapters, core services, collections, settings, auth, media                                    | —                                                                                         |
+| Admin shell         | `(app)` routes, `src/components/ui`, Collection Builder                                                       | —                                                                                         |
+| Core field widgets  | `input`, `checkbox`, `select`, `rich-text`, etc.                                                              | Custom / premium field widgets (`src/widgets/custom/<slug>/`)                             |
+| Plugins             | Extension loader, registry, sandbox, license-manager, marketplace client, docs; only plugins required to boot | Optional plugins (`src/plugins/<id>/`): commerce, stripe, pagespeed, smart-importer, etc. |
+| Dashboard           | Minimal default dashboard shell + registry                                                                    | Dashboard widgets (`src/routes/(app)/dashboard/widgets/<folder>/`)                        |
+| Themes              | Default admin theme                                                                                           | Community / premium themes (`src/themes/<id>/`)                                           |
+| Catalog / licensing | Client calls to `marketplace.sveltycms.com`                                                                   | Catalog, review, Stripe, licenses, downloads, dev portal                                  |
+
+Current inventory to migrate (from `catalog.spec.json`):
+
+- **Custom widgets (17):** `address`, `ai-enrichment`, `block-builder`,
+  `color-picker`, `currency`, `date-range`, `geolocation`, `json-editor`,
+  `markdown`, `mega-menu`, `phone-number`, `price`, `rating`, `remote-video`,
+  `repeater`, `seo`, `tags`
+- **Dashboard widgets (26):** `audit-log`, `cache-monitor`, `calendar-view-dash`,
+  `commerce-inventory`, `commerce-orders`, `cpu`, `database-pool-diagnostics`,
+  `disk`, `last5-content`, `last5-media`, `logs`, `media-storage-analytics`,
+  `memory`, `performance`, `scim-status`, `security`, `system-health`,
+  `system-messages`, `tenant-analytics`, `todo-list-dash`, `unified-metrics`,
+  `user-online`, ...
+- **Plugins (18 with manifests, 19 folders):** `ab-testing`, `analytics`,
+  `captcha`, `commerce`, `cookie-consent`, `editable-website`, `focal-point`,
+  `forms`, `pagespeed`, `redirect-manager`, `search`, `shipping-live`,
+  `sitemap`, `smart-importer`, `stripe`, `taxjar`, `unified-data-hub`, `webmcp`
+  (+ `storage` folder missing `plugin.json`)
+- **Themes:** none yet beyond the default theme.
+
+Canonical values to use everywhere (manifests, mock catalog, API, DB):
+
+- `type`: `widget` | `dashboard-widget` | `plugin` | `theme`
+- `pricingType` / manifest `license`: `free` | `freemium` | `paid`
+- `price`: EUR one-time price; `priceCents` in marketplace API/DB
+- `billingPeriod`: `one_time` (subscription deferred until implemented)
+- `cmsVersionRange` / manifest `sveltycms`: semver range checked by core
+
+### 2.2 Pricing policy (preserve, do not zero)
+
+- **Free** — €0, unlimited.
+- **Freemium** — basic features free forever; premium features require a
+  license after the **14-day keyless customer trial** in the CMS.
+- **Paid** — full extension requires a license after the 14-day trial.
+- **Developer test licence** — 30-day `SLM-DEMO-` key issued on package
+  submission for development/staging only.
+- Keep manifest `price` values for freemium/paid packages; catalog sync must
+  never silently zero a price (current script preserves previous catalog price
+  when manifest `price` is 0 — set the real manifest prices in Git so this is no
+  longer load-bearing).
+
+---
+
+## 3. Pre-transition fixes (do before removing any extension)
+
+### 3.1 Marketplace app (`apps/marketplace`)
+
+- [ ] Fill `.env`:
+      `DATABASE_URL`, `ORIGIN=https://marketplace.sveltycms.com`, `PORT`,
+      `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PUBLIC_STRIPE_KEY`,
+      `UPLOAD_DIR` (persistent), `IMAGE_UPLOAD_DIR` (persistent + served).
+      Remove the swapped `SECRET_STRIPE_KEY` / `PUBLIC_STRIPE_KEY` values.
+- [ ] Fix `libs/db/src/index.ts` (real Drizzle tables) and reconcile schema with
+      code (`users`, `sessions`, `packages`, `package_versions`, `purchases`,
+      `audit_log`). Create DB and run migrations.
+- [ ] Fix `POST /api/checkout` (lookup by `packageId`, mock lookup by slug,
+      remove fake pricing, guard free path, align tax display/charge).
+- [ ] Fix `/stripe` page to load package data server-side by slug and never
+      trust `price`/`name` query params.
+- [ ] Fix `POST /api/packages`: require auth in all modes, validate enums,
+      derive/accept `cmsVersionRange`, persist submitted fields, return a persisted
+      30-day `SLM-DEMO-` licence.
+- [ ] Fix `POST /api/upload`: verify package ownership, persist version
+      extension, real review flow, server-side certification/scan before review.
+- [ ] Fix `GET /api/download/[versionId]`: verify purchase/licence for paid
+      packages, correct `.tar.gz` handling.
+- [ ] Fix `POST /api/webhooks/stripe`: idempotency by `stripeSessionId`,
+      `licenseKeyHash`, `expired` status, subscription metadata.
+- [ ] Fix `POST /api/v1/license/verify`: remove catch-all mock fallback in real
+      mode, standardise HTTP/payload contract, add extension registration lookup
+      endpoint.
+- [ ] Replace stale mock `/api/packages/mine` list with `mockPackages` (or
+      derive from catalog) and align developer form types/pricing with canonical
+      values.
+- [ ] Add admin review/publish path (`pending_review` → `published`) with
+      certification report (manual SQL acceptable for the first release if
+      documented, but an endpoint/UI is preferable).
+- [ ] Smoke-test all flows against MariaDB + Stripe test mode, then live mode.
+
+### 3.2 Core Git (`SveltyCMS/SveltyCMS` branch `next`)
+
+- [ ] Fix `src/utils/license-manager.ts`:
+  - only treat `200 { valid: true }` as licensed;
+  - 404 "License key not found" → not licensed (no fail-open);
+  - add proper registration check endpoint/contract instead of calling verify
+    without `license_key` and misreading 404.
+- [ ] Update core docs (Section 7) and manifest prices.
+- [ ] Ensure marketplace client handles real DB catalog response shape (same
+      fields as mock catalog).
+- [ ] Add tests for license fail-open/fail-closed, 404 handling, and expired
+      keys.
+
+### 3.3 Deployment (`scripts/update-demo.sh` and marketplace)
+
+- `update-demo.sh` already refreshes the marketplace catalog from the synced
+  SveltyCMS checkout, checks parity, builds `apps/marketplace`, and restarts
+  Passenger.
+- After changing `apps/marketplace/.env` or code, run the build and restart:
+  ```bash
+  cd /var/www/vhosts/sveltycms.com/httpdocs
+  bun run scripts/sync-marketplace-catalog.mjs --cms apps/demo --marketplace apps/marketplace
+  (cd apps/demo && MARKETPLACE_SPEC_PATH="$PWD/../marketplace/catalog/catalog.spec.json" bun run scripts/sync-marketplace-catalog.ts --check)
+  (cd apps/marketplace && bun run build)
+  mkdir -p apps/marketplace/tmp && touch apps/marketplace/tmp/restart.txt
+  ```
+- Ensure `uploads/` and screenshot directory are writable by `psacln` and
+  outside `build/`.
+
+---
+
+## 4. Phased migration plan
+
+### Phase 0 — Baseline and decisions (1–2 days)
+
+1. Freeze the extension inventory: `apps/marketplace/catalog/catalog.spec.json`
+   (61 packages) + add missing manifest for `src/plugins/storage` if it moves.
+2. Decide canonical enums (`type`, `pricingType`, `billingPeriod`) and pricing
+   policy (Section 2.2).
+3. Choose a pilot batch: start with 2–3 low-risk dashboard widgets or custom
+   widgets (no server hooks, no DB migrations), e.g. `todo-list-dash`,
+   `rating`, `tags`.
+4. Decide review policy (who approves `pending_review`, SLA, version update
+   behavior for published packages).
+5. Communicate deprecation timeline in Git `CHANGELOG`/docs.
+
+**Exit:** decisions recorded, pilot list chosen, marketplace blockers listed as
+issues.
+
+### Phase 1 — Make the marketplace production-ready (Section 3.1 + 3.2)
+
+Complete every checkbox in Section 3. Run an end-to-end test with Stripe test
+cards and real MariaDB:
+
+1. Register/login; submit package; receive persisted `SLM-DEMO-…` key.
+2. `POST /api/v1/license/verify` with the key → `valid: true`, `tier: trial`,
+   `days_remaining` ≈ 30; with a bogus key → `valid: false`.
+3. Simulate expiry (set `expiresAt` in the past) → `valid: false` / 403.
+4. Buy a free package → purchase row + key.
+5. Buy a paid package through Stripe test checkout → webhook creates purchase +
+   key; duplicate webhook delivery does not duplicate rows.
+6. Download a package: paid requires purchase; `.zip` and `.tar.gz` both work.
+7. Core `checkExtensionLicense` reads valid/invalid keys correctly (including
+   404 unknown key → unlicensed).
+
+**Exit:** full smoke test passes against a non-mock deployment; backups and
+monitoring in place.
+
+### Phase 2 — Developer onboarding and review workflow
+
+1. Publish developer terms / revenue share and the submission/review SLA.
+2. Make `/developer` usable in real mode: package metadata, docs, screenshots,
+   pricing; returns the 30-day dev key; list own packages from DB; upload new
+   versions.
+3. Add reviewer checklist and tooling: package archive scanned with
+   `marketplace:certify` equivalent, manifests valid, tests present, docs
+   present, no dangerous imports; approve → `published`.
+4. Document the external developer workflow (Section 5) in Git docs.
+5. Consider a scaffold command/template for external devs
+   (`bun create sveltycms-extension` or documented manual scaffold with
+   `createWidget` / `definePlugin` / `widget.json` templates) so developers don't
+   need the full core repo.
+
+**Exit:** an external developer can submit, test with a 30-day licence, get
+reviewed, and be published without repository access.
+
+### Phase 3 — Extract and publish extensions (pilot → batches)
+
+For each extension (start with pilot):
+
+1. Ensure manifest fields are complete: `id`, `name`, `description`, `version`
+   (strict SemVer), `cmsVersionRange` / `sveltycms` (e.g. `>=0.22.0` for APIs
+   introduced now; `>=0.0.8` for older stable APIs), `author`, `license`
+   (`free`/`freemium`/`paid`), `price` (EUR), `capabilities`, doc file.
+2. Run preflight in the SveltyCMS checkout:
+   ```bash
+   bun run extension:manifests
+   bun run marketplace:conformance
+   bun run marketplace:safety
+   bun run marketplace:certify -- --path=src/plugins/<id> --type=plugin
+   bun run test:extensions
+   bun run lint:marketplace
+   ```
+   For widgets/dashboard widgets use the same `--path` + `--type` rules from
+   `docs/development/extensions/index.mdx`.
+3. Package the archive:
+   ```bash
+   bun run extension:extract plugin <id> /tmp/extracts
+   bun run extension:extract widget <slug> /tmp/extracts
+   bun run extension:extract dashboard <folder> /tmp/extracts
+   ```
+4. Upload the archive + package metadata to the marketplace as a draft/pending
+   package, verify it appears in the catalog, then publish.
+5. Keep the extension in core for now; verify installations can install/update
+   from the marketplace and that licence/trial flows work.
+
+**Exit:** pilot extensions install, run, and update from the marketplace on a
+clean CMS instance.
+
+### Phase 4 — Remove optional extensions from core (batched)
+
+Order (lowest risk first):
+
+1. Non-essential dashboard widgets.
+2. Custom content widgets (fields that are not required by default collections).
+3. Optional plugins (cookie-consent, analytics, captcha, pagespeed, forms,
+   search, sitemap, redirect-manager, focal-point, etc.).
+4. Commerce/payment plugins last (`commerce`, `stripe`, `shipping-live`,
+   `taxjar`, `unified-data-hub`, `webmcp`, `smart-importer`, `editable-website`).
+
+Per removal:
+
+- Delete the extension source from core Git; leave no runtime import that points
+  at it.
+- Leave a **documentation stub** so `docs.sveltycms.com` URLs keep working:
+
+  ```markdown
+  ---
+  title: "Remote Video Widget"
+  redirect: "https://marketplace.sveltycms.com/packages/remote-video"
+  ---
+
+  # Remote Video Widget
+
+  This widget moved to the [SveltyCMS Marketplace](https://marketplace.sveltycms.com/packages/remote-video).
+  ```
+
+- Release notes call out the move and the marketplace package name/version.
+- For existing installations: core boots without the extension; collections that
+  reference a missing widget are reported by `validateSchemaWidgets()` /
+  `validateCollectionForRendering()`; dashboards drop invalid widgets via
+  `validateLayoutWidgets()`. Add an admin notice with the marketplace install
+  hint where missing extensions are detected.
+- Keep a deprecation window: extension remains available on the marketplace at
+  the version matching the latest core release; older core versions can still
+  install it (range check).
+- Never break `widget.Name` values (data compatibility): the marketplace
+  package's `createWidget({ Name })` must equal the name stored in collection
+  schemas; keep the naming invariant `widgetNameToFolder(Name) === folder`.
+
+**Exit criteria for each batch:** demo instance builds and boots with the batch
+removed; demo data still renders (missing extensions flagged, not crashed);
+pilot installs via marketplace; `bun run check` and tests pass; docs stubs
+resolve.
+
+### Phase 5 — Harden the extension runtime (before opening to third parties)
+
+Already in core (keep and test):
+
+- Import-time compatibility gate (`validateWidgetImport`,
+  `satisfiesCmsRange`) — incompatible packages rejected, never loaded.
+- Plugin collection sandbox: protected system collections blocked, writes
+  restricted to `plugin_<id>_` collections, 100 queries/hook.
+- Hook timeout (5 s) + error boundary (`wrapHook`/`wrapSSRHook`) — plugin failure
+  degrades to no-op, `beforeSave` returns original payload.
+- Inert install: packages ship disabled; lazy activation on enable.
+- Widget runtime validation for collections/layouts; safe deactivation.
+- License fail-open only with configured key, fail-closed without key after trial.
+- Static safety/certification scripts: no `eval`/`new Function`/`child_process`/
+  `process.exit`, no server-only imports in client entries, no symlinks/dotfiles,
+  canonical SHA-256.
+
+Recommended additions for external code:
+
+- Enforce declared capability sandbox for `fs`, `net`, `env`, `collections`
+  (roadmap item; currently collection-scoped adapter only).
+- Run untrusted plugin server code in a worker/isolate with memory + CPU limits
+  (WASM micro-sandbox is present; apply it to third-party runtime paths).
+- Extension update rollback: if a new version fails import/activation, restore
+  the previous version automatically.
+- Verify archive SHA-256/checksum and package signature on install/update;
+  verify marketplace responses.
+- Migration safety: each extension migration versioned, reversible, with
+  backup/rollback before applying updates.
+- Pin installed extension versions (lockfile) and show update diff/changelog in
+  admin.
+- Rate-limit/abuse protection on `/api/v1/license/verify` and `/api/packages`.
+
+### Phase 6 — Docs and community launch
+
+- Replace `docs/development/index.mdx` and `docs/development/plugins/marketplace.mdx`
+  in SveltyCMS Git with the drafts in `docs-drafts/` (Section 7).
+- Add developer portal docs: account, submission, 30-day dev licence, review,
+  publishing updates, revenue share, terms.
+- Keep federation/docs sync working: `update-demo.sh` pulls `main` docs into
+  `apps/docs` and clears caches; doc stubs redirect moved extensions; ensure
+  `llms-full.txt` remains complete.
+- Publish a migration announcement for extension authors and users.
+
+---
+
+## 5. Extension developer workflow (final setup)
+
+### 5.1 Create or adapt an extension
+
+| Type             | Location in extension source                   | Required files                                                                                     |
+| :--------------- | :--------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| Plugin           | `src/plugins/<id>/`                            | `plugin.json`, `index.ts` (`definePlugin`), optional `index.server.ts`, `<id>.mdx`, tests          |
+| Content widget   | `src/widgets/custom/<slug>/`                   | `index.ts` (`createWidget`), `input.svelte`, `display.svelte`, `<name>.mdx` or `readme.mdx`, tests |
+| Dashboard widget | `src/routes/(app)/dashboard/widgets/<folder>/` | `index.svelte`, `widget.json`, `readme.mdx`, test evidence                                         |
+
+When adapting an existing extension to newer core code:
+
+1. Set/raise `sveltycms` / `cmsVersionRange` to the lowest core version that
+   exposes the APIs you use (e.g. `>=0.22.0` for current APIs).
+2. Use only public entry points: `createWidget` (definition/input/display) and
+   `definePlugin` (`PluginPart` / `metadata` / `ui.slots`). Avoid importing
+   private `src/` internals.
+3. Bump extension SemVer (`version`). Core 0.x may introduce breaking changes in
+   minor releases — test against `next` before release.
+4. Never rely on `process.env` or server-only modules in client entries.
+5. Keep docs + `widgetMeta` + manifest description in sync.
+
+### 5.2 Manifest fields
+
+Plugin `plugin.json` (generated by `bun run extension:manifests`, or written by
+hand):
+
+```json
+{
+  "id": "pagespeed",
+  "name": "Google PageSpeed Insights",
+  "description": "Core Web Vitals monitoring and SEO audits",
+  "version": "1.2.0",
+  "cmsVersionRange": ">=0.22.0",
+  "author": "Vendor Name",
+  "type": "plugin",
+  "license": "freemium",
+  "price": 19.99,
+  "category": "performance",
+  "icon": "mdi:speedometer",
+  "capabilities": ["network:fetch"],
+  "pricingNote": "Basic free; advanced features need a license after the 14-day trial"
+}
+```
+
+Dashboard `widget.json` additionally carries `name`, `icon`, strict-SemVer
+`version`, `author`, `license`, `defaultSize` (`w`/`h` ≥ 1), and `component`
+resolving to an existing file. `id` must equal the folder name.
+
+### 5.3 Test and certify
+
+```bash
+bun run extension:manifests
+bun run marketplace:safety
+bun run marketplace:conformance
+bun run marketplace:certify -- --path=src/plugins/<id> --type=plugin
+bun run test:extensions
+bun run test:unit
+bun run lint:marketplace
+```
+
+### 5.4 Limited developer licence (30 days)
+
+- Submitting a package in `/developer` (or `POST /api/packages`) creates the
+  draft package and, in real mode, a **30-day developer test licence**
+  `SLM-DEMO-<16hex>` stored as a zero-amount completed purchase bound to that
+  package.
+- Use it in a development/staging CMS installation by setting:
+  `LICENSE_KEY_PLUGIN_<ID>` (or `LICENSE_KEY_<TYPE>_<ID>`) /
+  `MARKETPLACE_LICENSE_KEY` / `LICENSE_KEY` in private settings or
+  `config/private.ts`.
+- The key verifies through `POST https://marketplace.sveltycms.com/api/v1/license/verify`
+  with `{ license_key, extension: "plugin:<id>" }`, returns `tier: "trial"` and
+  stops working after 30 days.
+- It is **not** a production licence: end users get a 14-day keyless trial in
+  the CMS and need a purchased/issued key for continued premium use.
+
+### 5.5 Publish a new extension
+
+1. Bump version + `cmsVersionRange`, update docs/changelog, run 5.3.
+2. Extract the portable package:
+   `bun run extension:extract plugin <id> [outputDir]` (or `widget` / `dashboard`).
+3. Submit metadata via `/developer` or `POST /api/packages`:
+   `slug`, `type`, `displayName`, `description`, `version`, `category`, `tags`,
+   `pricingType` (`free`/`freemium`/`paid`), `priceCents`, docs, repo URL,
+   screenshots.
+4. Upload archive via `POST /api/upload` (multipart: `file` `.zip`/`.tar.gz`/
+   `.tgz` ≤ 50 MB; `packageId`; `version`; `changelog`).
+5. Reviewer runs certification/security checks and moves the package from
+   `pending_review` to `published`.
+6. Catalog refresh: `scripts/sync-marketplace-catalog.mjs` + parity check (in
+   this deployment `update-demo.sh` does it automatically after the Git sync).
+
+### 5.6 Update an existing extension
+
+- Reuse the same slug/`packageId`; publish a **new version** (do not create a
+  new slug).
+- Bump `version` per SemVer and adjust `cmsVersionRange` if you start using
+  newer core APIs.
+- Update changelog and docs, re-run certification, upload the new archive via
+  `POST /api/upload` with the existing `packageId`.
+- Existing installations discover the update through
+  `marketplace.checkUpdates([{ id, version }])` (core marketplace client) and
+  install it into the same path; new version installs inert and activates when
+  enabled.
+- Older versions remain available for installations pinned to older core
+  versions if the range matches.
+- Keep widget `Name` / plugin `id` stable across versions to preserve stored
+  collection data and settings.
+
+### 5.7 Install path in the CMS
+
+Marketplace installs unpack into the same paths used by the core loader:
+
+- Plugins → `src/plugins/<id>/`
+- Custom widgets → `src/widgets/custom/<slug>/`
+- Dashboard widgets → `src/routes/(app)/dashboard/widgets/<folder>/`
+- Themes → `src/themes/<id>/` (once theme packaging is enabled)
+
+Freshly installed packages are inert (`enabled: false`) until enabled in
+**Config → Extensions**.
+
+---
+
+## 6. Safeguards: why a broken extension does not crash the CMS
+
+| Failure mode                 | Existing safeguard (in core)                                                                                                                                                                                                                                                       | Gap / follow-up                                                                                                                                                   |
+| :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Incompatible core version    | `validateWidgetImport()` + `satisfiesCmsRange()` reject at import; range parser supports `*`, exact, `>=`, `>`, `<=`, `<`, `^`, `~`                                                                                                                                                | Ensure plugin manifests declare explicit `cmsVersionRange` (marketplace certify requires explicit for external packages)                                          |
+| Bad manifest / naming        | Naming invariant `widgetNameToFolder(Name) === folder`; conformance checks id/version/range/capabilities/slots/docs/tests                                                                                                                                                          | Standardise `type`/`pricingType` enums across core, marketplace, catalog                                                                                          |
+| Dangerous code               | `marketplace:certify` static scan blocks `eval`, `new Function`, `node:vm`, `child_process`, `worker_threads`, `Bun.spawn`, `process.exit`, `process.kill`, `createRequire`; blocks server-only imports in client entries; rejects symlinks/dotfiles/oversized files; SHA-256 hash | Run the same scan server-side on uploaded archives before publish                                                                                                 |
+| Runtime exception / hang     | `wrapHook`/`wrapSSRHook` error boundary; 5 s hook timeout; 100-query cap; `beforeSave` returns original payload on error                                                                                                                                                           | Add update rollback if a newly installed version fails import/activation                                                                                          |
+| Data access                  | Plugin sandbox blocks protected system collections and restricts writes to `plugin_<id>_*`                                                                                                                                                                                         | Enforce declared `fs`/`net`/`env` capabilities at runtime; worker isolation                                                                                       |
+| Missing / deactivated widget | `validateSchemaWidgets()`, `validateCollectionForRendering()`, `validateLayoutWidgets()` detect and report instead of crashing; `canSafelyDeactivateWidget()` prevents removing a referenced widget                                                                                | Add admin CTA to install the missing marketplace package                                                                                                          |
+| Licensing outage             | Configured key + marketplace unreachable → fail-open; no key + outage → fail-closed after trial                                                                                                                                                                                    | **Fix current bugs:** marketplace DB-error catch-all accepts any `SLM-*`; core treats verify 404 as licensed; core registration check posts without `license_key` |
+| Payment failure              | Stripe webhook handles subscription deleted/invoice failed; grace period                                                                                                                                                                                                           | Add webhook idempotency, `expired` status enum, unique `stripeSessionId`                                                                                          |
+| Unauthorised updates         | Login required in real mode                                                                                                                                                                                                                                                        | Fix upload ownership check; require admin/reviewer role for publish                                                                                               |
+| Malicious archive            | Extension uploads limited to `.zip`/`.tar.gz`/`.tgz`, 50 MB, checksum computed                                                                                                                                                                                                     | Add archive path traversal/symlink checks, checksum verification on install, package signing                                                                      |
+
+---
+
+## 7. Documentation plan for the SveltyCMS Git repo
+
+The Git docs already contain two strong technical references:
+
+- `docs/development/extensions/index.mdx` — type selection, scaffolds, docs,
+  safety pre-flight, enable/test/extract, pricing tiers.
+- `docs/development/extension-lifecycle.mdx` — distribution model, update
+  tracks, compatibility ranges, safeguards, and publishing/updating (updated
+  draft in `docs-drafts/development/extension-lifecycle.mdx` removes the
+  third-party comparison section).
+
+Use them as-is (with these corrections):
+
+1. **Clarify trial vs developer licence:** 14-day keyless customer trial in the
+   CMS (`computeTrialStatus()`), **30-day** `SLM-DEMO-` developer test licence
+   from the marketplace. `README.md` still says 14 days for `SLM-DEMO-`.
+2. **Fix pricing wording:** remove "while everything ships included, `price`
+   stays `0`" (conflicts with the keep-prices policy); state that manifest
+   `price` is the marketplace list price and launch-period access is a licence
+   decision, not a zeroed price.
+3. **Replace `docs/development/index.mdx`** with
+   `docs-drafts/development/index.mdx` from this repo — it is oriented around
+   the final external-developer workflow instead of the current in-repo monorepo.
+4. **Replace `docs/development/plugins/marketplace.mdx`** with
+   `docs-drafts/development/plugins/marketplace.mdx` — matches the real
+   marketplace endpoints, 30-day developer licences, package format, update
+   flow, and licensing contract.
+5. **Doc stubs:** every extension removed from core leaves a redirect stub so
+   `docs.sveltycms.com` URLs keep resolving (example in extension-lifecycle.mdx).
+6. **Sync:** these docs are produced on `main`; `scripts/update-demo.sh` clones
+   `main/docs` into `apps/docs/.cache/docs`, clears caches, and restarts docs.
+   Paste the drafts into the SveltyCMS Git repository (`docs/development/...`),
+   never into `apps/demo/docs` or `apps/docs` directly.
+
+---
+
+## 8. Go-live checklist
+
+### Environment
+
+- [ ] `DATABASE_URL` set and DB migrations applied
+- [ ] `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PUBLIC_STRIPE_KEY` correct
+- [ ] Stripe webhook endpoint configured + signing secret matches
+- [ ] `UPLOAD_DIR` + `IMAGE_UPLOAD_DIR` persistent and writable by `psacln`
+- [ ] `ORIGIN` / `PORT` / `BODY_SIZE_LIMIT` correct for Passenger
+- [ ] Backup + restore procedure tested; logs monitored
+
+### Functional smoke tests
+
+- [ ] Register / login / logout
+- [ ] Developer submits package → row in DB, one 30-day `SLM-DEMO-` purchase
+- [ ] Verify dev key valid + 30-day expiry; expired dev key rejected; bogus key rejected
+- [ ] Free package claim creates purchase + key
+- [ ] Paid package checkout via Stripe test card → webhook creates purchase + key
+- [ ] Duplicate webhook event does not duplicate purchase
+- [ ] Download paid package without purchase → 401/403; with purchase → file (`.zip` and `.tar.gz`)
+- [ ] Package version upload updates version, ownership enforced
+- [ ] Core CMS: `checkExtensionLicense` fail-open with key on outage, fail-closed without key after 14-day trial, 404 unknown key → unlicensed
+- [ ] `bun run marketplace:conformance`, `marketplace:safety`, `marketplace:certify`, `lint:marketplace` pass
+
+### Catalog sync
+
+- [ ] `bun scripts/sync-marketplace-catalog.mjs --cms apps/demo --marketplace apps/marketplace`
+- [ ] `(cd apps/demo && MARKETPLACE_SPEC_PATH="$PWD/../marketplace/catalog/catalog.spec.json" bun run scripts/sync-marketplace-catalog.ts --check)`
+- [ ] `(cd apps/marketplace && bun run build)`
+- [ ] `touch apps/marketplace/tmp/restart.txt`
+- [ ] Mobile check on browse, package detail, checkout, developer pages

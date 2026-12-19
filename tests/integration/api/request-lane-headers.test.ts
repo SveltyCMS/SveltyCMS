@@ -32,6 +32,10 @@ describe("Request Lane Router HTTP headers", () => {
     expect(body).toHaveProperty("overallStatus");
     expect(body).toHaveProperty("uptime");
     expect(typeof body.uptime).toBe("number");
+    // G2: the built adapter entry must report both fast-lane halves live. A
+    // missed post-build patch leaves `entry` false — the silent perf cliff this
+    // probe turns into an explicit contract.
+    expect(body.lanes).toMatchObject({ registry: true, entry: true, active: true });
   });
 
   it("GET /api/system/health → HEALTH lane", async () => {

@@ -20,6 +20,7 @@
 
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { locales } from "@src/paraglide/runtime";
+import { normalizeHttpMethod } from "@utils/http/method";
 import { readSessionIdFromCookieHeader } from "@src/utils/security/session-cookie";
 
 export enum RequestLane {
@@ -87,13 +88,27 @@ export function isAdminAppPathname(pathname: string): boolean {
 }
 
 /**
- * Matches a leading `/en/`, `/de`, … prefix built from the configured
- * Paraglide locales — never a generic `[a-z]{2}` (which would misclassify
- * public paths like /about or /blog as APP_SSR).
+ * Leading `/en`, `/de`, … prefixes built from the configured Paraglide locales —
+ * never a generic `[a-z]{2}` (which would misclassify public paths like /about or
+ * /blog as APP_SSR). A prefix matches only when the locale is followed by `/` or
+ * the end of the path, so `/en-US` and `/enigma` stay public.
  */
-const LOCALE_PREFIX_REGEX = new RegExp(
-  `^/(?:${locales.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(/|$)`,
-);
+const LOCALE_PREFIXES = locales.map((locale) => `/${locale}`);
+
+/**
+ * Strip a leading configured locale prefix without allocating on the common
+ * no-prefix path. Returns the same string when no locale matches.
+ */
+function normalizeLocalePath(pathname: string): string {
+  for (let i = 0; i < LOCALE_PREFIXES.length; i++) {
+    const prefix = LOCALE_PREFIXES[i]!;
+    if (!pathname.startsWith(prefix)) continue;
+    const next = pathname.charCodeAt(prefix.length);
+    // NaN at end-of-string; 47 is `/`. Anything else (`-`, a letter) is not a locale boundary.
+    if (Number.isNaN(next) || next === 47) return `/${pathname.slice(prefix.length + 1)}`;
+  }
+  return pathname;
+}
 
 /** Receives the session id when the classifier already parsed the cookie. */
 export interface ClassifySink {
@@ -146,7 +161,7 @@ export function classifyRequest(
 
   // 4. API lanes
   if (path.startsWith("/api/")) {
-    const upperMethod = method.toUpperCase();
+    const upperMethod = normalizeHttpMethod(method);
     if (upperMethod === "GET" || upperMethod === "HEAD" || upperMethod === "OPTIONS") {
       const cookie = headers.get("cookie") || "";
       // One parse, same precedence as readSessionCookie. The read lane reuses
@@ -178,7 +193,7 @@ export function classifyRequest(
   }
 
   // 6. PUBLIC_SITE vs APP_SSR (handles optional /en/ /de/ locale prefix)
-  const normalizedPath = path.replace(LOCALE_PREFIX_REGEX, "/");
+  const normalizedPath = normalizeLocalePath(path);
   let isAdminRoute = normalizedPath === "/";
   if (!isAdminRoute) {
     const adminSub = normalizedPath.startsWith("/") ? normalizedPath.slice(1) : normalizedPath;

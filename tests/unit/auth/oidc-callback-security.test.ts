@@ -38,8 +38,8 @@ vi.mock("@src/databases/db", () => ({
   }),
 }));
 
-vi.mock("@src/hooks/handle-authentication", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@src/hooks/handle-authentication")>();
+vi.mock("@src/databases/auth/session-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/session-cache")>();
   return {
     ...actual,
     primeSessionMemoryCache: mocks.primeSessionMemoryCache,

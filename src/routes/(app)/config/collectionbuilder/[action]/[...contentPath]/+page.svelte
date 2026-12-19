@@ -592,10 +592,10 @@
 							width="18"
 							class="text-tertiary-500 dark:text-primary-500"
 						></iconify-icon>
-						<span
-							>{collections.active?.fields?.length || 0}
-							{collections.active?.fields?.length === 1 ? 'Widget' : 'Widgets'}</span
-						>
+						<span>
+							{collections.active?.fields?.length || 0}
+							{collections.active?.fields?.length === 1 ? 'Widget' : 'Widgets'}
+						</span>
 					</div>
 					<!-- View Mode Switcher -->
 					<div

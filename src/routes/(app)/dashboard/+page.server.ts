@@ -12,6 +12,7 @@
 
 import { error, fail } from "@sveltejs/kit";
 import { dbAdapter } from "@src/databases/db";
+import { LocalCMS } from "@src/services/sdk";
 import { isAdmin } from "@src/databases/auth/constants";
 import { rolesGrantDashboardAccess } from "@src/databases/auth/dashboard-access";
 import type { DashboardWidgetConfig } from "@src/content/types";
@@ -39,10 +40,11 @@ async function loadUserDashboardLayout(
   tenantId: DatabaseId | null | undefined,
 ): Promise<DashboardWidgetConfig[] | null> {
   try {
-    if (!dbAdapter?.system?.preferences) return null;
-    const result = await dbAdapter.system.preferences.get(LAYOUT_KEY, {
+    if (!dbAdapter) return null;
+    const cms = new LocalCMS(dbAdapter);
+    const result = await cms.system.getPreference(LAYOUT_KEY, {
       scope: "user",
-      userId: userId as DatabaseId,
+      userId,
       tenantId,
     });
     if (!result.success) return null;

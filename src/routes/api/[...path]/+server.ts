@@ -5,6 +5,8 @@
  */
 
 import { logger } from "@utils/logger";
+import { normalizeHttpMethod } from "@utils/http/method";
+import { getFastLaneLiveness } from "@src/hooks/fast-lane-liveness";
 import { mergeResponseHeaders } from "./response-headers";
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
@@ -45,22 +47,20 @@ import {
 } from "@src/services/cache/response-cache";
 import { assertTenantRequired } from "@utils/security/tenant-required.server";
 
-// Static ESM binding for hot domain handlers (collections, content, auth, system, tokens, media, dashboard)
+// Static ESM binding for hot domain handlers (collections, content, auth, system, media)
 // eliminates dynamic import resolution overhead entirely on 95%+ of API traffic.
 import { isChunkedExportResponse, isStreamingResponse } from "./handlers/streaming";
 // Namespace imports on purpose: each handler module is registered wholesale as a dispatcher
-// surface in `namespaceHandlers` below. Converting these to named imports would mean listing
-// every export of seven modules for no runtime or bundle benefit (server-only route).
+// surface in `LOADED_HANDLERS` below. Converting these to named imports would mean listing
+// every export of five modules for no runtime or bundle benefit (server-only route).
 import * as collectionsHandler from "./handlers/collections";
 import * as contentHandler from "./handlers/content";
 import * as authHandler from "./handlers/auth";
-import * as authUsersHandler from "./handlers/auth-users";
 import * as systemHandler from "./handlers/system";
-import * as tokensHandler from "./handlers/tokens";
 import * as mediaHandler from "./handlers/media";
-import * as dashboardHandler from "./handlers/dashboard";
 import { responseRequiresFieldRedaction } from "./field-redaction-gate";
 import { ENDPOINT_PERMISSIONS } from "./endpoint-permissions";
+import { API_ROUTE_TABLE, buildNamespaceConfig } from "./route-table";
 import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 
 /** Shared dispatcher signature every handler module exposes by config `fn` name. */
@@ -74,8 +74,11 @@ type ApiHandler = (
 /** Handler module namespace, resolved by export name after a dynamic import. */
 type ApiHandlerModule = Record<string, unknown>;
 
-// Dynamic handlers map for rarely-used/cold domains to keep initial memory footprint lean.
+// Dynamic handlers map for lower-frequency/cold domains to keep initial memory footprint lean.
 const DYNAMIC_HANDLERS: Record<string, () => Promise<ApiHandlerModule>> = {
+  "auth-users": () => import("./handlers/auth-users"),
+  tokens: () => import("./handlers/tokens"),
+  dashboard: () => import("./handlers/dashboard"),
   "virtual-collections": () => import("./handlers/virtual-collections"),
   scim: () => import("./handlers/scim"),
   testing: () => import("./handlers/testing"),
@@ -94,106 +97,13 @@ const LOADED_HANDLERS: Record<string, ApiHandlerModule> = {
   collections: collectionsHandler,
   content: contentHandler,
   auth: authHandler,
-  "auth-users": authUsersHandler,
   system: systemHandler,
-  tokens: tokensHandler,
   media: mediaHandler,
-  dashboard: dashboardHandler,
 };
 
-// Map domain namespaces to the correct handler module
-const NAMESPACE_CONFIG: Record<string, { handler: string; fn: string }> = {
-  auth: { handler: "auth", fn: "handleAuthUserRoutes" },
-  user: { handler: "auth", fn: "handleAuthUserRoutes" },
-  permission: { handler: "auth", fn: "handlePermissionRoutes" },
-  collections: { handler: "collections", fn: "handleCollectionsRoutes" },
-  "virtual-collections": {
-    handler: "virtual-collections",
-    fn: "handleVirtualCollectionsRoutes",
-  },
-  content: { handler: "content", fn: "handleContentRoutes" },
-  "content-structure": { handler: "content", fn: "handleContentRoutes" },
-  widgets: { handler: "system", fn: "handleSystemRoutes" },
-  dashboard: { handler: "dashboard", fn: "handleDashboardRoutes" },
-  media: { handler: "media", fn: "handleMediaRoutes" },
-  scim: { handler: "scim", fn: "handleScimRoutes" },
-  search: { handler: "content", fn: "handleContentRoutes" },
-  events: { handler: "content", fn: "handleContentRoutes" },
-  system: { handler: "system", fn: "handleSystemRoutes" },
-  settings: { handler: "system", fn: "handleSettingsRoutes" },
-  "system-settings": { handler: "system", fn: "handleSettingsRoutes" },
-  importer: { handler: "content-transfer", fn: "handleImporterRoutes" },
-  ai: { handler: "system", fn: "handleAiRoutes" },
-  "ai-builder": { handler: "system", fn: "handleAiBuilderRoutes" },
-  automations: { handler: "system", fn: "handleAutomationRoutes" },
-  workflows: { handler: "system", fn: "handleWorkflowRoutes" },
-  setup: { handler: "setup", fn: "handleSetupRoutes" },
-  export: { handler: "system", fn: "handleExportRoutes" },
-  import: { handler: "system", fn: "handleImportRoutes" },
-  metrics: { handler: "system", fn: "handleSystemRoutes" },
-  telemetry: { handler: "system", fn: "handleSystemRoutes" },
-  security: { handler: "system", fn: "handleSystemRoutes" },
-  theme: { handler: "system", fn: "handleThemeRoutes" },
-  "system-preferences": { handler: "system", fn: "handlePreferenceRoutes" },
-  health: { handler: "system", fn: "handleHealthRoutes" },
-  token: { handler: "tokens", fn: "handleTokenRoutes" },
-  "website-tokens": { handler: "tokens", fn: "handleTokenRoutes" },
-  "get-tokens-provided": { handler: "auth", fn: "handleAuthUserRoutes" },
-  testing: { handler: "testing", fn: "handleTestingRoutes" },
-  reset: { handler: "testing", fn: "handleTestingRoutes" },
-  seed: { handler: "testing", fn: "handleTestingRoutes" },
-  reinitialize: { handler: "testing", fn: "handleTestingRoutes" },
-  cache: { handler: "utility", fn: "handleUtilityRoutes" },
-  marketplace: { handler: "utility", fn: "handleUtilityRoutes" },
-  "version-check": { handler: "utility", fn: "handleUtilityRoutes" },
-  "send-mail": { handler: "utility", fn: "handleUtilityRoutes" },
-  trash: { handler: "utility", fn: "handleUtilityRoutes" },
-  "remote-video": { handler: "utility", fn: "handleUtilityRoutes" },
-  remoteVideo: { handler: "utility", fn: "handleUtilityRoutes" },
-  debug: { handler: "utility", fn: "handleUtilityRoutes" },
-  "openapi.json": { handler: "utility", fn: "handleUtilityRoutes" },
-  database: { handler: "system", fn: "handleDatabaseRoutes" },
-  logs: { handler: "system", fn: "handleLogsRoutes" },
-  "api-keys": { handler: "tokens", fn: "handleApiKeyRoutes" },
-  webhooks: { handler: "system", fn: "handleWebhookRoutes" },
-  "system-webhooks": { handler: "system", fn: "handleWebhookRoutes" },
-  "system-virtual-folder": {
-    handler: "system",
-    fn: "handleSystemVirtualFolderRoutes",
-  },
-  systemVirtualFolder: {
-    handler: "system",
-    fn: "handleSystemVirtualFolderRoutes",
-  },
-  version: { handler: "system", fn: "handleVersionRoutes" },
-  graphql: { handler: "content", fn: "handleGraphqlRoutes" },
-  "system-jobs": { handler: "system", fn: "handleSystemJobRoutes" },
-
-  // Data Operations (Phase 1)
-  config: { handler: "config", fn: "handleConfigRoutes" },
-  "content-export": { handler: "content-transfer", fn: "handleContentExportRoutes" },
-  "content-import": { handler: "content-transfer", fn: "handleContentImportRoutes" },
-  migrations: { handler: "migrations", fn: "handleMigrationRoutes" },
-  importers: { handler: "content-transfer", fn: "handleImporterRoutes" },
-  backups: { handler: "backups", fn: "handleBackupRoutes" },
-  "content-sync": { handler: "content-sync", fn: "handleContentSyncRoutes" },
-
-  // Plugin Settings (encrypted, per-tenant, per-plugin)
-  "plugin-settings": { handler: "system", fn: "handlePluginSettingsRoutes" },
-
-  // GDPR Right to Access / Erasure (self or admin)
-  gdpr: { handler: "auth-users", fn: "handleGdprRoutes" },
-  commerce: { handler: "commerce", fn: "handleCommerceRoutes" },
-  stripe: { handler: "commerce", fn: "handleStripeRoutes" },
-  seo: { handler: "utility", fn: "handleUtilityRoutes" },
-  chat: { handler: "system", fn: "handleAiRoutes" },
-  forms: { handler: "forms", fn: "handleFormsRoutes" },
-
-  // Deprecated Aliases
-  "import-data": { handler: "content-transfer", fn: "handleImporterRoutes" },
-  config_sync: { handler: "config", fn: "handleConfigRoutes" },
-  "config-sync": { handler: "config", fn: "handleConfigRoutes" },
-};
+// Derived from the single declarative `API_ROUTE_TABLE` (see `./route-table.ts`).
+const NAMESPACE_CONFIG: Record<string, { handler: string; fn: string }> =
+  buildNamespaceConfig(API_ROUTE_TABLE);
 
 // 🚀 Pre-compiled Map for O(1) instant namespace lookup
 const NAMESPACE_MAP = new Map<string, { handler: string; fn: string }>(
@@ -272,11 +182,14 @@ const _noCacheHeaders = Object.freeze({
 export const _handler = async (event: RequestEvent) => {
   if (process.env.BENCHMARK_DEBUG === "true") logger.debug(`🔥 Dispatcher: ${event.url.pathname}`);
   const { request, url, locals, cookies } = event;
+  // One normalization per request: `hooks.server.ts` sets this before the
+  // classifier. Direct handler invocations (tests) fall back to the raw method.
+  const method = locals.__method ?? normalizeHttpMethod(request.method);
 
   // 🚀 SINGLE ROUTE RESOLVE: reuse the memoised per-request parse/public/plugin
   // facts computed by `handle-api-requests` (or compute once on direct calls).
   // Re-derives automatically if `__testBypass` flips below.
-  let apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+  let apiRoute = resolveApiRoute(locals, method, url.pathname);
   const segments = apiRoute.segments;
   const namespace = apiRoute.namespace;
   let user = locals.user;
@@ -357,6 +270,7 @@ export const _handler = async (event: RequestEvent) => {
         database: connected,
         uptime: process.uptime(),
         timestamp: Date.now(),
+        lanes: getFastLaneLiveness(),
       },
       { status: connected ? 200 : 533 }, // Use 533 to differentiate from standard 503 if needed
     );
@@ -431,7 +345,7 @@ export const _handler = async (event: RequestEvent) => {
 
   // Fail-closed authentication — refresh `apiRoute` only if `__testBypass` flipped above.
   if (apiRoute.testBypass !== (locals.__testBypass === true)) {
-    apiRoute = resolveApiRoute(locals, request.method, url.pathname);
+    apiRoute = resolveApiRoute(locals, method, url.pathname);
   }
   const isPublic = apiRoute.isPublic;
   const pluginMatch = apiRoute.pluginMatch;
@@ -447,7 +361,7 @@ export const _handler = async (event: RequestEvent) => {
     !isPublic &&
     !pluginMatch &&
     !locals.__testBypass &&
-    request.method.toUpperCase() !== "OPTIONS"
+    method !== "OPTIONS"
   ) {
     // Fallback for requests that did not pass `handle-api-requests` (fast
     // lanes, plugin routes, test bypass, no hydrated roles). The hook evaluates
@@ -458,7 +372,7 @@ export const _handler = async (event: RequestEvent) => {
       !_checkEndpointPermission(
         user,
         roles,
-        request.method,
+        method,
         namespace,
         segments,
         locals.sessionAmr,
@@ -483,8 +397,7 @@ export const _handler = async (event: RequestEvent) => {
   // Guest commerce mutations are public but still CSRF-gated. Stripe webhooks
   // and plugin routes declared `requiredCapabilities: "public"` use their own
   // authenticity check (signature, etc.).
-  const commerceMutation =
-    namespace === "commerce" && MUTATION_HTTP_METHODS.has(request.method.toUpperCase());
+  const commerceMutation = namespace === "commerce" && MUTATION_HTTP_METHODS.has(method);
   const stripeWebhook = namespace === "stripe" && segments[1] === "webhook";
   if (
     (!isPublic || commerceMutation) &&
@@ -493,7 +406,7 @@ export const _handler = async (event: RequestEvent) => {
     !locals.__testBypass &&
     !user?.isApiKey &&
     !user?.isApiToken &&
-    MUTATION_HTTP_METHODS.has(request.method.toUpperCase())
+    MUTATION_HTTP_METHODS.has(method)
   ) {
     // Only mutations reach this branch, so the env probe below (three
     // `process.env` reads) is no longer paid by every read request.
@@ -517,7 +430,7 @@ export const _handler = async (event: RequestEvent) => {
   // received — otherwise every `request.json()` / `request.formData()` below would
   // buffer an unbounded body into heap.
   let routedEvent = event;
-  if (WRITE_HTTP_METHODS.has(request.method) && request.body) {
+  if (WRITE_HTTP_METHODS.has(method) && request.body) {
     const declaredLength = request.headers.get("content-length");
     if (declaredLength !== null) {
       const contentLength = parseInt(declaredLength, 10);
@@ -533,7 +446,7 @@ export const _handler = async (event: RequestEvent) => {
   }
 
   // 🚀 PERFORMANCE: L1 Synchronous Cache Hit AFTER Auth — pre-computed ETag avoids re-hash
-  if (request.method === "GET") {
+  if (method === "GET") {
     const userIdStr = getUserCacheId(user);
     const dispatchCacheKey = buildUserCacheKey(url.pathname, url.search, userIdStr);
     const cached = cacheService.getSync?.(dispatchCacheKey, tenantId);
@@ -624,7 +537,7 @@ export const _handler = async (event: RequestEvent) => {
   const isChunkedExport = isChunkedExportResponse(response);
 
   // ⚡ CONTENT-BASED ETag & Turbo Cache: single unified path for stashed + streamed GET 200s.
-  if (request.method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
+  if (method === "GET" && response.status === 200 && !isStreaming && !isChunkedExport) {
     const stashedBody = locals.apiBody;
     if (stashedBody) {
       const existingEtag = response.headers.get("etag") || response.headers.get("ETag") || "";

@@ -802,8 +802,9 @@ None (TreeView has its own keyboard navigation)
 			>
 				<iconify-icon icon="mdi:alert-circle-outline" width="16" aria-hidden="true"></iconify-icon>
 				<span>
-					{builder_unsaved_changes_part1()}{' '}<strong>{builder_unsaved_changes_save()}</strong
-					>{' '}
+					{builder_unsaved_changes_part1()}{' '}<strong>
+						{builder_unsaved_changes_save()}
+					</strong>{' '}
 					{builder_unsaved_changes_part2()}
 				</span>
 			</div>

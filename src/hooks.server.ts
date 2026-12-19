@@ -100,6 +100,8 @@ import {
 import { generateUUID } from "@utils/native-utils";
 import { startCpuProfilerIfEnabled } from "@utils/cpu-profiler";
 import { installFastLanes } from "./hooks/fast-lane.server";
+import { getFastLaneLiveness } from "./hooks/fast-lane-liveness";
+import { normalizeHttpMethod } from "@utils/http/method";
 import { Policy, hasPolicy } from "./hooks/policy";
 import { resolveRoutePolicy } from "./hooks/route-table";
 import { assertProductionPreflight } from "@src/server/preflight";
@@ -334,7 +336,80 @@ function wrapHandle(name: string, handleFnRef: () => Handle): Handle {
   };
 }
 
-// 🚀 DYNAMIC PIPELINE DISPATCHER
+// 🚀 DYNAMIC PIPELINE DISPATCHER — declarative execution order
+//
+// PIPELINE_TABLE is the SINGLE SOURCE OF EXECUTION ORDER per request lane.
+// Adding a hook to a lane is a one-row change here: getPipeline() builds the
+// lane's handler chain straight from these rows, in array order. The order is
+// pinned by tests/unit/hooks/pipeline-order.test.ts against
+// tests/unit/hooks/__snapshots__/pipeline-order-baseline.json.
+//
+// `test-isolation` is mounted in test mode only (IS_TEST_MODE); every other row
+// is unconditional. Handler refs resolve lazily inside wrapHandle() at pipeline
+// build time, so the passThrough defaults can be hot-swapped by
+// ensureFullMiddleware() without touching this table.
+type PipelineHandlerRef = () => Handle;
+type PipelineLaneRow = readonly [name: string, handlerRef: PipelineHandlerRef];
+
+const PIPELINE_TABLE = {
+  setup_minimal: [
+    ["turbo-pipeline", () => handleTurboPipeline],
+    ["compression", () => handleCompression],
+  ],
+  api_write: [
+    ["turbo-pipeline", () => handleTurboPipeline],
+    ["test-isolation", () => handleTestIsolation],
+    ["security", () => handleSecurity],
+    ["rate-limit", () => handleRateLimit],
+    ["system-state", () => handleSystemState],
+    ["compression", () => handleCompression],
+    ["authentication", () => handleAuthentication],
+    ["authorization", () => handleAuthorization],
+    ["local-context", () => handleLocalContext],
+    ["audit-logging", () => handleAuditLogging],
+    ["api-requests", () => handleApiRequests],
+    ["token-resolution", () => handleTokenResolution],
+  ],
+  api_read_or_hyper_turbo: [
+    ["turbo-pipeline", () => handleTurboPipeline],
+    ["test-isolation", () => handleTestIsolation],
+    ["security", () => handleSecurity],
+    ["system-state", () => handleSystemState],
+    ["turbo-get", () => handleTurboGet],
+    ["compression", () => handleCompression],
+    ["authentication", () => handleAuthentication],
+    ["authorization", () => handleAuthorization],
+    ["local-context", () => handleLocalContext],
+    ["api-requests", () => handleApiRequests],
+    ["token-resolution", () => handleTokenResolution],
+  ],
+  ready_full: [
+    ["turbo-pipeline", () => handleTurboPipeline],
+    ["test-isolation", () => handleTestIsolation],
+    ["security", () => handleSecurity],
+    ["rate-limit", () => handleRateLimit],
+    ["system-state", () => handleSystemState],
+    ["turbo-get", () => handleTurboGet],
+    ["redirects", () => handleRedirects],
+    ["compression", () => handleCompression],
+    ["user-preferences", () => handleUserPreferences],
+    ["authentication", () => handleAuthentication],
+    ["authorization", () => handleAuthorization],
+    ["local-context", () => handleLocalContext],
+    ["audit-logging", () => handleAuditLogging],
+    ["api-requests", () => handleApiRequests],
+    ["token-resolution", () => handleTokenResolution],
+  ],
+} as const satisfies Record<string, readonly PipelineLaneRow[]>;
+
+function buildLaneChain(rows: readonly PipelineLaneRow[]): Handle {
+  return sequence(
+    ...rows
+      .filter(([name]) => name !== "test-isolation" || IS_TEST_MODE)
+      .map(([name, handlerRef]) => wrapHandle(name, handlerRef)),
+  );
+}
+
 // Declared BEFORE `ensureFullMiddleware()` and `overallState.subscribe()` so a
 // synchronous READY notification at boot never hits a TDZ ReferenceError when
 // pre-building pipelines.
@@ -357,88 +432,25 @@ async function getPipeline(lane?: RequestLane): Promise<Handle> {
     if (!fullMiddlewareInitialized) {
       await ensureFullMiddleware();
     }
-    const isTestMode = IS_TEST_MODE;
 
     // API lanes skip page-only hooks (redirects / AEO / user-preferences).
     // Auth, WAF, rate-limit, and RBAC stay in place. Writes skip turbo-get
     // (GET-only), but still run token-resolution for FLAC redaction of the
-    // write response.
+    // write response; reads skip rate-limit and audit-logging (mutations only).
     if (lane === RequestLane.API_WRITE) {
-      if (!cachedPipelineApiWrite) {
-        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-        if (isTestMode) {
-          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-        }
-        handlers.push(
-          wrapHandle("security", () => handleSecurity),
-          wrapHandle("rate-limit", () => handleRateLimit),
-          wrapHandle("system-state", () => handleSystemState),
-          wrapHandle("compression", () => handleCompression),
-          wrapHandle("authentication", () => handleAuthentication),
-          wrapHandle("authorization", () => handleAuthorization),
-          wrapHandle("local-context", () => handleLocalContext),
-          wrapHandle("audit-logging", () => handleAuditLogging),
-          wrapHandle("api-requests", () => handleApiRequests),
-          wrapHandle("token-resolution", () => handleTokenResolution),
-        );
-        cachedPipelineApiWrite = sequence(...handlers);
-      }
+      cachedPipelineApiWrite ??= buildLaneChain(PIPELINE_TABLE.api_write);
       return cachedPipelineApiWrite;
     }
-    // Reads skip rate-limit (mutations only) and audit-logging (mutations only)
     if (lane === RequestLane.API_READ || lane === RequestLane.HYPER_TURBO) {
-      if (!cachedPipelineApi) {
-        const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-        if (isTestMode) {
-          handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-        }
-        handlers.push(
-          wrapHandle("security", () => handleSecurity),
-          wrapHandle("system-state", () => handleSystemState),
-          wrapHandle("turbo-get", () => handleTurboGet),
-          wrapHandle("compression", () => handleCompression),
-          wrapHandle("authentication", () => handleAuthentication),
-          wrapHandle("authorization", () => handleAuthorization),
-          wrapHandle("local-context", () => handleLocalContext),
-          wrapHandle("api-requests", () => handleApiRequests),
-          wrapHandle("token-resolution", () => handleTokenResolution),
-        );
-        cachedPipelineApi = sequence(...handlers);
-      }
+      cachedPipelineApi ??= buildLaneChain(PIPELINE_TABLE.api_read_or_hyper_turbo);
       return cachedPipelineApi;
     }
-    if (!cachedPipelineReady) {
-      const handlers: Handle[] = [wrapHandle("turbo-pipeline", () => handleTurboPipeline)];
-      if (isTestMode) {
-        handlers.push(wrapHandle("test-isolation", () => handleTestIsolation));
-      }
-      handlers.push(
-        wrapHandle("security", () => handleSecurity),
-        wrapHandle("rate-limit", () => handleRateLimit),
-        wrapHandle("system-state", () => handleSystemState),
-        wrapHandle("turbo-get", () => handleTurboGet),
-        wrapHandle("redirects", () => handleRedirects),
-        wrapHandle("compression", () => handleCompression),
-        wrapHandle("user-preferences", () => handleUserPreferences),
-        wrapHandle("authentication", () => handleAuthentication),
-        wrapHandle("authorization", () => handleAuthorization),
-        wrapHandle("local-context", () => handleLocalContext),
-        wrapHandle("audit-logging", () => handleAuditLogging),
-        wrapHandle("api-requests", () => handleApiRequests),
-        wrapHandle("token-resolution", () => handleTokenResolution),
-      );
-      cachedPipelineReady = sequence(...handlers);
-    }
+    cachedPipelineReady ??= buildLaneChain(PIPELINE_TABLE.ready_full);
     return cachedPipelineReady;
-  } else {
-    if (!cachedPipelineSetup) {
-      cachedPipelineSetup = sequence(
-        wrapHandle("turbo-pipeline", () => handleTurboPipeline),
-        wrapHandle("compression", () => handleCompression),
-      );
-    }
-    return cachedPipelineSetup;
   }
+
+  cachedPipelineSetup ??= buildLaneChain(PIPELINE_TABLE.setup_minimal);
+  return cachedPipelineSetup;
 }
 
 async function ensureFullMiddleware() {
@@ -901,7 +913,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   const lane = classifyRequest(
     event.url,
-    event.request.method,
+    (event.locals.__method = normalizeHttpMethod(event.request.method)),
     event.request.headers,
     event.locals,
   );
@@ -997,7 +1009,9 @@ export const handle: Handle = async ({ event, resolve }) => {
           cachedHealthState = rawState;
           cachedHealthStateJson = JSON.stringify(rawState);
         }
-        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready},"database":"${isDbConnected ? "connected" : "disconnected"}","timestamp":${now},"uptime":${cachedHealthUptimeStr},"dbType":${cachedHealthDbTypeJson}}`;
+        const lanes = getFastLaneLiveness();
+        const lanesJson = `{"registry":${lanes.registry},"entry":${lanes.entry},"active":${lanes.active}}`;
+        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready},"database":"${isDbConnected ? "connected" : "disconnected"}","timestamp":${now},"uptime":${cachedHealthUptimeStr},"dbType":${cachedHealthDbTypeJson},"lanes":${lanesJson}}`;
         return new Response(fastBody, { status: 200, headers: HEALTH_HEADERS_WITH_LANE });
       }
 
@@ -1049,6 +1063,7 @@ export const handle: Handle = async ({ event, resolve }) => {
           getHardwareProfile(),
           getHeapStatistics().heap_size_limit,
         );
+        health.lanes = getFastLaneLiveness();
       }
 
       const healthRes = Response.json(health, { headers: HEALTH_HEADERS });

@@ -156,11 +156,12 @@
 				<div class="flex h-full items-center gap-3 overflow-hidden px-1">
 					<span
 						class="text-lg font-bold tabular-nums text-(--admin-text-muted) dark:text-surface-100"
-						>{payload.total}</span
 					>
-					<span class="text-xs text-(--admin-text-muted)"
-						>{widget_commerce_orders_recent_orders()}</span
-					>
+						{payload.total}
+					</span>
+					<span class="text-xs text-(--admin-text-muted)">
+						{widget_commerce_orders_recent_orders()}
+					</span>
 				</div>
 			{:else}
 				<div class="flex h-full min-h-0 flex-col gap-2">

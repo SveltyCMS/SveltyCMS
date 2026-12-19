@@ -6,16 +6,14 @@ Sidebar navigation for System Settings
 -->
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	// Components
 	import GroupIcon from '@src/components/group-icon.svelte';
 	import Input from '@components/ui/input.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import type { SettingGroupSummary } from '@src/services/system/settings-groups.meta';
-	import {
-		filterSettingGroups,
-		getSettingGroupSummariesByRole
-	} from '@src/services/system/settings-groups.meta';
 	import { isAdmin as checkIsAdmin } from '@src/databases/auth/constants';
+	import { logger } from '@utils/logger';
 	// Stores
 	import { groupsNeedingConfig } from '@src/routes/(app)/config/system-settings/settings-state.svelte';
 	import { page } from '$app/state';
@@ -27,23 +25,46 @@ Sidebar navigation for System Settings
 		settings_search_short
 	} from '@src/paraglide/messages';
 
+	type SettingsGroupsMetaModule = typeof import('@src/services/system/settings-groups.meta');
+
 	// Props
 	let { isFullSidebar = true } = $props();
 
 	// State
 	let searchTerm = $state('');
+	let settingsMeta = $state<SettingsGroupsMetaModule | null>(null);
+
+	onMount(() => {
+		let cancelled = false;
+		void import('@src/services/system/settings-groups.meta')
+			.then((mod) => {
+				if (!cancelled) settingsMeta = mod;
+			})
+			.catch((error: unknown) => {
+				logger.debug('[SettingsMenu] Failed to load settings group metadata:', error);
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	// Derived
 	const user = $derived(page.data.layoutUser ?? page.data.user);
 	const isAdmin = $derived(checkIsAdmin(user));
 	const availableGroups: SettingGroupSummary[] = $derived(
-		getSettingGroupSummariesByRole(isAdmin).sort((a, b) => a.name.localeCompare(b.name))
+		settingsMeta
+			? settingsMeta
+					.getSettingGroupSummariesByRole(isAdmin)
+					.sort((a, b) => a.name.localeCompare(b.name))
+			: []
 	);
 	const selectedGroupId = $derived(page.url.searchParams.get('group'));
 
 	// Filter logic (shared helper with System Settings page)
 	const filteredGroups = $derived(
-		filterSettingGroups(availableGroups, searchTerm).map((entry) => entry.group)
+		settingsMeta
+			? settingsMeta.filterSettingGroups(availableGroups, searchTerm).map((entry) => entry.group)
+			: []
 	);
 </script>
 
@@ -87,16 +108,18 @@ Sidebar navigation for System Settings
 						<span
 							class="text-sm font-medium truncate w-full text-start {isFullSidebar
 								? ''
-								: 'hidden sm:block'}">{group.name}</span
+								: 'hidden sm:block'}"
 						>
+							{group.name}
+						</span>
 					</div>
 
 					{#if isFullSidebar}
 						<div class="flex items-center gap-1">
 							{#if groupsNeedingConfig.has(group.id)}
-								<span class="text-lg text-warning-500" title={settings_needs_configuration()}
-									>⚠️</span
-								>
+								<span class="text-lg text-warning-500" title={settings_needs_configuration()}>
+									⚠️
+								</span>
 							{/if}
 						</div>
 					{:else if groupsNeedingConfig.has(group.id)}
@@ -107,7 +130,7 @@ Sidebar navigation for System Settings
 			</SystemTooltip>
 		{/each}
 
-		{#if filteredGroups.length === 0}
+		{#if settingsMeta && filteredGroups.length === 0}
 			<div class="p-4 text-center text-sm text-surface-500">
 				<p>{settings_no_results()}</p>
 			</div>

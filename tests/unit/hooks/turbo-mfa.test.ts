@@ -61,12 +61,10 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-const {
-  handleAuthentication,
-  isApiKeyScopeAllowed,
-  clearAllSessionCaches,
-  primeSessionMemoryCache,
-} = await import("@src/hooks/handle-authentication");
+const { handleAuthentication, isApiKeyScopeAllowed } =
+  await import("@src/hooks/handle-authentication");
+const { clearAllSessionCaches, primeSessionMemoryCache } =
+  await import("@src/databases/auth/session-cache");
 const {
   handleTurboGet,
   clearTurboAuthCache,

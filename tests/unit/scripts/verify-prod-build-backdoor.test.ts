@@ -22,8 +22,10 @@ import {
   findSourcemaps,
   getMode,
   inspectChunk,
+  inspectTenantHeaderReads,
   isDeployStrict,
   readHarnessSecrets,
+  scanTenantHeaderReads,
   sourcemapGateFails,
 } from "../../../scripts/security/verify-prod-build-backdoor";
 
@@ -246,5 +248,36 @@ describe("isDeployStrict", () => {
     expect(isDeployStrict("bench", {})).toBe(false);
     expect(isDeployStrict("bench", { CI: "true" })).toBe(true);
     expect(isDeployStrict("bench", { NODE_ENV: "production" })).toBe(true);
+  });
+});
+
+describe("tenant-header reads in server chunks", () => {
+  it("flags header reads through .get() and the WS getHeader accessor", () => {
+    expect(inspectTenantHeaderReads('const t=request.headers.get("x-tenant-id")')).toEqual([
+      "x-tenant-id",
+    ]);
+    expect(inspectTenantHeaderReads("const t=request.headers.get('x-test-tenant-id')")).toEqual([
+      "x-test-tenant-id",
+    ]);
+    expect(inspectTenantHeaderReads('const t=getHeader(ctx, "x-tenant-id")')).toEqual([
+      "x-tenant-id",
+    ]);
+  });
+
+  it("does not flag outgoing tenant headers set by API clients", () => {
+    expect(inspectTenantHeaderReads('headers["X-Tenant-ID"] = tenantId;')).toEqual([]);
+    expect(inspectTenantHeaderReads('{ "X-Tenant-ID": tenantId }')).toEqual([]);
+  });
+
+  it("ignores unrelated server chunks", () => {
+    expect(inspectTenantHeaderReads('export const x="x-other-header";')).toEqual([]);
+  });
+
+  it("reports only files that still read a tenant-override header", () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "a.js"), 'request.headers.get("x-tenant-id")');
+    writeFileSync(join(dir, "b.js"), "export const ok=1;");
+    const hits = scanTenantHeaderReads(collectFiles(dir, [".js"]));
+    expect(hits.map((h) => h.file.split(/[\\/]/).pop())).toEqual(["a.js"]);
   });
 });

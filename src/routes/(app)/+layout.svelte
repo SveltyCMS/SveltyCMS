@@ -669,7 +669,7 @@ This layout provides the administrative shell, including sidebars and header con
 	<meta property="twitter:domain" content={page.url.origin} />
 	<meta property="twitter:url" content={page.url.href} />
 	{#if theme.customCss}
-		<svelte:element this={"style"}>
+		<svelte:element this={'style'}>
 			{theme.customCss}
 		</svelte:element>
 	{/if}

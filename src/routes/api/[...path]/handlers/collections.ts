@@ -1176,13 +1176,7 @@ export async function handleCollectionUpdate(
       ? (rawData as Record<string, unknown>).status
       : undefined;
   if (typeof requestedStatus === "string" && !hasContentPublishPermission(event, user)) {
-    const next = requestedStatus.toLowerCase();
-    if (
-      UNPUBLISH_STATUSES.has(next) ||
-      next === "draft" ||
-      next === "trashed" ||
-      next === "deleted"
-    ) {
+    if (isOfflineTransition(requestedStatus)) {
       const existing = await cms.collections.findById(collectionId, entryId, {
         tenantId,
         user: user!,
@@ -1190,12 +1184,8 @@ export async function handleCollectionUpdate(
       });
       const existingStatus = String(
         (existing?.data as { status?: string } | undefined)?.status ?? "",
-      ).toLowerCase();
-      if (
-        existingStatus === "publish" ||
-        existingStatus === "published" ||
-        existingStatus === "approved"
-      ) {
+      );
+      if (existingStatus !== "" && isLiveStatusValue(existingStatus)) {
         assertContentPublishAllowed(event, user);
       }
     }
@@ -1626,6 +1616,51 @@ export async function handleCollectionBatchAction(
 
 const UNPUBLISH_STATUSES = new Set(["unpublish", "unpublished"]);
 
+/** Stored statuses that mean the row is live (the workflow's `approved` included). */
+function isLiveStatusValue(status: string): boolean {
+  const normalized = status.toLowerCase();
+  return normalized === "publish" || normalized === "published" || normalized === "approved";
+}
+
+/**
+ * Statuses that take an entry offline. Writing one of these to a live row is a
+ * publication decision (API-04), so it needs `content:publish` exactly like the
+ * `published → draft` branch in `handleCollectionUpdate`.
+ */
+function isOfflineTransition(status: string): boolean {
+  const normalized = status.toLowerCase();
+  return (
+    UNPUBLISH_STATUSES.has(normalized) ||
+    normalized === "draft" ||
+    normalized === "trashed" ||
+    normalized === "deleted"
+  );
+}
+
+/**
+ * Enforce `content:publish` when a status write hides a currently-live entry.
+ * Non-live rows keep the plain write permission, so an editor can still move a
+ * draft around. One batched read, only for callers without publish rights.
+ */
+async function assertOfflineStatusAllowed(
+  event: RequestEvent,
+  cms: LocalCMS,
+  tenantId: DatabaseId,
+  user: HandlerUser,
+  collectionId: string,
+  entryIds: string[],
+  status: string,
+): Promise<void> {
+  if (hasContentPublishPermission(event, user) || !isOfflineTransition(status)) return;
+  const rows = await cms.collections.findByIds(collectionId, entryIds, { tenantId });
+  const data = rows?.success && Array.isArray(rows.data) ? rows.data : [];
+  const hidesLiveRow = data.some((row) => {
+    const rowStatus = String((row as { status?: unknown } | null)?.status ?? "");
+    return rowStatus !== "" && isLiveStatusValue(rowStatus);
+  });
+  if (hidesLiveRow) assertContentPublishAllowed(event, user);
+}
+
 function requiresPublishPermission(status: string): boolean {
   const normalized = status.toLowerCase();
   return PUBLISH_STATUSES.has(normalized) || UNPUBLISH_STATUSES.has(normalized);
@@ -1651,6 +1686,7 @@ export async function handleCollectionStatusUpdate(
   if (ids.length > 0) {
     return runBulkStatusUpdate(event, cms, tenantId, user, collectionId, ids, status, body);
   }
+  await assertOfflineStatusAllowed(event, cms, tenantId, user, collectionId, [entryId], status);
 
   const extra = extraStatusFields(body);
   const minimal = prefersMinimalReturn(event.request.headers.get("prefer"), event.url);
@@ -1763,6 +1799,7 @@ async function runBulkStatusUpdate(
   }
 
   if (requiresPublishPermission(status)) assertContentPublishAllowed(event, user);
+  else await assertOfflineStatusAllowed(event, cms, tenantId, user, collectionId, ids, status);
 
   const extra = extraStatusFields(body);
   const lowerStatus = status.toLowerCase();

@@ -10,7 +10,7 @@ import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.se
 import { handleUpdateRoles } from "@src/routes/api/[...path]/handlers/auth-users";
 import { isAdmin } from "@src/databases/auth/constants";
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
 }));

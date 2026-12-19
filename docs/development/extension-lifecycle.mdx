@@ -6,7 +6,7 @@ order: 55
 icon: "mdi:refresh-circle"
 author: "SveltyCMS Team"
 created: "2026-11-21"
-updated: "2026-11-21"
+updated: "2026-12-15"
 tags:
   - "extensions"
   - "marketplace"
@@ -28,7 +28,6 @@ come with that change:
 2. As the CMS core grows, how does a developer keep an extension working?
 3. What stops a bad or outdated extension from crashing the CMS?
 4. How does an existing extension get updated and pushed to the marketplace?
-5. How do WordPress, Drupal, and Strapi solve the same problem?
 
 Read this before you publish an extension. The detailed, per-kind mechanics live
 in the marketplace guides linked at the bottom.
@@ -68,9 +67,8 @@ The full migration plan, including the doc-stub and federation pattern that keep
 | **Dashboard widgets** | A minimal first-screen set                       | Analytics, commerce, security cards         |
 | **Themes**            | Default admin theme                              | Community + premium themes                  |
 
-This is the same shape as WordPress (tiny core, large directory) and Strapi
-(small core, npm plugins): the project keeps release velocity on the engine, and
-extensions version independently.
+This keeps release velocity on the engine while extensions version and release
+independently through the marketplace.
 
 ---
 
@@ -262,6 +260,15 @@ See [License Gate Inventory](../reference/security/license-endpoint-inventory.md
 The same workflow covers a first release and an update. An update is just a new
 `version` (and, if needed, a new `sveltycms` range) for an existing slug.
 
+### 0. Generate a starter for a new extension
+
+```bash
+bun run extension:generate plugin pagespeed
+bun run extension:generate widget phone-number
+```
+
+`extension:generate <type> <name> [rootDir]` creates `src/plugins/<name>`, `src/widgets/custom/<name>` or `src/routes/(app)/dashboard/widgets/<name>` with its manifest, definition, README and a test, ready for `extension:extract`.
+
 ### 1. Extract a portable package
 
 ```bash
@@ -319,51 +326,12 @@ See the federation pattern in
 
 ---
 
-## How others do it
+## The SveltyCMS model
 
-This is a distribution-and-update comparison, not a feature ranking. It is based
-on publicly available documentation as of **November 2026**; verify current
-specifics before relying on them. For the broader feature comparison, see
-[Competitive Comparison](../project/competitive-comparison.mdx).
-
-| Concern                       | WordPress                                                          | Drupal                                                                | Strapi                                               | SveltyCMS                                                            |
-| :---------------------------- | :----------------------------------------------------------------- | :-------------------------------------------------------------------- | :--------------------------------------------------- | :------------------------------------------------------------------- |
-| **Core vs. extensions**       | Tiny core; plugins/themes in the wordpress.org directory           | Core + contrib projects on drupal.org, installed via Composer         | Small core; plugins are npm packages / Strapi Market | Slim core; extensions on marketplace.sveltycms.com                   |
-| **Versioning**                | Plugin header `Version`; core uses date-based releases             | Semantic Versioning (`core_version_requirement`)                      | npm SemVer, peer dependency on Strapi version        | SemVer `version` + `sveltycms` range                                 |
-| **Compatibility declaration** | `Requires at least` / `Tested up to` headers                       | `core_version_requirement` in `.info.yml`                             | npm `peerDependencies`                               | `sveltycms` / `requiresSveltyCMS` range                              |
-| **Install / update channel**  | Admin update check against wordpress.org API; auto-updates         | `composer require` / `drush`; Update module checks drupal.org         | npm install / Strapi Market + CLI                    | `marketplace.checkUpdates()` + in-app install                        |
-| **Safety on failure**         | Fatal-error rollback of a failed plugin/theme update (recent core) | Composer lock + site `config`/`vendor` rollback; update status report | npm dependency resolution; plugin lifecycle hooks    | Import-time compatibility gate, sandbox, hook timeout/error boundary |
-
-### WordPress
-
-WordPress keeps a deliberately small core and a centralized plugin/theme
-directory. Plugins declare `Requires at least` and `Tested up to` versions, the
-admin polls the directory for updates, and recent core releases can
-**automatically roll back** a plugin/theme update that triggers a fatal error.
-Distribution and review are centralized through wordpress.org.
-
-### Drupal
-
-Drupal contrib modules are Composer packages hosted on drupal.org. A module
-declares `core_version_requirement` in its `.info.yml`, and the Update module
-compares the installed version against drupal.org. Upgrades flow through
-`composer update`, which keeps the dependency graph and lock file consistent.
-Core and contrib release on separate cycles.
-
-### Strapi
-
-Strapi plugins are npm packages (historically `strapi-plugin-*`, now distributed
-through Strapi Market and the plugin SDK) with a peer dependency on the Strapi
-version. Installation and updates use npm, and plugins hook the Strapi
-lifecycle. Compatibility is expressed through npm's peer-dependency resolution.
-
-### The SveltyCMS shape
-
-SveltyCMS combines the WordPress idea (central marketplace directory, tiny core)
-with the Drupal/npm idea (declared version ranges and lockable updates). The
-extra layer is the **import-time compatibility gate and plugin sandbox**: a
-declared mismatch is rejected before load, and a runtime failure is contained
-rather than propagated to the admin.
+SveltyCMS pairs a slim core with a central marketplace directory, declared
+compatibility ranges, and lockable updates. On top of that, the **import-time
+compatibility gate and plugin sandbox** reject a declared mismatch before load
+and contain runtime failures instead of propagating them to the admin.
 
 ---
 
@@ -377,5 +345,4 @@ rather than propagated to the admin.
 - [Hybrid Package Model](./package-model.mdx)
 - [License Gate Inventory](../reference/security/license-endpoint-inventory.mdx)
 - [Policy-as-Code & WASM](../reference/security/policy-as-code-and-wasm.mdx)
-- [Competitive Comparison](../project/competitive-comparison.mdx)
 - [Roadmap 2026](../project/roadmap-2026.mdx)

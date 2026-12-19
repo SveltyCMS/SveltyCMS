@@ -15,9 +15,7 @@ const loadEngineServerModule = /* @__PURE__ */ lazyModule(
   () => import("@src/content/engine.server"),
 );
 
-const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-authentication"),
-);
+import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 
 const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/auth/constants"),
@@ -935,7 +933,6 @@ async function completeSetupInternal(
   try {
     const user = await auth.getUserById(session.user_id as DatabaseId);
     if (user) {
-      const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
       primeSessionMemoryCache(session._id, user);
       logger.info(`[Setup] Primed session cache for ${user.email}`);
     }

@@ -7,7 +7,7 @@
   "author": "SveltyCMS",
   "type": "plugin",
   "license": "freemium",
-  "price": 0,
+  "price": 4.99,
   "commercial": true,
   "category": "payments",
   "icon": "mdi:credit-card-outline",

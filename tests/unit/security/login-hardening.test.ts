@@ -46,7 +46,7 @@ vi.mock("@utils/private-config-policy", () => ({
   isAutomatedTestHarness: () => false,
 }));
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
 }));
 

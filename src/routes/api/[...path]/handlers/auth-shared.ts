@@ -18,7 +18,7 @@ import {
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import type { User } from "@src/databases/auth/types";
 import { readSessionCookie, clearAllSessionCookies } from "@utils/security/session-cookie";
-import { adoptSessionSurface, invalidateSessionCache } from "@src/hooks/handle-authentication";
+import { adoptSessionSurface, invalidateSessionCache } from "@src/databases/auth/session-cache";
 import { verifyPassword } from "@src/databases/auth";
 import { generateCsrfToken } from "@utils/security/csrf-utils";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";

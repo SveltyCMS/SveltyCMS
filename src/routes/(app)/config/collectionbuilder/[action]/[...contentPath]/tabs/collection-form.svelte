@@ -359,9 +359,9 @@
 			<div class="space-y-5">
 				<div class="space-y-2">
 					<div class="flex items-center gap-1.5">
-						<span class="text-sm font-medium leading-none text-(--admin-text-muted)"
-							>{collectionname_labelicon()}</span
-						>
+						<span class="text-sm font-medium leading-none text-(--admin-text-muted)">
+							{collectionname_labelicon()}
+						</span>
 						<SystemTooltip title={builder_tip_def_icon()}>
 							<HelpIcon ariaLabel={builder_help_icon()} />
 						</SystemTooltip>
@@ -378,8 +378,9 @@
 						<label
 							for="description"
 							class="text-sm font-medium leading-none text-(--admin-text-muted)"
-							>{collectionname_description()}</label
 						>
+							{collectionname_description()}
+						</label>
 						<SystemTooltip title={builder_tip_def_description()}>
 							<HelpIcon ariaLabel={builder_help_description()} />
 						</SystemTooltip>
@@ -471,8 +472,9 @@
 								<HelpIcon ariaLabel={builder_help_collection_tags()} />
 							</SystemTooltip>
 						</div>
-						<span class="text-[11px] text-(--admin-text-muted)">{collection_tags_comma_hint()}</span
-						>
+						<span class="text-[11px] text-(--admin-text-muted)">
+							{collection_tags_comma_hint()}
+						</span>
 					</div>
 
 					<Input

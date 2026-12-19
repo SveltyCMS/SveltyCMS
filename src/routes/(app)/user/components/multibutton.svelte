@@ -482,9 +482,9 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 				: 'border-e border-white/25 text-white active:scale-95'}"
 		>
 			<iconify-icon icon={actionConfig[listboxValue].iconValue} width="18"></iconify-icon>
-			<span class="uppercase max-sm:tracking-normal sm:tracking-wider"
-				>{actionConfig[listboxValue].label}</span
-			>
+			<span class="uppercase max-sm:tracking-normal sm:tracking-wider">
+				{actionConfig[listboxValue].label}
+			</span>
 		</Button>
 
 		<!-- Dropdown Toggle -->

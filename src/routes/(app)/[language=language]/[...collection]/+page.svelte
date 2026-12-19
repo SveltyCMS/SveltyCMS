@@ -26,7 +26,6 @@ This page dynamically switches between List views and Field editors based on the
 		page_title_suffix
 	} from '@src/paraglide/messages';
 	import EntryList from '@src/components/collection-display/entry-list.svelte';
-	import DraftResumeBanner from '@src/components/collection-display/draft-resume-banner.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import type { Schema } from '@src/content/types';
 	import { collections } from '@src/stores/collection-store.svelte';
@@ -35,28 +34,21 @@ This page dynamically switches between List views and Field editors based on the
 	import { logger } from '@utils/logger';
 	import { parseURLToMode } from '@utils/navigation';
 	import { toast } from '@src/stores/toast.svelte.ts';
-	import {
-		discardDraft,
-		discardDraftsForEntry,
-		getDraft,
-		saveDraft as saveDraftRequest
-	} from '@utils/api';
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { nowISODateString } from '@utils/date';
-	import { guardNavigationAutosave, shouldWarnBeforeUnload } from '@utils/entry-autosave';
-	import {
-		discardEntryDrafts,
-		draftDiscardKey,
-		hasRestorableChanges,
-		isNewEntryDraft,
-		readDraftResume,
-		saveEntryDraft,
-		type DraftResume
-	} from '@utils/entry-drafts';
+	import { guardNavigationAutosave } from '@utils/entry-autosave';
+	import type { DraftResume } from '@utils/entry-drafts';
 	import { onMount, untrack } from 'svelte';
 
-	// Lazy-load heavy editor chrome only when entering edit/create mode so collection
-	// list views avoid parsing editor, revision-diff, and collaboration bundles upfront.
+	// Lazy-load heavy editor chrome and edit-only draft helpers so collection
+	// list views avoid parsing editor, revision-diff, and draft bundles upfront.
+	// Note: `guardNavigationAutosave` stays statically imported because SvelteKit
+	// requires `beforeNavigate`'s `cancel()` to run synchronously before any await.
+	const loadApi = memoizeLazyLoader(() => import('@utils/api'));
+	const loadEntryDrafts = memoizeLazyLoader(() => import('@utils/entry-drafts'));
+	const loadDraftResumeBanner = memoizeLazyLoader(
+		() => import('@src/components/collection-display/draft-resume-banner.svelte')
+	);
 	const loadFieldsEditor = memoizeLazyLoader(
 		() => import('@src/components/collection-display/fields.svelte')
 	);
@@ -499,6 +491,7 @@ This page dynamically switches between List views and Field editors based on the
 		trackedDraftContentId = null;
 		trackedDraftIsNew = false;
 
+		const { hasRestorableChanges, readDraftResume } = await loadEntryDrafts();
 		const serverResume = (data?.draftResume as DraftResume | null | undefined) ?? null;
 		const serverMatches =
 			serverResume !== null &&
@@ -513,6 +506,7 @@ This page dynamically switches between List views and Field editors based on the
 			return;
 		}
 
+		const { getDraft } = await loadApi();
 		const found = await readDraftResume({
 			collectionId,
 			entryId: entryId || undefined,
@@ -573,6 +567,8 @@ This page dynamically switches between List views and Field editors based on the
 		const entryId = resume.isNewEntry ? null : resume.draft.contentId || currentEntryId() || null;
 		isDraftBusy = true;
 		try {
+			const [{ discardEntryDrafts, draftDiscardKey }, { discardDraft, discardDraftsForEntry }] =
+				await Promise.all([loadEntryDrafts(), loadApi()]);
 			const outcome = await discardEntryDrafts({
 				collectionId,
 				entryId,
@@ -616,6 +612,8 @@ This page dynamically switches between List views and Field editors based on the
 			: entryId || resume?.draft.contentId || currentEntryId() || null;
 		if (!targetEntryId && !draftId) return;
 
+		const [{ discardEntryDrafts, draftDiscardKey }, { discardDraft, discardDraftsForEntry }] =
+			await Promise.all([loadEntryDrafts(), loadApi()]);
 		const key = draftDiscardKey({ collectionId, entryId: targetEntryId, draftId });
 		if (discardedDraftKeys.has(key)) return;
 		discardedDraftKeys.add(key);
@@ -659,6 +657,8 @@ This page dynamically switches between List views and Field editors based on the
 
 		isSavingDraft = true;
 		try {
+			const [{ isNewEntryDraft, saveEntryDraft }, { saveDraft: saveDraftRequest }] =
+				await Promise.all([loadEntryDrafts(), loadApi()]);
 			const draft = await saveEntryDraft({
 				collectionId,
 				entryData: draftData,
@@ -752,13 +752,12 @@ This page dynamically switches between List views and Field editors based on the
 			Boolean(active) &&
 			initialCollectionValue !== '' &&
 			JSON.stringify(active) !== initialCollectionValue;
-		const shouldWarn = shouldWarnBeforeUnload({
-			isReadOnly,
-			isLockedUnderReview,
-			mode: collections.mode,
-			hasForm: Boolean(active),
-			dirty
-		});
+		const shouldWarn =
+			!isReadOnly &&
+			!isLockedUnderReview &&
+			(collections.mode === 'edit' || collections.mode === 'create') &&
+			Boolean(active) &&
+			dirty;
 		if (!shouldWarn) return;
 		const handler = (event: BeforeUnloadEvent) => {
 			event.preventDefault();
@@ -824,9 +823,9 @@ This page dynamically switches between List views and Field editors based on the
 	});
 </script>
 
-<svelte:head
-	><title>{activeCollection?.name ?? 'Collection'} {page_title_suffix()}</title></svelte:head
->
+<svelte:head>
+	<title>{activeCollection?.name ?? 'Collection'} {page_title_suffix()}</title>
+</svelte:head>
 
 <div class="content flex min-h-0 flex-1 flex-col">
 	<!-- Auto-save indicator -->
@@ -891,15 +890,18 @@ This page dynamically switches between List views and Field editors based on the
 			class="fields flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-visible"
 		>
 			{#if resumeDraft}
-				<div class="mb-3 shrink-0">
-					<DraftResumeBanner
-						updatedAt={resumeDraft.draft.updatedAt}
-						isNewEntry={resumeDraft.isNewEntry}
-						busy={isDraftBusy}
-						onRestore={restoreResumeDraft}
-						onDiscard={discardResumeDraft}
-					/>
-				</div>
+				{@const activeResume = resumeDraft}
+				{#await loadDraftResumeBanner() then { default: DraftResumeBanner }}
+					<div class="mb-3 shrink-0">
+						<DraftResumeBanner
+							updatedAt={activeResume.draft.updatedAt}
+							isNewEntry={activeResume.isNewEntry}
+							busy={isDraftBusy}
+							onRestore={restoreResumeDraft}
+							onDiscard={discardResumeDraft}
+						/>
+					</div>
+				{/await}
 			{/if}
 			{#if isLockedUnderReview && effectiveMode === 'edit'}
 				<div

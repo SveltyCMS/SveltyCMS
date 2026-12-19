@@ -73,13 +73,13 @@
 
 			<!-- Main Content -->
 			<Section>
-				<Heading as="h1"
-					><center>
-						Welcome to <strong
-							>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong
-						>
-					</center></Heading
-				>
+				<Heading as="h1">
+					<center>
+						Welcome to <strong>
+							Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
+						</strong>
+					</center>
+				</Heading>
 				<Text>
 					<strong><center>A SvelteKit-powered flexible Headless CMS</center></strong>
 				</Text>
@@ -89,14 +89,14 @@
 				<Text>{welcomeuser_headless()}</Text>
 
 				<Text>{welcomeuser_discussion1()}</Text>
-				<Link href="https://github.com/SveltyCMS/SveltyCMS/discussions"
-					><center>{welcomeuser_discussion2()}</center></Link
-				>
+				<Link href="https://github.com/SveltyCMS/SveltyCMS/discussions">
+					<center>{welcomeuser_discussion2()}</center>
+				</Link>
 
 				<Text>
-					Thank you for choosing <strong
-						>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong
-					>!
+					Thank you for choosing <strong>
+						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
+					</strong>!
 				</Text>
 
 				<!-- CTA Button -->
@@ -120,8 +120,10 @@
 					<Text style="text-align: center; font-weight: bold; font-size: 16px;">
 						<Link href="https://SveltyCMS.com">
 							Your <span style="color:#111;">Svelty</span><span
-								style="color:#22c55e;font-weight:bold;">CMS</span
+								style="color:#22c55e;font-weight:bold;"
 							>
+								CMS
+							</span>
 							team
 						</Link>
 					</Text>

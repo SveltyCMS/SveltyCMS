@@ -17,6 +17,7 @@ import type {
   Tenant,
   TenantQuota,
 } from "@src/databases/db-interface";
+import { tenantService } from "@src/services/core/tenant-service";
 import { raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { generateUUID } from "@utils/native-utils";
@@ -99,7 +100,7 @@ export const toggleTenantStatus = async (data: ToggleTenantStatusInput, dbAdapte
 
   await runTenantMutation(
     `Failed to update tenant status ${tenantId}`,
-    () => dbAdapter.system.tenants.update(tenantId as DatabaseId, { status }),
+    () => tenantService.updateTenantRecord(tenantId, { status }, dbAdapter),
     "Update failed",
   );
 
@@ -113,7 +114,7 @@ export const updateTenant = async (data: UpdateTenantInput, dbAdapter: IDBAdapte
   }
 
   // Fetch current tenant to merge quota cleanly
-  const existing = await dbAdapter.system.tenants.getById(tenantId as DatabaseId);
+  const existing = await tenantService.getTenantById(tenantId, dbAdapter);
   if (!existing.success || !existing.data) {
     raise(404, "Tenant not found", "NOT_FOUND");
   }
@@ -134,7 +135,7 @@ export const updateTenant = async (data: UpdateTenantInput, dbAdapter: IDBAdapte
 
   const tenant = await runTenantMutation(
     `Failed to update tenant ${tenantId}`,
-    () => dbAdapter.system.tenants.update(tenantId as DatabaseId, patch),
+    () => tenantService.updateTenantRecord(tenantId, patch, dbAdapter),
     "Failed to update tenant",
   );
 
@@ -157,20 +158,23 @@ export const createTenant = async (data: CreateTenantInput, dbAdapter: IDBAdapte
     "Failed to create tenant",
     () => {
       const ownerId = generateUUID() as DatabaseId;
-      return dbAdapter.system.tenants.create({
-        name: data.name.trim(),
-        ownerId,
-        plan,
-        status: "active",
-        quota: mergedQuota,
-        usage: {
-          apiRequestsMonth: 0,
-          collectionsCount: 0,
-          lastUpdated: new Date(),
-          storageBytes: 0,
-          usersCount: 0,
+      return tenantService.createTenantRecord(
+        {
+          name: data.name.trim(),
+          ownerId,
+          plan,
+          status: "active",
+          quota: mergedQuota,
+          usage: {
+            apiRequestsMonth: 0,
+            collectionsCount: 0,
+            lastUpdated: new Date(),
+            storageBytes: 0,
+            usersCount: 0,
+          },
         },
-      });
+        dbAdapter,
+      );
     },
     "Failed to create tenant",
   );
@@ -188,13 +192,12 @@ export const deleteTenant = async (data: DeleteTenantInput, dbAdapter: IDBAdapte
     raise(400, "Cannot delete the active tenant workspace", "BAD_REQUEST");
   }
 
-  const existing = await dbAdapter.system.tenants.getById(tenantId as DatabaseId);
+  const existing = await tenantService.getTenantById(tenantId, dbAdapter);
   if (!existing.success || !existing.data) {
     raise(404, "Tenant not found", "NOT_FOUND");
   }
 
   try {
-    const { tenantService } = await import("@src/services/core/tenant-service");
     await tenantService.deleteTenant(tenantId, dbAdapter);
     return { success: true };
   } catch (err) {

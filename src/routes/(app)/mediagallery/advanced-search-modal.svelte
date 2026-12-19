@@ -344,9 +344,9 @@ Structure optimized for LLM integration and AI-powered search.
 					class="rounded border border-tertiary-500/30 bg-tertiary-500/10 px-3 py-2 text-xs text-(--admin-text-body) dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-surface-50"
 					data-testid="media-advanced-search-scope"
 				>
-					<strong class="font-semibold text-tertiary-600 dark:text-primary-400"
-						>Size, dimensions and file types</strong
-					>
+					<strong class="font-semibold text-tertiary-600 dark:text-primary-400">
+						Size, dimensions and file types
+					</strong>
 					are applied by the database across the whole library and reset paging. The other criteria narrow
 					the assets already loaded.
 				</p>
@@ -627,8 +627,9 @@ Structure optimized for LLM integration and AI-powered search.
 					{mediagallery_press()}
 					<kbd
 						class="inline-flex items-center rounded bg-tertiary-600 px-1.5 py-0.5 text-xs font-semibold text-white dark:bg-primary-500 dark:text-surface-950"
-						>{mediagallery_ctrl_enter()}</kbd
 					>
+						{mediagallery_ctrl_enter()}
+					</kbd>
 					{mediagallery_to_search()}
 				</div>
 

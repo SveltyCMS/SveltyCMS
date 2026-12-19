@@ -104,11 +104,9 @@ vi.mock("@utils/tenant.server", () => ({
   getCollectionDisplayPath: (name: string) => `config/collections/${name}.ts`,
 }));
 
-vi.mock("@src/stores/widget-store.svelte.ts", () => ({
-  widgets: {
-    get widgetFunctions() {
-      return state.widgetFunctions;
-    },
+vi.mock("@src/services/core/widget-registry-service", () => ({
+  widgetRegistryService: {
+    getAllWidgets: async () => new Map(Object.entries(state.widgetFunctions)),
   },
 }));
 

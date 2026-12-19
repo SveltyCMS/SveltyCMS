@@ -16,6 +16,7 @@
  */
 
 import { nowISODateString } from "@utils/date";
+import { hashQueryPayload } from "@utils/collection-query-filter-meta";
 import type { SNCEnvelope, SNCEntry } from "../types";
 
 /**
@@ -254,7 +255,12 @@ function extractDrupalBody(attrs: Record<string, any>): string {
 }
 
 function buildDrupalSNCEntry(raw: Record<string, any>, _transactionToken: string): SNCEntry {
-  const itemId = String(raw.uuid || raw.nid || raw.id || raw._id || `drupal_${Date.now()}`);
+  // Deterministic fallback identity (never a clock timestamp): re-importing a
+  // Drupal export without ids must replace the existing row, not duplicate it.
+  const fallbackHash = hashQueryPayload(
+    `${String(raw.title ?? raw.name ?? raw.label ?? "")}|${String(raw.path ?? raw.alias ?? raw.url ?? "")}|${String(raw.created ?? raw.created_at ?? "")}`,
+  );
+  const itemId = String(raw.uuid || raw.nid || raw.id || raw._id || `drupal_${fallbackHash}`);
 
   const entry: SNCEntry = {
     externalId: itemId,

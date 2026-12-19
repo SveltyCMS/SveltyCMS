@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { parseWordPressWXR } from "@src/plugins/smart-importer/parsers/wordpress";
+import { parseDrupalCSV } from "@src/plugins/smart-importer/parsers/drupal";
 import { parseJSONDatabase, parseSpreadsheet } from "@src/plugins/smart-importer/parsers/universal";
 import { executeUCPIngestion } from "@src/plugins/smart-importer/index.server";
 import { writeImportedEntry } from "@src/plugins/smart-importer/import-lifecycle";
@@ -152,6 +153,35 @@ describe("Smart Importer regressions", () => {
     expect(second.action).toBe("updated");
     expect(db.rows("posts")).toHaveLength(1);
     expect(db.rows("posts")[0]?.title).toBe("Second");
+  });
+
+  it("derives stable CSV external ids across separate import runs", () => {
+    const csv = "title,slug,body\nAlpha,alpha,<p>a</p>\nBeta,beta,<p>b</p>";
+    const first = parseSpreadsheet(csv, "txn-run-one");
+    const second = parseSpreadsheet(csv, "txn-run-two");
+    expect(first?.entries.map((entry) => entry.externalId)).toEqual(
+      second?.entries.map((entry) => entry.externalId),
+    );
+    expect(new Set(first?.entries.map((entry) => entry.externalId)).size).toBe(2);
+  });
+
+  it("uses a deterministic WXR fallback id when post_id and guid are absent", () => {
+    const wxr =
+      '<?xml version="1.0"?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/"><channel><item><title>No Id</title><wp:post_name>no-id</wp:post_name><wp:post_type>post</wp:post_type><wp:status>publish</wp:status></item></channel></rss>';
+    const first = parseWordPressWXR(wxr, "txn-one");
+    const second = parseWordPressWXR(wxr, "txn-two");
+    expect(first?.entries[0]?.externalId).toBe(second?.entries[0]?.externalId);
+    expect(first?.entries[0]?.externalId).toMatch(/^wp_/);
+  });
+
+  it("uses a deterministic Drupal CSV fallback id when the row has no id column", () => {
+    const csv = "title,path\nHello,/hello\nWorld,/world";
+    const first = parseDrupalCSV(csv, "txn-one");
+    const second = parseDrupalCSV(csv, "txn-two");
+    expect(first?.entries.map((entry) => entry.externalId)).toEqual(
+      second?.entries.map((entry) => entry.externalId),
+    );
+    expect(first?.entries[0]?.externalId).toMatch(/^drupal_/);
   });
 
   it("flags malformed CSV rows instead of importing them as garbage", () => {

@@ -160,17 +160,19 @@ vi.mock("@src/databases/db", () => ({
 }));
 
 import {
-  adoptSessionSurface,
-  clearAllSessionCaches,
   handleAuthentication,
-  invalidateSessionCache,
-  invalidateUserSessionCaches,
   isApiKeyScopeAllowed,
   prewarmAuthenticationHotPaths,
-  primeSessionMemoryCache,
   resolveBearerTokenForWebSocket,
   resolveSessionForWebSocket,
 } from "@src/hooks/handle-authentication";
+import {
+  adoptSessionSurface,
+  clearAllSessionCaches,
+  invalidateSessionCache,
+  invalidateUserSessionCaches,
+  primeSessionMemoryCache,
+} from "@src/databases/auth/session-cache";
 import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
 import { resetMultiTenantCache } from "@utils/tenant-isolation.server";
 

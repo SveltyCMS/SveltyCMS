@@ -748,9 +748,9 @@
 		<div
 			class="flex items-center justify-between gap-3 border-t border-surface-500/30 pt-4 dark:border-surface-500/40"
 		>
-			<Button variant="outline" type="button" onclick={handleCancel} disabled={isUploading}
-				>{button_cancel()}</Button
-			>
+			<Button variant="outline" type="button" onclick={handleCancel} disabled={isUploading}>
+				{button_cancel()}
+			</Button>
 			<Button
 				variant="tertiary"
 				type="button"
@@ -770,12 +770,10 @@
 					<span class="whitespace-nowrap">{useravatar_uploading()} {uploadProgress}%</span>
 				{:else}
 					<iconify-icon icon="mingcute:check-fill" width={24} aria-hidden="true"></iconify-icon>
-					<span class="whitespace-nowrap"
-						>{mediagallery_upload_action()}
-						{files.length}{' '}{files.length !== 1
-							? mediagallery_files()
-							: mediagallery_file()}</span
-					>
+					<span class="whitespace-nowrap">
+						{mediagallery_upload_action()}
+						{files.length}{' '}{files.length !== 1 ? mediagallery_files() : mediagallery_file()}
+					</span>
 				{/if}
 			</Button>
 		</div>

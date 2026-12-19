@@ -462,7 +462,7 @@ See [admin-area.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins
 
 The **Editable Website** plugin (premium, €14.99) provides a Live Preview iframe with three key improvements for visual editing:
 
-### 1. Click Handling Fix (`preview-bridge.ts`)
+### 1. Click Handling Fix (`site-preview-bridge.ts`)
 
 Previous implementations ran `preventDefault()` on **every** click in the capture phase, breaking all interactive elements whose default action is a click — `<details>/<summary>` toggles, checkboxes, radios, range inputs, etc.
 
@@ -520,4 +520,4 @@ const imageUrl = preview.resolveImage("/uploads/cat.jpg"); // Rewrites origin in
 - **In preview**: values pass through unchanged (stego markers preserved for click-to-edit), relative image URLs rewritten to CMS origin.
 - **In production**: stego markers stripped, image URLs pass through unchanged.
 
-See [preview-bridge.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/preview-bridge.ts), [stega.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/stega.ts), and [use-preview.svelte.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/use-preview.svelte.ts) for full implementations.
+See [site-preview-bridge.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/utils/site-preview-bridge.ts), [stega.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/stega.ts), and [use-preview.svelte.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/editable-website/use-preview.svelte.ts) for full implementations.

@@ -5,19 +5,17 @@
  * Enforces strict system administrative authorization on page load and status toggle actions.
  * Multi-tenancy must be explicitly enabled in config/private.ts (`MULTI_TENANT=true` or demo mode)
  * before this route can be accessed; otherwise redirects to `/config`.
- * Uses the database-agnostic adapter (dbAdapter.system.tenants) for multi-DB compatibility.
+ * Uses TenantService for database-agnostic multi-DB compatibility.
  */
 
 import { redirect } from "@sveltejs/kit";
+import { tenantService } from "@src/services/core/tenant-service";
 import { raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 
-const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
-
 import type { PageServerLoad } from "./$types";
-import { lazyModule } from "@utils/lazy-module";
 
 // Only System Admins with multi-tenancy enabled can access this
 export const load: PageServerLoad = async ({ locals }) => {
@@ -30,17 +28,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (!isAdmin || user.tenantId) throw redirect(303, "/");
 
   try {
-    // Resolve the CURRENT adapter + await boot: a mid-flight testing-API reset
-    // replaces the adapter, so a stale `locals.dbAdapter` reference can be
-    // mid-reconnect here ("Database connection not established" 500s).
-    const { dbAdapter, getDbInitPromise } = await loadDbModule();
-    await getDbInitPromise(false, "CORE");
-    if (!dbAdapter) {
-      logger.error("Database adapter not available");
-      raise(500, "Database adapter not available", "INTERNAL_SERVER_ERROR");
-    }
-
-    const result = await dbAdapter.system.tenants.list({
+    const result = await tenantService.listTenants({
       sort: { createdAt: "desc" },
     });
 

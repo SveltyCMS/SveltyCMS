@@ -80,13 +80,6 @@ export const globalSearch = new GlobalSearchState();
 // ─── Plugin Integration ────────────────────────────────────────────────────
 
 /**
- * Register a plugin-provided search entry.
- */
-export function addToGlobalSearchIndex(newItem: SearchData): void {
-  globalSearch.addEntry(newItem);
-}
-
-/**
  * Convert current index (including plugins) to palette entries.
  */
 export function pluginIndexToEntries(index: SearchData[]): CommandPaletteEntry[] {

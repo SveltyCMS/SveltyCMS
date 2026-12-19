@@ -41,7 +41,6 @@ Provides an organized interface for navigating hierarchical content structures.
 	import { debounce } from '@utils/debounce';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { logger } from '@utils/logger';
-	import { validateSchemaWidgets } from '@widgets/widget-validation';
 	import { collectionMetadata, getTagColor } from '@src/stores/collection-store.svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import type { Snippet } from 'svelte';
@@ -278,8 +277,22 @@ Provides an organized interface for navigating hierarchical content structures.
 	);
 
 	// === Main derived tree with override-aware sorting at every level ===
+	function schemaHasInactiveWidgets(
+		fields: Schema['fields'] | undefined,
+		activeSet: ReadonlySet<string>
+	): boolean {
+		if (!fields?.length || activeSet.size === 0) return false;
+		for (const field of fields as Array<{ widget?: string | { Name?: string } }>) {
+			const widget = field?.widget;
+			const name = typeof widget === 'string' ? widget : widget?.Name;
+			if (name && !activeSet.has(name)) return true;
+		}
+		return false;
+	}
+
 	let treeNodes = $derived.by(() => {
 		flatNodeMap.clear();
+		const activeWidgetSet = new Set(activeWidgetList);
 
 		const localCountCache = new SvelteMap<string, number>();
 
@@ -356,11 +369,8 @@ Provides an organized interface for navigating hierarchical content structures.
 			// from its own `selectedId` prop.
 			const isExpanded = expandedNodes.has(node._id);
 
-			let hasInactiveWidgets = false;
-			if (!isCategory && node.collectionDef?.fields) {
-				hasInactiveWidgets = !validateSchemaWidgets(node.collectionDef as Schema, activeWidgetList)
-					.valid;
-			}
+			const hasInactiveWidgets =
+				!isCategory && schemaHasInactiveWidgets(node.collectionDef?.fields, activeWidgetSet);
 
 			let children: CollectionTreeNode[] | undefined;
 			if (isCategory && node.children?.length) {
@@ -882,9 +892,9 @@ Provides an organized interface for navigating hierarchical content structures.
 					{:else if search || showOnlyFavorites || selectedTagFilter}
 						<iconify-icon icon="bi:search" width={28} class="text-surface-400"></iconify-icon>
 						<p class="text-sm text-surface-900 dark:text-white">{collections_none_match()}</p>
-						<Button variant="outline" type="button" size="sm" onclick={clearAllFilters}
-							>{collections_clear_filters()}</Button
-						>
+						<Button variant="outline" type="button" size="sm" onclick={clearAllFilters}>
+							{collections_clear_filters()}
+						</Button>
 					{:else}
 						<iconify-icon
 							icon="bi:collection"
@@ -904,12 +914,6 @@ Provides an organized interface for navigating hierarchical content structures.
 					{/if}
 				</div>
 			{/if}
-		{:else if !widgets.isLoaded}
-			<div class="flex h-24 items-center justify-center">
-				<div
-					class="h-6 w-6 animate-spin rounded-full border-2 border-surface-500/30 border-t-tertiary-500"
-				></div>
-			</div>
 		{:else}
 			<TreeView
 				nodes={treeNodes}
@@ -952,9 +956,9 @@ Provides an organized interface for navigating hierarchical content structures.
 				Manage Tags
 			</h3>
 			<p class="text-xs text-(--admin-text-muted) mb-4">
-				Tags for <span class="font-semibold text-tertiary-500 dark:text-primary-500"
-					>{activeCollectionLabelForTagging}</span
-				>
+				Tags for <span class="font-semibold text-tertiary-500 dark:text-primary-500">
+					{activeCollectionLabelForTagging}
+				</span>
 			</p>
 
 			<div class="space-y-4">
@@ -964,9 +968,9 @@ Provides an organized interface for navigating hierarchical content structures.
 					placeholder="e.g. news, blog, features"
 					aria-describedby="tags-help"
 				/>
-				<span id="tags-help" class="text-[11px] text-surface-400 mt-1 block"
-					>Separate multiple tags with a comma.</span
-				>
+				<span id="tags-help" class="text-[11px] text-surface-400 mt-1 block">
+					Separate multiple tags with a comma.
+				</span>
 
 				{#if collectionMetadata.getTags(activeCollectionIdForTagging).length}
 					<div class="flex flex-wrap gap-1.5 mt-3">
@@ -987,17 +991,19 @@ Provides an organized interface for navigating hierarchical content structures.
 											.join(', ');
 									}}
 									class="rounded-full p-0.5 hover:text-error-500"
-									aria-label="Remove tag {tag}">&times;</Button
+									aria-label="Remove tag {tag}"
 								>
+									&times;
+								</Button>
 							</span>
 						{/each}
 					</div>
 				{/if}
 
 				<div class="flex justify-end gap-2 mt-6">
-					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}
-						>Cancel</Button
-					>
+					<Button variant="outline" type="button" onclick={() => (showTagModal = false)}>
+						Cancel
+					</Button>
 					<Button variant="tertiary" type="button" onclick={saveTags}>Save</Button>
 				</div>
 			</div>

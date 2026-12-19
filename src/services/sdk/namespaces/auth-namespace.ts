@@ -6,10 +6,10 @@ import { hasTenantBypass, withSystemScope } from "@src/databases/system-tenant-s
 import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { lazyModule } from "@utils/lazy-module";
 
-/** Cached lazy handle to the authentication hook — one module-registry lookup instead of one per call. */
-const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-authentication"),
-);
+import {
+  invalidateSessionCache,
+  invalidateUserSessionCaches,
+} from "@src/databases/auth/session-cache";
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
@@ -190,7 +190,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { tenantId, page = 1, limit = 10, search, sort, order } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
 
       const filter: Record<string, any> = {};
       if (options.filter && typeof options.filter === "object") {
@@ -281,7 +281,7 @@ export class AuthNamespace {
         throw new AppError("Passwords do not match", 400);
       }
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       const resolvedTenantId = tenantId !== undefined ? tenantId : userData.tenantId;
       const result = await auth.createUser({ ...userData, tenantId: resolvedTenantId });
       // Unwrap the adapter DatabaseResult: safeCall must surface adapter failures
@@ -322,7 +322,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { userId, tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       const result = await auth.updateUserAttributes(
         userId as DatabaseId,
         { avatar },
@@ -338,7 +338,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       // System scope or explicit global scope (`null`): forward explicit tenant decision
       const criteria: { email: string; tenantId?: DatabaseId | null } = { email };
       if (!hasTenantBypass(options) && tenantId !== undefined && tenantId !== "") {
@@ -357,7 +357,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       await this.assertNotLastAdmin(auth, [userId], tenantId);
       return auth.deleteUser(userId as DatabaseId, { tenantId: tenantId as DatabaseId });
     });
@@ -423,11 +423,20 @@ export class AuthNamespace {
     }
   }
 
+  async getAllRoles(options: LocalApiOptions = {}) {
+    return safeCall(async () => {
+      const { tenantId } = options;
+      const auth = await this.getAuth();
+      if (!auth) raise(500, "Authentication system not initialized");
+      return auth.getAllRoles({ tenantId: (tenantId ?? null) as DatabaseId | null });
+    });
+  }
+
   async getUserCount(filter: any = {}, options: LocalApiOptions = {}) {
     return safeCall(async () => {
       const { tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       const result = await auth.getUserCount(filter, {
         tenantId: tenantId as DatabaseId,
       });
@@ -455,7 +464,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
       const result = await auth.getUserById(userId as DatabaseId, {
         tenantId: tenantId as DatabaseId,
       });
@@ -491,7 +500,6 @@ export class AuthNamespace {
       // the user's entries so profile edits (username/email/avatar) show
       // immediately after reload instead of after the session/TTL windows.
       try {
-        const { invalidateUserSessionCaches } = await loadHandleAuthenticationModule();
         invalidateUserSessionCaches(String(userId));
       } catch {
         // Non-critical — caches expire naturally after TTL
@@ -522,7 +530,6 @@ export class AuthNamespace {
           logger.debug("[auth-namespace] suppressed error", error);
         }
         try {
-          const { invalidateSessionCache } = await loadHandleAuthenticationModule();
           const activeRes = await auth.getActiveSessions(userId as DatabaseId, {
             tenantId: tenantId as DatabaseId,
             // Only a tenantless call may bypass the tenant predicate; with a
@@ -557,7 +564,7 @@ export class AuthNamespace {
       const { email, password } = credentials;
 
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
 
       if (isMultiTenantEnabled() && (tenantId === undefined || tenantId === "")) {
         throw new AppError("Tenant ID required for login", 400);
@@ -1245,7 +1252,7 @@ export class AuthNamespace {
     return safeCall(async () => {
       const { tenantId } = options;
       const auth = await this.getAuth();
-      if (!auth) throw new AppError("Authentication system not initialized", 500);
+      if (!auth) raise(500, "Authentication system not initialized");
 
       if (action === "delete" || action === "block") {
         await this.assertNotLastAdmin(auth, userIds, tenantId);
@@ -1291,7 +1298,6 @@ export class AuthNamespace {
         // affected users — blocked/deleted users must lose access immediately,
         // not after the 24h session-cache TTL.
         try {
-          const { invalidateSessionCache } = await loadHandleAuthenticationModule();
           for (const userId of userIds) {
             const activeRes = await auth.getActiveSessions(userId as DatabaseId, {
               tenantId: tenantId as DatabaseId,

@@ -20,6 +20,7 @@ import {
   analyzeWorkspaceLinkmap,
   clientBundleAllowance,
   compareWithBaseline,
+  computeRouteWeightReport,
   HARD_GATES,
   detectArchitecturalSmells,
   detectTopLevelSideEffects,
@@ -543,5 +544,238 @@ describe("Vite 8 / AST Linkmap Analyzer", () => {
     expect(gateVerdict.violations.some((v) => v.includes("Test files violate invariants"))).toBe(
       true,
     );
+  });
+
+  it("detects server-svelte-store-import and non-hook-imports-hook as warning smells", () => {
+    const makeNode = (
+      relPath: string,
+      targets: Array<{ path: string; isTypeOnly?: boolean; isDynamic?: boolean }>,
+    ): ModuleNode => ({
+      relPath,
+      ext: relPath.endsWith(".svelte") ? ".svelte" : ".ts",
+      loc: 20,
+      bytes: 512,
+      area: relPath.split("/").slice(0, 2).join("/"),
+      allowlistReason: null,
+      isClientEntry: relPath.endsWith("+page.svelte"),
+      isServerOnly: relPath.endsWith(".server.ts") || relPath.endsWith("+server.ts"),
+      isBarrel: false,
+      isReExportBridge: false,
+      hasTopLevelSideEffects: false,
+      imports: targets.map((t) => ({
+        specifier: t.path,
+        resolvedPath: t.path,
+        isTypeOnly: Boolean(t.isTypeOnly),
+        isDynamic: Boolean(t.isDynamic),
+        isReExport: false,
+        importedSymbols: ["x"],
+      })),
+      exports: [],
+      runtimeImporters: [],
+      staticRuntimeImporters: [],
+      typeImporters: [],
+      testImporters: [],
+    });
+
+    const graph = new Map<string, ModuleNode>([
+      ["src/stores/tenant.svelte.ts", makeNode("src/stores/tenant.svelte.ts", [])],
+      ["src/stores/constants.ts", makeNode("src/stores/constants.ts", [])],
+      ["src/hooks/auth-middleware.ts", makeNode("src/hooks/auth-middleware.ts", [])],
+      // Should flag: .server.ts statically importing src/stores/*.svelte.ts
+      [
+        "src/routes/(app)/dashboard/+page.server.ts",
+        makeNode("src/routes/(app)/dashboard/+page.server.ts", [
+          { path: "src/stores/tenant.svelte.ts" },
+          { path: "src/stores/constants.ts" },
+        ]),
+      ],
+      // Should flag: +server.ts statically importing src/stores/*.svelte.ts
+      [
+        "src/routes/api/items/+server.ts",
+        makeNode("src/routes/api/items/+server.ts", [{ path: "src/stores/tenant.svelte.ts" }]),
+      ],
+      // Should NOT flag: type-only or dynamic import of store from server module
+      [
+        "src/services/safe.server.ts",
+        makeNode("src/services/safe.server.ts", [
+          { path: "src/stores/tenant.svelte.ts", isTypeOnly: true },
+          { path: "src/stores/tenant.svelte.ts", isDynamic: true },
+        ]),
+      ],
+      // Should NOT flag: client component importing store
+      [
+        "src/routes/(app)/dashboard/+page.svelte",
+        makeNode("src/routes/(app)/dashboard/+page.svelte", [
+          { path: "src/stores/tenant.svelte.ts" },
+        ]),
+      ],
+      // Should flag: non-hook runtime module statically importing src/hooks/*
+      [
+        "src/services/user-service.ts",
+        makeNode("src/services/user-service.ts", [{ path: "src/hooks/auth-middleware.ts" }]),
+      ],
+      // Should NOT flag: hook entrypoints and sibling hooks importing src/hooks/*
+      [
+        "src/hooks.server.ts",
+        makeNode("src/hooks.server.ts", [{ path: "src/hooks/auth-middleware.ts" }]),
+      ],
+      ["src/hooks.ws.ts", makeNode("src/hooks.ws.ts", [{ path: "src/hooks/auth-middleware.ts" }])],
+      [
+        "src/hooks/handle-session.ts",
+        makeNode("src/hooks/handle-session.ts", [{ path: "src/hooks/auth-middleware.ts" }]),
+      ],
+      // Should NOT flag: type-only or dynamic import of src/hooks/*
+      [
+        "src/utils/hook-types.ts",
+        makeNode("src/utils/hook-types.ts", [
+          { path: "src/hooks/auth-middleware.ts", isTypeOnly: true },
+          { path: "src/hooks/auth-middleware.ts", isDynamic: true },
+        ]),
+      ],
+    ]);
+
+    const { smells, summary } = detectArchitecturalSmells(graph, new Set(), [], []);
+
+    const storeSmells = smells.filter((s) => s.kind === "server-svelte-store-import");
+    expect(storeSmells).toHaveLength(2);
+    expect(storeSmells.every((s) => s.severity === "warning")).toBe(true);
+    expect(storeSmells.map((s) => s.file).sort()).toEqual([
+      "src/routes/(app)/dashboard/+page.server.ts",
+      "src/routes/api/items/+server.ts",
+    ]);
+    expect(summary.serverSvelteStoreImports).toBe(2);
+
+    const hookSmells = smells.filter((s) => s.kind === "non-hook-imports-hook");
+    expect(hookSmells).toHaveLength(1);
+    expect(hookSmells[0]?.severity).toBe("warning");
+    expect(hookSmells[0]?.file).toBe("src/services/user-service.ts");
+    expect(summary.nonHookImportsHooks).toBe(1);
+  });
+
+  it("computes per-route own static closure weights excluding shared layouts and hooks.server.ts", () => {
+    const makeNode = (
+      relPath: string,
+      bytes: number,
+      targets: Array<{ path: string; isTypeOnly?: boolean; isDynamic?: boolean }> = [],
+    ): ModuleNode => ({
+      relPath,
+      ext: relPath.endsWith(".svelte") ? ".svelte" : ".ts",
+      loc: Math.ceil(bytes / 40),
+      bytes,
+      area: relPath.split("/").slice(0, 2).join("/"),
+      allowlistReason: null,
+      isClientEntry: relPath.endsWith("+page.svelte"),
+      isServerOnly: relPath.endsWith(".server.ts") || relPath.endsWith("+server.ts"),
+      isBarrel: false,
+      isReExportBridge: false,
+      hasTopLevelSideEffects: false,
+      imports: targets.map((t) => ({
+        specifier: t.path,
+        resolvedPath: t.path,
+        isTypeOnly: Boolean(t.isTypeOnly),
+        isDynamic: Boolean(t.isDynamic),
+        isReExport: false,
+        importedSymbols: ["x"],
+      })),
+      exports: [],
+      runtimeImporters: [],
+      staticRuntimeImporters: [],
+      typeImporters: [],
+      testImporters: [],
+    });
+
+    const graph = new Map<string, ModuleNode>([
+      // Shared client layout + its dependency (excluded from route own closure)
+      [
+        "src/routes/(app)/+layout.svelte",
+        makeNode("src/routes/(app)/+layout.svelte", 2048, [{ path: "src/utils/shared-ui.ts" }]),
+      ],
+      ["src/utils/shared-ui.ts", makeNode("src/utils/shared-ui.ts", 4096)],
+      // Heavy client route (imports shared layout dep + own heavy dep + remote RPC boundary)
+      [
+        "src/routes/(app)/heavy/+page.svelte",
+        makeNode("src/routes/(app)/heavy/+page.svelte", 1024, [
+          { path: "src/utils/shared-ui.ts" },
+          { path: "src/components/heavy-chart.svelte" },
+          { path: "src/routes/(app)/heavy/data.remote.ts" },
+        ]),
+      ],
+      ["src/components/heavy-chart.svelte", makeNode("src/components/heavy-chart.svelte", 10240)],
+      // Remote boundary must NOT be traversed into client closure
+      [
+        "src/routes/(app)/heavy/data.remote.ts",
+        makeNode("src/routes/(app)/heavy/data.remote.ts", 20480),
+      ],
+      // Light client route
+      [
+        "src/routes/(app)/light/+page.svelte",
+        makeNode("src/routes/(app)/light/+page.svelte", 512, [{ path: "src/utils/shared-ui.ts" }]),
+      ],
+      // Server hooks baseline (excluded from server route own closure)
+      [
+        "src/hooks.server.ts",
+        makeNode("src/hooks.server.ts", 2048, [{ path: "src/databases/db.ts" }]),
+      ],
+      ["src/databases/db.ts", makeNode("src/databases/db.ts", 8192)],
+      // Heavy server route
+      [
+        "src/routes/api/export/+server.ts",
+        makeNode("src/routes/api/export/+server.ts", 2048, [
+          { path: "src/databases/db.ts" },
+          { path: "src/services/exporter.ts" },
+        ]),
+      ],
+      ["src/services/exporter.ts", makeNode("src/services/exporter.ts", 6144)],
+      // Light server route
+      [
+        "src/routes/(app)/light/+page.server.ts",
+        makeNode("src/routes/(app)/light/+page.server.ts", 1024, [{ path: "src/databases/db.ts" }]),
+      ],
+    ]);
+
+    const weights = computeRouteWeightReport(graph, 15);
+
+    expect(weights.clientLayoutBaselineFiles).toBe(2);
+    expect(weights.clientLayoutBaselineKB).toBe(6);
+    expect(weights.topClientRoutes.map((r) => r.relPath)).toEqual([
+      "src/routes/(app)/heavy/+page.svelte",
+      "src/routes/(app)/light/+page.svelte",
+    ]);
+    // Heavy client route: own = 1024 + 10240 = 11264 bytes (11.0 KB), total = 11264 + 4096 = 15360 (15.0 KB)
+    // (data.remote.ts is NOT included!)
+    expect(weights.topClientRoutes[0]).toMatchObject({
+      ownBytes: 11264,
+      ownKB: 11,
+      ownFiles: 2,
+      totalBytes: 15360,
+      totalKB: 15,
+      totalFiles: 3,
+    });
+    expect(weights.topClientRoutes[1]).toMatchObject({
+      ownBytes: 512,
+      ownKB: 0.5,
+      ownFiles: 1,
+    });
+
+    expect(weights.serverHooksBaselineFiles).toBe(2);
+    expect(weights.serverHooksBaselineKB).toBe(10);
+    expect(weights.topServerRoutes.map((r) => r.relPath)).toEqual([
+      "src/routes/api/export/+server.ts",
+      "src/routes/(app)/light/+page.server.ts",
+    ]);
+    // Heavy server route: own = 2048 + 6144 = 8192 (8.0 KB), total = 8192 + 8192 = 16384 (16.0 KB)
+    expect(weights.topServerRoutes[0]).toMatchObject({
+      ownBytes: 8192,
+      ownKB: 8,
+      ownFiles: 2,
+      totalBytes: 16384,
+      totalKB: 16,
+      totalFiles: 3,
+    });
+    expect(weights.topServerRoutes[1]).toMatchObject({
+      ownBytes: 1024,
+      ownKB: 1,
+      ownFiles: 1,
+    });
   });
 });

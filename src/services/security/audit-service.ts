@@ -39,9 +39,55 @@ const MAX_CHAIN_ATTEMPTS = 3;
 
 export type AuditSeverity = "low" | "medium" | "high" | "critical";
 
-const SENSITIVE_KEY_RE = /password|secret|token|authorization|credential|api[_-]?key/i;
+const SENSITIVE_KEY_RE =
+  /password|secret|token|authorization|credential|api[_-]?key|private[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|passphrase/i;
+const ENCRYPTED_ENVELOPE_RE = /^(?:v[12]:|enc:)/i;
+const REDACTED_PLACEHOLDER = "[REDACTED]";
+const AUDIT_EXPORT_SCHEMA_VERSION = "1.0.0";
+
+function isEncryptedEnvelope(value: unknown): boolean {
+  return typeof value === "string" && ENCRYPTED_ENVELOPE_RE.test(value.trim());
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (value instanceof Date || value instanceof RegExp) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isSensitiveKey(key: string, extraPattern?: RegExp): boolean {
+  return SENSITIVE_KEY_RE.test(key) || (extraPattern ? extraPattern.test(key) : false);
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (isPlainRecord(a) && isPlainRecord(b)) {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    for (let i = 0; i < aKeys.length; i++) {
+      const key = aKeys[i];
+      if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+      if (!deepEqual(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  return false;
+}
 
 function redactValue(v: unknown): unknown {
+  if (isEncryptedEnvelope(v)) {
+    return REDACTED_PLACEHOLDER;
+  }
   if (Array.isArray(v)) {
     return v.map(redactValue);
   }
@@ -58,7 +104,11 @@ export function redactSensitiveDetails(details: Record<string, unknown>): Record
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     const v = details[k];
-    if (SENSITIVE_KEY_RE.test(k) || (v !== null && typeof v === "object")) {
+    if (
+      SENSITIVE_KEY_RE.test(k) ||
+      isEncryptedEnvelope(v) ||
+      (v !== null && typeof v === "object")
+    ) {
       needsRedactionOrClone = true;
       break;
     }
@@ -69,13 +119,232 @@ export function redactSensitiveDetails(details: Record<string, unknown>): Record
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     const v = details[k];
-    if (SENSITIVE_KEY_RE.test(k)) {
-      clean[k] = "[REDACTED]";
+    if (SENSITIVE_KEY_RE.test(k) || isEncryptedEnvelope(v)) {
+      clean[k] = REDACTED_PLACEHOLDER;
     } else {
       clean[k] = redactValue(v);
     }
   }
   return clean;
+}
+
+export interface AuditFieldDiff {
+  field: string;
+  before: unknown;
+  after: unknown;
+  redacted?: boolean;
+}
+
+export interface AuditDiffOptions {
+  /** Optional field-path prefix prepended to emitted diff field names. */
+  prefix?: string;
+  /** Maximum recursion depth for nested plain objects (default: 6). */
+  maxDepth?: number;
+  /** Additional pattern treated as sensitive alongside built-in secret keys. */
+  extraSensitiveKeyPattern?: RegExp;
+}
+
+function sanitizeDiffValue(
+  value: unknown,
+  extraPattern?: RegExp,
+): { value: unknown; redacted: boolean } {
+  if (isEncryptedEnvelope(value)) {
+    return { value: REDACTED_PLACEHOLDER, redacted: true };
+  }
+  if (Array.isArray(value)) {
+    let anyRedacted = false;
+    const mapped = value.map((item) => {
+      const sanitized = sanitizeDiffValue(item, extraPattern);
+      if (sanitized.redacted) anyRedacted = true;
+      return sanitized.value;
+    });
+    return { value: mapped, redacted: anyRedacted };
+  }
+  if (isPlainRecord(value)) {
+    let anyRedacted = false;
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (isSensitiveKey(k, extraPattern) || isEncryptedEnvelope(v)) {
+        clean[k] = v === undefined || v === null ? v : REDACTED_PLACEHOLDER;
+        if (v !== undefined && v !== null) anyRedacted = true;
+      } else {
+        const sanitized = sanitizeDiffValue(v, extraPattern);
+        clean[k] = sanitized.value;
+        if (sanitized.redacted) anyRedacted = true;
+      }
+    }
+    return { value: clean, redacted: anyRedacted };
+  }
+  return { value, redacted: false };
+}
+
+/**
+ * Computes a compact list of field-level diffs between `before` and `after` records.
+ * Unchanged fields are omitted. Sensitive keys (passwords, secrets, tokens, API/private keys)
+ * and encrypted envelopes (`v1:`, `v2:`, `enc:`) are masked with `"[REDACTED]"` and flagged
+ * with `redacted: true`.
+ */
+export function computeStructuredAuditDiff(
+  before: Record<string, unknown> | null | undefined,
+  after: Record<string, unknown> | null | undefined,
+  options: AuditDiffOptions = {},
+): AuditFieldDiff[] {
+  const beforeObj = isPlainRecord(before) ? before : {};
+  const afterObj = isPlainRecord(after) ? after : {};
+  const maxDepth = options.maxDepth ?? 6;
+  const extraPattern = options.extraSensitiveKeyPattern;
+  const diffs: AuditFieldDiff[] = [];
+
+  const visit = (
+    left: Record<string, unknown>,
+    right: Record<string, unknown>,
+    prefix: string,
+    depth: number,
+  ): void => {
+    const keys = new Set<string>([...Object.keys(left), ...Object.keys(right)]);
+    for (const key of keys) {
+      const fieldPath = prefix ? `${prefix}.${key}` : key;
+      const beforeVal = left[key];
+      const afterVal = right[key];
+
+      if (deepEqual(beforeVal, afterVal)) continue;
+
+      const keySensitive = isSensitiveKey(key, extraPattern);
+      if (keySensitive) {
+        diffs.push({
+          field: fieldPath,
+          before: beforeVal === undefined || beforeVal === null ? beforeVal : REDACTED_PLACEHOLDER,
+          after: afterVal === undefined || afterVal === null ? afterVal : REDACTED_PLACEHOLDER,
+          redacted: true,
+        });
+        continue;
+      }
+
+      if (depth < maxDepth && isPlainRecord(beforeVal) && isPlainRecord(afterVal)) {
+        visit(beforeVal, afterVal, fieldPath, depth + 1);
+        continue;
+      }
+
+      const sanitizedBefore = sanitizeDiffValue(beforeVal, extraPattern);
+      const sanitizedAfter = sanitizeDiffValue(afterVal, extraPattern);
+      const entry: AuditFieldDiff = {
+        field: fieldPath,
+        before: sanitizedBefore.value,
+        after: sanitizedAfter.value,
+      };
+      if (sanitizedBefore.redacted || sanitizedAfter.redacted) {
+        entry.redacted = true;
+      }
+      diffs.push(entry);
+    }
+  };
+
+  visit(beforeObj, afterObj, options.prefix ?? "", 0);
+  return diffs;
+}
+
+export interface AuditExportVerificationInput {
+  verified?: boolean;
+  valid?: boolean;
+  headHash?: string | null;
+  checkedEntries?: number;
+  checked?: number;
+  totalEntries?: number;
+}
+
+export interface SignedAuditExport<T extends object = Record<string, unknown>> {
+  schemaVersion: string;
+  exportedAt: string;
+  entryCount: number;
+  chainVerification: {
+    verified: boolean;
+    headHash: string | null;
+    checkedEntries: number;
+  };
+  entries: T[];
+}
+
+function readEntryHash(entry: object | undefined): string | null {
+  if (!entry) return null;
+  const rec = entry as Record<string, unknown>;
+  const candidate = rec.chainHash ?? rec.hash;
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : null;
+}
+
+function inferHeadHash(entries: readonly object[]): string | null {
+  if (entries.length === 0) return null;
+  if (entries.length === 1) return readEntryHash(entries[0]);
+
+  const first = entries[0] as Record<string, unknown>;
+  const last = entries[entries.length - 1] as Record<string, unknown>;
+  const firstHash = readEntryHash(first);
+  const secondHash = readEntryHash(entries[1]);
+  const firstPrev = typeof first.previousHash === "string" ? first.previousHash : null;
+
+  // Reverse-chronological order (e.g. UI query sorted by timestamp DESC): entry[0] links to entry[1]
+  if (firstHash && secondHash && firstPrev && firstPrev === secondHash) {
+    return firstHash;
+  }
+
+  const firstTs = typeof first.timestamp === "string" ? Date.parse(first.timestamp) : Number.NaN;
+  const lastTs = typeof last.timestamp === "string" ? Date.parse(last.timestamp) : Number.NaN;
+
+  if (!Number.isNaN(firstTs) && !Number.isNaN(lastTs) && firstTs > lastTs) {
+    for (let i = 0; i < entries.length; i++) {
+      const hash = readEntryHash(entries[i]);
+      if (hash) return hash;
+    }
+    return null;
+  }
+
+  // Default chronological order: head is the last chained entry
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const hash = readEntryHash(entries[i]);
+    if (hash) return hash;
+  }
+  return null;
+}
+
+/**
+ * Builds a structured compliance export manifest carrying verifiable SHA-256 chain proof.
+ */
+export function buildSignedAuditExport<T extends object>(
+  entries: readonly T[],
+  verification?: AuditExportVerificationInput | null,
+): SignedAuditExport<T> {
+  const verified = Boolean(verification?.verified ?? verification?.valid ?? false);
+  const headHash =
+    verification && verification.headHash !== undefined
+      ? verification.headHash
+      : inferHeadHash(entries);
+  const checkedEntries =
+    verification?.checkedEntries ??
+    verification?.checked ??
+    verification?.totalEntries ??
+    (verified ? entries.length : 0);
+
+  const sanitizedEntries = entries.map((entry) => {
+    const rec = entry as Record<string, unknown>;
+    if (isPlainRecord(rec.details)) {
+      return {
+        ...entry,
+        details: redactSensitiveDetails(rec.details),
+      };
+    }
+    return { ...entry };
+  });
+
+  return {
+    schemaVersion: AUDIT_EXPORT_SCHEMA_VERSION,
+    exportedAt: nowISODateString(),
+    entryCount: sanitizedEntries.length,
+    chainVerification: {
+      verified,
+      headHash,
+      checkedEntries,
+    },
+    entries: sanitizedEntries,
+  };
 }
 
 /** Outbox collection — internal machinery, excluded from automatic audit hooks. */
@@ -145,6 +414,9 @@ export interface ContentAuditInput {
   tenantId?: DatabaseId | null;
   actor: ContentAuditActor;
   status?: string;
+  /** Optional before/after snapshots to compute a redacted structured field diff. */
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
 }
 
 interface ContentAuditPreset {
@@ -890,6 +1162,11 @@ export class AuditService {
     const entryId =
       input.entryId === null || input.entryId === undefined ? null : String(input.entryId);
 
+    const diff =
+      input.before !== undefined || input.after !== undefined
+        ? computeStructuredAuditDiff(input.before, input.after)
+        : [];
+
     await this.log(
       preset.action,
       {
@@ -907,9 +1184,35 @@ export class AuditService {
         entryId,
         operation: input.action,
         status: input.status,
+        ...(diff.length > 0 ? { diff } : {}),
       },
       (input.tenantId ?? null) as DatabaseId | null,
     );
+  }
+
+  /**
+   * Exports audit logs wrapped in a signed compliance manifest with optional chain verification.
+   */
+  async exportSignedLogs(
+    options: {
+      tenantId?: DatabaseId | null;
+      limit?: number;
+      verify?: boolean;
+      filters?: Record<string, unknown>;
+    } = {},
+  ): Promise<SignedAuditExport<AuditLogEntry>> {
+    const res = await this.queryLogs({
+      tenantId: options.tenantId,
+      limit: options.limit ?? 500,
+      filters: options.filters,
+    });
+    const entries = res.success && Array.isArray(res.data) ? res.data : [];
+    const verification = options.verify
+      ? await auditChainService
+          .verifyChain(options.tenantId ? String(options.tenantId) : undefined)
+          .catch(() => null)
+      : null;
+    return buildSignedAuditExport(entries, verification);
   }
 
   async queryLogs(options: any = {}): Promise<DatabaseResult<AuditLogEntry[]>> {

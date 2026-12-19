@@ -32,7 +32,7 @@ vi.mock("@src/services/security/audit-service", () => ({
   },
 }));
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
 }));

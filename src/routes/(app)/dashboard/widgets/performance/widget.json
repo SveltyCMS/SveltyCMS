@@ -7,6 +7,7 @@
   "type": "dashboard-widget",
   "author": "SveltyCMS",
   "license": "freemium",
+  "price": 9.99,
   "component": "index",
   "defaultSize": {
     "w": 1,

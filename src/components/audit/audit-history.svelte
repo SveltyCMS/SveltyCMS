@@ -143,10 +143,84 @@
 		);
 	}
 
+	interface AuditFieldDiffItem {
+		field: string;
+		before: unknown;
+		after: unknown;
+		redacted: boolean;
+	}
+
 	/** Truncate long strings for display */
 	function truncate(str: string, maxLen = 60): string {
 		if (str.length <= maxLen) return str;
 		return str.slice(0, maxLen) + '...';
+	}
+
+	function extractFieldDiffs(details?: Record<string, unknown>): AuditFieldDiffItem[] {
+		if (!details || typeof details !== 'object') return [];
+		const raw = details.diff ?? details.changes;
+		if (!raw) return [];
+
+		if (Array.isArray(raw)) {
+			const items: AuditFieldDiffItem[] = [];
+			for (const entry of raw) {
+				if (!entry || typeof entry !== 'object') continue;
+				const rec = entry as Record<string, unknown>;
+				if (typeof rec.field !== 'string' || !rec.field) continue;
+				const before = rec.before;
+				const after = rec.after;
+				items.push({
+					field: rec.field,
+					before,
+					after,
+					redacted: rec.redacted === true || before === '[REDACTED]' || after === '[REDACTED]'
+				});
+			}
+			return items;
+		}
+
+		if (typeof raw === 'object') {
+			const items: AuditFieldDiffItem[] = [];
+			for (const [field, change] of Object.entries(raw as Record<string, unknown>)) {
+				if (!change || typeof change !== 'object') continue;
+				const rec = change as Record<string, unknown>;
+				const before = 'before' in rec ? rec.before : rec.old;
+				const after = 'after' in rec ? rec.after : rec.new;
+				items.push({
+					field,
+					before,
+					after,
+					redacted: rec.redacted === true || before === '[REDACTED]' || after === '[REDACTED]'
+				});
+			}
+			return items;
+		}
+
+		return [];
+	}
+
+	function formatDiffValue(value: unknown, maxLen = 36): string {
+		if (value === undefined) return '∅';
+		if (value === null) return 'null';
+		const formatted =
+			typeof value === 'string'
+				? value
+				: typeof value === 'number' || typeof value === 'boolean'
+					? String(value)
+					: JSON.stringify(value);
+		return formatted.length > maxLen ? `${formatted.slice(0, maxLen)}…` : formatted;
+	}
+
+	function getRemainingDetails(details?: Record<string, unknown>): Record<string, unknown> | null {
+		if (!details || typeof details !== 'object') return null;
+		const rest: Record<string, unknown> = {};
+		let hasKeys = false;
+		for (const [key, value] of Object.entries(details)) {
+			if (key === 'diff' || key === 'changes') continue;
+			rest[key] = value;
+			hasKeys = true;
+		}
+		return hasKeys ? rest : null;
 	}
 </script>
 
@@ -280,6 +354,8 @@
 					{@const chainHash = (log as unknown as Record<string, unknown>).chainHash as
 						string | undefined}
 					{@const hasChain = Boolean(previousHash && chainHash)}
+					{@const diffs = extractFieldDiffs(log.details)}
+					{@const extraDetails = getRemainingDetails(log.details)}
 
 					<div class="flex gap-2">
 						<!-- Chain indicator dots -->
@@ -317,9 +393,43 @@
 								{/if}
 							</div>
 
-							{#if log.details && Object.keys(log.details).length > 0}
+							{#if diffs.length > 0}
+								<div class="mt-1 flex flex-col gap-1" data-testid="audit-history-diffs">
+									{#each diffs as diff (diff.field)}
+										<div
+											class="flex flex-wrap items-center gap-1 rounded border border-surface-500/30 bg-surface-500/10 px-1.5 py-1 text-[10px]"
+										>
+											<span class="font-mono font-semibold text-(--admin-text-body)">
+												{diff.field}
+											</span>
+											<span
+												class="rounded border border-error-500/30 bg-error-500/10 px-1 py-0.5 font-mono text-error-500 dark:bg-error-900/20 dark:text-error-400"
+												title={String(diff.before ?? '')}
+											>
+												{formatDiffValue(diff.before)}
+											</span>
+											<span class="text-surface-500 rtl:-scale-x-100" aria-hidden="true">→</span>
+											<span
+												class="rounded border border-success-500/30 bg-success-500/10 px-1 py-0.5 font-mono text-success-500 dark:bg-success-900/20 dark:text-success-400"
+												title={String(diff.after ?? '')}
+											>
+												{formatDiffValue(diff.after)}
+											</span>
+											{#if diff.redacted}
+												<span
+													class="rounded border border-warning-500/30 bg-warning-500/10 px-1 py-0.5 font-medium text-warning-500 dark:bg-warning-900/20 dark:text-warning-400"
+												>
+													redacted
+												</span>
+											{/if}
+										</div>
+									{/each}
+								</div>
+							{/if}
+
+							{#if extraDetails}
 								<div class="mt-0.5 text-[10px] text-(--admin-text-muted)">
-									{truncate(JSON.stringify(log.details))}
+									{truncate(JSON.stringify(extraDetails))}
 								</div>
 							{/if}
 

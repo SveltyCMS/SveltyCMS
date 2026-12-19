@@ -96,9 +96,3 @@ export function shouldSkipPreload(): boolean {
   ensureInitialized();
   return connectionState.isSlow || !connectionState.isOnline;
 }
-
-export function shouldDisableRealtime(): boolean {
-  if (!browser) return true;
-  ensureInitialized();
-  return connectionState.isDegraded || !connectionState.isOnline;
-}

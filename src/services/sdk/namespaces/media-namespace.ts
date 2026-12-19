@@ -18,10 +18,16 @@ import {
   type MediaStatusSyncOptions,
   type MediaStatusSyncResult,
 } from "@utils/media/media-lifecycle.server";
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { FastLRU } from "@utils/native-utils";
-import type { DatabaseId, IDBAdapter, DatabaseResult } from "@src/databases/db-interface";
+import type {
+  BaseEntity,
+  DatabaseId,
+  IDBAdapter,
+  DatabaseResult,
+  SystemVirtualFolder,
+} from "@src/databases/db-interface";
 import type { MediaItem } from "@utils/media/media-models";
 import { safeCall } from "../safe-call";
 
@@ -176,11 +182,39 @@ export class MediaNamespace {
     return result;
   }
 
+  /**
+   * Look up a media record by ID under the branded `bootstrap` system scope for
+   * anonymous, capability-token-authorized share links. Callers MUST verify the
+   * share token and enforce cross-tenant isolation on the returned record.
+   */
+  async findSharedById<T extends BaseEntity = MediaItem>(
+    fileId: string,
+  ): Promise<DatabaseResult<T | null>> {
+    if (!fileId) raise(400, "File ID is required");
+    return this._dbAdapter.crud.findOne<T>(
+      "media",
+      { _id: fileId as DatabaseId } as Partial<T>,
+      withSystemScope("bootstrap"),
+    );
+  }
+
+  /**
+   * List all virtual folders for the given tenant scope.
+   */
+  async getVirtualFolders(
+    options: TenantOptions = {},
+  ): Promise<DatabaseResult<SystemVirtualFolder[]>> {
+    const { tenantId } = options;
+    return this._dbAdapter.system.virtualFolder.getAll({
+      tenantId: (tenantId ?? null) as DatabaseId | null,
+    });
+  }
+
   async findById(
     fileId: string,
     options: FindByIdOptions = {},
   ): Promise<DatabaseResult<MediaItem | null>> {
-    if (!fileId) throw new AppError("File ID is required", 400);
+    if (!fileId) raise(400, "File ID is required");
 
     const { tenantId, prefix } = options;
     if (isMultiTenantEnabled() && !tenantId) {
@@ -374,7 +408,7 @@ export class MediaNamespace {
 
   async delete(fileId: string, options: TenantOptions = {}): Promise<DatabaseResult<void>> {
     return safeCall(async () => {
-      if (!fileId) throw new AppError("File ID is required", 400);
+      if (!fileId) raise(400, "File ID is required");
 
       await this.mediaService.deleteMedia(fileId, options.tenantId as DatabaseId);
 

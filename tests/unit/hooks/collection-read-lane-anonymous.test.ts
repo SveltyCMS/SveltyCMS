@@ -76,6 +76,7 @@ import {
 const COLLECTION = "Articles";
 const LIST_PATH = `/api/collections/${COLLECTION}?limit=50`;
 const LIST_SEARCH = "?limit=50";
+const POINT_PATH = `/api/collections/${COLLECTION}/p1`;
 
 function schema() {
   return {
@@ -303,5 +304,54 @@ describe("collection read lane — anonymous admission (F1/F2/F3)", () => {
       COLLECTION,
       expect.objectContaining({ requirePublished: true }),
     );
+  });
+
+  it("admits a pure anonymous point read and serves public cache headers", async () => {
+    findPointWireStreamMock.mockResolvedValue({
+      success: true,
+      data: { wireBody: '{"_id":"p1","title":"published"}', etag: '"anon-point"' },
+    });
+    const resolve = vi.fn(async () => new Response("pipeline"));
+
+    const res = await tryCollectionReadLane({ event: anonEvent(POINT_PATH), resolve });
+
+    expect(resolve).not.toHaveBeenCalled();
+    expect(findPointWireStreamMock).toHaveBeenCalledWith(
+      COLLECTION,
+      "p1",
+      expect.objectContaining({ requirePublished: true }),
+    );
+    expect(res.headers.get("X-Cache")).toBe("MISS");
+    expect(await res.text()).toContain('"published"');
+
+    const cacheControl = res.headers.get("Cache-Control") ?? "";
+    expect(cacheControl).toBe(PUBLIC_READ_CACHE_CONTROL);
+    const vary = res.headers.get("Vary") ?? "";
+    expect(vary).toContain("Accept-Encoding");
+    expect(vary.toLowerCase()).not.toContain("cookie");
+  });
+
+  it("writes and serves the anonymous point read under the dispatcher key", async () => {
+    findPointWireStreamMock.mockResolvedValue({
+      success: true,
+      data: { wireBody: '{"_id":"p2","title":"warm"}', etag: '"anon-point-warm"' },
+    });
+    const resolve = vi.fn(async () => new Response("pipeline"));
+
+    // Point tier admission is two-touch by design: the first sighting only
+    // enters the nursery, the second one writes pointL1, the third one hits.
+    const first = await tryCollectionReadLane({ event: anonEvent(POINT_PATH), resolve });
+    expect(first.headers.get("X-Cache")).toBe("MISS");
+    const second = await tryCollectionReadLane({ event: anonEvent(POINT_PATH), resolve });
+    expect(second.headers.get("X-Cache")).toBe("MISS");
+
+    const key = buildUserResponseCacheKey(POINT_PATH, "");
+    expect(responseCache.getPoint(key, null)?.body).toContain("warm");
+
+    const hit = await tryCollectionReadLane({ event: anonEvent(POINT_PATH), resolve });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(findPointWireStreamMock).toHaveBeenCalledTimes(2);
+    expect(hit.headers.get("X-Cache")).toBe("TURBO-HIT");
+    expect(hit.headers.get("Cache-Control")).toBe(PUBLIC_READ_CACHE_CONTROL);
   });
 });

@@ -150,9 +150,9 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 					<option value="" disabled={!allowEmptySelection} selected={!value}>{placeholder}</option>
 				{/if}
 				{#each options as opt (opt.value)}
-					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}
-						>{opt.label}</option
-					>
+					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}>
+						{opt.label}
+					</option>
 				{/each}
 			</select>
 
@@ -230,9 +230,9 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 					<option value="" disabled={!allowEmptySelection} selected={!value}>{placeholder}</option>
 				{/if}
 				{#each options as opt (opt.value)}
-					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}
-						>{opt.label}</option
-					>
+					<option value={opt.value} disabled={opt.disabled} selected={opt.value === value}>
+						{opt.label}
+					</option>
 				{/each}
 			</select>
 

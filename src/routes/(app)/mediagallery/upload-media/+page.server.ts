@@ -17,6 +17,7 @@ import type { MediaAccess } from "@root/src/utils/media/media-values";
 // Files over configurable limit are rejected before parsing with a clear error.
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
+import { LocalCMS } from "@src/services/sdk";
 import { MediaService } from "@src/utils/media/media-service.server";
 import { error, isHttpError, isRedirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
@@ -54,7 +55,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     // Explicit tenant scope — the raw module adapter is not request-bound and
     // fails closed under MULTI_TENANT when `tenantId` is omitted.
     const tenantId = (locals.tenantId ?? null) as DatabaseId | null;
-    const result = await dbAdapter.system.virtualFolder.getAll({ tenantId });
+    const cms = new LocalCMS(dbAdapter);
+    const result = await cms.media.getVirtualFolders({ tenantId });
     const folders = (result.success && Array.isArray(result.data) ? result.data : []) as Array<{
       _id?: unknown;
       name?: string;

@@ -122,8 +122,9 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="text-xs font-medium text-primary-600 hover:text-primary-600 dark:text-primary-500"
-				>{dashboard_ext_upgrade_arrow()}</a
 			>
+				{dashboard_ext_upgrade_arrow()}
+			</a>
 		</div>
 	</BaseWidget>
 {:else}
@@ -195,12 +196,14 @@
 					<!-- Overall Summary -->
 					<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
 						<div class="flex items-center justify-between mb-2">
-							<span class="text-xs font-semibold uppercase tracking-wider text-(--admin-text-muted)"
-								>{dashboard_cache_overall()}</span
+							<span
+								class="text-xs font-semibold uppercase tracking-wider text-(--admin-text-muted)"
 							>
-							<span class="text-xs font-medium text-tertiary-500 tabular-nums"
-								>{fmtSize(o.size)}</span
-							>
+								{dashboard_cache_overall()}
+							</span>
+							<span class="text-xs font-medium text-tertiary-500 tabular-nums">
+								{fmtSize(o.size)}
+							</span>
 						</div>
 
 						<div class="flex items-baseline justify-between mb-2">
@@ -249,9 +252,9 @@
 							{#each Object.entries(cache.byCategory) as [cat, s] (cat)}
 								<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
 									<div class="flex items-center justify-between mb-2">
-										<span class="text-xs font-semibold capitalize text-(--admin-text-muted)"
-											>{cat}</span
-										>
+										<span class="text-xs font-semibold capitalize text-(--admin-text-muted)">
+											{cat}
+										</span>
 										<span class="text-xs tabular-nums text-tertiary-500">{fmtSize(s.size)}</span>
 									</div>
 

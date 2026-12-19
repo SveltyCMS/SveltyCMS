@@ -9,12 +9,13 @@ import type { BaseQueryOptions } from "@src/databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { lazyModule } from "@utils/lazy-module";
 import { AppError, raise } from "@utils/error-handling";
+import { normalizeHttpMethod } from "@utils/http/method";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { invalidatePermissionCache, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
-import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { logger } from "@utils/logger";
@@ -489,7 +490,7 @@ export async function handleSsoProvidersRoute(
   tenantId: DatabaseId,
   user: any,
 ) {
-  const reqMethod = event.request.method.toUpperCase();
+  const reqMethod = normalizeHttpMethod(event.request.method);
   const {
     getAllSsoProviders,
     getPublicSsoProviders,

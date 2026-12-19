@@ -21,9 +21,7 @@ import type {
   IAuthAdapter,
 } from "@src/databases/db-interface";
 
-const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-authentication"),
-);
+import { invalidateSessionCache } from "./session-cache";
 
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
   () => import("@src/hooks/handle-turbo-get"),
@@ -391,11 +389,8 @@ export class Auth {
     try {
       const res = await this.db.auth.getActiveSessions(userId, options);
       const active = res?.success && Array.isArray(res.data) ? res.data : [];
-      if (active.length > 0) {
-        const { invalidateSessionCache } = await loadHandleAuthenticationModule();
-        for (const s of active) {
-          invalidateSessionCache(String(s._id), options?.tenantId ?? null);
-        }
+      for (const s of active) {
+        invalidateSessionCache(String(s._id), options?.tenantId ?? null);
       }
     } catch {
       // Non-critical — expired entries are purged by the session-cleanup job
@@ -614,7 +609,6 @@ export class Auth {
           await this.sessionStore.updateSessionAmr(sessionId, amr, mfaVerifiedAt);
         }
       }
-      const { invalidateSessionCache } = await loadHandleAuthenticationModule();
       invalidateSessionCache(String(sessionId), options?.tenantId ?? sessionData.tenantId ?? null);
     }
   }
@@ -636,7 +630,6 @@ export class Auth {
     const sessions = Array.isArray(result.data) ? result.data : [];
     if (sessions.length === 0) return;
 
-    const { invalidateSessionCache } = await loadHandleAuthenticationModule();
     let evicted = 0;
     for (const old of sessions) {
       if (old.rotated) continue;
@@ -676,7 +669,6 @@ export class Auth {
     const sessions = Array.isArray(result.data) ? result.data : [];
     if (sessions.length <= maxSessions) return;
 
-    const { invalidateSessionCache } = await loadHandleAuthenticationModule();
     const tenantId =
       (options?.tenantId as DatabaseId | null | undefined) ?? newSession.tenantId ?? null;
 

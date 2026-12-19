@@ -274,9 +274,10 @@ Lists all configured workflow automations with status, trigger, and operation su
 							transition:slide={{ axis: 'x' }}
 							data-testid="automations-bulk-actions"
 						>
-							<span class="text-xs font-bold me-2"
-								>{selectedIds.length} {automations_selected()}</span
-							>
+							<span class="text-xs font-bold me-2">
+								{selectedIds.length}
+								{automations_selected()}
+							</span>
 							<Button
 								variant="surface"
 								onclick={() => bulkToggle(true)}
@@ -414,18 +415,19 @@ Lists all configured workflow automations with status, trigger, and operation su
 													{flow.name}
 												</a>
 												{#if flow.active}
-													<Badge variant="success" size="sm" class="uppercase"
-														>{common_active()}</Badge
-													>
+													<Badge variant="success" size="sm" class="uppercase">
+														{common_active()}
+													</Badge>
 												{:else}
-													<Badge preset="tonal" color="surface" size="sm" class="uppercase"
-														>{automation_paused()}</Badge
-													>
+													<Badge preset="tonal" color="surface" size="sm" class="uppercase">
+														{automation_paused()}
+													</Badge>
 												{/if}
 												{#if (flow.failureCount ?? 0) > 0}
-													<Badge variant="error" size="sm"
-														>{flow.failureCount} {automations_errors()}</Badge
-													>
+													<Badge variant="error" size="sm">
+														{flow.failureCount}
+														{automations_errors()}
+													</Badge>
 												{/if}
 											</div>
 

@@ -30,6 +30,8 @@ interface AuditLogRow {
   targetId?: string;
   timestamp?: string;
   createdAt?: string;
+  chainHash?: string;
+  previousHash?: string;
   details?: Record<string, unknown>;
 }
 
@@ -54,6 +56,8 @@ function normalizeRow(raw: Record<string, unknown>): AuditLogRow {
     targetType: raw.targetType ? String(raw.targetType) : undefined,
     targetId: raw.targetId ? String(raw.targetId) : undefined,
     timestamp: String(raw.timestamp ?? raw.createdAt ?? ""),
+    chainHash: raw.chainHash ? String(raw.chainHash) : undefined,
+    previousHash: raw.previousHash ? String(raw.previousHash) : undefined,
     details:
       raw.details && typeof raw.details === "object"
         ? (raw.details as Record<string, unknown>)

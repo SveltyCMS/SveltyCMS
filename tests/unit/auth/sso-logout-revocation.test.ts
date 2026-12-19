@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@src/databases/db", () => ({
   getDb: () => ({ auth: { deleteSession: mocks.deleteSession } }),
 }));
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: mocks.invalidateSessionCache,
 }));
 vi.mock("@src/databases/cache/cache-service", () => ({

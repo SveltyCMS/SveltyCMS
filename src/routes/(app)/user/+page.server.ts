@@ -31,14 +31,12 @@ import {
   type UserTableRow,
 } from "./user-remote-utils";
 
-const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 // System Logger
 import { getUntypedSetting } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { getFreshLayoutUser } from "@utils/server/layout-caches.server";
 import type { PageServerLoad } from "./$types";
-import { lazyModule } from "@utils/lazy-module";
 
 /** Matches AdminArea's default page size so page 1 lines up with its first fetch. */
 const INITIAL_USER_PAGE_SIZE = 10;
@@ -262,16 +260,12 @@ export const load: PageServerLoad = async (event) => {
 /** Total user count across tenants (single-tenant: all users). */
 async function getTotalUserCount(event: Parameters<PageServerLoad>[0]): Promise<number> {
   try {
-    const { dbAdapter } = await loadDbModule();
-    if (!dbAdapter?.auth) return 0;
-    const res = await dbAdapter.auth.getUserCount(
-      {},
-      { tenantId: event.locals.tenantId as DatabaseId },
-    );
-    // DatabaseResult<number> envelope on all adapters; tolerate a raw number too.
-    const count = typeof res === "number" ? res : (res as { data?: unknown })?.data;
+    const { cms } = await getRequestLocalCMS();
+    const res = await cms.auth.getUserCount({}, { tenantId: event.locals.tenantId as DatabaseId });
+    const count = res.success ? res.data : 0;
     return typeof count === "number" && count > 0 ? count : 0;
-  } catch {
+  } catch (err) {
+    logger.debug("[User] Failed to load total user count", err);
     return 0;
   }
 }

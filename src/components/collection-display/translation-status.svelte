@@ -517,8 +517,9 @@ FIXES:
 						{:else}
 							<span
 								class="hidden text-xs font-normal text-tertiary-500 dark:text-primary-500 md:inline"
-								>{lang.toUpperCase()}</span
 							>
+								{lang.toUpperCase()}
+							</span>
 						{/if}
 
 						{#if isActive}

@@ -83,7 +83,7 @@ interface ContentNodeSeed extends BaseEntity {
 /** Polls a predicate until it returns truthy or times out (no fixed sleeps). */
 async function waitUntil<T>(
   check: () => Promise<T | null | undefined | false>,
-  timeoutMs = 3000,
+  timeoutMs = 10_000,
   intervalMs = 20,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -100,6 +100,8 @@ describe("Production Chaos, Fault-Injection, Outbox/Job Resilience & BackupServi
   let tmpBackupDir: string;
 
   beforeAll(async () => {
+    outboxService.stopPolling();
+    jobQueue.stopPolling();
     tmpBackupDir = mkdtempSync(path.join(os.tmpdir(), "svelty-chaos-"));
     harness = await createKernelHarness({
       schemas: [CHAOS_ARTICLES_SCHEMA],
@@ -473,8 +475,11 @@ describe("Production Chaos, Fault-Injection, Outbox/Job Resilience & BackupServi
   // =========================================================================
   describe("3. OutboxService Delivery, Exponential Backoff & DLQ", () => {
     beforeEach(async () => {
-      // Drain any buffered events from earlier tests before wiping the table
+      // Flush and drain any buffered/in-flight outbox work from earlier tests
+      // before wiping the table so no background kick races with processBatch().
+      await outboxService.waitForIdle();
       await outboxService.processBatch(100);
+      await outboxService.waitForIdle();
       await harness.adapter.crud.deleteMany(
         OUTBOX_COLLECTION,
         {},

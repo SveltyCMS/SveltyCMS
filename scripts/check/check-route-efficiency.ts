@@ -13,6 +13,7 @@
  * - Whitelisted raw-DB routes (`api/[...path]`, `api/testing`) and any `testing` path
  * - Four-line threshold for the sequential-await heuristic
  * - Supports `--check` flag to fail CI with exit code 1 if critical violations are found
+ * - Supports `--max-advisories=<N>` flag to fail CI with exit code 1 if advisory violations exceed `<N>`
  */
 
 import fs from "node:fs";
@@ -125,16 +126,81 @@ function walkDir(dir: string, violations: Violation[]): void {
   }
 }
 
+export interface RouteEfficiencyGateResult {
+  passed: boolean;
+  criticalCount: number;
+  advisoryCount: number;
+  reasons: string[];
+}
+
+/**
+ * Parses `--max-advisories=<N>` (or `--max-advisories <N>`) from CLI arguments.
+ * Throws when the flag is present with a non-integer or negative value.
+ */
+export function parseMaxAdvisoriesArg(argv: readonly string[]): number | undefined {
+  const inline = argv.find((arg) => arg.startsWith("--max-advisories="));
+  let raw: string | undefined;
+  if (inline !== undefined) {
+    raw = inline.slice("--max-advisories=".length);
+  } else {
+    const idx = argv.indexOf("--max-advisories");
+    if (idx >= 0) {
+      raw = argv[idx + 1] ?? "";
+    }
+  }
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`Invalid --max-advisories value '${raw}': expected a non-negative integer.`);
+  }
+  return Number.parseInt(raw, 10);
+}
+
+/**
+ * Evaluates route efficiency violations against `--check` (critical violations)
+ * and `--max-advisories=<N>` (advisory threshold).
+ */
+export function evaluateRouteEfficiencyGate(
+  violations: readonly Violation[],
+  options: { isCheck?: boolean; maxAdvisories?: number } = {},
+): RouteEfficiencyGateResult {
+  const criticalCount = violations.filter((v) => v.severity === "critical").length;
+  const advisoryCount = violations.filter((v) => v.severity === "advisory").length;
+  const reasons: string[] = [];
+
+  if (options.isCheck && criticalCount > 0) {
+    reasons.push(`${criticalCount} critical route efficiency violation(s).`);
+  }
+  if (options.maxAdvisories !== undefined && advisoryCount > options.maxAdvisories) {
+    reasons.push(
+      `${advisoryCount} advisory violation(s) exceed --max-advisories=${options.maxAdvisories}.`,
+    );
+  }
+
+  return {
+    passed: reasons.length === 0,
+    criticalCount,
+    advisoryCount,
+    reasons,
+  };
+}
+
 function main(argv: readonly string[]): number {
   const isCheck = argv.includes("--check");
+  let maxAdvisories: number | undefined;
+  try {
+    maxAdvisories = parseMaxAdvisoriesArg(argv);
+  } catch (err) {
+    console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
+    return 1;
+  }
+
   const routesDir = path.resolve(process.cwd(), "src/routes");
   const violations: Violation[] = [];
 
   console.log("🚀 Scanning SveltyCMS routes for efficiency patterns...\n");
   walkDir(routesDir, violations);
 
-  const criticalCount = violations.filter((v) => v.severity === "critical").length;
-  const advisoryCount = violations.filter((v) => v.severity === "advisory").length;
+  const gate = evaluateRouteEfficiencyGate(violations, { isCheck, maxAdvisories });
 
   if (violations.length === 0) {
     console.log(
@@ -144,15 +210,17 @@ function main(argv: readonly string[]): number {
   }
 
   console.log(
-    `ℹ️ Found ${violations.length} route efficiency item(s) (${criticalCount} critical, ${advisoryCount} advisory):\n`,
+    `ℹ️ Found ${violations.length} route efficiency item(s) (${gate.criticalCount} critical, ${gate.advisoryCount} advisory):\n`,
   );
   for (const v of violations) {
     const icon = v.severity === "critical" ? "❌" : "⚠️";
     console.log(`  ${icon} [${v.type}] ${v.file}:${v.line} — ${v.message}`);
   }
 
-  if (isCheck && criticalCount > 0) {
-    console.error(`\n❌ Gate failed: ${criticalCount} critical route efficiency violation(s).`);
+  if (!gate.passed) {
+    for (const reason of gate.reasons) {
+      console.error(`\n❌ Gate failed: ${reason}`);
+    }
     return 1;
   }
 

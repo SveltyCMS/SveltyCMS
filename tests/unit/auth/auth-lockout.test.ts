@@ -37,7 +37,7 @@ vi.mock("@src/services/core/settings-service", () => ({
 }));
 
 // Session cache purge is called by device-session eviction — keep it a no-op spy
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
 }));
 
@@ -225,7 +225,7 @@ describe("Auth.authenticate (real Auth class — lockout & sessions)", () => {
       email: "device@test.com",
       password: passwordHash,
     });
-    const invalidateSessionCache = (await import("@src/hooks/handle-authentication"))
+    const invalidateSessionCache = (await import("@src/databases/auth/session-cache"))
       .invalidateSessionCache as ReturnType<typeof vi.fn>;
     dbAdapter.auth.getActiveSessions.mockResolvedValue({
       success: true,

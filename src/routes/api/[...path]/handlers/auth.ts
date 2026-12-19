@@ -10,6 +10,7 @@
  */
 import type { RequestEvent } from "@sveltejs/kit";
 import { AppError, raise, rethrow, isAppError } from "@utils/error-handling";
+import { normalizeHttpMethod } from "@utils/http/method";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
@@ -30,22 +31,16 @@ import {
   handleUpdateUserAttributesRoute,
   handleUserSpecificRoutes,
 } from "./auth-users";
+import { lazyModule } from "@utils/lazy-module";
 import {
   handleLogin,
   handleLogout,
   handleSessionsRoutes,
   handleVerifyPassword,
 } from "./auth-session";
-import {
-  handleBackChannelLogoutRoute,
-  handleFrontChannelLogoutRoute,
-  handleOidcLoginCallback,
-  handleOidcLoginStart,
-  handleOidcLogout,
-  handleSAMLRoutes,
-  handleSsoProvidersRoute,
-} from "./auth-oidc";
 import { handle2FARoutes } from "./auth-2fa";
+
+const loadAuthOidc = /* @__PURE__ */ lazyModule(() => import("./auth-oidc"));
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
@@ -125,36 +120,47 @@ const AUTH_ACTION_MAP = new Map<string, AuthActionEntry>([
     "oidc-logout",
     {
       methods: GET_OR_POST_METHODS,
-      handle: ({ event, cms, tenantId }) => handleOidcLogout(event, cms, tenantId, event.cookies),
+      handle: async ({ event, cms, tenantId }) =>
+        (await loadAuthOidc()).handleOidcLogout(event, cms, tenantId, event.cookies),
     },
   ],
   [
     "oidc-login",
-    { methods: "GET", handle: ({ event, tenantId }) => handleOidcLoginStart(event, tenantId) },
+    {
+      methods: "GET",
+      handle: async ({ event, tenantId }) =>
+        (await loadAuthOidc()).handleOidcLoginStart(event, tenantId),
+    },
   ],
   [
     "oidc-callback",
     {
       methods: "GET",
-      handle: ({ event, cms, tenantId }) =>
-        handleOidcLoginCallback(event, cms, tenantId, event.cookies),
+      handle: async ({ event, cms, tenantId }) =>
+        (await loadAuthOidc()).handleOidcLoginCallback(event, cms, tenantId, event.cookies),
     },
   ],
   [
     "sso-providers",
     {
       methods: GET_OR_POST_METHODS,
-      handle: ({ event, cms, tenantId, user }) =>
-        handleSsoProvidersRoute(event, cms, tenantId, user),
+      handle: async ({ event, cms, tenantId, user }) =>
+        (await loadAuthOidc()).handleSsoProvidersRoute(event, cms, tenantId, user),
     },
   ],
   [
     "frontchannel-logout",
-    { methods: "GET", handle: ({ event }) => handleFrontChannelLogoutRoute(event) },
+    {
+      methods: "GET",
+      handle: async ({ event }) => (await loadAuthOidc()).handleFrontChannelLogoutRoute(event),
+    },
   ],
   [
     "backchannel-logout",
-    { methods: "POST", handle: ({ event }) => handleBackChannelLogoutRoute(event) },
+    {
+      methods: "POST",
+      handle: async ({ event }) => (await loadAuthOidc()).handleBackChannelLogoutRoute(event),
+    },
   ],
   [
     "verify-password",
@@ -228,8 +234,8 @@ const AUTH_ACTION_MAP = new Map<string, AuthActionEntry>([
   [
     "saml",
     {
-      handle: ({ event, cms, tenantId, segments }) =>
-        handleSAMLRoutes(event, cms, tenantId, segments),
+      handle: async ({ event, cms, tenantId, segments }) =>
+        (await loadAuthOidc()).handleSAMLRoutes(event, cms, tenantId, segments),
     },
   ],
   [
@@ -260,7 +266,7 @@ export async function handleAuthUserRoutes(
   const method = segments[1];
   // Fetch normalises the standard verbs; custom ones arrive as sent, so
   // uppercasing is all the lookup tables need.
-  const reqMethod = request.method.toUpperCase();
+  const reqMethod = normalizeHttpMethod(request.method);
 
   try {
     if (!method) {

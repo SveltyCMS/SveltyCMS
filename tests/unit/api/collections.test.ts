@@ -669,6 +669,79 @@ describe("Collections API Unit Tests", () => {
         ),
       ).rejects.toMatchObject({ status: 403 });
     });
+
+    it("rejects draft when the target entry is live and the user lacks content:publish", async () => {
+      const { handleCollectionStatusUpdate } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const findByIds = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [{ _id: "entry-1", status: "publish" }] });
+      const update = vi.fn();
+      const editorEvent = {
+        ...event("PATCH", "collections/col-1/entry-1/status", { status: "draft" }),
+        locals: {
+          user: {
+            _id: "editor-1",
+            role: "editor",
+            isAdmin: false,
+            permissions: ["collections:write"],
+          },
+          isAdmin: false,
+          roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
+          tenantId: "default",
+        },
+      };
+
+      await expect(
+        handleCollectionStatusUpdate(
+          editorEvent as any,
+          { collections: { findByIds, update } } as any,
+          "default" as unknown as Parameters<typeof handleCollectionStatusUpdate>[2],
+          editorEvent.locals.user as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(findByIds).toHaveBeenCalledWith("col-1", ["entry-1"], { tenantId: "default" });
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("allows draft for a non-live entry without content:publish", async () => {
+      const { handleCollectionStatusUpdate } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const findByIds = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [{ _id: "entry-1", status: "draft" }] });
+      const update = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { _id: "entry-1", status: "draft" } });
+      const editorEvent = {
+        ...event("PATCH", "collections/col-1/entry-1/status", { status: "draft" }),
+        locals: {
+          user: {
+            _id: "editor-1",
+            role: "editor",
+            isAdmin: false,
+            permissions: ["collections:write"],
+          },
+          isAdmin: false,
+          roles: [{ _id: "editor", name: "Editor", permissions: ["collections:write"] }],
+          tenantId: "default",
+        },
+      };
+
+      await expect(
+        handleCollectionStatusUpdate(
+          editorEvent as any,
+          { collections: { findByIds, update } } as any,
+          "default" as unknown as Parameters<typeof handleCollectionStatusUpdate>[2],
+          editorEvent.locals.user as any,
+          "col-1",
+          "entry-1",
+        ),
+      ).resolves.toBeDefined();
+      expect(update).toHaveBeenCalledOnce();
+    });
   });
 
   describe("Missing entry answers 404 (API-11)", () => {

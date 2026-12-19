@@ -30,6 +30,13 @@ export interface SkeletonField {
 export interface BuildFieldSkeletonOptions {
   /** Locale used to seed translated field records. */
   locale: string;
+  /**
+   * Every content language the editor can switch to. Missing keys are seeded
+   * with `""` so switching the content language never binds `undefined` to a
+   * widget whose `value` prop has a `$bindable` fallback (e.g. Markdown
+   * `$bindable(null)`, which throws `props_invalid_value` and surfaces as a 500).
+   */
+  locales?: readonly string[];
   /** New entries take schema defaults; existing entries only fill gaps. */
   isNewEntry: boolean;
 }
@@ -44,7 +51,7 @@ export interface BuildFieldSkeletonOptions {
 export function buildFieldSkeleton(
   source: Record<string, unknown> | null | undefined,
   fieldList: readonly unknown[] | null | undefined,
-  { locale, isNewEntry }: BuildFieldSkeletonOptions,
+  { locale, locales, isNewEntry }: BuildFieldSkeletonOptions,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...source };
   if (!fieldList?.length) return out;
@@ -59,13 +66,24 @@ export function buildFieldSkeleton(
     const value = out[fieldName];
 
     if (definition.translated) {
+      const record: Record<string, unknown> =
+        value && typeof value === "object" && !Array.isArray(value)
+          ? { ...(value as Record<string, unknown>) }
+          : {};
       if (typeof value === "string") {
-        out[fieldName] = { [locale]: value };
+        record[locale] = value;
       } else if (value === null || value === undefined) {
-        out[fieldName] = {
-          [locale]: isNewEntry && definition.default !== undefined ? definition.default : "",
-        };
+        record[locale] = isNewEntry && definition.default !== undefined ? definition.default : "";
       }
+      // Every switchable language gets a defined slot: a translated widget binds
+      // `value={record[fieldLocale]}`, and `undefined` throws for fallback props.
+      const languages = locales && locales.length > 0 ? locales : [locale];
+      for (let i = 0; i < languages.length; i++) {
+        const lang = languages[i]!;
+        if (record[lang] === undefined) record[lang] = "";
+      }
+      if (record[locale] === undefined) record[locale] = "";
+      out[fieldName] = record;
       continue;
     }
 

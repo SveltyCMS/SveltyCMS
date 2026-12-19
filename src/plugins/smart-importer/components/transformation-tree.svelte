@@ -208,15 +208,18 @@
 				onclick={applyBulkAction}
 				disabled={!bulkAction}
 				class="text-[10px] font-bold px-2 py-1 rounded-lg bg-tertiary-500 text-white disabled:opacity-30 transition"
-				>Apply</button
 			>
+				Apply
+			</button>
 			{#if undoStack.length > 0}
 				<button
 					onclick={undo}
 					class="text-[10px] px-1.5 py-1 rounded-lg border border-surface-500/30 text-surface-400 hover:text-surface-600 transition"
 					aria-label="Undo last bulk action"
-					title="Undo">↩</button
+					title="Undo"
 				>
+					↩
+				</button>
 			{/if}
 		</div>
 	</div>
@@ -234,12 +237,12 @@
 			<div class="rounded-xl border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
 				<div class="flex items-center gap-1.5 mb-2">
 					<iconify-icon icon="mdi:eye-outline" width="14" class="text-tertiary-500"></iconify-icon>
-					<span class="text-[10px] font-bold uppercase text-tertiary-500"
-						>{selectedNode.label} → {selectedNode.suggestedTarget}</span
-					>
-					<span class="text-[9px] text-surface-400"
-						>({selectedNode.action}, {selectedNode.confidence}%)</span
-					>
+					<span class="text-[10px] font-bold uppercase text-tertiary-500">
+						{selectedNode.label} → {selectedNode.suggestedTarget}
+					</span>
+					<span class="text-[9px] text-surface-400">
+						({selectedNode.action}, {selectedNode.confidence}%)
+					</span>
 				</div>
 				{#if selectedNode.sampleValue}
 					<div
@@ -357,11 +360,13 @@
 				<span
 					class="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full border shrink-0 {typeColors[
 						node.type
-					]}">{node.type.replace('_', ' ')}</span
+					]}"
 				>
-				<span class="font-semibold text-xs text-surface-600 dark:text-surface-100 truncate flex-1"
-					>{node.label}</span
-				>
+					{node.type.replace('_', ' ')}
+				</span>
+				<span class="font-semibold text-xs text-surface-600 dark:text-surface-100 truncate flex-1">
+					{node.label}
+				</span>
 
 				{#if node.aiSuggestion}
 					<span
@@ -369,23 +374,28 @@
 							.level === 'critical'
 							? 'bg-error-500/10 text-error-600 border-error-500/30'
 							: 'bg-warning-500/10 text-warning-600 border-warning-500/30'}"
-						title={node.aiSuggestion.message}>AI</span
+						title={node.aiSuggestion.message}
 					>
+						AI
+					</span>
 				{/if}
 
 				{#if node.sampleValue}
 					<span
 						class="text-[9px] text-surface-400 italic truncate max-w-20"
 						title={node.sampleValue}
-						>{node.sampleValue.slice(0, 20)}{node.sampleValue.length > 20 ? '…' : ''}</span
 					>
+						{node.sampleValue.slice(0, 20)}{node.sampleValue.length > 20 ? '…' : ''}
+					</span>
 				{/if}
 
 				<span
 					class="shrink-0 text-[10px] font-mono border px-1.5 py-0.5 rounded-full {confidenceColor(
 						node.confidence
-					)}">{node.confidence}%</span
+					)}"
 				>
+					{node.confidence}%
+				</span>
 			</div>
 
 			<div

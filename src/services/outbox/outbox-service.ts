@@ -29,6 +29,7 @@
  * - immediate post-flush delivery kick (microtask; no 5s poll-tick wait)
  * - exponential backoff for failed deliveries (updatedAt + 2^attempts, capped)
  * - tenant-scoped event isolation
+ * - automation trigger bridge (entry/media lifecycle → automation event bus)
  * - integration with webhook delivery pipeline
  * - DISABLE_OUTBOX kill-switch
  */
@@ -39,6 +40,8 @@ import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { lazyModule } from "@utils/lazy-module";
 import { pubSub } from "@src/services/background/pub-sub";
+import { eventBus as automationEventBus } from "@src/services/background/automation/event-bus";
+import type { AutomationEvent } from "@src/services/background/automation/types";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { isMultiTenantMode } from "@src/utils/security/safe-query";
 import type {
@@ -151,6 +154,26 @@ const OUTBOX_TO_WEBHOOK_EVENT: Record<string, string | undefined> = {
 };
 
 /**
+ * Outbox events that also trigger automations.
+ *
+ * Only entry/media lifecycle events: config/content/backup/migration events are
+ * emitted on the automation bus by their own services already, so bridging them
+ * here would run every matching flow twice. The automation bus is deliberately
+ * separate from pubSub / `@utils/event-bus` — these payloads carry entry data and
+ * must not reach the SSE wildcard stream.
+ */
+const OUTBOX_TO_AUTOMATION_EVENT: ReadonlySet<string> = new Set([
+  "entry:create",
+  "entry:update",
+  "entry:delete",
+  "entry:publish",
+  "entry:unpublish",
+  "entry:restore",
+  "media:upload",
+  "media:delete",
+]);
+
+/**
  * Exponential backoff delay after `attempts` failures.
  * attempt 1 → 1s, 2 → 2s, 3 → 4s, … capped at OUTBOX_BACKOFF_CAP_MS.
  */
@@ -198,6 +221,7 @@ class OutboxServiceImpl {
 
   private pollInterval: ReturnType<typeof setInterval> | null = null;
   private isProcessing = false;
+  private processingInFlight: Promise<void> | null = null;
   /** Non-transactional emit buffer — one insertMany instead of N mutex inserts. */
   private emitBuffer: OutboxEvent[] = [];
   private emitFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -471,15 +495,25 @@ class OutboxServiceImpl {
     if (this.isProcessing) return empty;
     this.isProcessing = true;
 
+    let resolveInFlight!: () => void;
+    this.processingInFlight = new Promise<void>((resolve) => {
+      resolveInFlight = resolve;
+    });
+
     const db = getDb();
     if (!db) {
       this.isProcessing = false;
+      this.processingInFlight = null;
+      resolveInFlight();
       logger.debug("[Outbox] processBatch skipped: database not available");
       return empty;
     }
 
     // Buffered emits must reach the DB before this tick processes events —
     // otherwise events emitted milliseconds ago are invisible to the batch.
+    if (this.emitFlushInFlight) {
+      await this.emitFlushInFlight;
+    }
     if (this.emitBuffer.length > 0) {
       await this.flushEmitBuffer();
     }
@@ -543,9 +577,40 @@ class OutboxServiceImpl {
       logger.error("[Outbox] Batch processing error:", error);
     } finally {
       this.isProcessing = false;
+      this.processingInFlight = null;
+      resolveInFlight();
     }
 
     return { processed, delivered, failed };
+  }
+
+  /** Flush any buffered emits and wait for any in-flight processing pass to settle. */
+  public async waitForIdle(): Promise<void> {
+    for (let pass = 0; pass < 5; pass++) {
+      if (this.emitFlushTimer) {
+        clearTimeout(this.emitFlushTimer);
+        this.emitFlushTimer = null;
+      }
+      if (this.emitFlushInFlight) {
+        await this.emitFlushInFlight;
+      }
+      if (this.emitBuffer.length > 0) {
+        await this.flushEmitBuffer();
+      }
+      // Allow any microtask scheduled by `scheduleImmediateProcessing` to start
+      await Promise.resolve();
+      if (this.processingInFlight) {
+        await this.processingInFlight;
+      }
+      if (
+        !this.isProcessing &&
+        !this.emitFlushInFlight &&
+        !this.processingInFlight &&
+        this.emitBuffer.length === 0
+      ) {
+        break;
+      }
+    }
   }
 
   private async _fetchPending(
@@ -587,7 +652,24 @@ class OutboxServiceImpl {
         } as any,
       );
 
-      // 2. Webhook fan-out for mapped event types
+      // 2. Automation triggers (entry/media lifecycle). The dedicated automation
+      // bus, not pubSub: automations listen there and the payload may contain
+      // entry data, which must never reach the SSE wildcard stream.
+      if (OUTBOX_TO_AUTOMATION_EVENT.has(event.eventType)) {
+        const payload = (event.payload ?? {}) as Record<string, unknown>;
+        automationEventBus.emit(event.eventType as AutomationEvent, {
+          tenantId: event.tenantId ?? "global",
+          collection: typeof payload.collection === "string" ? payload.collection : undefined,
+          entryId: event.aggregateId,
+          data: (payload.data as Record<string, unknown> | null | undefined) ?? undefined,
+          user:
+            payload.userId === undefined || payload.userId === null
+              ? undefined
+              : { _id: String(payload.userId) },
+        });
+      }
+
+      // 3. Webhook fan-out for mapped event types
       const webhookEvent = OUTBOX_TO_WEBHOOK_EVENT[event.eventType];
       if (webhookEvent) {
         const webhookService = await getWebhookServiceLazy();

@@ -193,9 +193,9 @@
 
 		<div class="space-y-2">
 			<div class="flex items-center justify-between gap-2">
-				<span class="font-bold"
-					>{access_role_permissions_label({ count: localSelectedPermissions.length })}</span
-				>
+				<span class="font-bold">
+					{access_role_permissions_label({ count: localSelectedPermissions.length })}
+				</span>
 				<div class="flex gap-2">
 					<Select
 						bind:value={copyFromRoleId}

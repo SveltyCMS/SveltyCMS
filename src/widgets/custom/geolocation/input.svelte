@@ -76,9 +76,9 @@
 	<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 		<!-- Latitude -->
 		<div class="flex flex-col gap-1.5">
-			<span class="text-xs font-bold uppercase tracking-widest text-surface-400"
-				>{widget_geo_latitude()}</span
-			>
+			<span class="text-xs font-bold uppercase tracking-widest text-surface-400">
+				{widget_geo_latitude()}
+			</span>
 			<div
 				class="flex w-full overflow-hidden bg-white dark:bg-surface-900 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:space-y-0"
 				style="border-radius: var(--admin-radius-input, 0.25rem); border: var(--admin-border-width, 1px) solid var(--admin-border-default, var(--color-surface-200))"
@@ -102,9 +102,9 @@
 
 		<!-- Longitude -->
 		<div class="flex flex-col gap-1.5">
-			<span class="text-xs font-bold uppercase tracking-widest text-surface-400"
-				>{widget_geo_longitude()}</span
-			>
+			<span class="text-xs font-bold uppercase tracking-widest text-surface-400">
+				{widget_geo_longitude()}
+			</span>
 			<div
 				class="flex w-full overflow-hidden bg-white dark:bg-surface-900 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:space-y-0"
 				style="border-radius: var(--admin-radius-input, 0.25rem); border: var(--admin-border-width, 1px) solid var(--admin-border-default, var(--color-surface-200))"

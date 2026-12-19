@@ -1,0 +1,49 @@
+{
+  "specs": {
+    "api_write": [
+      "turbo-pipeline",
+      "test-isolation",
+      "security",
+      "rate-limit",
+      "system-state",
+      "compression",
+      "authentication",
+      "authorization",
+      "local-context",
+      "audit-logging",
+      "api-requests",
+      "token-resolution"
+    ],
+    "api_read_or_hyper_turbo": [
+      "turbo-pipeline",
+      "test-isolation",
+      "security",
+      "system-state",
+      "turbo-get",
+      "compression",
+      "authentication",
+      "authorization",
+      "local-context",
+      "api-requests",
+      "token-resolution"
+    ],
+    "ready_full": [
+      "turbo-pipeline",
+      "test-isolation",
+      "security",
+      "rate-limit",
+      "system-state",
+      "turbo-get",
+      "redirects",
+      "compression",
+      "user-preferences",
+      "authentication",
+      "authorization",
+      "local-context",
+      "audit-logging",
+      "api-requests",
+      "token-resolution"
+    ],
+    "setup_minimal": ["turbo-pipeline", "compression"]
+  }
+}

@@ -44,12 +44,11 @@ vi.mock("@src/content/index.server", () => ({
   },
 }));
 
-// Mocking widget-store
-vi.mock("@src/stores/widget-store.svelte.ts", () => ({
-  widgets: {
-    initialize: vi.fn(() => Promise.resolve(true)),
-    widgetFunctions: {},
-    isLoaded: true,
+// Mocking widgetRegistryService
+vi.mock("@src/services/core/widget-registry-service", () => ({
+  widgetRegistryService: {
+    initialize: vi.fn(async () => {}),
+    getAllWidgets: vi.fn(async () => new Map()),
   },
 }));
 

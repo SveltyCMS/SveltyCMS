@@ -58,20 +58,26 @@
 				type="button"
 				size="sm"
 				variant={previewMode === 'edit' ? 'tertiary' : 'surface'}
-				onclick={() => (previewMode = 'edit')}>{button_edit()}</Button
+				onclick={() => (previewMode = 'edit')}
 			>
+				{button_edit()}
+			</Button>
 			<Button
 				type="button"
 				size="sm"
 				variant={previewMode === 'split' ? 'tertiary' : 'surface'}
-				onclick={() => (previewMode = 'split')}>{common_split()}</Button
+				onclick={() => (previewMode = 'split')}
 			>
+				{common_split()}
+			</Button>
 			<Button
 				type="button"
 				size="sm"
 				variant={previewMode === 'preview' ? 'tertiary' : 'surface'}
-				onclick={() => (previewMode = 'preview')}>{Fields_preview()}</Button
+				onclick={() => (previewMode = 'preview')}
 			>
+				{Fields_preview()}
+			</Button>
 		</div>
 		<span class="text-[10px] text-surface-400 uppercase font-bold">{LANGUAGE}</span>
 	</div>

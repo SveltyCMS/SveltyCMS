@@ -23,6 +23,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
 import { isSetupComplete } from "./src/utils/setup-check-fast.ts";
 import { securityCheckPlugin } from "./src/utils/vite-plugin-security-check.ts";
+import { testBackdoorStripperPlugin } from "./scripts/security/test-backdoor-stripper-plugin.ts";
 import { pathAliases } from "./path-aliases.ts";
 
 process.env.ESBUILD_WORKER_THREADS = "0";
@@ -256,45 +257,6 @@ function shouldEnableInspector(): boolean {
 }
 
 // ── Vite Plugins ────────────────────────────────────────────────────────────
-
-/** Strips test backdoors in production and stubs TipTap/ProseMirror in SSR. */
-function testBackdoorStripperPlugin(): Plugin {
-  return {
-    name: "test-backdoor-stripper",
-    enforce: "pre",
-    resolveId(id, _importer, options) {
-      if (!id.includes("/") && !id.includes("\\")) return null;
-      const norm = id.replace(/\\/g, "/");
-      if (options?.ssr && (norm.includes("tiptap") || norm.includes("prosemirror"))) {
-        return `\0virtual:ssr-stub:${id}`;
-      }
-      if (
-        process.env.NODE_ENV === "production" &&
-        !process.env.TEST_MODE &&
-        process.env.COMPILE_ALL_ADAPTERS !== "true" &&
-        (norm.includes("handlers/testing") || norm.includes("src/hooks/handle-test-isolation"))
-      ) {
-        return "\0virtual:test-noop";
-      }
-      return null;
-    },
-    load(id) {
-      if (id === "\0virtual:test-noop") {
-        return {
-          code: 'export const POST=()=>new Response("Not Found",{status:404});export const handleTestIsolation=({event,resolve})=>resolve(event);export const SVELTY_TEST_BACKDOOR_STRIPPED=true;export default{};',
-          map: null,
-        };
-      }
-      if (id.startsWith("\0virtual:ssr-stub:")) {
-        return {
-          code: "export const createEditor=()=>({});const noop=()=>({});export default new Proxy({},{get:()=>noop});",
-          map: null,
-        };
-      }
-      return null;
-    },
-  };
-}
 
 /** Redirects private config in test harnesses and provides virtual fallback when missing. */
 function privateConfigFallbackPlugin(): Plugin {
@@ -977,7 +939,7 @@ function postBuildPlugin(): Plugin {
             pattern:
               /(\b[A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),\(\)=>\{\3\.statusCode=404[,;]\3\.end\(\)\}\)/,
             replacement:
-              '(()=>{const __svelty_next=()=>{$3.statusCode=404;$3.end()};const __svelty_lanes=globalThis["__SVELTY_FAST_LANES__"];const __svelty_m=$2.method;if(__svelty_lanes&&(__svelty_m==="GET"||__svelty_m==="HEAD"||__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT")&&$2.headers["x-fast-lane"]!=="off"){let __svelty_rb;if(__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT"){__svelty_rb=()=>new Promise((resolve,reject)=>{const chunks=[];let size=0;$2.on("data",c=>{size+=c.length;if(size>(globalThis.__SVELTY_LANE_BODY_CAP__||15728640)){const __le=new Error("Request body too large");__le.status=413;__le.code="PAYLOAD_TOO_LARGE";reject(__le);return}chunks.push(c)});$2.on("end",()=>resolve(chunks.length===1?chunks[0]:Buffer.concat(chunks)));$2.on("error",reject)})};__svelty_lanes({method:__svelty_m,url:$2.url||"/",origin:process.env.ORIGIN||("http://"+($2.headers.host||"localhost")),headers:$2.headers,clientAddress:(()=>{const __cfg=globalThis.__SVELTY_LANE_ADDR__||(globalThis.__SVELTY_LANE_ADDR__=(()=>{const __h=(process.env.ADDRESS_HEADER||"").toLowerCase();const __d=parseInt(process.env.XFF_DEPTH??"1",10);return{header:__h,depth:__d}})());if(!__cfg.header)return $2.socket?.remoteAddress;const __raw=$2.headers[__cfg.header];if(__raw==null)return;if(__cfg.header!=="x-forwarded-for")return String(__raw);const __parts=String(__raw).split(",");if(!(__cfg.depth>0&&__cfg.depth<=__parts.length))return;return __parts[__parts.length-__cfg.depth].trim()})(),readBody:__svelty_rb}).then(__svelty_out=>{if(!__svelty_out){$1($2,$3,__svelty_next);return}$3.writeHead(__svelty_out.status,__svelty_out.headers);$3.end(__svelty_out.body)}).catch(()=>$1($2,$3,__svelty_next));return}$1($2,$3,__svelty_next)})()',
+              '(()=>{globalThis.__SVELTY_FAST_LANE_ENTRY__=!0;const __svelty_next=()=>{$3.statusCode=404;$3.end()};const __svelty_lanes=globalThis["__SVELTY_FAST_LANES__"];const __svelty_m=$2.method;if(__svelty_lanes&&(__svelty_m==="GET"||__svelty_m==="HEAD"||__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT")&&$2.headers["x-fast-lane"]!=="off"){let __svelty_rb;if(__svelty_m==="POST"||__svelty_m==="PATCH"||__svelty_m==="PUT"){__svelty_rb=()=>new Promise((resolve,reject)=>{const chunks=[];let size=0;$2.on("data",c=>{size+=c.length;if(size>(globalThis.__SVELTY_LANE_BODY_CAP__||15728640)){const __le=new Error("Request body too large");__le.status=413;__le.code="PAYLOAD_TOO_LARGE";reject(__le);return}chunks.push(c)});$2.on("end",()=>resolve(chunks.length===1?chunks[0]:Buffer.concat(chunks)));$2.on("error",reject)})};__svelty_lanes({method:__svelty_m,url:$2.url||"/",origin:process.env.ORIGIN||("http://"+($2.headers.host||"localhost")),headers:$2.headers,clientAddress:(()=>{const __cfg=globalThis.__SVELTY_LANE_ADDR__||(globalThis.__SVELTY_LANE_ADDR__=(()=>{const __h=(process.env.ADDRESS_HEADER||"").toLowerCase();const __d=parseInt(process.env.XFF_DEPTH??"1",10);return{header:__h,depth:__d}})());if(!__cfg.header)return $2.socket?.remoteAddress;const __raw=$2.headers[__cfg.header];if(__raw==null)return;if(__cfg.header!=="x-forwarded-for")return String(__raw);const __parts=String(__raw).split(",");if(!(__cfg.depth>0&&__cfg.depth<=__parts.length))return;return __parts[__parts.length-__cfg.depth].trim()})(),readBody:__svelty_rb}).then(__svelty_out=>{if(!__svelty_out){$1($2,$3,__svelty_next);return}$3.writeHead(__svelty_out.status,__svelty_out.headers);$3.end(__svelty_out.body)}).catch(()=>$1($2,$3,__svelty_next));return}$1($2,$3,__svelty_next)})()',
             warnIfMissing: "adapter-node entry patch: request-listener pattern not found",
           },
         ]);
@@ -995,7 +957,7 @@ export default defineConfig(() => {
       tailwindcss() as any,
       ...(process.env.SVELTY_API_ONLY === "1" ? [apiOnlyRouteStubPlugin()] : []),
       databaseAdapterStripperPlugin(),
-      testBackdoorStripperPlugin(),
+      testBackdoorStripperPlugin(), // Strips /api/testing + tenant-header override in production builds.
       privateConfigFallbackPlugin(),
       stubServerModulesPlugin(),
       browserShimsPlugin(),

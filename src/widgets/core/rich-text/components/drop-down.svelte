@@ -193,8 +193,10 @@
 			<span
 				class="hidden text-sm sm:inline"
 				class:text-tertiary-50={!!getActiveItem()}
-				class:text-surface-800={!getActiveItem()}>{getButtonText()}</span
+				class:text-surface-800={!getActiveItem()}
 			>
+				{getButtonText()}
+			</span>
 		</Button>
 	</div>
 
