@@ -36,14 +36,16 @@ This page dynamically switches between List views and Field editors based on the
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { nowISODateString } from '@utils/date';
+	import { guardNavigationAutosave } from '@utils/entry-autosave';
 	import type { DraftResume } from '@utils/entry-drafts';
 	import { onMount, untrack } from 'svelte';
 
-	// Lazy-load heavy editor chrome and edit-only draft/autosave helpers so collection
-	// list views avoid parsing editor, revision-diff, draft, and autosave bundles upfront.
+	// Lazy-load heavy editor chrome and edit-only draft helpers so collection
+	// list views avoid parsing editor, revision-diff, and draft bundles upfront.
+	// Note: `guardNavigationAutosave` stays statically imported because SvelteKit
+	// requires `beforeNavigate`'s `cancel()` to run synchronously before any await.
 	const loadApi = memoizeLazyLoader(() => import('@utils/api'));
 	const loadEntryDrafts = memoizeLazyLoader(() => import('@utils/entry-drafts'));
-	const loadEntryAutosave = memoizeLazyLoader(() => import('@utils/entry-autosave'));
 	const loadDraftResumeBanner = memoizeLazyLoader(
 		() => import('@src/components/collection-display/draft-resume-banner.svelte')
 	);
@@ -792,7 +794,6 @@ This page dynamically switches between List views and Field editors based on the
 		const shouldSkipGuard = skipNavigationGuard;
 		skipNavigationGuard = false;
 
-		const { guardNavigationAutosave } = await loadEntryAutosave();
 		const outcome = await guardNavigationAutosave({
 			entryData: collections.activeValue as Record<string, unknown>,
 			initialSnapshot: initialCollectionValue,

@@ -221,6 +221,7 @@ class OutboxServiceImpl {
 
   private pollInterval: ReturnType<typeof setInterval> | null = null;
   private isProcessing = false;
+  private processingInFlight: Promise<void> | null = null;
   /** Non-transactional emit buffer — one insertMany instead of N mutex inserts. */
   private emitBuffer: OutboxEvent[] = [];
   private emitFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -494,15 +495,25 @@ class OutboxServiceImpl {
     if (this.isProcessing) return empty;
     this.isProcessing = true;
 
+    let resolveInFlight!: () => void;
+    this.processingInFlight = new Promise<void>((resolve) => {
+      resolveInFlight = resolve;
+    });
+
     const db = getDb();
     if (!db) {
       this.isProcessing = false;
+      this.processingInFlight = null;
+      resolveInFlight();
       logger.debug("[Outbox] processBatch skipped: database not available");
       return empty;
     }
 
     // Buffered emits must reach the DB before this tick processes events —
     // otherwise events emitted milliseconds ago are invisible to the batch.
+    if (this.emitFlushInFlight) {
+      await this.emitFlushInFlight;
+    }
     if (this.emitBuffer.length > 0) {
       await this.flushEmitBuffer();
     }
@@ -566,9 +577,40 @@ class OutboxServiceImpl {
       logger.error("[Outbox] Batch processing error:", error);
     } finally {
       this.isProcessing = false;
+      this.processingInFlight = null;
+      resolveInFlight();
     }
 
     return { processed, delivered, failed };
+  }
+
+  /** Flush any buffered emits and wait for any in-flight processing pass to settle. */
+  public async waitForIdle(): Promise<void> {
+    for (let pass = 0; pass < 5; pass++) {
+      if (this.emitFlushTimer) {
+        clearTimeout(this.emitFlushTimer);
+        this.emitFlushTimer = null;
+      }
+      if (this.emitFlushInFlight) {
+        await this.emitFlushInFlight;
+      }
+      if (this.emitBuffer.length > 0) {
+        await this.flushEmitBuffer();
+      }
+      // Allow any microtask scheduled by `scheduleImmediateProcessing` to start
+      await Promise.resolve();
+      if (this.processingInFlight) {
+        await this.processingInFlight;
+      }
+      if (
+        !this.isProcessing &&
+        !this.emitFlushInFlight &&
+        !this.processingInFlight &&
+        this.emitBuffer.length === 0
+      ) {
+        break;
+      }
+    }
   }
 
   private async _fetchPending(
