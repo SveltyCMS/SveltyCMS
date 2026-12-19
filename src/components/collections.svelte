@@ -281,7 +281,7 @@ Provides an organized interface for navigating hierarchical content structures.
 		fields: Schema['fields'] | undefined,
 		activeSet: ReadonlySet<string>
 	): boolean {
-		if (!fields?.length) return false;
+		if (!fields?.length || activeSet.size === 0) return false;
 		for (const field of fields as Array<{ widget?: string | { Name?: string } }>) {
 			const widget = field?.widget;
 			const name = typeof widget === 'string' ? widget : widget?.Name;
@@ -914,12 +914,6 @@ Provides an organized interface for navigating hierarchical content structures.
 					{/if}
 				</div>
 			{/if}
-		{:else if !widgets.isLoaded}
-			<div class="flex h-24 items-center justify-center">
-				<div
-					class="h-6 w-6 animate-spin rounded-full border-2 border-surface-500/30 border-t-tertiary-500"
-				></div>
-			</div>
 		{:else}
 			<TreeView
 				nodes={treeNodes}

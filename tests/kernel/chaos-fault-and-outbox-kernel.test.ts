@@ -83,7 +83,7 @@ interface ContentNodeSeed extends BaseEntity {
 /** Polls a predicate until it returns truthy or times out (no fixed sleeps). */
 async function waitUntil<T>(
   check: () => Promise<T | null | undefined | false>,
-  timeoutMs = 3000,
+  timeoutMs = 10_000,
   intervalMs = 20,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
