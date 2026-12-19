@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:43b995c4-c70b-4d8b-bd05-2e6078384d5b",
+  "serialNumber": "urn:uuid:ae2c38c6-f34c-40f2-9a85-6e8ad01e03ba",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-19T16:16:58.940Z",
+    "timestamp": "2026-12-19T18:31:00.895Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -13,9 +13,9 @@
     ],
     "component": {
       "name": "create-sveltycms",
-      "version": "0.22.0",
+      "version": "0.23.0",
       "type": "application",
-      "purl": "pkg:npm/create-sveltycms@0.22.0"
+      "purl": "pkg:npm/create-sveltycms@0.23.0"
     }
   },
   "components": [
