@@ -34,7 +34,7 @@ vi.mock("@src/services/core/settings-service", () => ({
   getPublicSetting: vi.fn(async () => null),
 }));
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
 }));
 

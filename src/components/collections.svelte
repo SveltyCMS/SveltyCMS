@@ -41,7 +41,6 @@ Provides an organized interface for navigating hierarchical content structures.
 	import { debounce } from '@utils/debounce';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { logger } from '@utils/logger';
-	import { validateSchemaWidgets } from '@widgets/widget-validation';
 	import { collectionMetadata, getTagColor } from '@src/stores/collection-store.svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import type { Snippet } from 'svelte';
@@ -278,8 +277,22 @@ Provides an organized interface for navigating hierarchical content structures.
 	);
 
 	// === Main derived tree with override-aware sorting at every level ===
+	function schemaHasInactiveWidgets(
+		fields: Schema['fields'] | undefined,
+		activeSet: ReadonlySet<string>
+	): boolean {
+		if (!fields?.length) return false;
+		for (const field of fields as Array<{ widget?: string | { Name?: string } }>) {
+			const widget = field?.widget;
+			const name = typeof widget === 'string' ? widget : widget?.Name;
+			if (name && !activeSet.has(name)) return true;
+		}
+		return false;
+	}
+
 	let treeNodes = $derived.by(() => {
 		flatNodeMap.clear();
+		const activeWidgetSet = new Set(activeWidgetList);
 
 		const localCountCache = new SvelteMap<string, number>();
 
@@ -356,11 +369,8 @@ Provides an organized interface for navigating hierarchical content structures.
 			// from its own `selectedId` prop.
 			const isExpanded = expandedNodes.has(node._id);
 
-			let hasInactiveWidgets = false;
-			if (!isCategory && node.collectionDef?.fields) {
-				hasInactiveWidgets = !validateSchemaWidgets(node.collectionDef as Schema, activeWidgetList)
-					.valid;
-			}
+			const hasInactiveWidgets =
+				!isCategory && schemaHasInactiveWidgets(node.collectionDef?.fields, activeWidgetSet);
 
 			let children: CollectionTreeNode[] | undefined;
 			if (isCategory && node.children?.length) {

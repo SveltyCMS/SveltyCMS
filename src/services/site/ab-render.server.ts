@@ -19,16 +19,18 @@
 
 import type { Cookies } from "@sveltejs/kit";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
-import {
-  resolveRenderVariant,
-  type RenderVariantResult,
-} from "@src/plugins/ab-testing/index.server";
+import type { RenderVariantResult } from "@src/plugins/ab-testing/index.server";
 import { sanitizeHtml } from "@src/utils/sanitize-html.server";
+import { lazyModule } from "@utils/lazy-module";
 import { logger } from "@utils/logger";
 import type { SiteAbVariant, SiteContentBlock, SitePageContent } from "./types";
 
+const loadAbTestingPlugin = /* @__PURE__ */ lazyModule(
+  () => import("@src/plugins/ab-testing/index.server"),
+);
+
 /** Pseudonymous visitor cookie shared with the plugin's assignment route. */
-export const AB_VISITOR_COOKIE = "ab-visitor";
+const AB_VISITOR_COOKIE = "ab-visitor";
 const VISITOR_MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_VISITOR_ID_LENGTH = 128;
 const BLOCK_TYPES: ReadonlySet<SiteContentBlock["type"]> = new Set([
@@ -134,6 +136,7 @@ export async function loadSiteAbVariant(input: SiteAbLoadInput): Promise<SiteAbV
 
   let result: RenderVariantResult | null;
   try {
+    const { resolveRenderVariant } = await loadAbTestingPlugin();
     result = await resolveRenderVariant({
       tenantId,
       placement: input.placement,

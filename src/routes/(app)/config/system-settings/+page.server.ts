@@ -16,6 +16,7 @@ import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isAdmin } from "@src/databases/auth/constants";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
+import { LocalCMS } from "@src/services/sdk";
 import { error, isHttpError } from "@sveltejs/kit";
 // System Logs
 import { logger } from "@utils/logger";
@@ -53,7 +54,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     const groups = getSettingGroupsByRole(isAdminUser).sort((a, b) => a.name.localeCompare(b.name));
     const valuesByGroup: Record<string, Record<string, unknown>> = {};
 
-    if (dbAdapter.system?.preferences) {
+    if (dbAdapter) {
+      const cms = new LocalCMS(dbAdapter);
       // Single batched preference read for all scalar field keys + legacy group documents
       // replaces 2 * N_groups sequential/concurrent DB round trips on every load & tab switch.
       const requestKeys = Array.from(
@@ -61,8 +63,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       );
       const prefResult =
         requestKeys.length > 0
-          ? await dbAdapter.system.preferences
-              .getMany(requestKeys, { scope: "system", tenantId })
+          ? await cms.system
+              .getPreferences(requestKeys, { scope: "system", tenantId })
               .catch(() => null)
           : null;
       const allValues = prefResult?.success && prefResult.data ? prefResult.data : {};

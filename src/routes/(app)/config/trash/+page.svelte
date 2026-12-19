@@ -12,6 +12,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { adminFade } from '@utils/admin-transitions';
+	import { useSelection } from '@utils/runes/use-selection.svelte';
 	import { toast } from '@src/stores/toast.svelte';
 	import { showConfirm } from '@utils/modal.svelte';
 	import { formatDateTime } from '@utils/format-date';
@@ -73,6 +74,7 @@
 	let searchQuery = $state('');
 	let sortField = $state<SortField>('deletedAt');
 	let sortOrder = $state<SortOrder>('desc');
+	let isBulkRestoring = $state(false);
 
 	const hasActiveSearch = $derived(searchQuery.trim().length > 0);
 
@@ -135,6 +137,20 @@
 		return items;
 	});
 
+	const selection = useSelection(() => sortedItems.map((item) => item._id));
+	const allSelected = $derived(
+		sortedItems.length > 0 && sortedItems.every((item) => selection.has(item._id))
+	);
+	const someSelected = $derived(selection.count > 0 && !allSelected);
+
+	function toggleSelectAll() {
+		if (allSelected) {
+			selection.clear();
+		} else {
+			selection.selectAll();
+		}
+	}
+
 	async function loadTrash() {
 		isLoading = true;
 		loadError = null;
@@ -142,6 +158,7 @@
 			const response = await listTrash();
 			if (response.success) {
 				trashedItems = unwrapTrashList(response);
+				selection.clear();
 			} else {
 				const message = response.message || trash_load_failed();
 				loadError = message;
@@ -157,7 +174,7 @@
 	}
 
 	function restoreItem(collectionId: string, entryId: string, label: string) {
-		if (restoringId) return;
+		if (restoringId || isBulkRestoring) return;
 		showConfirm({
 			title: trash_restore_confirm_title(),
 			body: trash_restore_confirm_body({ label }),
@@ -176,6 +193,36 @@
 					toast.error(error instanceof Error ? error.message : trash_restore_failed());
 				} finally {
 					restoringId = null;
+				}
+			}
+		});
+	}
+
+	function restoreSelected() {
+		if (restoringId || isBulkRestoring || selection.count === 0) return;
+		const targets = sortedItems.filter((item) => selection.has(item._id));
+		if (targets.length === 0) return;
+		showConfirm({
+			title: trash_restore_confirm_title(),
+			body: trash_restore_confirm_body({ label: `${targets.length}` }),
+			onConfirm: async () => {
+				isBulkRestoring = true;
+				try {
+					let restored = 0;
+					for (const item of targets) {
+						const res = await restoreTrashItem(item.collectionId, item._id);
+						if (res.success) restored++;
+					}
+					if (restored > 0) {
+						toast.success(trash_restore_success());
+					} else {
+						toast.error(trash_restore_failed());
+					}
+					await loadTrash();
+				} catch (error: unknown) {
+					toast.error(error instanceof Error ? error.message : trash_restore_failed());
+				} finally {
+					isBulkRestoring = false;
 				}
 			}
 		});
@@ -254,6 +301,37 @@
 											/>
 										</div>
 										<div class="flex items-center gap-2">
+											{#if selection.count > 0}
+												<Badge
+													preset="tonal"
+													color="primary"
+													size="sm"
+													data-testid="trash-selected-count"
+												>
+													{selection.count}
+												</Badge>
+												<Button
+													variant="tertiary"
+													size="sm"
+													leadingIcon="mdi:restore"
+													loading={isBulkRestoring}
+													disabled={restoringId !== null}
+													onclick={restoreSelected}
+													data-testid="trash-restore-selected"
+												>
+													{trash_restore_button()}
+												</Button>
+												<Button
+													variant="ghost"
+													size="sm"
+													onclick={() => selection.clear()}
+													data-testid="trash-clear-selection"
+													aria-label={clear_search()}
+												>
+													<iconify-icon icon="mdi:close" width="16" aria-hidden="true"
+													></iconify-icon>
+												</Button>
+											{/if}
 											<Badge preset="tonal" color="surface" size="sm" data-testid="trash-count">
 												{hasActiveSearch
 													? `${sortedItems.length} / ${trashedItems.length}`
@@ -305,6 +383,17 @@
 									<tr
 										class="border-b border-surface-500/30 text-xs uppercase tracking-wide dark:border-surface-600"
 									>
+										<th class="{SMART_TABLE_TH} w-10 text-center">
+											<input
+												type="checkbox"
+												class="size-4 rounded border-surface-500/40 accent-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												checked={allSelected}
+												indeterminate={someSelected}
+												onchange={toggleSelectAll}
+												aria-label={trash_th_content()}
+												data-testid="trash-select-all"
+											/>
+										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
 											aria-sort={sortField === 'content'
@@ -403,6 +492,16 @@
 								<tbody class="divide-y divide-surface-200/30 dark:divide-surface-700/30">
 									{#each sortedItems as item (item._id)}
 										<tr class={SMART_TABLE_ROW_HOVER} data-testid={`trash-row-${item._id}`}>
+											<td class="{SMART_TABLE_TD} w-10 text-center">
+												<input
+													type="checkbox"
+													class="size-4 rounded border-surface-500/40 accent-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+													checked={selection.has(item._id)}
+													onclick={(e) => selection.toggle(item._id, { shiftKey: e.shiftKey })}
+													aria-label={item.title || item.name || item._id}
+													data-testid={`trash-select-${item._id}`}
+												/>
+											</td>
 											<td class={SMART_TABLE_TD}>
 												<span class="font-medium">{item.title || item.name || item._id}</span>
 												<div class="text-xs opacity-50 font-mono">{item._id}</div>

@@ -79,12 +79,12 @@ export function logGamma(x: number): number {
 }
 
 /** Natural log of the beta function B(a, b). */
-export function logBeta(a: number, b: number): number {
+function logBeta(a: number, b: number): number {
   return logGamma(a) + logGamma(b) - logGamma(a + b);
 }
 
 /** Natural log of the multivariate beta function (Dirichlet normalizer). */
-export function logDirichlet(alphas: readonly number[]): number {
+function logDirichlet(alphas: readonly number[]): number {
   let sumLogGamma = 0;
   let sum = 0;
   for (const a of alphas) {
@@ -94,23 +94,6 @@ export function logDirichlet(alphas: readonly number[]): number {
   return sumLogGamma - logGamma(sum);
 }
 
-// --- Wilson (exploratory only) ---------------------------------------------
-
-/** Newcombe/Wilson score interval for a single proportion (exploratory). */
-export function wilsonInterval(
-  successes: number,
-  total: number,
-  z = 1.959963984540054,
-): Interval | null {
-  if (total <= 0) return null;
-  const p = successes / total;
-  const zz = z * z;
-  const d = 1 + zz / total;
-  const center = (p + zz / (2 * total)) / d;
-  const half = (z * Math.sqrt((p * (1 - p)) / total + zz / (4 * total * total))) / d;
-  return { lower: Math.max(0, center - half), upper: Math.min(1, center + half) };
-}
-
 // --- Always-valid confidence sequence --------------------------------------
 
 /**
@@ -118,7 +101,7 @@ export function wilsonInterval(
  * `E(p) < K/alpha` is the always-valid acceptance region (a supermartingale
  * under the candidate p; Ville's inequality).
  */
-export function mixtureLogEvidence(p: number, successes: number, total: number): number {
+function mixtureLogEvidence(p: number, successes: number, total: number): number {
   if (p <= 0 || p >= 1) return Number.POSITIVE_INFINITY;
   const s = successes;
   const n = total;
@@ -195,7 +178,7 @@ export function confidenceSequence(
  * Simultaneous per-variant comparisons against the first (control) sample.
  * A variant is significant when its difference interval excludes zero.
  */
-export function sequentialComparison(
+function sequentialComparison(
   samples: readonly VariantSample[],
   alpha = 0.05,
 ): { intervals: Record<string, Interval | null>; comparisons: VariantComparison[] } {
@@ -293,7 +276,7 @@ export function summarizeSequential(
 
 // --- Sample size (fixed-horizon planning only) ------------------------------
 
-export function normalQuantile(p: number): number {
+function normalQuantile(p: number): number {
   // Acklam's inverse-normal approximation.
   if (p <= 0 || p >= 1) throw new RangeError("normalQuantile expects 0 < p < 1");
   const a = [
@@ -341,7 +324,7 @@ export function normalQuantile(p: number): number {
  * (0.5 = even split). Planning only — never a stopping rule for the
  * sequential report.
  */
-export function sampleSizeTotal(
+function sampleSizeTotal(
   baseline: number,
   target: number,
   alpha = 0.05,
@@ -406,18 +389,6 @@ export function cupedTheta(pairs: readonly CupedPair[]): number {
     variance += (pre - meanPre) ** 2;
   }
   return variance > 0 ? cov / variance : 0;
-}
-
-/** Mean of `post - theta * (pre - globalPreMean)` (CUPED-adjusted outcome). */
-export function cupedAdjustedMean(
-  pairs: readonly CupedPair[],
-  theta: number,
-  globalPreMean: number,
-): number | null {
-  if (pairs.length === 0) return null;
-  let sum = 0;
-  for (const { pre, post } of pairs) sum += post - theta * (pre - globalPreMean);
-  return sum / pairs.length;
 }
 
 /** Sample variance (n-1) of the post outcome, for the variance-reduction test. */

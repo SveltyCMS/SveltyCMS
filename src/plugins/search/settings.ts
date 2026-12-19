@@ -47,7 +47,7 @@ export interface SearchSettings {
   maxResults: number;
 }
 
-export const DEFAULT_SEARCH_SETTINGS: Readonly<SearchSettings> = {
+const DEFAULT_SEARCH_SETTINGS: Readonly<SearchSettings> = {
   collections: [],
   fields: ["title", "slug", "excerpt"],
   maxResults: SEARCH_DEFAULT_MAX_RESULTS,

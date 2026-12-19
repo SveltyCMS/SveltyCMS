@@ -60,11 +60,6 @@ export async function listWorkflowCollections(): Promise<WorkflowCollectionOptio
   return unwrapList<WorkflowCollectionOption>(result);
 }
 
-export async function listWorkflowRoles(): Promise<WorkflowRoleOption[]> {
-  const result = await fetchApi<WorkflowRoleOption[]>("/api/user/roles");
-  return unwrapList<WorkflowRoleOption>(result);
-}
-
 export async function loadWorkflow(
   collectionId: string,
 ): Promise<ApiResponse<WorkflowDefinition | null>> {

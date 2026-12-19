@@ -39,10 +39,6 @@ import { registerLogSinkHook } from "./logger";
 import type { LogLevel } from "./logger";
 import { nowISODateString } from "@utils/date";
 
-// ── Re-export the core logger ──
-export { logger } from "./logger";
-export type { LogLevel, LoggableValue } from "./logger";
-
 // ── Configuration & State ──
 const LOG_DIR = "logs";
 const LOG_FILE = join(LOG_DIR, "app.log");

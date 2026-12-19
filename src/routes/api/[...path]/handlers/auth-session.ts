@@ -12,7 +12,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
-import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { Auth } from "@src/databases/auth";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";

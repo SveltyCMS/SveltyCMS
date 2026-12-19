@@ -56,8 +56,9 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-const { handleAuthentication, clearAllSessionCaches, primeSessionMemoryCache } =
-  await import("@src/hooks/handle-authentication");
+const { handleAuthentication } = await import("@src/hooks/handle-authentication");
+const { clearAllSessionCaches, primeSessionMemoryCache } =
+  await import("@src/databases/auth/session-cache");
 const { getTurboAuthContext } = await import("@src/hooks/handle-turbo-get");
 const { dbAdapter } = await import("@src/databases/db");
 

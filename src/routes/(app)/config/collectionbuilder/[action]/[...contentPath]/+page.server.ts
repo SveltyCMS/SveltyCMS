@@ -30,7 +30,7 @@ import { hasCollectionBuilderPermission } from "@src/databases/auth/permissions"
 import { validatePhysicalTableName } from "@src/databases/core/collection-name";
 import { MigrationEngine, exemptDeclaredFieldRenames } from "@src/services/core/migration-engine";
 // Widgets
-import { widgets } from "@src/stores/widget-store.svelte.ts";
+import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 import { type Actions, error, fail, isHttpError, isRedirect } from "@sveltejs/kit";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import {
@@ -555,6 +555,7 @@ async function goThrough(
   const widgetTokens = new Map<string, string>();
   const tokenNonce = crypto.randomUUID().replace(/-/g, "");
   let tokenSeq = 0;
+  const widgetFunctions = await widgetRegistryService.getAllWidgets();
 
   // 🚀 Parse fields payload once outside the recursive loop instead of O(N) times per field
   let parsedFieldsMap: Record<string, any> = {};
@@ -594,11 +595,11 @@ async function goThrough(
       if (
         typeof widgetName !== "string" ||
         !WIDGET_NAME_RE.test(widgetName) ||
-        !Object.hasOwn(widgets.widgetFunctions, widgetName)
+        !widgetFunctions.has(widgetName)
       ) {
         continue;
       }
-      const widget = widgets.widgetFunctions[widgetName] as unknown as WidgetDefinition;
+      const widget = widgetFunctions.get(widgetName) as unknown as WidgetDefinition;
       if (!widget?.GuiSchema) {
         continue;
       }
@@ -640,7 +641,7 @@ async function goThrough(
       const widgetFnName =
         typeof candidateFnName === "string" &&
         WIDGET_NAME_RE.test(candidateFnName) &&
-        Object.hasOwn(widgets.widgetFunctions, candidateFnName)
+        widgetFunctions.has(candidateFnName)
           ? candidateFnName
           : widgetName;
 

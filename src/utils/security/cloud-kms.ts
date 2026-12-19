@@ -654,3 +654,8 @@ class CloudKmsService {
 }
 
 export const cloudKms = CloudKmsService.getInstance();
+
+// Register on a well-known symbol so `field-encryption.ts` can query active/cached
+// DEKs synchronously on hot paths without statically importing this module (~22 KB).
+const CLOUD_KMS_SYMBOL = Symbol.for("sveltycms.cloudKms");
+(globalThis as Record<symbol, CloudKmsService>)[CLOUD_KMS_SYMBOL] = cloudKms;

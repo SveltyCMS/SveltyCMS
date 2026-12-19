@@ -15,7 +15,7 @@ import type { DatabaseId } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { invalidatePermissionCache, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
-import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { logger } from "@utils/logger";

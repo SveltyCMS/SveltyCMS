@@ -42,7 +42,7 @@ import type { PublicationFilter } from "@src/utils/security/publication-policy";
 // Token Engine
 import { replaceTokens } from "@src/services/token/engine";
 import type { TokenContext } from "@src/services/token/types";
-import { widgets } from "@src/stores/widget-store.svelte";
+import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 
 // System Logger
 import { logger } from "@utils/logger";
@@ -191,12 +191,17 @@ export async function registerCollections(tenantId?: string | null) {
     `[DEBUG] Executing registerCollections in ${import.meta.url} for tenant: ${tenantId}`,
   );
 
-  const [, , { isMockScanCollection }, { isBenchmarkRuntime }] = await Promise.all([
-    contentSystem.initialize(tenantId),
-    widgets.initialize(tenantId || "default"),
-    import("@src/services/setup/preset-collections.server"),
-    import("@utils/benchmark-runtime"),
-  ]);
+  const [, widgetFunctionsMap, { isMockScanCollection }, { isBenchmarkRuntime }] =
+    await Promise.all([
+      contentSystem.initialize(tenantId),
+      widgetRegistryService.getAllWidgets(),
+      import("@src/services/setup/preset-collections.server"),
+      import("@utils/benchmark-runtime"),
+    ]);
+  const resolveWidget = (name: string) =>
+    widgetFunctionsMap.get(name) ??
+    widgetFunctionsMap.get(name.charAt(0).toLowerCase() + name.slice(1)) ??
+    widgetFunctionsMap.get(name.toLowerCase());
   const isBenchmark = isBenchmarkRuntime();
 
   const collections: Schema[] = await contentSystem.getCollections(tenantId);
@@ -289,11 +294,7 @@ export async function registerCollections(tenantId?: string | null) {
         continue;
       }
 
-      const widgetFunctionsMap = widgets.widgetFunctions;
-      let widget =
-        widgetFunctionsMap[widgetNameRaw] ||
-        widgetFunctionsMap[widgetNameRaw.charAt(0).toLowerCase() + widgetNameRaw.slice(1)] ||
-        widgetFunctionsMap[widgetNameRaw.toLowerCase()];
+      const widget = resolveWidget(widgetNameRaw);
 
       if (!widget) {
         continue;
@@ -337,12 +338,7 @@ export async function registerCollections(tenantId?: string | null) {
           const nestedWidgetNameRaw = FIELD.widget?.Name;
           if (!nestedWidgetNameRaw || typeof nestedWidgetNameRaw !== "string") continue;
 
-          let nestedWidget =
-            widgetFunctionsMap[nestedWidgetNameRaw] ||
-            widgetFunctionsMap[
-              nestedWidgetNameRaw.charAt(0).toLowerCase() + nestedWidgetNameRaw.slice(1)
-            ] ||
-            widgetFunctionsMap[nestedWidgetNameRaw.toLowerCase()];
+          const nestedWidget = resolveWidget(nestedWidgetNameRaw);
 
           if (!nestedWidget || typeof nestedWidget.GraphqlSchema !== "function") continue;
 

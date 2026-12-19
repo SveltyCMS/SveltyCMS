@@ -178,6 +178,7 @@ class WidgetRegistryService {
     const widgetFn: WidgetFactory = Object.assign((config: any) => originalFn(config), {
       Name: name,
       GuiSchema: originalFn.GuiSchema,
+      GraphqlSchema: originalFn.GraphqlSchema,
       Icon: originalFn.Icon,
       Description: originalFn.Description,
       aggregations: originalFn.aggregations,

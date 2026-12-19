@@ -41,8 +41,3 @@ export async function invalidateMongoConnection(connectorId: string): Promise<vo
     /* non-fatal */
   }
 }
-
-export async function clearAllMongoConnections(): Promise<void> {
-  const ids = [...connections.keys()];
-  await Promise.all(ids.map((id) => invalidateMongoConnection(id)));
-}

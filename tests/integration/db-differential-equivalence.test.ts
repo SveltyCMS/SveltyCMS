@@ -18,7 +18,7 @@
 import "../../src/utils/v8-shim";
 
 import { createHash } from "node:crypto";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BaseEntity, DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import { collectionTableName } from "@src/databases/core/collection-name";

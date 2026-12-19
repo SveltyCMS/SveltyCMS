@@ -30,7 +30,10 @@ import {
   nowISODateString,
   toISOString,
 } from "@src/utils/date";
-import { assertWriteAllowed } from "@src/services/security/field-permission-service";
+import {
+  assertWriteAllowed,
+  filterWritableFields,
+} from "@src/services/security/field-permission-service";
 import { isAdmin } from "@src/databases/auth/constants";
 import { normaliseContentStatus, StatusTypes } from "@src/content/status";
 import { evaluateCondition } from "@src/widgets/desugar-field";
@@ -90,6 +93,20 @@ const SYSTEM_WRITABLE_FIELDS = new Set([
   "publishedAt",
   "slug",
   "_scheduledBy",
+]);
+
+/** System-stamped metadata keys that bypass settings-driven FIELD_PERMISSIONS write allowlists. */
+const SYSTEM_STAMPED_WRITE_KEYS: ReadonlySet<string> = new Set([
+  "_id",
+  "id",
+  "tenantId",
+  "createdBy",
+  "createdAt",
+  "updatedBy",
+  "updatedAt",
+  "_scheduledBy",
+  "collection",
+  "isDeleted",
 ]);
 
 /**
@@ -472,6 +489,22 @@ export function prepareWritePayload(
     const validationErrors = validationPlan(entryData);
     if (validationErrors && validationErrors.length > 0) {
       throw fieldValidationError(validationErrors);
+    }
+  }
+
+  // Enforce settings-driven FIELD_PERMISSIONS write allowlists for non-admin callers.
+  // Fast-paths synchronously in O(1) with zero allocation when unconfigured.
+  if (!system && !isAdmin(user) && typeof user?.role === "string" && user.role && schema.name) {
+    const writeCheck = filterWritableFields(schema.name, user.role, false, entryData, {
+      ...(opts.existingEntry ? { existingEntry: opts.existingEntry } : {}),
+      ignoredKeys: SYSTEM_STAMPED_WRITE_KEYS,
+    });
+    if (writeCheck.deniedFields.length > 0) {
+      throw new AppError(
+        `Role '${user.role}' is not permitted to modify field(s): ${writeCheck.deniedFields.join(", ")}`,
+        403,
+        "FIELD_WRITE_FORBIDDEN",
+      );
     }
   }
 

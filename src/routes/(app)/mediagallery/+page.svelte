@@ -107,7 +107,6 @@
 	import { DEFAULT_THEMES, modalState, showConfirm } from '@utils/modal.svelte';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
-	import { uploadMediaFilesHandle } from '@utils/media/upload-client';
 	import { matchesJsonPathFilter } from '@utils/json-path-filter';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Button from '@components/ui/button.svelte';
@@ -1152,26 +1151,27 @@
 		uploadProgress = 0;
 		uploadFileLabel = list.length > 1 ? `0/${list.length}` : list[0]?.name || '';
 		const controller = new AbortController();
-		const handle = uploadMediaFilesHandle(list, {
-			formActionUrl: '?/upload',
-			folder: data.currentFolder?._id || 'global',
-			// Sequential multi-file for accurate per-file progress labels
-			sequential: list.length > 1,
-			onProgress: (percent) => {
-				uploadProgress = percent;
-			},
-			onFileProgress: (fp) => {
-				uploadProgress = fp.overallPercent;
-				uploadFileLabel =
-					list.length > 1 ? `${fp.fileIndex + 1}/${fp.fileCount}: ${fp.fileName}` : fp.fileName;
-			},
-			signal: controller.signal
-		});
-		uploadCancel = () => {
-			controller.abort();
-			handle.cancel();
-		};
 		try {
+			const { uploadMediaFilesHandle } = await import('@utils/media/upload-client');
+			const handle = uploadMediaFilesHandle(list, {
+				formActionUrl: '?/upload',
+				folder: data.currentFolder?._id || 'global',
+				// Sequential multi-file for accurate per-file progress labels
+				sequential: list.length > 1,
+				onProgress: (percent) => {
+					uploadProgress = percent;
+				},
+				onFileProgress: (fp) => {
+					uploadProgress = fp.overallPercent;
+					uploadFileLabel =
+						list.length > 1 ? `${fp.fileIndex + 1}/${fp.fileCount}: ${fp.fileName}` : fp.fileName;
+				},
+				signal: controller.signal
+			});
+			uploadCancel = () => {
+				controller.abort();
+				handle.cancel();
+			};
 			const result = await handle.promise;
 			if (result.aborted) {
 				toast.info('Upload cancelled');

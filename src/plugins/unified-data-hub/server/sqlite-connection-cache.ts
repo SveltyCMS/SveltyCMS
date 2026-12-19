@@ -99,8 +99,3 @@ export async function invalidateSqliteConnection(connectorId: string): Promise<v
     /* non-fatal */
   }
 }
-
-export async function clearAllSqliteConnections(): Promise<void> {
-  const ids = [...connections.keys()];
-  await Promise.all(ids.map((id) => invalidateSqliteConnection(id)));
-}

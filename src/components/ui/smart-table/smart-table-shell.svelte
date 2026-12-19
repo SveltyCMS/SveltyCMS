@@ -26,9 +26,9 @@ empty/loading, and pagination stay consistent.
 		SMART_TABLE_PAGINATION_BAR,
 		SMART_TABLE_SCROLL,
 		SMART_TABLE_SHELL,
+		SMART_TABLE_STATE_BODY,
 		SMART_TABLE_TOOLBAR
 	} from './chrome';
-	import SmartTableEmpty from './smart-table-empty.svelte';
 	import SmartTableLoading from './smart-table-loading.svelte';
 
 	let {
@@ -100,12 +100,25 @@ empty/loading, and pagination stay consistent.
 	{#if loading}
 		<SmartTableLoading />
 	{:else if empty}
-		<SmartTableEmpty
-			title={emptyTitle}
-			description={emptyDescription}
-			icon={emptyIcon}
-			action={emptyAction}
-		/>
+		<div class={SMART_TABLE_STATE_BODY} role="status" aria-live="polite">
+			<iconify-icon
+				icon={emptyIcon}
+				width="48"
+				class="text-surface-400 opacity-40 dark:text-surface-500"
+				aria-hidden="true"
+			></iconify-icon>
+			<div class="space-y-1">
+				<h3 class="text-base font-semibold text-surface-600 dark:text-surface-100">{emptyTitle}</h3>
+				{#if emptyDescription}
+					<p class="max-w-sm text-sm text-(--admin-text-muted)">{emptyDescription}</p>
+				{/if}
+			</div>
+			{#if emptyAction}
+				<div class="mt-2">
+					{@render emptyAction()}
+				</div>
+			{/if}
+		</div>
 	{:else if manageScroll}
 		<div class={cn(SMART_TABLE_SCROLL, scrollClass)}>
 			{@render children?.()}

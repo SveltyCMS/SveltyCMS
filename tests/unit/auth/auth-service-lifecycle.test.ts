@@ -101,7 +101,7 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: boundarySpies.invalidateSessionCache,
 }));
 

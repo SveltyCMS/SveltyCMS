@@ -55,7 +55,7 @@ const {
   invalidateSessionCache,
   invalidateUserSessionCaches,
   primeSessionMemoryCache,
-} = await import("@src/hooks/handle-authentication");
+} = await import("@src/databases/auth/session-cache");
 const { peekSessionUserSync } = await import("@src/hooks/handle-rate-limit");
 
 const SESSION_ID = "shared-session-id";

@@ -800,14 +800,43 @@ export class SystemNamespace {
     const { contentSystem } = await loadContentModule();
     return contentSystem.refresh(tenantId as string, skipReconciliation);
   }
+  async getPreference<T = unknown>(
+    key: string,
+    options: {
+      userId?: string;
+      scope?: "user" | "system";
+      tenantId?: string | null;
+    } = {},
+  ) {
+    if (!this._dbAdapter?.system?.preferences) {
+      return {
+        success: false as const,
+        message: "Preferences adapter not available",
+        error: { code: "DB_UNAVAILABLE", message: "Preferences adapter not available" },
+      };
+    }
+    const { userId, scope = "system", tenantId } = options;
+    return this._dbAdapter.system.preferences.get<T>(key, {
+      scope,
+      userId: userId as DatabaseId,
+      tenantId: tenantId as DatabaseId,
+    });
+  }
   async getPreferences(
     keys: string[],
     options: {
       userId?: string;
       scope?: "user" | "system";
-      tenantId?: string;
+      tenantId?: string | null;
     } = {},
   ) {
+    if (!this._dbAdapter?.system?.preferences) {
+      return {
+        success: false as const,
+        message: "Preferences adapter not available",
+        error: { code: "DB_UNAVAILABLE", message: "Preferences adapter not available" },
+      };
+    }
     const { userId, scope = "system", tenantId } = options;
     return this._dbAdapter.system.preferences.getMany(keys, {
       scope,
@@ -821,7 +850,7 @@ export class SystemNamespace {
     options: {
       userId?: string;
       scope?: "user" | "system";
-      tenantId?: string;
+      tenantId?: string | null;
     } = {},
   ) {
     const { userId, scope = "system", tenantId } = options;

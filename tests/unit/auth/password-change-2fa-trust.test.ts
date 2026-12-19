@@ -16,7 +16,7 @@ import type { DatabaseId } from "@src/databases/db-interface";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
 }));

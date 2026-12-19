@@ -32,6 +32,7 @@
 		access_saving,
 		access_title,
 		access_tab_admin,
+		access_tab_matrix,
 		access_tab_sso,
 		access_tab_website_tokens,
 		button_retry,
@@ -51,6 +52,7 @@
 
 	const loadWebsiteTokens = memoizeLazyLoader(() => import('./website-tokens.svelte'));
 	const loadSsoProviders = memoizeLazyLoader(() => import('./sso-providers.svelte'));
+	const loadAccessMatrix = memoizeLazyLoader(() => import('./access-matrix.svelte'));
 	import { globalLoadingStore, loadingOperations } from '@src/stores/loading-store.svelte.ts';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { logger } from '@utils/logger';
@@ -240,6 +242,17 @@
 					></iconify-icon>
 					{access_tab_sso()}
 				</Tabs.Trigger>
+				<Tabs.Trigger
+					value="5"
+					data-testid="access-tab-matrix"
+					aria-current={currentTab === '5' ? 'page' : undefined}
+					onpointerenter={() => void loadAccessMatrix()}
+					onfocus={() => void loadAccessMatrix()}
+				>
+					<iconify-icon icon="mdi:table-lock" width="18" height="18" aria-hidden="true"
+					></iconify-icon>
+					{access_tab_matrix()}
+				</Tabs.Trigger>
 
 				<!-- Admin-role hint lives in the tab strip: as a centered row inside
 				     the permissions tab it duplicated the page title block and pushed
@@ -330,6 +343,28 @@
 									>
 										<p class="text-sm text-(--admin-text-body)">
 											{dashboard_widget_failed_load({ component: access_tab_sso() })}
+										</p>
+										<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
+									</div>
+								{/snippet}
+							</svelte:boundary>
+						{/if}
+					</div>
+				</Tabs.Content>
+				<Tabs.Content value="5">
+					<div class="p-1.5 sm:p-2">
+						{#if currentTab === '5'}
+							<svelte:boundary>
+								{#await loadAccessMatrix() then { default: AccessMatrix }}
+									<AccessMatrix roleData={rolesData} {setRoleData} />
+								{/await}
+								{#snippet failed(_error, reset)}
+									<div
+										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+										role="alert"
+									>
+										<p class="text-sm text-(--admin-text-body)">
+											{dashboard_widget_failed_load({ component: access_tab_matrix() })}
 										</p>
 										<Button variant="surface" size="sm" onclick={reset}>{button_retry()}</Button>
 									</div>

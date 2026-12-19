@@ -16,11 +16,10 @@
  */
 
 import { getDbSafe } from "@src/databases/db";
-import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { LocalCMS } from "@src/services/sdk";
 import { matchesShareToken } from "@src/utils/media/sharing";
 import { isAppError, raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
-import type { DatabaseId } from "@src/content/types";
 import type { BaseEntity, CmsMediaMetadata } from "@src/databases/db-interface";
 import type { PageServerLoad } from "./$types";
 
@@ -67,15 +66,10 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
     }
 
     const dbAdapter = await getDbSafe();
-    // "bootstrap" is the closest closed-union system-scope reason for an
-    // anonymous, token-authorized read. The scope is minted here — it is never
-    // derived from request input — and the cross-tenant check below keeps it
-    // from widening access across tenant boundaries.
-    const result = await dbAdapter.crud.findOne<SharedMediaRecord>(
-      "media",
-      { _id: mediaId as DatabaseId },
-      withSystemScope("bootstrap"),
-    );
+    const cms = new LocalCMS(dbAdapter);
+    // Anonymous, capability-token-authorized lookup under the branded `bootstrap`
+    // system scope; the cross-tenant check below enforces tenant isolation.
+    const result = await cms.media.findSharedById<SharedMediaRecord>(mediaId);
 
     if (!result.success || !result.data) {
       raise(404, "Shared asset not found.");

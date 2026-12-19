@@ -20,7 +20,6 @@
 <script lang="ts">
 	// Native UI
 	import Dropdown from '@components/ui/dropdown.svelte';
-	import Seasons from '@src/components/system/icons/seasons.svelte';
 	import SveltyCMSLogoFull from '@src/components/system/icons/svelty-cms-logo-full.svelte';
 	// Paraglide Messages
 	import {
@@ -59,9 +58,12 @@
 
 	// SignIn is the default pane and stays static; SignUp backs the chooser's second
 	// lane and only mounts once the pane is active or the chooser warmed it, and the
-	// decorative version pill loads after first paint. Both stay out of the initial chunk.
+	// decorative version pill + seasonal overlay load after first paint.
 	const loadSignUp = memoizeLazyLoader(() => import('./components/sign-up.svelte'));
 	const loadVersionCheck = memoizeLazyLoader(() => import('@src/components/version-check.svelte'));
+	const loadSeasons = memoizeLazyLoader(
+		() => import('@src/components/system/icons/seasons.svelte')
+	);
 
 	// Props
 	const { data } = $props();
@@ -385,7 +387,11 @@
 		class:opacity-0={active === undefined}
 		class:opacity-100={active !== undefined}
 	>
-		<Seasons />
+		{#if versionCheckReady}
+			{#await loadSeasons() then { default: Seasons }}
+				<Seasons />
+			{/await}
+		{/if}
 	</div>
 
 	<!-- Database Error Display -->

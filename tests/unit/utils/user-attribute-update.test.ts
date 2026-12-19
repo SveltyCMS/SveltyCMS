@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
 
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
 }));

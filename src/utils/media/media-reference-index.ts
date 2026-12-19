@@ -52,7 +52,7 @@ function toStorageRelPath(value: string): string {
 }
 
 /** Extract every `/files/...` URL embedded in a string (plain text or HTML). */
-export function extractMediaUrls(value: string): string[] {
+function extractMediaUrls(value: string): string[] {
   if (!value.includes("/files/")) return [];
   const matches = value.match(MEDIA_URL_PATTERN);
   return matches ? [...new Set(matches)] : [];

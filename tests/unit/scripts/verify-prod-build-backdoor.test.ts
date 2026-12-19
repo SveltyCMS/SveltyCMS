@@ -278,6 +278,6 @@ describe("tenant-header reads in server chunks", () => {
     writeFileSync(join(dir, "a.js"), 'request.headers.get("x-tenant-id")');
     writeFileSync(join(dir, "b.js"), "export const ok=1;");
     const hits = scanTenantHeaderReads(collectFiles(dir, [".js"]));
-    expect(hits.map((h) => h.file.split("/").pop())).toEqual(["a.js"]);
+    expect(hits.map((h) => h.file.split(/[\\/]/).pop())).toEqual(["a.js"]);
   });
 });

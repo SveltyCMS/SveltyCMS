@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { handleAuthentication, clearAllSessionCaches } from "@src/hooks/handle-authentication";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
 import { dbAdapter } from "@src/databases/db";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/content/types";

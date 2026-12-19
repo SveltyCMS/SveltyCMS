@@ -42,6 +42,8 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 		scoreEntry
 	} from '@utils/command-palette';
 	import { page } from '$app/state';
+	import { focusTrap } from '@utils/runes/focus-trap.svelte';
+	import { useHotkeys } from '@utils/runes/use-hotkeys.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import {
@@ -220,13 +222,11 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 	let showShortcuts = $state(false);
 	let inputRef = $state<HTMLInputElement | null>(null);
 	let listElement = $state<HTMLDivElement | null>(null);
-	let panelElement = $state<HTMLDivElement | null>(null);
 	let isSearching = $state(false);
 	let prefersReducedMotion = $state(false);
 	let statusMessage = $state('');
 	let semanticEntries = $state<CommandPaletteEntry[]>([]);
 	let recents = $state(loadRecents(recentsKey()));
-	let previousFocus: HTMLElement | null = null;
 
 	const pathname = $derived(page.url.pathname);
 	const contextLabel = $derived(contextLabelFromPath(pathname));
@@ -407,11 +407,17 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 		selectedIndex = 0;
 		showShortcuts = false;
 		semanticEntries = [];
-		tick().then(() => {
-			previousFocus?.focus?.();
-			previousFocus = null;
-		});
 	}
+
+	useHotkeys(
+		{
+			escape: (event) => {
+				event.stopPropagation();
+				closePalette();
+			}
+		},
+		{ allowInInputs: true }
+	);
 
 	function executeItem(item: RankedPaletteItem) {
 		const triggerKey = item.triggerKey;
@@ -452,11 +458,6 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 
 	function handleKeyDown(event: KeyboardEvent) {
 		switch (event.key) {
-			case 'Escape':
-				event.preventDefault();
-				event.stopPropagation();
-				closePalette();
-				break;
 			case 'ArrowDown':
 				event.preventDefault();
 				if (rankedItems.length) {
@@ -477,24 +478,6 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 					activateItem(selectedIndex);
 				}
 				break;
-			case 'Tab': {
-				// Focus trap within panel
-				if (!panelElement) break;
-				const focusable = panelElement.querySelectorAll<HTMLElement>(
-					'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-				);
-				if (!focusable.length) break;
-				const first = focusable[0]!;
-				const last = focusable[focusable.length - 1]!;
-				if (event.shiftKey && document.activeElement === first) {
-					event.preventDefault();
-					last.focus();
-				} else if (!event.shiftKey && document.activeElement === last) {
-					event.preventDefault();
-					first.focus();
-				}
-				break;
-			}
 			default: {
 				// Number keys 1–9 jump to result when not typing modifiers
 				if (
@@ -551,7 +534,6 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 	});
 
 	onMount(() => {
-		previousFocus = document.activeElement as HTMLElement | null;
 		const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
 		prefersReducedMotion = mq.matches;
 		const onMq = (e: MediaQueryListEvent) => {
@@ -586,7 +568,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 
 <!-- Panel -->
 <div
-	bind:this={panelElement}
+	{@attach focusTrap()}
 	class="command-palette fixed inset-x-0 top-[18%] z-1001 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded border border-surface-500/30 bg-surface-500/10 shadow-2xl dark:border-surface-600 dark:bg-surface-900"
 	role="dialog"
 	aria-modal="true"

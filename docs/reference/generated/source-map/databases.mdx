@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-156 files in the `databases` area.
+158 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -48,6 +48,7 @@ tags:
 | `src/databases/auth/role-permissions-reconcile.ts` | One-time upgrade for pristine built-in role permission sets. |
 | `src/databases/auth/role-resolution.ts` | Maps a requested role name onto a role that actually exists. |
 | `src/databases/auth/saml-auth.ts` | Core SAML 2.0 / Enterprise SSO Integration using @node-saml/node-saml. |
+| `src/databases/auth/session-cache.ts` | In-memory and distributed session cache coordination for authentication. |
 | `src/databases/auth/session-manager.ts` | Session persistence management |
 | `src/databases/auth/session-permissions.ts` | Keeps a live session's permission mask in step with the current |
 | `src/databases/auth/session-user.ts` | Credential-free session user snapshots and session anomaly evaluation. |
@@ -96,6 +97,7 @@ tags:
 | `src/databases/core/sql-json-patch.ts` | JSON partial-update and RFC 7396 hydration pipelines for SQL database adapters. |
 | `src/databases/core/sql-page-runner.ts` | Keyset-pagination and row estimation runner for SQL database adapters. |
 | `src/databases/core/sql-query-builder.ts` | Dialect-parameterized QueryBuilder implementation shared by the SQLite, |
+| `src/databases/core/sql-transaction-module.ts` | Shared transaction module for SQL database adapters (PostgreSQL, |
 | `src/databases/core/sql-upsert.ts` | Shared SQL upsert and conflict-resolution pipeline for SQL database adapters. |
 | `src/databases/core/sql-values.ts` | Value normalization, preparation, and default synthesizing for SQL database writes. |
 | `src/databases/core/sql-wire-stream.ts` | Native direct-to-wire read streaming for SQL database adapters. |
@@ -116,7 +118,7 @@ tags:
 | `src/databases/mariadb/mariadb-wire-stream.ts` | Direct-to-Wire SQL query generation and execution for MariaDB. |
 | `src/databases/mariadb/schema-sync.ts` | MariaDB table provisioning, column materialization, and composite index management. |
 | `src/databases/mariadb/schema.ts` | Drizzle schema definitions for MariaDB tables |
-| `src/databases/mariadb/transaction-module.ts` | Transaction module for MariaDB with connection-bound domain scoping, |
+| `src/databases/mariadb/transaction-module.ts` | MariaDB transaction dialect delegating shared lifecycle and |
 | `src/databases/migration-lock.ts` | Prevents concurrent schema migrations across multiple server instances. |
 | `src/databases/mongodb/adapter-core.ts` | Core functionality shared across MongoDB adapter modules. |
 | `src/databases/mongodb/auth-api-key.ts` | MongoDB schema and adapter for API key operations. |
@@ -157,7 +159,7 @@ tags:
 | `src/databases/postgresql/schema.ts` | Drizzle schema definitions for PostgreSQL tables |
 | `src/databases/postgresql/statement-warmup.ts` | Phase-1 boot statement warm-up for PostgreSQL prepared statements. |
 | `src/databases/postgresql/tenant-pool.ts` | Dedicated PostgreSQL per-tenant connection pool manager. |
-| `src/databases/postgresql/transaction-module.ts` | Transaction module for PostgreSQL with connection-bound domain scoping, |
+| `src/databases/postgresql/transaction-module.ts` | PostgreSQL transaction dialect delegating shared lifecycle, |
 | `src/databases/postgresql/update-templates.ts` | Prepared SQL UPDATE and VALUES-join batch UPDATE template generation and execution. |
 | `src/databases/private-config-schema.ts` | Defines the validation schema for private application configuration. |
 | `src/databases/public-config-schema.ts` | Defines the validation schema for public application configuration. |
@@ -172,7 +174,7 @@ tags:
 | `src/databases/sqlite/schema.ts` | Drizzle schema definitions for SQLite tables |
 | `src/databases/sqlite/sqlite-adapter.ts` | Standard SQLite database adapter for SveltyCMS. |
 | `src/databases/sqlite/sqlite-wire-stream.ts` | Direct-to-Wire SQL query generation and execution for SQLite. |
-| `src/databases/sqlite/transaction-module.ts` | Transaction module for SQLite with connection-bound domain scoping, |
+| `src/databases/sqlite/transaction-module.ts` | SQLite transaction dialect delegating shared lifecycle and domain |
 | `src/databases/sqlite/write-batcher.ts` | Group-commit batcher for the SQLite single-writer path. |
 | `src/databases/sqlite/write-mutex.ts` | Single-writer mutex shared by every SQLite adapter instance. |
 | `src/databases/system-schema-spec.ts` | Single source of truth for the SveltyCMS relational system schema. |

@@ -32,7 +32,7 @@
 	import { contentLanguage } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import Button from '@components/ui/button.svelte';
-	import TranslationStatus from '@src/components/collection-display/translation-status.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import Toggle from '@components/ui/toggle.svelte';
 	import { formatDateTime } from '@utils/format-date';
 	import type { CollectionEntry, FieldInstance } from '@src/content/types';
@@ -47,7 +47,6 @@
 	import { setCollectionValue, collections } from '@src/stores/collection-store.svelte';
 	import { modeTransitionGuard } from '@src/stores/mode-transition-guard.svelte';
 	import { screen } from '@src/stores/screen-size-store.svelte';
-	import { deleteCurrentEntry, saveEntry } from '@utils/entry-actions';
 	import { getFieldName } from '@utils/schema/field-utils';
 	// --- Derived from page & stores ---
 	import { logger } from '@utils/logger';
@@ -61,6 +60,10 @@
 	// Stores
 	import { page } from '$app/state';
 	import Slot from '@src/components/system/slot.svelte';
+
+	const loadTranslationStatus = memoizeLazyLoader(
+		() => import('@src/components/collection-display/translation-status.svelte')
+	);
 
 	// --- Derived from page & stores ---
 	let user = $derived(page.data.layoutUser ?? page.data.user);
@@ -381,6 +384,7 @@
 		}
 		dataToSave.updatedBy = getDisplayName(user?.username);
 
+		const { saveEntry } = await import('@utils/entry-actions');
 		const success = await saveEntry(dataToSave);
 		if (!success) {
 			return;
@@ -444,8 +448,9 @@
 		navigationManager.toList();
 	}
 
-	function openDelete(): void {
-		deleteCurrentEntry(isAdmin);
+	async function openDelete(): Promise<void> {
+		const { deleteCurrentEntry } = await import('@utils/entry-actions');
+		await deleteCurrentEntry(isAdmin);
 	}
 
 	function openClone(): void {
@@ -550,7 +555,9 @@
 	<div class="flex items-center gap-1.5 shrink-0">
 		{#if !isDesktop}
 			{#if showMore}
-				<TranslationStatus />
+				{#await loadTranslationStatus() then { default: TranslationStatus }}
+					<TranslationStatus />
+				{/await}
 				{#if ['edit', 'create'].includes(currentMode)}
 					<Button
 						variant="tertiary"
@@ -571,7 +578,9 @@
 					<iconify-icon icon="material-symbols:filter-list-rounded" width="30"></iconify-icon>
 				</Button>
 			{:else}
-				<TranslationStatus />
+				{#await loadTranslationStatus() then { default: TranslationStatus }}
+					<TranslationStatus />
+				{/await}
 
 				{#if ['edit', 'create'].includes(currentMode)}
 					{#if showNextButton}
@@ -602,7 +611,9 @@
 			{/if}
 		{:else}
 			<!-- Desktop: Translation status visible by default -->
-			<TranslationStatus />
+			{#await loadTranslationStatus() then { default: TranslationStatus }}
+				<TranslationStatus />
+			{/await}
 		{/if}
 
 		{#if !ui.wizard.headerActionButton}

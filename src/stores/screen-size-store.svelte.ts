@@ -13,7 +13,7 @@ export enum ScreenSize {
   XXL = "2xl",
 }
 
-export const BREAKPOINTS: Record<ScreenSize, number> = {
+const BREAKPOINTS: Record<ScreenSize, number> = {
   [ScreenSize.XS]: 0,
   [ScreenSize.SM]: 640,
   [ScreenSize.MD]: 768,

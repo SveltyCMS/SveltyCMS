@@ -49,6 +49,7 @@ import { isPublishTransition } from "@src/services/sdk/namespaces/collections/bu
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
+import { createZipArchive, extractZipArchive } from "@utils/archive.server";
 
 const loadEventBusModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/background/automation/event-bus"),
@@ -530,6 +531,73 @@ export class ContentPackageService {
     }
 
     return pkg;
+  }
+
+  /**
+   * Serializes a {@link ContentPackage} into a portable `.svelty-content-package` ZIP archive.
+   *
+   * Uses Bun v1.5.0's native `Bun.Archive` on Bun and falls back to `node:zlib` on Node.js.
+   */
+  public async packPackage(pkg: ContentPackage): Promise<Uint8Array> {
+    const entries: Record<string, string> = {
+      "manifest.json": JSON.stringify(pkg.manifest, null, 2),
+      "relations/relation-map.json": JSON.stringify(pkg.relationMap, null, 2),
+      "media/media-map.json": JSON.stringify(pkg.mediaMap, null, 2),
+      "checksums.json": JSON.stringify(pkg.checksums, null, 2),
+    };
+
+    for (const [colName, ndjson] of Object.entries(pkg.collections)) {
+      entries[`collections/${colName}.ndjson`] = ndjson;
+    }
+
+    return createZipArchive(entries);
+  }
+
+  /**
+   * Extracts a `.svelty-content-package` ZIP archive back into a {@link ContentPackage}.
+   *
+   * Enforces path-traversal protection and archive size caps via `extractZipArchive`.
+   */
+  public async unpackPackage(archiveBytes: Uint8Array): Promise<ContentPackage> {
+    const files = await extractZipArchive(archiveBytes);
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+
+    const manifestBytes = files.get("manifest.json");
+    if (!manifestBytes) {
+      throw new Error("Invalid content package archive: manifest.json is missing.");
+    }
+
+    const manifest = JSON.parse(decoder.decode(manifestBytes)) as ContentPackageManifest;
+    const collections: Record<string, string> = {};
+    for (const [entryPath, bytes] of files) {
+      if (entryPath.startsWith("collections/") && entryPath.endsWith(".ndjson")) {
+        const colName = entryPath.slice("collections/".length, -".ndjson".length);
+        if (colName.length > 0 && !colName.includes("/")) {
+          collections[colName] = decoder.decode(bytes);
+        }
+      }
+    }
+
+    const relationBytes = files.get("relations/relation-map.json");
+    const mediaBytes = files.get("media/media-map.json");
+    const checksumsBytes = files.get("checksums.json");
+
+    return {
+      manifest,
+      collections,
+      relationMap: relationBytes
+        ? (JSON.parse(decoder.decode(relationBytes)) as Record<string, Record<string, string>>)
+        : {},
+      mediaMap: mediaBytes
+        ? (JSON.parse(decoder.decode(mediaBytes)) as Record<
+            string,
+            { url: string; alt?: string; mimeType?: string }
+          >)
+        : {},
+      checksums: checksumsBytes
+        ? (JSON.parse(decoder.decode(checksumsBytes)) as Record<string, string>)
+        : (manifest.checksums ?? {}),
+    };
   }
 
   // =========================================================================

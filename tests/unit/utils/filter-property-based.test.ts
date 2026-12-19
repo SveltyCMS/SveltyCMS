@@ -18,7 +18,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { Schema } from "@src/content/types";
 import type { BooleanFilterGroup } from "@utils/boolean-filter";
 import { stableSerialize } from "@utils/collection-query-filter-meta";

@@ -9,7 +9,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { scanRouteSource } from "../../../scripts/check/check-route-efficiency";
+import {
+  evaluateRouteEfficiencyGate,
+  parseMaxAdvisoriesArg,
+  scanRouteSource,
+  type Violation,
+} from "../../../scripts/check/check-route-efficiency";
 
 const ROUTE = "src/routes/(app)/dashboard/+page.server.ts";
 
@@ -140,5 +145,60 @@ describe("sequential await waterfall", () => {
     const violations = scanRouteSource(ROUTE, source);
 
     expect(violations.map((violation) => violation.line)).toEqual([1, 6]);
+  });
+});
+
+describe("--max-advisories threshold gate", () => {
+  const advisoryViolation: Violation = {
+    file: ROUTE,
+    line: 10,
+    type: "DIRECT_DB_ACCESS",
+    severity: "advisory",
+    message: "Direct dbAdapter call detected.",
+  };
+
+  const criticalViolation: Violation = {
+    file: ROUTE,
+    line: 12,
+    type: "DIRECT_DB_ACCESS",
+    severity: "critical",
+    message: "Critical violation.",
+  };
+
+  it("parses --max-advisories=<N> and --max-advisories <N> arguments", () => {
+    expect(parseMaxAdvisoriesArg([])).toBeUndefined();
+    expect(parseMaxAdvisoriesArg(["--check"])).toBeUndefined();
+    expect(parseMaxAdvisoriesArg(["--max-advisories=0"])).toBe(0);
+    expect(parseMaxAdvisoriesArg(["--check", "--max-advisories=12"])).toBe(12);
+    expect(parseMaxAdvisoriesArg(["--max-advisories", "5"])).toBe(5);
+    expect(() => parseMaxAdvisoriesArg(["--max-advisories=-1"])).toThrow(
+      /Invalid --max-advisories/,
+    );
+    expect(() => parseMaxAdvisoriesArg(["--max-advisories=abc"])).toThrow(
+      /Invalid --max-advisories/,
+    );
+    expect(() => parseMaxAdvisoriesArg(["--max-advisories="])).toThrow(/Invalid --max-advisories/);
+  });
+
+  it("passes when advisory count is at or below --max-advisories and fails above it", () => {
+    const twoAdvisories = [advisoryViolation, advisoryViolation];
+
+    expect(evaluateRouteEfficiencyGate(twoAdvisories, { maxAdvisories: 2 }).passed).toBe(true);
+    expect(evaluateRouteEfficiencyGate(twoAdvisories, { maxAdvisories: 5 }).passed).toBe(true);
+
+    const over = evaluateRouteEfficiencyGate(twoAdvisories, { maxAdvisories: 1 });
+    expect(over.passed).toBe(false);
+    expect(over.advisoryCount).toBe(2);
+    expect(over.reasons[0]).toContain("2 advisory violation(s) exceed --max-advisories=1");
+  });
+
+  it("still fails --check on critical violations regardless of --max-advisories", () => {
+    const verdict = evaluateRouteEfficiencyGate([criticalViolation], {
+      isCheck: true,
+      maxAdvisories: 10,
+    });
+    expect(verdict.passed).toBe(false);
+    expect(verdict.criticalCount).toBe(1);
+    expect(verdict.reasons[0]).toContain("1 critical route efficiency violation");
   });
 });

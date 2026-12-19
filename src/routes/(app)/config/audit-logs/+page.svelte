@@ -6,7 +6,8 @@
 Features:
 - Strict RBAC (`config:audit`) enforced on server load and verify action
 - Search + filters for actor, event type, IP address, and date range
-- Client-side CSV and JSON export of the filtered audit records
+- Client-side CSV and signed compliance JSON export with SHA-256 chain proof manifest
+- Structured field-level `before -> after` diff viewer with redacted secret badges
 - Cryptographic hash-chain integrity verification (`Verify Chain`)
 - Responsive AdminPageShell + AdminCard layout with native UI controls
 -->
@@ -19,6 +20,22 @@ Features:
 	import Select from '@components/ui/select.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import { formatDateTime } from '@utils/format-date';
+	import { nowISODateString } from '@utils/date';
+	import {
+		audit_logs_badge_redacted,
+		audit_logs_col_details,
+		audit_logs_field_change_plural,
+		audit_logs_field_change_singular,
+		audit_logs_field_changes_heading,
+		audit_logs_metadata_heading
+	} from '@src/paraglide/messages';
+
+	interface AuditFieldDiffItem {
+		field: string;
+		before: unknown;
+		after: unknown;
+		redacted: boolean;
+	}
 
 	interface AuditLogRow {
 		_id?: string;
@@ -32,12 +49,17 @@ Features:
 		targetType?: string;
 		targetId?: string;
 		timestamp?: string;
+		details?: Record<string, unknown>;
+		chainHash?: string;
+		hash?: string;
+		previousHash?: string;
 	}
 
 	interface ChainVerification {
 		valid: boolean;
 		checked?: number;
 		totalEntries?: number;
+		headHash?: string | null;
 		brokenAt?: number | string | null;
 		message?: string;
 	}
@@ -65,6 +87,7 @@ Features:
 	} = $props();
 
 	let verifying = $state(false);
+	let expandedRows = $state<Record<string, boolean>>({});
 	let search = $derived(data.filters.search);
 	let actor = $derived(data.filters.actor);
 	let eventType = $derived(data.filters.eventType);
@@ -108,10 +131,106 @@ Features:
 		URL.revokeObjectURL(url);
 	}
 
+	function toggleRowDetails(rowKey: string) {
+		expandedRows = {
+			...expandedRows,
+			[rowKey]: !expandedRows[rowKey]
+		};
+	}
+
+	function extractFieldDiffs(details?: Record<string, unknown>): AuditFieldDiffItem[] {
+		if (!details || typeof details !== 'object') return [];
+		const raw = details.diff ?? details.changes;
+		if (!raw) return [];
+
+		if (Array.isArray(raw)) {
+			const items: AuditFieldDiffItem[] = [];
+			for (const entry of raw) {
+				if (!entry || typeof entry !== 'object') continue;
+				const rec = entry as Record<string, unknown>;
+				if (typeof rec.field !== 'string' || !rec.field) continue;
+				const before = rec.before;
+				const after = rec.after;
+				items.push({
+					field: rec.field,
+					before,
+					after,
+					redacted: rec.redacted === true || before === '[REDACTED]' || after === '[REDACTED]'
+				});
+			}
+			return items;
+		}
+
+		if (typeof raw === 'object') {
+			const items: AuditFieldDiffItem[] = [];
+			for (const [field, change] of Object.entries(raw as Record<string, unknown>)) {
+				if (!change || typeof change !== 'object') continue;
+				const rec = change as Record<string, unknown>;
+				const before = 'before' in rec ? rec.before : rec.old;
+				const after = 'after' in rec ? rec.after : rec.new;
+				items.push({
+					field,
+					before,
+					after,
+					redacted: rec.redacted === true || before === '[REDACTED]' || after === '[REDACTED]'
+				});
+			}
+			return items;
+		}
+
+		return [];
+	}
+
+	function getRemainingDetails(details?: Record<string, unknown>): Record<string, unknown> | null {
+		if (!details || typeof details !== 'object') return null;
+		const rest: Record<string, unknown> = {};
+		let hasKeys = false;
+		for (const [key, value] of Object.entries(details)) {
+			if (key === 'diff' || key === 'changes') continue;
+			rest[key] = value;
+			hasKeys = true;
+		}
+		return hasKeys ? rest : null;
+	}
+
+	function formatDiffValue(value: unknown, maxLen = 64): string {
+		if (value === undefined) return '∅';
+		if (value === null) return 'null';
+		const formatted =
+			typeof value === 'string'
+				? value
+				: typeof value === 'number' || typeof value === 'boolean'
+					? String(value)
+					: JSON.stringify(value);
+		return formatted.length > maxLen ? `${formatted.slice(0, maxLen)}…` : formatted;
+	}
+
+	function resolveExportHeadHash(rows: AuditLogRow[]): string | null {
+		if (verification?.headHash) return verification.headHash;
+		for (const row of rows) {
+			const hash = row.chainHash ?? row.hash;
+			if (typeof hash === 'string' && hash.length > 0) return hash;
+		}
+		return null;
+	}
+
 	function exportJson() {
+		const verified = Boolean(verification?.valid);
+		const manifest = {
+			schemaVersion: '1.0.0',
+			exportedAt: nowISODateString(),
+			entryCount: data.logs.length,
+			chainVerification: {
+				verified,
+				headHash: resolveExportHeadHash(data.logs),
+				checkedEntries:
+					verification?.checked ?? verification?.totalEntries ?? (verified ? data.logs.length : 0)
+			},
+			entries: data.logs
+		};
 		downloadFile(
 			'sveltycms-audit-logs.json',
-			JSON.stringify(data.logs, null, 2),
+			JSON.stringify(manifest, null, 2),
 			'application/json;charset=utf-8'
 		);
 	}
@@ -264,13 +383,14 @@ Features:
 						<th class="px-4 py-3 text-start">Action</th>
 						<th class="px-4 py-3 text-start">IP</th>
 						<th class="px-4 py-3 text-start">Result</th>
+						<th class="px-4 py-3 text-end">{audit_logs_col_details()}</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-(--admin-border-default)">
 					{#if data.logs.length === 0}
 						<tr>
 							<td
-								colspan="6"
+								colspan="7"
 								class="px-4 py-10 text-center text-sm text-surface-600 dark:text-surface-400"
 							>
 								No audit log entries match the current filters.
@@ -278,6 +398,11 @@ Features:
 						</tr>
 					{:else}
 						{#each data.logs as row, idx (row._id ?? `${row.timestamp}-${idx}`)}
+							{@const rowKey = row._id ?? `${row.timestamp}-${idx}`}
+							{@const diffs = extractFieldDiffs(row.details)}
+							{@const extraDetails = getRemainingDetails(row.details)}
+							{@const hasDetails = diffs.length > 0 || extraDetails !== null}
+							{@const isExpanded = Boolean(expandedRows[rowKey])}
 							<tr class="hover:bg-surface-500/10">
 								<td
 									class="whitespace-nowrap px-4 py-3 text-xs text-surface-600 dark:text-surface-400"
@@ -293,8 +418,20 @@ Features:
 								<td class="whitespace-nowrap px-4 py-3">
 									<Badge variant="surface">{row.eventType}</Badge>
 								</td>
-								<td class="px-4 py-3 max-w-md truncate" title={row.action}>
-									{row.action || '—'}
+								<td class="px-4 py-3 max-w-md">
+									<div class="truncate" title={row.action}>{row.action || '—'}</div>
+									{#if diffs.length > 0}
+										<div class="mt-1 flex flex-wrap items-center gap-1">
+											<Badge variant="tertiary">
+												{diffs.length === 1
+													? audit_logs_field_change_singular({ count: diffs.length })
+													: audit_logs_field_change_plural({ count: diffs.length })}
+											</Badge>
+											{#if diffs.some((d) => d.redacted)}
+												<Badge variant="warning">{audit_logs_badge_redacted()}</Badge>
+											{/if}
+										</div>
+									{/if}
 								</td>
 								<td
 									class="whitespace-nowrap px-4 py-3 font-mono text-xs text-surface-600 dark:text-surface-400"
@@ -310,7 +447,91 @@ Features:
 										{row.result || 'success'}
 									</Badge>
 								</td>
+								<td class="whitespace-nowrap px-4 py-3 text-end">
+									{#if hasDetails}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => toggleRowDetails(rowKey)}
+											aria-expanded={isExpanded}
+											aria-label={isExpanded
+												? 'Hide audit entry details'
+												: 'Show audit entry details'}
+											data-testid="audit-toggle-details"
+										>
+											<iconify-icon
+												icon={isExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+												class="me-1"
+											></iconify-icon>
+											{isExpanded ? 'Hide' : 'Details'}
+										</Button>
+									{:else}
+										<span class="text-xs text-surface-500">—</span>
+									{/if}
+								</td>
 							</tr>
+							{#if isExpanded && hasDetails}
+								<tr class="bg-surface-500/10" data-testid="audit-entry-details">
+									<td colspan="7" class="px-4 py-3">
+										<div class="flex flex-col gap-3">
+											{#if diffs.length > 0}
+												<div class="flex flex-col gap-1.5" data-testid="audit-diff-list">
+													<div
+														class="text-xs font-semibold uppercase tracking-wider text-surface-600 dark:text-surface-400"
+													>
+														{audit_logs_field_changes_heading()}
+													</div>
+													<div class="flex flex-col gap-1.5">
+														{#each diffs as diff (diff.field)}
+															<div
+																class="flex flex-wrap items-center gap-2 rounded border border-surface-500/30 bg-surface-500/10 px-2.5 py-1.5 text-xs"
+																data-testid="audit-diff-row"
+															>
+																<span class="font-mono font-semibold text-(--admin-text-body)">
+																	{diff.field}
+																</span>
+																<span
+																	class="rounded border border-error-500/30 bg-error-500/10 px-1.5 py-0.5 font-mono text-error-500 dark:bg-error-900/20 dark:text-error-400"
+																	title={String(diff.before ?? '')}
+																>
+																	{formatDiffValue(diff.before)}
+																</span>
+																<span class="text-surface-500 rtl:-scale-x-100" aria-hidden="true">
+																	→
+																</span>
+																<span
+																	class="rounded border border-success-500/30 bg-success-500/10 px-1.5 py-0.5 font-mono text-success-500 dark:bg-success-900/20 dark:text-success-400"
+																	title={String(diff.after ?? '')}
+																>
+																	{formatDiffValue(diff.after)}
+																</span>
+																{#if diff.redacted}
+																	<Badge variant="warning">{audit_logs_badge_redacted()}</Badge>
+																{/if}
+															</div>
+														{/each}
+													</div>
+												</div>
+											{/if}
+											{#if extraDetails}
+												<div class="flex flex-col gap-1">
+													<div
+														class="text-xs font-semibold uppercase tracking-wider text-surface-600 dark:text-surface-400"
+													>
+														{audit_logs_metadata_heading()}
+													</div>
+													<pre
+														class="overflow-x-auto rounded border border-surface-500/30 bg-surface-500/10 p-2 font-mono text-xs text-(--admin-text-body)">{JSON.stringify(
+															extraDetails,
+															null,
+															2
+														)}</pre>
+												</div>
+											{/if}
+										</div>
+									</td>
+								</tr>
+							{/if}
 						{/each}
 					{/if}
 				</tbody>

@@ -49,24 +49,6 @@ export interface ModelInfo {
   loaded: boolean;
 }
 
-/** Registry of models the AI Client knows how to load and run. */
-export const MODEL_REGISTRY: ModelInfo[] = [
-  {
-    id: "mobilenet-v3-256",
-    name: "MobileNetV3 (256px)",
-    sizeMb: 4.5,
-    accelerator: "webgpu",
-    loaded: false,
-  },
-  {
-    id: "embedding-gemma-384",
-    name: "EmbeddingGemma (384d)",
-    sizeMb: 18,
-    accelerator: "webgpu",
-    loaded: false,
-  },
-];
-
 // ─── Capability Report ──────────────────────────────────────────────────────
 
 /** What the client browser + environment supports. */

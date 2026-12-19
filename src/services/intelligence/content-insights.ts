@@ -1,167 +1,28 @@
 /**
  * @file src/services/intelligence/content-insights.ts
- * @description Content intelligence service — smart defaults, similarity suggestions,
- * auto-tagging, and content quality scoring. NPU-accelerated via Ollama when available.
+ * @description Content intelligence service — auto-tagging via Ollama NPU or keyword extraction.
  *
  * ### Features:
- * - ContentSimilarity: "Editors who worked on X also edited Y" via semantic index
- * - SmartFieldDefaults: Suggest field values based on previous entries in the collection
  * - AutoTagging: Generate tags from content analysis (Ollama NPU or keyword extraction)
- * - ContentQualityScore: Analyze readability, completeness, and suggest improvements
  *
  * ### Privacy: All analysis is server-side, tenant-isolated, zero PII exposure.
  */
 
-import type { DatabaseId } from "@src/databases/db-interface";
-import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { getPrivateSetting } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { safeFetch, validateEgressUrl } from "@utils/egress-guard";
-import { getHotCollections } from "./behavioral-learner";
-import { lazyModule } from "@utils/lazy-module";
 
 /** Tag generation is a best-effort enrichment — keep the bound tight. */
 const TAG_TIMEOUT_MS = 5_000;
 const TAG_MAX_RESPONSE_BYTES = 1024 * 1024;
 
-const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
-
 // ─── Types ────────────────────────────────────────────────────────────────
-
-export interface ContentSuggestion {
-  entryId: string;
-  title: string;
-  score: number; // 0–1 similarity
-  reason: string;
-}
-
-export interface FieldDefault {
-  fieldName: string;
-  suggestedValue: string;
-  confidence: number; // 0–1
-  basedOn: number; // sample size
-}
 
 export interface TagSuggestion {
   tag: string;
   confidence: number; // 0–1
   source: "ai" | "keyword";
-}
-
-export interface QualityScore {
-  overall: number; // 0–100
-  readability: number;
-  completeness: number;
-  seo: number;
-  suggestions: string[];
-}
-
-// ─── Content Similarity ───────────────────────────────────────────────────
-
-/**
- * Find similar entries to the one being edited.
- * Uses the semantic index for embedding-based similarity when available,
- * falls back to keyword overlap.
- */
-export async function findSimilarEntries(
-  collectionId: string,
-  entryId: string,
-  limit = 5,
-  tenantId?: DatabaseId | null,
-): Promise<ContentSuggestion[]> {
-  try {
-    const { semanticSearch } = await import("./semantic-index");
-
-    // Get current entry text for query
-    const { dbAdapter } = await loadDbModule();
-    const entry = await dbAdapter?.crud?.findOne(
-      collectionId,
-      { _id: entryId as DatabaseId },
-      tenantId ? { tenantId } : withSystemScope("bootstrap"),
-    );
-
-    if (!entry?.success || !entry.data) return [];
-
-    const entryData = entry.data as unknown as Record<string, unknown>;
-    const queryText = [entryData.title, entryData.description, entryData.excerpt]
-      .filter(Boolean)
-      .join(" ");
-
-    if (!queryText) return [];
-
-    // Search semantic index for similar entries
-    const results = await semanticSearch(queryText, {
-      limit: limit + 1, // +1 to exclude self
-      types: ["entry"],
-      collectionId,
-      minScore: 0.2,
-      ...(tenantId ? { tenantId } : {}),
-    });
-
-    return results
-      .filter((r) => r.id !== `entry:${collectionId}:${entryId}`)
-      .slice(0, limit)
-      .map((r) => ({
-        entryId: r.id.replace(`entry:${collectionId}:`, ""),
-        title: r.title,
-        score: r.score,
-        reason: r.matchType === "semantic" ? "Similar content" : "Keyword match",
-      }));
-  } catch {
-    return [];
-  }
-}
-
-// ─── Smart Field Defaults ─────────────────────────────────────────────────
-
-/**
- * Suggest default field values based on patterns in existing entries.
- * Learns from the most recent entries in the collection.
- */
-export async function suggestFieldDefaults(
-  collectionId: string,
-  fieldName: string,
-  limit = 20,
-  tenantId?: DatabaseId | null,
-): Promise<FieldDefault | null> {
-  try {
-    const { dbAdapter } = await loadDbModule();
-    const result = await dbAdapter?.crud?.findMany(
-      collectionId,
-      {},
-      {
-        limit,
-        sort: { updatedAt: "desc" },
-        ...(tenantId ? { tenantId } : withSystemScope("bootstrap")),
-      },
-    );
-
-    if (!result?.success || !result.data?.length) return null;
-
-    const values = (result.data as unknown as Record<string, unknown>[])
-      .map((item) => item[fieldName])
-      .filter((v): v is string => typeof v === "string" && v.length > 0);
-
-    if (values.length < 2) return null;
-
-    // Find most common value
-    const freq = new Map<string, number>();
-    for (const v of values) {
-      freq.set(v, (freq.get(v) || 0) + 1);
-    }
-
-    const [suggestedValue, count] = [...freq.entries()].sort((a, b) => b[1] - a[1])[0];
-
-    return {
-      fieldName,
-      suggestedValue,
-      confidence: Math.min(1, count / values.length),
-      basedOn: values.length,
-    };
-  } catch {
-    return null;
-  }
 }
 
 // ─── Auto-Tagging ─────────────────────────────────────────────────────────
@@ -318,148 +179,4 @@ export async function generateTags(
       confidence: Math.min(1, count / Math.max(1, words.length / 10)),
       source: "keyword" as const,
     }));
-}
-
-// ─── Content Quality Scoring ──────────────────────────────────────────────
-
-/**
- * Score content quality across multiple dimensions.
- * Returns 0–100 overall score with per-dimension breakdowns and suggestions.
- */
-export function scoreContentQuality(content: {
-  title?: string;
-  body?: string;
-  description?: string;
-  hasImage?: boolean;
-  hasTags?: boolean;
-  wordCount?: number;
-}): QualityScore {
-  const suggestions: string[] = [];
-  let readability = 60;
-  let completeness = 50;
-  let seo = 40;
-
-  // Readability: penalize very short or very long content
-  const wc = content.wordCount || content.body?.split(/\s+/)?.length || 0;
-  if (wc < 50) {
-    readability -= 20;
-    suggestions.push("Content is very short. Consider adding more detail.");
-  } else if (wc > 2000) {
-    readability -= 10;
-    suggestions.push("Content is quite long. Consider breaking into sections.");
-  } else if (wc >= 200) {
-    readability += 20;
-  }
-
-  // Title quality
-  if (!content.title || content.title.length < 5) {
-    completeness -= 25;
-    suggestions.push("Add a descriptive title (at least 5 characters).");
-  } else if (content.title.length > 20) {
-    completeness += 15;
-    seo += 15;
-  }
-
-  // Description quality
-  if (!content.description || content.description.length < 20) {
-    seo -= 25;
-    suggestions.push("Add a meta description (at least 20 characters) for SEO.");
-  } else if (content.description.length > 50) {
-    seo += 20;
-    completeness += 10;
-  }
-
-  // Rich media
-  if (content.hasImage) {
-    completeness += 15;
-    suggestions.push("✅ Good: Content has an image.");
-  } else {
-    suggestions.push("Consider adding a featured image for better engagement.");
-  }
-
-  // Tags
-  if (content.hasTags) {
-    completeness += 10;
-  } else {
-    suggestions.push("Add tags to improve content discoverability.");
-  }
-
-  // Clamp scores
-  readability = Math.max(0, Math.min(100, readability));
-  completeness = Math.max(0, Math.min(100, completeness));
-  seo = Math.max(0, Math.min(100, seo));
-
-  const overall = Math.round((readability + completeness + seo) / 3);
-
-  return { overall, readability, completeness, seo, suggestions };
-}
-
-// ─── Adaptive UI Ordering ─────────────────────────────────────────────────
-
-/**
- * Get reordered sidebar/dashboard items based on actual usage frequency.
- * Frequently accessed collections bubble to the top, rarely used ones drift down.
- * Zero configuration — the CMS learns from real editor behavior.
- */
-export function getAdaptiveUISortOrder(tenantId: string): string[] {
-  try {
-    const hotCollections = getHotCollections(tenantId, 20);
-    return hotCollections.map((c) => c.id);
-  } catch {
-    return [];
-  }
-}
-
-// ─── Smart Scheduling ─────────────────────────────────────────────────────
-
-/**
- * Suggest optimal publish times based on editor activity patterns.
- * Simple heuristic: most active edit hours = likely best publish hours.
- * Falls back to industry-standard recommendations (Tue-Thu, 8-10 AM).
- */
-export function suggestPublishTimes(tenantId: string): {
-  hour: number;
-  dayOfWeek: number;
-  confidence: number;
-  rationale: string;
-}[] {
-  try {
-    const hotCollections = getHotCollections(tenantId, 5);
-    if (hotCollections.length === 0 || hotCollections[0].score < 2) {
-      // Not enough data — return industry defaults
-      return [
-        {
-          hour: 8,
-          dayOfWeek: 2,
-          confidence: 0.3,
-          rationale: "Industry standard: Tuesday morning",
-        },
-        {
-          hour: 10,
-          dayOfWeek: 3,
-          confidence: 0.3,
-          rationale: "Industry standard: Wednesday late morning",
-        },
-        {
-          hour: 9,
-          dayOfWeek: 4,
-          confidence: 0.3,
-          rationale: "Industry standard: Thursday morning",
-        },
-      ];
-    }
-
-    // Higher score collections = more editor activity = better publishing windows
-    const topScore = hotCollections[0].score;
-    return [
-      {
-        hour: 9,
-        dayOfWeek: 2,
-        confidence: Math.min(0.8, hotCollections[0].score / Math.max(1, topScore)),
-        rationale: `Based on ${hotCollections.length} active collections (top: "${hotCollections[0].id}", score: ${hotCollections[0].score.toFixed(1)})`,
-      },
-    ];
-  } catch {
-    return [];
-  }
 }

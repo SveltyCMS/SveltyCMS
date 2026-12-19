@@ -27,11 +27,16 @@
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
+import {
+  API_ROUTE_TABLE,
+  buildTenantRequiredNamespaces,
+} from "@src/routes/api/[...path]/route-table";
 
 /**
- * API namespaces whose handlers only ever operate on tenant-owned rows.
+ * API namespaces whose handlers only ever operate on tenant-owned rows,
+ * derived from `API_ROUTE_TABLE` (`tenantScoped: true`).
  *
- * Deliberately NOT listed (documented global plane or own guard):
+ * Deliberately NOT flagged `tenantScoped` (documented global plane or own guard):
  * - `system`, `settings`, `theme`, `metrics`, `database`, `logs`, `version`,
  *   `health`, `config`, `setup`: global/system config plane — a global admin
  *   (tenantId null) legitimately operates here.
@@ -45,26 +50,8 @@ import { logger } from "@utils/logger";
  *   signature/tenant guards. `graphql`: data-operations already scopes per field.
  * - `backups`, `migrations`, `gdpr`: admin/system maintenance on the global plane.
  */
-const TENANT_REQUIRED_NAMESPACES: ReadonlySet<string> = new Set([
-  "collections",
-  "virtual-collections",
-  "content",
-  "content-structure",
-  "search",
-  "events",
-  "widgets",
-  "dashboard",
-  "plugin-settings",
-  "system-jobs",
-  "webhooks",
-  "system-webhooks",
-  "content-sync",
-  "content-export",
-  "content-import",
-  "importer",
-  "importers",
-  "trash",
-]);
+const TENANT_REQUIRED_NAMESPACES: ReadonlySet<string> =
+  buildTenantRequiredNamespaces(API_ROUTE_TABLE);
 
 /** True when `namespace` is a tenant-owned data surface (see the set above). */
 export function isTenantRequiredNamespace(namespace: string | null | undefined): boolean {

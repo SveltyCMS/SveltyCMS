@@ -32,8 +32,3 @@ export async function invalidateMariaDbPool(connectorId: string): Promise<void> 
     /* non-fatal */
   }
 }
-
-export async function clearAllMariaDbPools(): Promise<void> {
-  const ids = [...pools.keys()];
-  await Promise.all(ids.map((id) => invalidateMariaDbPool(id)));
-}

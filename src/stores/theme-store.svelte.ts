@@ -10,6 +10,10 @@ import type { Theme } from "@src/databases/db-interface";
 import type { UserThemePreferences } from "@utils/theme-merge";
 import { nowISODateString } from "@src/utils/date";
 import { logger } from "@utils/logger";
+import {
+  useBroadcastChannel,
+  type BroadcastChannelHandle,
+} from "@utils/runes/use-broadcast-channel.svelte";
 /** `$app/env` is virtual: non-SvelteKit loaders (db-init, workers, scripts) cannot resolve it. */
 const browser = typeof window !== "undefined" && typeof window.addEventListener === "function";
 
@@ -80,6 +84,26 @@ export const themeStore = {
 
 let systemThemeListener: ((this: MediaQueryList, ev: MediaQueryListEvent) => void) | null = null;
 const THEME_COOKIE_KEY = "theme";
+const THEME_SYNC_CHANNEL = "sveltycms:theme-sync";
+
+interface ThemeSyncMessage {
+  preference: "system" | "light" | "dark";
+}
+
+let themeSyncChannel: BroadcastChannelHandle<ThemeSyncMessage> | null = null;
+
+function ensureThemeSyncChannel() {
+  if (!browser || themeSyncChannel) return;
+  themeSyncChannel = useBroadcastChannel<ThemeSyncMessage>(THEME_SYNC_CHANNEL, (msg) => {
+    const pref = msg?.preference;
+    if (pref !== "system" && pref !== "light" && pref !== "dark") return;
+    if (state.themePreference === pref) return;
+    state.themePreference = pref;
+    state.resolvedDarkMode = resolveDarkMode(pref);
+    applyThemeToDom(state.resolvedDarkMode);
+    setupSystemListener();
+  });
+}
 
 /**
  * Resolve the actual dark mode state based on preference
@@ -177,6 +201,9 @@ export function initializeDarkMode(initialPreference?: ThemePreference) {
 
   // 7. Listen for system preference changes (only if using 'system' preference)
   setupSystemListener();
+
+  // 8. Sync theme preference changes across open admin tabs
+  ensureThemeSyncChannel();
 } /**
  * Apply dark mode state to DOM
  */
@@ -284,6 +311,9 @@ export function setThemePreference(preference: ThemePreference) {
 
   // Re-setup system listener (in case preference changed to/from 'system')
   setupSystemListener();
+
+  // Broadcast to other open tabs without triggering a loop
+  themeSyncChannel?.post({ preference });
 }
 
 /**

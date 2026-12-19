@@ -129,12 +129,12 @@ export function extractRestRoutes(apiDir: string): Record<string, HttpMethod[]> 
   return sorted;
 }
 
-/** Extracts top-level keys from `ENDPOINT_PERMISSIONS` in `endpoint-permissions.ts`. */
-export function extractEndpointPermissionsFromSource(source: string): string[] {
-  const marker = source.indexOf("ENDPOINT_PERMISSIONS");
-  if (marker === -1) return [];
+/** Extracts permissioned keys from an `API_ROUTE_TABLE` literal in `route-table.ts`. */
+function extractRouteTablePermissionsFromSource(source: string): string[] {
+  const declMatch = /\bconst\s+API_ROUTE_TABLE\b/.exec(source);
+  if (!declMatch) return [];
 
-  const eqIndex = source.indexOf("=", marker);
+  const eqIndex = source.indexOf("=", declMatch.index + declMatch[0].length);
   if (eqIndex === -1) return [];
 
   const openBrace = source.indexOf("{", eqIndex);
@@ -143,30 +143,85 @@ export function extractEndpointPermissionsFromSource(source: string): string[] {
   const keys = new Set<string>();
   let depth = 0;
   let i = openBrace;
-  let lineStart = openBrace + 1;
+  let currentKey: string | null = null;
+  let entryStart = -1;
 
   while (i < source.length) {
     const ch = source[i];
     if (ch === "{") {
       depth += 1;
+      if (depth === 2) {
+        // Look backwards on the current line for the entry key
+        const lineStart = source.lastIndexOf("\n", i) + 1;
+        const prefix = source.slice(lineStart, i).trim();
+        const keyMatch = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*:$/.exec(prefix);
+        currentKey = keyMatch?.[1] ?? keyMatch?.[2] ?? keyMatch?.[3] ?? null;
+        entryStart = i;
+      }
     } else if (ch === "}") {
+      if (depth === 2 && currentKey && entryStart !== -1) {
+        const entryBody = source.slice(entryStart, i + 1);
+        if (/\bpermission\s*:/.test(entryBody)) {
+          keys.add(currentKey);
+          const aliasesMatch = /\baliases\s*:\s*\[([^\]]*)\]/.exec(entryBody);
+          if (aliasesMatch?.[1]) {
+            for (const m of aliasesMatch[1].matchAll(/["']([^"']+)["']/g)) {
+              if (m[1]) keys.add(m[1]);
+            }
+          }
+        }
+        currentKey = null;
+        entryStart = -1;
+      }
       depth -= 1;
       if (depth === 0) break;
-    } else if (ch === "\n" && depth === 1) {
-      const line = source.slice(lineStart, i).trim();
-      lineStart = i + 1;
-      if (!line || line.startsWith("//") || line.startsWith("/*") || line.startsWith("*")) {
-        i += 1;
-        continue;
-      }
-      const keyMatch = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*:/.exec(line);
-      const key = keyMatch?.[1] ?? keyMatch?.[2] ?? keyMatch?.[3];
-      if (key) keys.add(key);
     }
     i += 1;
   }
 
   return Array.from(keys).sort();
+}
+
+/** Extracts top-level keys from `ENDPOINT_PERMISSIONS` in `endpoint-permissions.ts` (or `API_ROUTE_TABLE` in `route-table.ts`). */
+export function extractEndpointPermissionsFromSource(source: string): string[] {
+  const marker = source.indexOf("ENDPOINT_PERMISSIONS");
+  if (marker !== -1) {
+    const eqIndex = source.indexOf("=", marker);
+    if (eqIndex !== -1) {
+      const openBrace = source.indexOf("{", eqIndex);
+      if (openBrace !== -1) {
+        const keys = new Set<string>();
+        let depth = 0;
+        let i = openBrace;
+        let lineStart = openBrace + 1;
+
+        while (i < source.length) {
+          const ch = source[i];
+          if (ch === "{") {
+            depth += 1;
+          } else if (ch === "}") {
+            depth -= 1;
+            if (depth === 0) break;
+          } else if (ch === "\n" && depth === 1) {
+            const line = source.slice(lineStart, i).trim();
+            lineStart = i + 1;
+            if (!line || line.startsWith("//") || line.startsWith("/*") || line.startsWith("*")) {
+              i += 1;
+              continue;
+            }
+            const keyMatch = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*:/.exec(line);
+            const key = keyMatch?.[1] ?? keyMatch?.[2] ?? keyMatch?.[3];
+            if (key) keys.add(key);
+          }
+          i += 1;
+        }
+
+        if (keys.size > 0) return Array.from(keys).sort();
+      }
+    }
+  }
+
+  return extractRouteTablePermissionsFromSource(source);
 }
 
 /** Extracts field names from a GraphQL type block body (Query, Mutation, or Subscription). */
@@ -285,9 +340,17 @@ export function extractApiContract(options?: {
   const graphqlDir = resolve(rootDir, options?.graphqlDir ?? DEFAULT_GRAPHQL_DIR);
 
   const restRoutes = extractRestRoutes(apiDir);
-  const endpointPermissions = existsSync(permissionsPath)
+  let endpointPermissions = existsSync(permissionsPath)
     ? extractEndpointPermissionsFromSource(readFileSync(permissionsPath, "utf8"))
     : [];
+  if (endpointPermissions.length === 0) {
+    const routeTablePath = join(dirname(permissionsPath), "route-table.ts");
+    if (existsSync(routeTablePath)) {
+      endpointPermissions = extractEndpointPermissionsFromSource(
+        readFileSync(routeTablePath, "utf8"),
+      );
+    }
+  }
   const graphql = extractGraphQLContract(graphqlDir);
 
   return {

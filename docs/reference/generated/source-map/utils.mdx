@@ -6,7 +6,7 @@ order: 15
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-14"
+updated: "2026-12-17"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-246 files in the `utils` area.
+251 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -31,6 +31,7 @@ tags:
 | `src/utils/api-playground/rest-query-url.ts` | Pure builders for the REST request the admin API playground's |
 | `src/utils/api.ts` | Collection client for RESTful collection endpoints: entries, |
 | `src/utils/appearance-api.ts` | Browser API client for admin themes + user prefs. |
+| `src/utils/archive.server.ts` | Runtime-agnostic ZIP archive creation and extraction helper. |
 | `src/utils/async-resource.svelte.ts` | Controlled Async Svelte reactive resource primitive for dashboard widgets, |
 | `src/utils/async-utils.ts` | Small async coordination helpers shared by client-side code. |
 | `src/utils/atomic-write.ts` | Windows-safe atomic file writes (temp file + rename with retries). |
@@ -188,6 +189,10 @@ tags:
 | `src/utils/redirects-utils.ts` | Pure helpers for redirect manager UI and server validation. |
 | `src/utils/rethrow.ts` | Framework-signal passthrough for 'catch' blocks. |
 | `src/utils/retry-dynamic-import.ts` | Robust retry wrapper for dynamic imports with exponential backoff |
+| `src/utils/runes/focus-trap.svelte.ts` | WCAG 2.2 AA focus trap exported as a Svelte 5 Attachment ('&#123;@attach&#125;'). |
+| `src/utils/runes/use-broadcast-channel.svelte.ts` | SSR-safe cross-tab BroadcastChannel sync rune with graceful fallback. |
+| `src/utils/runes/use-hotkeys.svelte.ts` | Input-aware keyboard shortcut rune with automatic '$effect' cleanup. |
+| `src/utils/runes/use-selection.svelte.ts` | Reactive multi-select state with Shift-click range selection. |
 | `src/utils/sanitize-html.server.ts` | Parser-based HTML and SVG sanitizers (server-only). |
 | `src/utils/sanitize-html.ts` | Browser-safe HTML string helpers. |
 | `src/utils/save-shortcut.ts` | Ctrl/Cmd+S in the entry editor. |

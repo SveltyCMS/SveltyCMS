@@ -17,9 +17,41 @@
 - Layout switching (e.g., default, compact)
 - Accessible widget addition, removal, and layout switching
 - Lazy loading with Intersection Observer — Svelte modules load only when visible
-- First-screen widgets are bundled eagerly (widget-ssr.ts) so they are part of the SSR payload
+- First-screen widgets are bundled eagerly so they are part of the SSR payload
 - Picker metadata from server widget.json (no eager glob of every widget)
 -->
+<script module lang="ts">
+	import type { Component } from 'svelte';
+
+	/**
+	 * First-paint widget packages: the free monitoring tiles (one grid column
+	 * each), i.e. the default top row of the dashboard grid. Bundled eagerly in
+	 * both server and client builds so SSR renders real widget tiles with no
+	 * hydration mismatch or skeleton flash.
+	 */
+	const FIRST_SCREEN_MODULES = import.meta.glob<{ default: Component }>(
+		[
+			'./widgets/cpu/*.svelte',
+			'./widgets/disk/*.svelte',
+			'./widgets/memory/*.svelte',
+			'./widgets/system-messages/*.svelte'
+		],
+		{ eager: true }
+	);
+
+	const firstScreenWidgets = new Map<string, Component>();
+	for (const [path, module] of Object.entries(FIRST_SCREEN_MODULES)) {
+		const match = /^\.\/widgets\/([^/]+)\/([^/]+)\.svelte$/.exec(path);
+		if (match?.[1] && match[2] && module?.default) {
+			firstScreenWidgets.set(`${match[1]}/${match[2]}`, module.default);
+		}
+	}
+
+	function getFirstScreenWidget(folder: string, entryFile: string = 'index'): Component | null {
+		return firstScreenWidgets.get(`${folder}/${entryFile}`) ?? null;
+	}
+</script>
+
 <script lang="ts">
 	import AdminCard from '@components/admin-card.svelte';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
@@ -32,7 +64,7 @@
 		WidgetSize
 	} from '@src/content/types';
 	import { browser } from '$app/env';
-	import { onMount, type Component } from 'svelte';
+	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { SvelteMap } from 'svelte/reactivity';
 	import type { Spec } from '@src/services/json-render/catalog';
@@ -40,7 +72,6 @@
 	import type { DashboardWidgetPickerInfo } from './widget-runtime';
 
 	import { systemPreferences } from './dashboard-preferences.svelte';
-	import { getFirstScreenWidget } from './widget-ssr';
 	import { themeStore } from '@src/stores/theme-store.svelte.ts';
 	import { contentLanguage } from '@src/stores/locale-store.svelte';
 
@@ -121,7 +152,7 @@
 	const HEADER_HEIGHT = 48;
 
 	// Lazy chunk map — Vite splits each widget; nothing is fetched until a loader runs.
-	// The four first-screen packages are already in the main chunk via widget-ssr.ts;
+	// The four first-screen packages are already in the main chunk via FIRST_SCREEN_MODULES above;
 	// excluding them here keeps one owner and avoids Rollup's
 	// INEFFECTIVE_DYNAMIC_IMPORT warning (static + dynamic import of the same file).
 	const widgetLoaders = import.meta.glob([
@@ -450,7 +481,7 @@
 			const folder = componentName;
 			const entryFile = widgetRegistry[folder]?.entryFile || 'index';
 
-			// First-screen eager packages (cpu, disk, memory, system-messages) are statically bundled in widget-ssr.ts.
+			// First-screen eager packages (cpu, disk, memory, system-messages) are statically bundled above.
 			const firstScreen = getFirstScreenWidget(folder, entryFile);
 			if (firstScreen) {
 				loadedWidgets.set(widgetId, firstScreen);
@@ -482,7 +513,7 @@
 		const [widgetId, componentName, firstScreen] = params;
 
 		// First-screen widgets are statically bundled and already in the SSR payload —
-		// there is nothing left to observe (see widget-ssr.ts).
+		// there is nothing left to observe.
 		if (firstScreen) {
 			return {
 				destroy() {}

@@ -7,7 +7,6 @@
     "src/plugins/index.ts",
     "src/plugins/smart-importer/parsers/index.ts",
     "src/services/sdk/index.ts",
-    "src/utils/logger.server.ts",
     "src/utils/rate-limit/index.ts"
   ]
 }

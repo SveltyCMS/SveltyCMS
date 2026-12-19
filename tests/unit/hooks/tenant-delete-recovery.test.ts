@@ -47,8 +47,9 @@ describe("warm collection DELETE tenant resolution", () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
 
-    const { handleAuthentication, primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/hooks/handle-authentication");
+    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
+    const { primeSessionMemoryCache, clearAllSessionCaches } =
+      await import("@src/databases/auth/session-cache");
     const { getTurboAuthContext } = await import("@src/hooks/handle-turbo-get");
     clearAllSessionCaches();
 
@@ -88,8 +89,9 @@ describe("warm collection DELETE tenant resolution", () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", true);
 
-    const { handleAuthentication, primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/hooks/handle-authentication");
+    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
+    const { primeSessionMemoryCache, clearAllSessionCaches } =
+      await import("@src/databases/auth/session-cache");
     clearAllSessionCaches();
 
     primeSessionMemoryCache(
@@ -130,8 +132,9 @@ describe("warm collection DELETE tenant resolution", () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
 
-    const { handleAuthentication, primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/hooks/handle-authentication");
+    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
+    const { primeSessionMemoryCache, clearAllSessionCaches } =
+      await import("@src/databases/auth/session-cache");
     clearAllSessionCaches();
 
     primeSessionMemoryCache(
@@ -170,8 +173,9 @@ describe("warm collection DELETE tenant resolution", () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
 
-    const { handleAuthentication, primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/hooks/handle-authentication");
+    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
+    const { primeSessionMemoryCache, clearAllSessionCaches } =
+      await import("@src/databases/auth/session-cache");
     clearAllSessionCaches();
 
     primeSessionMemoryCache(

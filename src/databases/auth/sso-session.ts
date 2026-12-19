@@ -23,6 +23,7 @@ import {
   randomBytes,
   verify as cryptoVerify,
 } from "node:crypto";
+import { invalidateSessionCache } from "./session-cache";
 import { logger } from "@utils/logger";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
@@ -494,7 +495,6 @@ export async function terminateSessionAndMetadata(
         tenantId ? ({ tenantId } as never) : undefined,
       );
     }
-    const { invalidateSessionCache } = await import("@src/hooks/handle-authentication");
     invalidateSessionCache(sessionId, (tenantId ?? null) as DatabaseId | null);
   } catch (err) {
     logger.warn(

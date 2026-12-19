@@ -11,7 +11,14 @@ import { withSystemScope } from "@src/databases/system-tenant-scope";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-import type { DatabaseId, IDBAdapter, Tenant, TenantQuota } from "@src/databases/db-interface";
+import type {
+  DatabaseId,
+  DatabaseResult,
+  EntityCreate,
+  IDBAdapter,
+  Tenant,
+  TenantQuota,
+} from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { seedTenantPlan } from "@utils/rate-limit/tenant-plan";
@@ -142,6 +149,85 @@ export class TenantService {
       logger.error(`Failed to cascade delete tenant ${tenantId}`, err);
       throw new AppError("Failed to delete organization and its data", 500, "DELETE_TENANT_ERROR");
     }
+  }
+
+  /**
+   * List tenants (system admin scope). Awaits CORE DB initialization when no
+   * explicit adapter is injected so mid-flight resets cannot surface stale handles.
+   */
+  public async listTenants(
+    options: { sort?: Record<string, "asc" | "desc"> } = {},
+    adapter?: IDBAdapter,
+  ): Promise<DatabaseResult<Tenant[]>> {
+    let db = adapter;
+    if (!db) {
+      const { dbAdapter, getDbInitPromise } = await loadDbModule();
+      await getDbInitPromise(false, "CORE");
+      db = dbAdapter;
+    }
+    if (!db) {
+      return {
+        success: false,
+        message: "Database adapter not available",
+        error: { code: "INTERNAL_SERVER_ERROR", message: "Database adapter not available" },
+      };
+    }
+    return db.system.tenants.list(options);
+  }
+
+  /**
+   * Fetch a single tenant record as a DatabaseResult envelope.
+   */
+  public async getTenantById(
+    tenantId: string,
+    adapter?: IDBAdapter,
+  ): Promise<DatabaseResult<Tenant | null>> {
+    const db = await this.getDbAdapter(adapter);
+    if (!db) {
+      return {
+        success: false,
+        message: "Database adapter not initialized",
+        error: { code: "DB_UNAVAILABLE", message: "Database adapter not initialized" },
+      };
+    }
+    return db.system.tenants.getById(tenantId as DatabaseId);
+  }
+
+  /**
+   * Persist a new tenant record directly through the tenant adapter.
+   */
+  public async createTenantRecord(
+    data: EntityCreate<Tenant>,
+    adapter?: IDBAdapter,
+  ): Promise<DatabaseResult<Tenant>> {
+    const db = await this.getDbAdapter(adapter);
+    if (!db) {
+      return {
+        success: false,
+        message: "Database adapter not initialized",
+        error: { code: "DB_UNAVAILABLE", message: "Database adapter not initialized" },
+      };
+    }
+    return db.system.tenants.create(data);
+  }
+
+  /**
+   * Update a tenant record through the tenant adapter.
+   */
+  public async updateTenantRecord(
+    tenantId: string,
+    patch: Partial<EntityCreate<Tenant>>,
+    adapter?: IDBAdapter,
+  ): Promise<DatabaseResult<Tenant>> {
+    const db = await this.getDbAdapter(adapter);
+    if (!db) {
+      return {
+        success: false,
+        message: "Database adapter not initialized",
+        error: { code: "DB_UNAVAILABLE", message: "Database adapter not initialized" },
+      };
+    }
+    return db.system.tenants.update(tenantId as DatabaseId, patch);
   }
 
   /**

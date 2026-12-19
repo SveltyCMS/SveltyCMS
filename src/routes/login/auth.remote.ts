@@ -6,11 +6,10 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-const loadHandleAuthenticationModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-authentication"),
-);
+import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+const loadPluginsModule = /* @__PURE__ */ lazyModule(() => import("@src/plugins"));
 
 import { auth, dbInitPromise } from "@src/databases/db";
 import { generateUUID } from "@utils/native-utils";
@@ -42,7 +41,6 @@ import { command, query, getRequestEvent } from "$app/server";
 import { isSecureCookieContext, sessionTtlMs } from "@src/databases/auth/constants";
 import { dateToISODateString } from "@src/utils/date";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
-import { pluginRegistry } from "@src/plugins";
 import {
   buildDeviceFingerprint,
   verifyTrustedDeviceToken,
@@ -256,7 +254,6 @@ export const verify2FA = command(
     }
     bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
     try {
-      const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
       primeSessionMemoryCache(session._id, user, event.locals.tenantId ?? user.tenantId ?? null, [
         "pwd",
         "mfa",
@@ -509,6 +506,7 @@ async function signInInternal(event: RequestEvent, input: any) {
         userHas2FA: !!user.is2FAEnabled,
         tenantId: null,
       };
+      const { pluginRegistry } = await loadPluginsModule();
       const authHookResult = await pluginRegistry.runAuthHooks(authHookEvent);
 
       // Plugin can deny the login
@@ -592,7 +590,6 @@ async function signInInternal(event: RequestEvent, input: any) {
       });
       // Prime in-memory session cache so getUserFromSession bypasses sqlite-proxy
       try {
-        const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
         primeSessionMemoryCache(
           ar.sessionId!,
           user,
@@ -626,7 +623,6 @@ async function signInInternal(event: RequestEvent, input: any) {
     }
     bindCsrfToSession(event.cookies, isSecureConnection(event), s._id, { rebind: true });
     try {
-      const { primeSessionMemoryCache } = await loadHandleAuthenticationModule();
       primeSessionMemoryCache(s._id, user, event.locals.tenantId ?? user.tenantId ?? null);
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);

@@ -9,7 +9,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
-import { primeSessionMemoryCache } from "@src/hooks/handle-authentication";
+import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";

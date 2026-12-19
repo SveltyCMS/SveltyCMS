@@ -26,7 +26,7 @@ import { verifyReauthToken, verifyUserReauthToken } from "@utils/server/session-
 import { AppError, raise, rethrow } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
-import { invalidateSessionCache, primeSessionMemoryCache } from "@src/hooks/handle-authentication";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { lazyModule } from "@utils/lazy-module";

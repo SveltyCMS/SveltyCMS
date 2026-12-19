@@ -25,6 +25,10 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENDPOINT_PERMISSIONS } from "../../src/routes/api/[...path]/endpoint-permissions.ts";
+import {
+  API_ROUTE_TABLE,
+  buildNamespaceConfig,
+} from "../../src/routes/api/[...path]/route-table.ts";
 import { APP_ROUTE_COVERAGE, type AppRouteCoverageEntry } from "../../tests/route-test-coverage.ts";
 
 export type SourceKind = "ts" | "svelte";
@@ -810,12 +814,20 @@ export function parseNamespaceConfig(source: string, filePath: string): Namespac
 }
 
 export function collectApiNamespaceEntries(root: string): ApiNamespaceEntry[] {
-  const serverPath = join(root, "src", "routes", "api", "[...path]", "+server.ts");
-  if (!existsSync(serverPath)) {
-    throw new Error(`source-map: API dispatcher not found at ${toRepoPath(root, serverPath)}`);
+  const routeTablePath = join(root, "src", "routes", "api", "[...path]", "route-table.ts");
+  let config: NamespaceConfigEntry[];
+  if (existsSync(routeTablePath)) {
+    config = Object.entries(buildNamespaceConfig(API_ROUTE_TABLE)).map(
+      ([namespace, { handler, fn }]) => ({ namespace, handler, fn }),
+    );
+  } else {
+    const serverPath = join(root, "src", "routes", "api", "[...path]", "+server.ts");
+    if (!existsSync(serverPath)) {
+      throw new Error(`source-map: API dispatcher not found at ${toRepoPath(root, serverPath)}`);
+    }
+    const source = readFileSync(serverPath, "utf8");
+    config = parseNamespaceConfig(source, toRepoPath(root, serverPath));
   }
-  const source = readFileSync(serverPath, "utf8");
-  const config = parseNamespaceConfig(source, toRepoPath(root, serverPath));
 
   return config
     .map((entry) => ({

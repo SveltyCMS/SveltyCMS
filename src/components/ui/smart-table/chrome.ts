@@ -70,12 +70,3 @@ export function pinCellClass(pin?: "start" | "end" | false | null): string {
   if (pin === "end") return SMART_TABLE_PIN_END;
   return "";
 }
-
-/**
- * Text-align utility from column.align.
- */
-export function alignCellClass(align?: "start" | "center" | "end"): string {
-  if (align === "start") return "text-start!";
-  if (align === "end") return "text-end!";
-  return "text-center!";
-}

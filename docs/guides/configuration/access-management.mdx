@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:shield-account"
 author: "SveltyCMS Team"
 created: "2026-02-03"
-updated: "2026-11-01"
+updated: "2026-12-19"
 tags:
   - "security"
   - "roles"
@@ -82,6 +82,17 @@ Every tile on `/config` resolves through `src/routes/(app)/config/config-tile-pe
 | Admin-only         | `system:admin`                 | Access Management, Email Previews, Extensions, Automations, Queue, System Monitor, Webhooks, Redirects, Trash |
 
 An Editor therefore sees Design System and the builder, and an empty result for an admin-only tile is intentional rather than a missing grant. The earlier `manage:*` / `access:*` spellings were never registered and failed closed for every non-admin; do not reintroduce them.
+
+---
+
+## 🧩 Visual Access Matrix & Effective Access Simulator
+
+The **Access Matrix** tab in `/config/access-management` (lazy-loaded on demand) provides a unified, zero-code UI over RBAC, `FIELD_PERMISSIONS`, and `ACCESS_RULES`:
+
+- **Role × Collection Matrix:** Toggle `read`, `create`, `update`, `delete`, and `publish` permissions across non-admin roles and collections.
+- **Expandable Field Access:** Set each collection field to **Editable**, **Read-only**, or **Hidden** per role. Saved as structured `{ read, write, locked }` rules in `FIELD_PERMISSIONS` (backward-compatible with legacy `string[]` read allowlists) and enforced on both API reads and SDK writes (`403 FIELD_WRITE_FORBIDDEN`).
+- **Row-Rule Presets:** Configure common `ACCESS_RULES` constraints (`All entries`, `Own entries ($user._id)`, `Draft & Review only`) without hand-editing JSON. Saving via `POST /api/settings/all` immediately invalidates both policy caches.
+- **Effective Access Simulator:** Select any Role, Collection, and simulated `$user._id` to preview the exact compiled row `WHERE` filter and effective per-field visibility (`editable`, `read-only`, `hidden`) before deploying changes.
 
 ---
 

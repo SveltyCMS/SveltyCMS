@@ -10,6 +10,8 @@
  * - Tracks 6 hard gate counters (`runtimeCycleCount`, `passThroughBarrelCount`, `clientServerLeakCount`,
  *   `dataLayerInversions`, `clientNodeLeaks`, `testInvariantViolations`)
  * - Ratchets 3 advisory counters (cross-route smuggling, deep relative imports, zombie islands)
+ * - Detects server-side Svelte store imports (`server-svelte-store-import`) and hook layering inversions (`non-hook-imports-hook`)
+ * - `--routes` prints Top 15 client (`+page.svelte`) and server (`+page.server.ts` / `+server.ts`) routes by own static closure KB
  * - Protects public-API barrels: a barrel with runtime consumers that disappears fails the gate
  * - `--check` gate fails when a hard counter rises, an advisory rises, or a public-API barrel is removed
  * - Incremental extraction cache (size+mtime per file): `--changed` re-parses only changed files
@@ -114,7 +116,9 @@ export type SmellKind =
   | "data-layer-inversion"
   | "client-node-leak"
   | "deep-relative-import"
-  | "test-invariant-violation";
+  | "test-invariant-violation"
+  | "server-svelte-store-import"
+  | "non-hook-imports-hook";
 
 export interface ArchitecturalSmell {
   kind: SmellKind;
@@ -137,6 +141,10 @@ export interface SmellSummary {
    * not compute the review list).
    */
   clientBoundaryCandidates: number;
+  /** Server-only modules statically importing a `.svelte.ts` store under `src/stores/`. */
+  serverSvelteStoreImports?: number;
+  /** Runtime modules outside `src/hooks/` and hook entrypoints statically importing `src/hooks/*`. */
+  nonHookImportsHooks?: number;
 }
 
 export interface LinkmapSummary {
@@ -192,6 +200,27 @@ export interface LinkmapOptions {
    * full node graph is never serialized.
    */
   explainPath?: string;
+  /** Compute per-route own static closure weight report (`--routes`). */
+  includeRoutes?: boolean;
+}
+
+export interface RouteWeightEntry {
+  relPath: string;
+  ownBytes: number;
+  ownKB: number;
+  ownFiles: number;
+  totalBytes: number;
+  totalKB: number;
+  totalFiles: number;
+}
+
+export interface RouteWeightReport {
+  clientLayoutBaselineFiles: number;
+  clientLayoutBaselineKB: number;
+  serverHooksBaselineFiles: number;
+  serverHooksBaselineKB: number;
+  topClientRoutes: RouteWeightEntry[];
+  topServerRoutes: RouteWeightEntry[];
 }
 
 /** One file's extraction result, cached by size+mtime so `--changed` only re-parses changed files. */
@@ -233,6 +262,8 @@ export interface LinkmapReport {
   smells: ArchitecturalSmell[];
   /** Present only when `options.explainPath` was supplied (`--explain`). */
   explain?: ModuleExplain;
+  /** Present only when `options.includeRoutes` was supplied (`--routes`). */
+  routeWeights?: RouteWeightReport;
 }
 
 /** Answer to "why is this file classified/reported this way?" (`--explain`). */
@@ -1112,6 +1143,43 @@ export function detectArchitecturalSmells(
     }
   }
 
+  // 7. Server-Only Modules Statically Importing Svelte Stores (multi-tenant global $state race risk)
+  for (const node of nodes.values()) {
+    const isServerFile = node.relPath.endsWith(".server.ts") || node.relPath.endsWith("+server.ts");
+    if (!isServerFile) continue;
+    for (const edge of node.imports) {
+      if (edge.isTypeOnly || edge.isDynamic || !edge.resolvedPath) continue;
+      if (edge.resolvedPath.startsWith("src/stores/") && edge.resolvedPath.endsWith(".svelte.ts")) {
+        smells.push({
+          kind: "server-svelte-store-import",
+          file: node.relPath,
+          detail: `Server-only module statically imports Svelte store '${edge.resolvedPath}' (multi-tenant global $state race risk)`,
+          severity: "warning",
+        });
+      }
+    }
+  }
+
+  // 8. Non-Hook Runtime Modules Statically Importing Hook Internals (hook layering inversion)
+  for (const node of nodes.values()) {
+    const isHookContext =
+      node.relPath.startsWith("src/hooks/") ||
+      node.relPath === "src/hooks.server.ts" ||
+      node.relPath === "src/hooks.ws.ts";
+    if (isHookContext) continue;
+    for (const edge of node.imports) {
+      if (edge.isTypeOnly || edge.isDynamic || !edge.resolvedPath) continue;
+      if (edge.resolvedPath.startsWith("src/hooks/")) {
+        smells.push({
+          kind: "non-hook-imports-hook",
+          file: node.relPath,
+          detail: `Non-hook runtime module statically imports hook internal '${edge.resolvedPath}' (hook layering inversion)`,
+          severity: "warning",
+        });
+      }
+    }
+  }
+
   const summary: SmellSummary = {
     zombieIslands: zombieCount,
     crossRouteSmugglings: smells.filter((s) => s.kind === "cross-route-smuggling").length,
@@ -1120,9 +1188,130 @@ export function detectArchitecturalSmells(
     deepRelativeImports: smells.filter((s) => s.kind === "deep-relative-import").length,
     testInvariantViolations: smells.filter((s) => s.kind === "test-invariant-violation").length,
     clientBoundaryCandidates: 0,
+    serverSvelteStoreImports: smells.filter((s) => s.kind === "server-svelte-store-import").length,
+    nonHookImportsHooks: smells.filter((s) => s.kind === "non-hook-imports-hook").length,
   };
 
   return { smells, summary };
+}
+
+const ROOT_OR_GROUP_LAYOUT_RE =
+  /^src\/routes\/(?:\([^/]+\)\/)*\+layout(?:\.[^/]+)?\.(?:svelte|ts)$/;
+const CLIENT_PAGE_ROUTE_RE = /^src\/routes\/(?:.*\/)?\+page\.svelte$/;
+const SERVER_ROUTE_RE = /^src\/routes\/(?:.*\/)?\+(?:page\.server|server)\.ts$/;
+
+function collectStaticClosure(
+  starts: readonly string[],
+  nodes: ReadonlyMap<string, ModuleNode>,
+  stopAtServerOrRemote: boolean,
+): Set<string> {
+  const visited = new Set<string>();
+  const queue = [...starts];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (visited.has(curr) || !nodes.has(curr)) continue;
+    visited.add(curr);
+    const node = nodes.get(curr)!;
+    for (const edge of node.imports) {
+      if (edge.isTypeOnly || edge.isDynamic || !edge.resolvedPath) continue;
+      if (
+        stopAtServerOrRemote &&
+        (edge.resolvedPath.endsWith(".remote.ts") ||
+          edge.resolvedPath.endsWith(".server.ts") ||
+          edge.resolvedPath.endsWith("+server.ts"))
+      ) {
+        continue;
+      }
+      if (!visited.has(edge.resolvedPath) && nodes.has(edge.resolvedPath)) {
+        queue.push(edge.resolvedPath);
+      }
+    }
+  }
+  return visited;
+}
+
+function sumClosureBytes(
+  closure: ReadonlySet<string>,
+  nodes: ReadonlyMap<string, ModuleNode>,
+  exclude?: ReadonlySet<string>,
+): { bytes: number; files: number } {
+  let bytes = 0;
+  let files = 0;
+  for (const relPath of closure) {
+    if (exclude?.has(relPath)) continue;
+    const node = nodes.get(relPath);
+    if (!node) continue;
+    bytes += node.bytes;
+    files++;
+  }
+  return { bytes, files };
+}
+
+/**
+ * Computes the heaviest client (`+page.svelte`) and server (`+page.server.ts` / `+server.ts`)
+ * routes ranked by own static closure KB (excluding shared root/group layouts on the client
+ * and excluding `src/hooks.server.ts` closure on the server).
+ */
+export function computeRouteWeightReport(
+  nodes: ReadonlyMap<string, ModuleNode>,
+  limit = 15,
+): RouteWeightReport {
+  const layoutSeeds: string[] = [];
+  const clientRoutePaths: string[] = [];
+  const serverRoutePaths: string[] = [];
+
+  for (const relPath of nodes.keys()) {
+    if (ROOT_OR_GROUP_LAYOUT_RE.test(relPath) && !relPath.endsWith(".server.ts")) {
+      layoutSeeds.push(relPath);
+    }
+    if (CLIENT_PAGE_ROUTE_RE.test(relPath)) {
+      clientRoutePaths.push(relPath);
+    }
+    if (SERVER_ROUTE_RE.test(relPath)) {
+      serverRoutePaths.push(relPath);
+    }
+  }
+
+  const clientLayoutClosure = collectStaticClosure(layoutSeeds, nodes, true);
+  const clientLayoutTotals = sumClosureBytes(clientLayoutClosure, nodes);
+
+  const serverHooksSeeds = nodes.has("src/hooks.server.ts") ? ["src/hooks.server.ts"] : [];
+  const serverHooksClosure = collectStaticClosure(serverHooksSeeds, nodes, false);
+  const serverHooksTotals = sumClosureBytes(serverHooksClosure, nodes);
+
+  const toKB = (bytes: number) => Number((bytes / 1024).toFixed(1));
+
+  const buildEntries = (
+    routePaths: readonly string[],
+    baselineClosure: ReadonlySet<string>,
+    stopAtServerOrRemote: boolean,
+  ): RouteWeightEntry[] =>
+    routePaths
+      .map((relPath) => {
+        const totalClosure = collectStaticClosure([relPath], nodes, stopAtServerOrRemote);
+        const total = sumClosureBytes(totalClosure, nodes);
+        const own = sumClosureBytes(totalClosure, nodes, baselineClosure);
+        return {
+          relPath,
+          ownBytes: own.bytes,
+          ownKB: toKB(own.bytes),
+          ownFiles: own.files,
+          totalBytes: total.bytes,
+          totalKB: toKB(total.bytes),
+          totalFiles: total.files,
+        };
+      })
+      .sort((a, b) => b.ownBytes - a.ownBytes || a.relPath.localeCompare(b.relPath))
+      .slice(0, limit);
+
+  return {
+    clientLayoutBaselineFiles: clientLayoutTotals.files,
+    clientLayoutBaselineKB: toKB(clientLayoutTotals.bytes),
+    serverHooksBaselineFiles: serverHooksTotals.files,
+    serverHooksBaselineKB: toKB(serverHooksTotals.bytes),
+    topClientRoutes: buildEntries(clientRoutePaths, clientLayoutClosure, true),
+    topServerRoutes: buildEntries(serverRoutePaths, serverHooksClosure, false),
+  };
 }
 
 /**
@@ -1773,6 +1962,8 @@ export function analyzeWorkspaceLinkmap(
     }
   }
 
+  const routeWeights = options.includeRoutes ? computeRouteWeightReport(nodes) : undefined;
+
   return {
     summary,
     barrels,
@@ -1784,6 +1975,7 @@ export function analyzeWorkspaceLinkmap(
     clientBoundaryReviewCandidates,
     smells,
     ...(explain ? { explain } : {}),
+    ...(routeWeights ? { routeWeights } : {}),
   };
 }
 
@@ -2139,7 +2331,7 @@ function printCliReport(report: LinkmapReport): void {
   );
   if (summary.smellSummary) {
     console.log(
-      `  Architectural Smells (Advisory):      ${summary.smellSummary.crossRouteSmugglings} cross-route, ${summary.smellSummary.deepRelativeImports} deep-rel, ${summary.smellSummary.zombieIslands} zombie islands`,
+      `  Architectural Smells (Advisory):      ${summary.smellSummary.crossRouteSmugglings} cross-route, ${summary.smellSummary.deepRelativeImports} deep-rel, ${summary.smellSummary.zombieIslands} zombie islands, ${summary.smellSummary.serverSvelteStoreImports ?? 0} server-store, ${summary.smellSummary.nonHookImportsHooks ?? 0} non-hook→hook`,
     );
   }
   console.log("═".repeat(76));
@@ -2267,15 +2459,46 @@ function printExplain(explain: ModuleExplain): void {
   for (const note of explain.notes) console.log(`  • ${note}`);
 }
 
+/** Human-readable `--routes` report; the JSON form rides on `report.routeWeights`. */
+function printRouteWeights(routeWeights: RouteWeightReport): void {
+  console.log(
+    `\n🛣️  Top ${routeWeights.topClientRoutes.length} Client Routes (+page.svelte) by Own Static Closure KB` +
+      ` (excluding ${routeWeights.clientLayoutBaselineFiles} layout files / ${routeWeights.clientLayoutBaselineKB} KB):`,
+  );
+  console.log("─".repeat(76));
+  for (const r of routeWeights.topClientRoutes) {
+    console.log(
+      `  ${r.ownKB.toFixed(1).padStart(7)} KB own (${String(r.ownFiles).padStart(3)} files) │ ${r.totalKB.toFixed(1).padStart(7)} KB total │ ${r.relPath}`,
+    );
+  }
+
+  console.log(
+    `\n🖥️  Top ${routeWeights.topServerRoutes.length} Server Routes (+page.server.ts / +server.ts) by Own Static Closure KB` +
+      ` (excluding ${routeWeights.serverHooksBaselineFiles} hooks.server.ts files / ${routeWeights.serverHooksBaselineKB} KB):`,
+  );
+  console.log("─".repeat(76));
+  for (const r of routeWeights.topServerRoutes) {
+    console.log(
+      `  ${r.ownKB.toFixed(1).padStart(7)} KB own (${String(r.ownFiles).padStart(3)} files) │ ${r.totalKB.toFixed(1).padStart(7)} KB total │ ${r.relPath}`,
+    );
+  }
+}
+
 if (import.meta.main) {
   const isCheck = process.argv.includes("--check");
   const wantsJson = process.argv.includes("--json");
+  const wantsRoutes = process.argv.includes("--routes");
   const useCache = !process.argv.includes("--no-cache");
   const explainPath = readExplainArg(process.argv.slice(2));
-  const report = analyzeWorkspaceLinkmap(process.cwd(), { useCache, explainPath });
+  const report = analyzeWorkspaceLinkmap(process.cwd(), {
+    useCache,
+    explainPath,
+    includeRoutes: wantsRoutes,
+  });
 
   if (!wantsJson) {
     printCliReport(report);
+    if (report.routeWeights) printRouteWeights(report.routeWeights);
     if (report.explain) printExplain(report.explain);
   }
 
@@ -2367,6 +2590,7 @@ if (import.meta.main) {
           gate: evaluation?.gate ?? null,
           baseline: evaluation?.baselineSummary ?? null,
           explain: report.explain ?? null,
+          ...(report.routeWeights ? { routeWeights: report.routeWeights } : {}),
         },
         null,
         2,

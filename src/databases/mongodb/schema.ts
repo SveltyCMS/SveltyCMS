@@ -456,10 +456,6 @@ export const systemSettingSchema = new Schema<SystemSetting>(
 
 systemSettingSchema.index({ key: 1, tenantId: 1 }, { unique: true });
 
-export const SystemSettingModel =
-  (mongoose.models?.SystemSetting as mongoose.Model<SystemSetting> | undefined) ||
-  mongoose.model<SystemSetting>("SystemSetting", systemSettingSchema);
-
 // ============================================================================
 // 8. System Preferences Schema
 // ============================================================================

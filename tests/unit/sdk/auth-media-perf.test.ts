@@ -25,7 +25,7 @@ vi.mock("@src/services/core/settings-service", () => ({
 vi.mock("@src/hooks/handle-authorization", () => ({
   invalidateRolesCache: vi.fn(),
 }));
-vi.mock("@src/hooks/handle-authentication", () => ({
+vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   invalidateUserSessionCaches: vi.fn(),
 }));
