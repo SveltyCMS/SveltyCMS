@@ -968,6 +968,55 @@ Features:
 			{/if}
 		</section>
 
+		<!-- Initial Theme Preset (Admin + Frontend Starter) -->
+		<section
+			id="theme-preset-section"
+			class="space-y-4 border-t border-(--admin-border-default) pt-4"
+		>
+			<div class="space-y-1">
+				<h4
+					class="flex items-center gap-2 text-sm font-semibold text-(--admin-text-muted) dark:text-primary-500"
+				>
+					<iconify-icon icon="mdi:palette-outline" width="18" aria-hidden="true"></iconify-icon>
+					<span>Theme Style</span><!-- copy:ignore -->
+				</h4>
+				<p class="text-xs text-(--admin-text-muted)">
+					<!-- copy:ignore -->
+					Applied to both the admin panel and the optional site starter. Additional custom or marketplace
+					themes can be installed later in Config → Design System.
+				</p>
+			</div>
+
+			<div class="grid grid-cols-1 gap-4 md:grid-cols-2" role="radiogroup" aria-label="Theme Style">
+				<!-- copy:ignore -->
+				{#each [{ id: 'default', title: 'Colorful (Default)', desc: 'Vibrant SveltyCMS green & blue accents with clear hierarchy.', swatches: ['bg-[#5fd317]', 'bg-[#1d4ed8]', 'bg-[#0f172a]'] }, { id: 'monochrome', title: 'Monochrome (Editorial)', desc: 'Calm neutral palette with WCAG 3-aligned ink and quiet chrome.', swatches: ['bg-[#d4d4d8]', 'bg-[#52525b]', 'bg-[#27272a]'] }] as preset (preset.id)}
+					{const selected = $derived((systemSettings.themePreset ?? 'default') === preset.id)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={selected}
+						data-testid={`setup-theme-preset-${preset.id}`}
+						onclick={() => (systemSettings.themePreset = preset.id as 'default' | 'monochrome')}
+						class="flex flex-col items-start gap-2 rounded border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) {selected
+							? 'border-tertiary-500 bg-tertiary-500/10 dark:border-primary-500 dark:bg-primary-900/20'
+							: 'border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50'}"
+					>
+						<div class="flex w-full items-center justify-between gap-2">
+							<span class="text-sm font-semibold text-(--admin-text-body)">
+								{preset.title}
+							</span>
+							<div class="flex items-center gap-1" aria-hidden="true">
+								{#each preset.swatches as swatch (swatch)}
+									<span class="size-4 rounded-full border border-surface-500/30 {swatch}"></span>
+								{/each}
+							</div>
+						</div>
+						<p class="text-xs text-(--admin-text-muted)">{preset.desc}</p>
+					</button>
+				{/each}
+			</div>
+		</section>
+
 		<!-- System Infrastructure / Mode -->
 		<section
 			id="infrastructure-section"

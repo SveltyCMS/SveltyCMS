@@ -509,7 +509,7 @@
 						disabled={s > step + 1 || (s === 2 && !file) || (s >= 3 && fieldMappings.length === 0)}
 						class="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full transition-all text-xs font-medium
               {step === s
-							? 'bg-tertiary-500 text-white dark:bg-primary-500'
+							? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
 							: step > s
 								? 'bg-tertiary-500/20 text-tertiary-600 dark:bg-primary-500/20 dark:text-primary-500 cursor-pointer'
 								: 'bg-surface-500/10 text-surface-400 dark:bg-surface-800 dark:text-surface-600'}"
@@ -519,7 +519,7 @@
 						<span
 							class="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-[10px] font-bold
               {step > s
-								? 'bg-tertiary-500 text-white dark:bg-primary-500'
+								? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
 								: step === s
 									? 'bg-white/20'
 									: 'bg-surface-300 dark:bg-surface-700'}"
@@ -615,7 +615,7 @@
 								<div class="flex items-start justify-between">
 									<div class="flex items-center gap-4">
 										<div
-											class="flex h-14 w-14 items-center justify-center rounded-xl bg-tertiary-500/10 dark:bg-primary-500/10"
+											class="flex h-14 w-14 items-center justify-center rounded bg-tertiary-500/10 dark:bg-primary-500/10"
 										>
 											<iconify-icon
 												icon={confidenceLabels[detectedFormat] || 'mdi:file-outline'}
@@ -790,7 +790,7 @@
 								class="max-h-96 overflow-y-auto rounded border border-surface-500/30 dark:border-surface-500/40"
 							>
 								<table class="w-full text-sm" aria-label="Field mapping table">
-									<thead class="sticky top-0 bg-surface-500/10 dark:bg-surface-800">
+									<thead class="sticky top-0 bg-(--admin-bg-overlay)">
 										<tr>
 											<th class="px-4 py-2 text-start text-xs font-medium text-surface-500 w-[40%]">
 												Source Field

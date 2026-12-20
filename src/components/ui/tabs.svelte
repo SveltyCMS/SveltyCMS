@@ -108,7 +108,7 @@
 			? bordered
 				? TAB_STRIP
 				: TAB_STRIP_FLUSH
-			: `flex gap-2 overflow-x-auto overflow-y-clip ${variant === 'pills' ? 'p-1 bg-(--admin-bg-card) rounded-xl' : ''}`}
+			: `flex gap-2 overflow-x-auto overflow-y-clip ${variant === 'pills' ? 'p-1 bg-(--admin-bg-card) rounded' : ''}`}
 	>
 		{#each tabs as tab, i (tab.id)}
 			<!-- Underline tabs are chrome-free; `ghost` paints a dark-mode fill behind each tab -->
@@ -129,7 +129,7 @@
 					: variant === 'pills'
 						? `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
 								activeTab === tab.id
-									? 'bg-white dark:bg-surface-700 shadow-sm text-(--admin-text-body)'
+									? 'bg-(--admin-bg-card) shadow-sm text-(--admin-text-body)'
 									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 							}`
 						: `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
@@ -142,7 +142,7 @@
 					<span
 						class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-all {activeTab ===
 						tab.id
-							? 'bg-tertiary-500 text-white dark:bg-primary-500 shadow-2xs'
+							? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950 shadow-2xs'
 							: tab.done
 								? 'bg-success-500/20 text-success-600 dark:text-success-400'
 								: 'bg-surface-500/20 text-(--admin-text-muted)'}"

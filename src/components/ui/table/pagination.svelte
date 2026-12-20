@@ -172,7 +172,7 @@ and first/last navigation used by the admin CMS.
 	<div class="flex w-full items-center gap-2 md:hidden">
 		{#if canPaginate}
 			<nav
-				class="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-lg border border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-900"
+				class="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)"
 				aria-label="Table pagination"
 			>
 				{@render pagerLink({
@@ -222,7 +222,7 @@ and first/last navigation used by the admin CMS.
 					aria-label="Items per page"
 					bind:value={rowsPerPage}
 					onchange={(e) => updateRows(parseInt((e.target as HTMLSelectElement).value, 10))}
-					class="h-full cursor-pointer appearance-none rounded-lg border border-surface-500/30 bg-surface-500/10 pe-7 ps-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-surface-600 dark:border-surface-500/40 dark:bg-surface-900 dark:text-surface-400"
+					class="h-full cursor-pointer appearance-none rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) pe-7 ps-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 				>
 					{#each rowsPerPageOptions as pageSize (pageSize)}
 						<option value={pageSize}>{pageSize} {entrylist_rows()}</option>
@@ -316,10 +316,7 @@ and first/last navigation used by the admin CMS.
 								: ''} bg-transparent px-3 text-center text-xs font-semibold text-surface-900 hover:bg-surface-200 dark:text-white dark:hover:bg-surface-700 md:text-sm"
 						>
 							{#each rowsPerPageOptions as pageSize (pageSize)}
-								<option
-									class="bg-surface-500/10 text-black dark:bg-surface-700 dark:text-white"
-									value={pageSize}
-								>
+								<option class="bg-(--admin-bg-overlay) text-(--admin-text-body)" value={pageSize}>
 									{pageSize}
 									{entrylist_rows()}
 								</option>
@@ -354,7 +351,7 @@ and first/last navigation used by the admin CMS.
 {:else}
 	<!-- Simple design-system footer -->
 	<div
-		class="flex flex-col items-center justify-between gap-4 border-t border-surface-500/30 bg-surface-500/30 p-4 text-sm text-surface-600 sm:flex-row dark:border-surface-500/40 dark:bg-surface-900/20 dark:text-surface-400"
+		class="flex flex-col items-center justify-between gap-4 border-t border-(--admin-border-default) bg-(--admin-bg-page) p-4 text-sm text-(--admin-text-muted) sm:flex-row"
 	>
 		<div class="flex items-center gap-4">
 			<span class="whitespace-nowrap">
@@ -371,7 +368,7 @@ and first/last navigation used by the admin CMS.
 					aria-label="Rows per page"
 					bind:value={rowsPerPage}
 					onchange={() => updateRows(rowsPerPage)}
-					class="rounded-(--admin-radius-input) border-none bg-surface-500/10 px-2 py-1 text-xs font-bold focus:ring-1 focus:ring-primary-500 dark:bg-surface-800"
+					class="rounded-(--admin-radius-input) border-none bg-(--admin-bg-input) px-2 py-1 text-xs font-bold focus:ring-1 focus:ring-primary-500"
 				>
 					{#each rowsPerPageOptions as option (option)}
 						<option value={option}>{option}</option>

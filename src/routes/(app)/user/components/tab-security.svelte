@@ -757,7 +757,7 @@ Features:
 									<div class="flex min-w-0 flex-1 items-start gap-2.5">
 										<span
 											class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg {group.isCurrent
-												? 'bg-primary-500 text-white dark:bg-primary-500 dark:text-surface-950'
+												? 'bg-primary-500 text-surface-950 dark:bg-primary-500 dark:text-surface-950'
 												: 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500'}"
 											aria-hidden="true"
 										>
@@ -1022,7 +1022,7 @@ Features:
 		role="presentation"
 	>
 		<div
-			class="w-full max-w-sm rounded-2xl bg-surface-500/10 p-6 shadow-xl dark:bg-surface-900"
+			class="w-full max-w-sm rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-6 shadow-xl"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="reauth-title"

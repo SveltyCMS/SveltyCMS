@@ -6,7 +6,7 @@ order: 7
 icon: "mdi:compass-outline"
 author: "SveltyCMS Team"
 created: "2026-06-04"
-updated: "2026-11-06"
+updated: "2026-12-20"
 tags:
   - "theme"
   - "appearance"
@@ -93,7 +93,7 @@ The **Layout & style** section of the **Theme Customizer** tab controls spacing,
 | **Cozy**     | 240px         | 64px          | Standard content editing (default)                      |
 | **Spacious** | 300px         | 72px          | Distraction-free writing, managers, accessibility needs |
 
-Changing density updates the sidebar width, card padding, button sizes, and font sizing across all 37+ native UI components in real time.
+Changing density updates the sidebar width, card padding, button sizes, and font sizing across all 48 native UI components in real time.
 
 > [!NOTE]
 > Density only affects the **admin panel**. Your public-facing website uses its own theme system and is not impacted.
@@ -223,13 +223,12 @@ Both live in the **Themes & Catalog** tab, side by side, because they are invers
 
 #### Default install
 
-Fresh installs seed the active theme from `/src/themes/default.json`:
+Fresh installs ship two separated built-in theme presets in `/src/themes/` (both auto-synced and switchable anytime in **Config → Design System**, using the same JSON contract as future custom and marketplace themes):
 
-- **Layout:** cozy density, bordered cards, sticky action bar, collapsible sidebar
-- **Branding:** `brandedLogin: true` — login shows tenant site name + accent colors immediately
-- **Palette:** none — the builtin default carries **no** `properties` map, so brand colors come straight from the `src/app.css` `@theme` tokens (green primary). A stale palette here would silently override those tokens at `:root`.
+- **Colorful (`src/themes/default.json`):** cozy density, bordered cards, sticky action bar, collapsible sidebar, `brandedLogin: true`, no `properties` map (uses the `src/app.css` `@theme` green/blue brand tokens).
+- **Monochrome (`src/themes/monochrome.json`):** calm, Figma-inspired neutral palette (`primary: "#d4d4d8"`, `secondary: "#52525b"`, `tertiary: "#27272a"`, `surface: "#fafafa"`) expanded via OKLCH ramps for WCAG 3-aligned ink contrast in light and dark modes, while keeping semantic `success`/`warning`/`error` status hues distinct.
 
-Users land on a polished default — no need to discover Design System first. Customize from **Config → Design System** when ready.
+The Setup Wizard lets operators pick **Colorful (Default)** or **Monochrome (Editorial)** during first install (`systemSettings.themePreset`); the active theme's tokens and `customCss` are applied to both the admin panel and the optional `(site)` starter layout.
 
 #### Theme JSON import
 
@@ -427,7 +426,7 @@ Additionally, a **sticky action bar** region (`Slot name="sticky-action-bar"`) a
 
 <!-- Sticky action bar — theme-controlled -->
 {#if theme.features.stickyActionBar}
-  <div class="sticky bottom-0 backdrop-blur-md"
+  <div class="sticky bottom-0 border-t border-(--admin-border-default) bg-(--admin-bg-card)/95 backdrop-blur-md"
        style="min-height: var(--admin-sticky-bar-height, 56px);">
     <Slot name="sticky-action-bar" />
   </div>
@@ -462,13 +461,14 @@ The `ui-store` is verified by unit tests (`tests/unit/stores/ui-store.test.ts`) 
 **Right Sidebar** (`right-sidebar.svelte`) — The entry inspector panel (`rightSidebar`) appears conditionally:
 
 - Shown in `edit`/`create` modes when the user has write permissions
-- Contains Save, Status toggle, Clone, Delete, Schedule, and entry metadata
+- Contains Save, Status toggle (`AUD-017` stable label parity), Clone, Delete, Schedule (shared `createScheduleJob()` in `src/utils/entry-actions.ts`), and server-owned `createdBy`/`updatedBy` metadata
 - Automatically hides in `view` mode or when user lacks write access
 
-**Page Header** (`header-edit.svelte`) — The collection header bar adapts to multiple contexts:
+**Page Header** (`header-edit.svelte`) — The collection header bar adapts to multiple contexts with full parity against `RightSidebar`:
 
-- Shows collection name + icon with current mode (`edit`/`create`)
-- Offers a "Show More" dropdown on mobile for compact actions (Status, Delete, Schedule, Clone)
+- Shows collection name + icon with current mode (`edit`/`create`/`view`)
+- Uses native ≥40px `<Button>` controls, a `mdi:dots-horizontal` **Show More** toggle wired with `aria-expanded` and `aria-controls` (deterministic `$props.id()`), and no duplicate **Save** inside the overflow menu
+- Shares `createScheduleJob()` (`src/utils/entry-actions.ts`), server-owned `createdBy`/`updatedBy` attribution, and `AUD-017` status toggle label parity for Status, Delete, Schedule, and Clone actions
 - Provides translation status, save/cancel buttons, and sidebar toggle
 - Visibility controlled by both `ui.state.pageheader` and `ui.state.leftSidebar`
 
@@ -542,6 +542,8 @@ The admin theme system is built on three pillars that work together:
 
 Defined in `src/utilities.css`, these variables control radii, shadows, sidebar width, header height, and density at the browser level. They cascade from the `data-density` attribute on the admin layout root element.
 
+All admin surfaces and controls share the uniform `rounded` radius contract — zero `rounded-xl`, `rounded-2xl`, or `rounded-3xl` classes remain in `src/`. In cozy density (default), `--admin-radius-base`, `--admin-radius-card`, `--admin-radius-input`, and `--admin-radius-button` all resolve to `0.375rem` (compact: `4px` / `6px` / `4px` / `2px`; spacious: `16px` / `16px` / `10px` / `10px`).
+
 ```
 /* Applied automatically when density changes */
 [data-density="compact"] {
@@ -552,21 +554,23 @@ Defined in `src/utilities.css`, these variables control radii, shadows, sidebar 
 
 ### 2. Semantic surface roles (`--admin-bg-*`, text, borders)
 
-Also defined in `src/utilities.css` (light defaults + `html.dark` elevation). Use these instead of hardcoding paired `dark:` surface classes on admin shells:
+Also defined in `src/utilities.css` (light defaults + `html.dark` elevation). Use these opaque light/dark tokens instead of hardcoding paired `dark:` surface classes or undefined `--admin-surface-*` names on admin shells, overlays, sidebars, and sticky bars:
 
-| Token                                              | Role                                                                            |
-| :------------------------------------------------- | :------------------------------------------------------------------------------ |
-| `--admin-bg-page`                                  | Admin page canvas (`AdminPageShell`)                                            |
-| `--admin-bg-card`                                  | Elevated card surface (`AdminCard`, `.card`) — one step above page in dark mode |
-| `--admin-bg-sidebar`                               | Sidebar background                                                              |
-| `--admin-border-default` / `--admin-border-subtle` | Hairline borders                                                                |
-| `--admin-text-body` / `--admin-text-muted`         | Primary / secondary text                                                        |
+| Token                                              | Role                                                                                              |
+| :------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| `--admin-bg-page`                                  | Admin page canvas (`AdminPageShell`)                                                              |
+| `--admin-bg-card`                                  | Elevated card surface (`AdminCard`, `.card`) and sticky action bar — sits above page in dark mode |
+| `--admin-bg-sidebar`                               | Left and right sidebar backgrounds                                                                |
+| `--admin-bg-overlay`                               | Opaque portalled modals, drawers, popovers, dropdowns, and floating overlays                      |
+| `--admin-bg-chip`                                  | Subtle chips, icon wells, and muted surfaces                                                      |
+| `--admin-border-default` / `--admin-border-subtle` | Hairline borders                                                                                  |
+| `--admin-text-body` / `--admin-text-muted`         | Primary / secondary text                                                                          |
 
 **Card shadows stay variant-driven** (`flat` / `bordered` / `elevated`) via `AdminTheme.cardShadow` and `--admin-shadow-*` — do not hardcode `hover:shadow-lg` on every card.
 
-### 3. Svelte 5 `AdminTheme` Context
+### 3. Svelte 5.63.0 & `AdminTheme` Context
 
-The `AdminTheme` class in `src/components/ui/theme-context.svelte.ts` is the reactive runtime state consumed by all 37+ native UI components (Button, Card, Input, Table, Modal, Drawer, etc.).
+SveltyCMS runs on **Svelte 5.63.0**, using `$state.raw` for dynamic component references (`src/components/collection-display/entry-list-cell.svelte`, `src/components/collection-display/widget-loader.svelte`, `src/components/plugins/plugin-component.svelte`). The `AdminTheme` class in `src/components/ui/theme-context.svelte.ts` is the reactive runtime state consumed by all 48 native UI components (Button, Card, Input, Table, Modal, Drawer, etc.).
 
 ```
 // Every component reads theme context for adaptive rendering
@@ -730,14 +734,14 @@ SveltyCMS balances rapid open-source developer adoption with a sustainable comme
 
 To maintain peak performance and avoid bloated core code, SveltyCMS strictly enforces the **Zero-Friction Core vs. Scalable Extensions** design pattern:
 
-| Category         | Free Open-Core (Zero Dependencies)                         | Commercial / Marketplace Extension                             |
-| :--------------- | :--------------------------------------------------------- | :------------------------------------------------------------- |
-| **Caching**      | High-performance in-memory LRU cache with sub-1µs hits     | Redis L2 Distributed Cluster with pub/sub invalidation         |
-| **Database**     | Embedded SQLite with sub-2ms local persistence             | Managed PostgreSQL / MariaDB / MongoDB with connection pooling |
-| **Media**        | Local filesystem storage with WebP/AVIF processing         | S3 / Cloudflare R2 Cloud Storage CDN with global edge cache    |
-| **Theme System** | Built-in 6-region shell, Palette Studio, 37+ UI components | Premium Agency Theme Packs (Medical, SaaS, Editorial)          |
-| **Translations** | Standard multi-locale content schema & analytics engine    | AI Automated Bulk Translation (DeepL / OpenAI cockpit plugin)  |
-| **Security**     | Native WebAuthn passkeys, 2FA TOTP, AES-256 ALE            | Enterprise SAML / OIDC Single Sign-On (SSO) connector          |
+| Category         | Free Open-Core (Zero Dependencies)                               | Commercial / Marketplace Extension                             |
+| :--------------- | :--------------------------------------------------------------- | :------------------------------------------------------------- |
+| **Caching**      | High-performance in-memory LRU cache with sub-1µs hits           | Redis L2 Distributed Cluster with pub/sub invalidation         |
+| **Database**     | Embedded SQLite with sub-2ms local persistence                   | Managed PostgreSQL / MariaDB / MongoDB with connection pooling |
+| **Media**        | Local filesystem storage with WebP/AVIF processing               | S3 / Cloudflare R2 Cloud Storage CDN with global edge cache    |
+| **Theme System** | Built-in 6-region shell, Palette Studio, 48 native UI components | Premium Agency Theme Packs (Medical, SaaS, Editorial)          |
+| **Translations** | Standard multi-locale content schema & analytics engine          | AI Automated Bulk Translation (DeepL / OpenAI cockpit plugin)  |
+| **Security**     | Native WebAuthn passkeys, 2FA TOTP, AES-256 ALE                  | Enterprise SAML / OIDC Single Sign-On (SSO) connector          |
 
 > [!TIP]
 > **Adoption First**: The Open-Core foundation contains everything required to build blazing-fast production websites. No arbitrary artificial limits are placed on user accounts, collections, API traffic, or languages.
@@ -815,7 +819,7 @@ await fetch("/api/theme/activate", {
 
 ### Reading Theme Context in Components
 
-All 37+ native UI components already consume the `AdminTheme` context. Any custom component can too:
+All 48 native UI components consume the `AdminTheme` context and/or its `--admin-*` CSS tokens. Any custom component can too:
 
 ```
 import { getThemeContext } from "@components/ui/theme-context.svelte";

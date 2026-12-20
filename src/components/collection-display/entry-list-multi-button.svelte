@@ -620,7 +620,7 @@
 		<!-- Dropdown Menu: one solid panel, token radii, row = icon + label + shortcut chip. -->
 		{#if isDropdownOpen}
 			<div
-				class="absolute inset-e-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-(--admin-radius-card) border border-(--admin-border-default) bg-surface-500/10 shadow-xl dark:bg-surface-900"
+				class="absolute inset-e-0 top-full z-50 mt-2 w-60 overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-xl"
 				role="menu"
 				aria-label={entrylist_multibutton_available_actions()}
 				transition:scale={{ duration: 150, easing: quintOut, start: 0.95, opacity: 0 }}

@@ -95,7 +95,7 @@ icon support, and filled/tonal/outlined presets.
 
 <div
 	class={cn(
-		'alert flex items-start gap-4 p-4 rounded-2xl border border-transparent shadow-sm transition-all duration-200',
+		'alert flex items-start gap-4 p-4 rounded border border-transparent shadow-sm transition-all duration-200',
 		// The alert owns its foreground: a heading inside the message inherits the
 		// preset's accent text instead of a consumer's `text-white`. A white
 		// heading on the 10% tonal wash measured under 2:1 (SV-023), and the

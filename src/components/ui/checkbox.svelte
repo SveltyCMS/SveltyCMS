@@ -214,7 +214,7 @@ keyboard navigation, and motion-respecting transitions.
 						sizeTokens.box,
 						sizeTokens.touch,
 						cardActive || internalChecked
-							? 'bg-tertiary-500 dark:bg-primary-500 border-tertiary-500 dark:border-primary-500 text-white'
+							? 'bg-tertiary-500 dark:bg-primary-500 border-tertiary-500 dark:border-primary-500 text-white dark:text-surface-950'
 							: 'border-surface-500/30 dark:border-surface-600 bg-(--admin-bg-card)',
 						invalid && 'border-error-500!',
 						prefersReducedMotion ? 'duration-0' : 'duration-150'
@@ -256,7 +256,7 @@ keyboard navigation, and motion-respecting transitions.
 					sizeTokens.touch,
 					'focus-within:ring-2 focus-within:ring-primary-500/40 focus-within:ring-offset-2 dark:focus-within:ring-offset-surface-900',
 					internalChecked || isIndeterminate
-						? 'bg-tertiary-500 dark:bg-primary-500 border-tertiary-500 dark:border-primary-500 text-white'
+						? 'bg-tertiary-500 dark:bg-primary-500 border-tertiary-500 dark:border-primary-500 text-white dark:text-surface-950'
 						: 'border-surface-500/30 dark:border-surface-600 bg-(--admin-bg-card) hover:border-primary-500',
 					invalid && 'border-error-500! focus-within:ring-error-500/40!',
 					disabled && 'cursor-not-allowed',

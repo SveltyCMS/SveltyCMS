@@ -141,7 +141,7 @@
 					{const isToday = $derived(nowISODateString().split('T')[0] === dateStr)}
 					<div
 						class="h-6 flex items-center justify-center rounded-lg text-xs font-semibold relative transition-all {isToday
-							? 'bg-primary-500 text-white shadow-md'
+							? 'bg-primary-500 text-surface-950 shadow-md'
 							: 'text-surface-700 dark:text-surface-300 hover:bg-surface-500/10 dark:hover:bg-surface-700'}"
 					>
 						{dayNum}

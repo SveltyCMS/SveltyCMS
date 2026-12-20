@@ -106,7 +106,7 @@
 					loading: 'bg-surface-700 text-white border-surface-500'
 				}
 			: {
-					success: 'bg-primary-500 text-white',
+					success: 'bg-primary-500 text-surface-950',
 					error: 'bg-error-500 text-white',
 					warning: 'bg-warning-500 text-surface-950',
 					// The theme has no `info` ramp; tertiary keeps info distinct from warning.

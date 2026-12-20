@@ -284,9 +284,7 @@ Features:
 
 	<!-- Tab 3: Live Database Introspection via SmartImporter -->
 	{#if activeTab === 'database'}
-		<div
-			class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-chip) p-4 space-y-3"
-		>
+		<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-4 space-y-3">
 			<div class="flex items-center gap-2">
 				<iconify-icon
 					icon="mdi:database-search"
@@ -301,7 +299,7 @@ Features:
 			<div class="pt-2">
 				<Button
 					variant="tertiary"
-					class="dark:bg-primary-500 dark:text-white"
+					class="dark:bg-primary-500 dark:text-surface-950"
 					size="md"
 					href="/config/importer"
 					leadingIcon="mdi:rocket-launch"
@@ -325,9 +323,7 @@ Features:
 
 	<!-- Parsed Preview -->
 	{#if parsedResult}
-		<div
-			class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-chip) p-3 space-y-2"
-		>
+		<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-3 space-y-2">
 			<div class="flex items-center justify-between">
 				<div class="flex items-center gap-2">
 					<iconify-icon
@@ -372,7 +368,7 @@ Features:
 		{#if activeTab !== 'database'}
 			<Button
 				variant="tertiary"
-				class="dark:bg-primary-500 dark:text-white"
+				class="dark:bg-primary-500 dark:text-surface-950"
 				type="button"
 				disabled={isParsing || !parsedResult || parsedResult.fields.length === 0}
 				onclick={handleSubmit}

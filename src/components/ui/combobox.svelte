@@ -357,7 +357,7 @@ async loading, grouped options, configurable debounce, and clearable selection.
 			{:else if groupedOptions && groupBy}
 				{#each groupedOptions as group (group.name)}
 					<div
-						class="px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-(--admin-text-muted) bg-surface-500/10 dark:bg-surface-900/50 border-b border-surface-100 dark:border-surface-500/40"
+						class="px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-(--admin-text-muted) bg-(--admin-bg-page) border-b border-(--admin-border-subtle)"
 						role="presentation"
 					>
 						{group.name}

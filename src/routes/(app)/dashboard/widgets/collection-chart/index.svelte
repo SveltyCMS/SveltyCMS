@@ -440,7 +440,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 									<!-- Hover tooltip -->
 									{#if isHovered}
 										<div
-											class="absolute bottom-full mb-1 z-30 whitespace-nowrap rounded bg-surface-900 px-2 py-0.5 text-xs text-white shadow-md dark:bg-surface-500/10 dark:text-(--admin-text-body) pointer-events-none"
+											class="absolute bottom-full mb-1 z-30 whitespace-nowrap rounded bg-(--admin-bg-tooltip) px-2 py-0.5 text-xs text-(--admin-text-tooltip) shadow-md pointer-events-none"
 										>
 											{item.label}: {formatDisplayValue(item.value)} ({item.pct}%)
 										</div>
@@ -553,7 +553,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 							{#if hoveredIndex !== null && coords[hoveredIndex]}
 								{const c = $derived(coords[hoveredIndex])}
 								<div
-									class="absolute top-0 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-surface-900 px-2 py-0.5 text-xs text-white shadow-md dark:bg-surface-500/10 dark:text-(--admin-text-body) pointer-events-none"
+									class="absolute top-0 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-(--admin-bg-tooltip) px-2 py-0.5 text-xs text-(--admin-text-tooltip) shadow-md pointer-events-none"
 									style="left: {(c.x / width) * 100}%;"
 								>
 									{c.item.label}: {formatDisplayValue(c.item.value)}

@@ -318,7 +318,7 @@
 
 {#if standalone || modalState.active}
 	<div
-		class="modal-media-library flex min-h-[78vh] w-full min-w-0 flex-1 self-stretch flex-col bg-white p-3 shadow-xl dark:bg-surface-800 sm:p-4 lg:min-h-[82vh]"
+		class="modal-media-library flex min-h-[78vh] w-full min-w-0 flex-1 self-stretch flex-col bg-(--admin-bg-overlay) p-3 shadow-xl sm:p-4 lg:min-h-[82vh]"
 		data-testid="media-library-modal"
 	>
 		<header class="flex-none border-b border-surface-500/30 pb-3 mb-4 dark:border-surface-600">
@@ -535,7 +535,7 @@
 							{const fileId = $derived(getFileId(file))}
 							<button
 								type="button"
-								class="group relative flex w-full flex-col overflow-hidden rounded-xl border bg-white text-start shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:bg-surface-900 dark:focus-visible:outline-primary-500 {selectedFiles.has(
+								class="group relative flex w-full flex-col overflow-hidden rounded border bg-(--admin-bg-card) text-start shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:focus-visible:outline-primary-500 {selectedFiles.has(
 									fileId
 								)
 									? 'border-tertiary-500 ring-2 ring-tertiary-500/30 dark:border-primary-500 dark:ring-primary-500/30'
@@ -574,7 +574,7 @@
 
 									{#if selectedFiles.has(fileId)}
 										<span
-											class="absolute inset-e-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-tertiary-500 text-white shadow-md dark:bg-primary-500"
+											class="absolute inset-e-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-tertiary-500 text-white shadow-md dark:bg-primary-500 dark:text-surface-950"
 											aria-hidden="true"
 										>
 											<iconify-icon icon="mdi:check" width="14"></iconify-icon>

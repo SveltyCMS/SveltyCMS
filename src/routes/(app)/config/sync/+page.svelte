@@ -674,7 +674,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 					{#if activeTab === 'debug'}
 						<div
 							transition:slide|local
-							class="rounded border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/20"
+							class="rounded border border-(--admin-border-default) bg-(--admin-bg-page) p-3"
 						>
 							<h3 class="mb-1 flex items-center gap-2 font-semibold">
 								<iconify-icon icon="mdi:bug-outline"></iconify-icon>
@@ -685,7 +685,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 								no secrets or entry content.
 							</p>
 							<pre
-								class="max-h-125 overflow-y-auto whitespace-pre-wrap rounded border border-(--admin-border-default) bg-surface-500/10 p-2 text-xs dark:bg-surface-800">{JSON.stringify(
+								class="max-h-125 overflow-y-auto whitespace-pre-wrap rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 text-xs">{JSON.stringify(
 									status,
 									null,
 									2

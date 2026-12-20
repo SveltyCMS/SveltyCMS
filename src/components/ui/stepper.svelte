@@ -116,7 +116,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 		const current = index === currentStep;
 		if (variant === 'setup') {
 			if (current) return STEPPER_SETUP_CURRENT_MARKER;
-			if (done) return 'bg-tertiary-500 dark:bg-primary-500 text-white';
+			if (done) return 'bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white';
 			if (skipped) {
 				return 'bg-surface-500/10 text-(--admin-text-muted) ring-1 ring-dashed ring-surface-400 dark:ring-surface-600';
 			}
@@ -124,7 +124,8 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 				? 'bg-surface-200 text-surface-600 ring-1 ring-surface-300 dark:bg-surface-700 dark:text-surface-300 dark:ring-surface-600'
 				: 'bg-surface-200 text-surface-500 dark:bg-surface-500/10 dark:text-surface-50';
 		}
-		if (current) return 'bg-tertiary-500 dark:bg-primary-500 text-white shadow-lg scale-110';
+		if (current)
+			return 'bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white shadow-lg scale-110';
 		if (done) return 'bg-success-500 text-white';
 		if (skipped) return 'bg-(--admin-bg-chip) text-(--admin-text-muted)';
 		return 'bg-(--admin-bg-chip) text-surface-500';

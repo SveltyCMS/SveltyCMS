@@ -84,7 +84,7 @@ quiet row never reads as more important than the current selection.
 			type="button"
 			class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-colors
 				{!active
-				? 'bg-primary-500 text-white'
+				? 'bg-primary-500 text-surface-950'
 				: 'border border-surface-500/30 bg-transparent text-surface-600 hover:bg-surface-500/10 dark:border-surface-500/40 dark:text-surface-300 dark:hover:bg-surface-800'}"
 			aria-pressed={!active}
 			aria-label="All statuses"

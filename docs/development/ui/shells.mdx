@@ -6,7 +6,7 @@ order: 2
 icon: "mdi:page-layout-header"
 author: "SveltyCMS Team"
 created: "2026-10-11"
-updated: "2026-10-25"
+updated: "2026-12-20"
 tags:
   - "ui"
   - "admin-page-shell"
@@ -92,7 +92,7 @@ A page with tabs and a table reads top to bottom as one column, and the rule doe
 3. **Toolbar band** — search, filter, column picker, saved views, metrics, facet chips, and the row action in one `SMART_TABLE_TOOLBAR` row (`my-4`, `justify-between`).
 4. **Table** — `SmartTableShell` is the only scroller. With `fullHeight` on the shell the page never scrolls; the table body does.
 
-`/user` (management), `/config/queue`, `/config/access-management`, and `/config/design-system` follow this order. A change to one that does not is a layout bug, not a variant — fix the page instead of adding a fourth tab dialect or a second scroller.
+`/user` (management), `/config/queue`, `/config/access-management`, and `/config/design-system` follow this order. All four `/config/extensions` tabs (`Content Widgets`, `Dashboard Widgets`, `Plugins`, `Marketplace`) share `SMART_TABLE_TOOLBAR` (Plugins includes search, status filter chips, and native `<Toggle>`; the master license footer button was removed). Operational tables on `/config/audit-logs` and `/config/monitor` reuse `SMART_TABLE`, `SMART_TABLE_THEAD`, `SMART_TABLE_TH`, and `SMART_TABLE_ROW_HOVER` from `@components/ui/smart-table/chrome`. A change to a data page that drops this order is a layout bug, not a variant — fix the page instead of adding a fourth tab dialect or a second scroller.
 
 ## AdminCard
 

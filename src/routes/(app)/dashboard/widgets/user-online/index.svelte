@@ -123,7 +123,7 @@
 {#if licenseStatus && !licenseStatus.active && !licenseStatus.hasLicense}
 	<BaseWidget {label} {theme} {icon} {widgetId} {size} {onSizeChange} onCloseRequest={onRemove}>
 		<div
-			class="flex h-full flex-col items-center justify-center text-center px-4 bg-surface-500/10 dark:bg-surface-800/50 rounded-lg"
+			class="flex h-full flex-col items-center justify-center text-center px-4 bg-(--admin-bg-chip) rounded-lg"
 		>
 			<iconify-icon icon="mdi:lock-outline" class="text-4xl text-warning-500 mb-2"></iconify-icon>
 			<h3 class="text-sm font-semibold text-(--admin-text-muted)">
@@ -197,7 +197,7 @@
 					<div class="flex flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
 						{#each onlineUsers as user (user.id)}
 							<div
-								class="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
+								class="flex shrink-0 items-center gap-1.5 rounded-full bg-(--admin-bg-chip) px-2 py-1"
 								title="{user.name} — {getRoleLabel(user.role)} · {formatOnlineTime(
 									user.onlineMinutes
 								)} {widget_useronline_online()}"
@@ -246,7 +246,7 @@
 
 						{#if badgeCount > 1}
 							<div
-								class="rounded-full bg-surface-500/10 px-2.5 py-0.5 text-xs text-(--admin-text-muted) dark:bg-surface-800 dark:text-(--admin-text-muted)"
+								class="rounded-full bg-(--admin-bg-chip) px-2.5 py-0.5 text-xs text-(--admin-text-muted)"
 							>
 								{badgeCount}
 								{widget_useronline_active()}
@@ -275,7 +275,7 @@
 					>
 						{#each filteredUsers as user (user.id)}
 							<div
-								class="group flex items-center gap-3 rounded-2xl bg-surface-500/10 px-3 py-2.5 transition-colors hover:bg-surface-500/10 dark:bg-surface-800/60 dark:hover:bg-surface-700/60"
+								class="group flex items-center gap-3 rounded bg-(--admin-bg-chip) px-3 py-2.5 transition-colors hover:bg-surface-500/20"
 								role="listitem"
 							>
 								<!-- Avatar with presence dot -->
@@ -284,7 +284,7 @@
 										<img
 											src={getAvatarUrl(user)!}
 											alt={user.name}
-											class="h-9 w-9 rounded-full object-cover ring-2 ring-white dark:ring-surface-800"
+											class="h-9 w-9 rounded-full object-cover ring-2 ring-(--admin-bg-card)"
 											loading="lazy"
 										/>
 									{:else}

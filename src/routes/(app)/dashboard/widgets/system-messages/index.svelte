@@ -182,7 +182,7 @@
 							type="button"
 							variant="transparent"
 							onclick={() => toggleExpand(msgId)}
-							class="h-auto! w-full justify-start rounded-2xl border-s-3 px-4! py-3! text-start hover:opacity-90 {severityCls(
+							class="h-auto! w-full justify-start rounded border-s-3 px-4! py-3! text-start hover:opacity-90 {severityCls(
 								msg
 							)}"
 						>

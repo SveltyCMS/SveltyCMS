@@ -214,9 +214,7 @@
 				</div>
 			</div>
 
-			<AdminCard
-				class="h-48 overflow-y-auto border border-(--admin-border-default) bg-surface-500/10! p-2 dark:bg-surface-900/20!"
-			>
+			<AdminCard class="h-48 overflow-y-auto p-2">
 				{#each filteredPermissions as perm (perm._id)}
 					<div class="p-1 hover:bg-surface-500/20 dark:hover:bg-surface-900/20 rounded">
 						<Checkbox

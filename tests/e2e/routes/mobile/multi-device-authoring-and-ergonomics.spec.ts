@@ -45,6 +45,63 @@ test.describe("3-Device Authoring & Touch Ergonomics", () => {
     try {
       await openCollectionEntries(page, fixture.id);
       await waitForHydration(page);
+      if (testInfo.project.name === "mobile") {
+        const createBtn = page
+          .getByTestId("entry-list-action-create")
+          .or(page.getByRole("button", { name: /create new entry|create/i }))
+          .first();
+        await expect(createBtn).toBeVisible({ timeout: ACTION_TIMEOUT });
+        await createBtn.click();
+        const header = page.locator("main header").first();
+        await expect(header.getByRole("button", { name: /^save$/i })).toBeVisible({
+          timeout: ACTION_TIMEOUT,
+        });
+
+        // HeaderEdit mobile controls must meet >=40px touch target size (primary bar + expanded menu)
+        const mobileHeaderLabels = ["Toggle sidebar", "Save", "Show more", "Cancel"] as const;
+        for (const name of mobileHeaderLabels) {
+          const btn = header.getByRole("button", { name });
+          if ((await btn.count()) === 0) continue;
+          const box = await btn.first().boundingBox();
+          expect(box, `mobile HeaderEdit "${name}" bounding box`).not.toBeNull();
+          if (box) {
+            expect(
+              box.width,
+              `mobile HeaderEdit "${name}" width must be >=40px`,
+            ).toBeGreaterThanOrEqual(40);
+            expect(
+              box.height,
+              `mobile HeaderEdit "${name}" height must be >=40px`,
+            ).toBeGreaterThanOrEqual(40);
+          }
+        }
+
+        const showMoreBtn = header.getByRole("button", { name: "Show more" });
+        await showMoreBtn.click();
+        const menuId = await showMoreBtn.getAttribute("aria-controls");
+        expect(menuId, "HeaderEdit Show more button must expose aria-controls").toBeTruthy();
+        const menuPanel = page.locator(`#${menuId}`);
+        await expect(menuPanel).toBeVisible({ timeout: ACTION_TIMEOUT });
+        const menuButtons = menuPanel.getByRole("button");
+        const menuBtnCount = await menuButtons.count();
+        expect(
+          menuBtnCount,
+          "HeaderEdit expanded menu should expose action buttons",
+        ).toBeGreaterThan(0);
+        for (let i = 0; i < menuBtnCount; i++) {
+          const btn = menuButtons.nth(i);
+          if (!(await btn.isVisible())) continue;
+          const box = await btn.boundingBox();
+          expect(box, `mobile HeaderEdit menu button[${i}] bounding box`).not.toBeNull();
+          if (box) {
+            expect(
+              box.height,
+              `mobile HeaderEdit menu button[${i}] height must be >=40px`,
+            ).toBeGreaterThanOrEqual(40);
+          }
+        }
+        await header.getByRole("button", { name: "Show less" }).click();
+      }
       await createEntryViaUi(page, entryTitle);
 
       await expect(page.getByText(entryTitle).first()).toBeVisible({ timeout: ACTION_TIMEOUT });

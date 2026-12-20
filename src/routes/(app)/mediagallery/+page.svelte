@@ -1650,7 +1650,7 @@
 	{#if isUploading}
 		<div class="shrink-0 pb-1">
 			<div
-				class="flex items-center gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-2 text-xs dark:border-surface-500/40 dark:bg-surface-800"
+				class="flex items-center gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 text-xs"
 				role="progressbar"
 				aria-label={mediagallery_upload_progress()}
 				aria-valuenow={uploadProgress}
@@ -1862,7 +1862,7 @@
 							href={item.href ?? '/mediagallery'}
 							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded-md px-2 py-2 text-sm font-medium transition-colors sm:max-w-[16rem] sm:px-1.5 sm:py-1 sm:text-base
 								{selectedFiles.size > 0
-								? 'bg-surface-500/10 text-(--admin-text-body) hover:bg-tertiary-500/10 hover:text-tertiary-600 dark:bg-surface-800 dark:hover:bg-primary-500/10 dark:hover:text-primary-400'
+								? 'bg-(--admin-bg-chip) text-(--admin-text-body) hover:bg-tertiary-500/10 hover:text-tertiary-600 dark:hover:bg-primary-500/10 dark:hover:text-primary-400'
 								: 'hover:text-tertiary-600 dark:hover:text-primary-400'}"
 							data-preload="hover"
 							data-media-drop-target={dropKey}

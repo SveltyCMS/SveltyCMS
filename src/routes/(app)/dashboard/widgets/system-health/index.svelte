@@ -274,7 +274,7 @@
 								{const latency = $derived(service.performance?.latency)}
 								{const history = $derived(latencyHistory[name] || [])}
 								<div
-									class="rounded-2xl bg-surface-500/10 dark:bg-surface-800/40 p-3 border border-(--admin-border-default) flex items-center justify-between gap-3"
+									class="rounded bg-(--admin-bg-chip) p-3 border border-(--admin-border-default) flex items-center justify-between gap-3"
 								>
 									<div class="flex-1 min-w-0">
 										<div class="flex items-center gap-1.5">

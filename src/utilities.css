@@ -295,11 +295,11 @@
   /* Density Scale (0.85 = compact, 1.0 = cozy, 1.25 = spacious) */
   --admin-density: 1;
 
-  /* Radii */
-  --admin-radius-base: 0.75rem;
-  --admin-radius-card: 0.75rem;
+  /* Radii — uniform, density-driven `rounded` across cards, inputs, and overlays */
+  --admin-radius-base: 0.375rem;
+  --admin-radius-card: 0.375rem;
   --admin-radius-input: 0.375rem;
-  --admin-radius-button: 0.25rem;
+  --admin-radius-button: 0.375rem;
 
   /* Borders & Shadows */
   --admin-border-width: 1px;
@@ -437,7 +437,7 @@ html.dark[data-contrast="high"] .admin-theme-container {
   --admin-radius-base: 0.25rem;
   --admin-radius-card: 6px;
   --admin-radius-input: 4px;
-  --admin-radius-button: 0.125rem;
+  --admin-radius-button: 2px;
   --admin-sidebar-width: 200px;
   --admin-header-height: 48px;
   --admin-sticky-bar-height: 44px;
@@ -459,7 +459,7 @@ html.dark[data-contrast="high"] .admin-theme-container {
   --admin-radius-base: 1rem;
   --admin-radius-card: 16px;
   --admin-radius-input: 10px;
-  --admin-radius-button: 0.625rem;
+  --admin-radius-button: 10px;
   --admin-sidebar-width: 300px;
   --admin-header-height: 72px;
   --admin-sticky-bar-height: 64px;

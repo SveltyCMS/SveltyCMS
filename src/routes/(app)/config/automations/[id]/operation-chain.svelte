@@ -301,7 +301,7 @@ config forms never enter the initial chunk.
 											<iconify-icon icon="mdi:code-braces"></iconify-icon>
 										</Button>
 										<div
-											class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+											class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 										>
 											{#each availableTokens as token (token.value)}
 												<Button
@@ -358,7 +358,7 @@ config forms never enter the initial chunk.
 											<iconify-icon icon="mdi:code-braces"></iconify-icon>
 										</Button>
 										<div
-											class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+											class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 										>
 											{#each availableTokens as token (token.value)}
 												<Button
@@ -395,7 +395,7 @@ config forms never enter the initial chunk.
 											<iconify-icon icon="mdi:code-braces"></iconify-icon>
 										</Button>
 										<div
-											class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+											class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 										>
 											{#each availableTokens as token (token.value)}
 												<Button
@@ -435,7 +435,7 @@ config forms never enter the initial chunk.
 											<iconify-icon icon="mdi:code-braces"></iconify-icon>
 										</Button>
 										<div
-											class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+											class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 										>
 											{#each availableTokens as token (token.value)}
 												<Button
@@ -483,7 +483,7 @@ config forms never enter the initial chunk.
 												<iconify-icon icon="mdi:code-braces"></iconify-icon>
 											</Button>
 											<div
-												class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+												class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 											>
 												{#each availableTokens as token (token.value)}
 													<Button
@@ -539,7 +539,7 @@ config forms never enter the initial chunk.
 											<iconify-icon icon="mdi:code-braces"></iconify-icon>
 										</Button>
 										<div
-											class="dropdown-content rounded-xl border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
+											class="dropdown-content rounded border border-(--admin-border-default) p-2 shadow-xl bg-surface-200 dark:bg-surface-700 z-50 text-[10px] min-w-37.5 text-(--admin-text-body)"
 										>
 											{#each availableTokens as token (token.value)}
 												<Button

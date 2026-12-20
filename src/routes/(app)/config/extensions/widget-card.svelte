@@ -28,6 +28,7 @@ canManage: boolean;
 - Uninstall widget
 -->
 <script lang="ts">
+	import AdminCard from '@components/admin-card.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
 	import {
@@ -72,9 +73,7 @@ canManage: boolean;
 	const { widget, onToggle, onUninstall, canManage }: Props = $props();
 </script>
 
-<div
-	class="rounded-xl border border-surface-500/30 bg-(--admin-bg-card) dark:text-surface-50 shadow-xs transition-shadow hover:shadow-md"
->
+<AdminCard>
 	<!-- Widget Header -->
 	<div
 		class="flex flex-col gap-2.5 sm:gap-4 p-3 sm:p-4 sm:flex-row sm:items-start sm:justify-between"
@@ -82,7 +81,7 @@ canManage: boolean;
 		<div class="min-w-0 flex-1 space-y-2">
 			<div class="flex items-center gap-2.5 sm:gap-3">
 				<div
-					class="flex size-9 sm:size-12 shrink-0 items-center justify-center rounded bg-surface-500/10 text-surface-900 dark:bg-surface-800 dark:text-surface-100"
+					class="flex size-9 sm:size-12 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-(--admin-text-body)"
 				>
 					<iconify-icon icon={widget.icon} width="24" class="text-xl sm:text-3xl"></iconify-icon>
 				</div>
@@ -175,4 +174,4 @@ canManage: boolean;
 			{/if}
 		</div>
 	</div>
-</div>
+</AdminCard>

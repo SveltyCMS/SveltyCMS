@@ -106,7 +106,7 @@
 	{#if open}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class="absolute inset-e-0 z-50 mt-1 w-64 rounded-(--admin-radius-card) border border-surface-500/30 bg-white p-2 shadow-lg dark:border-surface-500/40 dark:bg-surface-900"
+			class="absolute inset-e-0 z-50 mt-1 w-64 rounded-(--admin-radius-card) border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-lg"
 			role="menu"
 			aria-label="Saved views"
 		>
@@ -114,7 +114,7 @@
 				<input
 					aria-label="New view name"
 					type="text"
-					class="input input-sm flex-1 rounded-(--admin-radius-input) border border-surface-500/30 bg-surface-500/10 px-2 py-1 text-xs dark:border-surface-500/40 dark:bg-surface-800"
+					class="input input-sm flex-1 rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) px-2 py-1 text-xs"
 					placeholder="View name…"
 					bind:value={saveName}
 					onkeydown={(e) => {

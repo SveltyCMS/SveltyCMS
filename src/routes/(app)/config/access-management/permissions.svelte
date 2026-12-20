@@ -507,7 +507,7 @@ It provides the following functionality:
 					{#each groups as group (group)}
 						{#if filterGroups(filteredPermissions, group).length > 0}
 							<!-- Group Name -->
-							<tr class="bg-surface-500/10 dark:bg-surface-800">
+							<tr class="bg-(--admin-bg-page)">
 								<td
 									colspan={nonAdminRolesCount + 2}
 									class="border-y border-surface-500/30 px-2 py-2 text-xs font-bold tracking-wider text-center uppercase text-(--admin-text-body) dark:border-surface-500/40"

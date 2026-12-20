@@ -138,7 +138,7 @@ aspect-preview plugin and Drupal's focal point preview.
 	>
 		{#each ratios as ratio (ratioKey(ratio))}
 			<div
-				class="flex flex-col overflow-hidden rounded-lg border border-surface-500/30 bg-surface-500/10 shadow-sm transition-shadow hover:shadow-md dark:border-surface-500/40 dark:bg-surface-800"
+				class="flex flex-col overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) shadow-sm transition-shadow hover:shadow-md"
 				role="listitem"
 			>
 				<!-- Preview container -->

@@ -398,8 +398,10 @@
 
 	<!-- Database Error Display -->
 	{#if data.showDatabaseError}
-		<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-			<div class="max-w-2xl rounded bg-white p-8 shadow-xl">
+		<div class="fixed inset-0 z-50 flex items-center justify-center bg-(--admin-bg-backdrop) p-4">
+			<div
+				class="max-w-2xl rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-8 text-(--admin-text-body) shadow-xl"
+			>
 				<div class="mb-4 flex items-center gap-3">
 					<svg class="h-8 w-8 text-error-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path
@@ -414,7 +416,7 @@
 
 				<p class="mb-4 text-lg">{db_error_description()}</p>
 
-				<div class="mb-4 rounded bg-surface-200 p-4">
+				<div class="mb-4 rounded bg-(--admin-bg-chip) p-4">
 					<p class="font-semibold">{db_error_reason_label()}</p>
 					<p class="text-sm">{data.errorReason}</p>
 				</div>
@@ -557,7 +559,7 @@
 			<Dropdown
 				position="bottom"
 				closeOnSelect={false}
-				class="p-3! w-60 bg-black/90! border-white/10! dark:bg-black/90! dark:border-white/10! backdrop-blur-md! rounded-2xl! shadow-2xl"
+				class="p-3! w-60 bg-black/90! border-white/10! dark:bg-black/90! dark:border-white/10! backdrop-blur-md! rounded! shadow-2xl"
 			>
 				{#snippet trigger()}
 					<span

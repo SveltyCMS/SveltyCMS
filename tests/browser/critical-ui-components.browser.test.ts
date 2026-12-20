@@ -128,7 +128,7 @@ describe("PluginsView (real Chromium reactivity & rollback)", () => {
     },
   ];
 
-  it("updates toggle label immediately on 200 success and renders a visible bounding box", async () => {
+  it("updates switch aria-checked immediately on 200 success and renders a visible bounding box", async () => {
     const deferred = createDeferred<Response>();
     const fetchSpy = vi.spyOn(window, "fetch").mockImplementation(() => deferred.promise);
 
@@ -137,27 +137,31 @@ describe("PluginsView (real Chromium reactivity & rollback)", () => {
     });
 
     try {
-      const toggleBtn = target.querySelector<HTMLButtonElement>(
+      const toggleWrapper = target.querySelector<HTMLElement>(
         '[data-testid="plugin-toggle-redirect-manager"]',
       );
-      expect(toggleBtn).not.toBeNull();
-      expect(toggleBtn?.textContent?.trim()).toBe("Active");
+      const toggleSwitch = toggleWrapper?.querySelector<HTMLButtonElement>('button[role="switch"]');
+      expect(toggleWrapper).not.toBeNull();
+      expect(toggleSwitch).not.toBeNull();
+      expect(toggleSwitch?.getAttribute("aria-checked")).toBe("true");
+      expect(toggleSwitch?.getAttribute("aria-label")).toBe("Disable Redirect Manager");
 
-      const rect = toggleBtn!.getBoundingClientRect();
+      const rect = toggleSwitch!.getBoundingClientRect();
       expect(rect.width).toBeGreaterThan(0);
       expect(rect.height).toBeGreaterThan(0);
 
-      // Click triggers immediate optimistic flip from Active -> Disabled
-      toggleBtn!.click();
+      // Click triggers immediate optimistic flip from enabled (true) -> disabled (false)
+      toggleSwitch!.click();
       await settle();
-      expect(toggleBtn?.textContent?.trim()).toBe("Disabled");
+      expect(toggleSwitch?.getAttribute("aria-checked")).toBe("false");
+      expect(toggleSwitch?.getAttribute("aria-label")).toBe("Enable Redirect Manager");
 
       // Resolve server 200 { success: true }
       deferred.resolve(jsonResponse({ success: true }, 200));
       await deferred.promise;
       await settle();
 
-      expect(toggleBtn?.textContent?.trim()).toBe("Disabled");
+      expect(toggleSwitch?.getAttribute("aria-checked")).toBe("false");
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [url, init] = fetchSpy.mock.calls[0];
       expect(url).toBe("/api/plugins/toggle");
@@ -180,24 +184,27 @@ describe("PluginsView (real Chromium reactivity & rollback)", () => {
     });
 
     try {
-      const sitemapBtn = target.querySelector<HTMLButtonElement>(
+      const sitemapWrapper = target.querySelector<HTMLElement>(
         '[data-testid="plugin-toggle-sitemap"]',
       );
-      expect(sitemapBtn).not.toBeNull();
-      expect(sitemapBtn?.textContent?.trim()).toBe("Disabled");
+      const sitemapSwitch =
+        sitemapWrapper?.querySelector<HTMLButtonElement>('button[role="switch"]');
+      expect(sitemapWrapper).not.toBeNull();
+      expect(sitemapSwitch).not.toBeNull();
+      expect(sitemapSwitch?.getAttribute("aria-checked")).toBe("false");
 
       // Optimistic flip before server responds
-      sitemapBtn!.click();
+      sitemapSwitch!.click();
       await settle();
-      expect(sitemapBtn?.textContent?.trim()).toBe("Active");
+      expect(sitemapSwitch?.getAttribute("aria-checked")).toBe("true");
 
-      // Server returns 500 -> must roll back cleanly to Disabled
+      // Server returns 500 -> must roll back cleanly to false
       deferred.resolve(jsonResponse({ success: false, message: "Server error" }, 500));
       await deferred.promise;
       await new Promise((resolve) => setTimeout(resolve, 10));
       await settle();
 
-      expect(sitemapBtn?.textContent?.trim()).toBe("Disabled");
+      expect(sitemapSwitch?.getAttribute("aria-checked")).toBe("false");
       expect(toast.toasts.some((item) => item.type === "error")).toBe(true);
     } finally {
       cleanup();

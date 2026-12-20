@@ -74,6 +74,7 @@ export interface SystemSettings {
   mediaFolder: string;
   mediaStorageType: "local" | "s3" | "r2" | "cloudinary";
   multiTenant: boolean;
+  themePreset?: "default" | "monochrome";
   passwordMinLength: number;
   preset: string | null;
   redisHost: string;
@@ -199,6 +200,7 @@ function createInitialSystemSettings(): SystemSettings {
     redisPassword: "",
     multiTenant: false,
     demoMode: false,
+    themePreset: "default",
     cfApiToken: "",
     cfZoneId: "",
     cfPurgeMode: "tags",

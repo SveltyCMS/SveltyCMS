@@ -22,6 +22,7 @@ Features:
 	import { userThemePrefs } from '@src/stores/theme-store.svelte';
 	import type { UserThemePreferences } from '@utils/theme-merge';
 	import { updateUserThemePrefs } from '@utils/appearance-api';
+	import { page } from '$app/state';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { modalState } from '@utils/modal.svelte';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
@@ -92,6 +93,7 @@ Features:
 	const initialThemePrefs = untrack(
 		() =>
 			((serverUser?.preferences as Record<string, unknown> | undefined)?.theme ?? {}) as {
+				themeId?: string;
 				density?: string;
 				variant?: string;
 				reducedMotion?: boolean;
@@ -99,16 +101,25 @@ Features:
 			}
 	);
 
+	let myThemeId = $state(initialThemePrefs.themeId ?? '');
 	let myDensity = $state(initialThemePrefs.density ?? '');
 	let myVariant = $state(initialThemePrefs.variant ?? '');
 	let myReducedMotion = $state(initialThemePrefs.reducedMotion ?? false);
 	let myHighContrast = $state(initialThemePrefs.highContrast ?? false);
 	let savingAppearance = $state(false);
 
+	const themePresetOptions = $derived.by(() => {
+		const list = (
+			(page.data as { availableThemes?: Array<{ id: string; name: string }> }).availableThemes ?? []
+		).map((t) => ({ value: t.id, label: t.name }));
+		return [{ value: '', label: userpage_theme_default() }, ...list];
+	});
+
 	async function saveQuickAppearance() {
 		savingAppearance = true;
 		try {
 			const prefs: Record<string, unknown> = {
+				themeId: myThemeId || '',
 				reducedMotion: myReducedMotion,
 				highContrast: myHighContrast
 			};
@@ -117,6 +128,7 @@ Features:
 			const res = await updateUserThemePrefs(prefs);
 			if (!res.success) throw new Error(res.message || userpage_save_failed());
 			userThemePrefs.apply(prefs as UserThemePreferences);
+			await refreshAll();
 			toast.success(userpage_appearance_applied());
 		} catch (e: unknown) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -207,6 +219,19 @@ Features:
 				</div>
 				<p class="mb-3 text-xs text-(--admin-text-muted)">{userpage_help_appearance()}</p>
 				<div class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="user-quick-appearance">
+					{#if themePresetOptions.length > 1}
+						<div class="flex flex-col gap-1.5 sm:col-span-2">
+							<span class="text-sm font-semibold text-(--admin-text-muted)">
+								<!-- copy:ignore -->Theme
+							</span>
+							<Select
+								bind:value={myThemeId}
+								ariaLabel={userpage_theme_default()}
+								data_testid="user-theme-preset-select"
+								options={themePresetOptions}
+							/>
+						</div>
+					{/if}
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1.5">
 							<span class="text-sm font-semibold text-(--admin-text-muted)">

@@ -78,7 +78,7 @@
 		{#snippet trigger()}
 			<div
 				class={cn(
-					'flex items-center justify-between w-full p-4 text-start transition-colors focus:outline-none focus:ring-1 focus:ring-primary-500',
+					'flex items-center justify-between w-full p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)',
 					open ? 'bg-(--admin-bg-card)/50' : 'hover:bg-surface-500/10 dark:hover:bg-surface-800/20',
 					disabled ? 'opacity-50 cursor-not-allowed' : ''
 				)}
@@ -88,7 +88,7 @@
 						<iconify-icon {icon} width="20" class="text-tertiary-500 dark:text-primary-500"
 						></iconify-icon>
 					{/if}
-					<span class="font-bold text-surface-900 dark:text-white">{title}</span>
+					<span class="font-bold text-(--admin-text-body)">{title}</span>
 				</div>
 				<iconify-icon
 					icon="mdi:chevron-down"
@@ -98,7 +98,7 @@
 			</div>
 		{/snippet}
 
-		<div class="p-4 bg-white/50 dark:bg-surface-900/10">
+		<div class="p-4 bg-(--admin-bg-page)/50">
 			{@render children()}
 		</div>
 	</Collapsible>

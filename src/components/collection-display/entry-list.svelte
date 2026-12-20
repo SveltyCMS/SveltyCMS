@@ -1567,7 +1567,7 @@ bulk actions, and predictive preloading.
 	<!-- Mobile Expanded Filters -->
 	{#if expand}
 		<div
-			class="mb-3 flex flex-wrap items-center justify-center gap-2 sm:hidden p-2 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card)"
+			class="mb-3 flex flex-wrap items-center justify-center gap-2 sm:hidden p-2 rounded border border-(--admin-border-default) bg-(--admin-bg-card)"
 		>
 			<TableFilter
 				bind:globalSearchValue
@@ -1632,7 +1632,9 @@ bulk actions, and predictive preloading.
 			<iconify-icon icon="carbon:filter-edit" width={14}></iconify-icon>
 			Advanced Filters
 			{#if advancedFilterClauses.length > 0}
-				<span class="rounded-full bg-primary-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+				<span
+					class="rounded-full bg-primary-500 px-1.5 py-0.5 text-[10px] font-bold text-surface-950"
+				>
 					{advancedFilterClauses.length}
 				</span>
 			{/if}

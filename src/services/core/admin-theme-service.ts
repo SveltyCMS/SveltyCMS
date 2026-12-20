@@ -179,6 +179,26 @@ export class AdminThemeService {
     });
   }
 
+  /** Get a single theme's admin config by id (tenant-scoped, for per-user overrides). */
+  async getThemeById(
+    themeId: string,
+    tenantId?: string | null,
+  ): Promise<{ id: string; name: string; adminTheme: StoredAdminTheme } | null> {
+    const { getDb } = await loadDbModule();
+    const db = getDb();
+    if (!db) return null;
+    const themes: Theme[] = await db.system.themes.getAllThemes({
+      tenantId: tenantId as unknown as DatabaseId,
+    });
+    const match = Array.isArray(themes) ? themes.find((t) => String(t._id) === themeId) : undefined;
+    if (!match) return null;
+    return {
+      id: String(match._id),
+      name: match.name,
+      adminTheme: extractAdminTheme(match) || buildDefaults(match.name),
+    };
+  }
+
   /** Get the active admin theme config (falls back to defaults) */
   async getAdminTheme(tenantId?: string | null): Promise<StoredAdminTheme | null> {
     const tm = ThemeManager.getInstance();

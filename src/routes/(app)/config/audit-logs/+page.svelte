@@ -19,6 +19,11 @@ Features:
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
 	import Badge from '@components/ui/badge.svelte';
+	import {
+		SMART_TABLE,
+		SMART_TABLE_TH,
+		SMART_TABLE_THEAD
+	} from '@components/ui/smart-table/chrome';
 	import { formatDateTime } from '@utils/format-date';
 	import { nowISODateString } from '@utils/date';
 	import {
@@ -372,18 +377,18 @@ Features:
 
 	<AdminCard class="overflow-hidden" data-testid="audit-logs-table">
 		<div class="overflow-x-auto">
-			<table class="w-full text-start text-sm">
-				<thead
-					class="border-b border-(--admin-border-default) bg-surface-500/10 text-xs uppercase tracking-wider text-(--admin-text-body)"
-				>
+			<table class="{SMART_TABLE} text-start">
+				<thead class={SMART_TABLE_THEAD}>
 					<tr>
-						<th class="px-4 py-3 text-start">Time</th>
-						<th class="px-4 py-3 text-start">Actor</th>
-						<th class="px-4 py-3 text-start">Event</th>
-						<th class="px-4 py-3 text-start">Action</th>
-						<th class="px-4 py-3 text-start">IP</th>
-						<th class="px-4 py-3 text-start">Result</th>
-						<th class="px-4 py-3 text-end">{audit_logs_col_details()}</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">Time</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">Actor</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">Event</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">Action</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">IP</th>
+						<th scope="col" class="{SMART_TABLE_TH} text-start">Result</th>
+						<th scope="col" class="{SMART_TABLE_TH} border-e-0! text-end">
+							{audit_logs_col_details()}
+						</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-(--admin-border-default)">

@@ -401,21 +401,21 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 {#if showModal && editingWebhook}
 	{const activeWebhook = $derived(editingWebhook)}
 	<div
-		class="fixed inset-0 z-1000 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+		class="fixed inset-0 z-1000 flex items-center justify-center p-4 bg-(--admin-bg-backdrop) backdrop-blur-sm"
 		transition:fade
 		role="presentation"
 		data-testid="webhooks-modal-backdrop"
 	>
 		<div transition:slide class="w-full max-w-2xl">
 			<AdminCard
-				class="bg-surface-500/10 dark:bg-surface-800 w-full overflow-hidden shadow-2xl border border-(--admin-border-default)"
+				class="w-full overflow-hidden shadow-2xl"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="webhook-modal-title"
 				data-testid="webhooks-modal"
 			>
 				<header
-					class="p-4 border-b border-(--admin-border-default) flex justify-between items-center bg-surface-200 dark:bg-surface-900"
+					class="p-4 border-b border-(--admin-border-default) flex justify-between items-center bg-(--admin-bg-page)"
 				>
 					<h3 id="webhook-modal-title" class="h3 font-bold">
 						{activeWebhook.id ? 'Edit Webhook' : 'Add New Webhook'}
@@ -584,7 +584,7 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 				</section>
 
 				<footer
-					class="p-4 border-t border-(--admin-border-default) flex justify-end gap-2 bg-surface-500/10 dark:bg-surface-900"
+					class="p-4 border-t border-(--admin-border-default) flex justify-end gap-2 bg-(--admin-bg-page)"
 				>
 					<Button
 						variant="ghost"

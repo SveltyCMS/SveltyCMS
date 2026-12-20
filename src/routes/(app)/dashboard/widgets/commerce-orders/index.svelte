@@ -173,7 +173,7 @@
 					<div class="flex flex-wrap gap-1.5">
 						{#each Object.entries(payload.byStatus) as [status, count] (status)}
 							<span
-								class="inline-flex items-center gap-1 rounded-full bg-surface-500/10 px-2 py-0.5 text-[10px] font-medium text-surface-700 dark:bg-surface-800 dark:text-surface-200"
+								class="inline-flex items-center gap-1 rounded-full bg-(--admin-bg-chip) px-2 py-0.5 text-[10px] font-medium text-(--admin-text-body)"
 							>
 								<span class="h-1.5 w-1.5 rounded-full {statusClass(status)}"></span>
 								{status}

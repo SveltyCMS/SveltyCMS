@@ -69,7 +69,7 @@ This component provides a tooltip for any element.
 	}: Props = $props();
 
 	const TOOLTIP_CLASS =
-		'max-w-xs leading-snug rounded bg-surface-900 dark:bg-white px-3 py-1.5 text-[11px] font-medium shadow-2xl text-white dark:text-surface-900 border border-white/10 dark:border-black/5';
+		'max-w-xs leading-snug rounded bg-(--admin-bg-tooltip) px-3 py-1.5 text-[11px] font-medium shadow-2xl text-(--admin-text-tooltip) border border-(--admin-border-subtle)';
 
 	// Native UI Tooltip
 	import Tooltip from '@components/ui/tooltip.svelte';

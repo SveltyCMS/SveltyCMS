@@ -93,7 +93,7 @@
 			case 'info':
 				return 'bg-tertiary-500/10 dark:bg-primary-900/20';
 			default:
-				return 'bg-surface-500/10 dark:bg-surface-800';
+				return 'bg-(--admin-bg-chip)';
 		}
 	}
 
@@ -270,7 +270,7 @@
 						type="button"
 						variant="transparent"
 						onclick={() => toggleExpand(logId)}
-						class="h-auto! w-full justify-start gap-3 rounded-2xl bg-surface-500/10 px-3! py-2.5! text-start hover:bg-surface-500/20"
+						class="h-auto! w-full justify-start gap-3 rounded bg-surface-500/10 px-3! py-2.5! text-start hover:bg-surface-500/20"
 					>
 						<iconify-icon
 							icon={levelIcon(log.level)}
@@ -294,7 +294,7 @@
 							</p>
 							{#if isOpen && log.args && log.args.length > 0}
 								<pre
-									class="mt-2 overflow-x-auto rounded bg-surface-500/10 p-2 text-xs text-(--admin-text-muted) dark:bg-surface-700 dark:text-surface-300">{JSON.stringify(
+									class="mt-2 overflow-x-auto rounded bg-(--admin-bg-chip) p-2 text-xs text-(--admin-text-muted)">{JSON.stringify(
 										log.args,
 										null,
 										2

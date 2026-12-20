@@ -105,10 +105,12 @@
 		<!-- AI Driven Layout Header -->
 		<div class="flex flex-col gap-4 mb-6">
 			<div
-				class="flex items-center justify-between gap-4 p-4 rounded bg-surface-500/10 dark:bg-surface-900 border border-(--admin-border-default) shadow-sm"
+				class="flex items-center justify-between gap-4 p-4 rounded bg-(--admin-bg-card) border border-(--admin-border-default) shadow-sm"
 			>
 				<div class="flex items-center gap-3">
-					<div class="bg-tertiary-500 dark:bg-primary-500 text-white p-2 rounded shadow-inner">
+					<div
+						class="bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white p-2 rounded shadow-inner"
+					>
 						<iconify-icon icon="mdi:robot-outline" width="24" class="text-white"></iconify-icon>
 					</div>
 					<div>
@@ -147,7 +149,7 @@
 
 		<!-- AI Content -->
 		<div
-			class="min-h-100 rounded-2xl border border-(--admin-border-default) bg-(--admin-bg-card) p-4 shadow-xl"
+			class="min-h-100 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-4 shadow-xl"
 		>
 			{#if currentSpec.root && currentSpec.elements?.[currentSpec.root]}
 				{@render renderElement(currentSpec.root, 0)}

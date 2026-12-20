@@ -74,9 +74,9 @@ Appears after scrolling 200px. Fully accessible.
 	<button
 		type="button"
 		class="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] z-50 flex h-12 w-12 items-center justify-center rounded-full
-		       bg-white/90 dark:bg-zinc-900/90
+		       bg-(--admin-bg-overlay)/90 text-(--admin-text-body)
 		       shadow-lg shadow-black/10 dark:shadow-black/50
-		       ring-1 ring-zinc-950/5 dark:ring-white/10
+		       ring-1 ring-(--admin-border-default)
 		       backdrop-blur-xl
 		       transition-all duration-300 hover:scale-105 hover:shadow-xl active:scale-95
 		       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"

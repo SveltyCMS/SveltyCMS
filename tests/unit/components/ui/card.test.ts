@@ -11,7 +11,7 @@ describe("Card component (SSR)", () => {
   it("renders basic structure", () => {
     const { body } = render(Card, {});
     expect(body).toContain("card");
-    expect(body).toContain("bg-surface-50");
+    expect(body).toContain("bg-(--admin-bg-card)");
   });
 
   it("accepts additional classes", () => {

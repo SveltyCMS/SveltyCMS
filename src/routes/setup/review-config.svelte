@@ -511,6 +511,18 @@ This component presents a summary of all configuration steps before finalizing t
 							{systemSettings.timezone}
 						</dd>
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
+							<span>Theme Style:</span><!-- copy:ignore -->
+							<SystemTooltip
+								title="Applied to both the admin panel and site starter; switchable anytime in Design System."
+							>
+								<HelpIcon ariaLabel="Help for Theme Style" />
+							</SystemTooltip>
+						</dt>
+						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold capitalize">
+							{systemSettings.themePreset === 'monochrome' ? 'Monochrome' : 'Default'}
+						</dd>
+
+						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							{setup_system_multi_tenant?.() || 'Multi-Tenant Mode'}:
 							<SystemTooltip
 								title={setup_system_multi_tenant_desc?.() ||

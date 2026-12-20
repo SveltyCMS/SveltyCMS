@@ -8,6 +8,7 @@ import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import { previewService } from "@src/services/content/preview-service";
 import { pluginRegistry } from "@src/plugins/registry";
 import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
+import { adminThemeService } from "@src/services/core/admin-theme-service";
 import { logger } from "@utils/logger";
 import type { LayoutServerLoad } from "./$types";
 
@@ -52,6 +53,28 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     logger.debug("[site] analytics settings unavailable", err);
   }
 
+  // Share the active workspace theme (Colorful Default, Monochrome, or any
+  // custom/marketplace theme) with the optional site starter.
+  let activeTheme: {
+    themeName: string;
+    density: "compact" | "cozy" | "spacious";
+    variant: "flat" | "bordered" | "elevated";
+    customCss?: string;
+  } = { themeName: "default", density: "cozy", variant: "bordered" };
+  try {
+    const stored = await adminThemeService.getAdminTheme(locals.tenantId ?? undefined);
+    if (stored) {
+      activeTheme = {
+        themeName: stored.themeName || "default",
+        density: stored.density || "cozy",
+        variant: stored.variant || "bordered",
+        customCss: stored.customCss || undefined,
+      };
+    }
+  } catch (err) {
+    logger.debug("[site] active theme unavailable, using default", err);
+  }
+
   return {
     siteStarterEnabled: true,
     siteName: getPublicSettingSync("SITE_NAME") || "SveltyCMS",
@@ -60,6 +83,7 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     contentLanguage,
     previewEntryId,
     analytics,
+    activeTheme,
     signedIn: Boolean(locals.user && !(locals.user as { isAnonymous?: boolean }).isAnonymous),
   };
 };

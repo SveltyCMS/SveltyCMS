@@ -12,7 +12,7 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 	import { getCachedWidgetDisplayLoader } from '@widgets/widget-loader-registry';
 	import { unwrapLocaleLayers } from '@utils/locale-map';
 	import { table_no_value } from '@src/paraglide/messages';
-	import type { Component as SvelteComponent } from 'svelte';
+	import type { Component } from 'svelte';
 
 	interface Props {
 		widgetName?: string;
@@ -24,7 +24,7 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 
 	let { widgetName, fieldName, value, contentLanguage, compact = true }: Props = $props();
 
-	let DisplayComponent = $state<SvelteComponent | null>(null);
+	let DisplayComponent = $state.raw<Component | null>(null);
 	let loadFailed = $state(false);
 
 	const isTitleField = $derived(/^(title|name)$/i.test(fieldName));
@@ -71,7 +71,7 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 		}
 		loader()
 			.then((mod) => {
-				if (!cancelled) DisplayComponent = mod.default as SvelteComponent;
+				if (!cancelled) DisplayComponent = mod.default as Component;
 			})
 			.catch(() => {
 				if (!cancelled) loadFailed = true;

@@ -55,7 +55,7 @@
 		<div class="absolute inset-0 animate-pulse rounded-full bg-primary-500/10 blur-2xl"></div>
 
 		<div
-			class="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-(--admin-border-default) bg-(--admin-bg-card)/80 shadow-xl backdrop-blur-md"
+			class="relative flex h-24 w-24 items-center justify-center rounded border border-(--admin-border-default) bg-(--admin-bg-card)/80 shadow-xl backdrop-blur-md"
 		>
 			<iconify-icon
 				icon="fluent-mdl2:build-definition"
@@ -64,7 +64,7 @@
 			></iconify-icon>
 
 			<div
-				class="absolute -inset-e-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-primary-500 text-white shadow-lg shadow-primary-500/40"
+				class="absolute -inset-e-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-primary-500 text-surface-950 shadow-lg shadow-primary-500/40"
 			>
 				<iconify-icon icon="mdi:plus" width="20"></iconify-icon>
 			</div>

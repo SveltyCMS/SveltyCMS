@@ -373,7 +373,7 @@
 	<!-- Edit / Add Modal Card -->
 	{#if isEditing}
 		<div
-			class="p-5 rounded-lg border border-surface-500/40 bg-surface-500/10 dark:bg-surface-900/50 shadow-md space-y-5 animate-fade-in"
+			class="p-5 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) shadow-md space-y-5 animate-fade-in"
 			role="region"
 			aria-label={sso_editor_aria()}
 		>
@@ -816,7 +816,7 @@
 		<div class="grid grid-cols-1 gap-4">
 			{#each providers as provider (provider.id)}
 				<div
-					class="p-4 rounded-lg border border-surface-500/30 bg-surface-500/10 dark:bg-surface-900/20 hover:border-surface-500/50 transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+					class="p-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50 transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
 				>
 					<div class="flex items-start gap-3">
 						<div

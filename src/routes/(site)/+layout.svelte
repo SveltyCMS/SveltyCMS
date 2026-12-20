@@ -11,6 +11,15 @@
 
 	let { children, data } = $props();
 
+	const activeTheme = $derived(
+		data.activeTheme ?? {
+			themeName: 'default',
+			density: 'cozy',
+			variant: 'bordered',
+			customCss: undefined as string | undefined
+		}
+	);
+
 	setThemeContext({
 		id: 'site-starter',
 		name: 'Site Starter',
@@ -21,9 +30,19 @@
 	});
 </script>
 
+<svelte:head>
+	{#if activeTheme.customCss}
+		<svelte:element this={'style'}>
+			{activeTheme.customCss}
+		</svelte:element>
+	{/if}
+</svelte:head>
+
 {#if data.siteStarterEnabled}
 	<div
-		class="flex min-h-screen flex-col bg-surface-500/10 text-surface-900 dark:bg-surface-500/10 dark:text-surface-50"
+		data-admin-theme={activeTheme.themeName}
+		data-density={activeTheme.density}
+		class="flex min-h-screen flex-col bg-(--admin-bg-page) text-(--admin-text-body)"
 	>
 		<SiteHeader siteName={data.siteName ?? 'Site'} signedIn={data.signedIn} />
 		<main class="flex-1">

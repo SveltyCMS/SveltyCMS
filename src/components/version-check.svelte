@@ -141,7 +141,7 @@ tab and re-checks once when the tab becomes visible.
 
 	/** Informational fill for `VersionStatus.badgeColor`; the rendered badge uses `variant`. */
 	const SEVERITY_FILL: Record<Severity, string> = {
-		success: 'bg-primary-500 text-white',
+		success: 'bg-primary-500 text-surface-950',
 		warning: 'bg-warning-500 text-surface-950',
 		critical: 'bg-surface-500 text-white',
 		info: 'bg-surface-500 text-white',

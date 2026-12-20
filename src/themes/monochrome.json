@@ -1,0 +1,32 @@
+{
+  "name": "Monochrome",
+  "description": "Calm, neutral Figma-inspired monochrome theme with WCAG 3-aligned contrast across admin and frontend. Semantic status hues remain distinct for accessibility.",
+  "density": "cozy",
+  "variant": "bordered",
+  "properties": {
+    "primary": "#d4d4d8",
+    "secondary": "#52525b",
+    "tertiary": "#27272a",
+    "surface": "#fafafa"
+  },
+  "features": {
+    "stickyActionBar": true,
+    "collapsibleSidebar": true,
+    "brandedLogin": true,
+    "highContrastMode": false,
+    "reducedMotion": false,
+    "layoutRegions": {
+      "collections": "left",
+      "mediaGalleries": "left"
+    }
+  },
+  "layoutState": {
+    "leftSidebar": "full",
+    "rightSidebar": "hidden",
+    "pageheader": "hidden",
+    "pagefooter": "hidden",
+    "header": "hidden",
+    "footer": "hidden"
+  },
+  "presetSource": "sveltycms-monochrome"
+}

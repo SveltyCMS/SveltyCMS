@@ -95,7 +95,7 @@
 
 <label
 	class={cn(
-		'relative group flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-2xl transition-all duration-200 outline-none',
+		'relative group flex flex-col items-center justify-center p-8 border-2 border-dashed rounded transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)',
 		'bg-surface-500/50 dark:bg-surface-900/50',
 		isDragging
 			? 'border-tertiary-500 dark:border-primary-500 bg-tertiary-500 dark:bg-primary-500/10 ring-4 ring-primary-500/10'
@@ -126,7 +126,7 @@
 				class={cn(
 					'w-16 h-16 rounded-full flex items-center justify-center transition-colors duration-200',
 					isDragging
-						? 'bg-tertiary-500 dark:bg-primary-500 text-white'
+						? 'bg-tertiary-500 dark:bg-primary-500 text-white dark:text-surface-950'
 						: 'bg-surface-200 dark:bg-surface-800 text-(--admin-text-muted)'
 				)}
 			>
@@ -146,7 +146,7 @@
 
 	{#if isDragging}
 		<div
-			class="absolute inset-0 pointer-events-none rounded-2xl border-4 border-tertiary-500 dark:border-primary-500/20 animate-pulse"
+			class="absolute inset-0 pointer-events-none rounded border-4 border-tertiary-500 dark:border-primary-500/20 animate-pulse"
 		></div>
 	{/if}
 </label>

@@ -17,6 +17,7 @@
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
+	import { SMART_TABLE_TOOLBAR } from '@components/ui/smart-table/chrome';
 	import Modal from '@components/ui/modal.svelte';
 	import {
 		mp_activate_license,
@@ -38,7 +39,6 @@
 		mp_open_listing,
 		mp_remote_online,
 		mp_save_install,
-		mp_search,
 		mp_search_aria,
 		mp_search_placeholder,
 		mp_source,
@@ -198,46 +198,58 @@
 </script>
 
 <div class="flex flex-col gap-4" data-testid="marketplace-catalog">
-	<div class="flex flex-wrap items-end gap-3">
-		<div class="min-w-50 flex-1">
-			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-search">
-				{mp_search()}
-			</label>
+	<div class="{SMART_TABLE_TOOLBAR} my-2!">
+		<div class="relative min-w-60 flex-1">
+			<iconify-icon
+				icon="mdi:magnify"
+				width="20"
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
+			></iconify-icon>
 			<Input
 				id="mp-search"
+				type="search"
 				bind:value={query}
 				placeholder={mp_search_placeholder()}
 				aria-label={mp_search_aria()}
+				inputClass="ps-10 pe-10"
 				data-testid="marketplace-search"
 				onkeydown={(e: KeyboardEvent) => {
 					if (e.key === 'Enter') loadCatalog();
 				}}
 			/>
 		</div>
-		<div class="w-40">
-			<label class="mb-1 block text-xs font-medium text-(--admin-text-muted)" for="mp-type">
-				{mp_type()}
-			</label>
-			<Select
-				id="mp-type"
-				bind:value={typeFilter}
-				options={typeOptions}
-				onchange={() => loadCatalog()}
-				data_testid="marketplace-type-filter"
-			/>
+		<div class="flex flex-wrap items-center gap-2">
+			<div class="w-40">
+				<Select
+					id="mp-type"
+					bind:value={typeFilter}
+					options={typeOptions}
+					aria-label={mp_type()}
+					onchange={() => loadCatalog()}
+					data_testid="marketplace-type-filter"
+				/>
+			</div>
+			<Button
+				variant="primary"
+				size="md"
+				onclick={() => loadCatalog()}
+				data-testid="marketplace-refresh"
+			>
+				{loading ? 'Loading…' : 'Refresh'}
+			</Button>
+			<Button
+				variant="ghost"
+				size="md"
+				href="https://marketplace.sveltycms.com"
+				target="_blank"
+				rel="noopener noreferrer"
+				trailingIcon="mdi:open-in-new"
+				data-testid="marketplace-external"
+			>
+				{mp_open_full_site()}
+			</Button>
 		</div>
-		<Button variant="primary" onclick={() => loadCatalog()} data-testid="marketplace-refresh">
-			{loading ? 'Loading…' : 'Refresh'}
-		</Button>
-		<a
-			href="https://marketplace.sveltycms.com"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-sm text-tertiary-600 underline dark:text-primary-400"
-			data-testid="marketplace-external"
-		>
-			{mp_open_full_site()}
-		</a>
 	</div>
 
 	<div
@@ -271,7 +283,7 @@
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex items-start gap-3 min-w-0">
 							<div
-								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 dark:bg-surface-800 text-tertiary-600 dark:text-primary-400"
+								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 							>
 								<iconify-icon
 									icon={item.icon ||
@@ -443,7 +455,7 @@
 		<div class="flex flex-col gap-4" data-testid="marketplace-package-detail">
 			<div class="flex items-center gap-4 border-b border-(--admin-border-default) pb-4">
 				<div
-					class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-surface-500/10 dark:bg-surface-800 text-tertiary-600 dark:text-primary-400"
+					class="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 				>
 					<iconify-icon
 						icon={detailItem.icon ||

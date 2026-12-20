@@ -6,7 +6,7 @@
  *   reordering a column both right (`0 -> 1`) and back left (`1 -> 0`) without
  *   a dead zone on adjacent pills.
  * - Card grid formats object/localized widget fields via EntryListCell/fallback
- *   (no `[object Object]`) with padded rounded-xl card layout.
+ *   (no `[object Object]`) with padded rounded card layout.
  * - SmartFilterRow does not render an idle standalone `Advanced Filters` row.
  * - MediaGrid uses `MediaTableRowMenu` on `small` grid size as well as `tiny`.
  */
@@ -127,7 +127,7 @@ describe("EntryList UI fixes", () => {
     expect(headers.map((h) => h.name)).toEqual(["name", "description", "location", "createdAt"]);
   });
 
-  it("renders EntryListCardGrid with spacing, rounded-xl corners, and formatted object values (never [object Object])", async () => {
+  it("renders EntryListCardGrid with spacing, rounded corners, and formatted object values (never [object Object])", async () => {
     const entry = {
       _id: "e1",
       name: { en: "Marvellous Museum" },
@@ -165,7 +165,7 @@ describe("EntryList UI fixes", () => {
     expect(text).toContain("Marvellous Museum");
     expect(text).not.toContain("[object Object]");
     const card = rendered.target.querySelector('[role="row"]');
-    expect(card?.className).toContain("rounded-xl");
+    expect(card?.className).toContain("rounded");
     const gridRoot = rendered.target.querySelector('[aria-label="Collection entries card grid"]');
     expect(gridRoot?.className).toContain("p-4");
   });

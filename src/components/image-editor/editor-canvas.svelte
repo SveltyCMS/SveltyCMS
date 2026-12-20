@@ -862,7 +862,7 @@ for the image editor canvas with reactive rendering.
 			transition:fade={{ duration: 200 }}
 		>
 			<div
-				class="loading-spinner flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-lg dark:bg-surface-800"
+				class="loading-spinner flex h-12 w-12 items-center justify-center rounded-full bg-(--admin-bg-overlay) shadow-lg"
 			>
 				<iconify-icon
 					icon="mdi:loading"

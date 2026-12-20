@@ -55,12 +55,15 @@ describe("BackupService.runRestoreSync safety", () => {
   function makeAdapter(overrides: {
     insertMany?: ReturnType<typeof vi.fn>;
     deleteMany?: ReturnType<typeof vi.fn>;
+    findMany?: ReturnType<typeof vi.fn>;
     transaction?: ReturnType<typeof vi.fn>;
+    supportsTransactions?: boolean;
   }): IDBAdapter {
     const deleteMany =
       overrides.deleteMany ?? vi.fn().mockResolvedValue({ success: true, data: 1 });
     const insertMany =
       overrides.insertMany ?? vi.fn().mockResolvedValue({ success: true, data: [] });
+    const findMany = overrides.findMany ?? vi.fn().mockResolvedValue({ success: true, data: [] });
     const transaction =
       overrides.transaction ??
       vi.fn(
@@ -79,7 +82,10 @@ describe("BackupService.runRestoreSync safety", () => {
       );
 
     return {
-      crud: { deleteMany, insertMany },
+      ...(overrides.supportsTransactions !== undefined
+        ? { capabilities: { supportsTransactions: overrides.supportsTransactions } }
+        : {}),
+      crud: { deleteMany, insertMany, findMany },
       transaction,
     } as unknown as IDBAdapter;
   }
@@ -202,5 +208,109 @@ describe("BackupService.runRestoreSync safety", () => {
 
     expect(deleteMany).not.toHaveBeenCalled();
     expect(insertMany).not.toHaveBeenCalled();
+  });
+
+  it("uses snapshot fallback instead of transaction on standalone MongoDB", async () => {
+    await writeCollection("pages", [{ _id: "id-1", title: "Home", tenantId: "global" }]);
+
+    const findMany = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: [{ _id: "old-1", title: "Old" }] });
+    const deleteMany = vi.fn().mockResolvedValue({ success: true, data: 1 });
+    const insertMany = vi.fn().mockResolvedValue({ success: true, data: [] });
+    const transaction = vi.fn().mockResolvedValue({
+      success: false,
+      error: { code: "TRANSACTIONS_DISABLED", message: "standalone" },
+    });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      transaction,
+      supportsTransactions: false,
+    });
+
+    await (
+      service as unknown as {
+        runRestoreSync: (
+          adapter: IDBAdapter,
+          backupPath: string,
+          targetTenant: string,
+          manifest: BackupManifest,
+          decryptionKey: string | undefined,
+          collectionFilter: string[] | undefined,
+        ) => Promise<void>;
+      }
+    ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+
+    expect(transaction).not.toHaveBeenCalled();
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(deleteMany).toHaveBeenCalledTimes(1);
+    expect(insertMany).toHaveBeenCalledWith(
+      "pages",
+      [expect.objectContaining({ _id: "id-1", title: "Home" })],
+      { tenantId: "global" },
+    );
+  });
+
+  it("rolls back from pre-restore snapshot when non-transactional insert fails", async () => {
+    await writeCollection("pages", [{ _id: "new-1", title: "New" }]);
+
+    const snapshot = [{ _id: "old-1", title: "Original" }];
+    const findMany = vi.fn().mockResolvedValue({ success: true, data: snapshot });
+    const deleteMany = vi.fn().mockResolvedValue({ success: true, data: 1 });
+    const insertMany = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, message: "quota exceeded" })
+      .mockResolvedValueOnce({ success: true, data: snapshot });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      supportsTransactions: false,
+    });
+
+    await expect(
+      (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
+    ).rejects.toThrow(/rolled back from snapshot.*quota exceeded/i);
+
+    expect(insertMany).toHaveBeenNthCalledWith(2, "pages", snapshot, { tenantId: "global" });
+  });
+
+  it("lists collections already applied when a later collection fails", async () => {
+    await writeCollection("a_pages", [{ _id: "p1", title: "Page" }]);
+    await writeCollection("b_posts", [{ _id: "q1", title: "Post" }]);
+
+    const insertMany = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, data: [] })
+      .mockResolvedValueOnce({ success: false, message: "write failed" });
+    const adapter = makeAdapter({ insertMany });
+
+    await expect(
+      (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
+    ).rejects.toThrow(/applied before failure: \[a_pages\]/i);
   });
 });

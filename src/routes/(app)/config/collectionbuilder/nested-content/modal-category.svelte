@@ -321,7 +321,7 @@ Features:
 							{modalcategory_preview()}
 						</h3>
 						<div
-							class="flex items-center gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3.5 dark:border-surface-500/40 dark:bg-surface-800/40"
+							class="flex items-center gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3.5"
 							data-testid="category-preview"
 						>
 							<div
@@ -371,9 +371,7 @@ Features:
 						</div>
 					</div>
 
-					<div
-						class="rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-800/30"
-					>
+					<div class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3">
 						<IconifyIconsPicker
 							bind:iconselected={formData.newCategoryIcon}
 							icon={previewIcon}

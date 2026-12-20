@@ -1816,10 +1816,29 @@ export class BackupService {
     // Preserve `_id` on same-tenant restores so relation/media references stay valid.
     // Strip `_id` only when cloning into a different tenant to prevent PK collisions.
     const preserveIds = !manifest.tenantId || manifest.tenantId === targetTenant;
+    const adapterCaps =
+      typeof adapter.getCapabilities === "function"
+        ? adapter.getCapabilities()
+        : (adapter as { capabilities?: { supportsTransactions?: boolean } }).capabilities;
+    const supportsTransactions =
+      typeof adapter.transaction === "function" && adapterCaps?.supportsTransactions !== false;
+    const appliedCollections: string[] = [];
     const failures: string[] = [];
     const batchSize = 500;
 
-    // Restore each collection atomically when the adapter provides transactions.
+    const buildFilter = (): Record<string, unknown> =>
+      targetTenant !== "global" ? { tenantId: targetTenant } : {};
+
+    const buildClearOpts = (trx?: DatabaseTransaction) => ({
+      tenantId: targetTenant as DatabaseId,
+      ...(trx ? { transaction: trx } : {}),
+      permanent: true,
+      ...(targetTenant === "global" ? { confirmWipe: true } : {}),
+    });
+
+    // Restore each collection atomically when the adapter supports transactions;
+    // otherwise (e.g. standalone MongoDB where `transaction()` always returns
+    // TRANSACTIONS_DISABLED) capture a pre-restore snapshot and roll back on failure.
     for (const file of collectionFiles) {
       const colName = file.replace(".ndjson", "");
       let entries: Record<string, unknown>[];
@@ -1841,7 +1860,7 @@ export class BackupService {
       }
 
       logger.debug(
-        `[BackupService] Restoring ${entries.length} entries to collection "${colName}" (preserveIds=${preserveIds})`,
+        `[BackupService] Restoring ${entries.length} entries to collection "${colName}" (preserveIds=${preserveIds}, transactional=${supportsTransactions})`,
       );
 
       const applyCollectionRestore = async (trx?: DatabaseTransaction) => {
@@ -1850,17 +1869,9 @@ export class BackupService {
           ...(trx ? { transaction: trx } : {}),
         };
 
-        // Hard-delete existing entries inside the transaction so preserved `_id` values
-        // never collide with soft-deleted rows during re-insert.
-        const clearRes = await adapter.crud.deleteMany(
-          colName,
-          targetTenant !== "global" ? ({ tenantId: targetTenant } as any) : ({} as any),
-          {
-            ...baseOpts,
-            permanent: true,
-            ...(targetTenant === "global" ? { confirmWipe: true } : {}),
-          },
-        );
+        // Hard-delete existing entries so preserved `_id` values never collide with
+        // soft-deleted rows during re-insert.
+        const clearRes = await adapter.crud.deleteMany(colName, buildFilter(), buildClearOpts(trx));
         if (clearRes && !clearRes.success) {
           throw new Error(
             `Failed to clear collection "${colName}": ${clearRes.message ?? "unknown error"}`,
@@ -1910,15 +1921,71 @@ export class BackupService {
         return { success: true as const, data: entries.length };
       };
 
+      const rollbackFromSnapshot = async (snapshot: Record<string, unknown>[]) => {
+        const clearRollback = await adapter.crud.deleteMany(
+          colName,
+          buildFilter(),
+          buildClearOpts(),
+        );
+        if (clearRollback && !clearRollback.success) {
+          throw new Error(clearRollback.message ?? "rollback clear failed");
+        }
+        for (let i = 0; i < snapshot.length; i += batchSize) {
+          const batch = snapshot.slice(i, i + batchSize);
+          const restoreRes = await adapter.crud.insertMany(
+            colName,
+            batch as Parameters<IDBAdapter["crud"]["insertMany"]>[1],
+            {
+              tenantId: targetTenant as DatabaseId,
+            },
+          );
+          if (!restoreRes.success) {
+            throw new Error(restoreRes.message ?? "rollback insertMany failed");
+          }
+        }
+      };
+
       try {
-        if (typeof adapter.transaction === "function") {
+        if (supportsTransactions) {
           const txResult = await adapter.transaction(async (trx) => applyCollectionRestore(trx));
           if (!txResult.success) {
             const msg = txResult.message ?? txResult.error?.message ?? "transaction rolled back";
             failures.push(`collection "${colName}" restore rolled back: ${msg}`);
+          } else {
+            appliedCollections.push(colName);
           }
         } else {
-          await applyCollectionRestore();
+          // Non-transactional fallback (e.g. standalone MongoDB): snapshot existing rows first.
+          const snapRes = await adapter.crud.findMany(colName, buildFilter(), {
+            tenantId: targetTenant as DatabaseId,
+          });
+          if (!snapRes.success) {
+            failures.push(
+              `collection "${colName}" pre-restore snapshot failed: ${snapRes.message ?? "unknown error"}`,
+            );
+            continue;
+          }
+          const snapshot = Array.isArray(snapRes.data)
+            ? (snapRes.data as unknown as Record<string, unknown>[])
+            : [];
+          try {
+            await applyCollectionRestore();
+            appliedCollections.push(colName);
+          } catch (applyErr) {
+            const applyMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
+            try {
+              await rollbackFromSnapshot(snapshot);
+              failures.push(
+                `collection "${colName}" restore failed (rolled back from snapshot): ${applyMsg}`,
+              );
+            } catch (rbErr) {
+              const rbMsg = rbErr instanceof Error ? rbErr.message : String(rbErr);
+              logger.error(`[BackupService] Snapshot rollback failed for "${colName}":`, rbErr);
+              failures.push(
+                `collection "${colName}" restore failed (snapshot rollback incomplete: ${rbMsg}): ${applyMsg}`,
+              );
+            }
+          }
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -1928,7 +1995,13 @@ export class BackupService {
     }
 
     if (failures.length > 0) {
-      throw new Error(`Restore incomplete (${failures.length} error(s)): ${failures.join("; ")}`);
+      const appliedNote =
+        appliedCollections.length > 0
+          ? ` | applied before failure: [${appliedCollections.join(", ")}]`
+          : "";
+      throw new Error(
+        `Restore incomplete (${failures.length} error(s)): ${failures.join("; ")}${appliedNote}`,
+      );
     }
 
     // Restore settings

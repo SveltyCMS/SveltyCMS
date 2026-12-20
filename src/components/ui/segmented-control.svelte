@@ -125,8 +125,8 @@
 			class={cn(
 				'flex-1 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium transition-all duration-200',
 				active
-					? 'bg-white dark:bg-surface-700 text-surface-900 dark:text-white shadow-sm'
-					: 'text-(--admin-text-muted) hover:text-surface-900 dark:hover:text-white'
+					? 'bg-(--admin-bg-card) text-(--admin-text-body) shadow-sm'
+					: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 			)}
 			style="border-radius: {rounded}"
 			onclick={() => select(option.value)}

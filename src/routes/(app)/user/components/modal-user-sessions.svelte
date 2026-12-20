@@ -292,11 +292,11 @@ Features:
 			{#each sessions as s (s._id || s.id)}
 				{const info = $derived(parseDevice(s.userAgent))}
 				<div
-					class="flex items-center justify-between gap-3 rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 transition-colors hover:bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-800/40 dark:hover:bg-surface-800/80"
+					class="flex items-center justify-between gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-3 transition-colors hover:bg-surface-500/20"
 				>
 					<div class="flex items-center gap-3 min-w-0">
 						<div
-							class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 text-surface-700 dark:bg-surface-700 dark:text-surface-200"
+							class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--admin-bg-card) text-(--admin-text-body)"
 						>
 							<iconify-icon icon={info.icon} width="22"></iconify-icon>
 						</div>

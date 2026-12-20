@@ -27,6 +27,7 @@ import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { inboxRoleKeysFor, unreadCount } from "@src/services/messaging/deliver";
 import type { User } from "@src/databases/auth/types";
 import { getWidgetDiscovery } from "@src/services/core/widget-discovery.server";
+import { adminThemeService } from "@src/services/core/admin-theme-service";
 import { getCollectionOrder } from "@utils/collection-order.server";
 import {
   predictNextPath,
@@ -212,8 +213,45 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       }
     }
 
+    // Available theme presets & optional per-user theme preset override (respecting lockedSettings).
+    let availableThemes: Array<{
+      id: string;
+      name: string;
+      isActive: boolean;
+      isDefault: boolean;
+    }> = [];
+    let userThemeOverride: { id: string; name: string; customCss?: string } | null = null;
+    try {
+      const summaries = await adminThemeService.listThemes(tenantId);
+      availableThemes = summaries.map((t) => ({
+        id: t.id,
+        name: t.name,
+        isActive: Boolean(t.isActive),
+        isDefault: Boolean(t.isDefault),
+      }));
+      const workspaceLocked = (
+        safeTheme as { config?: { adminTheme?: { lockedSettings?: { themeId?: boolean } } } } | null
+      )?.config?.adminTheme?.lockedSettings?.themeId;
+      const requestedThemeId = (safeUser?.preferences?.theme as { themeId?: string } | undefined)
+        ?.themeId;
+      if (requestedThemeId && !workspaceLocked) {
+        const match = await adminThemeService.getThemeById(requestedThemeId, tenantId);
+        if (match) {
+          userThemeOverride = {
+            id: match.id,
+            name: match.name,
+            customCss: match.adminTheme?.customCss || undefined,
+          };
+        }
+      }
+    } catch (err) {
+      logger.debug("[layout] theme list/override failed", err);
+    }
+
     return {
       theme: safeTheme,
+      availableThemes,
+      userThemeOverride,
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia,
@@ -259,6 +297,13 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
 
     return {
       theme: DEFAULT_THEME,
+      availableThemes: [] as Array<{
+        id: string;
+        name: string;
+        isActive: boolean;
+        isDefault: boolean;
+      }>,
+      userThemeOverride: null as { id: string; name: string; customCss?: string } | null,
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia: !!locals.isAdmin,

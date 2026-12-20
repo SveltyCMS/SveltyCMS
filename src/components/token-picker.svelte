@@ -459,7 +459,7 @@
 					onclick={() => (activeCategory = 'ALL')}
 					class="shrink-0 rounded px-2.5 py-1 text-xs font-semibold transition-colors {activeCategory ===
 					'ALL'
-						? 'bg-tertiary-500 text-white dark:bg-primary-500'
+						? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
 						: 'bg-surface-500/10 text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
 				>
 					All
@@ -470,7 +470,7 @@
 						onclick={() => (activeCategory = cat)}
 						class="flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold capitalize transition-colors {activeCategory ===
 						cat
-							? 'bg-tertiary-500 text-white dark:bg-primary-500'
+							? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
 							: 'bg-surface-500/10 text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
 					>
 						<iconify-icon icon={icons[cat]} width="14"></iconify-icon>
@@ -514,7 +514,7 @@
 										onclick={(e: MouseEvent) => configureToken(t, e)}
 										aria-label="Configure token"
 										title="Configure token modifiers"
-										class="p-0! min-w-0 size-8 shrink-0 rounded flex items-center justify-center bg-tertiary-500 text-white dark:bg-primary-500"
+										class="p-0! min-w-0 size-8 shrink-0 rounded flex items-center justify-center bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950"
 									>
 										<iconify-icon icon="mdi:plus" width="18"></iconify-icon>
 									</Button>

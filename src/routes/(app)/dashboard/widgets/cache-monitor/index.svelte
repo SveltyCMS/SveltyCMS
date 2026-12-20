@@ -110,7 +110,7 @@
 {#if licenseStatus && !licenseStatus.active && !licenseStatus.hasLicense}
 	<BaseWidget {label} {theme} {icon} {widgetId} {size} {onSizeChange} onCloseRequest={onRemove}>
 		<div
-			class="flex h-full flex-col items-center justify-center text-center px-4 bg-surface-500/10 dark:bg-surface-800/50 rounded-lg"
+			class="flex h-full flex-col items-center justify-center text-center px-4 bg-(--admin-bg-chip) rounded-lg"
 		>
 			<iconify-icon icon="mdi:lock-outline" class="text-4xl text-warning-500 mb-2"></iconify-icon>
 			<h3 class="text-sm font-semibold text-(--admin-text-muted)">
@@ -193,7 +193,7 @@
 				<!-- ===== Rich (h:2+) ===== -->
 				<div class="flex h-full flex-col space-y-3">
 					<!-- Overall Summary -->
-					<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+					<div class="rounded bg-(--admin-bg-chip) p-3">
 						<div class="flex items-center justify-between mb-2">
 							<span
 								class="text-xs font-semibold uppercase tracking-wider text-(--admin-text-muted)"
@@ -220,23 +220,23 @@
 						</div>
 
 						<div class="grid grid-cols-4 gap-2 text-center text-xs">
-							<div class="rounded bg-surface-500/10 p-1.5 dark:bg-surface-700/50">
+							<div class="rounded bg-(--admin-bg-chip) p-1.5">
 								<div class="font-mono font-semibold text-success-500 tabular-nums">
 									{fmtNum(o.hits)}
 								</div>
 								<div class="text-[10px] text-(--admin-text-muted)">{dashboard_cache_hits()}</div>
 							</div>
-							<div class="rounded bg-surface-500/10 p-1.5 dark:bg-surface-700/50">
+							<div class="rounded bg-(--admin-bg-chip) p-1.5">
 								<div class="font-mono font-semibold text-error-500 tabular-nums">
 									{fmtNum(o.misses)}
 								</div>
 								<div class="text-[10px] text-(--admin-text-muted)">{dashboard_cache_misses()}</div>
 							</div>
-							<div class="rounded bg-surface-500/10 p-1.5 dark:bg-surface-700/50">
+							<div class="rounded bg-(--admin-bg-chip) p-1.5">
 								<div class="font-mono font-semibold tabular-nums">{fmtNum(o.sets ?? 0)}</div>
 								<div class="text-[10px] text-(--admin-text-muted)">{dashboard_cache_sets()}</div>
 							</div>
-							<div class="rounded bg-surface-500/10 p-1.5 dark:bg-surface-700/50">
+							<div class="rounded bg-(--admin-bg-chip) p-1.5">
 								<div class="font-mono font-semibold tabular-nums">{fmtNum(o.deletes ?? 0)}</div>
 								<div class="text-[10px] text-(--admin-text-muted)">
 									{dashboard_cache_evictions()}
@@ -249,7 +249,7 @@
 					{#if cache.byCategory && Object.keys(cache.byCategory).length > 0}
 						<div class="flex-1 space-y-2 overflow-y-auto pe-0.5 custom-scroll">
 							{#each Object.entries(cache.byCategory) as [cat, s] (cat)}
-								<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+								<div class="rounded bg-(--admin-bg-chip) p-3">
 									<div class="flex items-center justify-between mb-2">
 										<span class="text-xs font-semibold capitalize text-(--admin-text-muted)">
 											{cat}

@@ -748,7 +748,7 @@
 				<!-- Duplicate Field Names Collision Warning Banner -->
 				{#if duplicateFieldNames.size > 0}
 					<div
-						class="mx-auto mb-4 flex items-center justify-between gap-3 rounded-xl border border-warning-500/40 bg-warning-500/10 p-3.5 text-warning-600 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400 shadow-2xs"
+						class="mx-auto mb-4 flex items-center justify-between gap-3 rounded border border-warning-500/40 bg-warning-500/10 p-3.5 text-warning-600 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400 shadow-2xs"
 						role="alert"
 						data-testid="duplicate-fields-warning"
 					>
@@ -774,7 +774,7 @@
 
 				<!-- Quick Add Bar -->
 				<div
-					class="mx-auto mb-4 max-w-4xl rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-2xs"
+					class="mx-auto mb-4 max-w-4xl rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-2xs"
 				>
 					<div class="flex items-center gap-2">
 						<div class="relative flex-1">
@@ -795,7 +795,7 @@
 						</div>
 						<Button
 							variant="tertiary"
-							class="dark:bg-primary-500 dark:text-white"
+							class="dark:bg-primary-500 dark:text-surface-950"
 							size="sm"
 							disabled={!inferredWidget}
 							onclick={handleQuickAdd}
@@ -826,7 +826,7 @@
 				     list and let one release fire onDrop twice. The library's blue lines are
 				     hidden here; activeDropLine draws the only insertion line. -->
 				<div
-					class="mx-auto min-h-50 max-w-4xl rounded-xl p-1 [&_.drop-after]:after:hidden [&_.drop-before]:before:hidden"
+					class="mx-auto min-h-50 max-w-4xl rounded p-1 [&_.drop-after]:after:hidden [&_.drop-before]:before:hidden"
 					data-testid="widget-fields-list"
 					role="list"
 					aria-label={builder_ts_fields_list_aria()}
@@ -1107,12 +1107,12 @@
 								},
 								direction: 'vertical' as const
 							}))}
-							class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-colors {endZoneActive
+							class="flex flex-col items-center justify-center rounded border-2 border-dashed p-8 text-center transition-colors {endZoneActive
 								? 'border-warning-500/40 bg-warning-500/10'
 								: 'border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-900/20'}"
 						>
 							<div
-								class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-500"
+								class="mb-3 flex h-14 w-14 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-500"
 							>
 								<iconify-icon icon="mdi:widgets-outline" width="32"></iconify-icon>
 							</div>
@@ -1203,7 +1203,7 @@
 								size="sm"
 								class="min-h-6! h-auto! rounded-full! px-2.5! py-1! text-[11px]! font-semibold! {selectedCategory ===
 								cat.id
-									? 'bg-tertiary-500 text-white shadow-2xs dark:bg-primary-500 dark:text-(--admin-text-body)'
+									? 'bg-tertiary-500 text-white shadow-2xs dark:bg-primary-500 dark:text-surface-950 dark:text-(--admin-text-body)'
 									: 'bg-surface-500/10 text-(--admin-text-muted) hover:bg-surface-500/20 dark:text-(--admin-text-muted)'}"
 								onclick={() => (selectedCategory = cat.id as WidgetCategory)}
 								aria-pressed={selectedCategory === cat.id}
@@ -1233,7 +1233,7 @@
 								</h4>
 								<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
 									{#each list as w (w.key)}
-										<!-- Native button: use:draggable must attach to the DOM node. sveltednd never
+										<!-- Native button: draggable attachment must attach to the DOM node. sveltednd never
 										     starts a drag on a <button> unless a `handle` is set (it skips its
 										     interactive-element guard then), so the tile is its own handle. -->
 										<button
@@ -1249,7 +1249,7 @@
 											onclick={() => addSidebarWidget(w.key)}
 											data-testid={`quick-add-${w.key.toLowerCase()}`}
 											aria-label={`Add ${w.label} widget`}
-											class="group relative flex h-auto flex-col items-center justify-center gap-2 rounded-xl border border-surface-500/30 bg-(--admin-bg-card) p-3 text-center shadow-2xs transition-all hover:border-tertiary-500 hover:bg-tertiary-500/10 dark:hover:border-primary-500 dark:hover:bg-primary-900/20 {tone ===
+											class="group relative flex h-auto flex-col items-center justify-center gap-2 rounded border border-surface-500/30 bg-(--admin-bg-card) p-3 text-center shadow-2xs transition-all hover:border-tertiary-500 hover:bg-tertiary-500/10 dark:hover:border-primary-500 dark:hover:bg-primary-900/20 {tone ===
 											'market'
 												? 'hover:border-warning-500'
 												: ''}"
@@ -1263,7 +1263,7 @@
 											<div
 												class="flex h-10 w-10 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white {tone ===
 												'market'
-													? 'bg-warning-500/10 text-warning-500 group-hover:bg-warning-500 group-hover:text-white'
+													? 'bg-warning-500/10 text-warning-500 group-hover:bg-warning-500 group-hover:text-surface-950'
 													: ''}"
 											>
 												<iconify-icon icon={w.icon} width="22" height="22"></iconify-icon>

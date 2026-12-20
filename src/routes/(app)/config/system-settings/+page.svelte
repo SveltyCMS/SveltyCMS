@@ -326,7 +326,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 					<button
 						type="button"
 						aria-label={syssettings_select_group()}
-						class="flex size-9 shrink-0 items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted) transition-colors hover:text-(--admin-text-base)"
+						class="flex size-9 shrink-0 items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted) transition-colors hover:text-(--admin-text-body)"
 					>
 						<iconify-icon icon="mdi:help-circle-outline" width="18" aria-hidden="true"
 						></iconify-icon>
@@ -356,7 +356,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		<div class="min-h-0 flex-1 overflow-y-auto space-y-3 pe-0.5 pb-4">
 			{#if settingQuery.trim().length > 0}
 				<div
-					class="rounded-(--admin-radius) border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
+					class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
 					data-testid="settings-quick-search-results"
 				>
 					{#if quickSearchMatches.length === 0}
@@ -368,7 +368,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 									href={`/config/system-settings?group=${match.group.id}`}
 									data-preload="hover"
 									onclick={() => (settingQuery = '')}
-									class="inline-flex items-center gap-1.5 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2.5 py-1 text-xs font-medium text-(--admin-text-base) transition-colors hover:border-tertiary-500 hover:text-tertiary-500 dark:hover:border-primary-500 dark:hover:text-primary-400"
+									class="inline-flex items-center gap-1.5 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2.5 py-1 text-xs font-medium text-(--admin-text-body) transition-colors hover:border-tertiary-500 hover:text-tertiary-500 dark:hover:border-primary-500 dark:hover:text-primary-400"
 								>
 									<GroupIcon icon={match.group.icon} />
 									<span>{match.group.name}</span>

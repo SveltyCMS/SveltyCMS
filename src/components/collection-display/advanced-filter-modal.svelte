@@ -222,12 +222,12 @@ Provides operator selection, type-specific inputs, and accessible keyboard navig
 		<div class="flex items-center gap-3 py-1">
 			<span class="text-xs font-semibold uppercase text-(--admin-text-muted)">Match:</span>
 			<div
-				class="inline-flex rounded border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40 dark:bg-surface-900"
+				class="inline-flex rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-0.5"
 			>
 				<button
 					type="button"
 					class="px-3 py-1 text-xs font-medium rounded transition-colors {conjunction === 'AND'
-						? 'bg-primary-500 text-white font-bold shadow-xs'
+						? 'bg-primary-500 text-surface-950 font-bold shadow-xs'
 						: 'text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-white'}"
 					onclick={() => (conjunction = 'AND')}
 				>
@@ -236,7 +236,7 @@ Provides operator selection, type-specific inputs, and accessible keyboard navig
 				<button
 					type="button"
 					class="px-3 py-1 text-xs font-medium rounded transition-colors {conjunction === 'OR'
-						? 'bg-primary-500 text-white font-bold shadow-xs'
+						? 'bg-primary-500 text-surface-950 font-bold shadow-xs'
 						: 'text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-white'}"
 					onclick={() => (conjunction = 'OR')}
 				>
@@ -292,7 +292,7 @@ Provides operator selection, type-specific inputs, and accessible keyboard navig
 								autocomplete="off"
 								bind:value={clause.value}
 								placeholder="Value..."
-								class="h-9 w-full rounded border border-surface-500/30 bg-white px-2.5 text-xs text-surface-800 placeholder:text-surface-400 dark:border-surface-500/40 dark:bg-surface-800 dark:text-surface-100 dark:placeholder:text-surface-500"
+								class="h-9 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2.5 text-xs text-(--admin-text-body) placeholder:text-(--admin-text-muted)"
 								aria-label={`Value for condition ${index + 1}`}
 							/>
 						{/if}

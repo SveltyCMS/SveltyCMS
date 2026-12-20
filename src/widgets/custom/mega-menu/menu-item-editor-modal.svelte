@@ -65,7 +65,7 @@ menu item at a specific level. Uses the standard widget loading system.
 </script>
 
 <div
-	class="card p-4 w-modal shadow-xl space-y-6 max-h-[90vh] overflow-y-auto bg-surface-500/10 dark:bg-surface-900 border border-surface-500/30 dark:border-surface-500/40"
+	class="card p-4 w-modal shadow-xl space-y-6 max-h-[90vh] overflow-y-auto bg-(--admin-bg-overlay) border border-(--admin-border-default)"
 >
 	<header
 		class="flex items-center justify-between border-b border-surface-500/30 pb-3 dark:border-surface-500/40"

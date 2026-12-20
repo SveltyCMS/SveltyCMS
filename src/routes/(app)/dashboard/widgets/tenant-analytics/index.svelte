@@ -158,7 +158,7 @@
 			<div class="flex h-full flex-col gap-3">
 				<!-- Top stat cards -->
 				<div class="grid grid-cols-3 gap-2">
-					<div class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60">
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5">
 						<div
 							class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 						>
@@ -168,7 +168,7 @@
 							{statValue(analytics.users.total)}
 						</div>
 					</div>
-					<div class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60">
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5">
 						<div
 							class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 						>
@@ -178,7 +178,7 @@
 							{statValue(analytics.collections)}
 						</div>
 					</div>
-					<div class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60">
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5">
 						<div
 							class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 						>
@@ -193,9 +193,7 @@
 				<!-- Storage + Activity row -->
 				<div class="grid grid-cols-2 gap-2 flex-1">
 					<!-- Storage Card -->
-					<div
-						class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60 flex flex-col justify-between"
-					>
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5 flex flex-col justify-between">
 						<div>
 							<div
 								class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
@@ -234,9 +232,7 @@
 					</div>
 
 					<!-- Activity Card -->
-					<div
-						class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60 flex flex-col justify-between"
-					>
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5 flex flex-col justify-between">
 						<div>
 							<div
 								class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
@@ -259,7 +255,7 @@
 
 				<!-- Summary row -->
 				<div
-					class="flex items-center gap-2 rounded-xl border border-surface-500/30 px-3 py-2 text-xs dark:border-surface-500/40"
+					class="flex items-center gap-2 rounded border border-surface-500/30 px-3 py-2 text-xs dark:border-surface-500/40"
 				>
 					<iconify-icon icon="mdi:information-outline" class="shrink-0 text-(--admin-text-muted)"
 					></iconify-icon>

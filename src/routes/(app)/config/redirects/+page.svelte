@@ -323,7 +323,7 @@
 	<div data-testid="redirects-page" class="flex min-h-0 flex-1 flex-col -mt-1 sm:mt-0">
 		<div class="min-h-0 flex-1 overflow-y-auto pb-4 pe-0.5">
 			<AdminCard
-				class="flex min-h-full flex-col space-y-3 sm:space-y-4 border border-(--admin-border-default) bg-(--admin-surface-card) p-3.5 sm:p-6 shadow-xs backdrop-blur-md"
+				class="flex min-h-full flex-col space-y-3 sm:space-y-4 border border-(--admin-border-default) bg-(--admin-bg-card) p-3.5 sm:p-6 shadow-xs backdrop-blur-md"
 			>
 				<div class="relative">
 					<iconify-icon

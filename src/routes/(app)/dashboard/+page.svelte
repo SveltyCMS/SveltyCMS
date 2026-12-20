@@ -1521,7 +1521,7 @@
 							aria-expanded={dropdownOpen}
 							data-dashboard-menu="widget"
 							data-testid="dashboard-add-first-widget"
-							class="mb-8 rounded-full bg-tertiary-500 px-6 py-3 text-lg font-semibold text-white shadow-lg dark:bg-primary-500"
+							class="mb-8 rounded-full bg-tertiary-500 px-6 py-3 text-lg font-semibold text-white shadow-lg dark:bg-primary-500 dark:text-surface-950"
 						>
 							<iconify-icon icon="mdi:plus" width={22} class="me-2"></iconify-icon>
 							{dashboard_add_widget()}
@@ -1538,7 +1538,7 @@
 								{#each DASHBOARD_PRESETS.slice(0, 3) as preset (preset.id)}
 									<Button
 										variant="transparent"
-										class="h-auto! w-full flex-col items-center gap-1! rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card)! p-3! text-center font-normal! transition-all hover:border-tertiary-500/50 hover:shadow-md dark:hover:border-primary-500/50"
+										class="h-auto! w-full flex-col items-center gap-1! rounded border border-(--admin-border-default) bg-(--admin-bg-card)! p-3! text-center font-normal! transition-all hover:border-tertiary-500/50 hover:shadow-md dark:hover:border-primary-500/50"
 										onclick={() => requestPreset(preset.id)}
 									>
 										<iconify-icon

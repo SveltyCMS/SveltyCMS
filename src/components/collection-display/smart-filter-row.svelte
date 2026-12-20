@@ -150,7 +150,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 						Advanced
 						{#if advancedCount > 0}
 							<span
-								class="rounded-full bg-primary-500 text-white px-1.5 py-0.2 text-[10px] font-bold"
+								class="rounded-full bg-primary-500 text-surface-950 px-1.5 py-0.2 text-[10px] font-bold"
 							>
 								{advancedCount}
 							</span>
@@ -162,9 +162,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 	</tr>
 {/if}
 
-<tr
-	class="border-b border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-900"
->
+<tr class="border-b border-(--admin-border-default) bg-(--admin-bg-page)">
 	<th class="w-10 overflow-hidden p-1 align-middle">
 		{#if showClearInFirstCell && hasActive}
 			<Button
@@ -205,7 +203,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 						<input
 							aria-label="Filter {def?.label ?? header.label}"
 							type="date"
-							class="h-8 w-full min-w-0 rounded border border-surface-500/30 bg-white px-2 text-xs text-surface-800 dark:border-surface-500/40 dark:bg-surface-800 dark:text-surface-100"
+							class="h-8 w-full min-w-0 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body)"
 							{value}
 							oninput={(e) => onFilterChange(name, (e.currentTarget as HTMLInputElement).value)}
 						/>
@@ -222,7 +220,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 							type="number"
 							inputmode="decimal"
 							placeholder="Min"
-							class="h-8 w-1/2 min-w-0 rounded border border-surface-500/30 bg-white px-1.5 text-xs text-surface-800 dark:border-surface-500/40 dark:bg-surface-800 dark:text-surface-100"
+							class="h-8 w-1/2 min-w-0 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-1.5 text-xs text-(--admin-text-body)"
 							value={range.min}
 							oninput={(e) =>
 								handleNumberPart(header, 'min', (e.currentTarget as HTMLInputElement).value)}
@@ -233,7 +231,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 							type="number"
 							inputmode="decimal"
 							placeholder="Max"
-							class="h-8 w-1/2 min-w-0 rounded border border-surface-500/30 bg-white px-1.5 text-xs text-surface-800 dark:border-surface-500/40 dark:bg-surface-800 dark:text-surface-100"
+							class="h-8 w-1/2 min-w-0 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-1.5 text-xs text-(--admin-text-body)"
 							value={range.max}
 							oninput={(e) =>
 								handleNumberPart(header, 'max', (e.currentTarget as HTMLInputElement).value)}

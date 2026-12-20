@@ -31,7 +31,7 @@ rather than bundling all widgets upfront.
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { logger } from '@utils/logger';
 	import { safeParse } from 'valibot';
-	import type { Component as SvelteComponent } from 'svelte';
+	import type { Component } from 'svelte';
 
 	interface Props {
 		collectionName?: string;
@@ -68,7 +68,7 @@ rather than bundling all widgets upfront.
 			: { ...field, required: requiredOverride }
 	);
 
-	let component = $state<SvelteComponent | null>(null);
+	let component = $state.raw<Component | null>(null);
 	let loading = $state(true);
 	let error = $state<Error | null>(null);
 	const UNSET = Symbol('UNSET');
@@ -146,7 +146,7 @@ rather than bundling all widgets upfront.
 			error = null;
 
 			const module = await loader();
-			component = module.default as SvelteComponent;
+			component = module.default as Component;
 
 			logger.debug('[WidgetLoader] Component loaded:', {
 				widget: field.widget?.Name || 'unknown',

@@ -11,10 +11,145 @@
  * - Zero uncaught page errors during core admin route transitions
  */
 
-import { expect, test } from "../../fixtures/base";
-import { loginAsAdmin } from "../../helpers/auth";
+import { expect, test, type Page } from "../../fixtures/base";
+import { loginAsAdmin, waitForHydration } from "../../helpers/auth";
 
 const CORE_UX_ROUTES = ["/dashboard", "/config", "/mediagallery"] as const;
+const THEME_PARITY_ROUTES = [
+  "/dashboard",
+  "/config",
+  "/config/extensions",
+  "/mediagallery",
+] as const;
+const REQUIRED_THEME_VARS = [
+  "--admin-bg-page",
+  "--admin-bg-card",
+  "--admin-bg-sidebar",
+  "--admin-bg-overlay",
+  "--admin-border-default",
+] as const;
+
+interface SurfaceSample {
+  selector: string;
+  backgroundColor: string;
+  alpha: number;
+  minAlpha: number;
+}
+
+/**
+ * Sample computed surface backgrounds and detect deprecated large corner radii
+ * in the active admin shell, cards, sticky bars, and open overlays.
+ */
+async function inspectShellTheme(page: Page, mode: "light" | "dark", route: string) {
+  await page.evaluate((m) => {
+    document.documentElement.classList.toggle("dark", m === "dark");
+    document.documentElement.classList.toggle("light", m === "light");
+  }, mode);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+
+  const result = await page.evaluate(
+    (vars) => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const missingVars = vars.filter((name) => !rootStyle.getPropertyValue(name).trim());
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      function resolveAlpha(color: string): number {
+        const trimmed = color.trim();
+        if (!trimmed || trimmed === "transparent") return 0;
+        if (!ctx) {
+          return trimmed === "rgba(0, 0, 0, 0)" ? 0 : 1;
+        }
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = "rgba(0, 0, 0, 0)";
+        ctx.fillStyle = trimmed;
+        ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+      }
+
+      const targets: Array<{ selector: string; required: boolean; minAlpha: number }> = [
+        { selector: '[data-testid="app-left-sidebar"]', required: true, minAlpha: 0.99 },
+        { selector: '[data-testid="app-right-sidebar"]', required: false, minAlpha: 0.99 },
+        // Sticky action bar uses bg-(--admin-bg-card)/95
+        { selector: "[data-sticky-action-bar]", required: false, minAlpha: 0.9 },
+        { selector: "dialog[open] [data-dialog-content]", required: false, minAlpha: 0.99 },
+        {
+          selector: '[role="dialog"][aria-label="Popover content"]',
+          required: false,
+          minAlpha: 0.99,
+        },
+      ];
+
+      const missingRequired: string[] = [];
+      const surfaces: SurfaceSample[] = [];
+      for (const target of targets) {
+        const el = document.querySelector<HTMLElement>(target.selector);
+        if (!el) {
+          if (target.required) missingRequired.push(target.selector);
+          continue;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const backgroundColor = getComputedStyle(el).backgroundColor;
+        surfaces.push({
+          selector: target.selector,
+          backgroundColor,
+          alpha: resolveAlpha(backgroundColor),
+          minAlpha: target.minAlpha,
+        });
+      }
+
+      const largeRadiusToken = /(?:^|:)rounded-(?:xl|2xl|3xl)$/;
+      const scopeSelectors = [
+        '[data-testid="app-left-sidebar"]',
+        '[data-testid="app-right-sidebar"]',
+        "main",
+        "[data-sticky-action-bar]",
+        "dialog[open]",
+        '[role="dialog"][aria-label="Popover content"]',
+      ];
+      const largeRadiiHits: string[] = [];
+      for (const scopeSel of scopeSelectors) {
+        const scope = document.querySelector(scopeSel);
+        if (!scope) continue;
+        const nodes = [scope, ...Array.from(scope.querySelectorAll("[class]"))];
+        for (const node of nodes) {
+          const tokens = Array.from(node.classList).filter((cls) => largeRadiusToken.test(cls));
+          if (tokens.length > 0) {
+            largeRadiiHits.push(
+              `${node.tagName.toLowerCase()}[${node.getAttribute("data-testid") ?? node.className.toString().slice(0, 40)}]: ${tokens.join(",")}`,
+            );
+          }
+        }
+      }
+
+      return { missingVars, missingRequired, surfaces, largeRadiiHits };
+    },
+    REQUIRED_THEME_VARS as readonly string[],
+  );
+
+  const label = `${mode} ${route}`;
+  expect(result.missingVars, `Unresolved theme CSS variables on ${label}`).toEqual([]);
+  expect(result.missingRequired, `Missing required shell surfaces on ${label}`).toEqual([]);
+  for (const surface of result.surfaces) {
+    expect(surface.backgroundColor, `Empty background on ${surface.selector} (${label})`).not.toBe(
+      "",
+    );
+    expect(
+      surface.alpha,
+      `Expected opaque background on ${surface.selector} (${label}), got ${surface.backgroundColor}`,
+    ).toBeGreaterThanOrEqual(surface.minAlpha);
+  }
+  expect(result.largeRadiiHits, `Unexpected rounded-xl/2xl/3xl utilities on ${label}`).toEqual([]);
+}
 
 test.describe("UX Feel, Layout Stability & Reduced Motion", () => {
   test.beforeEach(async ({ page }) => {
@@ -101,4 +236,54 @@ test.describe("UX Feel, Layout Stability & Reduced Motion", () => {
     const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? "");
     expect(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"]).toContain(focusedTag);
   });
+});
+
+test.describe("Admin Theme Light/Dark Parity & Uniform Radii", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`${mode} mode: opaque shell/overlay backgrounds and no rounded-xl/2xl/3xl`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: mode });
+
+      for (const route of THEME_PARITY_ROUTES) {
+        await page.goto(route, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector("main", { state: "visible", timeout: 15_000 });
+        await waitForHydration(page);
+        await inspectShellTheme(page, mode, route);
+      }
+
+      // Open language dropdown overlay on /dashboard and verify opaque resolved background
+      await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("main", { state: "visible", timeout: 15_000 });
+      await waitForHydration(page);
+      await page.getByTestId("language-selector-trigger").click();
+      await expect(page.getByRole("dialog", { name: "Popover content" })).toBeVisible({
+        timeout: 10_000,
+      });
+      await inspectShellTheme(page, mode, "/dashboard (dropdown overlay)");
+      await page.keyboard.press("Escape");
+
+      // Open a dashboard widget detail modal on /config/extensions and verify opaque resolved background
+      await page.goto("/config/extensions", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("main", { state: "visible", timeout: 15_000 });
+      await waitForHydration(page);
+      await page.getByTestId("extensions-tab-dashboard").click();
+      await expect(page.getByTestId("extensions-panel-dashboard")).toBeVisible({
+        timeout: 15_000,
+      });
+      const inspectBtn = page.locator('[data-testid^="dashboard-widget-inspect-"]').first();
+      await expect(inspectBtn).toBeVisible({ timeout: 15_000 });
+      await inspectBtn.click();
+      await expect(page.locator("dialog[open] [data-dialog-content]").first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await inspectShellTheme(page, mode, "/config/extensions (modal overlay)");
+      await page.keyboard.press("Escape");
+    });
+  }
 });

@@ -261,7 +261,7 @@
 	<!-- Section Header -->
 	<div class="flex items-center gap-2.5 sm:gap-3">
 		<div
-			class="flex size-8 sm:size-10 shrink-0 items-center justify-center rounded-xl bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-900/20 dark:text-primary-500"
+			class="flex size-8 sm:size-10 shrink-0 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-900/20 dark:text-primary-500"
 		>
 			<iconify-icon icon="mdi:information-outline" width="20" class="sm:text-[24px]"></iconify-icon>
 		</div>

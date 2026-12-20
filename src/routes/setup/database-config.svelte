@@ -395,9 +395,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 		<Alert variant="info" class="mb-4 animate-in fade-in slide-in-from-top-4 duration-500 sm:mb-6">
 			<div class="flex items-start justify-between gap-4">
 				<div class="flex flex-wrap items-center gap-4">
-					<h4 class="font-bold leading-tight text-base text-white">
-						Performance Optimization Detected
-					</h4>
+					<h4 class="font-bold leading-tight text-base">Performance Optimization Detected</h4>
 					<Badge variant="error" class="uppercase">Recommended</Badge>
 				</div>
 				<Button

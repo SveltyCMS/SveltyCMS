@@ -554,7 +554,7 @@
 									<div
 										class="flex h-5 w-5 items-center justify-center rounded-full font-semibold leading-none
 										{item.key === 'completed'
-											? ' bg-tertiary-500 dark:bg-primary-500 text-white'
+											? ' bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white'
 											: item.key === 'current'
 												? ` ${STEPPER_SETUP_CURRENT_MARKER}`
 												: item.key === 'skipped'

@@ -361,7 +361,7 @@ Features:
 										type="text"
 										bind:value={editingTag.value}
 										class="h-7 w-28"
-										inputClass="rounded-md border border-surface-500/30 bg-surface-500/10 px-2 text-xs text-surface-900 outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20 dark:border-surface-500/40 dark:bg-surface-900 dark:text-surface-50"
+										inputClass="rounded-md border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
 										onkeydown={(e) => {
 											if (e.key === 'Enter') editTag(tag, editingTag!.value, 'ai');
 											if (e.key === 'Escape') editingTag = null;
@@ -464,7 +464,7 @@ Features:
 										type="text"
 										bind:value={editingTag.value}
 										class="h-7 w-28"
-										inputClass="rounded-md border border-surface-500/30 bg-surface-500/10 px-2 text-xs text-surface-900 outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20 dark:border-surface-500/40 dark:bg-surface-900 dark:text-surface-50"
+										inputClass="rounded-md border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
 										onkeydown={(e) => {
 											if (e.key === 'Enter') editTag(tag, editingTag!.value, 'user');
 											if (e.key === 'Escape') editingTag = null;

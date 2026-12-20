@@ -541,7 +541,7 @@
 	<Portal>
 		<div class="fixed inset-0 z-99999 bg-black/70 p-4 backdrop-blur-sm">
 			<div
-				class="flex h-full w-full overflow-hidden rounded-2xl border border-surface-500 bg-surface-500/10 shadow-2xl dark:bg-surface-900"
+				class="flex h-full w-full overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-2xl"
 			>
 				<svelte:boundary>
 					{const { default: MediaLibraryModal } = await loadMediaLibraryModal()}

@@ -789,10 +789,10 @@ test.describe("Production UX End-to-End Journeys", () => {
     }
     expect(targetPluginName.length, "Expected at least one toggleable plugin").toBeGreaterThan(0);
 
-    const toggleBtn = page.getByTestId(`plugin-toggle-${targetPluginName}`);
-    await expect(toggleBtn).toBeVisible({ timeout: ACTION_TIMEOUT });
-    const initialLabel = ((await toggleBtn.textContent()) ?? "").trim();
-    const expectedToggledLabel = initialLabel === "Active" ? "Disabled" : "Active";
+    const toggleSwitch = page.getByTestId(`plugin-toggle-${targetPluginName}`).getByRole("switch");
+    await expect(toggleSwitch).toBeVisible({ timeout: ACTION_TIMEOUT });
+    const initialChecked = (await toggleSwitch.getAttribute("aria-checked")) ?? "false";
+    const expectedToggledChecked = initialChecked === "true" ? "false" : "true";
 
     try {
       const toggleResponsePromise = page.waitForResponse(
@@ -801,38 +801,42 @@ test.describe("Production UX End-to-End Journeys", () => {
           new URL(res.url()).pathname === "/api/plugins/toggle",
         { timeout: ACTION_TIMEOUT },
       );
-      await toggleBtn.click();
+      await toggleSwitch.click();
       const toggleRes = await toggleResponsePromise;
       expect(toggleRes.ok(), `Plugin toggle failed: HTTP ${toggleRes.status()}`).toBe(true);
-      await expect(toggleBtn).toHaveText(expectedToggledLabel, {
+      await expect(toggleSwitch).toHaveAttribute("aria-checked", expectedToggledChecked, {
         timeout: ACTION_TIMEOUT,
       });
 
       // Reload /config/extensions and assert toggled state persisted
       await openExtensions(page);
       await page.getByTestId("extensions-tab-plugins").click();
-      const reloadedToggle = page.getByTestId(`plugin-toggle-${targetPluginName}`);
-      await expect(reloadedToggle).toBeVisible({ timeout: ACTION_TIMEOUT });
-      await expect(reloadedToggle).toHaveText(expectedToggledLabel, {
+      const reloadedSwitch = page
+        .getByTestId(`plugin-toggle-${targetPluginName}`)
+        .getByRole("switch");
+      await expect(reloadedSwitch).toBeVisible({ timeout: ACTION_TIMEOUT });
+      await expect(reloadedSwitch).toHaveAttribute("aria-checked", expectedToggledChecked, {
         timeout: ACTION_TIMEOUT,
       });
     } finally {
       await openExtensions(page);
       await page.getByTestId("extensions-tab-plugins").click();
-      const restoreToggle = page.getByTestId(`plugin-toggle-${targetPluginName}`);
-      if (await restoreToggle.isVisible()) {
-        const currentLabel = ((await restoreToggle.textContent()) ?? "").trim();
-        if (currentLabel !== initialLabel) {
+      const restoreSwitch = page
+        .getByTestId(`plugin-toggle-${targetPluginName}`)
+        .getByRole("switch");
+      if (await restoreSwitch.isVisible()) {
+        const currentChecked = (await restoreSwitch.getAttribute("aria-checked")) ?? "false";
+        if (currentChecked !== initialChecked) {
           const restoreResPromise = page.waitForResponse(
             (res) =>
               res.request().method() === "POST" &&
               new URL(res.url()).pathname === "/api/plugins/toggle",
             { timeout: ACTION_TIMEOUT },
           );
-          await restoreToggle.click();
+          await restoreSwitch.click();
           const restoreRes = await restoreResPromise;
           expect(restoreRes.ok(), `Plugin restore failed: HTTP ${restoreRes.status()}`).toBe(true);
-          await expect(restoreToggle).toHaveText(initialLabel, {
+          await expect(restoreSwitch).toHaveAttribute("aria-checked", initialChecked, {
             timeout: ACTION_TIMEOUT,
           });
         }

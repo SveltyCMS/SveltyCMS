@@ -970,7 +970,7 @@
 			}}
 		>
 			<div
-				class="w-full max-w-lg rounded-2xl border border-surface-500/30 dark:text-surface-50 bg-white dark:bg-surface-900 p-6 shadow-2xl"
+				class="w-full max-w-lg rounded border border-surface-500/30 dark:text-surface-50 bg-white dark:bg-surface-900 p-6 shadow-2xl"
 			>
 				<h3 class="mb-5 text-xl font-semibold text-surface-900 dark:text-white">
 					{widget_rt_command_menu()}

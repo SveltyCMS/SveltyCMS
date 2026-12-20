@@ -221,7 +221,7 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 						variant="outline"
 						type="button"
 						class="flex w-full items-center gap-3 rounded p-3 text-start transition-all duration-200 hover:bg-surface-200 dark:hover:bg-surface-800 focus-visible:ring-2 focus-visible:ring-primary-500 {isSelected
-							? 'bg-tertiary-500 dark:bg-primary-500 text-white'
+							? 'bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white'
 							: ''}"
 						onclick={() => toggleSelection(idStr)}
 					>

@@ -110,7 +110,7 @@
 										type="button"
 										variant="transparent"
 										onclick={() => onFormSubmit(item)}
-										class="group relative h-auto! w-full flex-col items-stretch justify-start gap-3 rounded-xl border border-surface-500/30 bg-(--admin-bg-card) p-5! text-start shadow-xs hover:-translate-y-1 hover:border-tertiary-500 dark:hover:border-primary-500"
+										class="group relative h-auto! w-full flex-col items-stretch justify-start gap-3 rounded border border-surface-500/30 bg-(--admin-bg-card) p-5! text-start shadow-xs hover:-translate-y-1 hover:border-tertiary-500 dark:hover:border-primary-500"
 										aria-label={`Select ${item} widget`}
 										data-testid={`select-widget-${String(item).toLowerCase()}`}
 									>

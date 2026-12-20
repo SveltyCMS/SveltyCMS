@@ -21,6 +21,7 @@ Features:
 	import {
 		button_cancel,
 		button_retry,
+		extensions_categories_aria,
 		wd_clear_all_filters,
 		wd_clear_all_filters_aria,
 		wd_clear_search,
@@ -43,6 +44,7 @@ Features:
 	} from '@src/paraglide/messages';
 	import Modal from '@components/ui/modal.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
+	import { SMART_TABLE_TOOLBAR } from '@components/ui/smart-table/chrome';
 	import {
 		listWidgets,
 		unwrapWidgetList,
@@ -335,40 +337,39 @@ Features:
 			</div>
 		{/if}
 
-		<!-- Filters and Search -->
-		<div
-			class="card bg-surface-500/10 border border-surface-500/30 rounded-lg space-y-2.5 sm:space-y-4 p-2.5 sm:p-4"
-		>
-			<!-- Search and Sync Button Row -->
-			<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-				<!-- Search -->
-				<div class="relative flex-1">
-					<iconify-icon
-						icon="mdi:magnify"
-						width="24"
-						class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
-					></iconify-icon>
-					<Input
-						type="search"
-						bind:value={searchQuery}
-						placeholder={wd_search_placeholder()}
-						inputClass="py-2 ps-10 pe-10"
-					/>
-					{#if searchQuery}
-						<button
-							onclick={() => (searchQuery = '')}
-							class="absolute inset-e-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted) hover:text-(--admin-text-body)"
-							aria-label={wd_clear_search_aria()}
-							title={wd_clear_search()}
-						>
-							<iconify-icon icon="mdi:close-circle" width="20"></iconify-icon>
-						</button>
-					{/if}
-				</div>
+		<!-- Filters and Search — unified toolbar rhythm across all extension tabs -->
+		<div class="{SMART_TABLE_TOOLBAR} my-2!">
+			<div class="relative min-w-60 flex-1">
+				<iconify-icon
+					icon="mdi:magnify"
+					width="20"
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
+				></iconify-icon>
+				<Input
+					type="search"
+					bind:value={searchQuery}
+					placeholder={wd_search_placeholder()}
+					inputClass="ps-10 pe-10"
+				/>
+				{#if searchQuery}
+					<button
+						type="button"
+						onclick={() => (searchQuery = '')}
+						class="absolute inset-e-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted) hover:text-(--admin-text-body)"
+						aria-label={wd_clear_search_aria()}
+						title={wd_clear_search()}
+					>
+						<iconify-icon icon="mdi:close-circle" width="18" aria-hidden="true"></iconify-icon>
+					</button>
+				{/if}
 			</div>
 
-			<!-- Filter Pills -->
-			<div class="flex flex-wrap gap-1.5 sm:gap-2">
+			<div
+				class="flex flex-wrap items-center gap-1.5"
+				role="group"
+				aria-label={extensions_categories_aria()}
+			>
 				{#each [{ value: 'all' as const, label: 'All', count: stats.total, icon: 'mdi:widgets' }, { value: 'active' as const, label: 'Active', count: stats.active, icon: 'mdi:check-circle' }, { value: 'inactive' as const, label: 'Inactive', count: stats.inactive, icon: 'mdi:pause-circle' }, { value: 'core' as const, label: 'Core', count: stats.core, icon: 'mdi:puzzle' }, { value: 'custom' as const, label: 'Custom', count: stats.custom, icon: 'mdi:puzzle-plus' }] as filter (filter.value)}
 					<Button
 						variant={activeFilter === filter.value ? 'primary' : 'surface'}
@@ -376,12 +377,13 @@ Features:
 						onclick={() => (activeFilter = filter.value)}
 						aria-label={wd_filter_aria({ filter: filter.label, count: filter.count })}
 					>
-						<iconify-icon icon={filter.icon} width="16"></iconify-icon>
+						<iconify-icon icon={filter.icon} width="16" aria-hidden="true"></iconify-icon>
 						<span>{filter.label}</span>
 						<span
-							class="rounded-full px-1.5 py-0.2 text-xs font-semibold {activeFilter === filter.value
+							class="rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none {activeFilter ===
+							filter.value
 								? 'bg-surface-900/15 text-surface-950'
-								: 'bg-surface-900/20 text-white'}"
+								: 'bg-surface-500/20 text-(--admin-text-body)'}"
 						>
 							{filter.count}
 						</span>
@@ -393,7 +395,7 @@ Features:
 		<div class="mb-12 grid grid-cols-1 gap-4 lg:grid-cols-2" data-testid="widget-grid">
 			{#if filteredWidgets.length === 0}
 				<div
-					class="col-span-full rounded-xl border-2 border-dashed border-surface-500/30 bg-surface-500/10 p-12 text-center dark:border-surface-500/40 dark:bg-surface-800/50"
+					class="col-span-full rounded border-2 border-dashed border-(--admin-border-default) bg-(--admin-bg-card) p-12 text-center"
 				>
 					<iconify-icon
 						icon="mdi:help-circle"

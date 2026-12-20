@@ -806,7 +806,7 @@
 >
 	<!-- Mobile header: filename + close (sticky, full-bleed background) -->
 	<div
-		class="sticky top-0 z-10 -mx-4 flex shrink-0 items-center justify-between gap-3 border-b border-surface-500/30 bg-surface-500/10 px-4 py-3 backdrop-blur-sm md:hidden dark:border-surface-500/40 dark:bg-surface-900/95"
+		class="sticky top-0 z-10 -mx-4 flex shrink-0 items-center justify-between gap-3 border-b border-(--admin-border-default) bg-(--admin-bg-overlay) px-4 py-3 md:hidden"
 	>
 		<div class="min-w-0 flex-1">
 			<h2
@@ -832,7 +832,7 @@
 
 	<!-- Asset preview -->
 	<div
-		class="flex min-h-0 shrink-0 flex-col items-stretch justify-center border-surface-500/30 bg-surface-500/10 max-md:-mx-4 max-md:border-b max-md:px-4 max-md:py-4 md:items-center md:rounded-xl md:border md:p-4 lg:min-h-72 lg:w-[min(100%,20rem)] lg:flex-1 dark:border-surface-500/40 dark:bg-surface-900/20"
+		class="flex min-h-0 shrink-0 flex-col items-stretch justify-center border-(--admin-border-default) bg-(--admin-bg-page) max-md:-mx-4 max-md:border-b max-md:px-4 max-md:py-4 md:items-center md:rounded md:border md:p-4 lg:min-h-72 lg:w-[min(100%,20rem)] lg:flex-1"
 	>
 		{#if file.type === 'image'}
 			<div
@@ -1513,7 +1513,7 @@
 
 							{#if compareResult}
 								<div
-									class="mt-4 rounded-lg border border-surface-500/30 bg-white p-3 dark:border-surface-500/40 dark:bg-surface-900/20"
+									class="mt-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
 								>
 									<div class="mb-3 flex flex-wrap gap-2">
 										<Badge variant={compareResult.contentChanged ? 'warning' : 'success'} size="sm">

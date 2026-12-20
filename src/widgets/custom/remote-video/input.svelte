@@ -402,7 +402,7 @@ Part of the Three Pillars Architecture for widget system.
 						href={fetchedMetadata.url}
 						target="_blank"
 						rel="noopener noreferrer"
-						class="px-3 py-1.5 rounded bg-tertiary-500 hover:bg-tertiary-600 dark:bg-primary-500 dark:hover:bg-primary-600 text-white transition-colors flex items-center gap-1 text-xs font-medium"
+						class="px-3 py-1.5 rounded bg-tertiary-500 hover:bg-tertiary-600 dark:bg-primary-500 dark:text-surface-950 dark:hover:bg-primary-600 text-white transition-colors flex items-center gap-1 text-xs font-medium"
 					>
 						<iconify-icon icon="mdi:open-in-new" width="14"></iconify-icon>
 						{common_watch()}

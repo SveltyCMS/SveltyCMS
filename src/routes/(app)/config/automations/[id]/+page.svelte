@@ -453,7 +453,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 			<!-- Scrollable Step Content -->
 			<div class="min-h-0 flex-1 overflow-y-auto space-y-3 pb-4 pe-0.5">
 				<AdminCard
-					class="overflow-hidden border border-(--admin-border-default) bg-(--admin-surface-card)"
+					class="overflow-hidden border border-(--admin-border-default) bg-(--admin-bg-card)"
 				>
 					<!-- STEP 1: Trigger -->
 					{#if activeStep === 1}

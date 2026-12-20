@@ -174,7 +174,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 					{:else}
 						<h3
 							id={title ? 'modal-title' : undefined}
-							class="h4 font-bold tracking-tight text-surface-900 dark:text-white"
+							class="h4 font-bold tracking-tight text-(--admin-text-body)"
 						>
 							{title}
 						</h3>

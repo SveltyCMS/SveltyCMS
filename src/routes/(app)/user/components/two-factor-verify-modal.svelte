@@ -9,7 +9,7 @@ This modal provides verification of 2FA codes for various operations like disabl
 <TwoFactorVerifyModal title="Verify 2FA" description="Enter your code..." />
 
 ### Props
-- `parent` {SvelteComponent} - Modal parent component
+- `parent` {Component} - Modal parent component
 - `title` {string} - Modal title override
 - `description` {string} - Description text
 

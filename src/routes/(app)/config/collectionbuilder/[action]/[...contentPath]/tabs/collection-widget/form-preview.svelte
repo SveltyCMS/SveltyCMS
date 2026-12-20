@@ -184,7 +184,7 @@ before saving to the database.
 >
 	<!-- Preview Top Toolbar -->
 	<div
-		class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-2xs"
+		class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-2xs"
 	>
 		<!-- Left: Viewport Switcher -->
 		<div class="flex items-center gap-1">
@@ -274,7 +274,7 @@ before saving to the database.
 	<!-- Interactive Simulation Canvas -->
 	<div class="flex flex-1 items-start justify-center overflow-auto pb-8">
 		<div
-			class="{viewportWidthClass} rounded-2xl border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-md transition-all duration-300"
+			class="{viewportWidthClass} rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-md transition-all duration-300"
 		>
 			<!-- Simulated Form Header -->
 			<div class="mb-6 border-b border-surface-500/20 pb-4 dark:border-surface-500/30">

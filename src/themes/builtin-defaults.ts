@@ -28,27 +28,43 @@ function loadBuiltinThemeFile(basename: string): Record<string, unknown> | null 
   }
 }
 
-/** Admin theme config applied on fresh installs */
-export function buildDefaultAdminThemeConfig(): Partial<StoredAdminTheme> {
-  const preset = loadBuiltinThemeFile("default");
+/** Built-in theme presets available during first-time setup and Design System. */
+export type BuiltinThemePresetId = "default" | "monochrome";
+
+/** Admin theme config applied on fresh installs for a given built-in preset. */
+export function buildBuiltinAdminThemeConfig(
+  presetId: BuiltinThemePresetId = "default",
+): Partial<StoredAdminTheme> & { name: string } {
+  const preset = loadBuiltinThemeFile(presetId);
   if (!preset) {
-    return inlineDefaultFallback();
+    return {
+      ...inlineDefaultFallback(),
+      name: presetId === "monochrome" ? "Monochrome" : "Default",
+    };
   }
 
   const mapped = mapPresetToAdminTheme(preset);
   const {
-    name: _name,
+    name,
     description: _description,
     properties: _properties,
-    presetSource: _presetSource,
+    presetSource,
     ...layout
   } = preset;
 
   return {
     ...layout,
-    themeName: "default",
+    name: typeof name === "string" ? name : presetId === "monochrome" ? "Monochrome" : "Default",
+    themeName: presetId,
+    ...(typeof presetSource === "string" ? { presetSource } : {}),
     customCss: mapped.customCss || undefined,
   };
+}
+
+/** Admin theme config applied on fresh installs (default colorful preset). */
+export function buildDefaultAdminThemeConfig(): Partial<StoredAdminTheme> {
+  const { name: _name, ...config } = buildBuiltinAdminThemeConfig("default");
+  return config;
 }
 
 function inlineDefaultFallback(): Partial<StoredAdminTheme> {

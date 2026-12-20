@@ -125,7 +125,7 @@ Features:
 				el.classList.add(
 					'ring-4',
 					'ring-primary-500/50',
-					'rounded-xl',
+					'rounded',
 					'transition-all',
 					'duration-500'
 				);
@@ -320,11 +320,11 @@ Features:
 
 		<!-- Executive Content Health Banner -->
 		<div
-			class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-surface-500/10 border border-surface-500/30"
+			class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded bg-surface-500/10 border border-surface-500/30"
 		>
 			<div class="flex items-center gap-3">
 				<div
-					class="w-12 h-12 rounded-xl flex items-center justify-center bg-primary-500/10 text-primary-500 border border-primary-500/30 shrink-0"
+					class="w-12 h-12 rounded flex items-center justify-center bg-primary-500/10 text-primary-500 border border-primary-500/30 shrink-0"
 				>
 					<iconify-icon icon="mdi:translate-variant" width="28"></iconify-icon>
 				</div>
@@ -398,12 +398,12 @@ Features:
 					)}
 
 					<div
-						class="p-4 rounded-xl border transition-all duration-150 {token.borderClass} {token.bgClass} flex flex-col gap-3"
+						class="p-4 rounded border transition-all duration-150 {token.borderClass} {token.bgClass} flex flex-col gap-3"
 					>
 						<div class="flex items-center justify-between gap-3">
 							<div class="flex items-center gap-3 min-w-0">
 								<span
-									class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold uppercase shrink-0 border {token.borderClass} {token.textClass} bg-surface-500/10 dark:bg-surface-900"
+									class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold uppercase shrink-0 border {token.borderClass} {token.textClass} bg-(--admin-bg-chip)"
 								>
 									{locale}
 								</span>

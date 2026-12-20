@@ -38,38 +38,14 @@ type BatchDeleteResult = Awaited<ReturnType<EntryApi["batchDeleteEntries"]>>;
 const loadEntryApi = lazyModule<EntryApi>(() => import("./api"));
 
 /**
- * Delete intent → transport flag.
- *
- * `USE_ARCHIVE_ON_DELETE` is the site switch for *restorable* deletes ("Archive files
- * instead of permanent deletion"): on → the row is soft-deleted (`isDeleted`) and lands
- * in Config → Trash, off → a real DELETE. It must never be read as "set status=archive":
- * that is a content status (see setEntriesStatus), not a delete.
- *
- * `true` here means IRREVERSIBLE: `crud.deleteMany`/`crud.delete` issue a real DELETE, and
- * /api/trash/restore has nothing left to restore. Two paths reach it without the user
- * having asked for "permanent":
- *
- * 1. `USE_ARCHIVE_ON_DELETE` off OR undefined → every Delete becomes permanent, including
- *    a non-admin's Delete in the entry editor. The base implementation always soft-deleted
- *    from the editor (and only the list offered a permanent variant), so an install that
- *    never sets the switch now destroys rows from the editor on the first click.
- * 2. The Archived view: a row that is already `status: "archive"` is deleted permanently
- *    by design (entry-list.svelte passes `showDeleted` through as `permanentRequest`),
- *    because the Trash only ever holds `isDeleted` rows and would not list it.
+ * Delete intent → transport flag. `USE_ARCHIVE_ON_DELETE` soft-deletes to Trash;
+ * false/undefined or explicit permanent requests issue an irreversible DELETE.
  */
 function resolvePermanentDelete(explicitPermanent: boolean): boolean {
   return explicitPermanent || !publicEnv.USE_ARCHIVE_ON_DELETE;
 }
 
-/**
- * Error code the bulk endpoint answers with when the schema sets `disableBulkDelete`
- * (src/services/sdk/namespaces/collections-namespace.ts:1782, twin at
- * src/routes/api/[...path]/handlers/collections.ts:805).
- *
- * The switch forbids the BATCH endpoint, not deletion — its own message says "use
- * individual delete instead". Treating it as a hard failure is what killed list Delete
- * entirely on those schemas.
- */
+/** Returned when a schema sets `disableBulkDelete` — fall back to single deletes. */
 const BULK_DELETE_DISABLED = "BULK_DELETE_DISABLED";
 
 // Sets the status for one or more entries
@@ -635,6 +611,44 @@ export async function cloneCurrentEntry() {
       }
     },
   });
+}
+
+// --- Entry Scheduling ---
+
+export async function createScheduleJob(
+  collectionId: string,
+  entryData: Record<string, unknown>,
+  scheduledTs: number,
+  source = "EntryEditor",
+): Promise<boolean> {
+  try {
+    const { clientJsonHeaders } = await import("@utils/security/client-csrf");
+    const res = await fetch("/api/system-jobs", {
+      method: "POST",
+      headers: clientJsonHeaders(),
+      body: JSON.stringify({
+        taskType: "status-transition",
+        payload: {
+          collectionId,
+          entryId: entryData._id as string,
+          targetStatus: (entryData._scheduledAction as string) || StatusTypes.publish,
+          entryPath: entryData.path || undefined,
+        },
+        runAt: new Date(scheduledTs).toISOString(),
+      }),
+    });
+    if (!res.ok) {
+      logger.error(
+        `[${source}] Failed to create schedule job:`,
+        await res.json().catch(() => ({})),
+      );
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.error(`[${source}] Error creating schedule job:`, err);
+    return false;
+  }
 }
 
 // --- Entry Metadata Accumulator ---

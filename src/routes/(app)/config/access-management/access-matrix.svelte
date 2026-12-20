@@ -632,7 +632,7 @@ and a live Effective Access Simulator panel.
 	<!-- Toolbar -->
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 		<div class="flex flex-col gap-1">
-			<h2 class="text-base font-semibold text-(--admin-text-heading)">
+			<h2 class="text-base font-semibold text-(--admin-text-body)">
 				{access_matrix_heading()}
 			</h2>
 			<p class="text-xs text-(--admin-text-muted)">
@@ -695,7 +695,7 @@ and a live Effective Access Simulator panel.
 					{#each roles as role (role._id)}
 						<th scope="col" class="{SMART_TABLE_TH} text-start min-w-44">
 							<div class="flex items-center gap-1.5">
-								<span class="font-semibold text-(--admin-text-heading)">{role.name}</span>
+								<span class="font-semibold text-(--admin-text-body)">{role.name}</span>
 								{#if role.isAdmin}
 									<Badge variant="tertiary" preset="tonal" size="sm">
 										{access_matrix_badge_admin()}
@@ -766,7 +766,7 @@ and a live Effective Access Simulator panel.
 										class="shrink-0 text-tertiary-500"
 									></iconify-icon>
 									<div class="flex flex-col">
-										<span class="text-sm font-semibold text-(--admin-text-heading)">
+										<span class="text-sm font-semibold text-(--admin-text-body)">
 											{col.name}
 										</span>
 										<span class="text-xs text-(--admin-text-muted)">
@@ -801,7 +801,7 @@ and a live Effective Access Simulator panel.
 						</tr>
 
 						{#if isExpanded}
-							<tr class="bg-(--admin-bg-subtle)" data-testid="access-matrix-detail-{col.key}">
+							<tr class="bg-(--admin-bg-chip)" data-testid="access-matrix-detail-{col.key}">
 								<td colspan={roles.length + 1} class="p-4">
 									{#if nonAdminRoles.length === 0}
 										<p class="text-xs text-(--admin-text-muted)">
@@ -871,7 +871,7 @@ and a live Effective Access Simulator panel.
 															>
 																<div class="min-w-0 flex-1">
 																	<p
-																		class="truncate text-xs font-semibold text-(--admin-text-heading)"
+																		class="truncate text-xs font-semibold text-(--admin-text-body)"
 																	>
 																		{field.label}
 																	</p>
@@ -924,7 +924,7 @@ and a live Effective Access Simulator panel.
 						aria-hidden="true"
 						class="text-tertiary-500"
 					></iconify-icon>
-					<h3 class="text-sm font-semibold text-(--admin-text-heading)">
+					<h3 class="text-sm font-semibold text-(--admin-text-body)">
 						{access_matrix_simulator_heading()}
 					</h3>
 				</div>
@@ -960,10 +960,10 @@ and a live Effective Access Simulator panel.
 				<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
 					<!-- Compiled Permissions + Row Filters -->
 					<div
-						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-subtle) p-3"
+						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
 					>
 						<div class="flex flex-wrap items-center gap-1.5">
-							<span class="me-1 text-xs font-semibold text-(--admin-text-heading)">
+							<span class="me-1 text-xs font-semibold text-(--admin-text-body)">
 								{access_matrix_simulator_collection_actions()}
 							</span>
 							{#each simulatedAccess.actions as act (act.id)}
@@ -974,7 +974,7 @@ and a live Effective Access Simulator panel.
 						</div>
 
 						<div class="flex flex-col gap-1.5">
-							<span class="text-xs font-semibold text-(--admin-text-heading)">
+							<span class="text-xs font-semibold text-(--admin-text-body)">
 								{access_matrix_simulator_row_filters()}
 							</span>
 							<pre
@@ -989,10 +989,10 @@ and a live Effective Access Simulator panel.
 
 					<!-- Effective Field Access -->
 					<div
-						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-subtle) p-3"
+						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
 					>
 						<div class="flex items-center justify-between gap-2">
-							<span class="text-xs font-semibold text-(--admin-text-heading)">
+							<span class="text-xs font-semibold text-(--admin-text-body)">
 								{access_matrix_simulator_field_access()}
 							</span>
 							{#if simulatedAccess.locked}

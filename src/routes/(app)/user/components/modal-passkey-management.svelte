@@ -260,7 +260,7 @@ Features:
 
 		{#if authenticators.length === 0}
 			<div
-				class="flex flex-col items-center justify-center rounded-xl border border-dashed border-surface-500/30 p-8 text-center"
+				class="flex flex-col items-center justify-center rounded border border-dashed border-surface-500/30 p-8 text-center"
 			>
 				<div class="mb-2 text-(--admin-text-muted)">
 					<iconify-icon icon="mdi:key-outline" width={36} aria-hidden="true"></iconify-icon>
@@ -274,7 +274,7 @@ Features:
 			</div>
 		{:else}
 			<div
-				class="divide-y divide-surface-500/15 rounded-xl border border-surface-500/20 bg-surface-500/10"
+				class="divide-y divide-surface-500/15 rounded border border-surface-500/20 bg-surface-500/10"
 			>
 				{#each authenticators as auth, idx (auth.credentialID)}
 					<div class="flex items-center justify-between p-3.5">

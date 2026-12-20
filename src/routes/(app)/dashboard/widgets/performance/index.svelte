@@ -123,7 +123,7 @@
 {#if licenseStatus && !licenseStatus.active && !licenseStatus.hasLicense}
 	<BaseWidget {label} {theme} {icon} {widgetId} {size} {onSizeChange} onCloseRequest={onRemove}>
 		<div
-			class="flex h-full flex-col items-center justify-center text-center px-4 bg-surface-500/10 dark:bg-surface-800/50 rounded-lg"
+			class="flex h-full flex-col items-center justify-center text-center px-4 bg-(--admin-bg-chip) rounded-lg"
 		>
 			<iconify-icon icon="mdi:lock-outline" class="text-4xl text-warning-500 mb-2"></iconify-icon>
 			<h3 class="text-sm font-semibold text-(--admin-text-muted)">
@@ -206,7 +206,7 @@
 						<!-- Compact single-row layout -->
 						<div class="grid grid-cols-3 gap-2">
 							<div
-								class="rounded bg-surface-500/10 dark:bg-surface-800 p-2.5 shadow-xs text-center border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-2.5 shadow-xs text-center border border-(--admin-border-subtle)"
 							>
 								<div
 									class="text-[10px] font-semibold text-(--admin-text-muted) uppercase tracking-wider"
@@ -218,7 +218,7 @@
 								</div>
 							</div>
 							<div
-								class="rounded bg-surface-500/10 dark:bg-surface-800 p-2.5 shadow-xs text-center border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-2.5 shadow-xs text-center border border-(--admin-border-subtle)"
 							>
 								<div
 									class="text-[10px] font-semibold text-(--admin-text-muted) uppercase tracking-wider"
@@ -230,7 +230,7 @@
 								</div>
 							</div>
 							<div
-								class="rounded bg-surface-500/10 dark:bg-surface-800 p-2.5 shadow-xs text-center border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-2.5 shadow-xs text-center border border-(--admin-border-subtle)"
 							>
 								<div
 									class="text-[10px] font-semibold text-(--admin-text-muted) uppercase tracking-wider"
@@ -246,7 +246,7 @@
 						<!-- Key Health Indicators -->
 						<div class="grid grid-cols-2 gap-3">
 							<div
-								class="rounded-2xl bg-surface-500/10 p-4 dark:bg-surface-800 shadow-xs border border-transparent dark:border-(--admin-border-default) flex justify-between items-end"
+								class="rounded bg-(--admin-bg-chip) p-4 shadow-xs border border-(--admin-border-subtle) flex justify-between items-end"
 							>
 								<div>
 									<div class="text-xs font-semibold text-(--admin-text-muted) mb-1">
@@ -281,7 +281,7 @@
 							</div>
 
 							<div
-								class="rounded-2xl bg-surface-500/10 p-4 dark:bg-surface-800 shadow-xs border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-4 shadow-xs border border-(--admin-border-subtle)"
 							>
 								<div class="text-xs font-semibold text-(--admin-text-muted) mb-1">
 									{widget_perf_cache_hit_rate()}
@@ -295,7 +295,7 @@
 							</div>
 
 							<div
-								class="rounded-2xl bg-surface-500/10 p-4 dark:bg-surface-800 shadow-xs border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-4 shadow-xs border border-(--admin-border-subtle)"
 							>
 								<div class="text-xs font-semibold text-(--admin-text-muted) mb-1">
 									{widget_perf_auth_success()}
@@ -309,7 +309,7 @@
 							</div>
 
 							<div
-								class="rounded-2xl bg-surface-500/10 p-4 dark:bg-surface-800 shadow-xs border border-transparent dark:border-(--admin-border-default)"
+								class="rounded bg-(--admin-bg-chip) p-4 shadow-xs border border-(--admin-border-subtle)"
 							>
 								<div class="text-xs font-semibold text-(--admin-text-muted) mb-1">
 									{widget_perf_active_sessions()}
@@ -333,7 +333,7 @@
 									{widget_perf_requests()}
 								</h4>
 								<div
-									class="flex justify-between items-center bg-surface-500/10 dark:bg-surface-800 rounded px-4 py-2.5 border border-transparent dark:border-(--admin-border-default)"
+									class="flex justify-between items-center bg-(--admin-bg-chip) rounded px-4 py-2.5 border border-(--admin-border-subtle)"
 								>
 									<span class="text-(--admin-text-muted)">{widget_perf_total()}</span>
 									<span class="font-mono font-semibold tabular-nums text-(--admin-text-body)">
@@ -341,7 +341,7 @@
 									</span>
 								</div>
 								<div
-									class="flex justify-between items-center bg-surface-500/10 dark:bg-surface-800 rounded px-4 py-2.5 border border-transparent dark:border-(--admin-border-default)"
+									class="flex justify-between items-center bg-(--admin-bg-chip) rounded px-4 py-2.5 border border-(--admin-border-subtle)"
 								>
 									<span class="text-(--admin-text-muted)">{widget_perf_errors()}</span>
 									<span class="font-mono font-semibold tabular-nums text-error-500">
@@ -359,7 +359,7 @@
 										{widget_perf_system()}
 									</h4>
 									<div
-										class="rounded bg-surface-500/10 dark:bg-surface-800 p-4 space-y-3 border border-transparent dark:border-(--admin-border-default)"
+										class="rounded bg-(--admin-bg-chip) p-4 space-y-3 border border-(--admin-border-subtle)"
 									>
 										<div class="flex justify-between">
 											<span class="text-(--admin-text-muted)">{widget_perf_memory_used()}</span>

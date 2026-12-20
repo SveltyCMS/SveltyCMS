@@ -501,7 +501,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 						</svelte:boundary>
 					</div>
 
-					<div class="w-full pt-2 sticky bottom-0 z-10 bg-surface-500/10 dark:bg-surface-900">
+					<div class="w-full pt-2 sticky bottom-0 z-10 bg-(--admin-bg-sidebar)">
 						<div
 							class="mb-2 border-0 border-t"
 							style="border-color: var(--admin-border-default)"
@@ -550,7 +550,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 						<Collections />
 					</div>
 
-					<div class="w-full pt-2 sticky bottom-0 z-10 bg-surface-500/10 dark:bg-surface-900">
+					<div class="w-full pt-2 sticky bottom-0 z-10 bg-(--admin-bg-sidebar)">
 						<div
 							class="mb-2 border-0 border-t"
 							style="border-color: var(--admin-border-default)"
@@ -877,7 +877,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 <style>
 	/* Sidebar width follows admin theme token (applied on layout aside) */
 	:global(aside[aria-label='Left sidebar navigation']) {
-		transition: width var(--admin-motion-duration, 300ms) ease-in-out;
+		transition: width var(--admin-motion-slow, 300ms) ease-in-out;
 	}
 
 	.sidebar-root {

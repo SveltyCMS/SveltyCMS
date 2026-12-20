@@ -124,7 +124,7 @@ point is stored as two percentages and applied with `object-position`.
 <Node {path}>
 	{#if src}
 		<figure
-			class="relative mb-8 overflow-hidden rounded-xl border border-surface-500/20"
+			class="relative mb-8 overflow-hidden rounded border border-surface-500/20"
 			ondragover={(event) => editable && event.preventDefault()}
 			ondrop={handleDrop}
 		>
@@ -185,7 +185,7 @@ point is stored as two percentages and applied with `object-position`.
 		</figure>
 	{:else if editable}
 		<div
-			class="mb-8 flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-surface-500/40 bg-surface-500/10 p-6 text-center"
+			class="mb-8 flex min-h-40 flex-col items-center justify-center gap-3 rounded border-2 border-dashed border-surface-500/40 bg-surface-500/10 p-6 text-center"
 			ondragover={(event) => event.preventDefault()}
 			ondrop={handleDrop}
 			role="group"

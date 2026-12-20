@@ -104,7 +104,7 @@
 				<Input
 					bind:value={newTodoText}
 					placeholder={widget_todo_placeholder()}
-					inputClass="w-full px-3 py-1.5 rounded-xl border border-(--admin-border-default) bg-surface-500/10 dark:bg-surface-900 text-xs text-(--admin-text-body)"
+					inputClass="w-full px-3 py-1.5 rounded border border-(--admin-border-default) bg-(--admin-bg-input) text-xs text-(--admin-text-body)"
 					aria-label={widget_todo_new_task()}
 				/>
 				<Button type="submit" variant="primary" size="sm" class="shrink-0">
@@ -115,7 +115,7 @@
 			<div class="space-y-1.5 flex-1 min-h-0 overflow-y-auto pe-1">
 				{#each todos as todo (todo.id)}
 					<div
-						class="flex items-center justify-between p-2 rounded-xl bg-surface-500/10 dark:bg-surface-900/50 border border-surface-100 dark:border-surface-500/40 group text-xs"
+						class="flex items-center justify-between p-2 rounded bg-(--admin-bg-chip) border border-(--admin-border-subtle) group text-xs"
 					>
 						<Button
 							type="button"

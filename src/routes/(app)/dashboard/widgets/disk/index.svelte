@@ -146,7 +146,7 @@
 									aria-selected={disk.key === d.key}
 									class="px-2.5 py-1 text-xs font-semibold rounded transition-all cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-tertiary-500 {disk.key ===
 									d.key
-										? 'bg-tertiary-500 text-white shadow-sm dark:bg-primary-500'
+										? 'bg-tertiary-500 text-white shadow-sm dark:bg-primary-500 dark:text-surface-950'
 										: 'bg-surface-500/10 text-(--admin-text-muted) hover:bg-surface-500/20'}"
 									onclick={() => (activeDiskKey = d.key)}
 								>
@@ -200,7 +200,7 @@
 					class="w-full"
 				>
 					<div
-						class="relative h-9 w-full overflow-hidden rounded-2xl bg-surface-500/10 dark:bg-surface-800/60 border border-(--admin-border-default) shadow-inner flex items-center"
+						class="relative h-9 w-full overflow-hidden rounded bg-(--admin-bg-chip) border border-(--admin-border-default) shadow-inner flex items-center"
 					>
 						<div
 							class="h-full flex items-center justify-center font-semibold text-xs text-white transition-all duration-700 ease-out {disk.level ===

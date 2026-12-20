@@ -80,7 +80,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 			case 'critical':
 				return 'bg-error-500/10 text-error-600 dark:bg-error-900/20 dark:text-error-400';
 			default:
-				return 'bg-surface-500/10 text-(--admin-text-muted) dark:bg-surface-700/50 dark:text-(--admin-text-muted)';
+				return 'bg-(--admin-bg-chip) text-(--admin-text-muted)';
 		}
 	}
 
@@ -141,7 +141,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 			<!-- Statistics Grid -->
 			<div class="mb-6 grid grid-cols-2 gap-4">
 				<!-- Total Connections -->
-				<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-700/50">
+				<div class="rounded bg-(--admin-bg-chip) p-3">
 					<div class="mb-1 text-xs text-(--admin-text-muted) dark:text-surface-50">
 						{widget_dbpool_total()}
 					</div>
@@ -151,7 +151,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 				</div>
 
 				<!-- Active Connections -->
-				<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-700/50">
+				<div class="rounded bg-(--admin-bg-chip) p-3">
 					<div class="mb-1 text-xs text-(--admin-text-muted) dark:text-surface-50">
 						{widget_dbpool_active()}
 					</div>
@@ -161,7 +161,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 				</div>
 
 				<!-- Idle Connections -->
-				<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-700/50">
+				<div class="rounded bg-(--admin-bg-chip) p-3">
 					<div class="mb-1 text-xs text-(--admin-text-muted) dark:text-surface-50">
 						{widget_dbpool_idle()}
 					</div>
@@ -171,7 +171,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 				</div>
 
 				<!-- Waiting Requests -->
-				<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-700/50">
+				<div class="rounded bg-(--admin-bg-chip) p-3">
 					<div class="mb-1 text-xs text-(--admin-text-muted) dark:text-surface-50">
 						{widget_dbpool_waiting()}
 					</div>

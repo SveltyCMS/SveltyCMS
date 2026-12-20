@@ -237,7 +237,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 	>
 		<!-- Search & Bulk Actions -->
 		<AdminCard
-			class="space-y-2 sm:space-y-4 border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-5 shadow-sm backdrop-blur-md"
+			class="space-y-2 sm:space-y-4 border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 sm:p-5 shadow-sm backdrop-blur-md"
 		>
 			<div class="flex flex-col md:flex-row items-center gap-2 sm:gap-4">
 				<div class="relative flex-1 w-full">
@@ -316,7 +316,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 
 		{#if isLoading}
 			<AdminCard
-				class="border border-(--admin-border-default) bg-(--admin-surface-card) p-6 shadow-sm backdrop-blur-md"
+				class="border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-sm backdrop-blur-md"
 				data-testid="automations-loading"
 			>
 				<div class="flex flex-col items-center justify-center gap-4 py-20 grayscale opacity-50">
@@ -331,7 +331,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 			</AdminCard>
 		{:else if flows.length === 0}
 			<AdminCard
-				class="border-2 border-dashed border-(--admin-border-default) bg-(--admin-surface-card) p-12 text-center shadow-sm backdrop-blur-md"
+				class="border-2 border-dashed border-(--admin-border-default) bg-(--admin-bg-card) p-12 text-center shadow-sm backdrop-blur-md"
 				data-testid="automations-empty"
 			>
 				<iconify-icon
@@ -358,7 +358,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 			</AdminCard>
 		{:else}
 			<AdminCard
-				class="space-y-4 border border-(--admin-border-default) bg-(--admin-surface-card) p-6 shadow-sm backdrop-blur-md"
+				class="space-y-4 border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-sm backdrop-blur-md"
 				data-testid="automations-list"
 			>
 				<div class="grid gap-4">
@@ -370,7 +370,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 							data-automation-name={flow.name}
 						>
 							<AdminCard
-								class="flex items-center gap-4 border border-surface-500/30 bg-surface-500/10 p-4 transition-all duration-200 hover:border-tertiary-500 dark:border-primary-600 dark:bg-surface-800"
+								class="flex items-center gap-4 p-4 transition-all duration-200 hover:border-tertiary-500 dark:hover:border-primary-500"
 							>
 								<!-- Checkbox -->
 								<div class="shrink-0">

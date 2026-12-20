@@ -31,8 +31,9 @@ test.describe("Extension Management", () => {
   test("loads with tabs and plugins panel", async ({ page }) => {
     await goExtensions(page);
     await expect(page.getByTestId("extensions-tabs")).toBeVisible();
-    await expect(page.getByTestId("extensions-tab-plugins")).toBeVisible();
     await expect(page.getByTestId("extensions-tab-widgets")).toBeVisible();
+    await expect(page.getByTestId("extensions-tab-dashboard")).toBeVisible();
+    await expect(page.getByTestId("extensions-tab-plugins")).toBeVisible();
     await expect(page.getByTestId("extensions-tab-marketplace")).toBeVisible();
     // The page now opens on the widgets tab and the panel testid is derived from
     // it, so select the plugins panel explicitly before asserting it.
@@ -42,24 +43,110 @@ test.describe("Extension Management", () => {
     await expect(page.getByTestId("plugins-view")).toBeVisible();
   });
 
-  test("switching tabs updates panel", async ({ page }) => {
+  test("switching tabs updates panel and shares SMART_TABLE_TOOLBAR rhythm", async ({ page }) => {
     await goExtensions(page);
-    await page.getByTestId("extensions-tab-widgets").click();
-    await expect(page.getByTestId("extensions-panel-widgets")).toBeVisible({
-      timeout: ACTION_TIMEOUT,
-    });
+    const tabs = [
+      { tab: "widgets", panel: "extensions-panel-widgets" },
+      { tab: "dashboard", panel: "extensions-panel-dashboard" },
+      { tab: "plugins", panel: "extensions-panel-plugins" },
+      { tab: "marketplace", panel: "extensions-panel-marketplace" },
+    ] as const;
+    const expectedToolbarClasses = [
+      "flex",
+      "flex-wrap",
+      "items-center",
+      "justify-between",
+      "gap-2",
+      "my-2!",
+    ];
+
+    for (const { tab, panel } of tabs) {
+      await page.getByTestId(`extensions-tab-${tab}`).click();
+      const panelLoc = page.getByTestId(panel);
+      await expect(panelLoc).toBeVisible({ timeout: ACTION_TIMEOUT });
+
+      // Every extension tab shares SMART_TABLE_TOOLBAR with a search input
+      const toolbar = panelLoc
+        .locator("div.flex.flex-wrap.items-center.justify-between.gap-2")
+        .first();
+      await expect(toolbar, `${tab} tab must render SMART_TABLE_TOOLBAR`).toBeVisible({
+        timeout: ACTION_TIMEOUT,
+      });
+      for (const cls of expectedToolbarClasses) {
+        await expect(toolbar, `${tab} toolbar missing ${cls}`).toHaveClass(
+          new RegExp(`(^|\\s)${cls.replace("!", "\\!")}(\\s|$)`),
+        );
+      }
+      await expect(
+        toolbar.locator('input[type="search"]').first(),
+        `${tab} toolbar must contain a search input`,
+      ).toBeVisible({ timeout: ACTION_TIMEOUT });
+    }
+  });
+
+  test("plugins grid or empty state is present with search and status filter", async ({ page }) => {
+    await goExtensions(page);
     await page.getByTestId("extensions-tab-plugins").click();
     await expect(page.getByTestId("extensions-panel-plugins")).toBeVisible({
       timeout: ACTION_TIMEOUT,
     });
-  });
 
-  test("plugins grid or empty state is present", async ({ page }) => {
-    await goExtensions(page);
-    await page.getByTestId("extensions-tab-plugins").click();
+    const search = page.getByTestId("plugins-search");
+    await expect(search).toBeVisible({ timeout: ACTION_TIMEOUT });
+    const statusGroup = page.getByTestId("extensions-panel-plugins").getByRole("group");
+    await expect(statusGroup.getByRole("button", { name: /^all\b/i })).toBeVisible();
+    await expect(statusGroup.getByRole("button", { name: /^active\b/i })).toBeVisible();
+    await expect(statusGroup.getByRole("button", { name: /^disabled\b/i })).toBeVisible();
+
     await expect(
       page.getByTestId("plugins-grid").or(page.getByTestId("plugins-empty")).first(),
     ).toBeVisible({ timeout: ACTION_TIMEOUT });
+
+    const cards = page.locator("[data-plugin-id]");
+    const initialCount = await cards.count();
+    if (initialCount > 0) {
+      const firstId = (await cards.first().getAttribute("data-plugin-id")) ?? "";
+      expect(firstId.length).toBeGreaterThan(0);
+
+      // Search matches the existing plugin id
+      await search.fill(firstId);
+      await expect(page.getByTestId(`plugin-card-${firstId}`)).toBeVisible();
+
+      // Switch inside plugin-toggle wrapper exposes aria-checked
+      const toggleSwitch = page.getByTestId(`plugin-toggle-${firstId}`).getByRole("switch");
+      await expect(toggleSwitch).toBeVisible();
+      const checked = await toggleSwitch.getAttribute("aria-checked");
+      expect(["true", "false"]).toContain(checked);
+
+      // Non-matching search triggers empty state and clearing restores cards
+      await search.fill("zzzz-no-such-plugin-xyz");
+      await expect(page.getByTestId("plugins-empty")).toBeVisible({ timeout: ACTION_TIMEOUT });
+      await search.fill("");
+      await expect(cards).toHaveCount(initialCount);
+
+      // Status filter buttons align with switch aria-checked state
+      await statusGroup.getByRole("button", { name: /^active\b/i }).click();
+      const activeCount = await cards.count();
+      for (let i = 0; i < activeCount; i++) {
+        const pluginId = (await cards.nth(i).getAttribute("data-plugin-id")) ?? "";
+        await expect(
+          page.getByTestId(`plugin-toggle-${pluginId}`).getByRole("switch"),
+        ).toHaveAttribute("aria-checked", "true");
+      }
+
+      await statusGroup.getByRole("button", { name: /^disabled\b/i }).click();
+      const disabledCount = await cards.count();
+      for (let i = 0; i < disabledCount; i++) {
+        const pluginId = (await cards.nth(i).getAttribute("data-plugin-id")) ?? "";
+        await expect(
+          page.getByTestId(`plugin-toggle-${pluginId}`).getByRole("switch"),
+        ).toHaveAttribute("aria-checked", "false");
+      }
+
+      expect(activeCount + disabledCount).toBe(initialCount);
+      await statusGroup.getByRole("button", { name: /^all\b/i }).click();
+      await expect(cards).toHaveCount(initialCount);
+    }
   });
 
   test("marketplace type filter filters the catalog incl. dashboard", async ({ page }) => {

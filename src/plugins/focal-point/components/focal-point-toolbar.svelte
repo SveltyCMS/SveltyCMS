@@ -74,9 +74,7 @@ aspect ratio preview with draggable focal point.
 	}
 </script>
 
-<div
-	class="rounded-xl border border-surface-500/30 bg-surface-500/10 p-5 shadow-sm dark:border-surface-500/40 dark:bg-surface-800"
->
+<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 shadow-sm">
 	<!-- Header -->
 	<div class="mb-4 flex items-center gap-3">
 		<div class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-500/10">

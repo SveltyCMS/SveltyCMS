@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:b0e89f11-9213-447b-bee9-baafd2ac2e95",
+  "serialNumber": "urn:uuid:7917e6df-669f-48be-8e44-8225d85dac84",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T15:12:23.525Z",
+    "timestamp": "2026-12-20T18:34:10.334Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -9233,15 +9233,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svelte@5.62.0",
+      "bom-ref": "pkg:npm/svelte@5.63.0",
       "name": "svelte",
-      "version": "5.62.0",
-      "purl": "pkg:npm/svelte@5.62.0",
+      "version": "5.63.0",
+      "purl": "pkg:npm/svelte@5.63.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-L1nb+G4M1A5+1K6SPoCyTlW7wXLnt8TtwZQ9s2bUFetWw1ydMzMFpjeQNuGPetUfkV54c4z9IBw1Yf/2ZrvIzA=="
+          "content": "sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q=="
         }
       ]
     },
@@ -13821,7 +13821,7 @@
       "dependsOn": [
         "pkg:npm/canvas-size@1.2.6",
         "pkg:npm/hit-canvas@0.2.3",
-        "pkg:npm/svelte@5.62.0"
+        "pkg:npm/svelte@5.63.0"
       ]
     },
     {
@@ -13836,7 +13836,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/svelte@5.62.0",
+      "ref": "pkg:npm/svelte@5.63.0",
       "dependsOn": [
         "pkg:npm/@jridgewell/remapping@2.3.5",
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",

@@ -179,9 +179,7 @@
 					</div>
 					<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 					<div class="flex flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
-						<div
-							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
-						>
+						<div class="flex shrink-0 items-center gap-1 rounded bg-(--admin-bg-chip) px-2 py-1">
 							<span class="text-[10px] font-medium text-(--admin-text-muted)">
 								{widget_unified_resp()}
 							</span>
@@ -195,9 +193,7 @@
 								{fmtMs(m.requests.avgResponseTime)}
 							</span>
 						</div>
-						<div
-							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
-						>
+						<div class="flex shrink-0 items-center gap-1 rounded bg-(--admin-bg-chip) px-2 py-1">
 							<span class="text-[10px] font-medium text-(--admin-text-muted)">
 								{widget_unified_errors()}
 							</span>
@@ -205,9 +201,7 @@
 								{m.requests.errorRate.toFixed(1)}%
 							</span>
 						</div>
-						<div
-							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
-						>
+						<div class="flex shrink-0 items-center gap-1 rounded bg-(--admin-bg-chip) px-2 py-1">
 							<span class="text-[10px] font-medium text-(--admin-text-muted)">
 								{widget_unified_auth()}
 							</span>
@@ -219,9 +213,7 @@
 								{m.authentication.successRate.toFixed(0)}%
 							</span>
 						</div>
-						<div
-							class="flex shrink-0 items-center gap-1 rounded bg-surface-500/10 px-2 py-1 dark:bg-surface-800"
-						>
+						<div class="flex shrink-0 items-center gap-1 rounded bg-(--admin-bg-chip) px-2 py-1">
 							<span class="text-[10px] font-medium text-(--admin-text-muted)">
 								{widget_unified_cache()}
 							</span>
@@ -251,7 +243,7 @@
 					</div>
 
 					<div class="grid grid-cols-2 gap-3">
-						<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+						<div class="rounded bg-(--admin-bg-chip) p-3">
 							<div class="text-[11px] text-(--admin-text-muted)">
 								{widget_unified_avg_response()}
 							</div>
@@ -267,7 +259,7 @@
 								</span>
 							</div>
 						</div>
-						<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+						<div class="rounded bg-(--admin-bg-chip) p-3">
 							<div class="text-[11px] text-(--admin-text-muted)">{widget_unified_error_rate()}</div>
 							<div class="mt-1">
 								<span
@@ -284,7 +276,7 @@
 								{widget_unified_reqs_ratio({ errors: m.requests.errors, total: m.requests.total })}
 							</div>
 						</div>
-						<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+						<div class="rounded bg-(--admin-bg-chip) p-3">
 							<div class="text-[11px] text-(--admin-text-muted)">
 								{widget_unified_auth_success()}
 							</div>
@@ -304,7 +296,7 @@
 								})}
 							</div>
 						</div>
-						<div class="rounded-2xl bg-surface-500/10 p-3 dark:bg-surface-800">
+						<div class="rounded bg-(--admin-bg-chip) p-3">
 							<div class="text-[11px] text-(--admin-text-muted)">
 								{widget_unified_cache_hit_rate()}
 							</div>
@@ -325,7 +317,7 @@
 									{widget_unified_requests()}
 								</h5>
 								<div class="grid grid-cols-3 gap-2 text-center">
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums">
 											{formatNumber(m.requests.total)}
 										</div>
@@ -333,7 +325,7 @@
 											{widget_unified_total()}
 										</div>
 									</div>
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums text-error-500">
 											{m.requests.errors}
 										</div>
@@ -341,7 +333,7 @@
 											{widget_unified_errors()}
 										</div>
 									</div>
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums text-warning-500">
 											{m.performance.slowRequests}
 										</div>
@@ -356,7 +348,7 @@
 									{widget_unified_security()}
 								</h5>
 								<div class="grid grid-cols-3 gap-2 text-center">
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums text-warning-500">
 											{m.security.rateLimitViolations}
 										</div>
@@ -364,13 +356,13 @@
 											{widget_unified_rate_limits()}
 										</div>
 									</div>
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums text-purple-500">
 											{m.security.cspViolations}
 										</div>
 										<div class="text-[10px] text-(--admin-text-muted)">{widget_unified_csp()}</div>
 									</div>
-									<div class="rounded bg-surface-500/10 p-2 dark:bg-surface-800">
+									<div class="rounded bg-(--admin-bg-chip) p-2">
 										<div class="font-mono text-sm font-semibold tabular-nums text-error-500">
 											{m.security.authFailures}
 										</div>
@@ -386,7 +378,7 @@
 								>
 									{widget_unified_performance()}
 								</h5>
-								<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-800">
+								<div class="rounded bg-(--admin-bg-chip) p-3">
 									<div class="flex items-center justify-between">
 										<span class="text-xs text-(--admin-text-muted)">
 											{widget_unified_avg_hook_time()}

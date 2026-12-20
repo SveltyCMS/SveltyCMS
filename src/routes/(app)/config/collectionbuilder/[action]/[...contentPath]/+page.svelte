@@ -451,33 +451,38 @@
 			title: 'Delete Collection?',
 			body: `Are you sure you want to delete "${collections.active?.name}"?`,
 			onConfirm: async () => {
-				const res = await fetch('?/deleteCollections', {
-					method: 'POST',
-					body: obj2formData({ name: collections.active?.name ?? '' })
-				});
-				let result: ReturnType<
-					typeof deserialize<{ success?: boolean; error?: string }, { error?: string }>
-				> | null = null;
 				try {
-					result = deserialize<{ success?: boolean; error?: string }, { error?: string }>(
-						await res.text()
-					);
-				} catch {
-					// catch-allow: non-ActionResult proxy error falls through to fallback toast
-				}
-				if (res.ok && result?.type === 'success') {
-					toast.success('Collection Deleted');
-					goto('/config/collectionbuilder');
-				} else {
-					const msg =
-						(result?.type === 'failure' || result?.type === 'success'
-							? result.data?.error
-							: result?.type === 'error'
-								? typeof result.error?.message === 'string'
-									? result.error.message
-									: undefined
-								: undefined) || 'Failed to delete collection';
-					toast.error(msg);
+					const res = await fetch('?/deleteCollections', {
+						method: 'POST',
+						body: obj2formData({ name: collections.active?.name ?? '' })
+					});
+					let result: ReturnType<
+						typeof deserialize<{ success?: boolean; error?: string }, { error?: string }>
+					> | null = null;
+					try {
+						result = deserialize<{ success?: boolean; error?: string }, { error?: string }>(
+							await res.text()
+						);
+					} catch {
+						// catch-allow: non-ActionResult proxy error falls through to fallback toast
+					}
+					if (res.ok && result?.type === 'success') {
+						toast.success('Collection Deleted');
+						goto('/config/collectionbuilder');
+					} else {
+						const msg =
+							(result?.type === 'failure' || result?.type === 'success'
+								? result.data?.error
+								: result?.type === 'error'
+									? typeof result.error?.message === 'string'
+										? result.error.message
+										: undefined
+									: undefined) || 'Failed to delete collection';
+						toast.error(msg);
+					}
+				} catch (err) {
+					logger.error('Delete collection failed', err);
+					toast.error('Network error while deleting collection. Please try again.');
 				}
 			}
 		});
@@ -815,7 +820,7 @@
 						disabled={activeTab === 'define' && !canGoNext}
 						aria-label={activeTab === 'define' ? 'Continue to Widgets' : 'Next step'}
 						data-testid={activeTab === 'define' ? 'collection-define-next' : 'collection-step-next'}
-						class="h-10 flex-1 sm:flex-none px-3 text-xs sm:text-sm justify-center gap-1.5 dark:bg-primary-500 dark:text-white"
+						class="h-10 flex-1 sm:flex-none px-3 text-xs sm:text-sm justify-center gap-1.5 dark:bg-primary-500 dark:text-surface-950"
 					>
 						<span class="truncate">{activeTab === 'define' ? 'Continue to Widgets' : 'Next'}</span>
 						<iconify-icon icon="mdi:arrow-right" width="16" class="shrink-0 rtl:-scale-x-100"

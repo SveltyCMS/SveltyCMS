@@ -136,7 +136,7 @@
 		<button
 			type="button"
 			class={cn(
-				'pointer-events-auto relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-surface-950 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-surface-300 dark:ring-offset-surface-950',
+				'pointer-events-auto relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:ring-offset-surface-950',
 				sizes[size].track,
 				value ? 'bg-tertiary-500 dark:bg-primary-500' : 'bg-surface-500/40 dark:bg-surface-600'
 			)}

@@ -122,7 +122,7 @@
 	<div class="grid grid-cols-1 gap-4 focus:outline-none">
 		<!-- Export Data -->
 		<AdminCard
-			class="border-(--admin-border-default) bg-surface-500/10! p-5 transition-colors hover:border-tertiary-500! dark:bg-surface-900/20! dark:hover:border-primary-500/50!"
+			class="p-5 transition-colors hover:border-tertiary-500! dark:hover:border-primary-500/50!"
 		>
 			<div class="flex items-start gap-4">
 				<div class="p-3 rounded bg-secondary-500/10 text-secondary-500">
@@ -143,9 +143,7 @@
 
 		<!-- Anonymize/Delete Account -->
 		{#if (totalUsers ?? 1) > 1 || !isAdmin}
-			<AdminCard
-				class="border-(--admin-border-default) bg-surface-500/10! p-5 transition-colors hover:border-error-500/50! dark:bg-surface-900/20!"
-			>
+			<AdminCard class="p-5 transition-colors hover:border-error-500/50!">
 				<div class="flex items-start gap-4">
 					<div class="p-3 rounded bg-error-500/10 text-error-500">
 						<iconify-icon icon="mdi:account-remove" width="24"></iconify-icon>

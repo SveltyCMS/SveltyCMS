@@ -256,7 +256,7 @@
 					onclick={() => (viewMode = 'editor')}
 					class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
 					'editor'
-						? 'bg-primary-500 text-white shadow-xs'
+						? 'bg-primary-500 text-surface-950 shadow-xs'
 						: 'text-surface-400 hover:text-(--admin-text-body)'}"
 					aria-label={widget_block_view_editor()}
 					aria-pressed={viewMode === 'editor'}
@@ -269,7 +269,7 @@
 					onclick={() => (viewMode = 'wireframe')}
 					class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
 					'wireframe'
-						? 'bg-primary-500 text-white shadow-xs'
+						? 'bg-primary-500 text-surface-950 shadow-xs'
 						: 'text-surface-400 hover:text-(--admin-text-body)'}"
 					aria-label={widget_block_view_wireframe()}
 					aria-pressed={viewMode === 'wireframe'}
@@ -341,7 +341,7 @@
 	<!-- Empty State -->
 	{#if blocks.length === 0}
 		<div
-			class="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-surface-500/25 p-8 text-center"
+			class="flex flex-col items-center justify-center rounded border-2 border-dashed border-surface-500/25 p-8 text-center"
 			data-testid="block-builder-empty"
 		>
 			<div
@@ -576,7 +576,7 @@
 			{#each blocks as block, index (block._id)}
 				{const meta = $derived(getBlockMeta(block._type))}
 				<div
-					class="relative rounded-xl border border-surface-500/25 bg-surface-500/10 p-4 transition-all hover:border-primary-500/40 dark:bg-surface-900/20"
+					class="relative rounded border border-surface-500/25 bg-surface-500/10 p-4 transition-all hover:border-primary-500/40 dark:bg-surface-900/20"
 				>
 					<!-- Wireframe Header Ribbon -->
 					<div class="flex items-center justify-between pb-3 mb-3 border-b border-surface-500/15">
@@ -648,7 +648,7 @@
 							{#if block.data.buttonText}
 								<div class="pt-2">
 									<span
-										class="inline-block rounded-md bg-primary-500 px-3 py-1 text-xs font-semibold text-white shadow-xs"
+										class="inline-block rounded-md bg-primary-500 px-3 py-1 text-xs font-semibold text-surface-950 shadow-xs"
 									>
 										{String(block.data.buttonText)}
 									</span>
@@ -879,7 +879,7 @@
 			<div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[65vh] overflow-y-auto pe-1">
 				{#each DEFAULT_PAGE_BLUEPRINTS as blueprint (blueprint.id)}
 					<div
-						class="flex flex-col justify-between rounded-xl border border-surface-500/20 bg-surface-500/10 p-4 transition-all hover:border-primary-500/50 hover:shadow-xs"
+						class="flex flex-col justify-between rounded border border-surface-500/20 bg-surface-500/10 p-4 transition-all hover:border-primary-500/50 hover:shadow-xs"
 					>
 						<div>
 							<div class="flex items-center justify-between gap-2">

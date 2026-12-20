@@ -29,7 +29,7 @@ export const SMART_TABLE_TD =
 
 /** Sticky pagination footer (matches entry-list) */
 export const SMART_TABLE_PAGINATION_BAR =
-  "sticky bottom-0 z-10 mt-1 flex shrink-0 flex-col items-center justify-center border-t border-surface-500/30 bg-secondary-500/10 py-2 dark:border-surface-500/40 dark:bg-surface-800 md:flex-row md:justify-between md:gap-3 md:px-4 md:py-3";
+  "sticky bottom-0 z-10 mt-1 flex shrink-0 flex-col items-center justify-center border-t border-(--admin-border-default) bg-(--admin-bg-card) py-2 md:flex-row md:justify-between md:gap-3 md:px-4 md:py-3";
 
 /** Selected row highlight */
 export const SMART_TABLE_ROW_SELECTED = "bg-tertiary-500/10 dark:bg-primary-500/10";
@@ -40,7 +40,7 @@ export const SMART_TABLE_ROW_HOVER =
 
 /** Column manager strip (DnD) */
 export const SMART_TABLE_COLUMN_MANAGER =
-  "flex flex-col justify-center rounded-t-md border-b border-surface-500/30 bg-surface-500/10 p-2 text-center dark:border-surface-500/40 dark:bg-surface-800";
+  "flex flex-col justify-center rounded-t-md border-b border-(--admin-border-default) bg-(--admin-bg-card) p-2 text-center";
 
 /** Toolbar row above the table (title + filter + actions) */
 export const SMART_TABLE_TOOLBAR = "my-4 flex flex-wrap items-center justify-between gap-2";

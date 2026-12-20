@@ -935,7 +935,7 @@
 				<!-- Tab: Validation (Regex & Dynamic Constraints) -->
 				<div class="flex flex-col gap-6">
 					<div
-						class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
+						class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
 					>
 						<div
 							class="flex items-center justify-between border-b border-(--admin-border-subtle) pb-3"
@@ -1007,7 +1007,7 @@
 					</div>
 
 					<div
-						class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
+						class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
 					>
 						<div class="flex items-center gap-2 border-b border-(--admin-border-subtle) pb-3">
 							<iconify-icon
@@ -1071,7 +1071,7 @@
 				<div class="flex flex-col gap-6">
 					<!-- Visibility Logic: showIf -->
 					<div
-						class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
+						class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
 					>
 						<div
 							class="flex items-center justify-between border-b border-(--admin-border-subtle) pb-3"
@@ -1150,7 +1150,7 @@
 
 					<!-- Dynamic Requirement: requiredIf -->
 					<div
-						class="rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
+						class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 space-y-4"
 					>
 						<div
 							class="flex items-center justify-between border-b border-(--admin-border-subtle) pb-3"
@@ -1399,7 +1399,7 @@
 				</Button>
 				<Button
 					variant="tertiary"
-					class="dark:bg-primary-500 dark:text-white"
+					class="dark:bg-primary-500 dark:text-surface-950"
 					type="button"
 					onclick={handleSave}
 					disabled={!local?.label || !local?.db_fieldName}

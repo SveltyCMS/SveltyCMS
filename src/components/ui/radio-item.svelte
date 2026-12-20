@@ -97,7 +97,7 @@ via Svelte context. Supports default, card, and button visual variants.
 			'flex items-start gap-3 w-full rounded border-2 p-4 text-start transition-all',
 			checked
 				? 'border-tertiary-500 dark:border-primary-500 bg-primary-500/10 dark:bg-primary-500/10 shadow-sm'
-				: 'border-surface-500/30 dark:border-surface-500/40 bg-surface-500/10 dark:bg-surface-900 hover:border-surface-500/30 dark:hover:border-surface-600',
+				: 'border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50',
 			ctx?.invalid && 'border-error-500!',
 			isDisabled && 'opacity-50 cursor-not-allowed',
 			!isDisabled &&
@@ -151,7 +151,7 @@ via Svelte context. Supports default, card, and button visual variants.
 			sizeTokens.touch,
 			checked
 				? 'border-tertiary-500 dark:border-primary-500 bg-primary-500/10 dark:bg-primary-500/20 text-primary-600 dark:text-primary-400'
-				: 'border-surface-500/30 dark:border-surface-500/40 bg-surface-500/10 dark:bg-surface-900 text-(--admin-text-muted) hover:border-surface-500/30 dark:hover:border-surface-600',
+				: 'border-(--admin-border-default) bg-(--admin-bg-card) text-(--admin-text-muted) hover:border-surface-500/50',
 			isDisabled && 'opacity-50 cursor-not-allowed',
 			!isDisabled &&
 				'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40',

@@ -322,7 +322,7 @@
 					<span>Loading table preview…</span>
 				</p>
 				<div
-					class="overflow-hidden rounded-lg border border-surface-500/30 bg-white dark:border-surface-500/40 dark:bg-surface-900"
+					class="overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)"
 					aria-hidden="true"
 				>
 					{#each skeletonRows as rowIndex (rowIndex)}
@@ -339,7 +339,7 @@
 		{:else if !csvReady}
 			<div class="flex flex-col items-center gap-2 text-center" data-state="error">
 				<div
-					class="rounded-xl border border-surface-500/30 bg-surface-500/10 p-5 text-surface-500 dark:border-surface-500/40 dark:bg-surface-800"
+					class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 text-(--admin-text-muted)"
 				>
 					<iconify-icon icon="mdi:table-off" width="36"></iconify-icon>
 				</div>
@@ -388,7 +388,7 @@
 			     possible, so the region is intentionally focusable. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
-				class="max-h-[min(50dvh,16rem)] overflow-auto rounded-lg border border-surface-500/30 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:border-surface-500/40 dark:bg-surface-900 dark:focus-visible:outline-primary-500"
+				class="max-h-[min(50dvh,16rem)] overflow-auto rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:focus-visible:outline-primary-500"
 				role="region"
 				aria-label={`Table preview of ${filename}`}
 				tabindex="0"
@@ -402,7 +402,7 @@
 						<tr>
 							<th
 								scope="col"
-								class="sticky top-0 z-10 border-b border-e border-surface-500/30 bg-surface-500/10 px-2 py-1.5 text-end font-semibold text-(--admin-text-muted) backdrop-blur-sm"
+								class="sticky top-0 z-10 border-b border-e border-(--admin-border-default) bg-(--admin-bg-overlay) px-2 py-1.5 text-end font-semibold text-(--admin-text-muted)"
 							>
 								#
 							</th>
@@ -413,7 +413,7 @@
 								<th
 									scope="col"
 									title={label}
-									class="sticky top-0 z-10 border-b border-e border-surface-500/30 bg-surface-500/10 px-2 py-1.5 text-start font-semibold text-surface-600 backdrop-blur-sm last:border-e-0 dark:text-surface-100"
+									class="sticky top-0 z-10 border-b border-e border-(--admin-border-default) bg-(--admin-bg-overlay) px-2 py-1.5 text-start font-semibold text-(--admin-text-body) last:border-e-0"
 								>
 									<div class="max-w-48 truncate" dir="auto">{label}</div>
 								</th>
@@ -468,7 +468,7 @@
 			</div>
 		{:else}
 			<div
-				class="rounded-xl border border-surface-500/30 bg-surface-500/10 p-6 text-surface-500 dark:border-surface-500/40 dark:bg-surface-800"
+				class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-6 text-(--admin-text-muted)"
 			>
 				<iconify-icon icon="mdi:file-document-outline" width="48"></iconify-icon>
 			</div>
@@ -495,7 +495,7 @@
 		data-kind="file"
 	>
 		<div
-			class="rounded-xl border border-surface-500/30 bg-surface-500/10 p-6 text-surface-500 dark:border-surface-500/40 dark:bg-surface-800"
+			class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-6 text-(--admin-text-muted)"
 		>
 			<iconify-icon icon="mdi:file-document-outline" width="48"></iconify-icon>
 		</div>

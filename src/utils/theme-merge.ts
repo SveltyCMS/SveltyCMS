@@ -27,6 +27,7 @@ export interface AdminLockedSettings {
   reducedMotion?: boolean;
   highContrast?: boolean;
   layoutState?: boolean;
+  themeId?: boolean;
 }
 
 export interface TenantAdminThemeConfig {
@@ -41,6 +42,7 @@ export interface TenantAdminThemeConfig {
 }
 
 export interface UserThemePreferences {
+  themeId?: string;
   density?: AdminDensity;
   variant?: AdminVariant;
   reducedMotion?: boolean;

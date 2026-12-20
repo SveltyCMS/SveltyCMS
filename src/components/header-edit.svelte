@@ -1,35 +1,15 @@
 <!--
 @file src/components/header-edit.svelte
- @component
- **HeaderEdit component**
- The HeaderEdit component manages the collection entry header for both "edit" and "view" modes.
- It provides functionality for toggling sidebar visibility, saving form data, handling modal dialogs for scheduling,
- and managing language or tab-specific temporary data. The header also adapts to mobile/desktop views
- and offers options for actions like publishing, deleting, or scheduling entries, while maintaining accessibility and responsive design.
+@component Collection entry header for edit/create/view modes (mobile-first quick actions + Ctrl/Cmd+S).
 
-@example
- <HeaderEdit />
-
- #### Props:
- - `collection` {object} - Collection object
-
- Features:
- - Sidebar toggle (for mobile/desktop)
- - Collection entry management with mode switching (view/edit)
- - Save form data with validation
- - Modal dialogs for scheduling entries
- - Language and tab-specific temporary data management
- - Responsive UI with adaptive actions for mobile and desktop
- - Role-based permissions handling for actions (publish, delete, etc.)
- - Accessible icons and buttons using ARIA attributes
- - Debounced "Show More" actions for performance optimization
- - Cancel and reload functionality for editing mode
- - Full dark mode support with theme-based styling
+Features:
+- Responsive Save, TranslationStatus, Show More menu, and Cancel (>=40px touch targets)
+- Shared schedule creation and server-owned attribution (parity with RightSidebar)
+- Role-based permissions and AUD-017 status toggle label parity
 -->
 
 <script lang="ts">
 	import { ui } from '@src/stores/ui-store.svelte';
-	import { contentLanguage } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import Button from '@components/ui/button.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
@@ -39,9 +19,10 @@
 	import { StatusTypes } from '@src/content/status';
 	// ParaglideJS
 	import {
+		button_delete,
 		form_required,
+		status_clone,
 		status_publish,
-		status_unpublish,
 		validation_fix_before_save
 	} from '@src/paraglide/messages';
 	import { setCollectionValue, collections } from '@src/stores/collection-store.svelte';
@@ -50,7 +31,6 @@
 	import { getFieldName } from '@utils/schema/field-utils';
 	// --- Derived from page & stores ---
 	import { logger } from '@utils/logger';
-	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { modalState, showCloneModal, showScheduleModal, showConfirm } from '@utils/modal.svelte';
 	import { attachSaveShortcut } from '@utils/save-shortcut';
 	import { navigationManager } from '@utils/navigation';
@@ -83,13 +63,11 @@
 	let canDelete = $derived(currentCollection?.permissions?.[user?.role]?.delete !== false);
 
 	// --- Local mutable state ---
+	const moreMenuId = $props.id();
 	let showMore = $state(false);
 	// One save at a time: the Save button and Ctrl/Cmd+S guard on this, so a
 	// held key or a double click cannot fire a second request.
 	let isSaving = $state(false);
-	let previousLanguage = $state(contentLanguage.value);
-	let previousTabSet = $state(ui.wizard.tabSetState);
-	let tempData = $state<Record<string, CollectionEntry>>({});
 
 	// Schedule (not used in current logic – kept if needed later)
 	let scheduleTimestamp = $derived(
@@ -112,21 +90,6 @@
 	);
 
 	// --- Effects ---
-	$effect(() => {
-		if (ui.wizard.tabSetState !== previousTabSet) {
-			untrack(() => {
-				tempData[previousLanguage] = { ...currentEntry };
-				previousTabSet = ui.wizard.tabSetState;
-			});
-		}
-	});
-
-	$effect(() => {
-		if (currentMode === 'view') {
-			untrack(() => (tempData = {}));
-		}
-	});
-
 	$effect(() => {
 		if (['edit', 'create'].includes(currentMode)) {
 			untrack(() => (showMore = false));
@@ -171,37 +134,6 @@
 				});
 			}
 		});
-	}
-
-	// Creates a job in svelty_jobs for scheduled publishing
-	async function createScheduleJob(entryData: Record<string, unknown>, scheduledTs: number) {
-		try {
-			const payload = {
-				collectionId: currentCollection?._id as string,
-				entryId: entryData._id as string,
-				targetStatus: (entryData._scheduledAction as string) || StatusTypes.publish,
-				entryPath: entryData.path || undefined
-			};
-
-			const res = await fetch('/api/system-jobs', {
-				method: 'POST',
-				headers: clientJsonHeaders(),
-				body: JSON.stringify({
-					taskType: 'status-transition',
-					payload,
-					runAt: new Date(scheduledTs).toISOString()
-				})
-			});
-
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				logger.error('[HeaderEdit] Failed to create schedule job:', err);
-			} else {
-				logger.debug('[HeaderEdit] Schedule job created successfully');
-			}
-		} catch (err) {
-			logger.error('[HeaderEdit] Error creating schedule job:', err);
-		}
 	}
 
 	type FieldNode = {
@@ -378,21 +310,22 @@
 			dataToSave._scheduled = undefined;
 		}
 
-		// Metadata
-		if (currentMode === 'create') {
-			dataToSave.createdBy = getDisplayName(user?.username);
-		}
-		dataToSave.updatedBy = getDisplayName(user?.username);
-
-		const { saveEntry } = await import('@utils/entry-actions');
+		// Attribution is server-owned (matches RightSidebar): the API stamps
+		// `createdBy` / `updatedBy` with the actor id — never write display names here.
+		const { createScheduleJob, saveEntry } = await import('@utils/entry-actions');
 		const success = await saveEntry(dataToSave);
 		if (!success) {
 			return;
 		}
 
 		// If scheduling, create a svelty_jobs record
-		if (dataToSave.status === StatusTypes.schedule && scheduleTimestamp) {
-			await createScheduleJob(dataToSave, scheduleTimestamp);
+		if (dataToSave.status === StatusTypes.schedule && scheduleTimestamp && currentCollection?._id) {
+			await createScheduleJob(
+				currentCollection._id as string,
+				dataToSave,
+				scheduleTimestamp,
+				'HeaderEdit'
+			);
 		}
 
 		await navigationManager.toList();
@@ -510,20 +443,21 @@
 
 <header
 	class={[
-		'sticky top-0 z-20 flex w-full items-center justify-between bg-(--admin-bg-page) px-2 py-1 h-14',
+		'sticky top-0 z-20 flex h-14 w-full items-center justify-between border-b border-(--admin-border-default) bg-(--admin-bg-page) px-2 py-1',
 		showMore && 'border-b-0'
 	]}
 >
-	<div class="flex items-center gap-1.5 flex-1 min-w-0">
+	<div class="flex min-w-0 flex-1 items-center gap-1.5">
 		{#if ui.state.leftSidebar === 'hidden'}
-			<button
-				type="button"
+			<Button
+				variant="ghost"
+				size="md"
 				onclick={() => ui.toggle('leftSidebar', isDesktop ? 'full' : 'collapsed')}
 				aria-label="Toggle sidebar"
-				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 transition-colors hover:bg-surface-700/60"
+				class="size-10! min-w-10! shrink-0 rounded-full! border border-(--admin-border-default) bg-(--admin-bg-card)! p-0! text-(--admin-text-body)!"
 			>
-				<iconify-icon icon="mingcute:menu-fill" width="20"></iconify-icon>
-			</button>
+				<iconify-icon icon="mingcute:menu-fill" width="20" aria-hidden="true"></iconify-icon>
+			</Button>
 		{/if}
 
 		<div class="shrink-0 flex items-center">
@@ -554,65 +488,53 @@
 		</div>
 	{/if}
 
-	<div class="flex items-center gap-1.5 shrink-0">
+	<div class="flex shrink-0 items-center gap-1.5">
 		{#if !isDesktop}
-			{#if showMore}
-				<svelte:boundary>
-					{const { default: TranslationStatus } = await loadTranslationStatus()}
-					<TranslationStatus />
-				</svelte:boundary>
-				{#if ['edit', 'create'].includes(currentMode)}
+			<svelte:boundary>
+				{const { default: TranslationStatus } = await loadTranslationStatus()}
+				<TranslationStatus />
+			</svelte:boundary>
+
+			{#if ['edit', 'create'].includes(currentMode)}
+				{#if showNextButton}
 					<Button
 						variant="tertiary"
-						onclick={save}
-						disabled={!isFormValid || !canWrite}
-						aria-label="Save"
-						class="p-0! min-w-0"
+						size="md"
+						onclick={next}
+						aria-label="Next"
+						class="size-10! min-w-10! shrink-0 rounded-full! p-0!"
 					>
-						<iconify-icon icon="material-symbols:save" width="24"></iconify-icon>
+						<iconify-icon icon="carbon:next-filled" width="20" aria-hidden="true"></iconify-icon>
+					</Button>
+				{:else}
+					<Button
+						variant="primary"
+						size="md"
+						onclick={save}
+						disabled={!isFormValid || !canWrite || isSaving}
+						aria-label="Save"
+						class="size-10! min-w-10! shrink-0 rounded-full! p-0!"
+					>
+						<iconify-icon icon="material-symbols:save" width="20" aria-hidden="true"></iconify-icon>
 					</Button>
 				{/if}
-				<Button
-					variant="tertiary"
-					onclick={() => (showMore = false)}
-					aria-label="Show less"
-					class="p-0! min-w-0"
-				>
-					<iconify-icon icon="material-symbols:filter-list-rounded" width="30"></iconify-icon>
-				</Button>
-			{:else}
-				<svelte:boundary>
-					{const { default: TranslationStatus } = await loadTranslationStatus()}
-					<TranslationStatus />
-				</svelte:boundary>
-
-				{#if ['edit', 'create'].includes(currentMode)}
-					{#if showNextButton}
-						<Button variant="tertiary" onclick={next} aria-label="Next" class="p-0! min-w-0">
-							<iconify-icon icon="carbon:next-filled" width="24"></iconify-icon>
-						</Button>
-					{:else}
-						<button
-							type="button"
-							onclick={save}
-							disabled={!isFormValid || !canWrite}
-							aria-label="Save"
-							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 text-tertiary-500 transition-colors hover:bg-surface-700/60 disabled:opacity-40 dark:text-primary-500"
-						>
-							<iconify-icon icon="material-symbols:save" width="20"></iconify-icon>
-						</button>
-					{/if}
-				{/if}
-
-				<button
-					type="button"
-					onclick={() => (showMore = true)}
-					aria-label="Show more"
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 transition-colors hover:bg-surface-700/60"
-				>
-					<iconify-icon icon="material-symbols:filter-list-rounded" width="22"></iconify-icon>
-				</button>
 			{/if}
+
+			<Button
+				variant="ghost"
+				size="md"
+				onclick={() => (showMore = !showMore)}
+				aria-label={showMore ? 'Show less' : 'Show more'}
+				aria-expanded={showMore}
+				aria-controls={moreMenuId}
+				class="size-10! min-w-10! shrink-0 rounded-full! border border-(--admin-border-default) bg-(--admin-bg-card)! p-0! text-(--admin-text-body)!"
+			>
+				<iconify-icon
+					icon={showMore ? 'mdi:chevron-up' : 'mdi:dots-horizontal'}
+					width="20"
+					aria-hidden="true"
+				></iconify-icon>
+			</Button>
 		{:else}
 			<!-- Desktop: Translation status visible by default -->
 			<svelte:boundary>
@@ -622,92 +544,90 @@
 		{/if}
 
 		{#if !ui.wizard.headerActionButton}
-			<button
-				type="button"
+			<Button
+				variant="ghost"
+				size="md"
 				onclick={cancel}
 				aria-label="Cancel"
-				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 transition-colors hover:bg-surface-700/60"
+				class="size-10! min-w-10! shrink-0 rounded-full! border border-(--admin-border-default) bg-(--admin-bg-card)! p-0! text-(--admin-text-body)!"
 			>
-				<iconify-icon icon="material-symbols:close" width="20"></iconify-icon>
-			</button>
+				<iconify-icon icon="material-symbols:close" width="20" aria-hidden="true"></iconify-icon>
+			</Button>
 		{/if}
 	</div>
 </header>
 
 {#if showMore}
-	<div class="-mx-2 mb-2 flex flex-col gap-2 border-b px-4 pt-2 pb-2 text-center">
-		<div class="flex justify-center gap-6">
-			<!-- Status Toggle -->
-			<div class="flex flex-col items-center">
-				<Toggle value={publishToggle} disabled={disableStatusToggle} onToggle={toggleStatus} />
-				<span
-					class={[
-						'mt-1 text-xs',
-						publishToggle ? 'text-tertiary-500 dark:text-primary-500' : 'text-error-500'
-					]}
-				>
-					{publishToggle ? status_publish() : status_unpublish()}
-				</span>
-			</div>
-
-			<!-- Delete -->
-			<div class="flex flex-col items-center">
-				<Button
-					variant="ghost"
-					onclick={openDelete}
-					disabled={!canDelete}
-					aria-label="Delete"
-					class="p-0! min-w-0 gradient-error"
-				>
-					<iconify-icon icon="icomoon-free:bin" width="24"></iconify-icon>
-				</Button>
+	<div
+		id={moreMenuId}
+		class="flex flex-col gap-3 border-b border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3 text-center"
+	>
+		<div class="flex flex-wrap items-center justify-center gap-2">
+			<!-- Status Toggle (AUD-017: stable label naming the field, not a red Unpublish action) -->
+			<div
+				class="flex min-h-10 items-center gap-2 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) px-3 py-1.5"
+			>
+				<Toggle
+					value={publishToggle}
+					label={status_publish()}
+					disabled={disableStatusToggle}
+					onToggle={toggleStatus}
+				/>
 			</div>
 
 			{#if ['edit', 'create'].includes(currentMode)}
 				<!-- Schedule -->
-				<div class="flex flex-col items-center">
-					<Button
-						variant="ghost"
-						onclick={openSchedule}
-						disabled={!canWrite}
-						aria-label="Schedule"
-						class="p-0! min-w-0 gradient-pink"
-					>
-						<iconify-icon icon="bi:clock" width="24"></iconify-icon>
-					</Button>
-				</div>
+				<Button
+					variant="outline"
+					size="md"
+					onclick={openSchedule}
+					disabled={!canWrite}
+					class="gap-1.5"
+				>
+					<iconify-icon icon="bi:clock" width="16" aria-hidden="true"></iconify-icon>
+					<span>Schedule</span>
+				</Button>
 
 				<!-- Clone -->
-				<div class="flex flex-col items-center">
-					<Button
-						variant="ghost"
-						onclick={openClone}
-						disabled={!canWrite || !canCreate}
-						aria-label="Clone"
-						class="p-0! min-w-0 gradient-secondary"
-					>
-						<iconify-icon icon="bi:clipboard-data-fill" width="24"></iconify-icon>
-					</Button>
-				</div>
+				<Button
+					variant="outline"
+					size="md"
+					onclick={openClone}
+					disabled={!canWrite || !canCreate}
+					class="gap-1.5"
+				>
+					<iconify-icon icon="bi:clipboard-data" width="16" aria-hidden="true"></iconify-icon>
+					<span>{status_clone()}</span>
+				</Button>
 			{/if}
+
+			<!-- Delete -->
+			<Button variant="error" size="md" onclick={openDelete} disabled={!canDelete} class="gap-1.5">
+				<iconify-icon icon="icomoon-free:bin" width="16" aria-hidden="true"></iconify-icon>
+				<span>{button_delete()}</span>
+			</Button>
 		</div>
 
 		<Slot name="entry_edit_header" props={{ collection: currentCollection, currentEntry }} />
 
-		<!-- User -->
-		<div class="space-y-1 text-xs">
+		<!-- Authorship -->
+		<div
+			class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-(--admin-text-muted)"
+		>
 			<p>
-				Created by: <span class="text-tertiary-500 dark:text-primary-500 font-bold">
+				Created by: <span class="font-semibold text-(--admin-text-body)">
 					{getDisplayName(currentEntry?.createdBy)}
 				</span>
 			</p>
 			{#if currentEntry?.updatedBy}
-				<p class="text-tertiary-500 dark:text-primary-500">
-					Last updated by: {getDisplayName(currentEntry?.updatedBy)}
+				<p>
+					Last updated by: <span class="font-semibold text-(--admin-text-body)">
+						{getDisplayName(currentEntry?.updatedBy)}
+					</span>
 				</p>
 			{/if}
 			{#if scheduleTimestamp}
-				<p class="text-tertiary-500 dark:text-primary-500">
+				<p class="font-medium text-tertiary-500 dark:text-primary-400">
 					Will publish on: {formatDateTime(scheduleTimestamp)}
 				</p>
 			{/if}

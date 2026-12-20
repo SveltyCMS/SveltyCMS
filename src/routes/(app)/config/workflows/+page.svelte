@@ -883,7 +883,7 @@ Professional free-form canvas with:
 		<div class="-mt-1 flex min-h-0 flex-1 flex-col gap-2 sm:mt-0 sm:gap-4 pb-1">
 			<!-- Toolbar (collapsible on mobile) -->
 			<AdminCard
-				class="shrink-0 border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-4 shadow-sm"
+				class="shrink-0 border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 sm:p-4 shadow-sm"
 				data-testid="workflow-toolbar"
 			>
 				<button
@@ -992,7 +992,7 @@ Professional free-form canvas with:
 			>
 				<!-- Canvas -->
 				<div
-					class="relative min-h-0 flex-1 overflow-auto lg:overflow-hidden touch-pan-x touch-pan-y lg:touch-none rounded-xl border border-surface-500/20 bg-surface-500/10 dark:border-surface-500/25 dark:bg-surface-500/10 lg:col-span-3 select-none {isPanning
+					class="relative min-h-0 flex-1 overflow-auto lg:overflow-hidden touch-pan-x touch-pan-y lg:touch-none rounded border border-surface-500/20 bg-surface-500/10 dark:border-surface-500/25 dark:bg-surface-500/10 lg:col-span-3 select-none {isPanning
 						? 'cursor-grabbing'
 						: 'cursor-default'}"
 					bind:this={canvasEl}
@@ -1114,8 +1114,8 @@ Professional free-form canvas with:
 										data-testid={`workflow-transition-pill-${link.id}`}
 										class="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center rounded-full border text-[11px] font-medium shadow-sm transition-all duration-150
 										{link.selected || hoveredConnectorId === link.id
-											? 'border-primary-500 bg-primary-500 text-white scale-105 ring-2 ring-primary-500/20'
-											: 'border-(--admin-border-default) bg-(--admin-surface-card) text-surface-900 shadow-xs hover:border-primary-500/50 dark:text-surface-100'}"
+											? 'border-primary-500 bg-primary-500 text-surface-950 scale-105 ring-2 ring-primary-500/20'
+											: 'border-(--admin-border-default) bg-(--admin-bg-card) text-surface-900 shadow-xs hover:border-primary-500/50 dark:text-surface-100'}"
 										style="left: {link.lx}px; top: {link.ly}px;"
 										onmouseenter={() => (hoveredConnectorId = link.id)}
 										onmouseleave={() => {
@@ -1166,10 +1166,10 @@ Professional free-form canvas with:
 								data-testid={`workflow-state-${state.id}`}
 								data-wf-state-id={state.id}
 								aria-label={`State: ${state.label}`}
-								class="group absolute z-10 w-55 cursor-grab touch-none rounded-xl border bg-(--admin-surface-card) shadow-sm transition-all duration-150 active:cursor-grabbing
+								class="group absolute z-10 w-55 cursor-grab touch-none rounded border bg-(--admin-bg-card) shadow-sm transition-all duration-150 active:cursor-grabbing
 								{isSelected
 									? 'border-primary-500 shadow-lg ring-4 ring-primary-500/15 scale-[1.015]'
-									: 'border-surface-500/30 hover:border-surface-500/30 hover:shadow-md dark:border-surface-500/40 dark:hover:border-surface-600'}"
+									: 'border-surface-500/30 hover:border-surface-500/40 dark:border-surface-500/40 dark:hover:border-surface-600'}"
 								style="left: {state.x ?? 0}px; top: {state.y ?? 0}px;"
 								onpointerdown={(event) => onCardPointerDown(event, state)}
 								onpointermove={onCardPointerMove}
@@ -1178,14 +1178,14 @@ Professional free-form canvas with:
 							>
 								<!-- Left accent bar -->
 								<div
-									class="absolute inset-y-0 -inset-s-px w-1.5 rounded-s-xl"
+									class="absolute inset-y-0 -inset-s-px w-1.5 rounded-s"
 									style="background-color: {state.color}"
 								></div>
 
 								<!-- Connection Port (Right handle to drag-create transition) -->
 								<button
 									type="button"
-									class="absolute -inset-e-3.5 top-1/2 -translate-y-1/2 size-7 rounded-full border-2 border-white bg-primary-500 text-white shadow-md flex items-center justify-center cursor-crosshair transition-all duration-200 hover:scale-125 dark:border-surface-500/40 opacity-0 group-hover:opacity-100 group-hover:animate-pulse z-30"
+									class="absolute -inset-e-3.5 top-1/2 -translate-y-1/2 size-7 rounded-full border-2 border-white bg-primary-500 text-surface-950 shadow-md flex items-center justify-center cursor-crosshair transition-all duration-200 hover:scale-125 dark:border-surface-500/40 opacity-0 group-hover:opacity-100 group-hover:animate-pulse z-30"
 									title="Drag to another state to connect"
 									aria-label={`Connect transition from ${state.label}`}
 									onpointerdown={(e) => startPortDrag(e, state)}
@@ -1283,7 +1283,7 @@ Professional free-form canvas with:
 
 					<!-- Bottom-Right Canvas Controls (desktop only; moved into Properties header on <lg) -->
 					<div
-						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-surface-card)/90 p-1 shadow-md backdrop-blur-sm"
+						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)/90 p-1 shadow-md backdrop-blur-sm"
 					>
 						<Tooltip title="Zoom out">
 							<button
@@ -1324,11 +1324,11 @@ Professional free-form canvas with:
 
 				<!-- Properties Inspector (sticky footer on <lg, right sidebar on lg+) -->
 				<AdminCard
-					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-(--admin-border-default) bg-(--admin-surface-card) p-2.5 sm:p-5 shadow-md lg:shadow-sm"
+					class="sticky bottom-0 z-30 shrink-0 max-h-[55dvh] overflow-y-auto lg:static lg:max-h-none border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 sm:p-5 shadow-md lg:shadow-sm"
 				>
 					<div
 						class="{propertiesOpen
-							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-(--admin-surface-card) lg:static lg:m-0 lg:border-b-0 lg:p-0'
+							? 'sticky top-0 z-10 -mx-2.5 -mt-2.5 px-2.5 pt-2.5 pb-2 border-b border-(--admin-border-default) bg-(--admin-bg-card) lg:static lg:m-0 lg:border-b-0 lg:p-0'
 							: ''} flex items-center justify-between gap-2"
 					>
 						<button
@@ -1526,7 +1526,7 @@ Professional free-form canvas with:
 						{:else}
 							<div class="space-y-6" in:fade={{ duration: 150 }}>
 								<div
-									class="rounded-xl border border-surface-500/30 bg-surface-500/80 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
+									class="rounded border border-surface-500/30 bg-surface-500/80 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
 								>
 									<p class="mb-3 text-sm font-semibold text-surface-600 dark:text-surface-100">
 										{workflowName || 'Untitled workflow'}
@@ -1556,7 +1556,7 @@ Professional free-form canvas with:
 
 								<div class="flex flex-col items-center justify-center py-8 text-center">
 									<div
-										class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-500/10 dark:bg-surface-800"
+										class="mb-4 flex h-14 w-14 items-center justify-center rounded bg-surface-500/10 dark:bg-surface-800"
 									>
 										<iconify-icon
 											icon="mdi:gesture-tap"

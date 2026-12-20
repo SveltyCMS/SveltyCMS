@@ -155,7 +155,7 @@
 					{#each logs.slice(0, 8) as log (log._id || log.timestamp)}
 						<a
 							href="/config/monitor"
-							class="flex shrink-0 items-center gap-1 rounded-full bg-surface-500/10 px-2 py-1 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors"
+							class="flex shrink-0 items-center gap-1 rounded-full bg-(--admin-bg-chip) px-2 py-1 hover:bg-surface-500/20 transition-colors"
 							title="{log.action} — {actorName(log.actorEmail || log.userEmail)} · {formatTime(
 								log.timestamp
 							)}"
@@ -183,7 +183,7 @@
 						<div role="listitem">
 							<a
 								href="/config/monitor"
-								class="group flex gap-3 rounded-2xl bg-surface-500/10 px-3 py-2.5 transition-colors hover:bg-surface-500/10 dark:bg-surface-800/60 dark:hover:bg-surface-700/60"
+								class="group flex gap-3 rounded bg-(--admin-bg-chip) px-3 py-2.5 transition-colors hover:bg-surface-500/20"
 							>
 								<!-- Icon -->
 								<div class="shrink-0 mt-0.5">

@@ -134,9 +134,7 @@ Features:
 	onkeydown={handleTableKeydown}
 >
 	{#if filterShow && visibleTableHeaders.length > 0}
-		<div
-			class="mb-4 p-2 rounded-xl border border-surface-500/30 bg-surface-500/10 dark:bg-surface-900"
-		>
+		<div class="mb-4 p-2 rounded border border-(--admin-border-default) bg-(--admin-bg-card)">
 			<SmartFilterRow
 				headers={visibleTableHeaders}
 				definitions={smartFilter.definitions}
@@ -166,7 +164,7 @@ Features:
 				{const titleField = $derived(titleHeader?.name || '')}
 				{const rawTitle = $derived((entry as Record<string, unknown>)[titleField])}
 				<div
-					class="group relative flex flex-col justify-between rounded-xl border p-4 sm:p-5 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 {rowSelected
+					class="group relative flex flex-col justify-between rounded border p-4 sm:p-5 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 {rowSelected
 						? 'border-primary-500 bg-primary-500/10 dark:bg-primary-500/20 shadow-xs'
 						: 'border-(--admin-border-default) bg-(--admin-bg-card) hover:border-primary-500/50 hover:shadow-md'}"
 					style="corner-shape: round;"

@@ -143,7 +143,7 @@
 		{:else}
 			<div class="flex h-full flex-col gap-3">
 				<div class="grid grid-cols-2 gap-3">
-					<div class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60">
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5">
 						<div
 							class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 						>
@@ -156,7 +156,7 @@
 							{widget_media_files_count({ count: analytics.total.files })}
 						</div>
 					</div>
-					<div class="rounded-2xl bg-surface-500/10 px-3 py-2.5 dark:bg-surface-800/60">
+					<div class="rounded bg-(--admin-bg-chip) px-3 py-2.5">
 						<div
 							class="text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 						>
@@ -208,9 +208,7 @@
 						</div>
 						<div class="space-y-1.5">
 							{#each analytics.byType.slice(0, 4) as item (item.type)}
-								<div
-									class="flex items-center gap-2 rounded-xl bg-surface-500/10 px-3 py-2 dark:bg-surface-800/60"
-								>
+								<div class="flex items-center gap-2 rounded bg-(--admin-bg-chip) px-3 py-2">
 									<div class="min-w-0 flex-1">
 										<div
 											class="truncate text-sm font-medium capitalize text-(--admin-text-muted) dark:text-surface-100"
@@ -237,7 +235,7 @@
 
 				{#if analytics.insights[0]}
 					<div
-						class="rounded-xl border border-surface-500/30 px-3 py-2 text-xs dark:border-surface-500/40"
+						class="rounded border border-surface-500/30 px-3 py-2 text-xs dark:border-surface-500/40"
 					>
 						<div class="flex items-start gap-2">
 							<iconify-icon

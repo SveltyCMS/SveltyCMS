@@ -21,6 +21,12 @@
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
 	import {
+		SMART_TABLE,
+		SMART_TABLE_ROW_HOVER,
+		SMART_TABLE_TH,
+		SMART_TABLE_THEAD
+	} from '@components/ui/smart-table/chrome';
+	import {
 		button_refresh,
 		common_active,
 		config_tile_queue,
@@ -615,47 +621,35 @@
 				{#if serviceHealthOpen}
 					{#if services.length > 0}
 						<div class="overflow-x-auto">
-							<table class="w-full text-sm">
-								<thead>
-									<tr class="border-b border-surface-500/30 text-start dark:border-surface-500/40">
-										<th
-											scope="col"
-											class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
-										>
+							<table class={SMART_TABLE}>
+								<thead class={SMART_TABLE_THEAD}>
+									<tr>
+										<th scope="col" class="{SMART_TABLE_TH} text-start">
 											{monitor_service()}
 										</th>
-										<th
-											scope="col"
-											class="pb-2 text-xs font-bold uppercase text-(--admin-text-muted)"
-										>
+										<th scope="col" class="{SMART_TABLE_TH} text-start">
 											{monitor_status()}
 										</th>
-										<th
-											scope="col"
-											class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) sm:table-cell"
-										>
+										<th scope="col" class="{SMART_TABLE_TH} hidden text-start sm:table-cell">
 											{monitor_init_time()}
 										</th>
-										<th
-											scope="col"
-											class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) md:table-cell"
-										>
+										<th scope="col" class="{SMART_TABLE_TH} hidden text-start md:table-cell">
 											{monitor_failures()}
 										</th>
 										<th
 											scope="col"
-											class="hidden pb-2 text-xs font-bold uppercase text-(--admin-text-muted) lg:table-cell"
+											class="{SMART_TABLE_TH} hidden border-e-0! text-start lg:table-cell"
 										>
 											{monitor_message()}
 										</th>
 									</tr>
 								</thead>
-								<tbody>
+								<tbody class="divide-y divide-(--admin-border-subtle)">
 									{#each services as svc (svc.name)}
 										{const badge = $derived(getServiceStatusBadge(svc.status))}
-										<tr class="border-b border-surface-100 dark:border-surface-500/40">
-											<td class="py-2 font-medium">{svc.name}</td>
-											<td class="py-2">
+										<tr class={SMART_TABLE_ROW_HOVER}>
+											<td class="px-2 py-2 font-medium">{svc.name}</td>
+											<td class="px-2 py-2">
 												<Badge size="sm" {...badge}>{statusLabel(svc.status)}</Badge>
 											</td>
 											<td class="hidden py-2 text-(--admin-text-muted) sm:table-cell">
@@ -705,7 +699,7 @@
 						{#each security.recentIncidents as incident (incident.id)}
 							{const threat = $derived(getThreatBadgeProps(incident.threatLevel))}
 							<div
-								class="flex items-center gap-3 rounded border-s-4 border-error-500 bg-surface-500/10 p-3 dark:bg-surface-800"
+								class="flex items-center gap-3 rounded border-s-4 border-error-500 bg-(--admin-bg-chip) p-3"
 							>
 								<iconify-icon
 									icon="mdi:alert-decagram"
@@ -753,7 +747,7 @@
 							<span class="font-bold">{webhooks.active} / {webhooks.total}</span>
 						</div>
 						<div
-							class="h-1.5 w-full overflow-hidden rounded-full bg-surface-500/10 dark:bg-surface-800"
+							class="h-1.5 w-full overflow-hidden rounded-full bg-(--admin-bg-chip)"
 							role="progressbar"
 							aria-valuemin="0"
 							aria-valuemax="100"

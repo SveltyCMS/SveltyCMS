@@ -131,7 +131,7 @@ with interactive focal point adjustment that persists to the server.
 		></button>
 
 		<div
-			class="relative flex max-h-[90vh] w-full max-w-4xl flex-col rounded-xl bg-(--admin-bg-card) shadow-2xl mx-4"
+			class="relative flex max-h-[90vh] w-full max-w-4xl flex-col rounded bg-(--admin-bg-card) shadow-2xl mx-4"
 			transition:scale={{ start: 0.95, duration: 150 }}
 		>
 			<!-- Header -->

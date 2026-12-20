@@ -270,10 +270,10 @@ full ARIA validation linkage, and transparent background support for overlays.
 					: cn(
 							'border-surface-500/30 focus:border-tertiary-600 focus:outline-2 focus:outline-tertiary-600 dark:border-surface-400 dark:focus:border-tertiary-500 dark:focus:outline-tertiary-500',
 							textColor === 'black'
-								? 'bg-white  focus:bg-white focus:text-black text-surface-900'
+								? 'bg-(--admin-bg-card) focus:bg-(--admin-bg-card) text-surface-900'
 								: textColor === 'white'
-									? 'bg-[#242728] text-white focus:bg-[#242728] focus:text-white'
-									: 'bg-surface-500/10 text-surface-900 focus:bg-surface-500/10 focus:text-surface-900 dark:bg-[#242728] dark:text-white dark:focus:bg-[#242728] dark:focus:text-white',
+									? 'bg-(--admin-bg-input) text-white focus:bg-(--admin-bg-input-focus) focus:text-white'
+									: 'bg-(--admin-bg-input) text-(--admin-text-body) focus:bg-(--admin-bg-input-focus) focus:text-(--admin-text-body)',
 							colorClass
 						),
 				invalid && 'border-error-500! dark:border-error-500!',

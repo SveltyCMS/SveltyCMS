@@ -1,5 +1,5 @@
 <!--
-@file src/components/end-sidebar.svelte
+@file src/components/right-sidebar.svelte
 @component RightSidebar – Collection entry management (save, status, schedule, metadata)
 
 @features
@@ -42,7 +42,6 @@
 	// Utils
 	import { logger } from '@utils/logger';
 	import { formatDisplayDate } from '@utils/date';
-	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { showScheduleModal } from '@utils/modal.svelte';
 	import { navigationManager } from '@utils/navigation';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -51,7 +50,12 @@
 	import Collections from '@src/components/collections.svelte';
 	import { getThemeContext } from '@components/ui/theme-context.svelte';
 	// Utils
-	import { cloneCurrentEntry, deleteCurrentEntry, saveEntry } from '../utils/entry-actions';
+	import {
+		cloneCurrentEntry,
+		createScheduleJob,
+		deleteCurrentEntry,
+		saveEntry
+	} from '../utils/entry-actions';
 
 	interface Entry {
 		_id?: string;
@@ -334,37 +338,6 @@
 		});
 	}
 
-	// Creates a job in svelty_jobs for scheduled publishing
-	async function createScheduleJob(entryData: Record<string, unknown>, scheduledTs: number) {
-		try {
-			const payload = {
-				collectionId: currentCollection?._id as string,
-				entryId: entryData._id as string,
-				targetStatus: entryData._scheduledAction || StatusTypes.publish,
-				entryPath: entryData.path || undefined
-			};
-
-			const res = await fetch('/api/system-jobs', {
-				method: 'POST',
-				headers: clientJsonHeaders(),
-				body: JSON.stringify({
-					taskType: 'status-transition',
-					payload,
-					runAt: new Date(scheduledTs).toISOString()
-				})
-			});
-
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				logger.error('[RightSidebar] Failed to create schedule job:', err);
-			} else {
-				logger.debug('[RightSidebar] Schedule job created successfully');
-			}
-		} catch (err) {
-			logger.error('[RightSidebar] Error creating schedule job:', err);
-		}
-	}
-
 	async function save() {
 		validationStore.markSurfaced();
 		if (!isFormValid) {
@@ -407,8 +380,13 @@
 		}
 
 		// If scheduling, create a svelty_jobs record
-		if (dataToSave.status === StatusTypes.schedule && scheduleTimestamp) {
-			await createScheduleJob(dataToSave, scheduleTimestamp);
+		if (dataToSave.status === StatusTypes.schedule && scheduleTimestamp && currentCollection?._id) {
+			await createScheduleJob(
+				currentCollection._id as string,
+				dataToSave,
+				scheduleTimestamp,
+				'RightSidebar'
+			);
 		}
 
 		ui.forceUpdate();
@@ -445,7 +423,7 @@
 					<div class="contents" data-testid="entry-action-panel">
 						<!-- Primary action + status -->
 						<section
-							class="shrink-0 rounded-xl border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
+							class="shrink-0 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
 						>
 							<div class="mb-3 flex items-center justify-between gap-2">
 								<div class="min-w-0">
@@ -505,17 +483,16 @@
 							{/if}
 
 							<div
-								class="mt-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
+								class="mt-3 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
 								title={!canPublish
 									? 'Publishing requires the content:publish permission'
 									: undefined}
 							>
+								<!-- The label names the field, not the current state: a toggle that flips
+								     between "Publish" and a red "Unpublish" reads as an action and paints an
+								     off switch as an error (AUD-017). The Badge above already states status. -->
 								<Toggle
 									value={collections.isPublish}
-									/* The label names the field, not the current state: a toggle that
-							   flips between "Publish" and a red "Unpublish" reads as an action
-							   and paints an off switch as an error (AUD-017). The Badge above
-							   already states Published/Unpublished. */
 									label={status_publish()}
 									description={!canPublish ? 'Requires publish permission' : undefined}
 									iconOn="ic:baseline-check-circle"
@@ -562,7 +539,7 @@
 
 							{#if scheduleTimestamp}
 								<div
-									class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) px-3 py-2"
+									class="rounded border border-(--admin-border-default) bg-(--admin-bg-chip) px-3 py-2"
 								>
 									<p class="text-xs font-medium text-(--admin-text-muted)">
 										{sidebar_will_publish_on()}
@@ -608,7 +585,7 @@
 					</h3>
 
 					<div
-						class="divide-y divide-(--admin-border-default) rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)"
+						class="divide-y divide-(--admin-border-default) rounded border border-(--admin-border-default) bg-(--admin-bg-card)"
 					>
 						<div class="flex items-center justify-between gap-2 px-3 py-2">
 							<span class="text-xs text-(--admin-text-muted)">{sidebar_createdby()}</span>

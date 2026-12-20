@@ -158,7 +158,7 @@
 <div class="transformation-tree space-y-4" onkeydown={handleKeydown}>
 	<!-- Toolbar -->
 	<div
-		class="flex flex-wrap items-center gap-2 p-3 bg-surface-500/10 dark:bg-surface-900 border border-surface-500/30 dark:border-surface-500/40 rounded-xl"
+		class="flex flex-wrap items-center gap-2 p-3 bg-surface-500/10 dark:bg-surface-900 border border-surface-500/30 dark:border-surface-500/40 rounded"
 	>
 		<div
 			class="flex items-center gap-1 bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded-lg px-2 py-1 flex-1 min-w-30 sm:min-w-37.5"
@@ -234,7 +234,7 @@
 	{#if showPreview && selectedNodeId}
 		{const selectedNode = $derived(allNodes.find((n) => n.id === selectedNodeId))}
 		{#if selectedNode}
-			<div class="rounded-xl border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
+			<div class="rounded border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
 				<div class="flex items-center gap-1.5 mb-2">
 					<iconify-icon icon="mdi:eye-outline" width="14" class="text-tertiary-500"></iconify-icon>
 					<span class="text-[10px] font-bold uppercase text-tertiary-500">
@@ -258,7 +258,7 @@
 			</div>
 		{/if}
 	{:else if showPreview && Object.keys(previewData).length > 0}
-		<div class="rounded-xl border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
+		<div class="rounded border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
 			<div class="flex items-center gap-1.5 mb-2">
 				<iconify-icon icon="mdi:eye-outline" width="14" class="text-tertiary-500"></iconify-icon>
 				<span class="text-[10px] font-bold uppercase text-tertiary-500">Preview</span>

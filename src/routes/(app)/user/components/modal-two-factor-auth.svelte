@@ -311,9 +311,7 @@ This component provides a user interface for managing 2FA settings:
 
 	<form class="modal-form {cForm} flex-1 min-h-0">
 		<!-- Status Section -->
-		<div
-			class="mb-4 flex items-center justify-between rounded bg-surface-500/10 p-3 dark:bg-surface-700"
-		>
+		<div class="mb-4 flex items-center justify-between rounded bg-(--admin-bg-chip) p-3">
 			<div class="flex items-center gap-3">
 				<div class="rounded bg-tertiary-500 p-2 dark:bg-primary-500/20">
 					<iconify-icon icon="mdi:shield-check" width={24}></iconify-icon>
@@ -395,7 +393,7 @@ This component provides a user interface for managing 2FA settings:
 						<p class="text-sm text-(--admin-text-muted)">
 							{twofa_manual_entry_description()}
 						</p>
-						<div class="rounded bg-surface-500/10 p-3 dark:bg-surface-700">
+						<div class="rounded bg-(--admin-bg-chip) p-3">
 							<code class="break-all text-sm">{setupData.secret}</code>
 						</div>
 					</div>

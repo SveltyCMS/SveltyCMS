@@ -953,7 +953,7 @@ Handles all field types and validation automatically
 												<Badge
 													variant="tertiary"
 													size="sm"
-													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
+													class="group hover:brightness-110 dark:bg-primary-500 dark:text-surface-950 dark:hover:brightness-110"
 												>
 													<span class="text-xs font-medium">
 														{displayLanguage(langCode)} ({langCode})
@@ -984,7 +984,7 @@ Handles all field types and validation automatically
 									{#if showLanguagePicker[availableLangsField.key]}
 										<div
 											id="{availableLangsField.key}-lang-picker"
-											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-surface-500/10 p-2 shadow-lg dark:bg-surface-800"
+											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-lg"
 											role="dialog"
 											aria-label={settings_add_language_aria()}
 											tabindex="-1"
@@ -1152,7 +1152,7 @@ Handles all field types and validation automatically
 												<Badge
 													variant="tertiary"
 													size="sm"
-													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
+													class="group hover:brightness-110 dark:bg-primary-500 dark:text-surface-950 dark:hover:brightness-110"
 												>
 													<span class="text-xs font-medium">
 														{displayLanguage(langCode)} ({langCode})
@@ -1204,7 +1204,7 @@ Handles all field types and validation automatically
 									{#if showLanguagePicker[localesField.key]}
 										<div
 											id="{localesField.key}-lang-picker"
-											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-surface-500/10 p-2 shadow-lg dark:bg-surface-800"
+											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-lg"
 											role="dialog"
 											aria-label={setup_label_system_languages()}
 											tabindex="-1"
@@ -1545,7 +1545,7 @@ Handles all field types and validation automatically
 												<Badge
 													variant="tertiary"
 													size="sm"
-													class="group hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
+													class="group hover:brightness-110 dark:bg-primary-500 dark:text-surface-950 dark:hover:brightness-110"
 												>
 													<span class="text-xs font-medium">
 														{displayLanguage(langCode)} ({langCode})
@@ -1575,7 +1575,7 @@ Handles all field types and validation automatically
 									{#if showLanguagePicker[field.key]}
 										<div
 											id="{field.key}-lang-picker"
-											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-surface-500/10 p-2 shadow-lg dark:bg-surface-800"
+											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-lg"
 											role="dialog"
 											aria-label={settings_add_language_aria()}
 											tabindex="-1"
@@ -1645,7 +1645,7 @@ Handles all field types and validation automatically
 												<Badge
 													variant="tertiary"
 													size="sm"
-													class="group capitalize hover:brightness-110 dark:bg-primary-500 dark:text-white dark:hover:brightness-110"
+													class="group capitalize hover:brightness-110 dark:bg-primary-500 dark:text-surface-950 dark:hover:brightness-110"
 												>
 													<span class="text-xs font-medium">{level}</span>
 													{#if !field.readonly}
@@ -1673,7 +1673,7 @@ Handles all field types and validation automatically
 									{#if showLogLevelPicker[field.key]}
 										<div
 											id="{field.key}-loglevel-picker"
-											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-surface-500/10 p-2 shadow-lg dark:bg-surface-800"
+											class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-lg"
 											role="dialog"
 											aria-label={settings_add_log_level()}
 											tabindex="-1"

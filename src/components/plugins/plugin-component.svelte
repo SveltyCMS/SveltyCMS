@@ -5,7 +5,7 @@
 
 <script lang="ts">
 	import { getPluginComponent, peekPluginComponent } from '@src/plugins/client';
-	import { untrack, type Component as SvelteComponent } from 'svelte';
+	import { untrack, type Component as ComponentType } from 'svelte';
 
 	interface Props {
 		componentName: string;
@@ -17,8 +17,8 @@
 
 	// Eager peek is a one-time init (registry is warm at mount) — untrack makes
 	// the intentional non-reactivity explicit and silences the rune lint.
-	let Component = $state<SvelteComponent | null>(
-		untrack(() => peekPluginComponent(pluginId, componentName)) as SvelteComponent | null
+	let Component = $state.raw<ComponentType | null>(
+		untrack(() => peekPluginComponent(pluginId, componentName)) as ComponentType | null
 	);
 	let loading = $state(untrack(() => !Component));
 	let error = $state(false);
@@ -30,7 +30,7 @@
 		const key = `${pluginId}:${componentName}`;
 		const warmed = peekPluginComponent(pluginId, componentName);
 		if (warmed) {
-			Component = warmed as SvelteComponent;
+			Component = warmed as ComponentType;
 			loading = false;
 			error = false;
 			loadedKey = key;

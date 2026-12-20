@@ -144,7 +144,7 @@ configurable position, and full focus management via `useDialog`.
 				>
 					<div>
 						{#if title}
-							<h3 class="text-lg font-bold text-surface-900 dark:text-white">{title}</h3>
+							<h3 class="text-lg font-bold text-(--admin-text-body)">{title}</h3>
 						{/if}
 					</div>
 					<button

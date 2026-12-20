@@ -114,6 +114,7 @@ This layout provides the administrative shell, including sidebars and header con
 		darkMode: boolean;
 		nonce: string;
 		theme: import('@src/databases/db-interface').Theme;
+		userThemeOverride?: { id: string; name: string; customCss?: string } | null;
 		predictedNextPath?: string | null;
 		pendingWidgets?: string[];
 	}
@@ -216,7 +217,13 @@ This layout provides the administrative shell, including sidebars and header con
 		theme.density = merged.density;
 		theme.variant = merged.variant as any;
 		theme.features = merged.features;
-		theme.customCss = dbAdminConfig?.customCss;
+		theme.themeName =
+			data.userThemeOverride?.name ||
+			(data.theme as { name?: string } | undefined)?.name ||
+			'default';
+		theme.customCss = data.userThemeOverride
+			? data.userThemeOverride.customCss
+			: dbAdminConfig?.customCss;
 	});
 
 	/* ────────────────────────────────────────────────────────────────────────
@@ -863,7 +870,7 @@ This layout provides the administrative shell, including sidebars and header con
 					{#if !screen.isMobile && leftSidebarState !== 'hidden'}
 						<aside
 							data-testid="app-left-sidebar"
-							class="max-md:hidden max-h-dvh shrink-0 bg-surface-500/10 text-center transition-[width] duration-300 ease-in-out dark:bg-surface-900 overflow-visible {leftSidebarState ===
+							class="max-md:hidden max-h-dvh shrink-0 border-e border-(--admin-border-default) bg-(--admin-bg-sidebar) text-center transition-[width] duration-300 ease-in-out overflow-visible {leftSidebarState ===
 							'collapsed'
 								? 'w-(--admin-sidebar-compact-width,120px)'
 								: ui.leftSidebarTouched
@@ -909,7 +916,7 @@ This layout provides the administrative shell, including sidebars and header con
 						{#if !pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent}
 							<div
 								data-sticky-action-bar
-								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-(--admin-surface-card)/95 backdrop-blur-md"
+								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-(--admin-bg-card)/95 backdrop-blur-md"
 								style="min-height: var(--admin-sticky-bar-height, 56px);"
 								role="toolbar"
 								aria-label={applayout_page_actions()}
@@ -925,7 +932,7 @@ This layout provides the administrative shell, including sidebars and header con
 
 						{#if !pluginWorkspace.isOpen && showPageFooter}
 							<footer
-								class="mt-auto w-full bg-surface-500/10 bg-linear-to-b px-1 text-center dark:from-surface-700 dark:to-surface-900"
+								class="mt-auto w-full border-t border-(--admin-border-default) bg-(--admin-bg-sidebar) px-1 text-center"
 							>
 								<PageFooter />
 							</footer>
@@ -938,7 +945,7 @@ This layout provides the administrative shell, including sidebars and header con
 					{#if !screen.isMobile && rightSidebarState !== 'hidden'}
 						<aside
 							data-testid="app-right-sidebar"
-							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s border-(--admin-border-default) bg-(--admin-surface-sidebar) md:max-lg:hidden"
+							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s border-(--admin-border-default) bg-(--admin-bg-sidebar) md:max-lg:hidden"
 							aria-label={applayout_right_sidebar()}
 						>
 							<svelte:boundary>
@@ -959,7 +966,7 @@ This layout provides the administrative shell, including sidebars and header con
 						<!-- Backdrop -->
 						<button
 							type="button"
-							class="fixed inset-0 z-40 bg-surface-900/20 backdrop-blur-xs dark:bg-black/50"
+							class="fixed inset-0 z-40 bg-(--admin-bg-backdrop) backdrop-blur-xs"
 							aria-label={applayout_close_left_sidebar()}
 							transition:fade={{ duration: 150 }}
 							onclick={() => ui.toggle('leftSidebar', 'hidden')}
@@ -986,14 +993,14 @@ This layout provides the administrative shell, including sidebars and header con
 						<!-- Backdrop -->
 						<button
 							type="button"
-							class="fixed inset-0 z-40 bg-surface-900/20 backdrop-blur-xs dark:bg-black/50"
+							class="fixed inset-0 z-40 bg-(--admin-bg-backdrop) backdrop-blur-xs"
 							aria-label={applayout_close_right_sidebar()}
 							transition:fade={{ duration: 150 }}
 							onclick={() => ui.toggle('rightSidebar', 'hidden')}
 						></button>
 						<!-- Drawer -->
 						<div
-							class="fixed inset-e-0 top-0 z-50 flex h-dvh max-h-dvh w-[min(100vw,var(--admin-sidebar-width,240px))] flex-col overflow-visible border-s border-surface-500/30 bg-surface-500/10 shadow-lg dark:border-surface-500/40 dark:bg-surface-900"
+							class="fixed inset-e-0 top-0 z-50 flex h-dvh max-h-dvh w-[min(100vw,var(--admin-sidebar-width,240px))] flex-col overflow-visible border-s border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-lg"
 							role="dialog"
 							aria-modal="true"
 							aria-label={applayout_right_sidebar()}

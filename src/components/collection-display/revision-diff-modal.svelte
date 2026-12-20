@@ -63,7 +63,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div
-	class="flex flex-col h-[80vh] w-full max-w-5xl bg-(--admin-bg-card) rounded-2xl shadow-2xl border border-(--admin-border-default) overflow-hidden"
+	class="flex flex-col h-[80vh] w-full max-w-5xl bg-(--admin-bg-card) rounded shadow-2xl border border-(--admin-border-default) overflow-hidden"
 	in:fade
 	role="dialog"
 	aria-modal="true"

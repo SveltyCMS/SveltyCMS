@@ -557,7 +557,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 <!-- Backdrop -->
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div
-	class="fixed inset-0 z-1000 bg-surface-900/50 backdrop-blur-sm dark:bg-black/60"
+	class="fixed inset-0 z-1000 bg-(--admin-bg-backdrop) backdrop-blur-sm"
 	onclick={closePalette}
 	aria-hidden="true"
 	transition:fade={{ duration: prefersReducedMotion ? 0 : 150 }}
@@ -569,7 +569,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 <!-- Panel -->
 <div
 	{@attach focusTrap()}
-	class="command-palette fixed inset-x-0 top-[18%] z-1001 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded border border-surface-500/30 bg-surface-500/10 shadow-2xl dark:border-surface-600 dark:bg-surface-900"
+	class="command-palette fixed inset-x-0 top-[18%] z-1001 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-2xl"
 	role="dialog"
 	aria-modal="true"
 	aria-label={msg('global_search_aria_label', 'Global search')}
@@ -862,7 +862,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 
 	<!-- Footer -->
 	<div
-		class="flex flex-wrap items-center justify-between gap-2 border-t border-surface-500/30 bg-surface-500/10 px-4 py-2 text-[11px] font-medium text-surface-600 dark:border-surface-500/40 dark:bg-surface-900/50 dark:text-surface-400"
+		class="flex flex-wrap items-center justify-between gap-2 border-t border-(--admin-border-default) bg-(--admin-bg-page) px-4 py-2 text-[11px] font-medium text-(--admin-text-muted)"
 	>
 		<div class="flex flex-wrap items-center gap-3">
 			<span class="inline-flex items-center gap-1">

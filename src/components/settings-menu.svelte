@@ -100,7 +100,7 @@ Sidebar navigation for System Settings
 					class="relative w-full cursor-pointer rounded p-2 transition-colors flex items-center {isFullSidebar
 						? 'justify-between text-start'
 						: 'justify-center text-center'} {selectedGroupId === group.id
-						? 'bg-tertiary-500 dark:bg-primary-500 text-white'
+						? 'bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white'
 						: 'hover:bg-surface-200 dark:hover:bg-surface-700'}"
 				>
 					<div class="flex items-center {isFullSidebar ? 'gap-3' : 'gap-2'} overflow-hidden">

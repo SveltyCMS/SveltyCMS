@@ -1235,7 +1235,7 @@ offset within the row on the native `dragover` event — that event carries
 <!-- Tag Modal for Collection Builder Board -->
 {#if showTagModal && activeItemForTagging}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-(--admin-bg-backdrop) backdrop-blur-sm"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="board-tag-modal-title"
@@ -1244,9 +1244,7 @@ offset within the row on the native `dragover` event — that event carries
 			if (e.key === 'Escape') showTagModal = false;
 		}}
 	>
-		<AdminCard
-			class="w-full max-w-md p-6 bg-surface-500/10 dark:bg-surface-900 border border-(--admin-border-default) shadow-2xl relative"
-		>
+		<AdminCard class="relative w-full max-w-md p-6 shadow-2xl">
 			<Button
 				variant="ghost"
 				type="button"

@@ -831,7 +831,7 @@ Features:
 			class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded bg-tertiary-500/10 dark:bg-primary-500/10 backdrop-blur-sm"
 		>
 			<div
-				class="rounded bg-tertiary-500 px-3 py-1.5 text-xs font-semibold text-white shadow-lg dark:bg-primary-500"
+				class="rounded bg-tertiary-500 px-3 py-1.5 text-xs font-semibold text-white shadow-lg dark:bg-primary-500 dark:text-surface-950"
 			>
 				{widget_base_snap_to({ size: getSizeLabel(previewSize) })}
 			</div>

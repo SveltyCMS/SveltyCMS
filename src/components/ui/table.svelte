@@ -181,14 +181,12 @@ placeholders, and empty state.
 
 <div
 	class={cn(
-		'w-full flex flex-col rounded-2xl border border-surface-500/30 dark:border-surface-500/40 bg-white dark:bg-surface-900 shadow-xl overflow-hidden transition-all duration-300',
+		'w-full flex flex-col rounded border border-(--admin-border-default) bg-(--admin-bg-card) shadow-xs overflow-hidden transition-all duration-200',
 		className
 	)}
 >
 	{#if header}
-		<div
-			class="bg-surface-500/10 dark:bg-surface-900/20 border-b border-surface-500/30 dark:border-surface-500/40"
-		>
+		<div class="border-b border-(--admin-border-default) bg-(--admin-bg-page)">
 			{@render header()}
 		</div>
 	{/if}
@@ -227,7 +225,7 @@ placeholders, and empty state.
 									class={cn(
 										'font-bold uppercase tracking-widest text-[10px] text-(--admin-text-muted) select-none transition-colors',
 										densityClass,
-										col.sortable && 'hover:text-tertiary-500 dark:text-primary-500',
+										col.sortable && 'hover:text-tertiary-500 dark:hover:text-primary-500',
 										col.class
 									)}
 									style={col.width ? `width: ${col.width}` : ''}
@@ -271,8 +269,9 @@ placeholders, and empty state.
 							{:else}
 								<tr
 									class={cn(
-										'group transition-all duration-200 hover:bg-tertiary-500  dark:hover:bg-tertiary-500 dark:bg-primary-500',
-										selectedIds.has(row._id || row.id) && 'bg-tertiary-500 dark:bg-primary-500',
+										'group transition-all duration-200 hover:bg-(--admin-bg-chip)',
+										selectedIds.has(row._id || row.id) &&
+											'bg-tertiary-500/10 dark:bg-primary-500/10',
 										onrowclick
 									)}
 									tabindex={onrowclick || selectable ? 0 : undefined}
@@ -315,7 +314,7 @@ placeholders, and empty state.
 								</tr>
 							{/if}
 							{#if expand}
-								<tr class="bg-surface-500/30 dark:bg-surface-800/20">
+								<tr class="bg-(--admin-bg-chip)">
 									<td colspan={columns.length + (selectable ? 1 : 0)}>{@render expand({ row })}</td>
 								</tr>
 							{/if}
@@ -350,7 +349,7 @@ placeholders, and empty state.
 								class={cn(
 									'font-bold uppercase tracking-widest text-[10px] text-(--admin-text-muted) select-none transition-colors',
 									densityClass,
-									col.sortable && 'hover:text-tertiary-500 dark:text-primary-500',
+									col.sortable && 'hover:text-tertiary-500 dark:hover:text-primary-500',
 									col.class
 								)}
 								style={col.width ? `width: ${col.width}` : ''}
@@ -417,8 +416,9 @@ placeholders, and empty state.
 							{:else}
 								<tr
 									class={cn(
-										'group transition-all duration-200 hover:bg-tertiary-500 dark:bg-primary-500 dark:hover:bg-tertiary-500 ',
-										selectedIds.has(row._id || row.id) && 'bg-tertiary-500 dark:bg-primary-500',
+										'group transition-all duration-200 hover:bg-(--admin-bg-chip)',
+										selectedIds.has(row._id || row.id) &&
+											'bg-tertiary-500/10 dark:bg-primary-500/10',
 										onrowclick
 									)}
 									tabindex={onrowclick || selectable ? 0 : undefined}
@@ -461,7 +461,7 @@ placeholders, and empty state.
 								</tr>
 							{/if}
 							{#if expand}
-								<tr class="bg-surface-500/30 dark:bg-surface-800/20">
+								<tr class="bg-(--admin-bg-chip)">
 									<td colspan={columns.length + (selectable ? 1 : 0)}>{@render expand({ row })}</td>
 								</tr>
 							{/if}

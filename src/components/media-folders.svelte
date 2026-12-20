@@ -545,7 +545,7 @@ Uses the same shared TreeView as collections:
 
 			{#if isCompactSearchOpen}
 				<div
-					class="absolute inset-s-11 top-0 z-50 flex w-64 items-center gap-1.5 rounded-xl border border-surface-500/30 bg-white p-2 shadow-xl dark:border-surface-500/40 dark:bg-surface-900"
+					class="absolute inset-s-11 top-0 z-50 flex w-64 items-center gap-1.5 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-xl"
 				>
 					<iconify-icon icon="ic:outline-search" width="18" class="text-surface-400 shrink-0"
 					></iconify-icon>

@@ -64,8 +64,8 @@ describe("Entry-list multi button chrome", () => {
 
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).toBeTruthy();
-    expect(menu?.className).toContain("rounded-(--admin-radius-card)");
-    expect(menu?.className).toContain("dark:bg-surface-900");
+    expect(menu?.className).toContain("rounded");
+    expect(menu?.className).toContain("bg-(--admin-bg-overlay)");
 
     const label = menu?.querySelector<HTMLElement>('[class*="truncate"]');
     expect(label).toBeTruthy();

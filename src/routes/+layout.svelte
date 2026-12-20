@@ -523,7 +523,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 		{#snippet failed(error: unknown, reset: () => void)}
 			{logger.error('[Boundary] Unhandled render error:', error)}
 			<div
-				class="flex h-screen w-full flex-col items-center justify-center space-y-6 bg-surface-500/10 text-center dark:bg-surface-900"
+				class="flex h-screen w-full flex-col items-center justify-center space-y-6 bg-(--admin-bg-page) text-center"
 			>
 				<div class="space-y-2">
 					<h1 class="text-4xl font-bold text-error-500">System Error</h1>
@@ -533,7 +533,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 				</div>
 
 				<div
-					class="max-w-md rounded border border-surface-500/30 bg-surface-500/10 p-4 text-start text-sm font-mono dark:border-surface-500/40 dark:bg-surface-800"
+					class="max-w-md rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-4 text-start text-sm font-mono"
 				>
 					<p class="text-error-500 dark:text-error-500">
 						{error instanceof Error ? error.message : String(error)}
@@ -586,7 +586,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 		aria-describedby="critical-timeout-desc"
 	>
 		<div
-			class="max-w-md w-full rounded-2xl border border-error-500/40 bg-surface-500/10 p-6 shadow-2xl dark:bg-surface-900 text-surface-900 dark:text-surface-100"
+			class="max-w-md w-full rounded border border-error-500/40 bg-(--admin-bg-overlay) p-6 shadow-2xl text-(--admin-text-body)"
 		>
 			<div class="flex flex-col items-center text-center space-y-4">
 				<span

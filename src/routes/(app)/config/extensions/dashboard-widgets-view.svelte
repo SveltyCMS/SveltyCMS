@@ -15,6 +15,7 @@
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Modal from '@components/ui/modal.svelte';
+	import { SMART_TABLE_TOOLBAR } from '@components/ui/smart-table/chrome';
 	import {
 		button_close,
 		dwv_author,
@@ -119,9 +120,7 @@
 
 	<!-- Stats Summary Grid -->
 	<div class="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-4" data-testid="dashboard-widgets-stats">
-		<AdminCard
-			class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4 bg-(--admin-bg-card) border border-surface-500/20"
-		>
+		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
 				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-primary"
 			>
@@ -139,9 +138,7 @@
 			</div>
 		</AdminCard>
 
-		<AdminCard
-			class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4 bg-(--admin-bg-card) border border-surface-500/20"
-		>
+		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
 				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-success"
 			>
@@ -159,9 +156,7 @@
 			</div>
 		</AdminCard>
 
-		<AdminCard
-			class="flex items-center gap-3.5 p-4 bg-(--admin-bg-card) border border-surface-500/20"
-		>
+		<AdminCard class="flex items-center gap-3.5 p-4">
 			<div
 				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-tertiary"
 			>
@@ -175,9 +170,7 @@
 			</div>
 		</AdminCard>
 
-		<AdminCard
-			class="flex items-center gap-3.5 p-4 bg-(--admin-bg-card) border border-surface-500/20"
-		>
+		<AdminCard class="flex items-center gap-3.5 p-4">
 			<div
 				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-secondary"
 			>
@@ -190,27 +183,35 @@
 		</AdminCard>
 	</div>
 
-	<!-- Search & Filters -->
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div class="flex min-w-64 flex-1 items-center gap-2">
+	<!-- Search & Filters — matches Content Widgets / Plugins / Marketplace toolbar rhythm -->
+	<div class="{SMART_TABLE_TOOLBAR} my-2!">
+		<div class="relative min-w-60 flex-1">
+			<iconify-icon
+				icon="mdi:magnify"
+				width="20"
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
+			></iconify-icon>
 			<Input
+				type="search"
 				bind:value={searchQuery}
 				placeholder={dwv_search_placeholder()}
 				aria-label={dwv_search_aria()}
+				inputClass="ps-10 pe-10"
 				data-testid="dashboard-widgets-search"
 			/>
 		</div>
 
-		<div class="flex flex-wrap items-center gap-2">
-			<!-- Category filter buttons -->
+		<div class="flex flex-wrap items-center gap-1.5">
+			<!-- Category filter chips -->
 			<div
-				class="flex items-center rounded-lg border border-surface-500/20 p-0.5 bg-surface-500/10"
+				class="flex flex-wrap items-center rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-0.5"
 			>
 				{#each [{ id: 'all', label: 'All' }, { id: 'monitoring', label: 'Monitoring' }, { id: 'logs', label: 'Logs' }, { id: 'content', label: 'Content' }, { id: 'static', label: 'Static' }] as cat (cat.id)}
 					<button
 						type="button"
 						onclick={() => (categoryFilter = cat.id as any)}
-						class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {categoryFilter ===
+						class="min-h-8 rounded px-2.5 py-1 text-xs font-medium transition-colors {categoryFilter ===
 						cat.id
 							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
 							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
@@ -220,15 +221,15 @@
 				{/each}
 			</div>
 
-			<!-- License filter buttons -->
+			<!-- License filter chips -->
 			<div
-				class="flex items-center rounded-lg border border-surface-500/20 p-0.5 bg-surface-500/10"
+				class="flex flex-wrap items-center rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-0.5"
 			>
 				{#each [{ id: 'all', label: 'All Tiers' }, { id: 'free', label: 'Free' }, { id: 'freemium', label: 'Freemium' }] as lic (lic.id)}
 					<button
 						type="button"
 						onclick={() => (licenseFilter = lic.id as any)}
-						class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {licenseFilter ===
+						class="min-h-8 rounded px-2.5 py-1 text-xs font-medium transition-colors {licenseFilter ===
 						lic.id
 							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
 							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
@@ -260,14 +261,14 @@
 		>
 			{#each filteredWidgets as widget (widget.id)}
 				<AdminCard
-					class="flex flex-col justify-between p-5 bg-(--admin-bg-card) border border-surface-500/20 hover:border-surface-500/40 transition-shadow shadow-xs hover:shadow-md"
+					class="flex flex-col justify-between p-5"
 					data-testid={`dashboard-widget-card-${widget.id}`}
 				>
 					<div class="flex flex-col gap-3">
 						<div class="flex items-start justify-between gap-3">
 							<div class="flex items-center gap-3">
 								<div
-									class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-500/10 text-tertiary-600 dark:bg-surface-700/60 dark:text-primary-400"
+									class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 								>
 									<iconify-icon
 										icon={widget.icon || 'mdi:view-dashboard'}
@@ -358,7 +359,7 @@
 		<div class="flex flex-col gap-4" data-testid="dashboard-widget-detail-modal">
 			<div class="flex items-center gap-3">
 				<div
-					class="flex h-12 w-12 items-center justify-center rounded-lg bg-surface-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400"
+					class="flex h-12 w-12 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 				>
 					<iconify-icon icon={detailWidget.icon || 'mdi:view-dashboard'} width="28"></iconify-icon>
 				</div>

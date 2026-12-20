@@ -160,7 +160,7 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 				for={generatedId}
 				class={cn(
 					'pointer-events-none absolute inset-s-3 origin-start transition-all duration-200',
-					'peer-focus:-translate-y-3.5 peer-focus:scale-75 peer-focus:text-tertiary-500 dark:text-primary-500',
+					'peer-focus:-translate-y-3.5 peer-focus:scale-75 peer-focus:text-tertiary-500 dark:peer-focus:text-primary-500',
 					value
 						? '-translate-y-3.5 scale-75 text-tertiary-500 dark:text-primary-500'
 						: 'top-1/2 -translate-y-1/2 text-(--admin-text-muted)',

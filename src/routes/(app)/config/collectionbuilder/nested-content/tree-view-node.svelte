@@ -90,7 +90,7 @@ Features:
 			? `${base} bg-tertiary-500/20 border-tertiary-500 dark:bg-primary-600/25 dark:border-primary-500`
 			: isCategory
 				? `${base} bg-tertiary-500/10 border-tertiary-500/30 hover:border-tertiary-500`
-				: `${base} bg-surface-500/10 dark:bg-surface-700 border-surface-500/40 hover:border-surface-500`
+				: `${base} bg-(--admin-bg-card) border-(--admin-border-default) hover:border-surface-500`
 	);
 
 	const iconClass = $derived(isCategory ? 'text-tertiary-500' : 'text-error-500');

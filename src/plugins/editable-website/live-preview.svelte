@@ -601,7 +601,7 @@
 		</div>
 
 		<div
-			class="relative flex-1 overflow-hidden rounded border border-surface-500/30 bg-surface-500/10 dark:bg-surface-900"
+			class="relative flex-1 overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-card)"
 		>
 			{#if previewWidth === 'canvas'}
 				{#if authorizedUrl}

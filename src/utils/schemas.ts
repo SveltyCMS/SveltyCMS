@@ -399,6 +399,7 @@ export const systemSettingsSchema = object({
   mediaFolder: optional(string(), "./mediaFolder"),
   demoMode: optional(boolean(), false),
   multiTenant: optional(boolean(), false),
+  themePreset: optional(picklist(["default", "monochrome"]), "default"),
   useRedis: optional(boolean(), false),
   redisHost: optional(string(), "localhost"),
   redisPort: optional(string(), "6379"),

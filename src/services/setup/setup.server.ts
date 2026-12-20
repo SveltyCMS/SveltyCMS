@@ -47,6 +47,7 @@ export interface SystemSettings {
   preset?: string | null;
   multiTenant?: boolean;
   demoMode?: boolean;
+  themePreset?: "default" | "monochrome";
   siteName?: string;
   useRedis?: boolean;
   redisHost?: string;
@@ -665,6 +666,27 @@ async function completeSetupInternal(
   if (dbAdapter) {
     const { persistInstallMarket } = await import("./seed");
     await persistInstallMarket(dbAdapter, market, { tenantId: effectiveTenantId });
+
+    // Apply the chosen built-in theme preset (default or monochrome) while keeping
+    // both presets synced so operators can switch anytime in Config → Design System.
+    try {
+      const { buildBuiltinAdminThemeConfig } = await import("@src/themes/builtin-defaults");
+      const { importThemeFromJson } = await import("@src/services/core/theme-file-sync");
+      const { adminThemeService } = await import("@src/services/core/admin-theme-service");
+      const selectedPreset = system.themePreset === "monochrome" ? "monochrome" : "default";
+      const monochromeConfig = buildBuiltinAdminThemeConfig("monochrome");
+      await importThemeFromJson(monochromeConfig, effectiveTenantId);
+      if (selectedPreset === "monochrome") {
+        const themes = await adminThemeService.listThemes(effectiveTenantId);
+        const target = themes.find((t) => t.name === monochromeConfig.name);
+        if (target?.id) {
+          await adminThemeService.activateTheme(target.id, effectiveTenantId);
+          logger.info(`[Setup] Activated Monochrome theme preset`);
+        }
+      }
+    } catch (err) {
+      logger.warn("[Setup] Theme preset activation failed (falling back to Default):", err);
+    }
   }
 
   // Save custom configuration settings to database preferences
