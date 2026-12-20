@@ -599,7 +599,7 @@
 				 so content growth (Redis / demo-mode expand) scrolls here internally
 				 and can never shift or cover the navigation -->
 			<div
-				class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-smooth p-2 pb-6 [overflow-anchor:none]"
+				class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-smooth p-2 pb-10 [overflow-anchor:none] [scrollbar-color:color-mix(in_srgb,var(--admin-text-muted)_45%,transparent)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-(--admin-border-default)"
 				id="step-content"
 				tabindex="-1"
 			>

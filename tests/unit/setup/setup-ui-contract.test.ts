@@ -58,4 +58,11 @@ describe("Setup wizard UI contracts", () => {
       "variant={setupStore.wizard.redisTestPassed ? 'success' : 'tertiary'}",
     );
   });
+
+  it("keeps #step-content scrollable with explicit scrollbar styling and bottom clearance", () => {
+    const setupPage = readUtf8("src/routes/setup/+page.svelte");
+    expect(setupPage).toContain('id="step-content"');
+    expect(setupPage).toMatch(/min-h-0 flex-1 overflow-x-hidden overflow-y-auto.*pb-10/);
+    expect(setupPage).toContain("scrollbar-color");
+  });
 });
