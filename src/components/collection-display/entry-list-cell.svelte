@@ -80,6 +80,20 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 			cancelled = true;
 		};
 	});
+	function formatFallbackValue(val: unknown): string {
+		if (val === null || val === undefined) return '–';
+		if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+			return String(val);
+		}
+		if (Array.isArray(val)) return `${val.length} items`;
+		if (typeof val === 'object') {
+			const keys = Object.keys(val as Record<string, unknown>);
+			if (keys.length === 0) return '{}';
+			const preview = keys.slice(0, 3).join(', ');
+			return keys.length > 3 ? `{${preview}, … (${keys.length})}` : `{${preview}}`;
+		}
+		return String(val);
+	}
 </script>
 
 {#if isEmptyCell}
@@ -96,5 +110,5 @@ Falls back to Sanitize/string rendering for system fields and legacy values.
 {:else if typeof displayValue === 'string' || typeof displayValue === 'number'}
 	<Sanitize html={String(displayValue)} profile="strict" />
 {:else}
-	<Sanitize html={String(displayValue ?? '–')} profile="strict" />
+	<Sanitize html={formatFallbackValue(displayValue)} profile="strict" />
 {/if}

@@ -122,7 +122,7 @@ Displays a preview of the shared link for different platforms.
 		>
 			<!-- Image Area -->
 			<div
-				class="relative bg-gray-100 aspect-[1.91/1] flex items-center justify-center overflow-hidden"
+				class="relative bg-surface-500/10 aspect-[1.91/1] flex items-center justify-center overflow-hidden"
 			>
 				{#if displayImage}
 					<img
@@ -141,7 +141,7 @@ Displays a preview of the shared link for different platforms.
 			</div>
 
 			<!-- Content Area -->
-			<div class="p-3 bg-[#f0f2f5] border-t border-gray-200">
+			<div class="p-3 bg-[#f0f2f5] border-t border-surface-500/30">
 				<div class="text-[12px] uppercase text-(--admin-text-muted) truncate font-sans mb-0.5">
 					{hostUrl
 						.replace(/^https?:\/\//, '')

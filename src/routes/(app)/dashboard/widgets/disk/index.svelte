@@ -144,7 +144,7 @@
 									type="button"
 									role="tab"
 									aria-selected={disk.key === d.key}
-									class="px-2.5 py-1 text-xs font-semibold rounded transition-all cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-tertiary-500 {disk.key ===
+									class="px-2.5 py-1 text-xs font-semibold rounded transition-all focus:outline-hidden focus:ring-2 focus:ring-tertiary-500 {disk.key ===
 									d.key
 										? 'bg-tertiary-500 text-white shadow-sm dark:bg-primary-500 dark:text-surface-950'
 										: 'bg-surface-500/10 text-(--admin-text-muted) hover:bg-surface-500/20'}"

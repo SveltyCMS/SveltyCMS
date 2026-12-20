@@ -128,6 +128,20 @@ focus restoration.
 		hasFocusableDescendant ? undefined : role === null ? undefined : role
 	);
 
+	const arrowBorderClass = $derived.by(() => {
+		const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+		switch (floating.staticSide) {
+			case 'bottom':
+				return isRtl ? 'border-s border-b' : 'border-e border-b';
+			case 'left':
+				return isRtl ? 'border-e border-b' : 'border-s border-b';
+			case 'right':
+				return isRtl ? 'border-s border-t' : 'border-e border-t';
+			default:
+				return isRtl ? 'border-e border-t' : 'border-s border-t';
+		}
+	});
+
 	function toggle() {
 		open = !open;
 		if (open) {
@@ -176,7 +190,10 @@ focus restoration.
 			{#if arrow}
 				<div
 					bind:this={arrowEl}
-					class="absolute size-3 bg-(--admin-bg-overlay) border-s border-t border-(--admin-border-default) rotate-45"
+					class={cn(
+						'absolute size-3 bg-(--admin-bg-overlay) border-(--admin-border-default) rotate-45',
+						arrowBorderClass
+					)}
 					style="
 						left: {floating.arrowX != null ? `${floating.arrowX}px` : ''};
 						top: {floating.arrowY != null ? `${floating.arrowY}px` : ''};

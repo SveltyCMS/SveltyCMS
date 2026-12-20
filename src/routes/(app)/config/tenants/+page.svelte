@@ -338,12 +338,12 @@
 							{#each tenants as tenant (tenant._id)}
 								{const id = $derived(String(tenant._id))}
 								<tr
-									class="border-t border-surface-100 text-(--admin-text-muted) dark:border-surface-500/40 {SMART_TABLE_ROW_HOVER}"
+									class="border-t border-surface-500/20 text-(--admin-text-muted) {SMART_TABLE_ROW_HOVER}"
 								>
 									<td class="{SMART_TABLE_TD} text-start! px-4! font-medium">{tenant.name}</td>
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
 										{#if tenant.status === 'active'}
-											<Badge variant="primary">Active</Badge>
+											<Badge variant="success">Active</Badge>
 										{:else if tenant.status === 'suspended'}
 											<Badge variant="error">Suspended</Badge>
 										{:else}

@@ -293,7 +293,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 						<Input
 							bind:value={settingQuery}
 							type="search"
-							inputClass="h-8 text-sm"
+							inputClass="h-8 max-sm:h-10 text-sm"
 							placeholder={settings_search_placeholder()}
 							aria-label={settings_search_placeholder()}
 							data-testid="settings-quick-search"
@@ -326,7 +326,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 					<button
 						type="button"
 						aria-label={syssettings_select_group()}
-						class="flex size-9 shrink-0 items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted) transition-colors hover:text-(--admin-text-body)"
+						class="flex size-9 max-sm:size-10 shrink-0 items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted) transition-colors hover:text-(--admin-text-body)"
 					>
 						<iconify-icon icon="mdi:help-circle-outline" width="18" aria-hidden="true"
 						></iconify-icon>
@@ -355,10 +355,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		<!-- Scrollable content area only (keeps header & group picker pinned) -->
 		<div class="min-h-0 flex-1 overflow-y-auto space-y-3 pe-0.5 pb-4">
 			{#if settingQuery.trim().length > 0}
-				<div
-					class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
-					data-testid="settings-quick-search-results"
-				>
+				<AdminCard class="p-3" data-testid="settings-quick-search-results">
 					{#if quickSearchMatches.length === 0}
 						<p class="text-xs text-(--admin-text-muted)">{settings_no_results()}</p>
 					{:else}
@@ -379,7 +376,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 							{/each}
 						</div>
 					{/if}
-				</div>
+				</AdminCard>
 			{/if}
 
 			{#if repairResult}

@@ -32,7 +32,7 @@ export const TAB_ROW = `flex items-center justify-between gap-3 px-4 pt-3 ${TAB_
 
 /** Square, underline tab trigger — chrome comes from the row, not the button. */
 export const TAB_TRIGGER =
-  "flex items-center gap-2 whitespace-nowrap rounded-none! border-b-2 px-4 py-3 text-sm font-medium transition-colors";
+  "flex items-center gap-2 whitespace-nowrap rounded-none! border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:ring-inset focus-visible:ring-offset-0";
 
 /** Selected tab: brand accent (tertiary light / primary dark). */
 export const TAB_TRIGGER_ACTIVE =

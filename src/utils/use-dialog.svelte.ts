@@ -55,34 +55,65 @@ interface DialogOptions {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let scrollLockCount = 0;
+let previousBodyOverflow = "";
+
+function lockBodyScroll(): void {
+  if (typeof document === "undefined") return;
+  if (scrollLockCount++ === 0) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+}
+
+function unlockBodyScroll(): void {
+  if (typeof document === "undefined" || scrollLockCount === 0) return;
+  if (--scrollLockCount === 0) {
+    document.body.style.overflow = previousBodyOverflow;
+  }
+}
+
+function isVisible(el: HTMLElement): boolean {
+  return el.getClientRects().length > 0;
+}
+
 export function useDialog(options: DialogOptions) {
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let triggerEl: HTMLElement | null = null;
+  let holdsScrollLock = false;
 
   // Open/close lifecycle — reads options reactively inside $effect
   $effect(() => {
     const isOpen = options.open();
 
     if (isOpen && dialogEl) {
-      // 🛡️ Capture trigger for restoration
       triggerEl = document.activeElement as HTMLElement;
 
       if (!dialogEl.open) {
         dialogEl.showModal();
         options.onopen?.();
       }
+      if (!holdsScrollLock) {
+        holdsScrollLock = true;
+        lockBodyScroll();
+      }
 
-      // 🛡️ Focus management with guard
       requestAnimationFrame(() => {
-        const first = dialogEl?.querySelector<HTMLElement>(FOCUSABLE);
-        if (first) first.focus();
+        if (!dialogEl?.open) return;
+        const auto = dialogEl.querySelector<HTMLElement>("[autofocus]");
+        const target =
+          (auto && isVisible(auto) ? auto : null) ??
+          Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE)).find(isVisible);
+        target?.focus();
       });
     } else if (!isOpen && dialogEl?.open) {
-      // 🛡️ Close cleanly
       dialogEl.close();
+      if (holdsScrollLock) {
+        holdsScrollLock = false;
+        unlockBodyScroll();
+      }
       options.onclose?.();
 
-      // 🛡️ Restore focus safely
       if (triggerEl && document.contains(triggerEl)) {
         triggerEl.focus();
       }
@@ -90,25 +121,40 @@ export function useDialog(options: DialogOptions) {
     }
   });
 
-  // 🛡️ Cleanup on component destruction — prevents zombie modals
+  // Cleanup on component destruction — prevents zombie modals and leaked scroll locks
   $effect(() => {
     return () => {
       if (dialogEl?.open) dialogEl.close();
+      if (holdsScrollLock) {
+        holdsScrollLock = false;
+        unlockBodyScroll();
+      }
     };
   });
+
+  function onCancel(e: Event) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (options.closeOnEsc?.() ?? true) {
+      options.onClose();
+    }
+  }
 
   function onKeydown(e: KeyboardEvent) {
     if (!options.open()) return;
 
-    if (e.key === "Escape" && (options.closeOnEsc?.() ?? true)) {
+    if (e.key === "Escape") {
       e.preventDefault();
-      options.onClose();
+      e.stopPropagation();
+      if (options.closeOnEsc?.() ?? true) {
+        options.onClose();
+      }
       return;
     }
 
     if (e.key === "Tab" && dialogEl) {
       const focusable = Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null,
+        isVisible,
       );
 
       if (focusable.length === 0) {
@@ -132,8 +178,6 @@ export function useDialog(options: DialogOptions) {
 
   function onBackdropClick(e: MouseEvent) {
     if (!(options.closeOnOuterClick?.() ?? true)) return;
-
-    // 🛡️ Hardened: Check that click is exactly on backdrop (dialog itself)
     if (e.target === dialogEl) {
       options.onClose();
     }
@@ -159,6 +203,7 @@ export function useDialog(options: DialogOptions) {
     get dialogAria() {
       return dialogAria;
     },
+    onCancel,
     onKeydown,
     onBackdropClick,
   };

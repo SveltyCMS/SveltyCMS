@@ -36,7 +36,7 @@ function walkSourceFiles(dir: string, out: string[] = []): string[] {
 const SOURCE_FILES = walkSourceFiles(SRC_DIR);
 
 const ROUNDED_FORBIDDEN_RE =
-  /\brounded(-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(?:xl|2xl|3xl|lg|md)(!?)(?=$|[\s"'`};,):\]])|\brounded-\[\d+(?:\.\d+)?px\]/;
+  /\brounded(-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(?:xl|2xl|3xl|lg|md)(!?)(?=$|[\s"'`};,):\]])|\brounded(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-\[(?:\d+(?:\.\d+)?(?:px|rem|em)|--[^\]]+)\]/;
 
 const VALID_DENSITIES = new Set(["compact", "cozy", "spacious"]);
 const VALID_VARIANTS = new Set(["flat", "bordered", "elevated"]);
@@ -115,27 +115,52 @@ describe("Theme consistency contract", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps dark ink on solid primary-500 fills across multi-line class attributes (SV-023 / WCAG 3)", () => {
+  it("keeps dark ink on solid primary/warning/success fills and preset-filled definitions", () => {
     const violations: string[] = [];
     const classBlockRe = /class\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([\s\S]*?)\})/g;
+    // Check individual quoted string literals inside class={...} so a ternary branch
+    // using bg-tertiary-500 cannot mask a sibling branch pairing bg-primary-500 + text-white.
+    const stringLitRe = /'([^']*)'|"([^"]*)"|`([^`]*)`/g;
+    const isBrightFillWhiteInk = (seg: string): boolean => {
+      const hasPrimary = /(?:^|\s)bg-primary-500(?:\/\d+)?(?=[\s!]|$)/.test(seg);
+      const hasWarnOrSuccess = /(?:^|\s)bg-(?:warning|success)-500(?:\/\d+)?(?=[\s!]|$)/.test(seg);
+      const hasWhite = /(?<![\w:-])text-white\b/.test(seg);
+      const hasDarkPrimaryWhite =
+        /\bdark:bg-primary-500\b/.test(seg) && /\bdark:text-white\b/.test(seg);
+      return ((hasPrimary || hasWarnOrSuccess) && hasWhite) || hasDarkPrimaryWhite;
+    };
 
     for (const file of SOURCE_FILES) {
       if (!file.endsWith(".svelte")) continue;
       const text = readFileSync(file, "utf8");
       for (const m of text.matchAll(classBlockRe)) {
-        const block = (m[1] ?? m[2] ?? m[3] ?? "").replace(/\s+/g, " ");
-        const hasUnconditionalPrimary =
-          /(?:^|[\s"'`])bg-primary-500(?:\/\d+)?(?=[\s"'`!])/.test(block) &&
-          /(?<![\w:-])text-white\b/.test(block) &&
-          !/\bbg-(tertiary|secondary|error)-500\b/.test(block);
-        const hasDarkPrimaryWhite =
-          /\bdark:bg-primary-500\b/.test(block) && /\bdark:text-white\b/.test(block);
-        if (hasUnconditionalPrimary || hasDarkPrimaryWhite) {
-          const line = text.slice(0, m.index ?? 0).split("\n").length;
-          violations.push(`${file.slice(ROOT.length + 1)}:${line}`);
+        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        if (m[1] !== undefined || m[2] !== undefined) {
+          const seg = (m[1] ?? m[2] ?? "").replace(/\s+/g, " ");
+          if (isBrightFillWhiteInk(seg)) {
+            violations.push(`${file.slice(ROOT.length + 1)}:${line}`);
+          }
+        } else {
+          const expr = m[3] ?? "";
+          for (const sm of expr.matchAll(stringLitRe)) {
+            const seg = (sm[1] ?? sm[2] ?? sm[3] ?? "").replace(/\s+/g, " ");
+            if (isBrightFillWhiteInk(seg)) {
+              violations.push(`${file.slice(ROOT.length + 1)}:${line}`);
+            }
+          }
         }
       }
     }
+
+    const appCss = readFileSync(resolve(SRC_DIR, "app.css"), "utf8");
+    for (const presetMatch of appCss.matchAll(
+      /@utility\s+(preset-filled-(?:primary|info|success|warning)-(?:500|600))\s*\{([^}]*)\}/g,
+    )) {
+      if (/\btext-white\b/.test(presetMatch[2])) {
+        violations.push(`src/app.css (${presetMatch[1]} uses text-white)`);
+      }
+    }
+
     expect(violations).toEqual([]);
   });
 
@@ -227,5 +252,55 @@ describe("Theme consistency contract", () => {
       });
     }
     expect(violations).toEqual([]);
+  });
+
+  it("prevents truncated Tailwind size utilities, missing modal keyframes, and missing OS contrast rules", () => {
+    const truncated: string[] = [];
+    const truncatedRe = /(?:^|[\s"'`])(?:min-h-|min-w-|max-h-|max-w-)(?=[\s"'`])/;
+    for (const file of SOURCE_FILES) {
+      if (!file.endsWith(".svelte")) continue;
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, idx) => {
+          if (truncatedRe.test(line)) {
+            truncated.push(`${file.slice(ROOT.length + 1)}:${idx + 1}`);
+          }
+        });
+    }
+    expect(truncated).toEqual([]);
+
+    const modalSrc = readFileSync(resolve(SRC_DIR, "components/ui/modal.svelte"), "utf8");
+    if (/animation:\s*zoom-in\b/.test(modalSrc)) {
+      expect(modalSrc).toContain("@keyframes zoom-in");
+    }
+
+    const utilitiesCss = readFileSync(resolve(SRC_DIR, "utilities.css"), "utf8");
+    expect(utilitiesCss).toContain("@media (prefers-contrast: more)");
+    expect(utilitiesCss).toContain("@media (forced-colors: active)");
+  });
+
+  it("keeps core UI stylesheets free of hardcoded dark/brand hex colors and guards ci.yml gh api auth", () => {
+    const hexInStyle: string[] = [];
+    const styleHexFiles = [
+      "src/components/ui/floating-input.svelte",
+      "src/components/ui/modal.svelte",
+      "src/widgets/core/rich-text/richtext.css",
+    ];
+    for (const rel of styleHexFiles) {
+      const text = readFileSync(resolve(ROOT, rel), "utf8");
+      const target = rel.endsWith(".css")
+        ? text
+        : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+      if (/#(?:242728|1a1a1a|0ea5e9|00d3d0)\b/i.test(target)) {
+        hexInStyle.push(rel);
+      }
+    }
+    expect(hexInStyle).toEqual([]);
+
+    const ciYml = readFileSync(resolve(ROOT, ".github/workflows/ci.yml"), "utf8");
+    if (ciYml.includes("gh api")) {
+      expect(ciYml).toContain("pull-requests: read");
+      expect(ciYml).toContain("GH_TOKEN:");
+    }
   });
 });

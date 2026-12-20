@@ -781,7 +781,7 @@
 							{/if}
 							<div class="pt-1 flex items-center justify-center gap-2">
 								<span
-									class="rounded bg-warning-500 px-3 py-1 text-xs font-semibold text-white shadow-xs"
+									class="rounded bg-warning-500 px-3 py-1 text-xs font-semibold text-surface-950 shadow-xs"
 								>
 									{String(block.data.primaryText || 'Get Started')}
 								</span>

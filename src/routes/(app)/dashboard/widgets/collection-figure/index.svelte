@@ -279,7 +279,7 @@ goal progress, and micro SVG sparklines for any collection in the CMS.
 		switch (accent) {
 			case 'primary':
 				return {
-					text: 'text-primary-500',
+					text: 'text-tertiary-600 dark:text-primary-400',
 					bg: 'bg-primary-500',
 					wash: 'bg-primary-500/10'
 				};

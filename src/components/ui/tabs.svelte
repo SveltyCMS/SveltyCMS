@@ -82,17 +82,20 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent, index: number) {
+		const tablist = (e.target as HTMLElement).closest('[role="tablist"]');
+		const isRtl = tablist ? getComputedStyle(tablist).direction === 'rtl' : false;
+		const forwardKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
+		const backKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
 		let newIndex = index;
-		if (e.key === 'ArrowRight') newIndex = (index + 1) % tabs.length;
-		else if (e.key === 'ArrowLeft') newIndex = (index - 1 + tabs.length) % tabs.length;
+		if (e.key === forwardKey) newIndex = (index + 1) % tabs.length;
+		else if (e.key === backKey) newIndex = (index - 1 + tabs.length) % tabs.length;
 		else if (e.key === 'Home') newIndex = 0;
 		else if (e.key === 'End') newIndex = tabs.length - 1;
 		else return;
 
 		e.preventDefault();
+		if (disabled) return;
 		handleTabClick(tabs[newIndex].id);
-		// Focus the new tab button
-		const tablist = (e.target as HTMLElement).closest('[role="tablist"]');
 		if (tablist) {
 			const buttons = tablist.querySelectorAll('[role="tab"]');
 			(buttons[newIndex] as HTMLElement)?.focus();
@@ -108,7 +111,7 @@
 			? bordered
 				? TAB_STRIP
 				: TAB_STRIP_FLUSH
-			: `flex gap-2 overflow-x-auto overflow-y-clip ${variant === 'pills' ? 'p-1 bg-(--admin-bg-card) rounded' : ''}`}
+			: `flex gap-2 overflow-x-auto overflow-y-clip py-0.5 ${variant === 'pills' ? 'p-1 bg-(--admin-bg-chip) rounded' : ''}`}
 	>
 		{#each tabs as tab, i (tab.id)}
 			<!-- Underline tabs are chrome-free; `ghost` paints a dark-mode fill behind each tab -->
@@ -116,6 +119,7 @@
 				variant={variant === 'underline' ? 'transparent' : 'ghost'}
 				{disabled}
 				role="tab"
+				aria-label={!tab.shortLabel ? tab.label : undefined}
 				aria-selected={activeTab === tab.id}
 				aria-controls={activeTab === tab.id ? `tabpanel-${tab.id}` : undefined}
 				tabindex={activeTab === tab.id ? 0 : -1}
@@ -127,12 +131,12 @@
 				class={variant === 'underline'
 					? tabTrigger(activeTab === tab.id)
 					: variant === 'pills'
-						? `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 ${
+						? `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
 								activeTab === tab.id
 									? 'bg-(--admin-bg-card) shadow-sm text-(--admin-text-body)'
 									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 							}`
-						: `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 ${
+						: `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
 								activeTab === tab.id
 									? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
 									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'

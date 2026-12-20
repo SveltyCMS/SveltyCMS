@@ -23,7 +23,7 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 
 <script lang="ts">
 	import { cn } from '@utils/cn';
-	import { getThemeContext } from './theme-context.svelte';
+	import { getContrastInk, getThemeContext } from './theme-context.svelte';
 
 	interface Props {
 		variant?:
@@ -131,7 +131,7 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 			case 'error':
 				return 'preset-filled-error-500 shadow-error-500/20';
 			case 'ghost':
-				return 'hover:bg-surface-200/50 dark:bg-white/10 dark:hover:bg-white/20 text-surface-600 dark:text-(--admin-text-muted)';
+				return 'hover:bg-surface-500/10 dark:hover:bg-white/10 text-surface-600 dark:text-(--admin-text-muted)';
 			case 'transparent':
 				return 'bg-transparent';
 			case 'outline':
@@ -173,15 +173,23 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 		element === 'a'
 			? {
 					href: isDisabled ? undefined : href,
-					role: 'button',
-					'aria-disabled': isDisabled,
-					tabindex: isDisabled ? -1 : 0
+					'aria-disabled': isDisabled || undefined,
+					tabindex: isDisabled ? -1 : undefined
 				}
 			: {
 					type,
 					disabled: isDisabled
 				}
 	);
+
+	function handleClick(e: MouseEvent) {
+		if (isDisabled) {
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
+		onclick?.(e);
+	}
 
 	const theme = getThemeContext();
 
@@ -191,7 +199,7 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 
 		// Wire custom property for button border radius
 		if (shape !== 'angle' && !rounded) {
-			styles += `border-radius: var(--admin-radius-button, 0.25rem); `;
+			styles += `border-radius: var(--admin-radius-button, 0.375rem); `;
 		}
 
 		// Apply scale multiplier dynamically to heights and paddings
@@ -232,7 +240,7 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 			} else if (variant === 'ghost') {
 				styles += `--preset-bg: transparent; --preset-text: ${propColor}; --preset-border: transparent;`;
 			} else {
-				styles += `--preset-bg: ${propColor}; --preset-text: #ffffff; --preset-border: transparent;`;
+				styles += `--preset-bg: ${propColor}; --preset-text: ${getContrastInk(propColor!)}; --preset-border: transparent;`;
 			}
 		}
 		return styles || undefined;
@@ -243,15 +251,16 @@ and full ARIA accessibility. Supports progressive corner-shape angled corners.
 	this={element}
 	{...elementProps}
 	{...rest}
-	{onclick}
+	onclick={handleClick}
 	aria-label={ariaLabel || undefined}
 	aria-pressed={ariaPressedAttr}
 	aria-labelledby={labelledBy}
 	aria-describedby={describedBy}
+	aria-busy={loading ? true : (rest['aria-busy'] ?? undefined)}
 	class={cn(
 		'btn relative inline-flex items-center justify-center font-bold tracking-tight transition-all duration-200',
 		'active:scale-[0.98] hover:brightness-110 active:brightness-95',
-		'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-(--admin-focus-ring)',
+		'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-(--admin-focus-ring) dark:ring-offset-(--admin-bg-page)',
 		variantClass,
 		sizeClass,
 		shape === 'angle' ? 'corner-angle' : rounded ? 'rounded-full' : '',

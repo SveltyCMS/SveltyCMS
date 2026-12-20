@@ -70,29 +70,38 @@ export function isPreferenceLocked(
  * Deep merge helper to prevent shallow-copy issues
  * when merging complex LayoutState objects.
  */
-function deepMerge<T extends Record<string, any>>(target: T, source: Partial<T> | undefined): T {
+function deepMerge<T extends Record<string, unknown>>(
+  target: T,
+  source: Partial<T> | undefined,
+): T {
   if (!source) return target;
-  const output = { ...target };
+  const output: Record<string, unknown> = { ...target };
   for (const key in source) {
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (!Object.hasOwn(source, key)) continue;
-    if (typeof source[key] === "object" && source[key] !== null && key in target) {
-      output[key] = deepMerge(target[key], source[key]);
+    const sv = source[key];
+    const tv = output[key];
+    if (
+      typeof sv === "object" &&
+      sv !== null &&
+      !Array.isArray(sv) &&
+      typeof tv === "object" &&
+      tv !== null &&
+      !Array.isArray(tv)
+    ) {
+      output[key] = deepMerge(tv as Record<string, unknown>, sv as Record<string, unknown>);
     } else {
-      (output as Record<string, unknown>)[key] = source[key];
+      output[key] = sv;
     }
   }
-  return output;
+  return output as T;
 }
 
-/** 🛡️ Filters custom CSS input to prevent simple style injection */
-function sanitizeCss(css?: string): string | undefined {
+/** Rejects CSS containing scriptable payloads, @import, behavior:, or HTML/<style> tags. */
+export function sanitizeCss(css?: string): string | undefined {
   if (!css) return undefined;
-  // All scriptable CSS payloads: IE expression(), and url(javascript:/vbscript:/
-  // data:image/svg+xml|data:text/html) — conservative over-blocking is fine for
-  // a theme-merge guard (harmless data: URI fonts pass, they don't match these).
   if (
-    /\(?\s*(?:expression\s*\(|javascript\s*:|vbscript\s*:|data\s*:\s*(?:image\/svg|text\/html))/i.test(
+    /expression\s*\(|javascript\s*:|vbscript\s*:|data\s*:\s*(?:image\/svg|text\/html)|behavior\s*:|@import|</i.test(
       css,
     )
   ) {
@@ -115,7 +124,10 @@ function buildTenantThemeDefaults(
   const variant = tenantConfig?.variant ?? "bordered";
 
   // Use deep merge for nested layoutRegions to prevent clobbering defaults
-  const features: ThemeFeatures = deepMerge(DEFAULT_THEME_FEATURES, tenantConfig?.features);
+  const features: ThemeFeatures = deepMerge(
+    DEFAULT_THEME_FEATURES as unknown as Record<string, unknown>,
+    tenantConfig?.features as unknown as Record<string, unknown>,
+  ) as unknown as ThemeFeatures;
 
   return {
     density,
@@ -150,7 +162,10 @@ export function mergeAdminThemeWithUserPrefs(
     },
     layoutState:
       !locked.layoutState && userPrefs?.layoutState
-        ? deepMerge(base.layoutState, userPrefs.layoutState)
+        ? (deepMerge(
+            base.layoutState as unknown as Record<string, unknown>,
+            userPrefs.layoutState as unknown as Record<string, unknown>,
+          ) as Partial<LayoutState>)
         : base.layoutState,
   };
 }

@@ -200,11 +200,13 @@ keyboard navigation, and motion-respecting transitions.
 				for={generatedId}
 				class={cn(
 					'flex items-start w-full rounded border p-4 transition-all',
+					'peer-focus-visible:ring-2 peer-focus-visible:ring-(--admin-focus-ring) peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-(--admin-bg-page)',
 					sizeTokens.gap,
 					cardActive
 						? 'border-tertiary-500/70 dark:border-primary-500 bg-tertiary-500/10 dark:bg-primary-500/10 shadow-sm'
 						: 'border-surface-500/30 dark:border-surface-500/40 hover:border-surface-500/30 dark:hover:border-surface-600 bg-(--admin-bg-card)',
-					invalid && 'border-error-500! bg-error-500/10! dark:bg-error-500/10!',
+					invalid &&
+						'border-error-500! bg-error-500/10! dark:bg-error-500/10! peer-focus-visible:ring-error-500!',
 					disabled && 'opacity-50 cursor-not-allowed'
 				)}
 			>
@@ -254,11 +256,11 @@ keyboard navigation, and motion-respecting transitions.
 					'shrink-0 inline-flex items-center justify-center rounded border-2 transition-all',
 					sizeTokens.box,
 					sizeTokens.touch,
-					'focus-within:ring-2 focus-within:ring-primary-500/40 focus-within:ring-offset-2 dark:focus-within:ring-offset-surface-900',
+					'peer-focus-visible:ring-2 peer-focus-visible:ring-(--admin-focus-ring) peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-(--admin-bg-page)',
 					internalChecked || isIndeterminate
 						? 'bg-tertiary-500 dark:bg-primary-500 border-tertiary-500 dark:border-primary-500 text-white dark:text-surface-950'
 						: 'border-surface-500/30 dark:border-surface-600 bg-(--admin-bg-card) hover:border-primary-500',
-					invalid && 'border-error-500! focus-within:ring-error-500/40!',
+					invalid && 'border-error-500! peer-focus-visible:ring-error-500!',
 					disabled && 'cursor-not-allowed',
 					prefersReducedMotion ? 'duration-0' : 'duration-150'
 				)}
@@ -275,7 +277,7 @@ keyboard navigation, and motion-respecting transitions.
 				{/if}
 			</label>
 
-			{#if label || description}
+			{#if label || labelSnippet || description}
 				<label
 					for={generatedId}
 					class={cn(

@@ -52,11 +52,12 @@
 
 	const typeColors: Record<string, string> = {
 		content_type: 'bg-tertiary-500/10 text-tertiary-600 border-tertiary-500/30',
-		field: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
+		field: 'bg-primary-500/10 text-primary-600 dark:text-primary-400 border-primary-500/30',
 		taxonomy: 'bg-warning-500/10 text-warning-600 border-warning-500/30',
 		view: 'bg-success-500/10 text-success-600 border-success-500/30',
 		rule: 'bg-error-500/10 text-error-600 border-error-500/30',
-		ecom_variant: 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+		ecom_variant:
+			'bg-secondary-500/10 text-secondary-600 dark:text-secondary-400 border-secondary-500/30'
 	};
 
 	function confidenceColor(score: number): string {
@@ -168,7 +169,7 @@
 				type="text"
 				bind:value={searchQuery}
 				placeholder="Filter fields..."
-				class="bg-transparent border-0 p-0 text-xs text-surface-600 dark:text-surface-400 focus:outline-none w-full"
+				class="bg-transparent border-0 p-0 text-xs text-surface-600 dark:text-surface-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) rounded w-full"
 				aria-label="Search fields"
 			/>
 		</div>
@@ -411,7 +412,7 @@
 				<input
 					type="text"
 					bind:value={node.suggestedTarget}
-					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded px-1.5 py-0.5 text-[10px] font-mono text-surface-600 dark:text-surface-400 focus:outline-none focus:border-tertiary-500 w-24"
+					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded px-1.5 py-0.5 text-[10px] font-mono text-surface-600 dark:text-surface-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus:border-tertiary-500 w-24"
 					aria-label="Target for {node.label}"
 				/>
 				<select
@@ -421,7 +422,7 @@
 						node.action = (e.target as HTMLSelectElement).value as any;
 						onActionChange?.(node.id, node.action);
 					}}
-					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-[10px] rounded px-1.5 py-0.5 text-surface-600 focus:outline-none"
+					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-[10px] rounded px-1.5 py-0.5 text-surface-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 				>
 					<option value="map">Map</option>
 					<option value="split">Split</option>

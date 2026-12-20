@@ -237,7 +237,7 @@
 								>
 									{widget_perf_sessions()}
 								</div>
-								<div class="text-xl font-bold tabular-nums text-violet-500 mt-0.5">
+								<div class="text-xl font-bold tabular-nums text-secondary-500 mt-0.5">
 									{metrics.sessions?.active ?? 0}
 								</div>
 							</div>
@@ -314,7 +314,7 @@
 								<div class="text-xs font-semibold text-(--admin-text-muted) mb-1">
 									{widget_perf_active_sessions()}
 								</div>
-								<div class="text-3xl font-bold tabular-nums text-violet-500">
+								<div class="text-3xl font-bold tabular-nums text-secondary-500">
 									{metrics.sessions?.active ?? 0}
 								</div>
 								<div class="text-[10px] text-(--admin-text-muted) mt-1">

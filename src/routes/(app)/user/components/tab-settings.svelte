@@ -108,8 +108,20 @@ Features:
 	let myHighContrast = $state(initialThemePrefs.highContrast ?? false);
 	let savingAppearance = $state(false);
 
+	const lockedSettings = $derived(
+		(page.data as { lockedSettings?: Record<string, boolean | undefined> }).lockedSettings ?? {}
+	);
 	const themePresetLocked = $derived(
-		Boolean((page.data as { themePresetLocked?: boolean }).themePresetLocked)
+		Boolean(
+			lockedSettings.themeId || (page.data as { themePresetLocked?: boolean }).themePresetLocked
+		)
+	);
+	const densityLocked = $derived(Boolean(lockedSettings.density));
+	const variantLocked = $derived(Boolean(lockedSettings.variant));
+	const reducedMotionLocked = $derived(Boolean(lockedSettings.reducedMotion));
+	const highContrastLocked = $derived(Boolean(lockedSettings.highContrast));
+	const allAppearanceLocked = $derived(
+		themePresetLocked && densityLocked && variantLocked && reducedMotionLocked && highContrastLocked
 	);
 	const themePresetOptions = $derived.by(() => {
 		const list = (
@@ -119,15 +131,15 @@ Features:
 	});
 
 	async function saveQuickAppearance() {
+		if (allAppearanceLocked) return;
 		savingAppearance = true;
 		try {
-			const prefs: Record<string, unknown> = {
-				reducedMotion: myReducedMotion,
-				highContrast: myHighContrast
-			};
+			const prefs: Record<string, unknown> = {};
 			if (!themePresetLocked) prefs.themeId = myThemeId || '';
-			if (myDensity) prefs.density = myDensity;
-			if (myVariant) prefs.variant = myVariant;
+			if (!densityLocked) prefs.density = myDensity || '';
+			if (!variantLocked) prefs.variant = myVariant || '';
+			if (!reducedMotionLocked) prefs.reducedMotion = myReducedMotion;
+			if (!highContrastLocked) prefs.highContrast = myHighContrast;
 			const res = await updateUserThemePrefs(prefs);
 			if (!res.success) throw new Error(res.message || userpage_save_failed());
 			userThemePrefs.apply(prefs as UserThemePreferences);
@@ -206,7 +218,7 @@ Features:
 		</h3>
 		<div class="space-y-1">
 			<div
-				class="border-b border-surface-100 py-3 dark:border-surface-500/40"
+				class="border-b border-surface-500/20 py-3 dark:border-surface-500/40"
 				data-testid="workspace-appearance-section"
 			>
 				<div class="mb-2 flex items-center gap-2">
@@ -257,6 +269,7 @@ Features:
 						<Select
 							bind:value={myDensity}
 							ariaLabel={userpage_density()}
+							disabled={densityLocked}
 							options={[
 								{ value: '', label: userpage_theme_default() },
 								{ value: 'compact', label: userpage_density_compact() },
@@ -264,6 +277,11 @@ Features:
 								{ value: 'spacious', label: userpage_density_spacious() }
 							]}
 						/>
+						{#if densityLocked}
+							<p class="text-xs text-(--admin-text-muted)">
+								<!-- copy:ignore -->Locked by your workspace admin.
+							</p>
+						{/if}
 					</div>
 					<div class="flex flex-col gap-1.5">
 						<div class="flex items-center gap-1.5">
@@ -281,6 +299,7 @@ Features:
 						<Select
 							bind:value={myVariant}
 							ariaLabel={userpage_card_style()}
+							disabled={variantLocked}
 							options={[
 								{ value: '', label: userpage_theme_default() },
 								{ value: 'flat', label: userpage_variant_flat() },
@@ -288,32 +307,63 @@ Features:
 								{ value: 'elevated', label: userpage_variant_elevated() }
 							]}
 						/>
+						{#if variantLocked}
+							<p class="text-xs text-(--admin-text-muted)">
+								<!-- copy:ignore -->Locked by your workspace admin.
+							</p>
+						{/if}
 					</div>
-					<div class="flex items-center justify-between gap-3 py-1">
-						<span class="flex items-center gap-1.5 text-sm font-semibold text-(--admin-text-muted)">
-							{userpage_reduced_motion()}
-							<SystemTooltip title={helpTitle('reduced-motion')}>
-								<HelpIcon
-									ariaLabel={userpage_help_reduced_motion_aria()}
-									tabindex={0}
-									class={HELP_BTN_CLASS}
-								/>
-							</SystemTooltip>
-						</span>
-						<Toggle bind:value={myReducedMotion} ariaLabel={userpage_reduced_motion()} />
+					<div class="flex flex-col gap-1 py-1">
+						<div class="flex items-center justify-between gap-3">
+							<span
+								class="flex items-center gap-1.5 text-sm font-semibold text-(--admin-text-muted)"
+							>
+								{userpage_reduced_motion()}
+								<SystemTooltip title={helpTitle('reduced-motion')}>
+									<HelpIcon
+										ariaLabel={userpage_help_reduced_motion_aria()}
+										tabindex={0}
+										class={HELP_BTN_CLASS}
+									/>
+								</SystemTooltip>
+							</span>
+							<Toggle
+								bind:value={myReducedMotion}
+								ariaLabel={userpage_reduced_motion()}
+								disabled={reducedMotionLocked}
+							/>
+						</div>
+						{#if reducedMotionLocked}
+							<p class="text-xs text-(--admin-text-muted)">
+								<!-- copy:ignore -->Locked by your workspace admin.
+							</p>
+						{/if}
 					</div>
-					<div class="flex items-center justify-between gap-3 py-1">
-						<span class="flex items-center gap-1.5 text-sm font-semibold text-(--admin-text-muted)">
-							{userpage_high_contrast()}
-							<SystemTooltip title={helpTitle('high-contrast')}>
-								<HelpIcon
-									ariaLabel={userpage_help_high_contrast_aria()}
-									tabindex={0}
-									class={HELP_BTN_CLASS}
-								/>
-							</SystemTooltip>
-						</span>
-						<Toggle bind:value={myHighContrast} ariaLabel={userpage_high_contrast()} />
+					<div class="flex flex-col gap-1 py-1">
+						<div class="flex items-center justify-between gap-3">
+							<span
+								class="flex items-center gap-1.5 text-sm font-semibold text-(--admin-text-muted)"
+							>
+								{userpage_high_contrast()}
+								<SystemTooltip title={helpTitle('high-contrast')}>
+									<HelpIcon
+										ariaLabel={userpage_help_high_contrast_aria()}
+										tabindex={0}
+										class={HELP_BTN_CLASS}
+									/>
+								</SystemTooltip>
+							</span>
+							<Toggle
+								bind:value={myHighContrast}
+								ariaLabel={userpage_high_contrast()}
+								disabled={highContrastLocked}
+							/>
+						</div>
+						{#if highContrastLocked}
+							<p class="text-xs text-(--admin-text-muted)">
+								<!-- copy:ignore -->Locked by your workspace admin.
+							</p>
+						{/if}
 					</div>
 				</div>
 				<div class="flex flex-col gap-2 sm:flex-row">
@@ -321,6 +371,7 @@ Features:
 						variant="primary"
 						onclick={saveQuickAppearance}
 						loading={savingAppearance}
+						disabled={allAppearanceLocked || savingAppearance}
 						data-testid="user-save-appearance-btn"
 						class="w-full sm:flex-1"
 					>
@@ -445,7 +496,7 @@ Features:
 					</div>
 					<iconify-icon
 						icon="mdi:chevron-right"
-						class="shrink-0 text-(--admin-text-muted)"
+						class="shrink-0 text-(--admin-text-muted) rtl:-scale-x-100"
 						width={18}
 						aria-hidden="true"
 					></iconify-icon>

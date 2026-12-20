@@ -103,7 +103,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 		if (recommendation.includes('high') || recommendation.includes('warning')) {
 			return 'text-warning-500';
 		}
-		return 'text-primary-500';
+		return 'text-tertiary-600 dark:text-primary-400';
 	}
 </script>
 

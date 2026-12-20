@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-21T00:15:12.399Z",
+  "generatedAt": "2026-12-20T19:31:22.387Z",
   "smellSummary": {
     "zombieIslands": 0,
     "crossRouteSmugglings": 0,
@@ -7,6 +7,8 @@
     "clientNodeLeaks": 0,
     "deepRelativeImports": 0,
     "testInvariantViolations": 0,
-    "clientBoundaryCandidates": 28
+    "clientBoundaryCandidates": 25,
+    "serverSvelteStoreImports": 17,
+    "nonHookImportsHooks": 19
   }
 }

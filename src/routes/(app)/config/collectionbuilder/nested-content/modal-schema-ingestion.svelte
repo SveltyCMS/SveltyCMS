@@ -301,7 +301,7 @@ Features:
 					variant="tertiary"
 					class="dark:bg-primary-500 dark:text-surface-950"
 					size="md"
-					href="/config/importer"
+					href="/config?plugin=smart-importer"
 					leadingIcon="mdi:rocket-launch"
 					onclick={() => close?.(null)}
 				>

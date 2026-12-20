@@ -194,7 +194,7 @@ Per-row action menu for media gallery table and compact grid views — details, 
 			aria-label={mediagallery_actions_for({ name: file.filename })}
 			aria-haspopup="menu"
 			aria-expanded={open}
-			class="h-8 w-8 min-w-0 p-0! text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-(--admin-text-body) dark:hover:bg-surface-800"
+			class="h-8 w-8 min-w-0 p-0! max-sm:min-h-10 max-sm:min-w-10 text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-(--admin-text-body) dark:hover:bg-surface-800"
 			onclick={toggleMenu}
 		>
 			<iconify-icon icon="mdi:dots-vertical" width="18" aria-hidden="true"></iconify-icon>

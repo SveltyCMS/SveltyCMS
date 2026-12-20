@@ -31,13 +31,15 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 		toast: Toast;
 		index: number; // track position in stack
 		count: number; // determine reverse order
+		paused?: boolean;
 		onClose: (id: string) => void;
 		onPause: (id: string) => void;
 		onResume: (id: string) => void;
 	}
 
 	// Destructure the new positioning props
-	let { toast: t, index, count, onClose, onPause, onResume }: Props = $props();
+	let { toast: t, index, count, paused = false, onClose, onPause, onResume }: Props = $props();
+	let isHoveredOrFocused = $state(false);
 
 	// Restricted DOMPurify config for toast messages — inline formatting only.
 	// Using explicit ALLOWED_TAGS/ALLOWED_ATTR avoids CVE-2026-65902 (hook mutation
@@ -60,30 +62,31 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 	// Calculate the item's distance from the top foreground item
 	// This assumes the newest toast is at the end of your store array
 	const reverseIndex = $derived(count - 1 - index);
+	const isPersistent = $derived(t.duration === Infinity || Boolean(t.persistent));
+	const visualIndex = $derived(Math.min(reverseIndex, 2));
+	const isTimerPaused = $derived(paused || isHoveredOrFocused);
 
 	const styles = {
-		success: 'preset-filled-success-500 text-white shadow-success-500/20',
+		success: 'preset-filled-success-500 shadow-success-500/20',
 		error: 'preset-filled-error-500 text-white shadow-error-500/20',
 		warning: 'preset-filled-warning-500 text-surface-950 shadow-warning-500/20',
-		info: 'preset-filled-info-500 text-white shadow-info-500/20',
+		info: 'preset-filled-info-500 shadow-info-500/20',
 		loading: 'preset-filled-surface-500 text-white shadow-surface-500/20'
 	};
 
-	// Action buttons must stay readable on every fill: warning is bright amber with dark
-	// text, so it gets a dark button; every other type gets a white-tinted one.
-	const isWarning = $derived(t.type === 'warning');
+	const isLightFill = $derived(t.type === 'warning' || t.type === 'success' || t.type === 'info');
 	const primaryActionClass = $derived(
-		isWarning
-			? 'bg-surface-500/10 text-warning-400 border-surface-950 hover:bg-surface-900'
+		isLightFill
+			? 'bg-surface-900/15 text-surface-950 border-surface-950/50 hover:bg-surface-900/25'
 			: 'bg-white/25 text-white border-white/40 hover:bg-white/35'
 	);
 	const secondaryActionClass = $derived(
-		isWarning
+		isLightFill
 			? 'bg-transparent text-surface-950 border-surface-950/60 hover:bg-surface-900/10'
 			: 'bg-transparent text-white border-white/50 hover:bg-white/15'
 	);
 	const closeClass = $derived(
-		isWarning ? 'text-surface-950 hover:bg-surface-900/15' : 'text-white hover:bg-white/20'
+		isLightFill ? 'text-surface-950 hover:bg-surface-900/15' : 'text-white hover:bg-white/20'
 	);
 
 	const icons = {
@@ -95,8 +98,8 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 	};
 </script>
 
-<!-- Only visually render the top 3 items to avoid off-screen overflow clutter -->
-{#if reverseIndex < 3}
+<!-- Keep top 3 visible, plus any persistent/Infinity toast -->
+{#if reverseIndex < 3 || isPersistent}
 	<div
 		in:fly={{ y: 20, duration: 400 }}
 		out:fade={{ duration: 200 }}
@@ -105,12 +108,26 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 			'border border-white/10 backdrop-blur-md',
 			styles[t.type]
 		)}
-		style:transform="translateY(-{reverseIndex * 12}px) scale({1 - reverseIndex * 0.05})"
-		style:z-index={100 - reverseIndex}
-		style:opacity={1 - reverseIndex * 0.25}
-		onmouseenter={() => onPause(t.id)}
-		onmouseleave={() => onResume(t.id)}
-		role="alert"
+		style:transform="translateY(-{visualIndex * 12}px) scale({1 - visualIndex * 0.05})"
+		style:z-index={100 - visualIndex}
+		style:opacity={isPersistent && reverseIndex >= 2 ? 0.9 : 1 - visualIndex * 0.25}
+		onmouseenter={() => {
+			isHoveredOrFocused = true;
+			onPause(t.id);
+		}}
+		onmouseleave={() => {
+			isHoveredOrFocused = false;
+			onResume(t.id);
+		}}
+		onfocusin={() => {
+			isHoveredOrFocused = true;
+			onPause(t.id);
+		}}
+		onfocusout={() => {
+			isHoveredOrFocused = false;
+			onResume(t.id);
+		}}
+		role={t.type === 'error' || t.type === 'warning' ? 'alert' : 'status'}
 		aria-atomic="true"
 	>
 		<div class="p-4 sm:p-5">
@@ -170,6 +187,7 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 				</div>
 
 				<button
+					type="button"
 					onclick={() => onClose(t.id)}
 					class={cn(
 						'shrink-0 rounded-full p-1.5 -me-2 -mt-2 transition-colors active:scale-90',
@@ -185,8 +203,13 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 		{#if t.duration !== Infinity}
 			<div class="h-1 bg-black/10">
 				<div
-					class="h-full bg-white/30 origin-left"
-					style="animation: toast-shrink {t.remainingTime}ms linear forwards"
+					class={cn(
+						'toast-progress h-full origin-left rtl:origin-right',
+						isLightFill ? 'bg-surface-900/35' : 'bg-white/30'
+					)}
+					style="animation: toast-shrink {t.remainingTime}ms linear forwards; animation-play-state: {isTimerPaused
+						? 'paused'
+						: 'running'}"
 				></div>
 			</div>
 		{/if}
@@ -200,6 +223,12 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 		}
 		to {
 			transform: scaleX(0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.toast-progress {
+			display: none;
 		}
 	}
 </style>

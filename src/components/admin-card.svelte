@@ -27,7 +27,7 @@ Use instead of raw `div.card` with ad-hoc dark: surface classes.
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	type Props = HTMLAttributes<HTMLDivElement> & {
+	type Props = Omit<HTMLAttributes<HTMLDivElement>, 'color'> & {
 		class?: string;
 		children?: Snippet;
 		variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'warning' | 'error' | 'surface';
@@ -55,7 +55,7 @@ Use instead of raw `div.card` with ad-hoc dark: surface classes.
 </script>
 
 {#if useCard}
-	<Card {variant} {preset} class={className}>
+	<Card {variant} {preset} class={className} {...rest}>
 		{#snippet children()}
 			{@render content?.()}
 		{/snippet}

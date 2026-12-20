@@ -60,12 +60,13 @@ describe("FloatingInput (SSR)", () => {
     expect(body).not.toContain('aria-label="Clear input"');
   });
 
-  it("positions security password toggle as a 24px target at inset-e-2", () => {
+  it("renders security password toggle as a native 40px button at inset-e-0", () => {
     const { body } = render(FloatingInput, {
       props: { type: "security", label: "Password", value: "secret" },
     });
-    expect(body).toContain("inset-e-2");
-    expect(body).toContain("h-6 w-6");
+    expect(body).toContain("<button");
+    expect(body).toContain("inset-e-0");
+    expect(body).toContain("size-10");
     expect(body).toContain('aria-label="Show password"');
   });
 });

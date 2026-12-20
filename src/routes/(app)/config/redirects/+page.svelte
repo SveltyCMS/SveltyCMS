@@ -376,14 +376,14 @@
 									<th class="{SMART_TABLE_TH} text-start ps-3">
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+											class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => toggleSort('from')}
 										>
 											{redirects_from_path()}
 											{#if sortField === 'from'}
 												<iconify-icon
 													icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-													class="text-primary-500"
+													class="text-tertiary-600 dark:text-primary-400"
 												></iconify-icon>
 											{/if}
 										</button>
@@ -391,14 +391,14 @@
 									<th class="{SMART_TABLE_TH} text-start ps-3">
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+											class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => toggleSort('to')}
 										>
 											{redirects_to_path()}
 											{#if sortField === 'to'}
 												<iconify-icon
 													icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-													class="text-primary-500"
+													class="text-tertiary-600 dark:text-primary-400"
 												></iconify-icon>
 											{/if}
 										</button>
@@ -406,14 +406,14 @@
 									<th class="{SMART_TABLE_TH} text-center">
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+											class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => toggleSort('type')}
 										>
 											{redirects_type()}
 											{#if sortField === 'type'}
 												<iconify-icon
 													icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-													class="text-primary-500"
+													class="text-tertiary-600 dark:text-primary-400"
 												></iconify-icon>
 											{/if}
 										</button>
@@ -421,14 +421,14 @@
 									<th class="{SMART_TABLE_TH} text-center">
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 font-semibold tracking-wider hover:text-primary-500 focus:outline-none"
+											class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => toggleSort('active')}
 										>
 											{redirects_status()}
 											{#if sortField === 'active'}
 												<iconify-icon
 													icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-													class="text-primary-500"
+													class="text-tertiary-600 dark:text-primary-400"
 												></iconify-icon>
 											{/if}
 										</button>

@@ -20,7 +20,7 @@ opens the AspectPreviewModal for the current image being edited.
 
 <button
 	type="button"
-	class="inline-flex items-center justify-center size-[--editor-control-h] cursor-pointer bg-[--editor-chrome-elevated] border border-[--editor-chrome-border] rounded-[--editor-radius-control] transition-[background,color,border-color] duration-150 text-[--editor-chrome-text] hover:text-[--editor-chrome-text-hover] hover:bg-white/10"
+	class="inline-flex items-center justify-center size-[--editor-control-h] bg-[--editor-chrome-elevated] border border-[--editor-chrome-border] rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-[--editor-chrome-text] hover:text-[--editor-chrome-text-hover] hover:bg-white/10"
 	onclick={() => {
 		showPreview = true;
 	}}

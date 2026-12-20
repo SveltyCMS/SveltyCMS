@@ -241,18 +241,18 @@
   input:focus,
   textarea:focus,
   select:focus {
-    outline: 2px solid var(--color-tertiary-500);
+    outline: 2px solid var(--admin-focus-ring);
     outline-offset: 1px;
-    border-color: var(--color-tertiary-500);
+    border-color: var(--admin-focus-ring);
   }
 
   :where(.dark) input:focus,
   :where(.dark) textarea:focus,
   :where(.dark) select:focus {
-    background-color: var(--color-surface-900);
-    color: white;
-    outline-color: var(--color-primary-400);
-    border-color: var(--color-primary-400);
+    background-color: var(--admin-bg-input-focus);
+    color: var(--admin-text-body);
+    outline-color: var(--admin-focus-ring);
+    border-color: var(--admin-focus-ring);
   }
 }
 
@@ -343,11 +343,11 @@
   /* Features */
   --admin-sticky-bar-height: 56px;
 
-  /* Editorial Status Colors */
-  --admin-color-draft: oklch(65% 0 219deg);
-  --admin-color-published: oklch(69.59% 0.15 162.47deg);
-  --admin-color-scheduled: oklch(58.74% 0.2 256.12deg);
-  --admin-color-review: oklch(76.86% 0.16 70.07deg);
+  /* Editorial Status Colors — aliased to palette tokens for Monochrome/custom themes */
+  --admin-color-draft: var(--color-surface-400);
+  --admin-color-published: var(--color-success-500);
+  --admin-color-scheduled: var(--color-tertiary-500);
+  --admin-color-review: var(--color-warning-500);
 }
 
 /* Dark mode surface elevation — card elevates above page background */
@@ -373,8 +373,52 @@ html.dark [data-admin-theme] {
   --admin-bg-tooltip: var(--color-surface-100);
   --admin-text-tooltip: var(--color-surface-900);
 
+  --admin-shadow-elevation: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --admin-shadow-elevated: 0 12px 24px -4px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.06);
+
   /* Focus ring on dark surfaces — lighter accent keeps >=3:1 contrast */
   --admin-focus-ring: var(--color-primary-400);
+}
+
+/* Honor OS prefers-contrast: more automatically alongside manual data-contrast="high" */
+@media (prefers-contrast: more) {
+  :root,
+  [data-admin-theme],
+  .admin-theme-container {
+    --admin-border-width: 2px;
+    --admin-border-default: var(--color-surface-500);
+    --admin-border-subtle: var(--color-surface-400);
+    --admin-text-body: var(--color-surface-950);
+    --admin-text-muted: var(--color-surface-700);
+    --admin-focus-ring: var(--color-tertiary-700);
+  }
+  html.dark,
+  html.dark [data-admin-theme],
+  html.dark .admin-theme-container {
+    --admin-border-default: var(--color-surface-300);
+    --admin-border-subtle: var(--color-surface-400);
+    --admin-text-body: var(--color-surface-50);
+    --admin-text-muted: var(--color-surface-200);
+    --admin-focus-ring: var(--color-primary-300);
+  }
+  :focus-visible:not(input, textarea, select) {
+    outline-width: 3px;
+    outline-offset: 3px;
+  }
+}
+
+/* Forced colors (Windows High Contrast Mode) */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  [data-admin-theme] button,
+  [data-admin-theme] input,
+  [data-admin-theme] select,
+  [data-admin-theme] textarea {
+    border: 1px solid CanvasText;
+  }
 }
 
 /* ------------------------------------------------------------------ */

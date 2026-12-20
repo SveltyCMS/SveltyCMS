@@ -142,7 +142,7 @@
 					<Button
 						variant="transparent"
 						role="radio"
-						aria-checked={editPollInterval === opt.value}
+						aria-checked={Boolean(editPollInterval === opt.value)}
 						class="h-auto! justify-between! gap-0! border px-3! py-2! text-xs! font-medium focus-visible:ring-tertiary-500! dark:focus-visible:ring-primary-500! {editPollInterval ===
 						opt.value
 							? 'border-tertiary-500 bg-tertiary-500/10! text-tertiary-600 dark:border-primary-500 dark:bg-primary-900/20! dark:text-primary-400 font-semibold'
@@ -182,7 +182,7 @@
 					<Button
 						variant="transparent"
 						role="radio"
-						aria-checked={isSelected}
+						aria-checked={Boolean(isSelected)}
 						class="h-auto! justify-between! gap-0! border px-3! py-2! text-xs! font-medium focus-visible:ring-tertiary-500! dark:focus-visible:ring-primary-500! {isSelected
 							? 'border-tertiary-500 bg-tertiary-500/10! text-tertiary-600 dark:border-primary-500 dark:bg-primary-900/20! dark:text-primary-400 font-semibold'
 							: 'border-(--admin-border-default) bg-surface-500/10! text-(--admin-text-body) hover:bg-surface-500/10'}"

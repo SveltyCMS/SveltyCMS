@@ -352,14 +352,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('webhook')}
 											>
 												{webhooks_logs_webhook_event()}
 												{#if sortField === 'webhook'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -375,14 +375,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('status')}
 											>
 												{collection_status()}
 												{#if sortField === 'status'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -398,14 +398,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('attempts')}
 											>
 												{webhooks_logs_attempts()}
 												{#if sortField === 'attempts'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -421,14 +421,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('updatedAt')}
 											>
 												{webhooks_logs_last_attempt()}
 												{#if sortField === 'updatedAt'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -444,14 +444,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('lastError')}
 											>
 												{common_error()}
 												{#if sortField === 'lastError'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}

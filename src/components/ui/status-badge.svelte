@@ -53,7 +53,7 @@ common status strings (published/draft/scheduled/error/active).
 			case 'error':
 				return 'bg-error-500/10 text-error-600 dark:text-error-400 border-error-500/20';
 			case 'info':
-				return 'bg-tertiary-500 text-white dark:bg-primary-500/10 dark:text-primary-500 border-tertiary-500 dark:border-primary-500/20';
+				return 'bg-tertiary-600 text-white dark:bg-primary-500/10 dark:text-primary-400 border-tertiary-600 dark:border-primary-500/20';
 			case 'ghost':
 				return 'bg-transparent text-surface-500 border-surface-500/30 dark:border-surface-500/40';
 			default:

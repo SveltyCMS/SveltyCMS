@@ -630,7 +630,8 @@ search filtering, and RTL support.
 				data-preload={node.preload}
 				data-sveltekit-preload-data={node.href || node.path ? 'hover' : undefined}
 				class={cn(
-					'flex w-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) cursor-pointer select-none no-underline text-inherit',
+					'flex w-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) select-none no-underline text-inherit',
+					(node.href || node.path) && 'cursor-pointer',
 					'transition-all border border-transparent',
 					isCompactRail
 						? cn(

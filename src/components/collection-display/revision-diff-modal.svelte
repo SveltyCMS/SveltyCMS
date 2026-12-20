@@ -107,7 +107,7 @@
 				type="button"
 				onclick={close}
 				aria-label="Close dialog"
-				class="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 text-(--admin-text-muted) transition-colors hover:bg-surface-500/10 hover:text-(--admin-text-body)"
+				class="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-(--admin-bg-chip) text-(--admin-text-muted) transition-colors hover:bg-surface-500/10 hover:text-(--admin-text-body)"
 			>
 				<iconify-icon icon="mdi:close"></iconify-icon>
 			</button>

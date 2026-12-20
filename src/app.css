@@ -330,7 +330,8 @@
   @apply bg-tertiary-600 text-white;
 }
 @utility preset-filled-success-600 {
-  @apply bg-success-600 text-white;
+  /* Ink, not white: white on success-600 (oklch 62.71%) is 3.31:1. */
+  @apply bg-success-600 text-surface-950;
 }
 @utility preset-filled-warning-600 {
   @apply bg-warning-600 text-surface-950;

@@ -315,10 +315,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 		</AdminCard>
 
 		{#if isLoading}
-			<AdminCard
-				class="border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-sm backdrop-blur-md"
-				data-testid="automations-loading"
-			>
+			<AdminCard class="p-6" data-testid="automations-loading">
 				<div class="flex flex-col items-center justify-center gap-4 py-20 grayscale opacity-50">
 					<Loader
 						variant="circle"
@@ -330,10 +327,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 				</div>
 			</AdminCard>
 		{:else if flows.length === 0}
-			<AdminCard
-				class="border-2 border-dashed border-(--admin-border-default) bg-(--admin-bg-card) p-12 text-center shadow-sm backdrop-blur-md"
-				data-testid="automations-empty"
-			>
+			<AdminCard class="p-12 text-center" data-testid="automations-empty">
 				<iconify-icon
 					icon="mdi:robot-off-outline"
 					width="64"

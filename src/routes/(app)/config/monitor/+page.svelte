@@ -23,6 +23,7 @@
 	import {
 		SMART_TABLE,
 		SMART_TABLE_ROW_HOVER,
+		SMART_TABLE_TD,
 		SMART_TABLE_TH,
 		SMART_TABLE_THEAD
 	} from '@components/ui/smart-table/chrome';
@@ -838,44 +839,46 @@
 				{#if auditExpanded}
 					{#if auditLogs.length > 0}
 						<div class="overflow-x-auto">
-							<table class="w-full table-auto border-collapse text-start text-sm">
-								<thead>
-									<tr
-										class="border-b border-surface-500/30 text-start text-xs font-bold uppercase text-(--admin-text-muted) dark:border-surface-500/40"
-									>
-										<th scope="col" class="pb-2 text-start">{monitor_audit_timestamp()}</th>
-										<th scope="col" class="pb-2 text-start">{monitor_audit_user()}</th>
-										<th scope="col" class="pb-2 text-start">{monitor_audit_event()}</th>
-										<th scope="col" class="pb-2 text-start">{monitor_audit_result()}</th>
-										<th scope="col" class="hidden pb-2 text-start md:table-cell">
+							<table class={SMART_TABLE}>
+								<thead class={SMART_TABLE_THEAD}>
+									<tr class="text-xs font-bold uppercase text-(--admin-text-muted)">
+										<th scope="col" class="{SMART_TABLE_TH} text-start">
+											{monitor_audit_timestamp()}
+										</th>
+										<th scope="col" class="{SMART_TABLE_TH} text-start">{monitor_audit_user()}</th>
+										<th scope="col" class="{SMART_TABLE_TH} text-start">{monitor_audit_event()}</th>
+										<th scope="col" class="{SMART_TABLE_TH} text-start">
+											{monitor_audit_result()}
+										</th>
+										<th scope="col" class="{SMART_TABLE_TH} hidden text-start md:table-cell">
 											{monitor_audit_details()}
 										</th>
-										<th scope="col" class="hidden pb-2 text-end lg:table-cell">
+										<th scope="col" class="{SMART_TABLE_TH} hidden text-end lg:table-cell">
 											{monitor_audit_hash()}
 										</th>
 									</tr>
 								</thead>
-								<tbody>
+								<tbody class="divide-y divide-surface-200/30 dark:divide-surface-700/30">
 									{#each auditLogs as log (log._id)}
-										<tr
-											class="border-b border-surface-100 text-xs hover:bg-surface-500/10 dark:border-surface-500/40 dark:hover:bg-surface-850"
-										>
-											<td class="whitespace-nowrap py-2.5">{formatDateTime(log.timestamp)}</td>
-											<td class="whitespace-nowrap py-2.5 font-medium">
+										<tr class="{SMART_TABLE_ROW_HOVER} text-xs">
+											<td class="{SMART_TABLE_TD} whitespace-nowrap">
+												{formatDateTime(log.timestamp)}
+											</td>
+											<td class="{SMART_TABLE_TD} whitespace-nowrap font-medium">
 												{log.actorEmail || 'system'}
 											</td>
-											<td class="whitespace-nowrap py-2.5">
+											<td class="{SMART_TABLE_TD} whitespace-nowrap">
 												<span
-													class="inline-flex items-center rounded-full bg-tertiary-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500"
+													class="inline-flex items-center rounded-full bg-tertiary-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-tertiary-600 dark:bg-primary-500/10 dark:text-primary-400"
 												>
 													{log.eventType}
 												</span>
 											</td>
-											<td class="whitespace-nowrap py-2.5">
+											<td class="{SMART_TABLE_TD} whitespace-nowrap">
 												<Badge
 													size="sm"
 													variant={log.result === 'success'
-														? 'primary'
+														? 'success'
 														: log.result === 'failure'
 															? 'error'
 															: 'warning'}
@@ -884,12 +887,34 @@
 												</Badge>
 											</td>
 											<td
-												class="hidden max-w-xs truncate py-2.5 text-(--admin-text-muted) md:table-cell"
+												class="{SMART_TABLE_TD} hidden max-w-xs align-top text-(--admin-text-muted) md:table-cell"
 											>
-												{JSON.stringify(log.details)}
+												{#if log.details && typeof log.details === 'object' && Object.keys(log.details).length > 0}
+													<details class="group">
+														<summary
+															class="cursor-pointer select-none truncate rounded text-start text-xs hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+														>
+															{Object.keys(log.details).slice(0, 3).join(', ')}{Object.keys(
+																log.details
+															).length > 3
+																? ` (+${Object.keys(log.details).length - 3})`
+																: ''}
+														</summary>
+														<pre
+															class="mt-1.5 max-h-40 overflow-auto rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 font-mono text-[11px] whitespace-pre-wrap text-(--admin-text-body)">{JSON.stringify(
+																log.details,
+																null,
+																2
+															)}</pre>
+													</details>
+												{:else if log.details}
+													<span class="truncate">{String(log.details)}</span>
+												{:else}
+													<span>--</span>
+												{/if}
 											</td>
 											<td
-												class="hidden whitespace-nowrap text-end font-mono text-xs text-(--admin-text-muted) lg:table-cell"
+												class="{SMART_TABLE_TD} hidden whitespace-nowrap text-end font-mono text-xs text-(--admin-text-muted) lg:table-cell"
 											>
 												{log.chainHash || log.hash
 													? String(log.chainHash || log.hash).substring(0, 12) + '...'

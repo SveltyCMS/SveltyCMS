@@ -82,7 +82,7 @@ This layout provides the administrative shell, including sidebars and header con
 	import { adminPage, adminSlide } from '@utils/admin-transitions';
 	import { logger } from '@utils/logger';
 	import { getTextDirection } from '@utils/string';
-	import { mergeAdminThemeWithUserPrefs } from '@utils/theme-merge';
+	import { mergeAdminThemeWithUserPrefs, sanitizeCss } from '@utils/theme-merge';
 	import {
 		applyLayoutPrefsToUiState,
 		diffLayoutPrefsFromTenant,
@@ -186,17 +186,6 @@ This layout provides the administrative shell, including sidebars and header con
 		}))
 	);
 
-	$effect(() => {
-		const userTheme = data.user?.preferences?.theme as Parameters<
-			typeof userThemePrefs.getEffective
-		>[0];
-		const effective = userThemePrefs.getEffective(userTheme);
-		theme.features.highContrastMode =
-			effective?.highContrast ?? dbAdminConfig?.features?.highContrastMode ?? false;
-		theme.features.reducedMotion =
-			effective?.reducedMotion ?? dbAdminConfig?.features?.reducedMotion ?? false;
-	});
-
 	// Per-user floating nav (system defaults + PageTitle favorites) — bind early so mobile FAB + stars stay in sync
 	$effect(() => {
 		floatingNavStore.bindUser(data.user ?? null);
@@ -229,9 +218,9 @@ This layout provides the administrative shell, including sidebars and header con
 			data.userThemeOverride?.name ||
 			(data.theme as { name?: string } | undefined)?.name ||
 			'default';
-		theme.customCss = data.userThemeOverride
-			? data.userThemeOverride.customCss
-			: dbAdminConfig?.customCss;
+		theme.customCss = sanitizeCss(
+			data.userThemeOverride ? data.userThemeOverride.customCss : dbAdminConfig?.customCss
+		);
 	});
 
 	/* ────────────────────────────────────────────────────────────────────────
@@ -273,6 +262,20 @@ This layout provides the administrative shell, including sidebars and header con
 		}
 		root.setAttribute('data-admin-theme', theme.themeName);
 		root.setAttribute('data-density', theme.density);
+		root.setAttribute('data-variant', theme.variant);
+		if (theme.variant === 'flat') {
+			root.style.setProperty('--admin-shadow-elevation', 'none');
+			root.style.setProperty('--admin-shadow-elevated', 'none');
+			root.style.setProperty('--admin-border-width', '0px');
+		} else if (theme.variant === 'bordered') {
+			root.style.setProperty('--admin-shadow-elevation', 'none');
+			root.style.setProperty('--admin-shadow-elevated', 'none');
+			root.style.setProperty('--admin-border-width', '1px');
+		} else {
+			root.style.removeProperty('--admin-shadow-elevation');
+			root.style.removeProperty('--admin-shadow-elevated');
+			root.style.setProperty('--admin-border-width', '1px');
+		}
 		root.setAttribute('data-reduced-motion', theme.features.reducedMotion ? 'true' : 'false');
 		// High-contrast preference (SV-084): utilities.css maps the --admin-* tokens under
 		// [data-contrast="high"]. Only set when enabled, so the default look is untouched.
@@ -289,6 +292,10 @@ This layout provides the administrative shell, including sidebars and header con
 			for (const key of Object.keys(tokens)) root.style.removeProperty(key);
 			root.removeAttribute('data-admin-theme');
 			root.removeAttribute('data-density');
+			root.removeAttribute('data-variant');
+			root.style.removeProperty('--admin-shadow-elevation');
+			root.style.removeProperty('--admin-shadow-elevated');
+			root.style.removeProperty('--admin-border-width');
 			root.removeAttribute('data-reduced-motion');
 			root.removeAttribute('data-contrast');
 		};
@@ -397,16 +404,18 @@ This layout provides the administrative shell, including sidebars and header con
 
 			if (isAdminUser) {
 				try {
-					await fetch('/api/theme/admin-theme', {
+					const res = await fetch('/api/theme/admin-theme', {
 						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-							'X-CSRF-Token': page.data.csrfToken || ''
-						},
+						headers: clientJsonHeaders(),
 						body: JSON.stringify({ layoutState: prefs })
 					});
-				} catch {
-					/* silent — layout state save is best-effort */
+					if (res.status === 401 || res.status === 403) {
+						layoutSaveForbidden = true;
+					} else if (!res.ok) {
+						logger.debug('[layout] admin layoutState save failed', { status: res.status });
+					}
+				} catch (err) {
+					logger.debug('[layout] admin layoutState save error', err);
 				}
 				return;
 			}
@@ -445,6 +454,8 @@ This layout provides the administrative shell, including sidebars and header con
 				/* silent — layout state save is best-effort */
 			}
 		}, 2000);
+
+		return () => clearTimeout(layoutSaveTimer);
 	});
 
 	// Component State

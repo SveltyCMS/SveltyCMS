@@ -286,7 +286,10 @@ Features:
 			<!-- Lens 1: Admin Interface (systemLanguage) -->
 			<div class="space-y-1.5">
 				<div class="flex items-center gap-2">
-					<iconify-icon icon="mdi:monitor-dashboard" class="text-primary-500" width="18"
+					<iconify-icon
+						icon="mdi:monitor-dashboard"
+						class="text-tertiary-600 dark:text-primary-400"
+						width="18"
 					></iconify-icon>
 					<span class="text-xs font-bold uppercase tracking-wider text-(--admin-text-muted)">
 						{translation_cockpit_admin_lang()}
@@ -324,7 +327,7 @@ Features:
 		>
 			<div class="flex items-center gap-3">
 				<div
-					class="w-12 h-12 rounded flex items-center justify-center bg-primary-500/10 text-primary-500 border border-primary-500/30 shrink-0"
+					class="w-12 h-12 rounded flex items-center justify-center bg-tertiary-500/10 text-tertiary-600 border border-tertiary-500/30 dark:bg-primary-500/10 dark:text-primary-400 dark:border-primary-500/30 shrink-0"
 				>
 					<iconify-icon icon="mdi:translate-variant" width="28"></iconify-icon>
 				</div>
@@ -373,7 +376,10 @@ Features:
 			<div
 				class="p-3 rounded bg-primary-500/10 border border-primary-500/30 flex items-center gap-2.5 text-xs font-medium text-primary-600 dark:text-primary-400 animate-pulse"
 			>
-				<iconify-icon icon="mdi:loading" class="animate-spin text-primary-500 shrink-0" width="18"
+				<iconify-icon
+					icon="mdi:loading"
+					class="animate-spin text-tertiary-600 dark:text-primary-400 shrink-0"
+					width="18"
 				></iconify-icon>
 				<span>{translationStatusText || translation_cockpit_translating()}</span>
 			</div>
@@ -414,7 +420,7 @@ Features:
 										</span>
 										{#if isCurrent}
 											<span
-												class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-primary-500/20 text-primary-500 border border-primary-500/30"
+												class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-tertiary-500/10 text-tertiary-600 border border-tertiary-500/30 dark:bg-primary-500/20 dark:text-primary-400 dark:border-primary-500/30"
 											>
 												Active in Editor
 											</span>

@@ -148,7 +148,7 @@ canManage: boolean;
 				</Badge>
 			{:else if canManage && widget.canDisable}
 				<Button
-					variant="error"
+					variant={widget.isActive ? 'error' : 'primary'}
 					type="button"
 					onclick={() => onToggle(widget.name)}
 					data-testid="widget-toggle-{widget.name}"
@@ -167,7 +167,8 @@ canManage: boolean;
 					type="button"
 					onclick={() => onUninstall?.(widget.name)}
 					title={widgetcard_uninstall_title()}
-					class="p-0! min-w-0"
+					aria-label="{widgetcard_uninstall_title()}: {widget.name}"
+					class="size-10 p-0! min-w-0"
 				>
 					<iconify-icon icon="mdi:trash-can-outline" width="20" class="text-lg"></iconify-icon>
 				</Button>

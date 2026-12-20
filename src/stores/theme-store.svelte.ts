@@ -421,7 +421,10 @@ class UserThemePrefsStore {
     const base = this.#optimistic ?? {};
     const next: UserThemePreferences = { ...base, ...prefs };
     if (prefs.layoutState !== undefined) {
-      next.layoutState = { ...prefs.layoutState };
+      next.layoutState =
+        Object.keys(prefs.layoutState).length === 0
+          ? {}
+          : { ...base.layoutState, ...prefs.layoutState };
     }
     this.#optimistic = next;
   }
@@ -435,13 +438,16 @@ class UserThemePrefsStore {
   getEffective(serverPrefs?: UserThemePreferences | null): UserThemePreferences | undefined {
     if (!serverPrefs && !this.#optimistic) return undefined;
     if (!this.#optimistic) return serverPrefs ?? undefined;
+    const layoutState =
+      this.#optimistic.layoutState !== undefined
+        ? Object.keys(this.#optimistic.layoutState).length === 0
+          ? {}
+          : { ...serverPrefs?.layoutState, ...this.#optimistic.layoutState }
+        : serverPrefs?.layoutState;
     return {
       ...serverPrefs,
       ...this.#optimistic,
-      layoutState: {
-        ...serverPrefs?.layoutState,
-        ...this.#optimistic.layoutState,
-      },
+      layoutState,
     };
   }
 }

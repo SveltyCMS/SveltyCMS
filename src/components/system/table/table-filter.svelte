@@ -184,7 +184,7 @@ It includes search, filter toggles, column visibility, and density controls, opt
 	const btnChrome =
 		'h-9 w-9 p-0 flex items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-transparent text-surface-600 dark:text-surface-300 hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors';
 	const btnChromeActive =
-		'h-9 w-9 p-0 flex items-center justify-center rounded-(--admin-radius-input) border border-primary-500/60 bg-primary-500/10 text-primary-500 dark:border-primary-500/50 dark:bg-primary-500/20 dark:text-primary-400 transition-colors';
+		'h-9 w-9 p-0 flex items-center justify-center rounded-(--admin-radius-input) border border-tertiary-500/60 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/50 dark:bg-primary-500/20 dark:text-primary-400 transition-colors';
 </script>
 
 <!-- Searching field. It renders ALONGSIDE the toolbar: the previous `{#if searchShow} … {:else} … {/if}`

@@ -472,7 +472,7 @@
 							size="sm"
 							rounded
 							type="button"
-							class="size-7 min-w-0 p-0! text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-(--admin-text-body)"
+							class="size-7 max-sm:size-10 min-w-0 p-0! text-(--admin-text-muted) hover:bg-surface-500/10 hover:text-(--admin-text-body)"
 							onclick={() => (configSearch = '')}
 							aria-label={config_search_clear()}
 							data-testid="config-search-clear"
@@ -515,7 +515,7 @@
 									class={`text-3xl lg:text-4xl ${item.iconColor || ''} transition-transform duration-300 group-hover:scale-110`}
 								></iconify-icon>
 								<p
-									class="w-full truncate text-xs font-medium uppercase tracking-wide group-hover:text-tertiary-600 dark:group-hover:text-primary-400 dark:text-primary-400 lg:text-sm"
+									class="w-full truncate text-xs font-medium uppercase tracking-wide text-surface-600 group-hover:text-tertiary-600 dark:text-primary-400 dark:group-hover:text-primary-400 lg:text-sm"
 								>
 									{tileLabel(item.id, item.label)}
 								</p>

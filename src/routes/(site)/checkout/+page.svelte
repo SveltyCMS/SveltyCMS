@@ -46,6 +46,8 @@ Gross total, VAT, and the trader are on the form before submit.
 	let digitalConsent = $state(false);
 	let paymentMethod = $state<'stripe' | 'cod' | 'bank_transfer'>('stripe');
 	let error = $state('');
+	let quoteBusy = $state(false);
+	let submitting = $state(false);
 	let orderId = $state('');
 	let orderSummary = $state<Record<string, unknown> | null>(null);
 	let totalCents = $state<number | undefined>(undefined);
@@ -65,51 +67,71 @@ Gross total, VAT, and the trader are on the form before submit.
 	} | null>(untrack(() => data.quote?.totals ?? null));
 
 	async function refreshQuote() {
-		const quote = await fetch('/api/commerce/quote', {
-			method: 'POST',
-			headers: clientJsonHeaders(),
-			body: JSON.stringify({ country })
-		});
-		const body = await quote.json().catch(() => ({}));
-		if (!quote.ok) return;
-		skipShipping = Boolean(body.data?.skipShipping);
-		totals = body.data?.totals || null;
-		if (totals?.currency) currency = String(totals.currency);
+		if (quoteBusy) return;
+		error = '';
+		quoteBusy = true;
+		try {
+			const quote = await fetch('/api/commerce/quote', {
+				method: 'POST',
+				headers: clientJsonHeaders(),
+				body: JSON.stringify({ country })
+			});
+			const body = await quote.json().catch(() => ({}));
+			if (!quote.ok) {
+				error = body.message || 'Could not update shipping quote';
+				return;
+			}
+			skipShipping = Boolean(body.data?.skipShipping);
+			totals = body.data?.totals || null;
+			if (totals?.currency) currency = String(totals.currency);
+		} catch {
+			error = 'Network error — could not refresh shipping quote.';
+		} finally {
+			quoteBusy = false;
+		}
 	}
 
 	async function placeOrder(event: Event) {
 		event.preventDefault();
+		if (submitting) return;
 		error = '';
-		const res = await fetch('/api/commerce/checkout', {
-			method: 'POST',
-			headers: clientJsonHeaders(),
-			body: JSON.stringify({
-				email,
-				customerName,
-				country,
-				line1,
-				postal,
-				city,
-				vatId,
-				paymentMethod,
-				termsAccepted,
-				withdrawalAcknowledged,
-				digitalConsent,
-				billingSame: true
-			})
-		});
-		const body = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			error = body.message || 'Checkout failed';
-			return;
+		submitting = true;
+		try {
+			const res = await fetch('/api/commerce/checkout', {
+				method: 'POST',
+				headers: clientJsonHeaders(),
+				body: JSON.stringify({
+					email,
+					customerName,
+					country,
+					line1,
+					postal,
+					city,
+					vatId,
+					paymentMethod,
+					termsAccepted,
+					withdrawalAcknowledged,
+					digitalConsent,
+					billingSame: true
+				})
+			});
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				error = body.message || 'Checkout failed';
+				return;
+			}
+			const order = body.data?.order || body.order;
+			orderSummary = order || null;
+			orderId = String(order?._id || '');
+			totalCents = Number(order?.totalCents);
+			currency = String(order?.currency || currency);
+			instructions = String(body.data?.instructions || '');
+			totals = body.data?.totals || totals;
+		} catch {
+			error = 'Network error — could not place order. Please check your connection and try again.';
+		} finally {
+			submitting = false;
 		}
-		const order = body.data?.order || body.order;
-		orderSummary = order || null;
-		orderId = String(order?._id || '');
-		totalCents = Number(order?.totalCents);
-		currency = String(order?.currency || currency);
-		instructions = String(body.data?.instructions || '');
-		totals = body.data?.totals || totals;
 	}
 </script>
 
@@ -218,7 +240,12 @@ Gross total, VAT, and the trader are on the form before submit.
 				{/if}
 			{/if}
 
-			<Button type="submit" variant="primary" disabled={!data.identityReady}>
+			<Button
+				type="submit"
+				variant="primary"
+				loading={submitting}
+				disabled={!data.identityReady || submitting}
+			>
 				{data.labels?.pay || 'Order with obligation to pay'}
 			</Button>
 		</form>
@@ -233,7 +260,11 @@ Gross total, VAT, and the trader are on the form before submit.
 			{/if}
 			{#if orderSummary?.vatNote}<p>{orderSummary.vatNote}</p>{/if}
 			<p>
-				Withdraw at <a class="text-primary-500" href="/widerruf">/widerruf</a> within 14 days of delivery.
+				Withdraw at
+				<a class="text-tertiary-600 hover:underline dark:text-primary-400" href="/widerruf">
+					/widerruf
+				</a>
+				within 14 days of delivery.
 			</p>
 		</article>
 		{#if paymentMethod === 'stripe'}
@@ -244,7 +275,10 @@ Gross total, VAT, and the trader are on the form before submit.
 			<p class="mt-6 text-sm" role="status">
 				Order placed. {instructions || 'We will confirm payment separately.'}
 			</p>
-			<a class="mt-3 inline-block text-sm text-primary-500" href="/account/orders/{orderId}">
+			<a
+				class="mt-3 inline-block text-sm text-tertiary-600 hover:underline dark:text-primary-400"
+				href="/account/orders/{orderId}"
+			>
 				View order
 			</a>
 		{/if}

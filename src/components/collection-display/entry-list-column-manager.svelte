@@ -105,14 +105,9 @@ Features:
 			<div class="flex items-center gap-2">
 				<Checkbox bind:checked={selectAllColumns.value} label={entrylist_all()} />
 
-				<Button
-					variant="outline"
-					onclick={onResetView}
-					aria-label={entrylist_reset_view()}
-					class="bg-surface-400 text-white"
-				>
+				<Button variant="outline" onclick={onResetView} aria-label={entrylist_reset_view()}>
 					<iconify-icon icon="material-symbols-light:device-reset" width={24}></iconify-icon>
-					Reset View
+					{entrylist_reset_view()}
 				</Button>
 			</div>
 			<!-- Droppable only on items (v0.7.0) — nested section+item droppables cause callback ambiguity -->
@@ -135,7 +130,7 @@ Features:
 							container: 'columns',
 							callbacks: { onDrop: handleColumnDrop },
 							direction: 'horizontal',
-							attributes: { dragOverClass: 'ring-2 ring-primary-500 scale-105' }
+							attributes: { dragOverClass: 'ring-2 ring-(--admin-focus-ring) scale-105' }
 						}))}
 						data-header-id={header.id}
 						role="listitem"
@@ -146,7 +141,7 @@ Features:
 						<Tooltip title="Drag to reorder" positioning={{ placement: 'top' }}>
 							<button
 								type="button"
-								class="column-drag-handle cursor-grab active:cursor-grabbing p-1.5 inline-flex items-center justify-center text-surface-400 hover:text-primary-500 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+								class="column-drag-handle cursor-grab active:cursor-grabbing p-1.5 max-sm:min-h-10 max-sm:min-w-10 inline-flex items-center justify-center text-(--admin-text-muted) hover:text-tertiary-600 dark:hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) rounded"
 								aria-label={`Drag to reorder column ${header.label}. Press Space to grab, arrows to move.`}
 							>
 								<iconify-icon icon="mdi:drag-vertical" width={18}></iconify-icon>
@@ -156,17 +151,17 @@ Features:
 						<button
 							type="button"
 							onclick={() => handleColumnVisibilityToggle(header)}
+							aria-pressed={header.visible}
 							aria-label={`Toggle visibility of ${header.label} column`}
-							class="inline-flex items-center gap-1.5 py-1 pe-2.5 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+							class="inline-flex items-center gap-1.5 py-1 pe-2.5 max-sm:min-h-10 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) rounded"
 						>
 							{#if header.visible}
-								<iconify-icon
-									icon="fa:check"
-									width={14}
-									class="text-tertiary-500 dark:text-primary-500"
-								></iconify-icon>
+								<iconify-icon icon="fa:check" width={14} class="text-success-500"></iconify-icon>
 							{:else}
-								<iconify-icon icon="mdi:eye-off-outline" width={14} class="text-surface-400"
+								<iconify-icon
+									icon="mdi:eye-off-outline"
+									width={14}
+									class="text-(--admin-text-muted)"
 								></iconify-icon>
 							{/if}
 							<span class="capitalize">{header.label}</span>

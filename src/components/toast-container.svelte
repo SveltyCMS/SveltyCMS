@@ -70,15 +70,28 @@
 	// Reactive position based on screen size
 	const effectivePosition = $derived(toast.getEffectivePosition(position));
 
-	// Position CSS classes
+	// Position CSS classes (safe-area aware for notched/mobile viewports)
 	const positionClasses: Record<Exclude<ToastPosition, 'responsive'>, string> = {
-		'top-left': 'top-4 start-4 items-start',
-		'top-right': 'top-4 end-4 items-end',
-		'top-center': 'top-4 inset-x-0 mx-auto w-fit items-center',
-		'bottom-left': 'bottom-4 start-4 items-start',
-		'bottom-right': 'bottom-4 end-4 items-end',
-		'bottom-center': 'bottom-4 inset-x-0 mx-auto w-fit items-center'
+		'top-left': 'top-[calc(1rem+env(safe-area-inset-top))] start-4 items-start',
+		'top-right': 'top-[calc(1rem+env(safe-area-inset-top))] end-4 items-end',
+		'top-center': 'top-[calc(1rem+env(safe-area-inset-top))] inset-x-0 mx-auto w-fit items-center',
+		'bottom-left': 'bottom-[calc(1rem+env(safe-area-inset-bottom))] start-4 items-start',
+		'bottom-right': 'bottom-[calc(1rem+env(safe-area-inset-bottom))] end-4 items-end',
+		'bottom-center':
+			'bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit items-center'
 	};
+
+	let regionEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!browser || toast.toasts.length === 0 || !regionEl) return;
+		if (typeof regionEl.showPopover === 'function') {
+			try {
+				if (!regionEl.matches(':popover-open')) regionEl.showPopover();
+			} catch {
+				// catch-allow: older browsers or detached nodes may reject showPopover
+			}
+		}
+	});
 
 	// Animation directions based on position and RTL
 	const isRTL = $derived(browser && document ? document.documentElement.dir === 'rtl' : false);
@@ -111,9 +124,11 @@
 					warning: 'bg-warning-500 text-surface-950',
 					// The theme has no `info` ramp; tertiary keeps info distinct from warning.
 					info: 'bg-tertiary-500 text-white',
-					loading: 'bg-slate-500 text-white'
+					loading: 'bg-surface-600 text-white'
 				}
 	);
+	const isLightToast = (type: ToastType) =>
+		type === 'warning' || (!richColors && type === 'success');
 
 	const icons: Record<ToastType, string> = {
 		success: 'mdi:check-circle',
@@ -189,12 +204,14 @@
 
 {#if toast.toasts.length > 0}
 	<div
+		bind:this={regionEl}
+		popover="manual"
 		data-toast-region
-		class="fixed z-9999 flex flex-col gap-2 {positionClasses[
+		class="fixed inset-auto z-9999 m-0 flex flex-col gap-2 border-0 bg-transparent p-0 text-inherit {positionClasses[
 			effectivePosition
 		]} pointer-events-none w-full sm:w-auto px-4 sm:px-0"
 		style={ui.stickyActionContent && effectivePosition.startsWith('bottom')
-			? 'bottom: 4.25rem;'
+			? 'bottom: calc(4.25rem + env(safe-area-inset-bottom));'
 			: undefined}
 		role="region"
 		aria-label="Notifications"
@@ -247,24 +264,48 @@
 								{/if}
 							</p>
 
-							{#if t.action}
-								<Button
-									variant="ghost"
-									onclick={() => {
-										t.action?.onClick();
-										toast.close(t.id);
-									}}
-									class="mt-2 text-xs font-medium bg-white/20 hover:bg-white/30 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded transition-colors"
-								>
-									{t.action.label}
-								</Button>
+							{#if t.action || t.secondaryAction}
+								<div class="mt-2 flex flex-wrap items-center gap-2">
+									{#if t.action}
+										<Button
+											variant="transparent"
+											onclick={() => {
+												t.action?.onClick();
+												if (!t.action?.keepOpen) toast.close(t.id);
+											}}
+											class="text-inherit! text-xs font-medium px-2.5 py-1 sm:px-3 sm:py-1.5 rounded transition-colors border {isLightToast(
+												t.type
+											)
+												? 'bg-surface-900/15 border-surface-950/40 hover:bg-surface-900/25'
+												: 'bg-white/20 border-white/30 hover:bg-white/30'}"
+										>
+											{t.action.label}
+										</Button>
+									{/if}
+									{#if t.secondaryAction}
+										<Button
+											variant="transparent"
+											onclick={() => {
+												t.secondaryAction?.onClick();
+												if (!t.secondaryAction?.keepOpen) toast.close(t.id);
+											}}
+											class="text-inherit! text-xs font-medium px-2.5 py-1 sm:px-3 sm:py-1.5 rounded transition-colors border {isLightToast(
+												t.type
+											)
+												? 'bg-transparent border-surface-950/50 hover:bg-surface-900/10'
+												: 'bg-transparent border-white/40 hover:bg-white/15'}"
+										>
+											{t.secondaryAction.label}
+										</Button>
+									{/if}
+								</div>
 							{/if}
 						</div>
 
 						<Button
-							variant="ghost"
+							variant="transparent"
 							onclick={() => toast.close(t.id)}
-							class="shrink-0 opacity-70 hover:opacity-100 transition-opacity -me-1 -mt-1 sm:me-0 sm:mt-0 p-1"
+							class="text-inherit! shrink-0 opacity-80 hover:opacity-100 transition-opacity -me-1 -mt-1 sm:me-0 sm:mt-0 p-1"
 							aria-label="Dismiss notification"
 						>
 							<iconify-icon icon="mdi:close" class="text-lg"></iconify-icon>
@@ -272,11 +313,17 @@
 					</div>
 				</div>
 
-				{#if t.duration !== Infinity && !isToastPaused(t.id)}
+				{#if t.duration !== Infinity}
 					<div class="h-1 bg-black/20 pointer-events-none">
 						<div
-							class="h-full bg-white/40 origin-left"
-							style="animation: shrink {t.remainingTime}ms linear forwards"
+							class="h-full origin-left rtl:origin-right {isLightToast(t.type)
+								? 'bg-surface-900/35'
+								: 'bg-white/40'}"
+							style="animation: shrink {t.remainingTime}ms linear forwards; animation-play-state: {isToastPaused(
+								t.id
+							)
+								? 'paused'
+								: 'running'}"
 						></div>
 					</div>
 				{/if}

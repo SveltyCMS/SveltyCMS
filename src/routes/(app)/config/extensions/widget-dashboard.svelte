@@ -307,12 +307,9 @@ Features:
 				<div>
 					<h3 class="font-semibold text-current">{wd_error_heading()}</h3>
 					<p class="text-current">{error}</p>
-					<button
-						onclick={() => loadWidgets()}
-						class="mt-2 rounded bg-error-500 px-3 py-1 text-sm text-white hover:bg-error-600"
-					>
+					<Button variant="error" size="sm" onclick={() => loadWidgets()} class="mt-2">
 						{button_retry()}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>
@@ -353,15 +350,17 @@ Features:
 					inputClass="ps-10 pe-10"
 				/>
 				{#if searchQuery}
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onclick={() => (searchQuery = '')}
-						class="absolute inset-e-3 top-1/2 -translate-y-1/2 text-(--admin-text-muted) hover:text-(--admin-text-body)"
+						class="absolute inset-e-1.5 top-1/2 -translate-y-1/2 size-8 min-w-0 p-0! text-(--admin-text-muted) hover:text-(--admin-text-body)"
 						aria-label={wd_clear_search_aria()}
 						title={wd_clear_search()}
 					>
 						<iconify-icon icon="mdi:close-circle" width="18" aria-hidden="true"></iconify-icon>
-					</button>
+					</Button>
 				{/if}
 			</div>
 
@@ -380,10 +379,7 @@ Features:
 						<iconify-icon icon={filter.icon} width="16" aria-hidden="true"></iconify-icon>
 						<span>{filter.label}</span>
 						<span
-							class="rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none {activeFilter ===
-							filter.value
-								? 'bg-surface-900/15 text-surface-950'
-								: 'bg-surface-500/20 text-(--admin-text-body)'}"
+							class="rounded-full bg-current/15 px-1.5 py-0.5 text-[11px] font-semibold leading-none"
 						>
 							{filter.count}
 						</span>
@@ -415,17 +411,19 @@ Features:
 						{/if}
 					</p>
 					{#if searchQuery || activeFilter !== 'all'}
-						<button
+						<Button
+							variant="tertiary"
+							size="md"
 							onclick={() => {
 								searchQuery = '';
 								activeFilter = 'all';
 							}}
-							class="mt-6 inline-flex items-center gap-2 rounded bg-tertiary-600 px-6 py-3 text-sm font-medium text-white hover:bg-tertiary-700 focus:outline-none focus:ring-2 focus:ring-tertiary-500 focus:ring-offset-2"
+							class="mt-6"
+							leadingIcon="mdi:filter-off"
 							aria-label={wd_clear_all_filters_aria()}
 						>
-							<iconify-icon icon="mdi:filter-off" width="24" class="text-lg"></iconify-icon>
 							{wd_clear_all_filters()}
-						</button>
+						</Button>
 					{/if}
 				</div>
 			{:else}

@@ -53,20 +53,21 @@ Renders a group of fields, allowing for nested data structures.
 	const variantClasses = {
 		default: {
 			container: '',
-			header: 'border-b border-gray-200 bg-transparent dark:border-gray-700',
+			header: 'border-b border-surface-500/30 bg-transparent dark:border-surface-500/40',
 			content: 'bg-transparent pt-3'
 		},
 		card: {
 			container:
-				'rounded border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800',
-			header: 'rounded-t border-b border-gray-200 bg-gray-50 dark:border-gray-600 dark:bg-gray-700',
+				'rounded border border-surface-500/30 bg-white shadow-sm dark:border-surface-500/40 dark:bg-surface-800',
+			header:
+				'rounded-t border-b border-surface-500/30 bg-surface-500/10 dark:border-surface-600 dark:bg-surface-700',
 			content: 'p-4'
 		},
 		bordered: {
-			container: 'rounded border border-gray-300 dark:border-gray-600',
+			container: 'rounded border border-surface-500/30 dark:border-surface-600',
 			header:
-				'rounded-t border-b border-gray-300 bg-gray-100 dark:border-gray-600 dark:bg-gray-700',
-			content: 'rounded-b bg-white p-4 dark:bg-gray-800'
+				'rounded-t border-b border-surface-500/30 bg-surface-500/10 dark:border-surface-600 dark:bg-surface-700',
+			content: 'rounded-b bg-white p-4 dark:bg-surface-800'
 		}
 	};
 

@@ -72,10 +72,14 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 		...rest
 	}: Props = $props();
 
+	const uid = $props.id();
+	const titleId = $derived(title && !header ? `${uid}-title` : undefined);
+
 	const dialog = useDialog({
 		open: () => open,
 		onClose: () => (open = false),
-		ariaLabel: () => title,
+		ariaLabel: () => (titleId ? undefined : title),
+		ariaLabelledBy: () => titleId,
 		closeOnEsc: () => closeOnEsc,
 		closeOnOuterClick: () => closeOnOuterClick,
 		// svelte-ignore state_referenced_locally
@@ -106,16 +110,17 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 	const colorClasses: Record<string, string> = {
 		surface: 'bg-(--admin-bg-overlay) border-(--admin-border-default)',
 		primary:
-			'bg-primary-500/10 dark:bg-primary-500/10 border-primary-500/30 dark:border-primary-500/40',
+			'bg-[color-mix(in_srgb,var(--color-primary-500)_10%,var(--admin-bg-overlay))] border-primary-500/30 dark:border-primary-500/40',
 		secondary:
-			'bg-secondary-500/10 dark:bg-secondary-500/10 border-secondary-500/30 dark:border-secondary-500/40',
+			'bg-[color-mix(in_srgb,var(--color-secondary-500)_10%,var(--admin-bg-overlay))] border-secondary-500/30 dark:border-secondary-500/40',
 		tertiary:
-			'bg-tertiary-500/10 dark:bg-tertiary-500/10 border-tertiary-500/30 dark:border-tertiary-500/40',
+			'bg-[color-mix(in_srgb,var(--color-tertiary-500)_10%,var(--admin-bg-overlay))] border-tertiary-500/30 dark:border-tertiary-500/40',
 		success:
-			'bg-success-500/10 dark:bg-success-500/10 border-success-500/30 dark:border-surface-500/40',
+			'bg-[color-mix(in_srgb,var(--color-success-500)_10%,var(--admin-bg-overlay))] border-success-500/30 dark:border-success-500/40',
 		warning:
-			'bg-warning-500/10 dark:bg-warning-500/10 border-warning-500/30 dark:border-surface-500/40',
-		error: 'bg-error-500/10 dark:bg-error-500/10 border-error-500/30 dark:border-surface-500/40'
+			'bg-[color-mix(in_srgb,var(--color-warning-500)_10%,var(--admin-bg-overlay))] border-warning-500/30 dark:border-warning-500/40',
+		error:
+			'bg-[color-mix(in_srgb,var(--color-error-500)_10%,var(--admin-bg-overlay))] border-error-500/30 dark:border-error-500/40'
 	};
 </script>
 
@@ -125,6 +130,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 		bind:this={dialog.dialogEl}
 		onclick={dialog.onBackdropClick}
 		onkeydown={dialog.onKeydown}
+		oncancel={dialog.onCancel}
 		data-fullscreen={isFullscreen ? 'true' : undefined}
 		data-editor={isEditorShell ? 'true' : undefined}
 		class={cn(
@@ -172,10 +178,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 					{#if header}
 						{@render header()}
 					{:else}
-						<h3
-							id={title ? 'modal-title' : undefined}
-							class="h4 font-bold tracking-tight text-(--admin-text-body)"
-						>
+						<h3 id={titleId} class="h4 font-bold tracking-tight text-(--admin-text-body)">
 							{title}
 						</h3>
 					{/if}
@@ -183,7 +186,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 					<button
 						type="button"
 						onclick={() => (open = false)}
-						class="inline-flex size-10 md:size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-500/10 text-(--admin-text-muted) transition-colors hover:bg-surface-500/20 hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500"
+						class="inline-flex size-10 md:size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-500/10 text-(--admin-text-muted) transition-colors hover:bg-surface-500/20 hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 						aria-label="Close modal"
 					>
 						<iconify-icon icon="mingcute:close-line" class="text-xl"></iconify-icon>
@@ -242,8 +245,26 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 		}
 	}
 
+	@keyframes zoom-in {
+		from {
+			opacity: 0;
+			transform: scale(0.95);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
 	dialog[open] > div {
 		animation: zoom-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		dialog::backdrop,
+		dialog[open] > div {
+			animation: none;
+		}
 	}
 
 	dialog:focus {
@@ -271,12 +292,12 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 			max-height: 100dvh !important;
 			margin: 0 !important;
 			padding: 0 !important;
-			background: #1a1a1a !important;
+			background: var(--admin-bg-overlay) !important;
 			overflow: hidden !important;
 		}
 
 		:global(dialog[data-editor='true']::backdrop) {
-			background: #1a1a1a;
+			background: var(--admin-bg-overlay);
 			backdrop-filter: none;
 		}
 

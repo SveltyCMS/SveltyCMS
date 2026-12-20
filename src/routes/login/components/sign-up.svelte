@@ -305,6 +305,7 @@
 	onkeydown={(e) => e.key === 'Enter' && onClick?.()}
 	onpointerenter={handlePointerEnter}
 	tabindex={cardTabIndex}
+	style:background={brandedLogin && branding?.accentColor ? branding.accentColor : undefined}
 	class={[
 		baseClasses,
 		'focus-visible:outline-2 focus-visible:outline-primary-500',
@@ -329,7 +330,11 @@
 					'relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl rounded p-6 backdrop-blur',
 					brandedLogin && brandedVariant === 'elevated'
 						? 'bg-surface-900/95 shadow-xl border border-surface-500/40'
-						: 'bg-surface-900/0',
+						: brandedLogin && brandedVariant === 'bordered'
+							? 'bg-surface-900/90 border border-surface-500/40'
+							: brandedLogin && brandedVariant === 'flat'
+								? 'bg-surface-900/90'
+								: 'bg-surface-900/0',
 					active !== 1 && 'hide'
 				]}
 			>
@@ -434,7 +439,7 @@
 					/>
 					{#if isInviteEmailBound}
 						<span class="text-xs text-tertiary-500 dark:text-primary-500">
-							? Email pre-filled from invitation
+							Email pre-filled from invitation
 						</span>
 					{/if}
 
@@ -586,7 +591,7 @@
 										href={provider.authUrl}
 										data-preload="hover"
 										aria-label={`Sign up with ${provider.name}`}
-										class="w-10 h-10 p-0 flex items-center justify-center rounded-full border border-surface-500/30 hover:bg-surface-500/20 text-surface-900 dark:text-surface-100 transition-colors"
+										class="w-10 h-10 p-0 flex items-center justify-center rounded-full border border-surface-500/40 hover:bg-surface-800 text-white transition-colors"
 									>
 										<iconify-icon icon={provider.icon} width={22}></iconify-icon>
 									</a>
@@ -596,12 +601,12 @@
 
 						{#if !isInviteFlow && hasAdminUser && !hasExistingOAuthUsers}
 							<p class="mt-2 text-xs text-surface-400">
-								?? Note: Both email/password and Google OAuth registration require an invitation
-								token from an administrator.
+								Note: Both email/password and Google OAuth registration require an invitation token
+								from an administrator.
 							</p>
 						{:else if !isInviteFlow && hasExistingOAuthUsers}
 							<p class="mt-2 text-xs text-surface-400">
-								?? Note: New user registration requires an invitation token from an administrator.
+								Note: New user registration requires an invitation token from an administrator.
 							</p>
 						{/if}
 					{/if}

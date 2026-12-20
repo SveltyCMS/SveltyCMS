@@ -73,12 +73,14 @@ Features:
 			</h2>
 			<p class="mt-1 text-xs leading-relaxed text-tertiary-600 dark:text-primary-400">
 				{#if isCommerce}
-					Pick a country to fill currency, shop language, and a suggested tax rate. Edit every
-					value. Leave the country empty and no tax row is created. Suggested rates were checked on
-					5 October 2026. They are a starting point, not a tax ruling.
+					Pick a country to fill currency, shop language, and a suggested tax rate (defaults to
+					Germany / EUR). Edit every value. Leave the country empty and no tax row is created.
+					Suggested rates were checked on 5 October 2026. They are a starting point, not a tax
+					ruling.
 				{:else}
-					Pick a home country for regional defaults such as legal page templates and address
-					formats. Store currency and tax settings are only needed for commerce blueprints.
+					Pick a home country for regional defaults such as legal page templates and address formats
+					(defaults to Germany / EUR). Store currency and tax settings are only needed for commerce
+					blueprints.
 				{/if}
 			</p>
 		</div>

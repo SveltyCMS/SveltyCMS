@@ -89,7 +89,8 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 		onchange,
 		data_testid,
 		'aria-label': ariaLabelProp,
-		ariaLabel
+		ariaLabel,
+		...rest
 	}: Props = $props();
 
 	const fallbackId = generateId('select');
@@ -97,6 +98,7 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 	const errorId = $derived(error ? `${generatedId}-error` : undefined);
 	const descriptionId = $derived(description ? `${generatedId}-description` : undefined);
 	const effectiveAriaLabel = $derived(ariaLabelProp || ariaLabel || label || undefined);
+	const hasError = $derived(invalid || Boolean(error));
 
 	const describedBy = $derived([descriptionId, errorId].filter(Boolean).join(' ') || undefined);
 
@@ -129,19 +131,19 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 				{required}
 				bind:value
 				onchange={handleChange}
-				oninput={handleChange}
-				aria-invalid={invalid || !!error}
+				aria-invalid={hasError}
 				aria-describedby={describedBy}
 				aria-required={required}
 				data-testid={data_testid}
+				{...rest}
 				class={cn(
 					'peer block w-full appearance-none rounded-(--admin-radius-input) border bg-(--admin-bg-input) transition-all',
-					'focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-tertiary-500 dark:focus:border-primary-500',
+					'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus:border-(--admin-focus-ring)',
 					sizeTokens.height,
 					sizeTokens.text,
 					'pt-5 pb-1.5 px-3',
-					invalid
-						? 'border-error-500 focus:ring-error-500/20 focus:border-error-500'
+					hasError
+						? 'border-error-500 focus-visible:ring-error-500! focus:border-error-500!'
 						: 'border-(--admin-border-default)',
 					disabled && 'opacity-50 cursor-not-allowed'
 				)}
@@ -159,13 +161,13 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 			<label
 				for={generatedId}
 				class={cn(
-					'pointer-events-none absolute inset-s-3 origin-start transition-all duration-200',
+					'pointer-events-none absolute top-1/2 inset-s-3 origin-left rtl:origin-right transition-all duration-200',
 					'peer-focus:-translate-y-3.5 peer-focus:scale-75 peer-focus:text-tertiary-500 dark:peer-focus:text-primary-500',
 					value
 						? '-translate-y-3.5 scale-75 text-tertiary-500 dark:text-primary-500'
-						: 'top-1/2 -translate-y-1/2 text-(--admin-text-muted)',
+						: '-translate-y-1/2 text-(--admin-text-muted)',
 					sizeTokens.text,
-					invalid && 'text-error-500! peer-focus:text-error-500!'
+					hasError && 'text-error-500! peer-focus:text-error-500!'
 				)}
 			>
 				{label}
@@ -187,7 +189,7 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 		{#if label || labelSnippet}
 			<label
 				for={generatedId}
-				class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+				class={cn('text-sm font-medium leading-none', disabled && 'opacity-50 cursor-not-allowed')}
 			>
 				{#if labelSnippet}
 					{@render labelSnippet()}
@@ -208,20 +210,20 @@ and full accessibility. For search/filterable selects, use Combobox instead.
 				{required}
 				bind:value
 				onchange={handleChange}
-				oninput={handleChange}
-				aria-invalid={invalid || !!error}
+				aria-invalid={hasError}
 				aria-describedby={describedBy}
 				aria-required={required}
 				data-testid={data_testid}
+				{...rest}
 				class={cn(
 					'block w-full appearance-none rounded-(--admin-radius-input) border bg-(--admin-bg-input) transition-all',
-					'focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-tertiary-500 dark:focus:border-primary-500',
+					'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus:border-(--admin-focus-ring)',
 					sizeTokens.height,
 					sizeTokens.text,
 					sizeTokens.padding,
 					'pe-10',
-					invalid
-						? 'border-error-500 focus:ring-error-500/20 focus:border-error-500'
+					hasError
+						? 'border-error-500 focus-visible:ring-error-500! focus:border-error-500!'
 						: 'border-(--admin-border-default)',
 					disabled && 'opacity-50 cursor-not-allowed'
 				)}

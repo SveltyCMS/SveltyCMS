@@ -98,6 +98,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 	let installError = $state('');
 	let installSuccess = $state('');
 	let showConnectionStringHelper = $state(false);
+	let showRedisPassword = $state(false);
 	let showAtlasHelper = $state(true); // Collapsible Atlas helper
 	let showAdvanced = $state(false); // Collapsible Advanced options
 
@@ -221,6 +222,13 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 		clearDbTestError();
 		wizard.dbTestPassed = false;
 		wizard.successMessage = '';
+		showConnectionStringHelper = false;
+	}
+
+	function markRedisConfigEdited() {
+		setupStore.wizard.redisTestPassed = false;
+		setupStore.wizard.redisErrorMessage = '';
+		setupStore.wizard.lastRedisTestResult = null;
 	}
 
 	/**
@@ -254,6 +262,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 			// A pasted URI replaces every connection field: invalidate the probe and the
 			// driver state belonging to the previously selected engine.
 			markDbConfigEdited();
+			showConnectionStringHelper = true;
 			installSuccess = '';
 			installError = '';
 			if (!REPLICA_ENGINES.has(parsed.type)) {
@@ -462,7 +471,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						<li class="flex items-start gap-2">
 							<span class="text-tertiary-500 dark:text-primary-500">2.</span>
 							<span>
-								Copy the connection string: <code class="text-xs">
+								Copy the connection string: <code class="break-all text-xs">
 									mongodb+srv://username:password@cluster0.abcde.mongodb.net/
 								</code>
 							</span>
@@ -896,7 +905,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 		<div
 			class={[
 				'mt-6 flex flex-col rounded border-s-4 p-0 text-sm overflow-hidden',
-				wizard.successMessage && 'border-primary-500',
+				wizard.successMessage && 'border-success-500',
 				wizard.errorMessage && 'border-error-500'
 			]}
 			aria-live="polite"
@@ -904,8 +913,10 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 		>
 			<div
 				class="flex items-center gap-2 px-4 py-3 {wizard.successMessage
-					? 'bg-success-500/10 text-primary-600 dark:text-primary-400'
-					: ''} {wizard.errorMessage ? 'bg-error-500/10 text-error-600 dark:text-error-400' : ''}"
+					? 'bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
+					: ''} {wizard.errorMessage
+					? 'bg-error-500/10 text-error-600 dark:bg-error-900/20 dark:text-error-400'
+					: ''}"
 			>
 				<svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					{#if wizard.successMessage}
@@ -963,9 +974,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				</div>
 			</div>
 			{#if wizard.showDbDetails && wizard.lastDbTestResult}
-				<div
-					class="border-t border-(--admin-border-default) bg-secondary-500/50 text-xs dark:bg-(--admin-bg-sidebar)"
-				>
+				<div class="border-t border-(--admin-border-default) bg-(--admin-bg-chip) text-xs">
 					<div class="grid grid-cols-2 gap-x-4 gap-y-2 p-4 sm:grid-cols-3 lg:grid-cols-6">
 						<div class="flex flex-col">
 							<span
@@ -1043,7 +1052,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					</div>
 					{#if !wizard.lastDbTestResult.success && wizard.lastDbTestResult.hint}
 						<div
-							class="border-t border-(--admin-border-default) p-4 bg-warning-500/30 dark:bg-warning-900/10"
+							class="border-t border-(--admin-border-default) bg-warning-500/10 p-4 dark:bg-warning-900/20"
 						>
 							<div
 								class="flex items-center gap-2 font-bold text-warning-600 dark:text-warning-400 mb-2"
@@ -1071,7 +1080,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 	<!-- Redis Caching (moved from the System step) -->
 	<section id="redis-section" class="mt-6 border-t border-(--admin-border-default) pt-4">
 		<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-4">
-			<div class="flex items-center justify-between gap-4">
+			<div class="flex flex-wrap items-center justify-between gap-4">
 				<Checkbox
 					bind:checked={systemSettings.useRedis}
 					label="Enable Redis Caching"
@@ -1092,7 +1101,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				{#if systemSettings.useRedis}
 					{#if setupStore.wizard.redisTestPassed}
 						<span
-							class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-primary-500"
+							class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-500/10 px-2.5 py-1 text-xs font-semibold text-success-500 dark:bg-success-900/20 dark:text-success-400"
 						>
 							<iconify-icon icon="mdi:check-circle" width="14"></iconify-icon>
 							Connected
@@ -1114,6 +1123,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						<Input
 							id="redis-host"
 							bind:value={systemSettings.redisHost}
+							oninput={markRedisConfigEdited}
 							type="text"
 							data-1p-ignore
 							label="Redis Host"
@@ -1122,20 +1132,39 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						<Input
 							id="redis-port"
 							bind:value={systemSettings.redisPort}
+							oninput={markRedisConfigEdited}
 							type="text"
 							data-1p-ignore
 							label="Redis Port"
 							placeholder="6379"
 						/>
-						<Input
-							id="redis-password"
-							bind:value={systemSettings.redisPassword}
-							type="password"
-							autocomplete="new-password"
-							data-1p-ignore
-							label="Redis Password (Optional)"
-							placeholder="••••••••"
-						/>
+						<div class="relative">
+							<Input
+								id="redis-password"
+								bind:value={systemSettings.redisPassword}
+								oninput={markRedisConfigEdited}
+								type={showRedisPassword ? 'text' : 'password'}
+								autocomplete="new-password"
+								data-1p-ignore
+								label="Redis Password (Optional)"
+								placeholder="••••••••"
+								inputClass="pe-10"
+							/>
+							<Button
+								variant="ghost"
+								type="button"
+								onclick={() => (showRedisPassword = !showRedisPassword)}
+								class="absolute! inset-e-0 bottom-0 h-10 min-w-10 p-0!"
+								aria-label={showRedisPassword ? 'Hide Redis password' : 'Show Redis password'}
+							>
+								<iconify-icon
+									icon={showRedisPassword ? 'mdi:eye-off' : 'mdi:eye'}
+									width="18"
+									height="18"
+									aria-hidden="true"
+								></iconify-icon>
+							</Button>
+						</div>
 					</div>
 
 					<div class="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -1143,11 +1172,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 							variant={setupStore.wizard.redisTestPassed ? 'primary' : 'tertiary'}
 							type="button"
 							onclick={setupStore.testRedisConnection}
-							aria-label="test-redis-connection"
-							disabled={setupStore.wizard.isLoading}
+							aria-label="Test Redis connection"
+							disabled={setupStore.wizard.isTestingRedis}
 							class="flex w-full items-center justify-center gap-2 rounded"
 						>
-							{#if setupStore.wizard.isLoading}
+							{#if setupStore.wizard.isTestingRedis}
 								<iconify-icon icon="line-md:loading-twotone-loop" width="16"></iconify-icon>
 								<span>Testing Connection...</span>
 							{:else if setupStore.wizard.redisTestPassed}
@@ -1159,10 +1188,10 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 							{/if}
 						</Button>
 
-						{#if setupStore.wizard.errorMessage && !setupStore.wizard.redisTestPassed}
-							<p class="flex items-center gap-1.5 text-xs font-medium text-error-500">
+						{#if setupStore.wizard.redisErrorMessage && !setupStore.wizard.redisTestPassed}
+							<p class="flex items-center gap-1.5 text-xs font-medium text-error-500" role="alert">
 								<iconify-icon icon="mdi:alert-circle" width="16"></iconify-icon>
-								{setupStore.wizard.errorMessage}
+								{setupStore.wizard.redisErrorMessage}
 							</p>
 						{/if}
 					</div>

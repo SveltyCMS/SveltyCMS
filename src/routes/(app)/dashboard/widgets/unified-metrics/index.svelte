@@ -357,7 +357,7 @@
 										</div>
 									</div>
 									<div class="rounded bg-(--admin-bg-chip) p-2">
-										<div class="font-mono text-sm font-semibold tabular-nums text-purple-500">
+										<div class="font-mono text-sm font-semibold tabular-nums text-secondary-500">
 											{m.security.cspViolations}
 										</div>
 										<div class="text-[10px] text-(--admin-text-muted)">{widget_unified_csp()}</div>

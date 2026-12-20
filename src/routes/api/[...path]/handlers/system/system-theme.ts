@@ -8,12 +8,63 @@ import { AppError } from "@utils/error-handling";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { rawResponse, successResponse, validateRequestBody } from "../base";
-import { any, minLength, object, optional, pipe, string } from "valibot";
+import {
+  any,
+  boolean,
+  literal,
+  minLength,
+  object,
+  optional,
+  pipe,
+  record,
+  string,
+  union,
+} from "valibot";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadAdminThemeServiceModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/core/admin-theme-service"),
 );
+
+const SaveAdminThemeSchema = object({
+  id: optional(string()),
+  name: optional(string()),
+  density: optional(union([literal("compact"), literal("cozy"), literal("spacious")])),
+  variant: optional(union([literal("flat"), literal("bordered"), literal("elevated")])),
+  accentMode: optional(string()),
+  role: optional(string()),
+  themeName: optional(string()),
+  customCss: optional(string()),
+  presetSource: optional(string()),
+  features: optional(
+    object({
+      stickyActionBar: optional(boolean()),
+      collapsibleSidebar: optional(boolean()),
+      brandedLogin: optional(boolean()),
+      highContrastMode: optional(boolean()),
+      reducedMotion: optional(boolean()),
+      layoutRegions: optional(record(string(), string())),
+    }),
+  ),
+  layoutState: optional(
+    record(string(), union([literal("full"), literal("hidden"), literal("compact")])),
+  ),
+  lockedSettings: optional(
+    object({
+      density: optional(boolean()),
+      variant: optional(boolean()),
+      reducedMotion: optional(boolean()),
+      highContrast: optional(boolean()),
+      layoutState: optional(boolean()),
+      themeId: optional(boolean()),
+    }),
+  ),
+});
+
+const UpdateThemeSchema = object({
+  themeId: pipe(string(), minLength(1, "themeId is required")),
+  customCss: optional(string()),
+});
 
 const ImportPresetSchema = object({
   presetJson: pipe(string(), minLength(1, "presetJson is required")),
@@ -52,9 +103,12 @@ export async function handleThemeRoutes(
     return json(theme ?? {});
   }
   if (action === "admin-theme" && request.method === "POST") {
-    const body = await request.json();
+    const body = await validateRequestBody(event, SaveAdminThemeSchema);
     const { adminThemeService } = await loadAdminThemeServiceModule();
-    const result = await adminThemeService.saveAdminTheme(body, tenantId);
+    const result = await adminThemeService.saveAdminTheme(
+      body as Parameters<typeof adminThemeService.saveAdminTheme>[0],
+      tenantId,
+    );
     return successResponse(event, result);
   }
   if (action === "admin-theme" && request.method === "DELETE") {
@@ -110,20 +164,18 @@ export async function handleThemeRoutes(
     return rawResponse(event, theme);
   }
   if (action === "update-theme" && request.method === "POST") {
-    const { themeId, customCss } = await request.json();
-    if (!themeId) throw new AppError("themeId is required", 400);
-    const { sanitizeCss } = await loadAdminThemeServiceModule();
-    const sanitizedCss = typeof customCss === "string" ? sanitizeCss(customCss) : undefined;
-    const result = await cms.db.system.themes.update(themeId as DatabaseId, {
-      customCss: sanitizedCss,
-    });
-    if (!result.success || !result.data)
-      throw new AppError("Theme update failed or theme not found", 404);
-    await themeManager.refresh();
-    return successResponse(event, result.data);
+    const { themeId, customCss } = await validateRequestBody(event, UpdateThemeSchema);
+    const { adminThemeService, sanitizeCss } = await loadAdminThemeServiceModule();
+    const sanitizedCss = typeof customCss === "string" ? sanitizeCss(customCss) : "";
+    const saved = await adminThemeService.saveAdminTheme(
+      { customCss: sanitizedCss },
+      tenantId,
+      themeId,
+    );
+    return successResponse(event, saved);
   }
   if (action === "set-default" && request.method === "POST") {
-    const { themeId } = await request.json();
+    const { themeId } = await validateRequestBody(event, ThemeIdSchema);
     await cms.db.system.themes.setDefault(themeId as DatabaseId);
     return successResponse(event, { success: true });
   }

@@ -168,14 +168,18 @@ Features:
 	 * below — the list keeps its own scroller, so every option stays reachable.
 	 */
 	let pickerPlacement = $state<'bottom' | 'top'>('bottom');
-	function openSystemPicker(anchor?: HTMLElement) {
+	function computePickerPlacement(anchor?: HTMLElement): 'bottom' | 'top' {
 		if (anchor && typeof window !== 'undefined') {
 			const rect = anchor.getBoundingClientRect();
 			const needed = 260; // search field + max-h-48 list + panel padding + gap
 			const spaceBelow = window.innerHeight - rect.bottom;
 			const spaceAbove = rect.top;
-			pickerPlacement = spaceBelow < needed && spaceAbove > spaceBelow ? 'top' : 'bottom';
+			return spaceBelow < needed && spaceAbove > spaceBelow ? 'top' : 'bottom';
 		}
+		return 'bottom';
+	}
+	function openSystemPicker(anchor?: HTMLElement) {
+		pickerPlacement = computePickerPlacement(anchor);
 		showSystemPicker = true;
 		queueMicrotask(() => document.getElementById('system-lang-search')?.focus());
 	}
@@ -231,7 +235,8 @@ Features:
 	}
 	let showContentPicker = $state(false);
 	let contentPickerSearch = $state('');
-	function openContentPicker() {
+	function openContentPicker(anchor?: HTMLElement) {
+		pickerPlacement = computePickerPlacement(anchor);
 		showContentPicker = true;
 		queueMicrotask(() => document.getElementById('content-lang-search')?.focus());
 	}
@@ -625,7 +630,7 @@ Features:
 											<Button
 												variant="transparent"
 												type="button"
-												class="flex w-full! items-center justify-between! rounded px-2! py-1! h-auto! text-start text-xs font-normal! hover:bg-tertiary-500/10 dark:hover:bg-tertiary-500 dark:bg-primary-500/10"
+												class="flex w-full! items-center justify-between! rounded px-2! py-1! h-auto! text-start text-xs font-normal! hover:bg-tertiary-500/10 dark:hover:bg-primary-500/10"
 												onclick={() => addSystemLanguage(sug.code)}
 												aria-label="Add language: {sug.name}"
 											>
@@ -728,7 +733,7 @@ Features:
 							<Button
 								variant="surface"
 								type="button"
-								onclick={openContentPicker}
+								onclick={(e) => openContentPicker(e.currentTarget as HTMLElement)}
 								aria-label={setup_aria_add_content_language()}
 								aria-haspopup="dialog"
 								aria-expanded={showContentPicker}
@@ -743,7 +748,10 @@ Features:
 							{#if showContentPicker}
 								<div
 									id="content-lang-picker"
-									class="absolute inset-s-0 top-full z-20 mt-2 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-xl"
+									class="absolute inset-s-0 z-20 w-64 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-xl {pickerPlacement ===
+									'top'
+										? 'bottom-full mb-2'
+										: 'top-full mt-2'}"
 									role="dialog"
 									aria-label={setup_aria_add_content_language()}
 									tabindex="-1"
@@ -767,7 +775,7 @@ Features:
 											<Button
 												variant="transparent"
 												type="button"
-												class="flex w-full! items-center justify-between! rounded px-2! py-1! h-auto! text-start text-xs font-normal! hover:bg-tertiary-500/10 dark:hover:bg-tertiary-500 dark:bg-primary-500/10"
+												class="flex w-full! items-center justify-between! rounded px-2! py-1! h-auto! text-start text-xs font-normal! hover:bg-tertiary-500/10 dark:hover:bg-primary-500/10"
 												onclick={() => addContentLanguage(sug.code)}
 												aria-label="Add content language: {sug.name}"
 											>
@@ -859,7 +867,7 @@ Features:
 
 		<!-- Cloudflare CDN — collapsible (default collapsed; auto-expands for cloud storage) -->
 		<section class="space-y-4 border-t border-(--admin-border-default) pt-4">
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				<Button
 					variant="transparent"
 					type="button"
@@ -886,7 +894,7 @@ Features:
 				</SystemTooltip>
 				{#if systemSettings.mediaStorageType !== 'local'}
 					<span
-						class="ms-auto flex items-center gap-1 rounded border border-warning-500/50 bg-warning-500/50 px-2 py-1 text-[11px] font-normal text-warning-600 dark:border-warning-500/40 dark:bg-warning-900/20 dark:text-warning-400"
+						class="ms-auto flex items-center gap-1 rounded border border-warning-500/30 bg-warning-500/10 px-2 py-1 text-[11px] font-normal text-warning-500 dark:border-warning-500/40 dark:bg-warning-900/20 dark:text-warning-400"
 						role="status"
 					>
 						<iconify-icon icon="mdi:information-outline" width="14" aria-hidden="true"
@@ -995,7 +1003,7 @@ Features:
 					<button
 						type="button"
 						role="radio"
-						aria-checked={selected}
+						aria-checked={Boolean(selected)}
 						data-testid={`setup-theme-preset-${preset.id}`}
 						onclick={() => (systemSettings.themePreset = preset.id as BuiltinThemePresetId)}
 						class="flex flex-col items-start gap-2 rounded border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) {selected

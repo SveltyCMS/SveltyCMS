@@ -54,7 +54,7 @@ Multi-line text input with label, error state, and AdminTheme radius integration
 	const theme = getThemeContext();
 
 	const baseStyles =
-		'flex min-h-[80px] w-full border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm ring-offset-background placeholder:text-surface-600 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) disabled:cursor-not-allowed disabled:bg-(--admin-bg-input-disabled) disabled:opacity-50 transition-all duration-200 resize-y';
+		'flex min-h-[80px] w-full border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm ring-offset-(--admin-bg-page) placeholder:text-surface-600 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) disabled:cursor-not-allowed disabled:bg-(--admin-bg-input-disabled) disabled:opacity-50 transition-all duration-200 resize-y';
 
 	const errorStyles = 'border-error-500 focus-visible:ring-error-500';
 
@@ -75,7 +75,8 @@ Multi-line text input with label, error state, and AdminTheme radius integration
 		<label
 			for={id}
 			class={cn(
-				'text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
+				'text-sm font-medium leading-none',
+				rest.disabled && 'opacity-50 cursor-not-allowed',
 				labelClass
 			)}
 		>

@@ -719,7 +719,11 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 					'relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl overflow-y-auto rounded p-6 backdrop-blur',
 					brandedLogin && brandedVariant === 'elevated'
 						? 'bg-white shadow-xl border border-surface-500/30'
-						: 'bg-white/0',
+						: brandedLogin && brandedVariant === 'bordered'
+							? 'bg-white/95 border border-surface-500/30'
+							: brandedLogin && brandedVariant === 'flat'
+								? 'bg-white/95'
+								: 'bg-white/0',
 					active !== 0 && 'hide'
 				]}
 			>

@@ -335,7 +335,7 @@ It provides the following functionality:
 										onDrop: (s) => handleRoleDrop(s as DragDropState<Role & { id: string }>)
 									},
 									direction: 'vertical' as const,
-									attributes: { dragOverClass: 'bg-secondary-200' }
+									attributes: { dragOverClass: 'bg-tertiary-500/10 dark:bg-primary-500/10' }
 								}))}
 								data-role-id={role.id}
 								tabindex="0"
@@ -343,14 +343,14 @@ It provides the following functionality:
 							>
 								<div class="flex items-center justify-between gap-2">
 									<div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
-										<div
-											class="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-surface-300 dark:hover:bg-surface-600 shrink-0"
-											role="button"
-											tabindex="0"
+										<button
+											type="button"
+											class="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-surface-300 dark:hover:bg-surface-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) shrink-0"
 											aria-label={access_roles_drag_aria({ name: role.name })}
 										>
-											<iconify-icon icon="mdi:drag" width={20}></iconify-icon>
-										</div>
+											<iconify-icon icon="mdi:drag-vertical" width={20} aria-hidden="true"
+											></iconify-icon>
+										</button>
 
 										{#if !role.isAdmin}
 											<Checkbox

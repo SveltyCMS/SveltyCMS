@@ -150,7 +150,7 @@
 							</button>
 							<button
 								type="button"
-								class="me-1 shrink-0 rounded-(--admin-radius-button) p-0.5 text-surface-400 hover:bg-error-500/10 hover:text-error-500"
+								class="me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-(--admin-radius-button) text-surface-400 hover:bg-error-500/10 hover:text-error-500 max-sm:size-10"
 								aria-label="Delete view {view.name}"
 								onclick={(e) => handleDelete(view.id, e)}
 							>

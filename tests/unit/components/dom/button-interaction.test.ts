@@ -78,7 +78,7 @@ describe("Button (client interaction)", () => {
       const link = target.querySelector("a");
       expect(link).toBeInTheDocument();
       expect(link).toHaveAttribute("href", "/dashboard");
-      expect(link).toHaveAttribute("role", "button");
+      expect(link).not.toHaveAttribute("role", "button");
       expect(target.querySelector("button")).not.toBeInTheDocument();
     } finally {
       cleanup();

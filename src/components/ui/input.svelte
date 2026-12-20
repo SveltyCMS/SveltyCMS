@@ -101,7 +101,7 @@ corner-shape angled corners.
 	const theme = getThemeContext();
 
 	const baseInputStyles =
-		'flex h-10 w-full border border-(--admin-border-default) bg-(--admin-bg-input) text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-surface-600 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) disabled:cursor-not-allowed disabled:bg-(--admin-bg-input-disabled) disabled:opacity-50 transition-all duration-200 appearance-none';
+		'flex h-10 w-full border border-(--admin-border-default) bg-(--admin-bg-input) text-sm ring-offset-(--admin-bg-page) file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-surface-600 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) disabled:cursor-not-allowed disabled:bg-(--admin-bg-input-disabled) disabled:opacity-50 transition-all duration-200 appearance-none';
 
 	const errorInputStyles = 'border-error-500 focus-visible:ring-error-500';
 
@@ -158,7 +158,8 @@ corner-shape angled corners.
 		<label
 			for={id}
 			class={cn(
-				'text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
+				'text-sm font-medium leading-none',
+				rest.disabled && 'opacity-50 cursor-not-allowed',
 				labelClass
 			)}
 		>

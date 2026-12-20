@@ -64,13 +64,27 @@ reveal after position calculation prevents layout flash.
 		...rest
 	}: Props = $props();
 
-	let open = $state(false);
+	let openByHover = $state(false);
+	let openByFocus = $state(false);
+	const open = $derived(openByHover || openByFocus);
+	let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
 	let referenceEl = $state<HTMLElement | null>(null);
 	let floatingEl = $state<HTMLElement | null>(null);
 	let arrowEl = $state<HTMLElement | null>(null);
 	let hasFocusableDescendant = $state(false);
 	const uid = $props.id();
 	const tooltipId = `tooltip-${uid}`;
+
+	function updateDescribedBy(el: Element, id: string, add: boolean) {
+		const parts = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+		const next = add
+			? parts.includes(id)
+				? parts
+				: [...parts, id]
+			: parts.filter((p) => p !== id);
+		if (next.length) el.setAttribute('aria-describedby', next.join(' '));
+		else el.removeAttribute('aria-describedby');
+	}
 
 	const placement = $derived(positioning.placement ?? 'top');
 	const gutter = $derived(positioning.gutter ?? 8);
@@ -99,21 +113,22 @@ reveal after position calculation prevents layout flash.
 	});
 
 	$effect(() => {
-		if (referenceEl) {
-			const focusable = referenceEl.querySelectorAll(
-				'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-			);
-			hasFocusableDescendant = focusable.length > 0;
-			if (hasFocusableDescendant) {
-				for (const el of focusable) {
-					if (open && hasContent) {
-						el.setAttribute('aria-describedby', tooltipId);
-					} else {
-						el.removeAttribute('aria-describedby');
-					}
-				}
+		if (!referenceEl) return;
+		const focusable = referenceEl.querySelectorAll(
+			'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+		);
+		hasFocusableDescendant = focusable.length > 0;
+		const attach = open && hasContent;
+		if (hasFocusableDescendant) {
+			for (const el of focusable) {
+				updateDescribedBy(el, tooltipId, attach);
 			}
 		}
+		return () => {
+			for (const el of focusable) {
+				updateDescribedBy(el, tooltipId, false);
+			}
+		};
 	});
 
 	const activeTabindex = $derived(
@@ -150,68 +165,99 @@ reveal after position calculation prevents layout flash.
 		return `left: ${floating.arrowX - half}px; top: ${floating.arrowY - half}px;`;
 	});
 
-	// Only one tooltip may be open at a time: when the pointer moves onto any
-	// element outside this trigger, close — otherwise focus/click-opened
-	// tooltips linger next to neighbouring controls (setup header showed two
-	// tooltips when moving from the theme toggle to the language/a11y buttons).
+	// Clear hover-opened tooltip when pointer moves outside trigger AND tooltip
+	// (keeps focus-opened tooltips open until blur or Escape).
 	$effect(() => {
-		if (!open) return;
+		if (!openByHover) return;
 		const handler = (e: MouseEvent) => {
 			const target = e.target as Node | null;
-			if (referenceEl && target && !referenceEl.contains(target)) hide();
+			if (target && !referenceEl?.contains(target) && !floatingEl?.contains(target)) {
+				openByHover = false;
+			}
 		};
 		document.addEventListener('mouseover', handler, { capture: true });
 		return () => document.removeEventListener('mouseover', handler, { capture: true });
 	});
 
-	// A modal <dialog> (showModal) lives in the browser top layer, above any z-index.
-	// Portal into the open dialog that contains the trigger so the tooltip joins that
-	// layer instead of rendering behind the modal. The <dialog> has no transform, so
-	// `position: fixed` inside it still resolves against the viewport.
 	let portalTarget = $state<HTMLElement | string>('body');
 
-	$effect(() => {
-		if (open && !hasContent) {
-			open = false;
+	function clearHoverTimer() {
+		if (hoverCloseTimer) {
+			clearTimeout(hoverCloseTimer);
+			hoverCloseTimer = null;
 		}
+	}
+
+	function hide() {
+		clearHoverTimer();
+		openByHover = false;
+		openByFocus = false;
+	}
+
+	function preparePortal() {
+		portalTarget = (referenceEl?.closest('dialog[open]') as HTMLElement | null) ?? 'body';
+	}
+
+	function onHoverEnter() {
+		if (disabled || !hasContent) return;
+		clearHoverTimer();
+		preparePortal();
+		openByHover = true;
+	}
+
+	function onHoverLeave() {
+		clearHoverTimer();
+		hoverCloseTimer = setTimeout(() => {
+			openByHover = false;
+			hoverCloseTimer = null;
+		}, 100);
+	}
+
+	function onFocusIn() {
+		if (disabled || !hasContent) return;
+		preparePortal();
+		openByFocus = true;
+	}
+
+	function onFocusOut() {
+		openByFocus = false;
+	}
+
+	$effect(() => {
+		if (open && (!hasContent || disabled)) hide();
 	});
 
-	// A disabled trigger may become disabled while open (e.g. the grid size changes).
-	$effect(() => {
-		if (disabled && open) open = false;
-	});
+	$effect(() => () => clearHoverTimer());
 
 	// Escape closes this tooltip through the shared dispatcher: only open tooltips
 	// register, so an idle page carries no per-instance window listener.
 	$effect(() => {
 		if (!open) return;
-		return registerTooltipEscape(() => {
-			open = false;
-		});
+		return registerTooltipEscape(hide);
 	});
 
-	function show() {
-		if (disabled || !hasContent) return;
-		portalTarget = (referenceEl?.closest('dialog[open]') as HTMLElement | null) ?? 'body';
-		open = true;
-	}
-	function hide() {
-		open = false;
-	}
+	const wrapperDescribedBy = $derived(
+		[
+			typeof rest['aria-describedby'] === 'string' ? rest['aria-describedby'] : '',
+			open && hasContent && !hasFocusableDescendant ? tooltipId : ''
+		]
+			.filter(Boolean)
+			.join(' ') || undefined
+	);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	bind:this={referenceEl}
 	class={cn('inline-flex shrink-0', triggerClass)}
-	onmouseenter={show}
-	onmouseleave={hide}
-	onfocusin={show}
-	onfocusout={hide}
-	aria-describedby={open && hasContent && !hasFocusableDescendant ? tooltipId : undefined}
+	onmouseenter={onHoverEnter}
+	onmouseleave={onHoverLeave}
+	onfocusin={onFocusIn}
+	onfocusout={onFocusOut}
 	tabindex={activeTabindex}
 	role={activeRole}
 	{...rest}
+	aria-describedby={wrapperDescribedBy}
 >
 	{#if children}
 		{@render children()}
@@ -220,12 +266,15 @@ reveal after position calculation prevents layout flash.
 
 {#if open && hasContent}
 	<Portal target={portalTarget}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			bind:this={floatingEl}
 			id={tooltipId}
 			role="tooltip"
+			onmouseenter={onHoverEnter}
+			onmouseleave={onHoverLeave}
 			class={cn(
-				'z-300 pointer-events-none overflow-visible rounded-(--admin-radius-input) px-2.5 py-1.5 text-xs font-medium shadow-xl fixed',
+				'z-300 overflow-visible rounded-(--admin-radius-input) px-2.5 py-1.5 text-xs font-medium shadow-xl fixed',
 				'bg-(--admin-bg-tooltip) text-(--admin-text-tooltip)',
 				'transition-opacity duration-150',
 				!floating.positionCalculated ? 'opacity-0' : 'opacity-100',

@@ -55,7 +55,7 @@
 	<button
 		onkeydown={handleKeydown}
 		onclick={handleIconClick}
-		aria-checked={checked ? 'true' : 'false'}
+		aria-checked={Boolean(checked)}
 		aria-label={checkboxLabel || table_toggle_selection()}
 		role="checkbox"
 		class="mx-auto flex h-6.5 w-6.5 items-center justify-center rounded border-[3px] bg-white dark:bg-transparent
@@ -64,7 +64,7 @@
 			: iconStatus === StatusTypes.publish
 				? 'border-tertiary-500 dark:border-primary-500'
 				: iconStatus === StatusTypes.schedule
-					? 'border-pink-500'
+					? 'border-tertiary-500 dark:border-primary-500'
 					: 'border-surface-500/40'}
 						{!iconStatus ? 'dark:border-surface-400' : ''}"
 	>

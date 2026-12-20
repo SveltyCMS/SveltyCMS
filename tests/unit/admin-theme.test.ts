@@ -99,16 +99,16 @@ describe("AdminTheme", () => {
     const spacious = new AdminTheme({ density: "spacious" });
 
     expect(compact.radiusCard).toBe("6px");
-    expect(cozy.radiusCard).toBe("0.75rem");
+    expect(cozy.radiusCard).toBe("0.375rem");
     expect(spacious.radiusCard).toBe("16px");
 
     expect(compact.radiusInput).toBe("4px");
     expect(cozy.radiusInput).toBe("0.375rem");
     expect(spacious.radiusInput).toBe("10px");
 
-    expect(compact.radiusButton).toBe("0.125rem");
-    expect(cozy.radiusButton).toBe("0.25rem");
-    expect(spacious.radiusButton).toBe("0.625rem");
+    expect(compact.radiusButton).toBe("2px");
+    expect(cozy.radiusButton).toBe("0.375rem");
+    expect(spacious.radiusButton).toBe("10px");
   });
 
   it("should default features to DEFAULT_THEME_FEATURES", () => {
@@ -331,10 +331,10 @@ describe("AdminTheme SSR propagation", () => {
     expect(body).toContain("padding-inline-start: 12.8px;");
     expect(body).toContain("padding-inline-end: 12.8px;");
     expect(body).toContain("gap: 6.4px;");
-    expect(body).toContain("border-radius: var(--admin-radius-button, 0.25rem);");
+    expect(body).toContain("border-radius: var(--admin-radius-button, 0.375rem);");
 
     // Card styling
-    expect(body).toContain("border-radius: var(--admin-radius-card, 0.75rem);");
+    expect(body).toContain("border-radius: var(--admin-radius-card, 0.375rem);");
     expect(body).toContain("border-width: var(--admin-border-width, 1px);");
     expect(body).toContain("box-shadow: var(--admin-shadow-elevation");
 

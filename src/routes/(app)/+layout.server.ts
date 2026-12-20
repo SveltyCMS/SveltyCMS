@@ -226,10 +226,15 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       customCss?: string;
       adminTheme: import("@src/services/core/admin-theme-service").StoredAdminTheme;
     } | null = null;
-    const themePresetLocked = Boolean(
-      (safeTheme as { config?: { adminTheme?: { lockedSettings?: { themeId?: boolean } } } } | null)
-        ?.config?.adminTheme?.lockedSettings?.themeId,
-    );
+    const lockedSettings: import("@src/utils/theme-merge").AdminLockedSettings =
+      (
+        safeTheme as {
+          config?: {
+            adminTheme?: { lockedSettings?: import("@src/utils/theme-merge").AdminLockedSettings };
+          };
+        } | null
+      )?.config?.adminTheme?.lockedSettings ?? {};
+    const themePresetLocked = Boolean(lockedSettings.themeId);
     try {
       const summaries = await adminThemeService.listThemes(tenantId);
       availableThemes = summaries.map((t) => ({
@@ -259,6 +264,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       theme: safeTheme,
       availableThemes,
       themePresetLocked,
+      lockedSettings,
       userThemeOverride,
       tenantId,
       isAdmin: !!locals.isAdmin,
@@ -312,7 +318,13 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         isDefault: boolean;
       }>,
       themePresetLocked: false,
-      userThemeOverride: null as { id: string; name: string; customCss?: string } | null,
+      lockedSettings: {} as import("@src/utils/theme-merge").AdminLockedSettings,
+      userThemeOverride: null as {
+        id: string;
+        name: string;
+        customCss?: string;
+        adminTheme?: import("@src/services/core/admin-theme-service").StoredAdminTheme;
+      } | null,
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia: !!locals.isAdmin,

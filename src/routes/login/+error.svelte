@@ -175,7 +175,7 @@
 			<div class="flex flex-col items-center gap-4 sm:flex-row">
 				<a
 					href="/login"
-					class="inline-flex items-center gap-2 rounded-full bg-linear-to-br from-error-700 via-error-600 to-error-700 px-8 py-4 font-bold uppercase text-white shadow-xl transition-all hover:scale-105 hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-error-500/50 focus:ring-offset-2 focus:ring-offset-surface-900"
+					class="inline-flex items-center gap-2 rounded-full bg-error-500 px-8 py-4 font-bold uppercase text-white shadow-xl transition-all hover:scale-105 hover:bg-error-600 hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-error-500/50 focus:ring-offset-2 focus:ring-offset-surface-900"
 				>
 					<svg
 						class="h-5 w-5 rtl:scale-x-[-1]"
@@ -209,6 +209,7 @@
 				</a>
 
 				<button
+					type="button"
 					onclick={() => window.history.back()}
 					class="inline-flex items-center gap-2 rounded-full border-2 border-surface-500 bg-transparent px-8 py-4 font-bold uppercase text-white transition-all hover:border-white hover:bg-white/10 focus:outline-none focus:ring-4 focus:ring-surface-500/50 focus:ring-offset-2 focus:ring-offset-surface-900"
 				>

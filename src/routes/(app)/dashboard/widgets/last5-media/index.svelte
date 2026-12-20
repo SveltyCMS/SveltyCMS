@@ -90,7 +90,7 @@
 	}
 
 	function fileColor(f: MediaFile): string {
-		if (isImage(f)) return 'text-purple-500 dark:text-purple-400';
+		if (isImage(f)) return 'text-secondary-500 dark:text-secondary-400';
 		if (isVideo(f)) return 'text-error-500 dark:text-error-400';
 		return 'text-(--admin-text-muted)';
 	}

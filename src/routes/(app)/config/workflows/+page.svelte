@@ -882,10 +882,7 @@ Professional free-form canvas with:
 		{/snippet}
 		<div class="-mt-1 flex min-h-0 flex-1 flex-col gap-2 sm:mt-0 sm:gap-4 pb-1">
 			<!-- Toolbar (collapsible on mobile) -->
-			<AdminCard
-				class="shrink-0 border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 sm:p-4 shadow-sm"
-				data-testid="workflow-toolbar"
-			>
+			<AdminCard class="shrink-0 p-2.5 sm:p-4" data-testid="workflow-toolbar">
 				<button
 					type="button"
 					onclick={() => (detailsOpen = !detailsOpen)}
@@ -1124,7 +1121,7 @@ Professional free-form canvas with:
 									>
 										<button
 											type="button"
-											class="min-h-6 max-w-36 truncate rounded-s-full py-1 ps-2.5 pe-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
+											class="min-h-6 max-sm:min-h-10 max-w-36 truncate rounded-s-full py-1 ps-2.5 pe-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
 											aria-pressed={link.selected}
 											aria-label={link.label}
 											title={link.label}
@@ -1142,7 +1139,7 @@ Professional free-form canvas with:
 										</button>
 										<button
 											type="button"
-											class="me-0.5 inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full opacity-80 transition-opacity hover:opacity-100 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:hover:bg-white/10"
+											class="me-0.5 inline-flex min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-full opacity-80 transition-opacity hover:opacity-100 hover:bg-surface-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
 											title="Delete transition"
 											aria-label="Delete transition {link.label}"
 											onclick={(e) => {
@@ -1185,7 +1182,7 @@ Professional free-form canvas with:
 								<!-- Connection Port (Right handle to drag-create transition) -->
 								<button
 									type="button"
-									class="absolute -inset-e-3.5 top-1/2 -translate-y-1/2 size-7 rounded-full border-2 border-white bg-primary-500 text-surface-950 shadow-md flex items-center justify-center cursor-crosshair transition-all duration-200 hover:scale-125 dark:border-surface-500/40 opacity-0 group-hover:opacity-100 group-hover:animate-pulse z-30"
+									class="absolute -inset-e-3.5 top-1/2 -translate-y-1/2 size-8 max-sm:size-10 rounded-full border-2 border-(--admin-bg-card) bg-primary-500 text-surface-950 shadow-md flex items-center justify-center cursor-crosshair transition-all duration-200 hover:scale-125 opacity-0 group-hover:opacity-100 group-hover:animate-pulse z-30"
 									title="Drag to another state to connect"
 									aria-label={`Connect transition from ${state.label}`}
 									onpointerdown={(e) => startPortDrag(e, state)}
@@ -1199,7 +1196,7 @@ Professional free-form canvas with:
 										<div class="flex flex-wrap items-center gap-1.5">
 											<button
 												type="button"
-												class="truncate text-start text-sm font-semibold text-surface-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 rounded-xs dark:text-surface-50"
+												class="truncate text-start text-sm font-semibold text-surface-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 rounded dark:text-surface-50"
 												onclick={() => selectNode(state.id)}
 											>
 												{state.label}
@@ -1235,7 +1232,7 @@ Professional free-form canvas with:
 										<Tooltip title={workflows_delete_state_aria()}>
 											<button
 												type="button"
-												class="inline-flex size-7 items-center justify-center rounded text-surface-400 transition-colors hover:bg-error-500/10 hover:text-error-500"
+												class="inline-flex min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 items-center justify-center rounded text-surface-400 transition-colors hover:bg-error-500/10 hover:text-error-500"
 												aria-label={`Delete state ${state.label}`}
 												onclick={(e) => {
 													e.stopPropagation();
@@ -1288,7 +1285,7 @@ Professional free-form canvas with:
 						<Tooltip title="Zoom out">
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
 								onclick={zoomOut}
 								aria-label="Zoom out"
 							>
@@ -1301,7 +1298,7 @@ Professional free-form canvas with:
 						<Tooltip title="Zoom in">
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
 								onclick={zoomIn}
 								aria-label="Zoom in"
 							>
@@ -1312,7 +1309,7 @@ Professional free-form canvas with:
 						<Tooltip title="Reset viewport (100%)">
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800 transition-colors"
 								onclick={resetViewport}
 								aria-label="Reset viewport"
 							>
@@ -1352,7 +1349,7 @@ Professional free-form canvas with:
 						>
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
 								onclick={zoomOut}
 								aria-label="Zoom out"
 							>
@@ -1363,7 +1360,7 @@ Professional free-form canvas with:
 							</span>
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
 								onclick={zoomIn}
 								aria-label="Zoom in"
 							>
@@ -1372,7 +1369,7 @@ Professional free-form canvas with:
 							<div class="mx-0.5 h-3.5 w-px bg-surface-500/30"></div>
 							<button
 								type="button"
-								class="size-7 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
+								class="min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 flex items-center justify-center rounded text-surface-600 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-800"
 								onclick={resetViewport}
 								aria-label="Reset viewport"
 							>

@@ -307,7 +307,7 @@ config forms never enter the initial chunk.
 												<Button
 													variant="ghost"
 													size="sm"
-													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 													onclick={() => onInsertToken(i, 'body', token.value)}
 												>
 													{token.label}
@@ -364,7 +364,7 @@ config forms never enter the initial chunk.
 												<Button
 													variant="ghost"
 													size="sm"
-													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 													onclick={() => onInsertToken(i, 'to', token.value)}
 												>
 													{token.label}
@@ -401,7 +401,7 @@ config forms never enter the initial chunk.
 												<Button
 													variant="ghost"
 													size="sm"
-													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 													onclick={() => onInsertToken(i, 'subject', token.value)}
 													aria-label={automation_token_insert_aria({
 														token: token.label
@@ -441,7 +441,7 @@ config forms never enter the initial chunk.
 												<Button
 													variant="ghost"
 													size="sm"
-													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 													onclick={() => onInsertToken(i, 'body', token.value)}
 													aria-label={automation_body_token_aria({
 														token: token.label
@@ -489,7 +489,7 @@ config forms never enter the initial chunk.
 													<Button
 														variant="ghost"
 														size="sm"
-														class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+														class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 														onclick={() => onInsertToken(i, 'message', token.value)}
 													>
 														{token.label}
@@ -545,7 +545,7 @@ config forms never enter the initial chunk.
 												<Button
 													variant="ghost"
 													size="sm"
-													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:bg-primary-500 hover:text-white rounded"
+													class="block w-full text-start p-1 hover:bg-tertiary-500 dark:hover:bg-primary-500 hover:text-white dark:hover:text-surface-950 rounded"
 													onclick={() => onInsertToken(i, 'value', token.value)}
 													aria-label={automation_value_token_aria({
 														token: token.label

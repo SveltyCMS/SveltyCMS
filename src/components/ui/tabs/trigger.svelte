@@ -29,6 +29,7 @@ and active border indicator. Receives context from parent Tabs component.
 
 	interface TabsContext {
 		value: any;
+		idPrefix?: string;
 		setTab: (val: any) => void;
 	}
 
@@ -50,6 +51,10 @@ and active border indicator. Receives context from parent Tabs component.
 
 	const context = getContext<TabsContext>('TABS_CONTEXT');
 	const active = $derived(context?.value === triggerValue);
+	const tabId = $derived(context?.idPrefix ? `${context.idPrefix}-tab-${triggerValue}` : undefined);
+	const panelId = $derived(
+		context?.idPrefix ? `${context.idPrefix}-panel-${triggerValue}` : undefined
+	);
 
 	function handleClick() {
 		if (disabled) return;
@@ -60,6 +65,8 @@ and active border indicator. Receives context from parent Tabs component.
 <Button
 	variant="transparent"
 	role="tab"
+	id={tabId}
+	aria-controls={active ? panelId : undefined}
 	data-value={triggerValue}
 	aria-selected={active}
 	tabindex={active ? 0 : -1}

@@ -189,34 +189,19 @@
 		class="flex min-h-0 flex-1 flex-col"
 	>
 		<!-- Tabs outside AdminCard, directly under PageTitle -->
-		<div
-			data-testid="access-mgmt-tabs"
-			class="-mt-3 sm:-mt-1 shrink-0 border-b border-(--admin-border-default) px-2"
-		>
+		<div data-testid="access-mgmt-tabs" class="-mt-3 sm:-mt-1 shrink-0 px-2">
 			<Tabs.List class="overflow-x-auto">
-				<Tabs.Trigger
-					value="0"
-					data-testid="access-tab-permissions"
-					aria-current={currentTab === '0' ? 'page' : undefined}
-				>
+				<Tabs.Trigger value="0" data-testid="access-tab-permissions">
 					<iconify-icon icon="mdi:shield-lock-outline" width="18" height="18" aria-hidden="true"
 					></iconify-icon>
 					{system_permission()}
 				</Tabs.Trigger>
-				<Tabs.Trigger
-					value="1"
-					data-testid="access-tab-roles"
-					aria-current={currentTab === '1' ? 'page' : undefined}
-				>
+				<Tabs.Trigger value="1" data-testid="access-tab-roles">
 					<iconify-icon icon="mdi:account-group" width="18" height="18" aria-hidden="true"
 					></iconify-icon>
 					{system_roles()}
 				</Tabs.Trigger>
-				<Tabs.Trigger
-					value="2"
-					data-testid="access-tab-admin"
-					aria-current={currentTab === '2' ? 'page' : undefined}
-				>
+				<Tabs.Trigger value="2" data-testid="access-tab-admin">
 					<iconify-icon icon="mdi:account-cog" width="18" height="18" aria-hidden="true"
 					></iconify-icon>
 					{access_tab_admin()}
@@ -224,7 +209,6 @@
 				<Tabs.Trigger
 					value="3"
 					data-testid="access-tab-tokens"
-					aria-current={currentTab === '3' ? 'page' : undefined}
 					onpointerenter={() => void loadWebsiteTokens()}
 					onfocus={() => void loadWebsiteTokens()}
 				>
@@ -234,7 +218,6 @@
 				<Tabs.Trigger
 					value="4"
 					data-testid="access-tab-sso"
-					aria-current={currentTab === '4' ? 'page' : undefined}
 					onpointerenter={() => void loadSsoProviders()}
 					onfocus={() => void loadSsoProviders()}
 				>
@@ -245,7 +228,6 @@
 				<Tabs.Trigger
 					value="5"
 					data-testid="access-tab-matrix"
-					aria-current={currentTab === '5' ? 'page' : undefined}
 					onpointerenter={() => void loadAccessMatrix()}
 					onfocus={() => void loadAccessMatrix()}
 				>

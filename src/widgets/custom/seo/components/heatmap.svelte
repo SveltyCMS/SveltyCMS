@@ -120,7 +120,7 @@
 			2: 'bg-warning-500/20',
 			3: 'bg-warning-500/20',
 			4: 'bg-error-500/20',
-			5: 'bg-purple-500/20'
+			5: 'bg-secondary-500/20'
 		};
 		return heatMap[heatLevel as keyof typeof heatMap] || '';
 	}
@@ -153,7 +153,7 @@
 			>
 				{word}
 				<span
-					class="absolute inset-x-0 bottom-full mx-auto hidden w-fit whitespace-nowrap rounded-(--admin-radius-input) bg-gray-800 p-1 text-xs text-white group-hover:block"
+					class="absolute inset-x-0 bottom-full mx-auto hidden w-fit whitespace-nowrap rounded-(--admin-radius-input) bg-surface-800 p-1 text-xs text-white group-hover:block"
 				>
 					{seo_heatmap_heat_label()}
 					{heatLevel}, {isKeyword ? 'Keyword' : 'Regular word'}

@@ -232,7 +232,7 @@
 								<span>{statsData.blockedIPs}</span>
 							</div>
 							<div class="flex items-center gap-1">
-								<iconify-icon icon="mdi:alert-decagram" class="text-purple-500"></iconify-icon>
+								<iconify-icon icon="mdi:alert-decagram" class="text-secondary-500"></iconify-icon>
 								<span>{statsData.cspViolations}</span>
 							</div>
 						</div>
@@ -356,7 +356,7 @@
 									{widget_security_csp_violations()}
 								</div>
 								<div
-									class="text-2xl font-bold tabular-nums mt-1 text-purple-600 dark:text-purple-400"
+									class="text-2xl font-bold tabular-nums mt-1 text-secondary-500 dark:text-secondary-400"
 								>
 									{statsData.cspViolations}
 								</div>

@@ -822,7 +822,7 @@
 														value={mapping.target}
 														oninput={(e) =>
 															updateMapping(mapping.source, (e.target as HTMLInputElement).value)}
-														class="w-full rounded border border-surface-500/30 bg-transparent px-2 py-1 font-mono text-xs text-surface-600 focus:border-tertiary-500 focus:outline-none dark:border-surface-600 dark:text-surface-400 dark:focus:border-primary-500"
+														class="w-full rounded border border-surface-500/30 bg-transparent px-2 py-1 font-mono text-xs text-surface-600 focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) dark:border-surface-600 dark:text-surface-400 dark:focus:border-primary-500"
 													/>
 												</td>
 												<td class="px-4 py-2.5 text-center">

@@ -76,7 +76,7 @@
 			case 'archive':
 				return 'bg-surface-500';
 			default:
-				return 'bg-zinc-400';
+				return 'bg-surface-400';
 		}
 	}
 
@@ -155,7 +155,7 @@
 										class="text-xs text-(--admin-text-muted) dark:text-(--admin-text-muted) mt-0.5 flex items-center gap-1.5"
 									>
 										<span
-											class="font-mono text-[10px] bg-(--admin-bg-chip) px-1 py-0.2 rounded-sm text-(--admin-text-muted) dark:text-(--admin-text-muted)"
+											class="font-mono text-[10px] bg-(--admin-bg-chip) px-1 py-0.2 rounded text-(--admin-text-muted) dark:text-(--admin-text-muted)"
 										>
 											{item.collection}
 										</span>

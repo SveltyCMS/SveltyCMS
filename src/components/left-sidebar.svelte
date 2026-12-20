@@ -325,7 +325,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 					type="button"
 					onclick={() => ui.toggle('leftSidebar', 'hidden')}
 					aria-label={applayout_close_sidebar()}
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-transparent transition-colors hover:bg-surface-500/10 dark:border-surface-500/40 dark:hover:bg-surface-500/20"
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-transparent transition-colors hover:bg-surface-500/10 dark:border-surface-500/40 dark:hover:bg-surface-500/20"
 				>
 					<iconify-icon icon="mingcute:menu-fill" width="20"></iconify-icon>
 				</button>
@@ -347,7 +347,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 				: 'justify-center'}"
 			data-sveltekit-preload-data="hover"
 		>
-			<SveltyCMSLogo fill="red" className="h-9 w-auto shrink-0" />
+			<SveltyCMSLogo className="h-9 w-auto shrink-0 text-tertiary-500 dark:text-primary-500" />
 			{#if isSidebarFull}
 				<span
 					class="base-font-color relative min-w-0 flex-1 truncate text-2xl font-bold leading-normal"
@@ -364,7 +364,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 				type="button"
 				onclick={() => ui.toggle('leftSidebar', 'hidden')}
 				aria-label={applayout_close_sidebar()}
-				class="ms-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 text-(--admin-text-body) hover:bg-surface-500/10 md:hidden dark:border-surface-500/40 dark:hover:bg-surface-500/20"
+				class="ms-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-500/30 text-(--admin-text-body) hover:bg-surface-500/10 md:hidden dark:border-surface-500/40 dark:hover:bg-surface-500/20"
 			>
 				<iconify-icon icon="material-symbols:close" width="20" aria-hidden="true"></iconify-icon>
 			</button>
@@ -475,7 +475,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 												type="button"
 												onclick={() => pinnedStore.unpin(item.id)}
 												aria-label="Unpin"
-												class="text-xs rounded-full p-0.5 min-h-6 min-w-6 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-(--admin-border-subtle)"
+												class="text-xs rounded-full p-0.5 min-h-6 min-w-6 max-sm:min-h-10 max-sm:min-w-10 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-(--admin-border-subtle)"
 											>
 												<iconify-icon icon="bi:x" width="16" style="color: var(--admin-text-muted)"
 												></iconify-icon>
@@ -756,7 +756,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 										type="text"
 										bind:value={searchQuery}
 										placeholder={applayout_search_language()}
-										inputClass="w-full rounded bg-surface-200 dark:bg-surface-800 px-3 py-2 text-sm placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 text-surface-900 dark:text-white border-none"
+										inputClass="w-full rounded bg-surface-200 dark:bg-surface-800 px-3 py-2 text-sm placeholder:text-(--admin-text-muted) focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) text-surface-900 dark:text-white border-none"
 									/>
 								</div>
 
@@ -766,7 +766,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 									{#each filteredLanguages as lang (lang)}
 										<Button
 											variant="ghost"
-											class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm cursor-pointer hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
+											class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
 											onclick={() => handleLanguageSelection(lang)}
 										>
 											<span class="text-sm font-medium text-surface-900 dark:text-surface-400">
@@ -784,7 +784,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 								{#each availableLanguages.filter((l) => l !== languageTag) as lang (lang)}
 									<Button
 										variant="ghost"
-										class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm cursor-pointer hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
+										class="w-full text-start px-3 py-2 flex items-center justify-between rounded-sm hover:bg-surface-200/50 dark:hover:bg-surface-800/50 text-surface-900 dark:text-surface-400"
 										onclick={() => handleLanguageSelection(lang)}
 									>
 										<span class="text-sm font-medium">{getLanguageName(lang)}</span>
@@ -834,7 +834,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 						data-sveltekit-preload-data="hover"
 						onclick={handleConfigClick}
 						aria-label="System Configuration"
-						class="flex items-center justify-center rounded-full hover:bg-surface-500/20"
+						class="flex min-h-10 min-w-10 items-center justify-center rounded-full hover:bg-surface-500/20"
 					>
 						<iconify-icon icon="material-symbols:build-circle" width="35" class=""></iconify-icon>
 					</a>

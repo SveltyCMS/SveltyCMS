@@ -1472,6 +1472,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 													density = 'cozy';
 													variant = 'bordered';
 												}}
+												onkeydown={(e: KeyboardEvent) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault();
+														density = 'cozy';
+														variant = 'bordered';
+													}
+												}}
 												role="button"
 												tabindex={0}
 												aria-label={theme_cozy_aria()}
@@ -1495,6 +1502,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 													density = 'compact';
 													variant = 'flat';
 												}}
+												onkeydown={(e: KeyboardEvent) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault();
+														density = 'compact';
+														variant = 'flat';
+													}
+												}}
 												role="button"
 												tabindex={0}
 												aria-label={theme_compact_aria()}
@@ -1517,6 +1531,13 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 												onclick={() => {
 													density = 'spacious';
 													variant = 'elevated';
+												}}
+												onkeydown={(e: KeyboardEvent) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault();
+														density = 'spacious';
+														variant = 'elevated';
+													}
 												}}
 												role="button"
 												tabindex={0}

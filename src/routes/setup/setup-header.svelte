@@ -86,11 +86,11 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 								<Button
 									variant="outline"
 									type="button"
-									class="h-9.5 rounded px-2 py-0 sm:h-10 sm:px-3 gap-1 text-(--admin-text-body)"
+									class="h-10 rounded px-2 py-0 sm:px-3 gap-1 text-(--admin-text-body)"
 								>
 									<span class="text-[10px] font-bold sm:text-sm">
-										<span class="hidden xs:inline">{getLanguageName(currentLanguageTag)}</span>
-										<span class="xs:hidden">{currentLanguageTag.toUpperCase()}</span>
+										<span class="hidden sm:inline">{getLanguageName(currentLanguageTag)}</span>
+										<span class="sm:hidden">{currentLanguageTag.toUpperCase()}</span>
 									</span>
 									<iconify-icon icon="mdi:chevron-down" class="ms-1 h-4 w-4 transition-transform"
 									></iconify-icon>
@@ -107,7 +107,7 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 										variant="transparent"
 										type="button"
 										onclick={() => selectLanguage(lang)}
-										class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded cursor-pointer hover:bg-(--admin-border-subtle) transition-colors font-normal!"
+										class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded hover:bg-(--admin-border-subtle) transition-colors font-normal!"
 									>
 										<span class="text-sm font-medium">{getLanguageName(lang)}</span>
 										<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500">
@@ -160,7 +160,7 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 									variant="transparent"
 									type="button"
 									onclick={() => selectLanguage(lang)}
-									class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded cursor-pointer hover:bg-(--admin-border-subtle) transition-colors font-normal!"
+									class="flex w-full! items-center justify-between! px-3! py-2! h-auto! text-start rounded hover:bg-(--admin-border-subtle) transition-colors font-normal!"
 								>
 									<span class="text-sm font-medium">{getLanguageName(lang)}</span>
 									<span class="text-xs font-bold text-tertiary-500 dark:text-primary-500">

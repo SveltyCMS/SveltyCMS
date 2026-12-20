@@ -248,7 +248,7 @@
 			· {ignoredLines} ignored{/if}
 	</p>
 	<Button
-		variant="tertiary"
+		variant="primary"
 		onclick={uploadRemoteUrls}
 		disabled={isUploading}
 		loading={isUploading}

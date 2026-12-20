@@ -20,7 +20,7 @@ corner-shape angled corners.
 	import { cn } from '@utils/cn';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { getThemeContext } from './theme-context.svelte';
+	import { getContrastInk, getThemeContext } from './theme-context.svelte';
 
 	type Props = HTMLAttributes<HTMLDivElement> & {
 		variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'warning' | 'error' | 'surface';
@@ -101,7 +101,7 @@ corner-shape angled corners.
 
 		// Set dynamic border-radius
 		if (shape !== 'angle') {
-			styles += `border-radius: var(--admin-radius-card, 0.75rem); `;
+			styles += `border-radius: var(--admin-radius-card, 0.375rem); `;
 		}
 
 		// Set dynamic border-width and shadow — variant-aware via theme context
@@ -119,7 +119,7 @@ corner-shape angled corners.
 			} else if (finalPreset === 'outlined') {
 				styles += `--preset-bg: transparent; --preset-text: ${finalColor}; --preset-border: ${finalColor};`;
 			} else {
-				styles += `--preset-bg: ${finalColor}; --preset-text: #ffffff; --preset-border: transparent;`;
+				styles += `--preset-bg: ${finalColor}; --preset-text: ${getContrastInk(finalColor)}; --preset-border: transparent;`;
 			}
 		}
 		return styles || undefined;

@@ -128,7 +128,7 @@ Part of the Three Pillars Architecture for widget system.
 </script>
 
 <time
-	class="inline-flex items-center font-medium text-(--admin-text-body) dark:text-gray-100"
+	class="inline-flex items-center font-medium text-(--admin-text-body) dark:text-surface-100"
 	title={isoString}
 	datetime={isoString}
 >

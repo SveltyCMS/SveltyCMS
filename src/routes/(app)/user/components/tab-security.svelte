@@ -18,6 +18,7 @@ Features:
 	import HelpIcon from '@components/ui/help-icon.svelte';
 	import AdminCard from '@components/admin-card.svelte';
 	import FloatingInput from '@components/ui/floating-input.svelte';
+	import Modal from '@components/ui/modal.svelte';
 	import Slot from '@src/components/system/slot.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import { formatDateTime } from '@utils/format-date';
@@ -588,7 +589,7 @@ Features:
 
 	const cardClass = 'border border-(--admin-border-default) p-3.5 sm:p-6 shadow-sm';
 	const rowClass =
-		'flex flex-wrap items-center justify-between gap-3 py-3 border-b border-surface-100 dark:border-surface-500/40 last:border-0';
+		'flex flex-wrap items-center justify-between gap-3 py-3 border-b border-surface-500/20 dark:border-surface-500/40 last:border-0';
 	const securityActionBtn = 'min-w-[5.5rem] justify-center shrink-0';
 	const securityRowIcon = 'shrink-0 text-tertiary-500 dark:text-primary-500';
 
@@ -747,7 +748,7 @@ Features:
 							<li
 								class="rounded border {group.isCurrent
 									? 'border-primary-500/60 bg-primary-500/10 shadow-sm ring-1 ring-primary-500/30 dark:border-primary-500/50 dark:bg-primary-500/10 dark:ring-primary-500/25'
-									: 'border-surface-100 dark:border-surface-500/40'}"
+									: 'border-surface-500/20 dark:border-surface-500/40'}"
 								data-testid="session-group"
 								data-current={group.isCurrent ? 'true' : 'false'}
 							>
@@ -771,7 +772,7 @@ Features:
 														preset="filled"
 														color="primary"
 														size="sm"
-														class="ms-1 align-middle font-bold uppercase tracking-wide text-white dark:bg-primary-500 dark:text-surface-950"
+														class="ms-1 align-middle font-bold uppercase tracking-wide"
 													>
 														{userpage_current_session()}
 													</Badge>
@@ -827,7 +828,7 @@ Features:
 								<ul
 									class="space-y-1.5 border-t px-3 py-2 {group.isCurrent
 										? 'border-primary-500/25 dark:border-primary-500/30'
-										: 'border-surface-100 dark:border-surface-500/40'}"
+										: 'border-surface-500/20 dark:border-surface-500/40'}"
 									aria-label={userpage_sessions_on_device_aria()}
 									data-testid="session-group-members"
 								>
@@ -1016,57 +1017,48 @@ Features:
 	</AdminCard>
 </div>
 
-{#if reauthOpen}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-		role="presentation"
+<Modal
+	bind:open={reauthOpen}
+	title={userpage_reauth_title()}
+	size="sm"
+	closeOnEsc={!reauthBusy}
+	closeOnOuterClick={!reauthBusy}
+>
+	<p class="text-sm text-(--admin-text-muted)">
+		{userpage_reauth_body()}
+	</p>
+	<form
+		class="mt-4 space-y-4"
+		onsubmit={(e) => {
+			e.preventDefault();
+			submitReauthAndRevoke();
+		}}
 	>
-		<div
-			class="w-full max-w-sm rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-6 shadow-xl"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="reauth-title"
-		>
-			<h3 id="reauth-title" class="text-lg font-semibold text-(--admin-text-body)">
-				{userpage_reauth_title()}
-			</h3>
-			<p class="mt-1 text-sm text-(--admin-text-muted)">
-				{userpage_reauth_body()}
-			</p>
-			<form
-				class="mt-4 space-y-4"
-				onsubmit={(e) => {
-					e.preventDefault();
-					submitReauthAndRevoke();
-				}}
+		<FloatingInput
+			type="security"
+			name="reauth-password"
+			id="reauth-password"
+			label={userpage_current_password()}
+			bind:value={reauthPassword}
+			bind:showPassword={reauthShowPassword}
+			autocomplete="current-password"
+			icon="mdi:password"
+		/>
+		{#if reauthError}
+			<p class="text-sm text-error-500" role="alert">{reauthError}</p>
+		{/if}
+		<div class="flex justify-end gap-2">
+			<Button
+				variant="ghost"
+				type="button"
+				onclick={() => (reauthOpen = false)}
+				disabled={reauthBusy}
 			>
-				<FloatingInput
-					type="security"
-					name="reauth-password"
-					id="reauth-password"
-					label={userpage_current_password()}
-					bind:value={reauthPassword}
-					bind:showPassword={reauthShowPassword}
-					autocomplete="current-password"
-					icon="mdi:password"
-				/>
-				{#if reauthError}
-					<p class="text-sm text-error-500" role="alert">{reauthError}</p>
-				{/if}
-				<div class="flex justify-end gap-2">
-					<Button
-						variant="ghost"
-						type="button"
-						onclick={() => (reauthOpen = false)}
-						disabled={reauthBusy}
-					>
-						{button_cancel()}
-					</Button>
-					<Button type="submit" variant="primary" disabled={reauthBusy || !reauthPassword}>
-						{reauthBusy ? userpage_verifying() : button_confirm()}
-					</Button>
-				</div>
-			</form>
+				{button_cancel()}
+			</Button>
+			<Button type="submit" variant="primary" disabled={reauthBusy || !reauthPassword}>
+				{reauthBusy ? userpage_verifying() : button_confirm()}
+			</Button>
 		</div>
-	</div>
-{/if}
+	</form>
+</Modal>

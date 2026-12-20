@@ -1201,9 +1201,9 @@
 								type="button"
 								variant="transparent"
 								size="sm"
-								class="min-h-6! h-auto! rounded-full! px-2.5! py-1! text-[11px]! font-semibold! {selectedCategory ===
+								class="min-h-8! max-sm:min-h-10! h-auto! rounded-full! px-2.5! py-1! text-[11px]! font-semibold! {selectedCategory ===
 								cat.id
-									? 'bg-tertiary-500 text-white shadow-2xs dark:bg-primary-500 dark:text-surface-950 dark:text-(--admin-text-body)'
+									? 'bg-tertiary-500 text-white shadow-2xs dark:bg-primary-500 dark:text-surface-950'
 									: 'bg-surface-500/10 text-(--admin-text-muted) hover:bg-surface-500/20 dark:text-(--admin-text-muted)'}"
 								onclick={() => (selectedCategory = cat.id as WidgetCategory)}
 								aria-pressed={selectedCategory === cat.id}
@@ -1261,7 +1261,7 @@
 												<iconify-icon icon="mdi:plus" width="14"></iconify-icon>
 											</span>
 											<div
-												class="flex h-10 w-10 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white {tone ===
+												class="flex h-10 w-10 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:group-hover:text-surface-950 {tone ===
 												'market'
 													? 'bg-warning-500/10 text-warning-500 group-hover:bg-warning-500 group-hover:text-surface-950'
 													: ''}"

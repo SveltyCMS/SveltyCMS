@@ -430,7 +430,7 @@
 				>
 					<button
 						type="button"
-						class="media-drag-handle absolute inset-s-1 top-1 z-10 flex h-6 w-6 touch-none items-center justify-center rounded-full border-none bg-surface-900/50 text-white transition-colors hover:bg-surface-900/75 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+						class="media-drag-handle absolute inset-s-1 top-1 z-10 flex min-h-8 min-w-8 max-sm:min-h-10 max-sm:min-w-10 touch-none items-center justify-center rounded-full border-none bg-surface-900/50 text-white transition-colors hover:bg-surface-900/75 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
 						aria-label={`Drag to reorder ${file.name}`}
 						title={common_drag_reorder()}
 					>

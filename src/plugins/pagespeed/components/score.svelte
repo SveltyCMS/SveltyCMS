@@ -18,7 +18,8 @@
 
 	// Determine color based on Lighthouse thresholds
 	const colorClass = $derived.by(() => {
-		if (score < 0) return 'bg-slate-200 text-slate-500'; // N/A
+		if (score < 0)
+			return 'bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-300'; // N/A
 		if (score >= 90) return 'bg-success-500/10 text-success-600 border-success-500/30'; // 90-100: Good
 		if (score >= 50) return 'bg-warning-500/10 text-warning-600 border-warning-500/30'; // 50-89: Needs Improvement
 		return 'bg-error-500/10 text-error-600 border-error-500/30'; // 0-49: Poor
@@ -37,14 +38,16 @@
 		</div>
 	{:else}
 		<div
-			class="flex h-8 w-12 items-center justify-center rounded-full bg-slate-100 text-[10px] uppercase text-slate-400"
+			class="flex h-8 w-12 items-center justify-center rounded-full bg-surface-500/10 text-[10px] uppercase text-surface-500 dark:bg-surface-800 dark:text-surface-400"
 		>
 			N/A
 		</div>
 	{/if}
 
 	{#if score >= 0 && (fcp || lcp || cls)}
-		<div class="hidden xl:flex flex-col text-[10px] text-slate-500 leading-tight">
+		<div
+			class="hidden xl:flex flex-col text-[10px] text-surface-500 dark:text-surface-400 leading-tight"
+		>
 			{#if lcp}<span>LCP: {(lcp / 1000).toFixed(1)}s</span>{/if}
 			{#if cls}<span>CLS: {cls.toFixed(2)}</span>{/if}
 		</div>

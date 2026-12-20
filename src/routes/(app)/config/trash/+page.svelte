@@ -404,14 +404,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('content')}
 											>
 												{trash_th_content()}
 												{#if sortField === 'content'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -427,14 +427,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('collection')}
 											>
 												{trash_th_collection()}
 												{#if sortField === 'collection'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -450,14 +450,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('deletedAt')}
 											>
 												{trash_th_deleted_at()}
 												{#if sortField === 'deletedAt'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}
@@ -473,14 +473,14 @@
 										>
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+												class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 												onclick={() => toggleSort('deletedBy')}
 											>
 												{trash_th_deleted_by()}
 												{#if sortField === 'deletedBy'}
 													<iconify-icon
 														icon={sortOrder === 'asc' ? 'mdi:arrow-up' : 'mdi:arrow-down'}
-														class="text-primary-500"
+														class="text-tertiary-600 dark:text-primary-400"
 														aria-hidden="true"
 													></iconify-icon>
 												{/if}

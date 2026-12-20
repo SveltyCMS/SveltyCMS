@@ -5,7 +5,7 @@ h2 {
   font-size: 18px;
 }
 a {
-  color: #00d3d0;
+  color: var(--color-tertiary-500);
   text-decoration: underline;
   cursor: pointer;
 }

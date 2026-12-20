@@ -512,10 +512,10 @@ Advanced permission management interface with bulk actions and presets.
 										class="inline-flex h-8 w-8 items-center justify-center rounded transition-all duration-150 {permissionsState[
 											role._id
 										]?.[action]
-											? 'bg-success-500 text-white hover:bg-success-600'
+											? 'bg-success-500 text-surface-950 hover:bg-success-600'
 											: 'bg-(--admin-bg-chip) text-(--admin-text-muted) hover:bg-(--admin-border-subtle)'} {role.isAdmin
 											? 'cursor-not-allowed opacity-40'
-											: 'cursor-pointer hover:scale-110'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+											: 'hover:scale-110'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									>
 										<iconify-icon
 											icon={permissionsState[role._id]?.[action] ? 'mdi:check' : 'mdi:close'}

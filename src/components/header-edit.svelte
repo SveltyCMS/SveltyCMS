@@ -61,6 +61,11 @@ Features:
 	let canWrite = $derived(currentCollection?.permissions?.[user?.role]?.write !== false);
 	let canCreate = $derived(currentCollection?.permissions?.[user?.role]?.create !== false);
 	let canDelete = $derived(currentCollection?.permissions?.[user?.role]?.delete !== false);
+	let canPublish = $derived(
+		isAdmin ||
+			(Array.isArray(user?.permissions) &&
+				(user.permissions as string[]).includes('content:publish'))
+	);
 
 	// --- Local mutable state ---
 	const moreMenuId = $props.id();
@@ -77,7 +82,8 @@ Features:
 	// Status toggle state & disable logic
 	let publishToggle = $derived(collections.isPublish);
 	let disableStatusToggle = $derived(
-		(currentMode === 'create' && ui.isRightSidebarVisible) ||
+		!canPublish ||
+			(currentMode === 'create' && ui.isRightSidebarVisible) ||
 			(currentMode === 'edit' && ui.isRightSidebarVisible && isDesktop) ||
 			collections.isStatusLoading
 	);
@@ -98,21 +104,29 @@ Features:
 
 	// --- Helpers ---
 	function isUUID(str: string): boolean {
-		return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+		return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(str);
+	}
+
+	function currentUserLabel(): string | null {
+		if (!user) return null;
+		if (user.username && !isUUID(user.username)) return user.username;
+		if (user.firstName || user.lastName) {
+			return [user.firstName, user.lastName].filter(Boolean).join(' ');
+		}
+		if (user.email) return user.email.split('@')[0];
+		return null;
 	}
 
 	function getDisplayName(value: string | null | undefined = undefined): string {
-		if (!value || isUUID(value)) {
-			if (user?.username && !isUUID(user.username)) {
-				return user.username;
-			}
-			if (user?.firstName || user?.lastName) {
-				return [user.firstName, user.lastName].filter(Boolean).join(' ');
-			}
-			if (user?.email) {
-				return user.email.split('@')[0];
-			}
+		if (!value) {
+			if (currentMode === 'create') return currentUserLabel() ?? 'system';
 			return 'system';
+		}
+		if (isUUID(value)) {
+			if (user && user._id === value) {
+				return currentUserLabel() ?? `User ${value.substring(0, 8)}...`;
+			}
+			return `User ${value.substring(0, 8)}...`;
 		}
 		return value;
 	}
@@ -481,8 +495,10 @@ Features:
 	</div>
 
 	{#if ['edit', 'create'].includes(currentMode)}
-		<div class="pointer-events-none absolute inset-x-0 hidden items-center justify-center sm:flex">
-			<span class="whitespace-nowrap text-xs text-error-500 font-medium">
+		<div class="hidden min-w-0 shrink items-center justify-center px-2 sm:flex">
+			<span
+				class="truncate whitespace-nowrap text-xs font-medium text-error-500 dark:text-error-400"
+			>
 				{form_required()}
 			</span>
 		</div>

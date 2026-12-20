@@ -513,7 +513,7 @@ before saving to the database.
 											aria-label={item.label || key}
 											bind:value={sampleValues[key]}
 											placeholder={placeholder || 'Enter formatted content...'}
-											class="w-full bg-transparent p-3 text-sm focus:outline-none dark:text-(--admin-text-body)"
+											class="w-full rounded-b bg-transparent p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) dark:text-(--admin-text-body)"
 										></textarea>
 									</div>
 								{:else if widgetKey.includes('textarea')}
@@ -523,7 +523,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || 'Enter text...'}
-										class="w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									></textarea>
 								{:else if widgetKey.includes('date')}
 									<input
@@ -531,7 +531,7 @@ before saving to the database.
 										type="date"
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
-										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									/>
 								{:else if widgetKey.includes('number') || widgetKey.includes('currency')}
 									<input
@@ -540,7 +540,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || '0'}
-										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									/>
 								{:else}
 									<input
@@ -549,7 +549,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || `Enter ${item.label || 'value'}...`}
-										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									/>
 								{/if}
 

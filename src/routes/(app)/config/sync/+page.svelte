@@ -22,6 +22,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 	import Button from '@components/ui/button.svelte';
 	import Loader from '@components/ui/loader.svelte';
 	import Modal from '@components/ui/modal.svelte';
+	import Select from '@components/ui/select.svelte';
 	import Tabs from '@components/ui/tabs.svelte';
 	import HelpIcon from '@components/ui/help-icon.svelte';
 	import StickyActions from '@components/ui/sticky-actions.svelte';
@@ -164,6 +165,11 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 			badge: 'High Risk'
 		}
 	};
+
+	const safetyModeOptions = (['merge', 'add', 'mirror', 'replace'] as const).map((mode) => ({
+		value: mode,
+		label: modeDescriptions[mode].label
+	}));
 
 	const changeSummary = $derived.by(() => ({
 		new: status?.changes?.new?.length || 0,
@@ -311,10 +317,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 	<div data-testid="sync-page" class="flex min-h-0 flex-1 flex-col gap-2 -mt-1 sm:mt-0">
 		<div class="shrink-0 space-y-2">
 			<!-- Collapsible explainer: saves vertical viewport space until requested -->
-			<AdminCard
-				class="border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
-				data-testid="sync-explainer"
-			>
+			<AdminCard class="p-3" data-testid="sync-explainer">
 				<button
 					type="button"
 					onclick={() => (showExplainer = !showExplainer)}
@@ -390,7 +393,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 				{/if}
 			</AdminCard>
 
-			<div class="border-b border-(--admin-border-default)">
+			<div>
 				<Tabs
 					tabs={syncTabs}
 					bind:activeTab
@@ -403,9 +406,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 		</div>
 
 		<div class="min-h-0 flex-1 overflow-y-auto pb-4 pe-0.5">
-			<AdminCard
-				class="flex min-h-full flex-col border border-(--admin-border-default) bg-(--admin-bg-card) p-3 shadow-xs"
-			>
+			<AdminCard class="flex min-h-full flex-col p-3">
 				<section id="tabpanel-{activeTab}" role="tabpanel" class="pt-1" transition:fade|local>
 					{#if activeTab === 'sync'}
 						{#if status?.unmetRequirements && status.unmetRequirements.length > 0}
@@ -449,16 +450,15 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 										</SystemTooltip>
 									</div>
 									<div class="flex flex-wrap items-center gap-2">
-										<select
-											id="safety-mode-select"
-											aria-label={sync_safety_mode_aria()}
-											bind:value={selectedMode}
-											class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-1.5 text-sm text-(--admin-text-body) focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-										>
-											{#each ['merge', 'add', 'mirror', 'replace'] as const as mode (mode)}
-												<option value={mode}>{modeDescriptions[mode].label}</option>
-											{/each}
-										</select>
+										<div class="min-w-52">
+											<Select
+												id="safety-mode-select"
+												size="sm"
+												aria-label={sync_safety_mode_aria()}
+												options={safetyModeOptions}
+												bind:value={selectedMode}
+											/>
+										</div>
 										<Badge
 											variant={selectedMode === 'merge'
 												? 'tertiary'

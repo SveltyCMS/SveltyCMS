@@ -221,7 +221,7 @@
 									</div>
 									<div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
 										<span
-											class="rounded-sm bg-(--admin-bg-chip) px-1.5 py-0.5 font-mono text-[10px] text-(--admin-text-muted)"
+											class="rounded bg-(--admin-bg-chip) px-1.5 py-0.5 font-mono text-[10px] text-(--admin-text-muted)"
 										>
 											{collection}
 										</span>

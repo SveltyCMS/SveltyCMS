@@ -97,7 +97,7 @@
 	function getRoleColor(role: string): string {
 		switch (role) {
 			case 'admin':
-				return 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300';
+				return 'bg-secondary-500/10 text-secondary-500 dark:bg-secondary-900/20 dark:text-secondary-400';
 			case 'editor':
 				return 'bg-tertiary-500/10 text-tertiary-600 dark:bg-tertiary-900/20 dark:text-tertiary-400';
 			case 'viewer':

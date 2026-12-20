@@ -673,16 +673,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 						</div>
 
 						<div
-							class="relative min-h- rounded border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
+							class="relative min-h-65 rounded border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if gqlLoading}
-								<div class="flex h-full min-h- items-center justify-center text-surface-300">
+								<div class="flex h-full min-h-55 items-center justify-center text-surface-300">
 									<iconify-icon icon="mdi:loading" width="28" class="animate-spin"></iconify-icon>
 								</div>
 							{:else if gqlResponse}
 								<pre>{gqlResponse}</pre>
 							{:else}
-								<div class="flex h-full min-h- items-center justify-center text-surface-300 italic">
+								<div
+									class="flex h-full min-h-55 items-center justify-center text-surface-300 italic"
+								>
 									{api_gql_hint()}
 								</div>
 							{/if}

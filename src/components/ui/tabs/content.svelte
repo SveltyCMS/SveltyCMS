@@ -23,6 +23,7 @@ its value matches the active tab context.
 
 	interface TabsContext {
 		value: any;
+		idPrefix?: string;
 	}
 
 	interface Props {
@@ -35,10 +36,14 @@ its value matches the active tab context.
 
 	const context = getContext<TabsContext>('TABS_CONTEXT');
 	const active = $derived(context?.value === contentValue);
+	const panelId = $derived(
+		context?.idPrefix ? `${context.idPrefix}-panel-${contentValue}` : undefined
+	);
+	const tabId = $derived(context?.idPrefix ? `${context.idPrefix}-tab-${contentValue}` : undefined);
 </script>
 
 {#if active}
-	<div class={cn('tabs-content', className)} role="tabpanel">
+	<div id={panelId} aria-labelledby={tabId} class={cn('tabs-content', className)} role="tabpanel">
 		{@render children?.()}
 	</div>
 {/if}

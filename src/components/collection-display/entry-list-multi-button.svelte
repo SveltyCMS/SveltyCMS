@@ -40,8 +40,7 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { ui } from '@src/stores/ui-store.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { quintOut } from 'svelte/easing';
-	import { scale } from 'svelte/transition';
+	import { adminFade } from '@utils/admin-transitions';
 	import { nowISODateString } from '@utils/date';
 
 	// --- Types ---
@@ -113,7 +112,7 @@
 			label: entrylist_multibutton_create(),
 			gradient: 'gradient-tertiary',
 			icon: 'ic:round-plus',
-			textColor: 'text-white dark:text-white',
+			textColor: 'text-white dark:text-surface-950',
 			shortcut: 'Alt+N',
 			shortcutKey: 'n',
 			requiresSelection: false,
@@ -124,7 +123,7 @@
 			label: entrylist_multibutton_publish(),
 			gradient: 'gradient-primary',
 			icon: 'bi:hand-thumbs-up-fill',
-			textColor: 'text-white dark:text-white',
+			textColor: 'text-surface-950',
 			shortcut: 'Alt+P',
 			shortcutKey: 'p',
 			requiresSelection: true,
@@ -135,7 +134,7 @@
 			label: entrylist_multibutton_unpublish(),
 			gradient: 'gradient-warning',
 			icon: 'bi:pause-circle',
-			textColor: 'text-black dark:text-black',
+			textColor: 'text-surface-950',
 			shortcut: 'Alt+U',
 			shortcutKey: 'u',
 			requiresSelection: true,
@@ -157,7 +156,7 @@
 			label: entrylist_multibutton_schedule(),
 			gradient: 'gradient-tertiary',
 			icon: 'ic:round-schedule',
-			textColor: 'text-white dark:text-white',
+			textColor: 'text-white dark:text-surface-950',
 			requiresSelection: true,
 			dangerLevel: 'low'
 		},
@@ -197,7 +196,7 @@
 			label: 'Export Data',
 			gradient: 'gradient-tertiary',
 			icon: 'material-symbols:download-rounded',
-			textColor: 'text-white dark:text-white',
+			textColor: 'text-white dark:text-surface-950',
 			shortcut: 'Alt+X',
 			shortcutKey: 'x',
 			requiresSelection: false,
@@ -213,7 +212,6 @@
 
 	// Dropdown keyboard navigation
 	let focusedIndex = $state(0);
-	let menuItemRefs = $state<HTMLButtonElement[]>([]);
 
 	// Connection Awareness
 	let isSlowConnection = $state(false);
@@ -367,6 +365,9 @@
 	function handleKeyDown(e: KeyboardEvent) {
 		// Dropdown navigation when open
 		if (isDropdownOpen) {
+			const menuItems = Array.from(
+				dropdownRef?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+			);
 			switch (e.key) {
 				case 'Escape':
 					e.preventDefault();
@@ -374,26 +375,32 @@
 					return;
 				case 'ArrowDown':
 					e.preventDefault();
-					focusedIndex = Math.min(focusedIndex + 1, availableActions.length - 1);
-					menuItemRefs[focusedIndex]?.focus();
+					if (menuItems.length === 0) return;
+					focusedIndex = Math.min(focusedIndex + 1, menuItems.length - 1);
+					menuItems[focusedIndex]?.focus();
 					return;
 				case 'ArrowUp':
 					e.preventDefault();
+					if (menuItems.length === 0) return;
 					focusedIndex = Math.max(focusedIndex - 1, 0);
-					menuItemRefs[focusedIndex]?.focus();
+					menuItems[focusedIndex]?.focus();
 					return;
 				case 'Home':
 					e.preventDefault();
+					if (menuItems.length === 0) return;
 					focusedIndex = 0;
-					menuItemRefs[0]?.focus();
+					menuItems[0]?.focus();
 					return;
 				case 'End':
 					e.preventDefault();
-					focusedIndex = availableActions.length - 1;
-					menuItemRefs[focusedIndex]?.focus();
+					if (menuItems.length === 0) return;
+					focusedIndex = menuItems.length - 1;
+					menuItems[focusedIndex]?.focus();
 					return;
 				case 'Enter':
 				case ' ': {
+					const target = e.target as HTMLElement | null;
+					if (target?.closest('[role="menuitem"]')) return;
 					e.preventDefault();
 					const action = availableActions[focusedIndex];
 					if (action && !(action.requiresSelection && !hasSelections)) {
@@ -404,8 +411,15 @@
 			}
 		}
 
-		// Global shortcuts with Alt key
+		// Global shortcuts with Alt key (skip while typing in controls or when a dialog is open)
 		if (!e.altKey) {
+			return;
+		}
+		const target = e.target as HTMLElement | null;
+		if (
+			target?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') ||
+			document.querySelector('dialog[open]')
+		) {
 			return;
 		}
 
@@ -509,6 +523,9 @@
 	function toggleDropdown(e: MouseEvent) {
 		e.stopPropagation();
 		isDropdownOpen = !isDropdownOpen;
+		if (isDropdownOpen) {
+			focusedIndex = 0;
+		}
 	}
 
 	function handleOptionClick(event: Event, actionType: ActionType) {
@@ -549,7 +566,7 @@
 				>
 					{#if isProcessing}
 						<div
-							class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+							class="h-5 w-5 animate-spin rounded-full border-2 border-current/40 border-t-current"
 						></div>
 					{:else}
 						<iconify-icon icon={currentConfig.icon} width="20"></iconify-icon>
@@ -579,7 +596,7 @@
 				>
 					{#if isProcessing}
 						<div
-							class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+							class="h-5 w-5 animate-spin rounded-full border-2 border-current/40 border-t-current"
 						></div>
 					{:else}
 						<iconify-icon icon={currentConfig.icon} width="20"></iconify-icon>
@@ -590,7 +607,7 @@
 					     viewport edge. -->
 					{#if selectedCount > 0}
 						<span
-							class="ms-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-black/25 px-1.5 text-[10px] font-bold leading-none text-white ring-1 ring-white/25"
+							class="ms-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface-900/75 px-1.5 text-xs font-bold leading-none text-white ring-1 ring-white/25"
 							data-testid="entry-list-multi-button-count"
 						>
 							{selectedCount}
@@ -603,7 +620,7 @@
 					variant="ghost"
 					onclick={toggleDropdown}
 					disabled={isProcessing}
-					class="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center rounded-none! border-s border-white bg-black! text-white! transition-all duration-200 hover:bg-surface-900! focus-visible:ring-inset active:scale-95"
+					class="flex h-10 w-9 shrink-0 items-center justify-center rounded-none! border-s border-white bg-black! text-white! transition-all duration-200 hover:bg-surface-900! focus-visible:ring-inset active:scale-95"
 					aria-haspopup="menu"
 					aria-expanded={isDropdownOpen}
 					aria-label={entrylist_multibutton_toggle_menu()}
@@ -623,7 +640,7 @@
 				class="absolute inset-e-0 top-full z-50 mt-2 w-60 overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-xl"
 				role="menu"
 				aria-label={entrylist_multibutton_available_actions()}
-				transition:scale={{ duration: 150, easing: quintOut, start: 0.95, opacity: 0 }}
+				transition:adminFade={{ duration: 150 }}
 			>
 				<ul class="custom-scrollbar flex max-h-80 flex-col overflow-y-auto p-1">
 					{#each availableActions as config (config.type)}
@@ -652,7 +669,7 @@
 								<span class="min-w-0 flex-1 truncate font-medium">{config.label}</span>
 								{#if config.shortcut}
 									<kbd
-										class="shrink-0 rounded-(--admin-radius-input) border border-surface-500/30 bg-surface-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-surface-600 dark:text-surface-400"
+										class="shrink-0 rounded-(--admin-radius-input) border border-surface-500/30 bg-surface-500/10 px-1.5 py-0.5 font-mono text-xs leading-none text-surface-600 dark:text-surface-400"
 									>
 										{config.shortcut}
 									</kbd>

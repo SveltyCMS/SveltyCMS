@@ -831,10 +831,10 @@ This page dynamically switches between List views and Field editors based on the
 	<!-- Auto-save indicator -->
 	{#if isSavingDraft}
 		<div
-			class="fixed inset-e-4 top-20 z-50 flex items-center gap-2 rounded bg-warning-500 px-4 py-2 text-white shadow-lg"
+			class="fixed inset-e-4 top-20 z-50 flex items-center gap-2 rounded bg-warning-500 px-4 py-2 text-surface-950 shadow-lg"
 		>
 			<div
-				class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
+				class="h-4 w-4 animate-spin rounded-full border-2 border-surface-950 border-t-transparent"
 			></div>
 			<span class="text-sm font-medium">{collection_autosaving_draft()}</span>
 		</div>
@@ -859,10 +859,10 @@ This page dynamically switches between List views and Field editors based on the
 					d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
 				/>
 			</svg>
-			<h3 class="mb-2 text-xl font-bold text-error-600 dark:text-error-500">
+			<h3 class="mb-2 text-xl font-bold text-error-500 dark:text-error-400">
 				{collection_not_loaded()}
 			</h3>
-			<p class="text-center text-error-600 dark:text-error-500">{collection_unable_to_load()}</p>
+			<p class="text-center text-error-500 dark:text-error-400">{collection_unable_to_load()}</p>
 		</div>
 	{:else if effectiveMode === 'view' || effectiveMode === 'modify'}
 		<!-- EntryList updates in place across collections; it swaps its per-collection state itself. -->

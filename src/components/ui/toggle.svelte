@@ -52,22 +52,22 @@ Features:
 		sm: {
 			track: 'h-6 w-10 min-w-10',
 			thumb: 'h-5 w-5',
-			translateOn: 'translate-x-[18px]',
-			translateOff: 'translate-x-[2px]',
+			translateOn: 'translate-x-[18px] rtl:-translate-x-[18px]',
+			translateOff: 'translate-x-[2px] rtl:-translate-x-[2px]',
 			icon: '12'
 		},
 		md: {
 			track: 'h-6 w-11 min-w-11',
 			thumb: 'h-5 w-5',
-			translateOn: 'translate-x-[22px]',
-			translateOff: 'translate-x-[2px]',
+			translateOn: 'translate-x-[22px] rtl:-translate-x-[22px]',
+			translateOff: 'translate-x-[2px] rtl:-translate-x-[2px]',
 			icon: '14'
 		},
 		lg: {
 			track: 'h-7 w-[52px] min-w-[52px]',
 			thumb: 'h-6 w-6',
-			translateOn: 'translate-x-[26px]',
-			translateOff: 'translate-x-[2px]',
+			translateOn: 'translate-x-[26px] rtl:-translate-x-[26px]',
+			translateOff: 'translate-x-[2px] rtl:-translate-x-[2px]',
 			icon: '18'
 		}
 	};
@@ -92,10 +92,13 @@ Features:
 	}
 
 	const id = generateId('toggle');
+	const labelId = `${id}-label`;
+	const descriptionId = `${id}-desc`;
+	const hasLabel = $derived(Boolean(label || labelSnippet));
 </script>
 
 <div class={cn('flex gap-3 items-start md:items-center', className)} {...rest}>
-	<div class="relative flex h-full items-center">
+	<div class="relative flex min-h-10 items-center">
 		<input
 			aria-label={ariaLabel || label || 'Toggle switch'}
 			type="checkbox"
@@ -112,63 +115,79 @@ Features:
 		/>
 		<button
 			type="button"
-			class={cn(
-				'pointer-events-auto relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:ring-offset-surface-950',
-				sizes[size].track,
-				value ? 'bg-tertiary-500 dark:bg-primary-500' : 'bg-surface-500/40 dark:bg-surface-600'
-			)}
+			class="group inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
 			onclick={toggle}
 			{disabled}
 			aria-checked={Boolean(value)}
-			aria-label={ariaLabel || label || 'Toggle switch'}
+			aria-label={ariaLabel || label || (!hasLabel ? 'Toggle switch' : undefined)}
+			aria-labelledby={!ariaLabel && !label && labelSnippet ? labelId : undefined}
+			aria-describedby={description ? descriptionId : undefined}
 			role="switch"
 		>
 			<span
 				class={cn(
-					'pointer-events-none flex items-center justify-center rounded-full bg-white shadow-lg ring-0 transition-transform duration-200',
-					sizes[size].thumb,
-					// Drive the slide from the reactive value: `peer-checked:` compiles to a
-					// general-sibling selector, but the thumb lives inside the track <button>
-					// (not a sibling of the `peer` input), so it never matched.
-					value ? sizes[size].translateOn : sizes[size].translateOff
+					'pointer-events-none relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 group-focus-visible:ring-2 group-focus-visible:ring-(--admin-focus-ring) group-focus-visible:ring-offset-2 dark:group-focus-visible:ring-offset-(--admin-bg-page)',
+					sizes[size].track,
+					value ? 'bg-tertiary-500 dark:bg-primary-500' : 'bg-surface-500/40 dark:bg-surface-600'
 				)}
 			>
-				{#if iconOn && iconOff}
-					<iconify-icon
-						icon={value ? iconOn : iconOff}
-						width={sizes[size].icon}
-						class={cn(
-							value
-								? 'text-tertiary-500 dark:text-primary-500'
-								: 'text-surface-600 dark:text-surface-400',
-							disabled && 'text-surface-600'
-						)}
-					></iconify-icon>
-				{/if}
+				<span
+					class={cn(
+						'pointer-events-none flex items-center justify-center rounded-full shadow-lg ring-0 transition-transform duration-200',
+						value ? 'bg-white dark:bg-surface-500/10' : 'bg-white',
+						sizes[size].thumb,
+						value ? sizes[size].translateOn : sizes[size].translateOff
+					)}
+				>
+					{#if iconOn && iconOff}
+						<iconify-icon
+							icon={value ? iconOn : iconOff}
+							width={sizes[size].icon}
+							class={cn(
+								value
+									? 'text-tertiary-500 dark:text-primary-400'
+									: 'text-surface-600 dark:text-surface-400',
+								disabled && 'text-surface-600'
+							)}
+						></iconify-icon>
+					{/if}
+				</span>
 			</span>
 		</button>
 	</div>
 
-	{#if label || labelSnippet || description}
+	{#if hasLabel || description}
 		<div class="grid gap-1.5 leading-none">
-			{#if label || labelSnippet}
-				<label
-					for={id}
-					class={cn(
-						'text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
-						labelColor,
-						labelClass
-					)}
-				>
-					{#if labelSnippet}
+			{#if hasLabel}
+				{#if labelSnippet}
+					<span
+						id={labelId}
+						class={cn(
+							'text-sm font-medium leading-none',
+							disabled && 'cursor-not-allowed opacity-70',
+							labelColor,
+							labelClass
+						)}
+					>
 						{@render labelSnippet()}
-					{:else}
+					</span>
+				{:else}
+					<label
+						for={id}
+						id={labelId}
+						class={cn(
+							'text-sm font-medium leading-none',
+							disabled && 'cursor-not-allowed opacity-70',
+							labelColor,
+							labelClass
+						)}
+					>
 						{label}
-					{/if}
-				</label>
+					</label>
+				{/if}
 			{/if}
 			{#if description}
-				<p class="text-sm text-(--admin-text-muted)">
+				<p id={descriptionId} class="text-sm text-(--admin-text-muted)">
 					{description}
 				</p>
 			{/if}

@@ -321,7 +321,7 @@
 									type="button"
 									onclick={() => togglePermission(roleName, 'view')}
 									role="checkbox"
-									aria-checked={perm.view}
+									aria-checked={Boolean(perm.view)}
 									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.view
 										? 'border-tertiary-500/40 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/40 dark:bg-primary-900/20 dark:text-primary-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
@@ -334,9 +334,9 @@
 									type="button"
 									onclick={() => togglePermission(roleName, 'edit')}
 									role="checkbox"
-									aria-checked={perm.edit}
+									aria-checked={Boolean(perm.edit)}
 									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.edit
-										? 'border-warning-500/40 bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
+										? 'border-warning-500/40 bg-warning-500/10 text-warning-500 dark:bg-warning-900/20 dark:text-warning-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
 									<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="14"
@@ -347,9 +347,9 @@
 									type="button"
 									onclick={() => togglePermission(roleName, 'write')}
 									role="checkbox"
-									aria-checked={perm.write}
+									aria-checked={Boolean(perm.write)}
 									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.write
-										? 'border-success-500/40 bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
+										? 'border-success-500/40 bg-success-500/10 text-success-500 dark:bg-success-900/20 dark:text-success-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
 									<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="14"
@@ -480,7 +480,7 @@
 												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
 											aria-label={`Toggle view for ${getRoleLabel(role)}`}
 											role="checkbox"
-											aria-checked={perm.view}
+											aria-checked={Boolean(perm.view)}
 										>
 											<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="16"
 											></iconify-icon>
@@ -497,11 +497,11 @@
 											size="sm"
 											onclick={() => togglePermission(roleName, 'edit')}
 											class="h-7! w-7! min-w-0! p-0! {perm.edit
-												? 'bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
+												? 'bg-warning-500/10 text-warning-500 dark:bg-warning-900/20 dark:text-warning-400'
 												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
 											aria-label={`Toggle edit for ${getRoleLabel(role)}`}
 											role="checkbox"
-											aria-checked={perm.edit}
+											aria-checked={Boolean(perm.edit)}
 										>
 											<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="16"
 											></iconify-icon>
@@ -518,11 +518,11 @@
 											size="sm"
 											onclick={() => togglePermission(roleName, 'write')}
 											class="h-7! w-7! min-w-0! p-0! {perm.write
-												? 'bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
+												? 'bg-success-500/10 text-success-500 dark:bg-success-900/20 dark:text-success-400'
 												: 'bg-surface-500/10 text-(--admin-text-muted)'}"
 											aria-label={`Toggle write for ${getRoleLabel(role)}`}
 											role="checkbox"
-											aria-checked={perm.write}
+											aria-checked={Boolean(perm.write)}
 										>
 											<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="16"
 											></iconify-icon>

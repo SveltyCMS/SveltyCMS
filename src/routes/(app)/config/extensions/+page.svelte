@@ -58,7 +58,6 @@
 				countLabel = ` (${data.widgets.length})`;
 			else if (tab.id === 'dashboard' && data?.dashboardWidgets?.length)
 				countLabel = ` (${data.dashboardWidgets.length})`;
-			else if (tab.id === 'marketplace') countLabel = ' (52)';
 			return { value: tab.id, label: `${tab.label}${countLabel}` };
 		})
 	);
@@ -85,9 +84,7 @@
 		</div>
 
 		<!-- Desktop/Tablet: tabs outside AdminCard, directly under PageTitle -->
-		<div
-			class="hidden md:block shrink-0 overflow-x-auto border-b border-(--admin-border-default) px-2"
-		>
+		<div class="hidden md:block shrink-0 overflow-x-auto px-2">
 			<div
 				class="{TAB_STRIP_FLUSH} flex-nowrap justify-start"
 				role="tablist"
@@ -119,8 +116,6 @@
 							<Badge variant="surface" size="sm" class="ms-1.5 font-normal">
 								{data.dashboardWidgets.length}
 							</Badge>
-						{:else if tab.id === 'marketplace'}
-							<Badge preset="tonal" color="tertiary" size="sm" class="ms-1.5 font-normal">52</Badge>
 						{/if}
 					</Button>
 				{/each}
@@ -128,9 +123,7 @@
 		</div>
 
 		<div class="flex min-h-0 flex-1 flex-col pt-1.5 sm:pt-2 pb-1.5 sm:pb-2">
-			<AdminCard
-				class="flex min-h-0 flex-1 flex-col border border-(--admin-border-default) bg-(--admin-bg-card) backdrop-blur-md shadow-xs p-2 sm:p-6"
-			>
+			<AdminCard class="flex min-h-0 flex-1 flex-col p-2 sm:p-6">
 				<div
 					class="min-h-0 flex-1 overflow-y-auto pe-0.5"
 					data-testid={`extensions-panel-${activeTab}`}

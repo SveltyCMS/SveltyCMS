@@ -1479,7 +1479,7 @@ bulk actions, and predictive preloading.
 					type="button"
 					onclick={() => ui.toggle('leftSidebar', screen.isDesktop ? 'full' : 'collapsed')}
 					aria-label={entrylist_open_sidebar()}
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-800/40 transition-colors hover:bg-surface-700/60"
+					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--admin-border-default) bg-(--admin-bg-card) transition-colors hover:bg-(--admin-bg-chip)"
 				>
 					<iconify-icon icon="mingcute:menu-fill" width="20"></iconify-icon>
 				</button>
@@ -1490,7 +1490,10 @@ bulk actions, and predictive preloading.
 					<span class="text-[11px] font-medium uppercase truncate">{categoryName}</span>
 				{/if}
 				<div class="flex items-center gap-2">
-					<iconify-icon icon={collectionIcon} width="22" class="text-primary-500 shrink-0"
+					<iconify-icon
+						icon={collectionIcon}
+						width="22"
+						class="text-tertiary-600 dark:text-primary-400 shrink-0"
 					></iconify-icon>
 					{#if currentCollection?.name}
 						<h1
@@ -1715,7 +1718,7 @@ bulk actions, and predictive preloading.
 							tabindex="0"
 							role="region"
 							aria-label="Collection entries table"
-							class="{SMART_TABLE_SCROLL} max-h-none overflow-x-auto focus:outline-hidden"
+							class="{SMART_TABLE_SCROLL} max-h-none overflow-x-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) focus-visible:ring-inset"
 						>
 							<table class="{SMART_TABLE} min-w-max" role="grid" aria-label="Collection entries">
 								<!-- Table Header -->

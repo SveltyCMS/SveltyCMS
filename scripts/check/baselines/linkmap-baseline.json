@@ -1,25 +1,25 @@
 {
   "version": 1,
   "summary": {
-    "generatedAt": "2026-11-21T00:15:12.399Z",
-    "totalFiles": 1524,
-    "totalLoc": 439441,
-    "totalBytes": 14969721,
-    "runtimeEdgeCount": 6376,
-    "typeEdgeCount": 1521,
-    "barrelCount": 8,
+    "generatedAt": "2026-12-20T19:31:22.387Z",
+    "totalFiles": 1661,
+    "totalLoc": 488745,
+    "totalBytes": 16740861,
+    "runtimeEdgeCount": 7199,
+    "typeEdgeCount": 1360,
+    "barrelCount": 7,
     "passThroughBarrelCount": 0,
-    "reExportBridgeCount": 2,
-    "microFileCount": 258,
-    "singleCallerCount": 506,
-    "sameDirUntestedSingleCallerCount": 12,
-    "orphanFileCount": 18,
-    "unusedRuntimeExportCount": 135,
-    "testOnlyRuntimeExportCount": 523,
+    "reExportBridgeCount": 1,
+    "microFileCount": 270,
+    "singleCallerCount": 549,
+    "sameDirUntestedSingleCallerCount": 10,
+    "orphanFileCount": 9,
+    "unusedRuntimeExportCount": 1,
+    "testOnlyRuntimeExportCount": 617,
     "runtimeCycleCount": 0,
     "clientServerLeakCount": 0,
-    "clientReachableFiles": 469,
-    "clientReachableKB": 4330,
+    "clientReachableFiles": 468,
+    "clientReachableKB": 4383,
     "byArea": {
       "src/hooks.client.ts": {
         "files": 1,
@@ -30,101 +30,115 @@
       },
       "src/hooks.server.ts": {
         "files": 1,
-        "loc": 1278,
+        "loc": 1372,
         "microFiles": 0,
         "barrels": 0,
         "singleCallers": 0
       },
       "src/hooks.ws.ts": {
         "files": 1,
-        "loc": 330,
+        "loc": 395,
         "microFiles": 0,
         "barrels": 0,
         "singleCallers": 0
       },
       "src/widgets": {
         "files": 160,
-        "loc": 25305,
-        "microFiles": 49,
+        "loc": 25631,
+        "microFiles": 47,
         "barrels": 30,
-        "singleCallers": 13
+        "singleCallers": 14
       },
       "src/utils": {
-        "files": 224,
-        "loc": 46634,
-        "microFiles": 31,
-        "barrels": 2,
-        "singleCallers": 59
+        "files": 253,
+        "loc": 53085,
+        "microFiles": 39,
+        "barrels": 1,
+        "singleCallers": 72
       },
       "src/types": {
         "files": 2,
-        "loc": 141,
+        "loc": 187,
         "microFiles": 0,
         "barrels": 0,
         "singleCallers": 0
       },
       "src/themes": {
-        "files": 1,
-        "loc": 77,
-        "microFiles": 0,
+        "files": 2,
+        "loc": 139,
+        "microFiles": 1,
         "barrels": 0,
         "singleCallers": 0
       },
       "src/stores": {
         "files": 23,
-        "loc": 7665,
-        "microFiles": 4,
+        "loc": 7985,
+        "microFiles": 3,
         "barrels": 0,
         "singleCallers": 3
       },
       "src/services": {
-        "files": 176,
-        "loc": 66838,
-        "microFiles": 15,
+        "files": 193,
+        "loc": 77077,
+        "microFiles": 13,
         "barrels": 2,
-        "singleCallers": 56
+        "singleCallers": 58
+      },
+      "src/server": {
+        "files": 2,
+        "loc": 229,
+        "microFiles": 0,
+        "barrels": 0,
+        "singleCallers": 2
       },
       "src/routes": {
-        "files": 331,
-        "loc": 111155,
-        "microFiles": 57,
+        "files": 364,
+        "loc": 124031,
+        "microFiles": 55,
         "barrels": 0,
-        "singleCallers": 139
+        "singleCallers": 154
       },
       "src/plugins": {
-        "files": 189,
-        "loc": 37209,
-        "microFiles": 45,
-        "barrels": 15,
-        "singleCallers": 64
+        "files": 224,
+        "loc": 45108,
+        "microFiles": 54,
+        "barrels": 20,
+        "singleCallers": 70
+      },
+      "src/params": {
+        "files": 2,
+        "loc": 51,
+        "microFiles": 2,
+        "barrels": 1,
+        "singleCallers": 0
       },
       "src/hooks": {
-        "files": 24,
-        "loc": 11292,
-        "microFiles": 2,
+        "files": 29,
+        "loc": 13699,
+        "microFiles": 4,
         "barrels": 0,
-        "singleCallers": 8
+        "singleCallers": 9
       },
       "src/databases": {
-        "files": 147,
-        "loc": 72806,
+        "files": 158,
+        "loc": 78415,
         "microFiles": 7,
         "barrels": 2,
-        "singleCallers": 62
+        "singleCallers": 65
       },
       "src/content": {
-        "files": 22,
-        "loc": 7138,
-        "microFiles": 4,
+        "files": 23,
+        "loc": 7450,
+        "microFiles": 3,
         "barrels": 1,
-        "singleCallers": 4
+        "singleCallers": 5
       },
       "src/components": {
-        "files": 222,
-        "loc": 51528,
-        "microFiles": 43,
+        "files": 223,
+        "loc": 53846,
+        "microFiles": 41,
         "barrels": 9,
-        "singleCallers": 98
+        "singleCallers": 97
       }
     },
     "smellSummary": {
@@ -134,7 +148,9 @@
       "clientNodeLeaks": 0,
       "deepRelativeImports": 0,
       "testInvariantViolations": 0,
-      "clientBoundaryCandidates": 28
+      "clientBoundaryCandidates": 25,
+      "serverSvelteStoreImports": 17,
+      "nonHookImportsHooks": 19
     },
     "publicApiBarrelPaths": [
       "src/components/ui/tabs/index.ts",
@@ -143,7 +159,6 @@
       "src/plugins/index.ts",
       "src/plugins/smart-importer/parsers/index.ts",
       "src/services/sdk/index.ts",
-      "src/utils/logger.server.ts",
       "src/utils/rate-limit/index.ts"
     ]
   }

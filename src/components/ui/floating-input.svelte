@@ -106,24 +106,8 @@ full ARIA validation linkage, and transparent background support for overlays.
 	}: Props = $props();
 
 	let inputElement = $state<HTMLInputElement | null>(null);
-	/**
-	 * Id derived from the label. The label is display copy, not data: it used to be
-	 * lower-cased into the id verbatim, so `label="Search..."` produced the id
-	 * `search...` — and every `#<id>` selector (the root layout's focus restore, any
-	 * `querySelector(`#${id}`)`, CSS tooling) throws
-	 * `SyntaxError: '#search...' is not a valid selector` on it. Collapsing the
-	 * punctuation, and prefixing a leading digit with a letter, keeps the id a valid
-	 * CSS identifier so `#<id>` always parses.
-	 */
-	const labelId = $derived(
-		(label || '')
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.replace(/^([0-9])/, 'f$1') || 'default-input'
-	);
-	const generatedId = $derived(label ? labelId : 'defaultInputId');
-	const currentId = $derived(id || generatedId);
+	const uid = $props.id();
+	const currentId = $derived(id || uid);
 	const errorId = $derived(errorMessage ? `error-${currentId}` : undefined);
 	const effectiveType = $derived(
 		showPassword && type === 'security' ? 'text' : type === 'security' ? 'password' : type
@@ -183,13 +167,6 @@ full ARIA validation linkage, and transparent background support for overlays.
 		showPassword = !showPassword;
 	}
 
-	function handleIconKeyDown(event: KeyboardEvent): void {
-		if (event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
-			togglePasswordVisibility(event);
-		}
-	}
-
 	/**
 	 * Sanitizes pasted clipboard content before insertion.
 	 * Strips null bytes, control characters (except \t, \n, \r),
@@ -231,6 +208,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 		});
 
 		e.stopPropagation();
+		onInput?.(newValue);
 
 		// Call external onPaste prop so consumers can add additional behavior
 		onPaste?.(e);
@@ -238,7 +216,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 </script>
 
 <div class={cn('relative w-full', bgTransparent && 'bg-transparent')}>
-	<div class="group relative flex w-full items-center" role="group" aria-labelledby={currentId}>
+	<div class="group relative flex w-full items-center">
 		<input
 			aria-label={label || undefined}
 			bind:this={inputElement}
@@ -253,7 +231,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 			{autocapitalize}
 			{spellcheck}
 			aria-required={required}
-			aria-invalid={invalid}
+			aria-invalid={invalid || Boolean(errorMessage)}
 			aria-describedby={errorId}
 			onclick={onClick}
 			oninput={(e) => onInput?.(e.currentTarget.value)}
@@ -268,7 +246,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 				bgTransparent
 					? 'border-white/50 text-white focus:border-white focus:outline-2 focus:outline-white bg-transparent focus:bg-transparent'
 					: cn(
-							'border-surface-500/30 focus:border-tertiary-600 focus:outline-2 focus:outline-tertiary-600 dark:border-surface-400 dark:focus:border-tertiary-500 dark:focus:outline-tertiary-500',
+							'border-surface-500/30 focus:border-(--admin-focus-ring) focus:outline-2 focus:outline-(--admin-focus-ring) dark:border-surface-400',
 							textColor === 'black'
 								? 'bg-(--admin-bg-card) focus:bg-(--admin-bg-card) text-surface-900'
 								: textColor === 'white'
@@ -276,7 +254,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 									: 'bg-(--admin-bg-input) text-(--admin-text-body) focus:bg-(--admin-bg-input-focus) focus:text-(--admin-text-body)',
 							colorClass
 						),
-				invalid && 'border-error-500! dark:border-error-500!',
+				(invalid || errorMessage) && 'border-error-500! dark:border-error-500!',
 				textColor === 'black'
 					? 'autofill-light'
 					: textColor === 'white'
@@ -316,7 +294,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 					inputElement?.focus();
 				}}
 				aria-label="Clear input"
-				class="absolute inset-e-2 top-1/2 -translate-y-1/2 z-10 flex h-6 w-6 items-center justify-center rounded-full text-surface-400 hover:text-surface-600 dark:hover:text-surface-400 hover:bg-surface-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500 transition-colors"
+				class="absolute inset-e-2 top-1/2 -translate-y-1/2 z-10 flex h-6 w-6 items-center justify-center rounded-full text-surface-400 hover:text-surface-600 dark:hover:text-surface-400 hover:bg-surface-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) transition-colors"
 			>
 				<iconify-icon icon="mdi:close" width={String(sizeConfig.clearSize)} aria-hidden="true"
 				></iconify-icon>
@@ -324,14 +302,14 @@ full ARIA validation linkage, and transparent background support for overlays.
 		{/if}
 
 		{#if type === 'security'}
-			<iconify-icon
-				tabindex={0}
-				role="button"
-				icon={showPassword ? 'mdi:eye' : 'mdi:eye-off'}
+			<button
+				type="button"
+				onclick={togglePasswordVisibility}
 				aria-label={showPassword ? 'Hide password' : 'Show password'}
 				aria-pressed={showPassword}
 				class={cn(
-					'absolute inset-e-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500 rounded',
+					'absolute inset-e-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) rounded',
+					size === 'sm' ? 'size-8' : 'size-10',
 					bgTransparent
 						? 'text-white'
 						: passwordIconColor
@@ -339,10 +317,10 @@ full ARIA validation linkage, and transparent background support for overlays.
 							: 'text-surface-500 dark:text-surface-50'
 				)}
 				style={passwordIconColor ? `color: ${passwordIconColor}` : undefined}
-				width="24"
-				onkeydown={handleIconKeyDown}
-				onclick={togglePasswordVisibility}
-			></iconify-icon>
+			>
+				<iconify-icon icon={showPassword ? 'mdi:eye' : 'mdi:eye-off'} width="20" aria-hidden="true"
+				></iconify-icon>
+			</button>
 		{/if}
 
 		{#if label}
@@ -375,76 +353,53 @@ full ARIA validation linkage, and transparent background support for overlays.
 		{/if}
 	</div>
 
-	{#if invalid && errorMessage}
+	{#if errorMessage}
 		<p id={errorId} class="mt-1 text-xs text-error-500" role="alert">{errorMessage}</p>
 	{/if}
 </div>
 
 <style>
-	/* Override Tailwind's global input:focus !important in dark mode */
+	/* Override global input:focus !important for explicit light surface */
 	:global(.autofill-light:focus) {
-		background-color: white !important;
-		color: black !important;
+		background-color: var(--color-surface-50) !important;
+		color: var(--color-surface-950) !important;
 	}
 
-	/* Chrome/Brave autofill — keep background stable across all pseudo-states */
-	:global(.autofill-light) {
-		color-scheme: light;
-	}
-
-	:global(.autofill-dark) {
-		color-scheme: dark;
-	}
-
+	:global(.autofill-light),
 	:global(.autofill-theme) {
 		color-scheme: light;
 	}
 
+	:global(.autofill-dark),
 	:global(.dark .autofill-theme) {
 		color-scheme: dark;
 	}
 
-	/* Theme-aware autofill (default branch) — light box in light mode, dark box in dark mode */
 	:global(.autofill-theme:autofill),
 	:global(.autofill-theme:-webkit-autofill),
 	:global(.autofill-theme:-webkit-autofill:hover),
 	:global(.autofill-theme:-webkit-autofill:focus),
 	:global(.autofill-theme:-webkit-autofill:active) {
-		-webkit-box-shadow: 0 0 0 1000px white inset !important;
-		box-shadow: 0 0 0 1000px white inset !important;
-		-webkit-text-fill-color: black !important;
-		caret-color: black !important;
-		background-color: white !important;
-		color: black !important;
+		-webkit-box-shadow: 0 0 0 1000px var(--admin-bg-input-focus) inset !important;
+		box-shadow: 0 0 0 1000px var(--admin-bg-input-focus) inset !important;
+		-webkit-text-fill-color: var(--admin-text-body) !important;
+		caret-color: var(--admin-text-body) !important;
+		background-color: var(--admin-bg-input-focus) !important;
+		color: var(--admin-text-body) !important;
 		transition: background-color 99999s ease-out 0s;
 	}
 
-	:global(.dark .autofill-theme:autofill),
-	:global(.dark .autofill-theme:-webkit-autofill),
-	:global(.dark .autofill-theme:-webkit-autofill:hover),
-	:global(.dark .autofill-theme:-webkit-autofill:focus),
-	:global(.dark .autofill-theme:-webkit-autofill:active) {
-		-webkit-box-shadow: 0 0 0 1000px #242728 inset !important;
-		box-shadow: 0 0 0 1000px #242728 inset !important;
-		-webkit-text-fill-color: white !important;
-		caret-color: white !important;
-		background-color: #242728 !important;
-		color: white !important;
-		transition: background-color 99999s ease-out 0s;
-	}
-
-	/* Standard autofill */
 	:global(.autofill-light:autofill),
 	:global(.autofill-light:-webkit-autofill),
 	:global(.autofill-light:-webkit-autofill:hover),
 	:global(.autofill-light:-webkit-autofill:focus),
 	:global(.autofill-light:-webkit-autofill:active) {
-		-webkit-box-shadow: 0 0 0 1000px white inset !important;
-		box-shadow: 0 0 0 1000px white inset !important;
-		-webkit-text-fill-color: black !important;
-		caret-color: black !important;
-		background-color: white !important;
-		color: black !important;
+		-webkit-box-shadow: 0 0 0 1000px var(--color-surface-50) inset !important;
+		box-shadow: 0 0 0 1000px var(--color-surface-50) inset !important;
+		-webkit-text-fill-color: var(--color-surface-950) !important;
+		caret-color: var(--color-surface-950) !important;
+		background-color: var(--color-surface-50) !important;
+		color: var(--color-surface-950) !important;
 		transition: background-color 99999s ease-out 0s;
 	}
 
@@ -453,33 +408,31 @@ full ARIA validation linkage, and transparent background support for overlays.
 	:global(.autofill-dark:-webkit-autofill:hover),
 	:global(.autofill-dark:-webkit-autofill:focus),
 	:global(.autofill-dark:-webkit-autofill:active) {
-		-webkit-box-shadow: 0 0 0 1000px #242728 inset !important;
-		box-shadow: 0 0 0 1000px #242728 inset !important;
-		-webkit-text-fill-color: white !important;
-		caret-color: white !important;
-		background-color: #242728 !important;
-		color: white !important;
+		-webkit-box-shadow: 0 0 0 1000px var(--color-surface-900) inset !important;
+		box-shadow: 0 0 0 1000px var(--color-surface-900) inset !important;
+		-webkit-text-fill-color: var(--color-surface-50) !important;
+		caret-color: var(--color-surface-50) !important;
+		background-color: var(--color-surface-900) !important;
+		color: var(--color-surface-50) !important;
 		transition: background-color 99999s ease-out 0s;
 	}
 
-	/* Selection */
 	:global(.autofill-light)::selection {
-		background-color: color-mix(in srgb, var(--color-tertiary-500, #0ea5e9) 35%, white);
-		color: black;
+		background-color: color-mix(in srgb, var(--color-tertiary-500) 35%, var(--color-surface-50));
+		color: var(--color-surface-950);
 	}
 
 	:global(.autofill-dark)::selection {
-		background-color: color-mix(in srgb, var(--color-tertiary-500, #0ea5e9) 45%, #242728);
-		color: white;
+		background-color: color-mix(in srgb, var(--color-tertiary-500) 45%, var(--color-surface-900));
+		color: var(--color-surface-50);
 	}
 
 	:global(.autofill-theme)::selection {
-		background-color: color-mix(in srgb, var(--color-tertiary-500, #0ea5e9) 35%, white);
-		color: black;
-	}
-
-	:global(.dark .autofill-theme)::selection {
-		background-color: color-mix(in srgb, var(--color-tertiary-500, #0ea5e9) 45%, #242728);
-		color: white;
+		background-color: color-mix(
+			in srgb,
+			var(--color-tertiary-500) 35%,
+			var(--admin-bg-input-focus)
+		);
+		color: var(--admin-text-body);
 	}
 </style>

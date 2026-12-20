@@ -28,21 +28,31 @@ No initial fetch.
 	let postal = $state('');
 	let country = $state('');
 	let error = $state('');
+	let submitting = $state(false);
 
 	async function save(event: Event) {
 		event.preventDefault();
-		const res = await fetch('/api/commerce/addresses', {
-			method: 'POST',
-			headers: clientJsonHeaders(),
-			body: JSON.stringify({ line1, city, postal, country, isDefaultShipping: true })
-		});
-		const body = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			error = body.message || 'Could not save';
-			return;
+		if (submitting) return;
+		error = '';
+		submitting = true;
+		try {
+			const res = await fetch('/api/commerce/addresses', {
+				method: 'POST',
+				headers: clientJsonHeaders(),
+				body: JSON.stringify({ line1, city, postal, country, isDefaultShipping: true })
+			});
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				error = body.message || 'Could not save';
+				return;
+			}
+			line1 = city = postal = country = '';
+			await refreshAll();
+		} catch {
+			error = 'Network error — could not save address. Please try again.';
+		} finally {
+			submitting = false;
 		}
-		line1 = city = postal = country = '';
-		await refreshAll();
 	}
 </script>
 
@@ -63,5 +73,7 @@ No initial fetch.
 	<Input bind:value={city} required aria-label="City" placeholder="City" />
 	<Input bind:value={postal} required aria-label="Postal code" placeholder="Postal" />
 	<Input bind:value={country} required aria-label="Country" placeholder="DE" />
-	<Button type="submit" variant="primary">Save address</Button>
+	<Button type="submit" variant="primary" loading={submitting} disabled={submitting}>
+		Save address
+	</Button>
 </form>

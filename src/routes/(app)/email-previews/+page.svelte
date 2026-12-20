@@ -61,9 +61,10 @@ Previews and previously rendered as a bare standalone page.
 <AdminPageShell
 	title="Email Previews"
 	icon="mdi:email-outline"
-	highlight="Previews"
-	description="Templates from {data.path ??
-		'src/components/emails'} — rendered on the server; the preview runs in a sandboxed iframe."
+	titleCompact={true}
+	description={data.path
+		? `Server-rendered templates from ${data.path}.`
+		: 'Server-rendered email templates in a sandboxed iframe.'}
 	showBackButton={true}
 	backUrl="/config"
 	fullHeight={true}
@@ -86,7 +87,7 @@ Previews and previously rendered as a bare standalone page.
 									data-preload="hover"
 									aria-current={isSelected ? 'page' : undefined}
 									class="flex min-h-10 items-center rounded border-s-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring) {isSelected
-										? 'border-primary-500 bg-primary-500/10 font-medium text-primary-500 dark:text-primary-400'
+										? 'border-tertiary-500 bg-tertiary-500/10 font-medium text-tertiary-600 dark:border-primary-500 dark:bg-primary-500/10 dark:text-primary-400'
 										: 'border-transparent text-(--admin-text-body) hover:bg-surface-500/10'}"
 								>
 									<span class="truncate text-start">{humanizeTemplate(file)}</span>

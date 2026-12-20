@@ -91,6 +91,15 @@ export function mapThemePropertiesToCss(properties: Record<string, string>): str
     css += "  --admin-border-subtle: var(--color-surface-100, var(--color-surface-50));\n";
     css += "  --admin-text-body: var(--color-surface-900, var(--color-surface-500));\n";
     css += "  --admin-text-muted: var(--color-surface-600);\n";
+    css += "  --admin-bg-input: color-mix(in oklch, var(--color-surface-50) 50%, transparent);\n";
+    css += "  --admin-bg-input-hover: var(--color-surface-50);\n";
+    css += "  --admin-bg-input-focus: var(--color-surface-50);\n";
+    css += "  --admin-bg-input-disabled: var(--color-surface-100, var(--color-surface-50));\n";
+    css += "  --admin-bg-chip: color-mix(in oklch, var(--color-surface-500) 8%, transparent);\n";
+    css += "  --admin-bg-overlay: var(--color-surface-100, var(--color-surface-50));\n";
+    css += "  --admin-bg-tooltip: var(--color-surface-900, var(--color-surface-950));\n";
+    css += "  --admin-text-tooltip: var(--color-surface-50);\n";
+    css += "  --admin-focus-ring: var(--color-tertiary-500);\n";
   }
   css += "}\n";
   if (hasSurface) {
@@ -104,6 +113,16 @@ export function mapThemePropertiesToCss(properties: Record<string, string>): str
     css += "  --admin-border-subtle: var(--color-surface-700, var(--color-surface-500));\n";
     css += "  --admin-text-body: var(--color-surface-100, var(--color-surface-50));\n";
     css += "  --admin-text-muted: var(--color-surface-300, var(--color-surface-400));\n";
+    css += "  --admin-bg-input: color-mix(in oklch, var(--color-surface-950) 50%, transparent);\n";
+    css +=
+      "  --admin-bg-input-hover: color-mix(in oklch, var(--color-surface-900) 80%, transparent);\n";
+    css += "  --admin-bg-input-focus: var(--color-surface-900);\n";
+    css += "  --admin-bg-input-disabled: var(--color-surface-800, var(--color-surface-900));\n";
+    css += "  --admin-bg-chip: color-mix(in oklch, var(--color-surface-100) 12%, transparent);\n";
+    css += "  --admin-bg-overlay: var(--color-surface-800, var(--color-surface-900));\n";
+    css += "  --admin-bg-tooltip: var(--color-surface-100, var(--color-surface-50));\n";
+    css += "  --admin-text-tooltip: var(--color-surface-900, var(--color-surface-950));\n";
+    css += "  --admin-focus-ring: var(--color-primary-400);\n";
     css += "}\n";
   }
   return css;

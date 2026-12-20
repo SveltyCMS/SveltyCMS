@@ -24,6 +24,7 @@ Trigger and Content components. Supports fluid width and onValueChange callback.
 
 	interface TabsContext {
 		value: any;
+		idPrefix: string;
 		setTab: (val: any) => void;
 	}
 
@@ -43,11 +44,14 @@ Trigger and Content components. Supports fluid width and onValueChange callback.
 		class: className = ''
 	}: Props = $props();
 
+	const idPrefix = $props.id();
+
 	try {
 		setContext<TabsContext>('TABS_CONTEXT', {
 			get value() {
 				return value;
 			},
+			idPrefix,
 			setTab: (val) => {
 				value = val;
 				onValueChange?.({ value: val });

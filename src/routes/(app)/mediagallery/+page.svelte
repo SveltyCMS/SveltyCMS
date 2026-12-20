@@ -869,43 +869,45 @@
 		setTimeout(() => void import('./media-table.svelte'), 0);
 
 		// Register Keyboard Shortcuts
-		registerHotkey(
-			'mod+f',
-			() => document.getElementById('media-gallery-search')?.focus(),
-			'Focus Search'
-		);
-		registerHotkey(
-			'mod+a',
-			() => {
-				if (isSelectionMode) {
-					filteredFiles.forEach((f) => selectedFiles.add(f._id as string));
-				} else {
-					isSelectionMode = true;
-					filteredFiles.forEach((f) => selectedFiles.add(f._id as string));
-				}
-			},
-			'Select All'
-		);
-		registerHotkey(
-			'escape',
-			() => {
-				if (selectedFiles.size > 0) selectedFiles.clear();
-				else if (globalSearchValue) globalSearchValue = '';
-				else if (isSelectionMode) isSelectionMode = false;
-			},
-			'Clear Selection/Search',
-			false
-		);
-		registerHotkey(
-			'delete',
-			() => {
-				if (selectedFiles.size > 0) {
-					const filesToDelete = files.filter((f) => selectedFiles.has(f._id as string));
-					handleBulkDelete(filesToDelete);
-				}
-			},
-			'Delete Selected'
-		);
+		const unhotkeys = [
+			registerHotkey(
+				'mod+f',
+				() => document.getElementById('media-gallery-search')?.focus(),
+				'Focus Search'
+			),
+			registerHotkey(
+				'mod+a',
+				() => {
+					if (isSelectionMode) {
+						filteredFiles.forEach((f) => selectedFiles.add(f._id as string));
+					} else {
+						isSelectionMode = true;
+						filteredFiles.forEach((f) => selectedFiles.add(f._id as string));
+					}
+				},
+				'Select All'
+			),
+			registerHotkey(
+				'escape',
+				() => {
+					if (selectedFiles.size > 0) selectedFiles.clear();
+					else if (globalSearchValue) globalSearchValue = '';
+					else if (isSelectionMode) isSelectionMode = false;
+				},
+				'Clear Selection/Search',
+				false
+			),
+			registerHotkey(
+				'delete',
+				() => {
+					if (selectedFiles.size > 0) {
+						const filesToDelete = files.filter((f) => selectedFiles.has(f._id as string));
+						handleBulkDelete(filesToDelete);
+					}
+				},
+				'Delete Selected'
+			)
+		];
 
 		// Wire the grid's empty-state "Upload First File" button, which dispatches
 		// an `externalUpload` event with the chosen files.
@@ -933,6 +935,7 @@
 		document.addEventListener('externalUpload', onExternalUpload);
 		document.addEventListener('mediaMoved', onMediaMoved);
 		return () => {
+			for (const unreg of unhotkeys) unreg();
 			document.removeEventListener('externalUpload', onExternalUpload);
 			document.removeEventListener('mediaMoved', onMediaMoved);
 		};
@@ -1570,7 +1573,7 @@
 					onclick={() => handleCreateFolder()}
 					aria-label={mediagallery_create_folder()}
 					data-testid="media-create-folder"
-					class="h-9 gap-1.5 px-2 sm:px-3"
+					class="h-9 gap-1.5 px-2 max-sm:min-h-10 max-sm:min-w-10 sm:px-3"
 				>
 					<iconify-icon icon="mdi:folder-plus" width="18"></iconify-icon>
 					<span class="hidden sm:inline">{mediagallery_new_folder()}</span>
@@ -1584,7 +1587,7 @@
 						aria-label={button_edit()}
 						title={button_edit()}
 						data-testid="media-rename-folder"
-						class="h-9 w-9 min-w-0 shrink-0 p-0!"
+						class="h-9 w-9 min-w-0 shrink-0 p-0! max-sm:min-h-10 max-sm:min-w-10"
 					>
 						<iconify-icon icon="mdi:folder-edit-outline" width="18"></iconify-icon>
 					</Button>
@@ -1595,7 +1598,7 @@
 						aria-label={button_delete()}
 						title={button_delete()}
 						data-testid="media-delete-folder"
-						class="h-9 w-9 min-w-0 shrink-0 p-0!"
+						class="h-9 w-9 min-w-0 shrink-0 p-0! max-sm:min-h-10 max-sm:min-w-10"
 					>
 						<iconify-icon icon="mdi:folder-remove-outline" width="18"></iconify-icon>
 					</Button>
@@ -1610,7 +1613,7 @@
 					onclick={() => fileUploadInput?.click()}
 					disabled={isUploading}
 					aria-busy={isUploading}
-					class="h-9 gap-1.5 px-2 sm:px-3"
+					class="h-9 gap-1.5 px-2 max-sm:min-h-10 max-sm:min-w-10 sm:px-3"
 				>
 					<iconify-icon
 						icon={isUploading ? 'mdi:loading' : 'mdi:upload'}
@@ -1626,7 +1629,7 @@
 					variant="surface"
 					href={`/mediagallery/upload-media${data.currentFolder?._id ? `?folderId=${data.currentFolder._id}` : ''}`}
 					title="Stage several files in a queue before uploading"
-					class="h-9 gap-1.5 px-2 sm:px-3"
+					class="h-9 gap-1.5 px-2 max-sm:min-h-10 max-sm:min-w-10 sm:px-3"
 				>
 					<iconify-icon icon="mdi:upload-multiple" width="18"></iconify-icon>
 					<span class="hidden sm:inline">Queue</span>
@@ -1729,7 +1732,7 @@
 							aria-busy={isMovingMedia}
 							aria-label="Move selected media"
 							data-testid="media-bulk-move"
-							class="h-8 gap-1.5 px-3"
+							class="h-8 gap-1.5 px-3 max-sm:min-h-10 max-sm:min-w-10"
 						>
 							<iconify-icon icon="mdi:folder-move-outline" width="16" aria-hidden="true"
 							></iconify-icon>
@@ -1745,7 +1748,7 @@
 							aria-controls="media-batch-processor"
 							aria-label={mediagallery_batch_processor()}
 							data-testid="media-bulk-batch-process"
-							class="h-8 gap-1.5 px-3"
+							class="h-8 gap-1.5 px-3 max-sm:min-h-10 max-sm:min-w-10"
 						>
 							<iconify-icon icon="mdi:auto-fix" width="16" aria-hidden="true"></iconify-icon>
 							<span>{mediagallery_batch_processor()}</span>
@@ -1758,7 +1761,7 @@
 							aria-busy={isBulkDownloading}
 							aria-label={mediagallery_download_archive()}
 							data-testid="media-bulk-download"
-							class="h-8 gap-1.5 px-3"
+							class="h-8 gap-1.5 px-3 max-sm:min-h-10 max-sm:min-w-10"
 						>
 							<iconify-icon
 								icon={isBulkDownloading ? 'mdi:loading' : 'mdi:archive-arrow-down-outline'}
@@ -1778,7 +1781,7 @@
 							disabled={isBulkDeleting}
 							aria-busy={isBulkDeleting}
 							data-testid="media-bulk-delete"
-							class="h-8 gap-1.5 px-3"
+							class="h-8 gap-1.5 px-3 max-sm:min-h-10 max-sm:min-w-10"
 						>
 							<iconify-icon
 								icon={isBulkDeleting ? 'mdi:loading' : 'mdi:trash-can-outline'}
@@ -2062,7 +2065,7 @@
 			     without it the fixed controls squeezed it to ~24px and the
 			     absolutely positioned advanced-search button rendered under the
 			     left sidebar (pointer events hit the aside instead of the button). -->
-			<div class="hidden flex-wrap items-center justify-center gap-1 py-1 sm:flex">
+			<div class="my-4 hidden flex-wrap items-center justify-between gap-2 sm:flex">
 				<div class="relative min-w-40 flex-1">
 					<iconify-icon
 						icon="mdi:magnify"

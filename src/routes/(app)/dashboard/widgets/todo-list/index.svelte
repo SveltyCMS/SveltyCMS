@@ -122,7 +122,7 @@
 							variant="ghost"
 							size="sm"
 							onclick={() => toggleTodo(todo.id)}
-							class="flex items-center gap-2 text-start flex-1 cursor-pointer"
+							class="flex items-center gap-2 text-start flex-1"
 							aria-label={todo.done
 								? widget_todo_mark_open({ text: todo.text })
 								: widget_todo_mark_done({ text: todo.text })}

@@ -186,7 +186,7 @@
 					width={18}
 					aria-hidden="true"
 					class={getActiveItem()
-						? 'text-tertiary-50 dark:text-tertiary-300'
+						? 'text-tertiary-50 dark:text-tertiary-400'
 						: 'text-surface-800 dark:text-surface-200'}
 				></iconify-icon>
 			{/if}

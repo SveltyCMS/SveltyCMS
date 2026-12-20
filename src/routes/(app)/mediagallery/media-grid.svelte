@@ -625,7 +625,7 @@
 	}
 
 	const actionBtnClass =
-		'group/action flex h-8 w-8 min-w-0 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/65 p-0! text-white/90 shadow-sm backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring)';
+		'group/action flex h-8 w-8 max-sm:min-h-10 max-sm:min-w-10 min-w-0 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/65 p-0! text-white/90 shadow-sm backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring)';
 </script>
 
 <div

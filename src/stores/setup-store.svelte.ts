@@ -453,6 +453,8 @@ function createSetupStore() {
     seedingProgress: 0,
     seedingError: null as string | null,
     // Redis test state
+    isTestingRedis: false,
+    redisErrorMessage: "",
     redisTestPassed: false,
     lastRedisTestResult: null as DatabaseTestResult | null,
     redisAvailable: false,
@@ -942,9 +944,8 @@ function createSetupStore() {
    * @returns Promise<boolean> - true if connection successful
    */
   async function testRedisConnection(): Promise<boolean> {
-    wizard.isLoading = true;
-    wizard.errorMessage = "";
-    wizard.successMessage = "";
+    wizard.isTestingRedis = true;
+    wizard.redisErrorMessage = "";
     wizard.lastRedisTestResult = null;
 
     try {
@@ -956,20 +957,20 @@ function createSetupStore() {
       wizard.lastRedisTestResult = data;
 
       if (data.success) {
-        wizard.successMessage = data.message || "";
+        wizard.redisErrorMessage = "";
         wizard.redisTestPassed = true;
         return true;
       }
-      wizard.errorMessage = data.error || "Redis connection failed (Non-success result).";
+      wizard.redisErrorMessage = data.error || "Redis connection failed (Non-success result).";
       wizard.redisTestPassed = false;
       return false;
     } catch (e) {
       const errorMsg = await resolveSetupErrorMessage(e, "A server error occurred.");
-      wizard.errorMessage = `Redis Error: ${errorMsg}`;
+      wizard.redisErrorMessage = `Redis Error: ${errorMsg}`;
       wizard.redisTestPassed = false;
       return false;
     } finally {
-      wizard.isLoading = false;
+      wizard.isTestingRedis = false;
     }
   }
 
@@ -1059,6 +1060,8 @@ function createSetupStore() {
       isSeeding: false,
       seedingProgress: 0,
       seedingError: null,
+      isTestingRedis: false,
+      redisErrorMessage: "",
       redisTestPassed: false,
       lastRedisTestResult: null,
       redisAvailable: false,

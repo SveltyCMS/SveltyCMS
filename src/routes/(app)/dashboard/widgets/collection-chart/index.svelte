@@ -329,7 +329,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 			case 'primary':
 			default:
 				return {
-					text: 'text-primary-500',
+					text: 'text-tertiary-600 dark:text-primary-400',
 					bg: 'bg-primary-500',
 					wash: 'bg-primary-500/10',
 					fill: 'var(--color-primary-500, #3b82f6)'
@@ -432,7 +432,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 								{const isHovered = $derived(hoveredIndex === idx)}
 								<a
 									href={bucketHref(item.label)}
-									class="group relative flex-1 flex flex-col items-center justify-end h-full focus:outline-none"
+									class="group relative flex-1 flex flex-col items-center justify-end h-full rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									onmouseenter={() => (hoveredIndex = idx)}
 									onmouseleave={() => (hoveredIndex = null)}
 									aria-label="{item.label}: {item.value}"
@@ -470,7 +470,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 								{const isHovered = $derived(hoveredIndex === idx)}
 								<a
 									href={bucketHref(item.label)}
-									class="group flex flex-col gap-0.5 rounded px-1.5 py-1 transition-colors hover:bg-surface-500/10 focus:outline-none"
+									class="group flex flex-col gap-0.5 rounded px-1.5 py-1 transition-colors hover:bg-surface-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 									onmouseenter={() => (hoveredIndex = idx)}
 									onmouseleave={() => (hoveredIndex = null)}
 								>

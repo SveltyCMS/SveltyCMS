@@ -266,7 +266,7 @@ Features:
 					collectionMetadata.toggleFavorite(item.id);
 				}}
 				aria-label={isFav ? builder_fav_remove_aria({ name }) : builder_fav_add_aria({ name })}
-				class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-transform hover:scale-110"
+				class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-transform hover:scale-110"
 			>
 				<iconify-icon
 					icon={isFav ? 'bi:star-fill' : 'bi:star'}
@@ -289,7 +289,7 @@ Features:
 					onEditTags?.(item);
 				}}
 				aria-label={builder_manage_tags_aria({ name })}
-				class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
+				class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 			>
 				<iconify-icon
 					icon="bi:tag"
@@ -309,7 +309,7 @@ Features:
 						onEditCategory(item);
 					}}
 					aria-label={`${button_edit()} ${name}`}
-					class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
+					class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 				>
 					<iconify-icon
 						icon="mdi:pencil"
@@ -323,7 +323,7 @@ Features:
 					variant="transparent"
 					href={`/config/collectionbuilder/edit/${item.id}`}
 					data-sveltekit-preload-data="hover"
-					class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
+					class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 					onclick={(e: MouseEvent) => e.stopPropagation()}
 					aria-label={`${button_edit()} ${name}`}
 				>
@@ -347,7 +347,7 @@ Features:
 					onDuplicate?.(item);
 				}}
 				aria-label={`${builder_duplicate()} ${name}`}
-				class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
+				class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 			>
 				<iconify-icon icon="mdi:content-copy" width={18} aria-hidden="true"></iconify-icon>
 			</Button>
@@ -363,7 +363,7 @@ Features:
 					onDelete?.(item);
 				}}
 				aria-label={`${button_delete()} ${name}`}
-				class="flex min-h-7 min-w-6 sm:min-h-8 sm:min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
+				class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 			>
 				<iconify-icon icon="mdi:delete" width={18} aria-hidden="true" class="text-error-500"
 				></iconify-icon>

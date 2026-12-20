@@ -34,6 +34,7 @@ export interface AdminLockedSettings {
   reducedMotion?: boolean;
   highContrast?: boolean;
   layoutState?: boolean;
+  themeId?: boolean;
 }
 
 /** Shape stored in Theme.config.adminTheme */
@@ -64,49 +65,37 @@ function stripScriptBlocks(str: string): string {
   let output = "";
   let inScript = false;
   let tagBuffer = "";
-
   for (let i = 0; i < str.length; i++) {
     const ch = str[i];
-    if (ch === "<") {
-      tagBuffer = "<";
-    } else if (ch === ">") {
+    if (ch === "<") tagBuffer = "<";
+    else if (ch === ">") {
       tagBuffer += ">";
       const lower = tagBuffer.toLowerCase();
-      if (lower.startsWith("<script")) {
-        inScript = true;
-      } else if (lower.startsWith("</script")) {
-        inScript = false;
-      }
+      if (lower.startsWith("<script")) inScript = true;
+      else if (lower.startsWith("</script")) inScript = false;
       tagBuffer = "";
     } else if (tagBuffer) {
       if (tagBuffer.length < 15) tagBuffer += ch;
-    } else if (!inScript) {
-      output += ch;
-    }
+    } else if (!inScript) output += ch;
   }
-
   return output;
 }
 
 export function sanitizeCss(css: string): string {
   let cleaned = css;
   let prev: string;
-  // Complete multi-character token removal via fixpoint loop
   do {
     prev = cleaned;
     cleaned = cleaned
       .replace(/url\s*\([^)]*\)/gi, "url()")
       .replace(/expression\s*\(/gi, "/* blocked */")
       .replace(/javascript\s*:/gi, "/* blocked */")
+      .replace(/vbscript\s*:/gi, "/* blocked */")
+      .replace(/data\s*:\s*(?:image\/svg|text\/html)/gi, "/* blocked */")
       .replace(/behavior\s*:/gi, "/* blocked */")
       .replace(/@import/gi, "/* blocked */");
   } while (cleaned !== prev);
-
-  // Discard all HTML tags and script content via state-based character traversal (no regex tag filters)
-  if (cleaned.includes("<")) {
-    cleaned = stripHtml(stripScriptBlocks(cleaned));
-  }
-
+  if (cleaned.includes("<")) cleaned = stripHtml(stripScriptBlocks(cleaned));
   return cleaned;
 }
 

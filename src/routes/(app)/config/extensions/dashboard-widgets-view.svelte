@@ -156,29 +156,39 @@
 			</div>
 		</AdminCard>
 
-		<AdminCard class="flex items-center gap-3.5 p-4">
+		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded preset-tonal-tertiary"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded preset-tonal-tertiary"
 			>
-				<iconify-icon icon="mdi:star-outline" width="22" aria-hidden="true"></iconify-icon>
+				<iconify-icon icon="mdi:star-outline" width="20" aria-hidden="true"></iconify-icon>
 			</div>
-			<div>
-				<p class="text-xs font-medium text-surface-600 dark:text-surface-400">
+			<div class="min-w-0">
+				<p
+					class="truncate text-[11px] sm:text-xs font-medium text-surface-600 dark:text-surface-400"
+				>
 					{dwv_freemium_trial()}
 				</p>
-				<p class="text-xl font-bold text-surface-900 dark:text-surface-100">{stats.freemium}</p>
+				<p class="text-lg sm:text-xl font-bold text-surface-900 dark:text-surface-100">
+					{stats.freemium}
+				</p>
 			</div>
 		</AdminCard>
 
-		<AdminCard class="flex items-center gap-3.5 p-4">
+		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded preset-tonal-secondary"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded preset-tonal-secondary"
 			>
-				<iconify-icon icon="mdi:chart-line" width="22" aria-hidden="true"></iconify-icon>
+				<iconify-icon icon="mdi:chart-line" width="20" aria-hidden="true"></iconify-icon>
 			</div>
-			<div>
-				<p class="text-xs font-medium text-surface-600 dark:text-surface-400">{dwv_monitoring()}</p>
-				<p class="text-xl font-bold text-surface-900 dark:text-surface-100">{stats.monitoring}</p>
+			<div class="min-w-0">
+				<p
+					class="truncate text-[11px] sm:text-xs font-medium text-surface-600 dark:text-surface-400"
+				>
+					{dwv_monitoring()}
+				</p>
+				<p class="text-lg sm:text-xl font-bold text-surface-900 dark:text-surface-100">
+					{stats.monitoring}
+				</p>
 			</div>
 		</AdminCard>
 	</div>
@@ -211,7 +221,8 @@
 					<button
 						type="button"
 						onclick={() => (categoryFilter = cat.id as any)}
-						class="min-h-8 rounded px-2.5 py-1 text-xs font-medium transition-colors {categoryFilter ===
+						aria-pressed={categoryFilter === cat.id}
+						class="min-h-8 max-sm:min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors {categoryFilter ===
 						cat.id
 							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
 							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
@@ -229,7 +240,8 @@
 					<button
 						type="button"
 						onclick={() => (licenseFilter = lic.id as any)}
-						class="min-h-8 rounded px-2.5 py-1 text-xs font-medium transition-colors {licenseFilter ===
+						aria-pressed={licenseFilter === lic.id}
+						class="min-h-8 max-sm:min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors {licenseFilter ===
 						lic.id
 							? 'bg-(--admin-bg-card) text-tertiary-600 dark:text-primary-400 shadow-xs'
 							: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'}"
@@ -395,10 +407,12 @@
 						{detailWidget.price ? `(€${detailWidget.price.toFixed(2)})` : ''}
 					</span>
 				</div>
-				<div>
-					<span class="text-(--admin-text-muted) block">{dwv_cms_compat()}</span>
-					<span class="font-mono text-(--admin-text-body)">{detailWidget.sveltycms}</span>
-				</div>
+				{#if detailWidget.sveltycms && detailWidget.sveltycms !== '>=0.0.8'}
+					<div>
+						<span class="text-(--admin-text-muted) block">{dwv_cms_compat()}</span>
+						<span class="font-mono text-(--admin-text-body)">{detailWidget.sveltycms}</span>
+					</div>
+				{/if}
 				<div>
 					<span class="text-(--admin-text-muted) block">{dwv_default_grid()}</span>
 					<span class="font-medium text-(--admin-text-body)">

@@ -23,22 +23,28 @@ scrollbar for clean overflow handling.
 	interface Props {
 		children?: Snippet;
 		class?: string;
+		ariaLabel?: string;
+		'aria-label'?: string;
 	}
 
-	let { children, class: className = '' }: Props = $props();
+	let {
+		children,
+		class: className = '',
+		ariaLabel = 'Tabs',
+		'aria-label': ariaLabelAttr
+	}: Props = $props();
 
 	/**
-	 * Roving-tabindex keyboard navigation — the same contract as the array-driven
-	 * `ui/tabs.svelte` (the /user reference). Inactive triggers carry `tabindex="-1"`,
-	 * so without this handler a keyboard user could never leave the active tab.
+	 * Roving-tabindex keyboard navigation — skips disabled tabs and flips
+	 * ArrowLeft/ArrowRight in RTL.
 	 */
 	function handleKeyDown(event: KeyboardEvent) {
 		if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-		const tabs = Array.from(
-			(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]')
+		const list = event.currentTarget as HTMLElement;
+		const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')).filter(
+			(tab) => !tab.hasAttribute('disabled') && tab.getAttribute('aria-disabled') !== 'true'
 		);
-		// A click on the strip's padding focuses the tablist itself (`tabindex="-1"`);
-		// fall back to the selected tab so the arrow keys keep working from there.
+		if (tabs.length === 0) return;
 		const focused = tabs.indexOf(document.activeElement as HTMLElement);
 		const current =
 			focused === -1
@@ -46,12 +52,14 @@ scrollbar for clean overflow handling.
 				: focused;
 		if (current === -1) return;
 		event.preventDefault();
+		const isRtl = getComputedStyle(list).direction === 'rtl';
+		const forwardKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
 		const next =
 			event.key === 'Home'
 				? 0
 				: event.key === 'End'
 					? tabs.length - 1
-					: event.key === 'ArrowRight'
+					: event.key === forwardKey
 						? (current + 1) % tabs.length
 						: (current - 1 + tabs.length) % tabs.length;
 		tabs[next]?.focus();
@@ -69,6 +77,7 @@ scrollbar for clean overflow handling.
 		className
 	)}
 	role="tablist"
+	aria-label={ariaLabelAttr ?? ariaLabel}
 	tabindex="-1"
 	onkeydown={handleKeyDown}
 >

@@ -563,6 +563,9 @@ jobs:
     if: needs.plan.outputs.tier == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       fail-fast: false
       # Narrowed to SQLite by `db-matrix.ts --bench` when the trigger cannot fail
@@ -648,6 +651,8 @@ jobs:
           BENCHMARK_GATE_POLICY: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'fail' || 'warn' }}
           TEST_API_SECRET: ${{ needs.bootstrap.outputs.test-secret }}
           UDH_PG_DATABASE: ${{ matrix.db == 'postgresql' && 'sveltycms_udh_fixture' || 'sveltycms_test' }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           mkdir -p tests/e2e/.auth
           if [ -n "${TEST_API_SECRET}" ]; then
@@ -660,9 +665,9 @@ jobs:
           # A severe p95 regression on a hot path this PR touched fails even under
           # the warn-only policy (ci-regression-gate). The first baseline-building
           # run stays warn-only: a first observation cannot be a regression.
-          if [ -n "${{ github.event.pull_request.number }}" ]; then
+          if [ -n "${PR_NUMBER}" ]; then
             BENCHMARK_CHANGED_FILES=$(gh api --paginate \
-              "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+              "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
               --jq '.[].filename' | paste -sd, -)
             export BENCHMARK_CHANGED_FILES
           fi

@@ -51,7 +51,7 @@ Features:
 	<footer class="flex justify-center pb-6">
 		<Button variant="primary" onclick={handleGetStarted}>
 			{welcome_modal_cta()}
-			<iconify-icon icon="mdi:arrow-right" width="20" class="ms-2"></iconify-icon>
+			<iconify-icon icon="mdi:arrow-right" width="20" class="ms-2 rtl:-scale-x-100"></iconify-icon>
 		</Button>
 	</footer>
 </div>

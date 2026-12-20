@@ -11,20 +11,31 @@ post to /api/commerce/cart and refresh the route data. No initial fetch.
 
 	let { data }: { data: PageData } = $props();
 	let error = $state('');
+	let busyKey = $state<string | null>(null);
 	const cart = $derived(data.cart);
 
 	async function setQty(line: { productId: string; variantSku?: string }, qty: number) {
-		const res = await fetch('/api/commerce/cart', {
-			method: 'PATCH',
-			headers: clientJsonHeaders(),
-			body: JSON.stringify({ productId: line.productId, variantSku: line.variantSku, qty })
-		});
-		const body = await res.json().catch(() => ({}));
-		if (!res.ok || body.success === false) {
-			error = body.message || 'Could not update cart';
-			return;
+		const key = line.productId + (line.variantSku || '');
+		if (busyKey !== null) return;
+		error = '';
+		busyKey = key;
+		try {
+			const res = await fetch('/api/commerce/cart', {
+				method: 'PATCH',
+				headers: clientJsonHeaders(),
+				body: JSON.stringify({ productId: line.productId, variantSku: line.variantSku, qty })
+			});
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok || body.success === false) {
+				error = body.message || 'Could not update cart';
+				return;
+			}
+			await refreshAll();
+		} catch {
+			error = 'Network error — could not update cart. Please try again.';
+		} finally {
+			busyKey = null;
 		}
-		await refreshAll();
 	}
 </script>
 
@@ -32,25 +43,28 @@ post to /api/commerce/cart and refresh the route data. No initial fetch.
 	<h1 class="text-2xl font-bold">Cart</h1>
 	{#if error || data.error}
 		<p class="mt-4 text-sm text-error-500" role="alert">{error || data.error}</p>
-	{:else if !cart}
-		<p class="mt-4 text-sm text-surface-500">Loading…</p>
+	{/if}
+	{#if !cart}
+		<p class="mt-4 text-sm text-(--admin-text-muted)">Loading…</p>
 	{:else if !cart.items?.length}
-		<p class="mt-4 text-sm text-surface-500">Your cart is empty.</p>
+		<p class="mt-4 text-sm text-(--admin-text-muted)">Your cart is empty.</p>
 	{:else}
 		<ul class="mt-6 space-y-3" aria-label="Cart lines">
 			{#each cart.items as line (line.productId + (line.variantSku || ''))}
+				{const lineKey = $derived(line.productId + (line.variantSku || ''))}
 				<li
 					class="flex items-center justify-between gap-3 rounded border border-surface-500/30 px-3 py-2 dark:border-surface-500/40"
 				>
 					<div>
 						<div class="font-medium">{line.title}</div>
-						<div class="font-mono text-xs text-surface-500">{line.sku}</div>
+						<div class="font-mono text-xs text-(--admin-text-muted)">{line.sku}</div>
 					</div>
 					<div class="flex items-center gap-2">
 						<Button
 							variant="ghost"
 							size="sm"
 							aria-label="Decrease quantity"
+							disabled={busyKey !== null}
 							onclick={() => setQty(line, line.qty - 1)}
 						>
 							-
@@ -60,6 +74,8 @@ post to /api/commerce/cart and refresh the route data. No initial fetch.
 							variant="ghost"
 							size="sm"
 							aria-label="Increase quantity"
+							disabled={busyKey !== null}
+							loading={busyKey === lineKey}
 							onclick={() => setQty(line, line.qty + 1)}
 						>
 							+
@@ -69,7 +85,7 @@ post to /api/commerce/cart and refresh the route data. No initial fetch.
 			{/each}
 		</ul>
 		<p class="mt-4 text-end font-semibold tabular-nums">Subtotal {cart.subtotal?.toFixed(2)}</p>
-		<p class="text-end text-xs text-surface-500">inkl. MwSt. / incl. VAT</p>
+		<p class="text-end text-xs text-(--admin-text-muted)">inkl. MwSt. / incl. VAT</p>
 		<Button class="mt-4" variant="primary" href="/checkout">Checkout</Button>
 	{/if}
 </section>

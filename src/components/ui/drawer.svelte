@@ -65,10 +65,14 @@ configurable position, and full focus management via `useDialog`.
 		...rest
 	}: Props = $props();
 
+	const uid = $props.id();
+	const titleId = $derived(title ? `${uid}-title` : undefined);
+
 	const dialog = useDialog({
 		open: () => open,
 		onClose: () => (open = false),
-		ariaLabel: () => title,
+		ariaLabel: () => (titleId ? undefined : title),
+		ariaLabelledBy: () => titleId,
 		closeOnEsc: () => closeOnEsc,
 		closeOnOuterClick: () => closeOnOuterClick,
 		// svelte-ignore state_referenced_locally
@@ -78,35 +82,37 @@ configurable position, and full focus management via `useDialog`.
 	});
 
 	const positionClasses: Record<string, string> = {
-		left: 'left-0 right-auto h-full w-80',
-		right: 'right-0 left-auto h-full w-80',
-		top: 'top-0 bottom-auto w-full h-80',
-		bottom: 'bottom-0 top-auto w-full h-80'
+		left: 'inset-s-0 inset-e-auto h-full w-80 border-e',
+		right: 'inset-e-0 inset-s-auto h-full w-80 border-s',
+		top: 'top-0 bottom-auto w-full h-80 border-b',
+		bottom: 'bottom-0 top-auto w-full h-80 border-t'
 	};
 
 	const flyParams = $derived.by(() => {
+		const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+		const dirSign = isRtl ? -1 : 1;
 		switch (position) {
 			case 'left':
-				return { x: -320, duration: 300 };
+				return { x: -320 * dirSign, duration: 300 };
 			case 'right':
-				return { x: 320, duration: 300 };
+				return { x: 320 * dirSign, duration: 300 };
 			case 'top':
 				return { y: -320, duration: 300 };
 			case 'bottom':
 				return { y: 320, duration: 300 };
 			default:
-				return { x: 320, duration: 300 };
+				return { x: 320 * dirSign, duration: 300 };
 		}
 	});
 
 	const colorClasses: Record<string, string> = {
 		surface: 'bg-(--admin-bg-overlay) border-(--admin-border-default)',
 		primary:
-			'bg-primary-500/10 dark:bg-primary-500/10 border-primary-500/30 dark:border-primary-500/40',
+			'bg-[color-mix(in_srgb,var(--color-primary-500)_10%,var(--admin-bg-overlay))] border-primary-500/30 dark:border-primary-500/40',
 		secondary:
-			'bg-secondary-500/10 dark:bg-secondary-500/10 border-secondary-500/30 dark:border-secondary-500/40',
+			'bg-[color-mix(in_srgb,var(--color-secondary-500)_10%,var(--admin-bg-overlay))] border-secondary-500/30 dark:border-secondary-500/40',
 		tertiary:
-			'bg-tertiary-500/10 dark:bg-tertiary-500/10 border-tertiary-500/30 dark:border-tertiary-500/40'
+			'bg-[color-mix(in_srgb,var(--color-tertiary-500)_10%,var(--admin-bg-overlay))] border-tertiary-500/30 dark:border-tertiary-500/40'
 	};
 </script>
 
@@ -116,6 +122,7 @@ configurable position, and full focus management via `useDialog`.
 		bind:this={dialog.dialogEl}
 		onclick={dialog.onBackdropClick}
 		onkeydown={dialog.onKeydown}
+		oncancel={dialog.onCancel}
 		class={cn(
 			'fixed inset-0 z-101 bg-transparent border-0 p-0 overflow-hidden backdrop:bg-(--admin-bg-backdrop) backdrop:backdrop-blur-sm',
 			'open:flex flex-col'
@@ -129,7 +136,7 @@ configurable position, and full focus management via `useDialog`.
 			<div
 				data-dialog-content
 				class={cn(
-					'fixed z-102 flex flex-col border-s border-(--admin-border-default) shadow-2xl transition-all duration-300',
+					'fixed z-102 flex flex-col border-(--admin-border-default) shadow-2xl transition-all duration-300',
 					colorClasses[color],
 					positionClasses[position],
 					size,
@@ -144,13 +151,13 @@ configurable position, and full focus management via `useDialog`.
 				>
 					<div>
 						{#if title}
-							<h3 class="text-lg font-bold text-(--admin-text-body)">{title}</h3>
+							<h3 id={titleId} class="text-lg font-bold text-(--admin-text-body)">{title}</h3>
 						{/if}
 					</div>
 					<button
 						type="button"
 						onclick={() => (open = false)}
-						class="p-2 rounded-full hover:bg-surface-500/10 dark:hover:bg-surface-800 transition-colors"
+						class="p-2 rounded-full hover:bg-surface-500/10 dark:hover:bg-surface-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) transition-colors"
 						aria-label="Close drawer"
 					>
 						<iconify-icon icon="mingcute:close-line" class="text-xl"></iconify-icon>

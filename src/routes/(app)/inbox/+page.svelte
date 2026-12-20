@@ -22,17 +22,26 @@ eight locale bundles, which is tracked separately from this backbone.
 -->
 
 <script lang="ts">
-	import type { PageData } from './$types';
+	// Inbox actions stay progressive-enhancement form posts (no-JS compatible).
+	// oxlint-disable-next-line eslint/no-restricted-imports
+	import { enhance } from '$app/forms';
+	import { fromAction } from 'svelte/attachments';
+	import { invalidateAll } from '$app/navigation';
+	import type { ActionData, PageData } from './$types';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import AdminCard from '@components/admin-card.svelte';
 	import Button from '@components/ui/button.svelte';
+	import Checkbox from '@components/ui/checkbox.svelte';
+	import Input from '@components/ui/input.svelte';
+	import Select from '@components/ui/select.svelte';
 	import { formatDateTime } from '@utils/format-date';
 
 	interface Props {
 		data: PageData;
+		form?: ActionData;
 	}
 
-	const { data }: Props = $props();
+	const { data, form }: Props = $props();
 
 	const messages = $derived(data.messages ?? []);
 	const unread = $derived(data.unread ?? 0);
@@ -44,12 +53,23 @@ eight locale bundles, which is tracked separately from this backbone.
 	let stateFilter = $state('all');
 	let selectedKeys = $state<string[]>([]);
 	let rejectComment = $state('');
+	let busyAction = $state<string | null>(null);
+	let busyMessageId = $state<string | null>(null);
+	let retrying = $state(false);
 
 	const queueCollections = $derived(
 		[...new Set(pendingQueue.map((item) => item.collectionId))].sort()
 	);
 	const queueStates = $derived([
 		...new Map(pendingQueue.map((item) => [item.currentState, item.stateLabel])).entries()
+	]);
+	const collectionOptions = $derived([
+		{ value: 'all', label: 'All collections' },
+		...queueCollections.map((col) => ({ value: col, label: col }))
+	]);
+	const stateOptions = $derived([
+		{ value: 'all', label: 'All states' },
+		...queueStates.map(([value, label]) => ({ value, label }))
 	]);
 	const filteredQueue = $derived(
 		pendingQueue.filter(
@@ -64,6 +84,29 @@ eight locale bundles, which is tracked separately from this backbone.
 	const allFilteredSelected = $derived(
 		filteredKeys.length > 0 && filteredKeys.every((key) => selectedKeys.includes(key))
 	);
+	const bulkSummary = $derived.by(() => {
+		const f = form as {
+			bulkAction?: string;
+			succeeded?: number;
+			failed?: number;
+			message?: string;
+			success?: boolean;
+		} | null;
+		if (!f) return null;
+		if (typeof f.succeeded === 'number' || typeof f.failed === 'number') {
+			const succeeded = f.succeeded ?? 0;
+			const failed = f.failed ?? 0;
+			const verb = f.bulkAction === 'reject' ? 'Rejected' : 'Approved';
+			return {
+				isError: failed > 0 && succeeded === 0,
+				text: `${verb} ${succeeded} item${succeeded === 1 ? '' : 's'}${failed > 0 ? `, ${failed} failed` : ''}.`
+			};
+		}
+		if (f.message) {
+			return { isError: f.success === false, text: f.message };
+		}
+		return null;
+	});
 
 	function toggleSelectAll() {
 		if (allFilteredSelected) {
@@ -78,6 +121,16 @@ eight locale bundles, which is tracked separately from this backbone.
 			selectedKeys = selectedKeys.filter((k) => k !== key);
 		} else {
 			selectedKeys = [...selectedKeys, key];
+		}
+	}
+
+	async function handleRetry() {
+		if (retrying) return;
+		retrying = true;
+		try {
+			await invalidateAll();
+		} finally {
+			retrying = false;
 		}
 	}
 
@@ -101,20 +154,56 @@ eight locale bundles, which is tracked separately from this backbone.
 	{#snippet actions()}
 		<div class="flex items-center gap-2">
 			<span
-				class="rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100"
+				class={unread === 0
+					? 'sr-only'
+					: 'rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100'}
+				role="status"
 				data-testid="inbox-unread-count"
 			>
 				{unread} unread
 			</span>
 			{#if unread > 0}
-				<form method="POST" action="?/markAllRead">
-					<Button type="submit" variant="tertiary" size="sm">Mark all read</Button>
+				<form
+					method="POST"
+					action="?/markAllRead"
+					{@attach fromAction(enhance, () => () => {
+						busyAction = 'markAllRead';
+						return async ({ update }) => {
+							try {
+								await update({ reset: false });
+							} finally {
+								busyAction = null;
+							}
+						};
+					})}
+				>
+					<Button
+						type="submit"
+						variant="tertiary"
+						size="sm"
+						loading={busyAction === 'markAllRead'}
+						disabled={busyAction !== null}
+					>
+						Mark all read
+					</Button>
 				</form>
 			{/if}
 		</div>
 	{/snippet}
 
 	<div class="flex w-full flex-col gap-3" data-testid="inbox-page">
+		{#if bulkSummary}
+			<div
+				class="rounded border px-3 py-2 text-sm {bulkSummary.isError
+					? 'border-error-500/30 bg-error-500/10 text-error-600 dark:border-error-500/40 dark:bg-error-900/20 dark:text-error-400'
+					: 'border-success-500/30 bg-success-500/10 text-success-600 dark:border-success-500/40 dark:bg-success-900/20 dark:text-success-400'}"
+				role={bulkSummary.isError ? 'alert' : 'status'}
+				data-testid="inbox-action-feedback"
+			>
+				{bulkSummary.text}
+			</div>
+		{/if}
+
 		{#if data.smtpConfigured}
 			<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-3">
 				<div>
@@ -123,13 +212,28 @@ eight locale bundles, which is tracked separately from this backbone.
 						Send me a copy of new notifications by email. Off by default.
 					</p>
 				</div>
-				<form method="POST" action="?/setEmailPreference">
+				<form
+					method="POST"
+					action="?/setEmailPreference"
+					{@attach fromAction(enhance, () => () => {
+						busyAction = 'email';
+						return async ({ update }) => {
+							try {
+								await update({ reset: false });
+							} finally {
+								busyAction = null;
+							}
+						};
+					})}
+				>
 					<input type="hidden" name="enabled" value={emailOn ? 'false' : 'true'} />
 					<Button
 						type="submit"
 						variant={emailOn ? 'primary' : 'tertiary'}
 						size="sm"
 						aria-pressed={emailOn}
+						loading={busyAction === 'email'}
+						disabled={busyAction !== null}
 						data-testid="inbox-email-toggle"
 					>
 						{emailOn ? 'On' : 'Off'}
@@ -150,48 +254,61 @@ eight locale bundles, which is tracked separately from this backbone.
 						</span>
 					</div>
 					<div class="flex flex-wrap items-center gap-2">
-						<label class="sr-only" for="queue-collection-filter">Filter by collection</label>
-						<select
-							id="queue-collection-filter"
-							bind:value={collectionFilter}
-							class="rounded border border-surface-500/30 bg-transparent px-2 py-1 text-xs"
-							data-testid="queue-collection-filter"
-						>
-							<option value="all">All collections</option>
-							{#each queueCollections as col (col)}
-								<option value={col}>{col}</option>
-							{/each}
-						</select>
-
-						<label class="sr-only" for="queue-state-filter">Filter by state</label>
-						<select
-							id="queue-state-filter"
-							bind:value={stateFilter}
-							class="rounded border border-surface-500/30 bg-transparent px-2 py-1 text-xs"
-							data-testid="queue-state-filter"
-						>
-							<option value="all">All states</option>
-							{#each queueStates as [stateId, stateLabel] (stateId)}
-								<option value={stateId}>{stateLabel}</option>
-							{/each}
-						</select>
+						<div class="w-40">
+							<Select
+								id="queue-collection-filter"
+								bind:value={collectionFilter}
+								options={collectionOptions}
+								placeholder=""
+								size="sm"
+								ariaLabel="Filter by collection"
+								data_testid="queue-collection-filter"
+							/>
+						</div>
+						<div class="w-36">
+							<Select
+								id="queue-state-filter"
+								bind:value={stateFilter}
+								options={stateOptions}
+								placeholder=""
+								size="sm"
+								ariaLabel="Filter by state"
+								data_testid="queue-state-filter"
+							/>
+						</div>
 					</div>
 				</div>
 
-				<form method="POST" class="flex flex-col gap-2">
+				<form
+					method="POST"
+					class="flex flex-col gap-2"
+					{@attach fromAction(enhance, () => ({ submitter }) => {
+						const actionUrl = submitter?.getAttribute('formaction') ?? '';
+						busyAction = actionUrl.includes('bulkReject') ? 'bulkReject' : 'bulkApprove';
+						return async ({ result, update }) => {
+							try {
+								await update({ reset: false });
+								if (result.type === 'success') {
+									selectedKeys = [];
+									rejectComment = '';
+								}
+							} finally {
+								busyAction = null;
+							}
+						};
+					})}
+				>
 					<div
 						class="flex flex-wrap items-center justify-between gap-2 border-b border-surface-500/20 pb-2"
 					>
-						<label class="flex items-center gap-2 text-xs font-medium">
-							<input
-								type="checkbox"
+						<div data-testid="queue-select-all">
+							<Checkbox
 								checked={allFilteredSelected}
 								onchange={toggleSelectAll}
-								aria-label="Select all filtered review items"
-								data-testid="queue-select-all"
+								size="sm"
+								label={`Select all (${selectedKeys.length} selected)`}
 							/>
-							<span>Select all ({selectedKeys.length} selected)</span>
-						</label>
+						</div>
 
 						<div class="flex flex-wrap items-center gap-2">
 							<Button
@@ -199,26 +316,41 @@ eight locale bundles, which is tracked separately from this backbone.
 								formaction="?/bulkApprove"
 								variant="primary"
 								size="sm"
-								disabled={selectedKeys.length === 0}
+								loading={busyAction === 'bulkApprove'}
+								disabled={selectedKeys.length === 0 || busyAction !== null}
 								data-testid="queue-bulk-approve"
 							>
 								Approve ({selectedKeys.length})
 							</Button>
-							<input
+							<Input
 								type="text"
 								name="comment"
 								bind:value={rejectComment}
 								placeholder="Rejection reason..."
 								aria-label="Rejection reason"
-								class="rounded border border-surface-500/30 bg-transparent px-2 py-1 text-xs"
+								class="w-44"
+								inputClass="h-8 py-1 text-xs"
 								data-testid="queue-reject-comment"
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										if (selectedKeys.length > 0 && rejectComment.trim() && busyAction === null) {
+											const btn = document.getElementById(
+												'queue-bulk-reject-btn'
+											) as HTMLButtonElement | null;
+											e.currentTarget.form?.requestSubmit(btn ?? undefined);
+										}
+									}
+								}}
 							/>
 							<Button
+								id="queue-bulk-reject-btn"
 								type="submit"
 								formaction="?/bulkReject"
 								variant="tertiary"
 								size="sm"
-								disabled={selectedKeys.length === 0 || !rejectComment.trim()}
+								loading={busyAction === 'bulkReject'}
+								disabled={selectedKeys.length === 0 || !rejectComment.trim() || busyAction !== null}
 								data-testid="queue-bulk-reject"
 							>
 								Reject ({selectedKeys.length})
@@ -237,17 +369,16 @@ eight locale bundles, which is tracked separately from this backbone.
 								<li
 									class="flex flex-wrap items-center justify-between gap-2 rounded border border-surface-500/20 p-2"
 								>
-									<label class="flex min-w-0 items-center gap-2">
-										<input
-											type="checkbox"
+									<div class="min-w-0">
+										<Checkbox
 											name="selected"
 											value={itemKey}
 											checked={selectedKeys.includes(itemKey)}
 											onchange={() => toggleItem(itemKey)}
-											aria-label={`Select ${item.entryTitle}`}
+											size="sm"
+											label={item.entryTitle}
 										/>
-										<span class="truncate text-sm font-medium">{item.entryTitle}</span>
-									</label>
+									</div>
 									<div class="flex items-center gap-2">
 										<span
 											class="rounded bg-surface-500/10 px-1.5 py-0.5 text-[11px] text-surface-600 dark:text-surface-400"
@@ -267,10 +398,20 @@ eight locale bundles, which is tracked separately from this backbone.
 		{/if}
 
 		{#if unavailable}
-			<AdminCard class="p-4">
+			<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-4">
 				<p class="text-sm">
 					The inbox is not available right now — the database did not answer. Try again shortly.
 				</p>
+				<Button
+					type="button"
+					variant="tertiary"
+					size="sm"
+					loading={retrying}
+					disabled={retrying}
+					onclick={handleRetry}
+				>
+					Retry
+				</Button>
 			</AdminCard>
 		{:else if messages.length === 0}
 			<AdminCard class="p-6 text-center">
@@ -291,8 +432,9 @@ eight locale bundles, which is tracked separately from this backbone.
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div class="flex min-w-0 items-center gap-2">
 									{#if !message.readAt}
-										<span class="size-2 shrink-0 rounded-full bg-primary-500" aria-label="Unread"
+										<span class="size-2 shrink-0 rounded-full bg-primary-500" aria-hidden="true"
 										></span>
+										<span class="sr-only">Unread</span>
 									{/if}
 									<h2 class="truncate text-sm font-semibold">{message.subject}</h2>
 								</div>
@@ -338,9 +480,30 @@ eight locale bundles, which is tracked separately from this backbone.
 										</Button>
 									{/if}
 									{#if !message.readAt}
-										<form method="POST" action="?/markRead">
+										<form
+											method="POST"
+											action="?/markRead"
+											{@attach fromAction(enhance, () => () => {
+												busyMessageId = message.id;
+												return async ({ update }) => {
+													try {
+														await update({ reset: false });
+													} finally {
+														if (busyMessageId === message.id) busyMessageId = null;
+													}
+												};
+											})}
+										>
 											<input type="hidden" name="id" value={message.id} />
-											<Button type="submit" variant="tertiary" size="sm">Mark read</Button>
+											<Button
+												type="submit"
+												variant="tertiary"
+												size="sm"
+												loading={busyMessageId === message.id}
+												disabled={busyMessageId === message.id}
+											>
+												Mark read
+											</Button>
 										</form>
 									{/if}
 								</div>

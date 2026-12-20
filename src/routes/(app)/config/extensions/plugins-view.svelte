@@ -17,6 +17,7 @@
 		plugins_missing_config,
 		plugins_no_plugins
 	} from '@src/paraglide/messages';
+	import AdminCard from '@components/admin-card.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Toggle from '@components/ui/toggle.svelte';
@@ -96,10 +97,6 @@
 	}
 
 	function handleConfigure(plugin: PluginItem) {
-		if (plugin.configUrl) {
-			window.location.href = plugin.configUrl;
-			return;
-		}
 		toast.info(
 			`Configuration for ${plugin.displayName} — open System Settings or the plugin panel when available.`
 		);
@@ -142,10 +139,7 @@
 			>
 				<span>{filter.label}</span>
 				<span
-					class="rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none {statusFilter ===
-					filter.value
-						? 'bg-surface-900/15 text-surface-950'
-						: 'bg-surface-500/20 text-(--admin-text-body)'}"
+					class="rounded-full bg-current/15 px-1.5 py-0.5 text-[11px] font-semibold leading-none"
 				>
 					{filter.count}
 				</span>
@@ -165,8 +159,8 @@
 		</div>
 	{:else}
 		{#each filteredPlugins as plugin (plugin.name)}
-			<div
-				class="flex flex-col rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 transition-colors"
+			<AdminCard
+				class="flex flex-col p-5 transition-colors"
 				data-testid={`plugin-card-${plugin.name}`}
 				data-plugin-id={plugin.name}
 			>
@@ -219,17 +213,32 @@
 				<div
 					class="mt-auto flex items-center justify-end gap-2 border-t border-(--admin-border-default) pt-3"
 				>
-					<Button
-						variant="surface"
-						onclick={() => handleConfigure(plugin)}
-						size="sm"
-						data-testid={`plugin-configure-${plugin.name}`}
-					>
-						<iconify-icon icon="mdi:cog" width="16" class="me-1" aria-hidden="true"></iconify-icon>
-						{plugins_configure()}
-					</Button>
+					{#if plugin.configUrl}
+						<Button
+							variant="surface"
+							href={plugin.configUrl}
+							data-preload="hover"
+							size="sm"
+							data-testid={`plugin-configure-${plugin.name}`}
+						>
+							<iconify-icon icon="mdi:cog" width="16" class="me-1" aria-hidden="true"
+							></iconify-icon>
+							{plugins_configure()}
+						</Button>
+					{:else}
+						<Button
+							variant="surface"
+							onclick={() => handleConfigure(plugin)}
+							size="sm"
+							data-testid={`plugin-configure-${plugin.name}`}
+						>
+							<iconify-icon icon="mdi:cog" width="16" class="me-1" aria-hidden="true"
+							></iconify-icon>
+							{plugins_configure()}
+						</Button>
+					{/if}
 				</div>
-			</div>
+			</AdminCard>
 		{/each}
 	{/if}
 </div>

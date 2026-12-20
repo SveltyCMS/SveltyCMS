@@ -126,7 +126,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 		}
 		if (current)
 			return 'bg-tertiary-500 dark:bg-primary-500 dark:text-surface-950 text-white shadow-lg scale-110';
-		if (done) return 'bg-success-500 text-white';
+		if (done) return 'bg-success-500 text-surface-950';
 		if (skipped) return 'bg-(--admin-bg-chip) text-(--admin-text-muted)';
 		return 'bg-(--admin-bg-chip) text-surface-500';
 	}
@@ -137,7 +137,7 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 			if (index === currentStep) return 'text-surface-900 dark:text-white';
 			return 'text-surface-400 dark:text-surface-600';
 		}
-		if (index === currentStep) return 'text-tertiary-600 dark:text-primary-600';
+		if (index === currentStep) return 'text-tertiary-500 dark:text-primary-400';
 		return 'text-(--admin-text-body)';
 	}
 
@@ -191,8 +191,8 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 					: ''}
 					{clickable
 					? variant === 'setup' && orientation === 'vertical'
-						? 'hover:bg-surface-500/10 dark:hover:bg-surface-800/70 cursor-pointer'
-						: 'hover:bg-surface-500/10 dark:hover:bg-surface-800 cursor-pointer'
+						? 'hover:bg-surface-500/10 dark:hover:bg-surface-800/70'
+						: 'hover:bg-surface-500/10 dark:hover:bg-surface-800'
 					: 'cursor-not-allowed opacity-50'}"
 				onclick={() => clickable && onStepClick(i)}
 				disabled={!clickable}

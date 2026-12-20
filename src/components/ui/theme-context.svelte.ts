@@ -55,6 +55,47 @@ export const DEFAULT_THEME_FEATURES: ThemeFeatures = {
 
 export const ADMIN_THEME_KEY = Symbol.for("admin-theme");
 
+function mergeFeatures(partial?: Partial<ThemeFeatures>): ThemeFeatures {
+  return {
+    ...DEFAULT_THEME_FEATURES,
+    ...partial,
+    layoutRegions: {
+      collections:
+        partial?.layoutRegions?.collections ?? DEFAULT_THEME_FEATURES.layoutRegions!.collections,
+      mediaGalleries:
+        partial?.layoutRegions?.mediaGalleries ??
+        DEFAULT_THEME_FEATURES.layoutRegions!.mediaGalleries,
+    },
+  };
+}
+
+/** Return high-contrast ink (`#0a0a0a` or `#ffffff`) for a custom CSS color string. */
+export function getContrastInk(color: string): string {
+  const c = color.trim();
+  const oklch = c.match(/^oklch\(\s*([\d.]+)(%?)/i);
+  if (oklch)
+    return (oklch[2] === "%" ? Number(oklch[1]) / 100 : Number(oklch[1])) > 0.62
+      ? "#0a0a0a"
+      : "#ffffff";
+  const hex = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+  let rgb: [number, number, number] | null = null;
+  if (hex) {
+    const f = hex.length === 3 ? hex.replace(/./g, "$&$&") : hex;
+    rgb = [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16)];
+  } else {
+    const m = c.match(/^rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)/i);
+    if (m) rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  if (!rgb) return "#0a0a0a";
+  const lum = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]) > 0.179
+    ? "#0a0a0a"
+    : "#ffffff";
+}
+
 export class AdminTheme {
   #id = $state<string>("default");
   #name = $state<string>("Default");
@@ -64,7 +105,7 @@ export class AdminTheme {
   #role = $state<"editor" | "reviewer" | "translator" | "admin" | "manager">("admin");
   #themeName = $state<string>("default");
   #customCss = $state<string | undefined>(undefined);
-  #features = $state<ThemeFeatures>({ ...DEFAULT_THEME_FEATURES });
+  #features = $state<ThemeFeatures>(mergeFeatures());
 
   constructor(initial?: Partial<ThemeConfig>) {
     if (initial?.id) this.#id = initial.id;
@@ -75,7 +116,7 @@ export class AdminTheme {
     if (initial?.role) this.#role = initial.role;
     if (initial?.themeName) this.#themeName = initial.themeName;
     if (initial?.customCss) this.#customCss = initial.customCss;
-    if (initial?.features) this.#features = { ...DEFAULT_THEME_FEATURES, ...initial.features };
+    if (initial?.features) this.#features = mergeFeatures(initial.features);
   }
 
   get id() {
@@ -138,7 +179,7 @@ export class AdminTheme {
     return this.#features;
   }
   set features(value) {
-    this.#features = { ...DEFAULT_THEME_FEATURES, ...value };
+    this.#features = mergeFeatures(value);
   }
 
   // Derived: CSS density multiplier (matches --admin-density)
@@ -206,7 +247,7 @@ export class AdminTheme {
       case "spacious":
         return "1rem";
       default:
-        return "0.75rem";
+        return "0.375rem";
     }
   }
 
@@ -217,7 +258,7 @@ export class AdminTheme {
       case "spacious":
         return "16px";
       default:
-        return "0.75rem";
+        return "0.375rem";
     }
   }
 
@@ -235,11 +276,11 @@ export class AdminTheme {
   get radiusButton() {
     switch (this.#density) {
       case "compact":
-        return "0.125rem";
+        return "2px";
       case "spacious":
-        return "0.625rem";
+        return "10px";
       default:
-        return "0.25rem";
+        return "0.375rem";
     }
   }
 

@@ -51,6 +51,7 @@
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { logger } from '@utils/logger';
 	import { onMount } from 'svelte';
+	import { sanitizeCss } from '@utils/theme-merge';
 	// SvelteKit
 	// Components
 	import SignIn from './components/sign-in.svelte';
@@ -69,6 +70,9 @@
 	const { data } = $props();
 	const loginBranding = $derived(
 		(data as { loginBranding?: import('@utils/theme-merge').LoginBranding }).loginBranding
+	);
+	const safeCustomCss = $derived(
+		loginBranding?.brandedLogin ? sanitizeCss(loginBranding.customCss) : undefined
 	);
 
 	// Derive hasAdminUser to make it reactive (fixes state_referenced_locally warning)
@@ -369,9 +373,9 @@
 
 <svelte:head>
 	<meta name="robots" content="noindex, nofollow" />
-	{#if loginBranding?.brandedLogin && loginBranding.customCss}
+	{#if safeCustomCss}
 		<svelte:element this={'style'}>
-			{loginBranding.customCss}
+			{safeCustomCss}
 		</svelte:element>
 	{/if}
 </svelte:head>
@@ -562,12 +566,13 @@
 				class="p-3! w-60 bg-black/90! border-white/10! dark:bg-black/90! dark:border-white/10! backdrop-blur-md! rounded! shadow-2xl"
 			>
 				{#snippet trigger()}
-					<span
-						class="flex items-center justify-between gap-3 text-white bg-black/75 hover:bg-black/85 px-5 py-2.5 rounded-full transition-colors cursor-pointer shadow-lg"
+					<button
+						type="button"
+						class="flex items-center justify-between gap-3 text-white bg-black/75 hover:bg-black/85 px-5 py-2.5 rounded-full transition-colors shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 					>
 						<span class="text-base font-semibold">{getLanguageName(currentLanguage)}</span>
-						<iconify-icon icon="mdi:chevron-down" width={24}></iconify-icon>
-					</span>
+						<iconify-icon icon="mdi:chevron-down" width={24} aria-hidden="true"></iconify-icon>
+					</button>
 				{/snippet}
 				<!-- Header to inform user about System Language context -->
 				<div
@@ -579,7 +584,7 @@
 				{#if Array.isArray(getPublicSetting('LOCALES')) && (getPublicSetting('LOCALES') as any[]).length > 5}
 					<div class="px-2 pb-2 mb-2 border-b border-white/10">
 						<input
-							aria-label="Username or email"
+							aria-label={applayout_search_language()}
 							type="text"
 							bind:this={searchInput}
 							bind:value={searchQuery}

@@ -130,7 +130,7 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 				rounded
 				class="p-0! min-w-0! size-8! preset-filled-surface-500 disabled:hidden"
 			>
-				<iconify-icon icon="mdi:chevron-left" width="20"></iconify-icon>
+				<iconify-icon icon="mdi:chevron-left" width="20" class="rtl:-scale-x-100"></iconify-icon>
 			</Button>
 			<Button
 				variant="ghost"
@@ -141,7 +141,7 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 				rounded
 				class="p-0! min-w-0! size-8! preset-filled-surface-500 disabled:hidden"
 			>
-				<iconify-icon icon="mdi:chevron-right" width="20"></iconify-icon>
+				<iconify-icon icon="mdi:chevron-right" width="20" class="rtl:-scale-x-100"></iconify-icon>
 			</Button>
 		</div>
 	</div>

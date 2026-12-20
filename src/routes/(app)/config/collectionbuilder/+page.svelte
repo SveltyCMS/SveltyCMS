@@ -876,9 +876,9 @@ None (TreeView has its own keyboard navigation)
 						onclick={() => modalAddCategory()}
 						onpointerenter={() => void loadModalCategory()}
 						onfocus={() => void loadModalCategory()}
-						variant="transparent"
+						variant="tertiary"
 						size="md"
-						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm bg-tertiary-600! text-white! hover:bg-tertiary-600! shadow-tertiary-500/20"
+						class="group w-full sm:w-auto justify-center gap-1.5 whitespace-nowrap px-2 sm:px-4 text-xs sm:text-sm"
 						disabled={isLoading}
 						data-testid="add-category-button"
 					>
@@ -933,9 +933,7 @@ None (TreeView has its own keyboard navigation)
 				{/if}
 			</div>
 
-			<AdminCard
-				class="flex min-h-0 flex-1 flex-col px-2 py-2.5 sm:p-6 border border-(--admin-border-default) backdrop-blur-md shadow-xs"
-			>
+			<AdminCard class="flex min-h-0 flex-1 flex-col px-2 py-2.5 sm:p-6">
 				<!-- Mobile: compact 1-line hint with tooltip; Desktop: full instructions -->
 				<div
 					class="mb-2 flex items-center justify-between gap-2 text-xs text-(--admin-text-muted) sm:hidden shrink-0"
@@ -947,7 +945,7 @@ None (TreeView has its own keyboard navigation)
 						<button
 							type="button"
 							aria-label="Collection Builder instructions"
-							class="flex size-7 shrink-0 items-center justify-center rounded border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted)"
+							class="flex size-7 max-sm:min-h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted)"
 						>
 							<iconify-icon icon="mdi:help-circle-outline" width="16" aria-hidden="true"
 							></iconify-icon>

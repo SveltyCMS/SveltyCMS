@@ -304,7 +304,7 @@ Structure optimized for LLM integration and AI-powered search.
 <!-- Modal Content Wrapper -->
 <div class="flex h-full w-full flex-col items-center justify-center p-4">
 	<AdminCard
-		class="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden border border-surface-500/30 bg-(--admin-bg-card) shadow-xl dark:border-surface-500/40 dark:bg-surface-800"
+		class="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden border border-surface-500/30 bg-(--admin-bg-card) shadow-xl dark:border-surface-500/40"
 		onclick={(e) => e.stopPropagation()}
 		onkeydown={(e) => {
 			if (e.key === 'Enter') e.stopPropagation();
@@ -636,7 +636,7 @@ Structure optimized for LLM integration and AI-powered search.
 				<div class="ms-auto flex gap-3">
 					<Button variant="outline" type="button" onclick={resetForm}>{button_reset()}</Button>
 					<Button variant="outline" type="button" onclick={onClose}>{button_cancel()}</Button>
-					<Button variant="tertiary" type="submit" form="advanced-search-form">
+					<Button variant="primary" type="submit" form="advanced-search-form">
 						<iconify-icon icon="mdi:magnify" width={20}></iconify-icon>
 						{MediaGallery_Search()}
 					</Button>

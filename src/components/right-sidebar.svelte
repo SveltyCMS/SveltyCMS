@@ -82,6 +82,7 @@
 	let currentMode = $derived(collections.mode);
 	let currentCollection = $derived(collections.active);
 	let currentEntry = $derived(collections.activeValue as Entry | null);
+	const saveBlockedId = $props.id();
 
 	let isFormValid = $derived(validationStore.isValid);
 	let hasChanges = $derived(collections.hasChanges);
@@ -436,7 +437,7 @@
 										class="mt-0.5 truncate text-xs font-medium {collections.isStatusLoading
 											? 'text-(--admin-text-body)'
 											: hasStatusError
-												? 'text-error-500'
+												? 'text-error-500 dark:text-error-400'
 												: 'text-(--admin-text-body)'}"
 									>
 										{collections.isStatusLoading
@@ -461,7 +462,7 @@
 								onclick={save}
 								disabled={!isFormValid || !canWrite}
 								aria-describedby={!isFormValid && validationStore.surfaced
-									? 'entry-save-blocked'
+									? saveBlockedId
 									: undefined}
 								title={!isFormValid ? 'Fix validation errors before saving' : 'Save changes'}
 								class="w-full gap-2"
@@ -472,8 +473,8 @@
 
 							{#if !isFormValid && validationStore.surfaced}
 								<p
-									id="entry-save-blocked"
-									class="mt-2 flex items-start gap-1.5 text-xs text-error-500"
+									id={saveBlockedId}
+									class="mt-2 flex items-start gap-1.5 text-xs text-error-500 dark:text-error-400"
 									role="status"
 								>
 									<iconify-icon icon="mdi:alert-circle-outline" width="14" aria-hidden="true"
@@ -550,7 +551,12 @@
 								</div>
 							{/if}
 
-							<Button variant="outline" onclick={openSchedule} class="w-full justify-start gap-2">
+							<Button
+								variant="outline"
+								onclick={openSchedule}
+								disabled={!canWrite}
+								class="w-full justify-start gap-2"
+							>
 								<iconify-icon icon="bi:clock" width="16"></iconify-icon>
 								<span class="truncate text-sm font-medium">
 									{scheduleTimestamp ? 'Change schedule...' : 'Schedule publication...'}
@@ -568,7 +574,7 @@
 										};
 										toast.success('Schedule cancelled');
 									}}
-									class="w-full justify-start gap-2 text-error-500"
+									class="w-full justify-start gap-2 text-error-500 dark:text-error-400"
 								>
 									<iconify-icon icon="material-symbols:cancel" width="16"></iconify-icon>
 									<span class="text-sm">Cancel Schedule</span>

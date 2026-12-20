@@ -476,7 +476,7 @@
 					>
 						<div class="flex items-center gap-2 sm:gap-3">
 							<div
-								class="hidden sm:block p-1.5 sm:p-2 rounded bg-primary-500/10 text-primary-500 dark:text-primary-400 shrink-0"
+								class="hidden sm:block p-1.5 sm:p-2 rounded bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-500/10 dark:text-primary-400 shrink-0"
 							>
 								<iconify-icon icon="mdi:loading" class="text-lg sm:text-2xl"></iconify-icon>
 							</div>
@@ -700,7 +700,7 @@
 									<th class="{SMART_TABLE_TH} text-center" aria-sort={isSorted ? sortDir : 'none'}>
 										<button
 											type="button"
-											class="inline-flex items-center gap-1 rounded-xs font-semibold tracking-wider hover:text-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
+											class="inline-flex items-center gap-1 rounded font-semibold tracking-wider hover:text-tertiary-600 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 											onclick={() => handleSort(col.key)}
 										>
 											{col.label}
@@ -709,7 +709,7 @@
 													icon={page.url.searchParams.get('order') === 'asc'
 														? 'mdi:arrow-up'
 														: 'mdi:arrow-down'}
-													class="text-primary-500"
+													class="text-tertiary-600 dark:text-primary-400"
 													aria-hidden="true"
 												></iconify-icon>
 											{/if}

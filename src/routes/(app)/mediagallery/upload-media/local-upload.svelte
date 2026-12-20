@@ -752,7 +752,7 @@
 				{button_cancel()}
 			</Button>
 			<Button
-				variant="tertiary"
+				variant="primary"
 				type="button"
 				onclick={uploadLocalFiles}
 				disabled={isUploading}

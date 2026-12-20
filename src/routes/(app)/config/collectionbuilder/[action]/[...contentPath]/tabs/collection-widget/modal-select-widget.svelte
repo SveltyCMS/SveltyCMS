@@ -8,6 +8,7 @@
 	// Using iconify-icon web component
 	// Modern widget system
 	import Button from '@components/ui/button.svelte';
+	import Input from '@components/ui/input.svelte';
 	import { widgets } from '@src/stores/widget-store.svelte.ts';
 	import {
 		widget_select_category_suffix,
@@ -61,20 +62,19 @@
 {#if modalState.active}
 	<div class={cBase}>
 		<!-- Search -->
-		<div class="relative mb-6 mt-2">
-			<iconify-icon
-				icon="mdi:magnify"
-				width="24"
-				class="absolute inset-s-4 top-1/2 -translate-y-1/2 text-(--admin-text-muted)"
-			></iconify-icon>
-			<input
+		<div class="mb-6 mt-2">
+			<Input
 				type="text"
 				aria-label={widget_select_search_aria()}
 				data-testid="select-widget-search"
 				placeholder={widget_select_search_placeholder()}
-				class="input h-12 w-full ps-12 text-lg"
+				inputClass="h-12 text-lg"
 				bind:value={searchTerm}
-			/>
+			>
+				{#snippet pre()}
+					<iconify-icon icon="mdi:magnify" width="24" aria-hidden="true"></iconify-icon>
+				{/snippet}
+			</Input>
 		</div>
 
 		<!-- Grid -->
@@ -116,7 +116,7 @@
 									>
 										<div class="flex items-start justify-between w-full">
 											<div
-												class="flex h-12 w-12 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:bg-surface-700 dark:text-primary-400"
+												class="flex h-12 w-12 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:group-hover:text-surface-950 dark:bg-surface-700 dark:text-primary-400"
 											>
 												<iconify-icon icon={availableWidgets[item]?.Icon || 'mdi:puzzle'} width="28"
 												></iconify-icon>
