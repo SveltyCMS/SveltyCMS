@@ -1142,7 +1142,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 
 					<div class="flex flex-wrap items-center justify-between gap-3 pt-2">
 						<Button
-							variant={setupStore.wizard.redisTestPassed ? 'success' : 'tertiary'}
+							variant={setupStore.wizard.redisTestPassed ? 'primary' : 'tertiary'}
 							type="button"
 							onclick={setupStore.testRedisConnection}
 							aria-label="test-redis-connection"
@@ -1153,7 +1153,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 								<iconify-icon icon="line-md:loading-twotone-loop" width="16"></iconify-icon>
 								<span>Testing Connection...</span>
 							{:else if setupStore.wizard.redisTestPassed}
-								<iconify-icon icon="mdi:check-bold" width="16" class="text-white"></iconify-icon>
+								<iconify-icon icon="mdi:check-bold" width="16"></iconify-icon>
 								<span>{setup_db_test_redis_success?.() || 'Connected - Re-test'}</span>
 							{:else}
 								<iconify-icon icon="mdi:flash-outline" width="16"></iconify-icon>

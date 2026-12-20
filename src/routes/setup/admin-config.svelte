@@ -403,7 +403,7 @@
 							></iconify-icon>
 						{/if}
 					</span>
-					{setup_help_admin_password_requirements_length?.() || 'Minimum 8 characters'}
+					{setup_help_admin_password_requirements_length?.() || 'Minimum 12 characters'}
 					<span class="sr-only">, {passwordRequirements.length ? 'complete' : 'incomplete'}.</span>
 				</li>
 				<li
