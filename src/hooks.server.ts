@@ -26,8 +26,9 @@ const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"
 const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
 
 import { metricsService } from "@src/services/observability/metrics-service";
-import { sequence, type Handle, type HandleServerError } from "@sveltejs/kit/hooks";
+import { sequence, type Handle, type HandleServerError, type Reroute } from "@sveltejs/kit/hooks";
 import { isRedirect } from "@sveltejs/kit";
+import { setConfiguredLanguages } from "./params/language";
 import { logger } from "@utils/logger";
 // 🔐 ENTERPRISE: chained audit file sink (logs/app.log) — activates once per boot.
 import "@utils/logger.server";
@@ -896,6 +897,33 @@ function attachRouteSpec(event: { url: URL; locals: App.Locals }): void {
 }
 
 // ─── Operational Request Lane Router ───────────────────────────────────────
+/**
+ * Push the deployment's configured content languages into the dependency-free
+ * `[language=language]` matcher before SvelteKit resolves the route.
+ *
+ * The matcher is imported by the Vite build without aliases/stores and falls
+ * back to `["en"]`; the public-env store only feeds it after hydration. On a
+ * direct load or reload that made every non-English URL (`/de/team_members`)
+ * miss `(app)/[language]` and land on the public 404 page.
+ */
+let rerouteLanguages: readonly string[] | null = null;
+export const reroute: Reroute = async ({ url }) => {
+  try {
+    // Lazy by design: the settings service stays out of the boot module graph.
+    // Throws until the settings cache is warm (first request / setup) — the
+    // matcher then keeps its fallback, exactly as before.
+    const { getPublicSettingSync } = await loadSettingsServiceModule();
+    const languages = getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
+    if (Array.isArray(languages) && languages !== rerouteLanguages) {
+      rerouteLanguages = languages;
+      setConfiguredLanguages(languages);
+    }
+  } catch {
+    /* settings not ready */
+  }
+  return url.pathname;
+};
+
 export const handle: Handle = async ({ event, resolve }) => {
   // 🛡️ GRACEFUL SHUTDOWN: refuse new incoming requests immediately while
   // in-flight requests drain and DB/WAL teardown runs.

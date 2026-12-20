@@ -213,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "5d61e97859ad24933b4585d52620d164c3c13f1143c4b1543759ea925519577e",
+      "fingerprint": "a2bb5c8afd34a10f6be0c819e2fae230fdf6dbd98ff13da096803a7f94cc5717",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
@@ -226,7 +226,7 @@
         "src/routes/api/[...path]/handlers/setup.ts",
         "src/utils/test-bypass.server.ts"
       ],
-      "critical_fingerprint": "d2d12c3077ba9c5df338d728363ff226dd9807a09f414d23aabf2e3831e84d6d",
+      "critical_fingerprint": "4cda0d4e6608a2fce69484b28fb41b92d290a4905328a2afdb9a327362a79744",
       "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
     }
   ]
