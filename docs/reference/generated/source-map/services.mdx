@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-191 files in the `services` area.
+192 files in the `services` area.
 
 | File | Description |
 | :--- | :--- |
@@ -95,8 +95,9 @@ tags:
 | `src/services/content/seo/seo-head.server.ts` | Server-side SEO head assembly for the site starter: resolves |
 | `src/services/content/seo/seo-head.ts` | Pure, environment-agnostic helpers that turn the SEO widget's |
 | `src/services/content/seo/sitemap-builder.ts` | Pure serializers for the dynamic XML sitemap and robots.txt. |
-| `src/services/content/seo/sitemap-cache.ts` | In-memory cache for dynamic sitemaps. |
+| `src/services/content/seo/sitemap-cache.ts` | In-memory cache for dynamic sitemaps and other crawler discovery documents. |
 | `src/services/content/seo/sitemap-plan.server.ts` | Builds the chunked sitemap plan (index + child urlset files) for one tenant. |
+| `src/services/content/seo/sitemap-public.server.ts` | Shared public-base resolution for crawler discovery documents. |
 | `src/services/content/trash-service.ts` | Service layer for loading soft-deleted content entries across tenant collections. |
 | `src/services/core/admin-theme-service.ts` | Server-side service for admin theme management. |
 | `src/services/core/ai-service.ts` | Integrated AI Service for SveltyCMS. |

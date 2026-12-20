@@ -19,6 +19,7 @@ import { getPressureCostMultiplier } from "@utils/rate-limit/system-pressure";
 import type {
   SecurityIncident,
   SecurityPolicy,
+  SecurityStats,
   SecurityStatus,
   ThreatIndicator,
   ThreatLevel,
@@ -761,7 +762,7 @@ export class SecurityResponseService {
   }
 
   /** Periodically called by the admin UI to fetch global security telemetry. */
-  public async getSecurityStats(tenantId?: string): Promise<any> {
+  public async getSecurityStats(tenantId?: string): Promise<SecurityStats> {
     const incidents = await securityStore.getIncidents(tenantId);
     const last24h = Date.now() - 24 * 60 * 60 * 1000;
 

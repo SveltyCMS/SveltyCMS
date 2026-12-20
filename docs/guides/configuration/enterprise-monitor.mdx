@@ -1,100 +1,68 @@
 ---
 path: "docs/guides/configuration/enterprise-monitor.mdx"
 title: "Enterprise Monitor Dashboard"
-description: "Unified command center for system health, security incidents, and data recovery."
+description: "System health, security telemetry, queue depth, and audit-trail dashboard at /config/monitor."
 order: 11
 icon: "mdi:shield-check-outline"
 author: "SveltyCMS Team"
 created: "2026-04-11"
-updated: "2026-11-01"
+updated: "2026-12-20"
 tags:
   - "admin"
   - "monitoring"
   - "security"
   - "health"
   - "dashboard"
-  - "benchmarks"
 ---
 
 # Enterprise Monitor Dashboard
 
-The **Enterprise Monitor** is the unified command center for SveltyCMS administrators. It provides a real-time, "Single Pane of Glass" view into the system's security posture, operational health, and recovery options.
+`/config/monitor` (Config → **System Monitor**) is the admin-only operational dashboard for a SveltyCMS instance. Every load runs through `requireAdminPage(locals, "monitor")`, then fans out six independent loaders in parallel — security telemetry, webhooks, metrics, system state, audit logs, and tenant-scoped queue counts. A failing source degrades to zeros or `unknown` instead of blanking the page.
 
----
+## Layout
 
-## 🚀 Overview
+| Surface                       | What it shows                                                                              | Source                                                                |
+| :---------------------------- | :----------------------------------------------------------------------------------------- | :-------------------------------------------------------------------- |
+| **Status strip**              | Live health summary (`aria-live`), active-incident badge, relative "Updated" time, Refresh | `systemState` + `security`                                            |
+| **Security card**             | Active (unresolved) incidents, blocked IP count, 24 h incident total                       | `securityResponseService.getSecurityStats()` / `getActiveIncidents()` |
+| **System card**               | Process uptime, registered services, average response time                                 | `metricsService.getSystemMetrics()` + system state store              |
+| **Requests card**             | Total requests, errors, error rate over the rolling 60-minute window                       | `metricsService.getSystemMetrics()`                                   |
+| **Background Tasks**          | Active = pending + running jobs, plus pending and failed counts; links to `/config/queue`  | `db.system.jobs.count` (tenant-scoped)                                |
+| **Service Health**            | Per-service status, init time, failures, message — attention-first order                   | `getSystemState().services`                                           |
+| **Security Incident Feed**    | Up to five newest active incidents: client IP, threat level, indicator count, actions      | `getActiveIncidents(tenantId)`                                        |
+| **Webhook Status**            | Active/total hooks ratio and delivery-failure sum                                          | `webhookService.getWebhooks(tenantId)`                                |
+| **Quick Links**               | Audit Logs, Webhooks, Background Queue, System Settings, Collection Builder                | static routes                                                         |
+| **Cryptographic Audit Trail** | Last 20 audit entries with SHA-256 chain hash and Export Raw Chain                         | `queryAuditLogs({ tenantId, limit: 20 })`                             |
 
-The dashboard is accessible via **Config > Enterprise Monitor** and uses a high-performance polling engine to keep metrics current without excessive database load.
+## Adaptive Service Health
 
-### The 4 Core Quadrants
+Service Health is collapsed by default while every service is `healthy` (or `skipped`) and expands automatically when any service is `unhealthy`, `maintenance`, or `initializing`. The header always carries the summary (`All 9 services healthy` / `1 of 9 services need attention`), a per-service status-dot strip, and the latest `lastChecked` time. Rows are sorted with unhealthy services first so a failure never hides below the fold.
 
-| Quadrant               | Metrics Tracked                                    | Admin Action                               |
-| :--------------------- | :------------------------------------------------- | :----------------------------------------- |
-| **🛡️ Security Status** | Active incidents, blocked IPs, CSP violations.     | Investigate threat feed / Unblock IPs.     |
-| **🗑️ Trash Recovery**  | Deleted item count, storage impact.                | Restore content (purge is not implemented) |
-| **🪝 Webhook Health**  | Active endpoints, failure rates, delivery latency. | Review logs / Trigger retries.             |
-| **⚙️ System Vitals**   | RAM/CPU usage, DB pool health, Watchdog status.    | Monitor for resource exhaustion.           |
+Manual disclosure choices persist in `localStorage` (`sveltycms:monitor:service-health-expanded`). A dismissed panel re-opens when the set of affected services changes. The Cryptographic Audit Trail follows the same pattern with `sveltycms:monitor:audit-expanded` (collapsed by default, record count in the header).
 
----
+## Polling and refresh
 
-## 🔬 Enterprise Performance Auditing (Audit)
+- The page calls `invalidate('app:monitor')` every 30 seconds; polling pauses while `document.hidden` and catches up once when the tab becomes visible again.
+- The **Refresh** button triggers the same invalidation immediately; the header shows a "Syncing…" badge while a request is in flight.
+- The **Updated** label renders a locale-pinned absolute time during SSR, then switches to a relative, ticking label after hydration so there is no hydration mismatch.
+- Progressive disclosure uses native buttons with `aria-expanded` / `aria-controls`; state changes are announced through the status strip's `role="status"` region.
 
-While the Enterprise Monitor provides real-time health data, SveltyCMS also maintains a **High-Fidelity Performance Matrix (Audit)** for baseline verification.
+## Metric semantics
 
-- **Deterministic Reliability**: The monitor surfaces health, but the **Performance Matrix** ensures that the core system meets the 10ms persistence budget across all supported databases.
-- **CI/CD Integration**: Every release is audited against the [Performance Benchmarks](../../project/benchmarks/index.mdx) to prevent regressions in latency or bundle size.
+- **Uptime** is process uptime in milliseconds (`Date.now() - processStartedAt`), independent of the hourly request-counter rollover. It is formatted with `formatUptimeMs()` (`@utils/format-uptime`) as `29m`, `1d 2h 3m`, or `< 1m`.
+- **Request counters** (total, errors, error rate, average response time) roll over every 60 minutes, which is why the card is labelled **Last 60 min**. Empty windows render `N/A` instead of `0ms` / `0.0%`.
+- **Webhook failures** are the sum of each configured webhook's `failureCount`; the active-hooks progress bar shows `active / total`.
+- **Metrics and service health are in-process singletons.** On a load-balanced deployment each `/config/monitor` load reports the instance that served it, while incident and audit records come from the shared cache/database store.
+- **Blocked IPs** count live entries under the `svelty:sec:block:` cache prefix (Redis scan when connected, otherwise the L1 cache), capped at 1,000 keys.
 
----
-
-## 🛡️ Security Incident Feed
-
-The monitor features a real-time security feed that logs more than just errors. It captures:
-
-- **Unauthorized Access Attempts**: Triggered by the **FLAC** engine when unauthorized field writes are blocked.
-- **Firewall Events**: Brute-force detection and pattern-based blocking.
-- **CSP Reports**: Browser-reported violations of the Content Security Policy.
-
----
-
-## 🗑️ Fast-Path Recovery
-
-Integrated directly into the monitor is the **Quick Restore** utility.
-
-- **Mangle-on-Delete**: SveltyCMS mangles unique fields (like slugs) upon deletion. The monitor allows you to see exactly which items are recoverable and restores the original unique identifiers.
-- **One-Click Restore**: `POST /api/trash/restore` reverses the "trashed" state. The list renders `deletedAt` / `deletedBy` when present and falls back to `updatedAt` / `updatedBy` for rows trashed before those columns existed.
-- **No scheduled purge**: restore is implemented; a scheduled or automatic 30-day purge is **not shipped**. Nothing removes a trashed row on a timer — an operator has to delete it permanently through the collection.
-
----
-
-## ⚙️ Autonomous Maintenance Feedback
-
-The Enterprise Monitor surfaces the activity of the **Autonomous System Watchdog**:
-
-- **Cache Compaction**: Displays when the system last performed an automated cache cleanup (triggered at 30% fragmentation).
-- **Index Health**: Reports on database query performance and suggests manual index optimizations if slow queries are detected.
-- **Uptime**: `metricsService.getSystemMetrics().uptime` is **milliseconds** (`Date.now() - startTime`). The monitor renders it with `formatUptimeMs()` (`@utils/format-uptime`) → `29m`, `1d 2h 3m`, `< 1m`, or `Just started` for a zero/invalid value. Both functions are unit-explicit: `formatUptime()` in `@utils/date` takes seconds and is a different formatter.
-
----
-
-## 📊 Performance & Polling
-
-- **Glassmorphism UI**: Uses modern blur-heavy aesthetics optimized for readability in low-light environments.
-- **Smart Polling**: The dashboard polls the server every 30 seconds.
-- **L1/L2 Cache Integration**: Metrics are retrieved primarily from the **MetricsService** in-memory buffer, resulting in **< 5ms response time** for the monitoring API.
-
----
-
-## 📚 Related Documentation
+## Related Documentation
 
 - [Security Architecture](../../reference/security/index.mdx)
+- [Admin Pages Threat Model](../../reference/security/threat-models/admin-pages.mdx)
+- [Background Jobs](../../reference/architecture/background-jobs.mdx)
+- [Dashboard System](../../reference/architecture/dashboard-system.mdx)
 - [Autonomous Maintenance](./maintenance.mdx)
 - [CI/CD Performance Metrics](../../tests/ci-performance-metrics.mdx)
-- [Webhook System](../../reference/api/system.mdx#3-webhooks-integrations)
-
----
-
-## Related
-
+- [Webhook System](../../reference/api/system.mdx)
 - [Getting Started](../../getting-started.mdx)
 - [Architecture Overview](../../reference/architecture/index.mdx)
-- [Security Overview](../../reference/security/index.mdx)

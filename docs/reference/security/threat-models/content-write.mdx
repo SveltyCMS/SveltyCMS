@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-09"
+updated: "2026-12-20"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,16 @@ preview API entries, the collection/content handlers in
 grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-20 (crawler output)** — the `src/services/content/seo/**`
+> changes only affect read-only discovery output: `sitemap-builder.ts` adds the
+> same draft-row defense to the image and news serializers that the main sitemap
+> already had, `sitemap-plan.server.ts` centralizes the public-collection filter
+> (`system_*`, `redirects`, `seo.sitemap: false`, `pages` without the site starter),
+> and a shared `resolvePublicBaseForTenant()` replaces per-route origin handling so
+> headless installs advertise the configured frontend domain. The new
+> `sitemap-cache.ts` invalidation is a cache-key deletion only. No write path,
+> publication check, tenant scope, or SDK mutation contract changed.
 
 > **Review 2026-12-02** — the publication clamp now consults the caller's
 > assigned role grants as well as direct user permissions. An Editor/Reviewer

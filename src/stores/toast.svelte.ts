@@ -38,9 +38,13 @@ export type ToastPosition =
   | "bottom-center"
   | "responsive";
 
+const INFINITE_SENTINEL = "Infinity";
+
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** Keep the toast open after the click (the handler closes it itself). */
+  keepOpen?: boolean;
 }
 
 export interface ToastOptions {
@@ -50,6 +54,7 @@ export interface ToastOptions {
   title?: string;
   duration?: number | typeof Infinity;
   action?: ToastAction;
+  secondaryAction?: ToastAction;
   persistent?: boolean;
   position?: ToastPosition;
   onDismiss?: (toast: Toast) => void;
@@ -411,6 +416,7 @@ class ToastStore {
       remainingTime: duration,
       createdAt: Date.now(),
       action: options.action,
+      secondaryAction: options.secondaryAction,
       persistent: options.persistent ?? false,
       position: options.position,
       onDismiss: options.onDismiss,
@@ -489,14 +495,17 @@ class ToastStore {
     if (!storage) return;
 
     const savable = this.toasts
-      .filter((t) => t.persistent || t.remainingTime > 1000)
+      // Toasts carrying callbacks cannot survive a reload (functions don't serialize);
+      // their owner re-creates them on load instead.
+      .filter((t) => !t.action && !t.secondaryAction && (t.persistent || t.remainingTime > 1000))
       .map((t) => ({
         id: t.id,
         type: t.type,
         message: t.message,
         title: t.title,
-        duration: t.duration,
-        remainingTime: t.remainingTime,
+        // JSON.stringify(Infinity) === "null"; use an explicit sentinel instead.
+        duration: t.duration === Infinity ? INFINITE_SENTINEL : t.duration,
+        remainingTime: t.remainingTime === Infinity ? INFINITE_SENTINEL : t.remainingTime,
         createdAt: t.createdAt,
         persistent: t.persistent,
         position: t.position,
@@ -517,17 +526,28 @@ class ToastStore {
       const raw = storage.getItem(STORAGE_KEY);
       if (!raw) return;
 
-      const parsed: Toast[] = JSON.parse(raw);
+      const parsed = JSON.parse(raw) as Array<
+        Omit<Toast, "duration" | "remainingTime"> & {
+          duration: number | string | null;
+          remainingTime: number | string | null;
+        }
+      >;
       const now = Date.now();
       const valid: Toast[] = [];
 
       for (const t of parsed) {
+        const infinite = t.duration === INFINITE_SENTINEL || t.duration === null;
+        if (infinite) {
+          valid.push({ ...t, duration: Infinity, remainingTime: Infinity, createdAt: now });
+          continue;
+        }
         const elapsed = now - t.createdAt;
-        const remaining = t.remainingTime - elapsed;
+        const remaining = Number(t.remainingTime) - elapsed;
 
         if (remaining > 0) {
           valid.push({
             ...t,
+            duration: Number(t.duration),
             remainingTime: remaining,
             createdAt: now,
           });

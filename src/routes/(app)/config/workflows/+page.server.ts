@@ -7,14 +7,13 @@
  * - Load tenant collections and roles for the builder chrome
  */
 
-import { error } from "@sveltejs/kit";
 import { contentSystem } from "@src/content/index.server";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { LocalCMS } from "@src/services/sdk";
 import { logger } from "@utils/logger";
 import { requireAdminPage } from "@utils/page-guards.server";
-import { rethrow } from "@utils/error-handling";
+import { raise, rethrow } from "@utils/error-handling";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -38,7 +37,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
     let roles: { _id: string; name: string }[] = [];
     try {
-      const cms = new LocalCMS(dbAdapter);
+      const cms = new LocalCMS(dbAdapter, { tenantId: tenantId ?? undefined });
       const roleResult = await cms.auth.getAllRoles({ tenantId });
       if (roleResult.success && Array.isArray(roleResult.data)) {
         roles = roleResult.data.map((role) => ({
@@ -56,6 +55,6 @@ export const load: PageServerLoad = async ({ locals }) => {
   } catch (err) {
     rethrow(err);
     logger.error("Failed to load workflows:", err);
-    throw error(500, err instanceof Error ? err.message : String(err));
+    raise(500, "Failed to load the workflow builder");
   }
 };

@@ -160,7 +160,11 @@ Features:
 							class="inline-flex items-center gap-1.5 py-1 pe-2.5 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
 						>
 							{#if header.visible}
-								<iconify-icon icon="fa:check" width={14} class="text-success-500"></iconify-icon>
+								<iconify-icon
+									icon="fa:check"
+									width={14}
+									class="text-tertiary-500 dark:text-primary-500"
+								></iconify-icon>
 							{:else}
 								<iconify-icon icon="mdi:eye-off-outline" width={14} class="text-surface-400"
 								></iconify-icon>

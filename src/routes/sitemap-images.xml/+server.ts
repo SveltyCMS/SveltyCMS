@@ -6,74 +6,70 @@
  * - Conforms to Google Image Sitemap specification (xmlns:image)
  * - Extracts images from SEO metadata, featuredImage, thumbnail, cover, and gallery media
  * - Paginated fetching across collections to avoid truncation
+ * - Uses the sitemap plugin's `frontendDomain` (headless installs) and honours
+ *   per-collection `seo.sitemap: false` and the site-starter `pages` gate
  * - 5-minute in-memory cache per tenant
  */
 
 import type { RequestHandler } from "@sveltejs/kit";
+import { logger } from "@utils/logger";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
+import { buildImageSitemapXml } from "@src/services/content/seo/sitemap-builder";
 import {
-  buildImageSitemapXml,
-  type SitemapEntryInput,
-} from "@src/services/content/seo/sitemap-builder";
-import { getCachedSitemap, setCachedSitemap } from "@src/services/content/seo/sitemap-cache";
-
-const PAGE_SIZE = 200;
-const MAX_ENTRIES_PER_COLLECTION = 100_000;
+  getCachedSitemap,
+  setCachedSitemap,
+  sitemapCacheKey,
+} from "@src/services/content/seo/sitemap-cache";
+import {
+  loadSitemapEntries,
+  publicDiscoveryCollections,
+  type SitemapCollectionSource,
+} from "@src/services/content/seo/sitemap-plan.server";
+import { resolvePublicBaseForTenant } from "@src/services/content/seo/sitemap-public.server";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
   const tenantId = (locals.tenantId as string | null | undefined) ?? undefined;
   if (!dbAdapter) return new Response("Database not initialized", { status: 500 });
 
-  const cacheKey = `images:${tenantId ?? "global"}`;
-
-  // Try cache first
+  const cacheKey = sitemapCacheKey("images", tenantId);
   const cached = getCachedSitemap(cacheKey);
   if (cached) {
     return new Response(cached, {
-      headers: {
-        "Content-Type": "application/xml",
-        "Cache-Control": "max-age=300",
-      },
+      headers: { "Content-Type": "application/xml", "Cache-Control": "max-age=300" },
     });
   }
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
+  const siteStarterEnabled = isSiteStarterEnabled();
+  const publicBase = await resolvePublicBaseForTenant(tenantId, url.origin);
 
-  // 1. Fetch all public collections concurrently (eliminates N-collection serial waterfall)
-  const collections = await cms.collections.list();
-  const publicCollections = collections.filter(
-    (col: { name: string }) => !col.name.startsWith("system_") && col.name !== "redirects",
-  );
+  // 1. Fetch every publicly routable collection concurrently.
+  const collections = (await cms.collections.list()) as SitemapCollectionSource[];
+  const publicCollections = publicDiscoveryCollections(collections, siteStarterEnabled);
 
   const perCollection = await Promise.all(
-    publicCollections.map(async (col: { name: string }): Promise<SitemapEntryInput[]> => {
-      const colEntries: SitemapEntryInput[] = [];
+    publicCollections.map(async (col) => {
       try {
-        let offset = 0;
-        for (;;) {
-          const result = await cms.collections.find(col.name, {
+        return await loadSitemapEntries(async (name, limit, offset) => {
+          const result = await cms.collections.find(name, {
             publicationFilter: "published",
             tenantId,
-            limit: PAGE_SIZE,
+            limit,
             offset,
           });
-
-          const rows = Array.isArray(result?.data) ? result.data : [];
-          for (const entry of rows) {
-            colEntries.push({ ...(entry as Record<string, unknown>), collection: col.name });
-          }
-
-          if (rows.length < PAGE_SIZE) break;
-          offset += PAGE_SIZE;
-          if (offset >= MAX_ENTRIES_PER_COLLECTION) break;
-        }
-      } catch {
-        // Gracefully skip collections that fail to resolve
+          return Array.isArray(result?.data) ? result.data : [];
+        }, col.name);
+      } catch (error) {
+        // One unreadable collection must not blank the rest of the sitemap.
+        logger.warn("[Sitemap] Skipping images collection that failed to load", {
+          collection: col.name,
+          error,
+        });
+        return [];
       }
-      return colEntries;
     }),
   );
   const entries = perCollection.flat();
@@ -84,19 +80,15 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
   // 2. Generate Google Image Sitemap XML
   const xml = buildImageSitemapXml({
-    origin: url.origin,
+    origin: publicBase,
     entries,
     defaultLang,
-    siteStarterEnabled: isSiteStarterEnabled(),
+    siteStarterEnabled,
   });
 
-  // Update cache
   setCachedSitemap(cacheKey, xml);
 
   return new Response(xml, {
-    headers: {
-      "Content-Type": "application/xml",
-      "Cache-Control": "max-age=3600",
-    },
+    headers: { "Content-Type": "application/xml", "Cache-Control": "max-age=300" },
   });
 };

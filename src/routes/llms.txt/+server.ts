@@ -4,6 +4,13 @@
  * (https://llmstxt.org/): site name + description, then curated per-collection
  * sections linking the published entries. Served as text/plain with a short
  * in-memory cache per tenant.
+ *
+ * Features:
+ * - Uses the sitemap plugin's `frontendDomain` (headless installs) so links point
+ *   at the public frontend, not the API host
+ * - Honours `seo.sitemap: false`, per-entry `noindex` / external canonical, and the
+ *   site-starter `pages` gate — the same visibility contract as the XML sitemap
+ * - Caches per tenant with the shared discovery cache (invalidated on publish/delete)
  */
 
 import type { RequestHandler } from "@sveltejs/kit";
@@ -11,20 +18,34 @@ import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
-import { buildLlmsTxt, type LlmsSection } from "@src/services/content/seo/sitemap-builder";
-import { getCachedSitemap, setCachedSitemap } from "@src/services/content/seo/sitemap-cache";
+import {
+  buildLlmsTxt,
+  entryIsIndexable,
+  publicEntryUrl,
+  type LlmsSection,
+} from "@src/services/content/seo/sitemap-builder";
+import {
+  getCachedSitemap,
+  setCachedSitemap,
+  sitemapCacheKey,
+} from "@src/services/content/seo/sitemap-cache";
+import {
+  publicDiscoveryCollections,
+  type SitemapCollectionSource,
+} from "@src/services/content/seo/sitemap-plan.server";
+import { resolvePublicBaseForTenant } from "@src/services/content/seo/sitemap-public.server";
 
 const MAX_LINKS_PER_COLLECTION = 50;
 const MAX_COLLECTIONS = 20;
 const MAX_TOTAL_LINKS = 500;
 
+type LlmsCollection = SitemapCollectionSource & { label?: string };
+
 export const GET: RequestHandler = async ({ locals, url }) => {
   const tenantId = (locals.tenantId as string | null | undefined) ?? undefined;
   if (!dbAdapter) return new Response("Database not initialized", { status: 500 });
 
-  // The sitemap cache module is a generic keyed document cache; llms.txt
-  // entries use a namespaced key.
-  const cacheKey = `llms:${tenantId ?? "global"}`;
+  const cacheKey = sitemapCacheKey("llms", tenantId);
   const cached = getCachedSitemap(cacheKey);
   if (cached) {
     return new Response(cached, {
@@ -36,22 +57,18 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   }
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
-  const collections = (await cms.collections.list()) as Array<{
-    name: string;
-    label?: string;
-  }>;
-  const siteStarter = isSiteStarterEnabled();
+  const siteStarterEnabled = isSiteStarterEnabled();
+  const publicBase = await resolvePublicBaseForTenant(tenantId, url.origin);
   const siteName = getPublicSettingSync("SITE_NAME") || "SveltyCMS";
   const description = getPublicSettingSync("SITE_SLOGAN") || "";
   const defaultLang = getPublicSettingSync("DEFAULT_CONTENT_LANGUAGE") || "en";
 
-  const publicCollections = collections.filter(
-    (col) => !col.name.startsWith("system_") && col.name !== "redirects",
-  );
+  const collections = (await cms.collections.list()) as LlmsCollection[];
+  const publicCollections = publicDiscoveryCollections(collections, siteStarterEnabled);
   // Site pages first when the site starter owns the public routes.
   const ordered = [...publicCollections].sort((a, b) => {
-    const aPage = siteStarter && a.name === "pages" ? 0 : 1;
-    const bPage = siteStarter && b.name === "pages" ? 0 : 1;
+    const aPage = siteStarterEnabled && a.name === "pages" ? 0 : 1;
+    const bPage = siteStarterEnabled && b.name === "pages" ? 0 : 1;
     return aPage - bPage;
   });
 
@@ -82,12 +99,15 @@ export const GET: RequestHandler = async ({ locals, url }) => {
     for (const entry of rows) {
       const slug = typeof entry.slug === "string" ? entry.slug.trim() : "";
       if (!slug) continue;
-      const isPage = siteStarter && col.name === "pages";
-      const path = isPage
-        ? slug === "home"
-          ? "/"
-          : `/${encodeURIComponent(slug)}`
-        : `/${encodeURIComponent(col.name)}/${encodeURIComponent(slug)}`;
+      if (!entryIsIndexable({ ...entry, collection: col.name }, publicBase, defaultLang)) continue;
+
+      const entryUrl = publicEntryUrl({
+        origin: publicBase,
+        collection: col.name,
+        slug,
+        siteStarterEnabled,
+      });
+      if (!entryUrl) continue;
 
       const rawTitle = entry.title;
       const title =
@@ -103,7 +123,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
             : String(entry.name ?? slug);
       const description = typeof entry.description === "string" ? entry.description : "";
 
-      links.push({ title, url: `${url.origin}${path}`, description });
+      links.push({ title, url: entryUrl, description });
       totalLinks += 1;
       if (totalLinks >= MAX_TOTAL_LINKS) break;
     }
@@ -119,7 +139,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   return new Response(txt, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "max-age=3600",
+      "Cache-Control": "max-age=300",
     },
   });
 };

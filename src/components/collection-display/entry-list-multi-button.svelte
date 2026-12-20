@@ -209,7 +209,6 @@
 	let isDropdownOpen = $state(false);
 	let manualActionSet = $state(false);
 	let dropdownRef = $state<HTMLElement | null>(null);
-	let hoveredAction = $state<ActionType | null>(null);
 	let isProcessing = $state(false);
 
 	// Dropdown keyboard navigation
@@ -530,7 +529,7 @@
 <div class="relative flex items-center gap-2" bind:this={dropdownRef}>
 	<!-- Main Action / Split Button Group -->
 	<div
-		class="relative flex items-center shadow-lg rounded-xl overflow-visible transition-all duration-200"
+		class="relative flex items-center shadow-lg rounded-(--admin-radius-button) overflow-visible transition-all duration-200"
 	>
 		{#if !hasSelections}
 			{#if canCreate}
@@ -540,7 +539,7 @@
 					data-testid="entry-list-action-{currentAction}"
 					onclick={handleMainButtonClick}
 					disabled={isProcessing}
-					class="h-10 px-5 rounded-xl font-semibold text-sm transition-all duration-200
+					class="h-10 px-5 rounded-(--admin-radius-button) font-semibold text-sm transition-all duration-200
 						active:scale-95 shadow-md hover:shadow-lg
 						{currentConfig.gradient} {currentConfig.textColor}
 						flex items-center gap-2 border border-white/20
@@ -618,64 +617,50 @@
 			</div>
 		{/if}
 
-		<!-- Dropdown Menu -->
+		<!-- Dropdown Menu: one solid panel, token radii, row = icon + label + shortcut chip. -->
 		{#if isDropdownOpen}
 			<div
-				class="absolute inset-e-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl bg-black/95 shadow-2xl ring-1 ring-white/10 backdrop-blur-md"
+				class="absolute inset-e-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-(--admin-radius-card) border border-(--admin-border-default) bg-surface-500/10 shadow-xl dark:bg-surface-900"
 				role="menu"
 				aria-label={entrylist_multibutton_available_actions()}
 				transition:scale={{ duration: 150, easing: quintOut, start: 0.95, opacity: 0 }}
 			>
-				<div class="max-h-75 overflow-y-auto custom-scrollbar">
-					<ul class="flex flex-col p-1.5 gap-0.5">
-						{#each availableActions as config (config.type)}
-							<li
-								class="relative"
-								role="none"
-								onmouseenter={() => (hoveredAction = config.type)}
-								onmouseleave={() => (hoveredAction = null)}
+				<ul class="custom-scrollbar flex max-h-80 flex-col overflow-y-auto p-1">
+					{#each availableActions as config (config.type)}
+						{#if config.dangerLevel === 'high'}
+							<li role="separator" class="mx-1 my-1 h-px bg-surface-500/20"></li>
+						{/if}
+						<li role="none">
+							<Button
+								variant="ghost"
+								onclick={(e: MouseEvent) => handleOptionClick(e, config.type)}
+								role="menuitem"
+								class="group/item flex w-full items-center gap-3 rounded-(--admin-radius-input)! px-3 py-2 text-start text-sm transition-colors hover:bg-surface-500/10! focus-visible:bg-surface-500/10! {config.dangerLevel ===
+								'high'
+									? 'text-error-500!'
+									: 'text-surface-900 dark:text-surface-50'}"
+								aria-label="{config.label} {config.shortcut ? `(${config.shortcut})` : ''}"
 							>
-								<Button
-									variant="ghost"
-									onclick={(e: MouseEvent) => handleOptionClick(e, config.type)}
-									role="menuitem"
-									class="group/item relative flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-start text-sm text-white transition-all duration-150 hover:bg-white/10"
-									aria-label="{config.label} {config.shortcut ? `(${config.shortcut})` : ''}"
-								>
-									<!-- Icon -->
-									<div
-										class="relative z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-surface-700/60 ring-1 ring-white/10 transition-transform group-hover/item:scale-105"
+								<iconify-icon
+									icon={config.icon}
+									width="18"
+									class="shrink-0 {config.dangerLevel === 'high'
+										? 'text-error-500'
+										: 'text-surface-500 group-hover/item:text-tertiary-600 dark:group-hover/item:text-primary-400'}"
+									aria-hidden="true"
+								></iconify-icon>
+								<span class="min-w-0 flex-1 truncate font-medium">{config.label}</span>
+								{#if config.shortcut}
+									<kbd
+										class="shrink-0 rounded-(--admin-radius-input) border border-surface-500/30 bg-surface-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-surface-600 dark:text-surface-400"
 									>
-										<iconify-icon
-											icon={config.icon}
-											width="16"
-											class={hoveredAction === config.type
-												? 'text-primary-400'
-												: 'text-surface-300'}
-										></iconify-icon>
-									</div>
-
-									<!-- Label & Shortcut -->
-									<div class="relative z-10 flex-1 min-w-0">
-										<div class="font-semibold text-sm truncate">{config.label}</div>
-										{#if config.shortcut}
-											<div class="text-xs text-surface-400">{config.shortcut}</div>
-										{/if}
-									</div>
-
-									<!-- Danger Badge -->
-									{#if config.dangerLevel === 'high'}
-										<span
-											class="relative z-10 flex items-center justify-center rounded-md bg-error-500/20 px-1.5 py-0.5 text-[10px] font-bold text-error-400 ring-1 ring-error-500/30"
-										>
-											Warn
-										</span>
-									{/if}
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				</div>
+										{config.shortcut}
+									</kbd>
+								{/if}
+							</Button>
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	</div>

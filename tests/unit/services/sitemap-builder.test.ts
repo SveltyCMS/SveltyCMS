@@ -431,6 +431,22 @@ describe("buildImageSitemapXml", () => {
     expect(xml).not.toContain("hidden");
     expect(xml).not.toContain("<url>");
   });
+
+  it("never advertises draft rows in the image sitemap", () => {
+    const xml = buildImageSitemapXml({
+      origin: ORIGIN,
+      defaultLang: "en",
+      siteStarterEnabled: true,
+      entries: [
+        { collection: "pages", slug: "live", status: "publish", image: "/media/live.jpg" },
+        { collection: "pages", slug: "draft-row", status: "draft", image: "/media/draft.jpg" },
+      ],
+    });
+
+    expect(xml).toContain("live");
+    expect(xml).not.toContain("draft-row");
+    expect(xml).not.toContain("draft.jpg");
+  });
 });
 
 describe("buildNewsSitemapXml", () => {
@@ -476,5 +492,35 @@ describe("buildNewsSitemapXml", () => {
 
     expect(xml).not.toContain("old-news");
     expect(xml).not.toContain("<news:news>");
+  });
+
+  it("never advertises draft rows in the news sitemap", () => {
+    const recentDate = new Date(Date.now() - 3600 * 1000).toISOString();
+    const xml = buildNewsSitemapXml({
+      origin: ORIGIN,
+      defaultLang: "en",
+      publicationName: "Daily Svelty",
+      siteStarterEnabled: true,
+      entries: [
+        {
+          collection: "posts",
+          slug: "live-news",
+          title: "Live News",
+          status: "publish",
+          publishedAt: recentDate,
+        },
+        {
+          collection: "posts",
+          slug: "draft-news",
+          title: "Draft News",
+          status: "draft",
+          publishedAt: recentDate,
+        },
+      ],
+    });
+
+    expect(xml).toContain("Live News");
+    expect(xml).not.toContain("Draft News");
+    expect(xml).not.toContain("draft-news");
   });
 });

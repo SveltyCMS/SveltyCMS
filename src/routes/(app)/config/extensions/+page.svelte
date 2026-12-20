@@ -12,12 +12,7 @@
 	import AdminCard from '@components/admin-card.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Badge from '@components/ui/badge.svelte';
-	import Modal from '@components/ui/modal.svelte';
-	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
-	import StickyActions from '@components/ui/sticky-actions.svelte';
-	import { toast } from '@src/stores/toast.svelte.ts';
-	import { fetchApi } from '@utils/http-client';
 	import {
 		button_retry,
 		dashboard_widget_failed_load,
@@ -29,7 +24,6 @@
 	import WidgetDashboard from './widget-dashboard.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { TAB_STRIP_FLUSH, tabTrigger } from '@components/ui/tabs/chrome';
-	import { page } from '$app/state';
 
 	const loadPluginsView = memoizeLazyLoader(() => import('./plugins-view.svelte'));
 	const loadDashboardWidgetsView = memoizeLazyLoader(
@@ -48,15 +42,6 @@
 	let { data }: { data: any } = $props();
 
 	let activeTab = $state('widgets');
-	let isLicenseModalOpen = $state(false);
-	let masterLicenseKey = $state('');
-	let isSavingLicense = $state(false);
-
-	$effect(() => {
-		if (page.url.searchParams.get('license') === '1') {
-			isLicenseModalOpen = true;
-		}
-	});
 
 	const tabs = [
 		{ id: 'widgets', label: 'Content Widgets', icon: 'mdi:widgets' },
@@ -77,34 +62,6 @@
 			return { value: tab.id, label: `${tab.label}${countLabel}` };
 		})
 	);
-
-	async function saveMasterLicense() {
-		if (!masterLicenseKey.trim()) return;
-		isSavingLicense = true;
-		try {
-			const res = await fetchApi<unknown>('/api/marketplace/license', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-				body: JSON.stringify({ licenseKey: masterLicenseKey.trim() })
-			});
-			if (!res.success) {
-				throw new Error(res.message || res.error || 'Failed to save license key');
-			}
-			toast.success({
-				title: 'License Activated',
-				description: 'Marketplace extensions master license key saved and verified.'
-			});
-			isLicenseModalOpen = false;
-			masterLicenseKey = '';
-		} catch (err) {
-			toast.error({
-				title: 'License Error',
-				description: err instanceof Error ? err.message : 'Failed to save license key'
-			});
-		} finally {
-			isSavingLicense = false;
-		}
-	}
 </script>
 
 <AdminPageShell
@@ -213,76 +170,4 @@
 			</AdminCard>
 		</div>
 	</div>
-
-	<StickyActions>
-		<div class="flex w-full items-center justify-center sm:justify-end">
-			<Button
-				variant="tertiary"
-				onclick={() => (isLicenseModalOpen = true)}
-				data-testid="extensions-activate-license"
-				class="w-full sm:w-auto h-9 sm:h-10 flex items-center justify-center gap-1.5"
-			>
-				<iconify-icon icon="mdi:key-outline" width="18" aria-hidden="true"></iconify-icon>
-				<span>Activate License</span>
-			</Button>
-		</div>
-	</StickyActions>
 </AdminPageShell>
-
-<Modal bind:open={isLicenseModalOpen} title="Activate Marketplace License" size="md">
-	<form
-		class="flex flex-col gap-4"
-		onsubmit={(e) => {
-			e.preventDefault();
-			saveMasterLicense();
-		}}
-	>
-		<p class="text-sm text-(--admin-text-muted)">
-			Enter your master license key from marketplace.sveltycms.com. One key activates all purchased
-			plugins and widgets across your installation. <code
-				class="text-xs bg-surface-500/10 px-1 py-0.5 rounded"
-			>
-				SLM-DEMO-
-			</code> keys grant a 14-day trial.
-		</p>
-		<div class="space-y-1">
-			<label for="master-license-key-input" class="text-xs font-semibold text-(--admin-text-body)">
-				Master License Key
-			</label>
-			<Input
-				id="master-license-key-input"
-				bind:value={masterLicenseKey}
-				placeholder="SLM-XXXX-XXXX-XXXX"
-				required
-				data-testid="marketplace-master-license-input"
-			/>
-		</div>
-		<div class="flex items-center justify-end gap-2 pt-2 border-t border-(--admin-border-default)">
-			<Button
-				variant="ghost"
-				type="button"
-				class="text-(--admin-text-muted)"
-				onclick={() => {
-					isLicenseModalOpen = false;
-					masterLicenseKey = '';
-				}}
-			>
-				Cancel
-			</Button>
-			<Button
-				variant="primary"
-				type="submit"
-				disabled={isSavingLicense || !masterLicenseKey.trim()}
-				data-testid="marketplace-master-license-save"
-			>
-				{#if isSavingLicense}
-					<iconify-icon icon="mdi:loading" width="16" class="animate-spin"></iconify-icon>
-					<span>Activating...</span>
-				{:else}
-					<iconify-icon icon="mdi:check" width="16"></iconify-icon>
-					<span>Activate License</span>
-				{/if}
-			</Button>
-		</div>
-	</form>
-</Modal>

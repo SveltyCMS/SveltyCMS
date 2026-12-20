@@ -893,7 +893,7 @@
 												class={daysLeft < 7 && daysLeft > 0
 													? 'text-warning-900 dark:text-warning-400 font-bold'
 													: daysLeft <= 0
-														? 'text-error-600 dark:text-error-100 font-bold'
+														? 'text-error-500 font-bold'
 														: ''}
 											>
 												{formatDate(token.expiresAt)}

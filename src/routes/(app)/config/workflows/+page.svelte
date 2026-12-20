@@ -29,7 +29,7 @@ Professional free-form canvas with:
 	import Checkbox from '@components/ui/checkbox.svelte';
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
-	import StickyActions from '@components/ui/sticky-actions.svelte';
+
 	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import Tooltip from '@components/ui/tooltip.svelte';
 	import HelpIcon from '@components/ui/help-icon.svelte';
@@ -817,6 +817,69 @@ Professional free-form canvas with:
 		titleCompact={true}
 		spaceY="4"
 	>
+		{#snippet actions()}
+			<div
+				class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2"
+				data-testid="workflow-actions"
+			>
+				<Button
+					variant="tertiary"
+					onclick={addState}
+					data-testid="workflow-add-state"
+					title={workflows_add_state()}
+					aria-label={workflows_add_state()}
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:shape-polygon-plus" width="18" aria-hidden="true"></iconify-icon>
+					<span class="hidden xl:inline">{workflows_add_state()}</span>
+				</Button>
+				<Button
+					variant="secondary"
+					onclick={addTransition}
+					data-testid="workflow-add-transition"
+					title={workflows_add_transition()}
+					aria-label={workflows_add_transition()}
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:arrow-decision-outline" width="18" aria-hidden="true"
+					></iconify-icon>
+					<span class="hidden xl:inline">{workflows_add_transition()}</span>
+				</Button>
+				<Button
+					variant="tertiary"
+					onclick={autoLayout}
+					title="Auto Layout"
+					aria-label="Auto Layout"
+					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:view-grid-outline" width="18" aria-hidden="true"></iconify-icon>
+					<span class="hidden xl:inline">Auto Layout</span>
+				</Button>
+				<Button
+					variant="primary"
+					onclick={saveWorkflow}
+					loading={savingWorkflow}
+					disabled={savingWorkflow}
+					data-testid="workflow-save"
+					class="h-10 px-3 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:content-save" width="18" aria-hidden="true"></iconify-icon>
+					<span>{workflows_save()}</span>
+				</Button>
+				<Button
+					variant="ghost"
+					onclick={() => deleteWorkflow(false)}
+					disabled={!workflowId}
+					data-testid="workflow-delete-definition"
+					aria-label={workflows_delete_definition_aria()}
+					title={workflows_delete_definition_aria()}
+					class="h-10 min-w-10 px-2.5 sm:px-3 text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap"
+				>
+					<iconify-icon icon="mdi:trash-can-outline" width="18" aria-hidden="true"></iconify-icon>
+					<span class="hidden sm:inline">{workflows_delete_definition()}</span>
+				</Button>
+			</div>
+		{/snippet}
 		<div class="-mt-1 flex min-h-0 flex-1 flex-col gap-2 sm:mt-0 sm:gap-4 pb-1">
 			<!-- Toolbar (collapsible on mobile) -->
 			<AdminCard
@@ -1570,69 +1633,6 @@ Professional free-form canvas with:
 				discardTestId="workflow-discard"
 			/>
 		</div>
-
-		<StickyActions>
-			<div
-				class="flex w-full flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2"
-			>
-				<Button
-					variant="tertiary"
-					onclick={addState}
-					data-testid="workflow-add-state"
-					title={workflows_add_state()}
-					aria-label={workflows_add_state()}
-					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
-				>
-					<iconify-icon icon="mdi:shape-polygon-plus" width="18" aria-hidden="true"></iconify-icon>
-					<span class="hidden sm:inline">{workflows_add_state()}</span>
-				</Button>
-				<Button
-					variant="secondary"
-					onclick={addTransition}
-					data-testid="workflow-add-transition"
-					title={workflows_add_transition()}
-					aria-label={workflows_add_transition()}
-					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
-				>
-					<iconify-icon icon="mdi:arrow-decision-outline" width="18" aria-hidden="true"
-					></iconify-icon>
-					<span class="hidden sm:inline">{workflows_add_transition()}</span>
-				</Button>
-				<Button
-					variant="tertiary"
-					onclick={autoLayout}
-					title="Auto Layout"
-					aria-label="Auto Layout"
-					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
-				>
-					<iconify-icon icon="mdi:view-grid-outline" width="18" aria-hidden="true"></iconify-icon>
-					<span class="hidden sm:inline">Auto Layout</span>
-				</Button>
-				<Button
-					variant="primary"
-					onclick={saveWorkflow}
-					loading={savingWorkflow}
-					disabled={savingWorkflow}
-					data-testid="workflow-save"
-					class="h-10 px-3 sm:px-4 text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
-				>
-					<iconify-icon icon="mdi:content-save" width="18" aria-hidden="true"></iconify-icon>
-					<span>{workflows_save()}</span>
-				</Button>
-				<Button
-					variant="ghost"
-					onclick={() => deleteWorkflow(false)}
-					disabled={!workflowId}
-					data-testid="workflow-delete-definition"
-					aria-label={workflows_delete_definition_aria()}
-					title={workflows_delete_definition_aria()}
-					class="h-10 px-2.5 sm:px-3 text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap"
-				>
-					<iconify-icon icon="mdi:trash-can-outline" width="18" aria-hidden="true"></iconify-icon>
-					<span>{workflows_delete_definition()}</span>
-				</Button>
-			</div>
-		</StickyActions>
 		<Slot name="workflows" />
 	</AdminPageShell>
 </div>

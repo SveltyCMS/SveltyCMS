@@ -302,7 +302,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 					</p>
 					<div class="flex flex-col gap-2 sm:flex-row">
 						<a
-							href="/config/extensions?license=1"
+							href="/config/extensions"
 							class="preset-filled-primary-500 w-full text-center py-2 px-4 rounded font-medium shadow-xs"
 						>
 							Activate License

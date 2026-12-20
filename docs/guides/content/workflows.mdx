@@ -6,7 +6,7 @@ order: 19
 icon: "mdi:state-machine"
 author: "SveltyCMS Team"
 created: "2026-03-14"
-updated: "2026-12-03"
+updated: "2026-12-20"
 tags:
   - "workflows"
   - "fsm"
@@ -79,6 +79,15 @@ saved until the definition is saved.
 
 A definition is written as a whole: `states` and `transitions` in one request.
 Creating or deleting a definition is admin-only.
+
+The builder's page actions (**Add State**, **Add Transition**, **Auto Layout**,
+**Save Workflow**, **Delete definition**) render in the page-title header —
+top-right on desktop and wrapped under the title on phones — rather than a bottom
+footer bar, so the canvas keeps the full viewport height. Add State, Add
+Transition and Auto Layout collapse to icon-only buttons below the `xl`
+breakpoint and Delete definition below `sm`; every icon-only control keeps an
+`aria-label` and tooltip. When the draft diverges from the saved definition, the
+inline `AdminSaveBar` appears with Save/Discard and a navigation guard.
 
 ## Role gates and review seats
 

@@ -170,7 +170,10 @@ export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
   },
   {
     route: "config/monitor",
-    testFiles: ["tests/unit/routes/monitor-page-server.test.ts"],
+    testFiles: [
+      "tests/unit/routes/monitor-page-server.test.ts",
+      "tests/unit/routes/monitor-helpers.test.ts",
+    ],
   },
   {
     route: "config/audit-logs",

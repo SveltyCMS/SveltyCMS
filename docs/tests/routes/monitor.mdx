@@ -1,12 +1,12 @@
 ---
 path: "docs/tests/routes/monitor.mdx"
 title: "Enterprise Monitor Tests — Control Map"
-description: "Coverage for /config/monitor: admin gate, resilient load, stats + service health UI."
+description: "Coverage for /config/monitor: admin gate, real data contracts, resilient load, helpers, and UI."
 order: 22
 icon: "mdi:shield-check-outline"
 author: "SveltyCMS Team"
 created: "2026-07-18"
-updated: "2026-07-18"
+updated: "2026-12-20"
 tags:
   - "testing"
   - "e2e"
@@ -17,27 +17,32 @@ tags:
 
 ## Surface
 
-| Piece             | Role                                                                        |
-| ----------------- | --------------------------------------------------------------------------- |
-| `+page.server.ts` | Admin-only; independent fetches (security, webhooks, metrics, state, audit) |
-| `+page.svelte`    | Stat cards, service health, incident feed, audit trail                      |
+| Piece                | Role                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `+page.server.ts`    | Admin-only via `requireAdminPage`; six parallel soft-failing loaders (security, webhooks, metrics, state, audit, queue) |
+| `monitor-helpers.ts` | Pure presentation logic: attention-first sorting, health summary, badge tokens, honest empty-window formatting          |
+| `+page.svelte`       | Status strip, KPI cards, adaptive Service Health, incident feed, webhook status, Quick Links, audit trail               |
 
-Metrics **vary by runtime**; tests assert shell presence and admin gate.
+Metrics **vary by runtime**; tests assert shell presence, data contracts, and the admin gate.
 
 ---
 
 ## Control → test matrix
 
-| Control                               | Unit           | E2E |
-| ------------------------------------- | -------------- | --- |
-| Admin gate                            | ✅ page.server | —   |
-| Resilient defaults when services fail | ✅ page.server | —   |
-| Stats grid + service health           | —              | ✅  |
-| Overall state badge + quick links     | —              | ✅  |
+| Control                                                      | Unit                     | E2E |
+| ------------------------------------------------------------ | ------------------------ | --- |
+| Admin gate (non-admin ⇒ 403)                                 | ✅ `monitor-page-server` | —   |
+| Resilient defaults when every loader fails                   | ✅ `monitor-page-server` | —   |
+| Real security / webhook / metrics / queue contract mapping   | ✅ `monitor-page-server` | —   |
+| Blocked-IP count failure keeps incident telemetry            | ✅ `monitor-page-server` | —   |
+| Attention-first ordering, summary, badge tokens, N/A windows | ✅ `monitor-helpers`     | —   |
+| Uptime survives the hourly counter rollover and `reset()`    | ✅ `metrics-service`     | —   |
+| Stats grid + service health + overall state + queue link     | —                        | ✅  |
+| Zero console errors during hydration                         | —                        | ✅  |
 
 ## Run
 
 ```bash
-bun run test:unit -- tests/unit/routes/monitor-page-server.test.ts
+bun run test:unit -- tests/unit/routes/monitor-page-server.test.ts tests/unit/routes/monitor-helpers.test.ts tests/unit/services/metrics-service.test.ts
 bun x playwright test tests/e2e/routes/config/operations.spec.ts
 ```

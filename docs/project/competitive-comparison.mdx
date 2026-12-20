@@ -427,25 +427,25 @@ GEO — optimizing content to be cited by generative engines (AI Overviews, Chat
 
 ### Where SveltyCMS stands against the patterns
 
-| Pattern                                    | Status                           | SveltyCMS module / note                                                                    |
-| ------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------ |
-| Config cascade (site → collection → entry) | ✅ Shipped (2026-11-25)          | `seo-cascade.ts` & `seo-head.ts` — entry > collection > site inheritance + `titleTemplate` |
-| Tokenized title templates                  | ✅ Shipped (2026-11-25)          | `applySeoTitleTemplate` + SEO widget `modifyRequest` token resolution                      |
-| Schema per content type (auto)             | ✅ Shipped (2026-11-05)          | `seo-head.ts` auto-emits Article, WebPage, Product, WebSite, and BreadcrumbList JSON-LD    |
-| Breadcrumbs automation                     | ✅ Shipped                       | `seo-head.ts` derives BreadcrumbList from the URL hierarchy                                |
-| Redirect on slug change + 404 tracking     | ✅ Shipped                       | `redirect-manager` plugin (`autoRedirectOnSlugChange`) + `404_logs`                        |
-| Sitemap as configurable surface            | 🏗️ Partial                       | Paginated sitemap + hreflang; no image/news variants                                       |
-| hreflang from site languages               | ✅ Shipped                       | Head + sitemap alternates with `x-default`                                                 |
-| Readability + keyword analysis in editor   | ✅ Shipped                       | Widget analyzer + link suggestions API                                                     |
-| IndexNow on publish                        | ✅ Shipped (premium, 2026-10-08) | `indexnow.server.ts` — fire-and-forget ping; key at `/indexnow.txt`                        |
-| Auto-generated social images               | ⬜ Roadmap                       | Highest-effort item; see roadmap                                                           |
-| AI-crawler robots directives               | ✅ Shipped (2026-10-08)          | `AI_CRAWLER_POLICY` setting → robots.txt per-crawler groups                                |
-| llms.txt                                   | ✅ Shipped (2026-10-08)          | `/llms.txt` generated from published collections                                           |
-| GEO citation support                       | 🏗️ Partial                       | FAQ/Article JSON-LD via the widget; no auto FAQ schema from Q&A fields                     |
+| Pattern                                    | Status                           | SveltyCMS module / note                                                                                                  |
+| ------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Config cascade (site → collection → entry) | ✅ Shipped (2026-11-25)          | `seo-cascade.ts` & `seo-head.ts` — entry > collection > site inheritance + `titleTemplate`                               |
+| Tokenized title templates                  | ✅ Shipped (2026-11-25)          | `applySeoTitleTemplate` + SEO widget `modifyRequest` token resolution                                                    |
+| Schema per content type (auto)             | ✅ Shipped (2026-11-05)          | `seo-head.ts` auto-emits Article, WebPage, Product, WebSite, and BreadcrumbList JSON-LD                                  |
+| Breadcrumbs automation                     | ✅ Shipped                       | `seo-head.ts` derives BreadcrumbList from the URL hierarchy                                                              |
+| Redirect on slug change + 404 tracking     | ✅ Shipped                       | `redirect-manager` plugin (`autoRedirectOnSlugChange`) + `404_logs`                                                      |
+| Sitemap as configurable surface            | ✅ Shipped (2026-12-20)          | Index + 50k-URL chunks, per-collection `seo.sitemap: false` opt-out, Google image and news sitemaps, hreflang alternates |
+| hreflang from site languages               | ✅ Shipped                       | Head + sitemap alternates with `x-default`                                                                               |
+| Readability + keyword analysis in editor   | ✅ Shipped                       | Widget analyzer + link suggestions API                                                                                   |
+| IndexNow on publish                        | ✅ Shipped (premium, 2026-10-08) | `indexnow.server.ts` — fire-and-forget ping; key at `/indexnow.txt`                                                      |
+| Auto-generated social images               | ⬜ Roadmap                       | Highest-effort item; see roadmap                                                                                         |
+| AI-crawler robots directives               | ✅ Shipped (2026-10-08)          | `AI_CRAWLER_POLICY` setting → robots.txt per-crawler groups                                                              |
+| llms.txt                                   | ✅ Shipped (2026-10-08)          | `/llms.txt` generated from published collections; honours opt-outs, noindex, and `frontendDomain`                        |
+| GEO citation support                       | 🏗️ Partial                       | FAQ/Article JSON-LD via the widget; no auto FAQ schema from Q&A fields                                                   |
 
 ### Honest read
 
-The mature ecosystems benefit from years of third-party addon depth and UI polish; SveltyCMS covers the core technical crawlability and GEO baseline (canonical, robots, paginated sitemap, hreflang, site → collection → entry SEO cascade, per-type JSON-LD, redirects, 404 logs, breadcrumbs, `llms.txt`, IndexNow, and AI-crawler directives). Image/news sitemap variants and auto-generated social OG image cards remain on the backlog. Nothing above should be read as a claim that any single pattern guarantees search rankings or generative citations; the ecosystems themselves document these as hygiene and eligibility work.
+The mature ecosystems benefit from years of third-party addon depth and UI polish; SveltyCMS covers the core technical crawlability and GEO baseline (canonical, robots, paginated sitemap index with image/news variants, hreflang, site → collection → entry SEO cascade, per-type JSON-LD, redirects, 404 logs, breadcrumbs, `llms.txt`, IndexNow, and AI-crawler directives). Auto-generated social OG image cards remain on the backlog. Nothing above should be read as a claim that any single pattern guarantees search rankings or generative citations; the ecosystems themselves document these as hygiene and eligibility work.
 
 ## Verdict
 

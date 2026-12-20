@@ -304,7 +304,7 @@
 									leadingIcon="mdi:delete-outline"
 									aria-label={`Delete tenant ${tenant.name}`}
 									data-testid={`delete-tenant-mobile-${id}`}
-									class="text-error-600 dark:text-error-100 hover:bg-error-500/10"
+									class="text-error-500 hover:bg-error-500/10"
 									disabled={Boolean(page.data.tenantId && String(page.data.tenantId) === id) ||
 										actionLoading[id]}
 									onclick={() => openDeleteModal(tenant)}
@@ -414,7 +414,7 @@
 													: `Delete tenant ${tenant.name}`}
 												aria-label={`Delete tenant ${tenant.name}`}
 												data-testid={`delete-tenant-${id}`}
-												class="text-error-600 dark:text-error-100 hover:bg-error-500/10"
+												class="text-error-500 hover:bg-error-500/10"
 												disabled={Boolean(
 													page.data.tenantId && String(page.data.tenantId) === id
 												) || actionLoading[id]}

@@ -54,7 +54,7 @@ describe("Entry-list multi button chrome", () => {
     expect(group?.className).toContain("rounded-e-none");
   });
 
-  it("opens a black menu with full-size labels", async () => {
+  it("opens a themed menu with full-size labels", async () => {
     rendered = renderComponent(EntryListMultiButton, PROPS);
     await settle();
 
@@ -64,11 +64,12 @@ describe("Entry-list multi button chrome", () => {
 
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).toBeTruthy();
-    expect(menu?.className).toContain("bg-black/95");
+    expect(menu?.className).toContain("rounded-(--admin-radius-card)");
+    expect(menu?.className).toContain("dark:bg-surface-900");
 
     const label = menu?.querySelector<HTMLElement>('[class*="truncate"]');
     expect(label).toBeTruthy();
-    expect(label?.className).toContain("text-sm");
+    expect(label?.className).toContain("font-medium");
     expect(label?.className).not.toContain("text-xs");
   });
 });

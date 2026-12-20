@@ -69,6 +69,23 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 		loading: 'preset-filled-surface-500 text-white shadow-surface-500/20'
 	};
 
+	// Action buttons must stay readable on every fill: warning is bright amber with dark
+	// text, so it gets a dark button; every other type gets a white-tinted one.
+	const isWarning = $derived(t.type === 'warning');
+	const primaryActionClass = $derived(
+		isWarning
+			? 'bg-surface-500/10 text-warning-400 border-surface-950 hover:bg-surface-900'
+			: 'bg-white/25 text-white border-white/40 hover:bg-white/35'
+	);
+	const secondaryActionClass = $derived(
+		isWarning
+			? 'bg-transparent text-surface-950 border-surface-950/60 hover:bg-surface-900/10'
+			: 'bg-transparent text-white border-white/50 hover:bg-white/15'
+	);
+	const closeClass = $derived(
+		isWarning ? 'text-surface-950 hover:bg-surface-900/15' : 'text-white hover:bg-white/20'
+	);
+
 	const icons = {
 		success: 'mdi:check-circle',
 		error: 'mdi:alert-circle',
@@ -116,22 +133,48 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 						{/if}
 					</p>
 
-					{#if t.action}
-						<button
-							onclick={() => {
-								t.action?.onClick();
-								onClose(t.id);
-							}}
-							class="mt-3 text-xs font-bold bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded transition-all duration-200 border border-white/10 active:scale-95"
-						>
-							{t.action.label}
-						</button>
+					{#if t.action || t.secondaryAction}
+						<div class="mt-3 flex flex-wrap items-center gap-2">
+							{#if t.action}
+								<button
+									type="button"
+									onclick={() => {
+										t.action?.onClick();
+										if (!t.action?.keepOpen) onClose(t.id);
+									}}
+									class={cn(
+										'text-xs font-bold px-3 py-1.5 rounded transition-all duration-200 border active:scale-95',
+										primaryActionClass
+									)}
+								>
+									{t.action.label}
+								</button>
+							{/if}
+							{#if t.secondaryAction}
+								<button
+									type="button"
+									onclick={() => {
+										t.secondaryAction?.onClick();
+										if (!t.secondaryAction?.keepOpen) onClose(t.id);
+									}}
+									class={cn(
+										'text-xs font-bold px-3 py-1.5 rounded transition-all duration-200 border active:scale-95',
+										secondaryActionClass
+									)}
+								>
+									{t.secondaryAction.label}
+								</button>
+							{/if}
+						</div>
 					{/if}
 				</div>
 
 				<button
 					onclick={() => onClose(t.id)}
-					class="shrink-0 opacity-60 hover:opacity-100 transition-opacity p-1 -me-2 -mt-2 active:scale-90"
+					class={cn(
+						'shrink-0 rounded-full p-1.5 -me-2 -mt-2 transition-colors active:scale-90',
+						closeClass
+					)}
 					aria-label="Dismiss notification"
 				>
 					<iconify-icon icon="mingcute:close-line" class="text-xl"></iconify-icon>

@@ -167,3 +167,44 @@ class PersistentSecurityStore {
 }
 
 export const securityStore = new PersistentSecurityStore();
+
+/**
+ * Counts live security cache entries for a kind (`block` or `throttle`).
+ *
+ * Scans Redis when connected for cross-instance accuracy and falls back to the
+ * in-memory L1 cache otherwise. Capped at 1000 entries so a monitoring load can
+ * never stall the event loop on a huge keyspace.
+ */
+export async function countSecurityEntries(kind: "block" | "throttle"): Promise<number> {
+  const prefix = `${PREFIX}${kind}:`;
+  const redis = cacheService.getRedisClient();
+  if (redis && redis.isOpen) {
+    try {
+      if (typeof redis.scanIterator === "function") {
+        let count = 0;
+        for await (const _ of redis.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+          count++;
+          if (count >= 1000) break;
+        }
+        return count;
+      }
+      return 0;
+    } catch (error) {
+      logger.debug("[SecurityStore] redis security key scan failed", error);
+      return 0;
+    }
+  }
+  try {
+    const l1 = (cacheService as unknown as { l1?: Map<string, unknown> }).l1;
+    if (l1) {
+      let count = 0;
+      for (const key of l1.keys()) {
+        if (key.includes(prefix)) count++;
+      }
+      return count;
+    }
+  } catch (error) {
+    logger.debug("[SecurityStore] L1 security key scan failed", error);
+  }
+  return 0;
+}

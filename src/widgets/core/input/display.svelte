@@ -17,7 +17,7 @@ Renders current language text with truncation for long content
 ### Features
 - **Multilingual Display**: Shows text in current content language automatically
 - **Smart Truncation**: Truncates text longer than 50 characters for list display
-- **Tooltip Support**: Full text available on hover via title attribute
+- **Tooltip Support**: Full text available on hover via the shared SystemTooltip (capped at 400 characters)
 - **Language Awareness**: Respects field translation settings and content store
 - **Fallback Handling**: Graceful handling of missing or null values
 - **Performance Optimized**: Efficient text processing with `$derived.by()`
@@ -28,6 +28,7 @@ Renders current language text with truncation for long content
 	import { publicEnv } from '@src/stores/global-settings.svelte';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { unwrapLocaleLayers } from '@utils/locale-map';
+	import SystemTooltip from '@components/system/system-tooltip.svelte';
 	import type { FieldType } from './';
 
 	const {
@@ -62,18 +63,29 @@ Renders current language text with truncation for long content
 		typeof fullText === 'string' && fullText.length > 50 && !isPlaceholder
 	);
 	const displayText = $derived(shouldTruncate ? `${fullText.substring(0, 50)}...` : fullText);
+	const tooltipText = $derived(fullText.length > 400 ? `${fullText.substring(0, 400)}…` : fullText);
 </script>
 
-<!-- ✨ IMPROVED: Better accessibility and visual truncation -->
-<span
-	class={['truncate', shouldTruncate && 'cursor-help', isPlaceholder && 'italic']}
-	style={isPlaceholder ? 'color: var(--admin-text-muted)' : undefined}
-	title={shouldTruncate ? fullText : undefined}
-	aria-label={isPlaceholder
-		? 'Untitled'
-		: shouldTruncate
-			? `${displayText} (truncated, full text: ${fullText})`
-			: undefined}
->
-	{displayText}
-</span>
+<!-- Truncated text uses the shared SystemTooltip (not the native `title` bubble). Very long
+     values (e.g. serialized JSON layouts) are capped so the tooltip stays readable. -->
+{#snippet textSpan()}
+	<span
+		class={['truncate', isPlaceholder && 'italic']}
+		style={isPlaceholder ? 'color: var(--admin-text-muted)' : undefined}
+		aria-label={isPlaceholder
+			? 'Untitled'
+			: shouldTruncate
+				? `${displayText} (truncated, full text: ${tooltipText})`
+				: undefined}
+	>
+		{displayText}
+	</span>
+{/snippet}
+
+{#if shouldTruncate}
+	<SystemTooltip title={tooltipText} triggerClass="min-w-0 max-w-full">
+		{@render textSpan()}
+	</SystemTooltip>
+{:else}
+	{@render textSpan()}
+{/if}

@@ -705,7 +705,9 @@ This layout provides the administrative shell, including sidebars and header con
 		untrack(() => {
 			let dismissed = false;
 			try {
-				dismissed = localStorage.getItem(storageKey) === '1';
+				// localStorage = "Disable"/activated (permanent); sessionStorage = X (this session)
+				dismissed =
+					localStorage.getItem(storageKey) === '1' || sessionStorage.getItem(storageKey) === '1';
 			} catch {
 				// catch-allow: storage can be disabled; toast simply stays visible
 			}
@@ -723,16 +725,30 @@ This layout provides the administrative shell, including sidebars and header con
 				position: 'bottom-right',
 				duration: Infinity,
 				persistent: true,
+				// Activate closes the toast itself, only after the request succeeded.
 				action: {
 					label: activate(),
+					keepOpen: true,
 					onClick: () => {
 						void activatePendingWidgets(storageKey);
 					}
 				},
+				// Disable = never show this widget set again.
+				secondaryAction: {
+					label: 'Disable',
+					onClick: () => {
+						try {
+							localStorage.setItem(storageKey, '1');
+						} catch {
+							// catch-allow: storage can be disabled; disable is best-effort
+						}
+					}
+				},
+				// X = hide for this browser session only; it returns on the next visit.
 				onDismiss: () => {
 					pendingWidgetsToastId = null;
 					try {
-						localStorage.setItem(storageKey, '1');
+						sessionStorage.setItem(storageKey, '1');
 					} catch {
 						// catch-allow: storage can be disabled; dismissal is best-effort
 					}

@@ -751,7 +751,7 @@
 											variant="ghost"
 											onclick={() => removeMappingRule(i)}
 											aria-label={`Remove rule ${i + 1}`}
-											class="p-1 text-error-600 dark:text-error-100 hover:bg-error-500/10"
+											class="p-1 text-error-500 hover:bg-error-500/10"
 										>
 											<iconify-icon icon="mdi:delete-outline" width={18} aria-hidden="true"
 											></iconify-icon>
@@ -875,7 +875,7 @@
 							variant="ghost"
 							onclick={() => deleteProvider(provider.id)}
 							aria-label={`Delete ${provider.name || provider.id}`}
-							class="text-xs text-error-600 dark:text-error-100 hover:bg-error-500/10"
+							class="text-xs text-error-500 hover:bg-error-500/10"
 						>
 							<iconify-icon icon="mdi:trash-can-outline" width={16} aria-hidden="true"
 							></iconify-icon>

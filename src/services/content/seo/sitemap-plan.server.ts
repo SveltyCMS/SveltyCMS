@@ -86,6 +86,8 @@ export interface SitemapPlanOptions {
   maxUrlsPerFile?: number;
   /** Build only this collection (child-sitemap requests). */
   onlyCollection?: string;
+  /** Additional sitemap documents (images, news) appended to the index. */
+  extraIndexEntries?: SitemapIndexEntry[];
 }
 
 export interface SitemapChunk {
@@ -170,6 +172,25 @@ export function collectionIsPublic(
 }
 
 /**
+ * Collections that may appear in public discovery documents: sitemap chunks,
+ * image and news sitemaps, and `llms.txt`. Excludes CMS-internal tables and
+ * the redirects collection, then applies `collectionIsPublic`.
+ */
+export function publicDiscoveryCollections<T extends SitemapCollectionSource>(
+  collections: readonly T[],
+  siteStarterEnabled: boolean,
+): T[] {
+  return collections.filter(
+    (collection) =>
+      typeof collection.name === "string" &&
+      collection.name.length > 0 &&
+      !collection.name.startsWith(SYSTEM_COLLECTION_PREFIX) &&
+      collection.name !== "redirects" &&
+      collectionIsPublic(collection, siteStarterEnabled),
+  );
+}
+
+/**
  * Builds the index and every child file for the tenant the caller resolved.
  * Entries are loaded per collection — one collection never leaks into another's
  * file, and nothing here reads a global tenant.
@@ -177,11 +198,10 @@ export function collectionIsPublic(
 export async function buildSitemapPlan(options: SitemapPlanOptions): Promise<SitemapPlan> {
   const base = resolvePublicBase(options.publicBase, options.origin);
 
-  const selected = options.collections
-    .filter((collection) => typeof collection.name === "string" && collection.name.length > 0)
-    .filter((collection) => !collection.name.startsWith(SYSTEM_COLLECTION_PREFIX))
-    .filter((collection) => !options.onlyCollection || collection.name === options.onlyCollection)
-    .filter((collection) => collectionIsPublic(collection, options.siteStarterEnabled));
+  const selected = publicDiscoveryCollections(
+    options.collections,
+    options.siteStarterEnabled,
+  ).filter((collection) => !options.onlyCollection || collection.name === options.onlyCollection);
 
   const chunks: SitemapChunk[] = [];
   for (const collection of selected) {
@@ -217,6 +237,9 @@ export async function buildSitemapPlan(options: SitemapPlanOptions): Promise<Sit
     });
   }
 
-  const children: SitemapIndexEntry[] = chunks.map((chunk) => ({ loc: chunk.loc }));
+  const children: SitemapIndexEntry[] = [
+    ...chunks.map((chunk) => ({ loc: chunk.loc })),
+    ...(options.extraIndexEntries ?? []),
+  ];
   return { indexXml: buildSitemapIndexXml(children), chunks };
 }

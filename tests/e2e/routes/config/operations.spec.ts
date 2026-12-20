@@ -5,7 +5,7 @@
  */
 
 import { test, expect, type Page } from "../../fixtures";
-import { loginAsAdmin } from "../../helpers/auth";
+import { loginAsAdmin, waitForHydration } from "../../helpers/auth";
 
 const ACTION_TIMEOUT = 20_000;
 
@@ -35,16 +35,37 @@ test.describe("Operations Pages", () => {
     await expect(page.getByTestId("page-title")).toBeVisible({ timeout: ACTION_TIMEOUT });
     await expect(page.getByTestId("page-title")).toContainText(/monitor/i);
     await expect(page.getByTestId("monitor-page")).toBeVisible({ timeout: ACTION_TIMEOUT });
+    await expect(page.getByTestId("monitor-status-strip")).toBeVisible();
+    await expect(page.getByTestId("monitor-status-summary")).toBeVisible();
+    await expect(page.getByTestId("monitor-updated")).toBeVisible();
     await expect(page.getByTestId("monitor-stats")).toBeVisible();
     await expect(page.getByTestId("monitor-card-security")).toBeVisible();
     await expect(page.getByTestId("monitor-card-system")).toBeVisible();
+    await expect(page.getByTestId("monitor-card-requests")).toBeVisible();
+    await expect(page.getByTestId("monitor-card-actions")).toBeVisible();
     await expect(page.getByTestId("monitor-service-health")).toBeVisible();
     await expect(page.getByTestId("monitor-overall-state")).toBeVisible();
     await expect(page.getByTestId("monitor-link-queue")).toBeVisible();
+    await expect(page.getByTestId("monitor-quick-links")).toBeVisible();
+    await expect(page.getByTestId("monitor-view-logs")).toHaveAttribute(
+      "href",
+      "/config/audit-logs",
+    );
 
     // Verify system metrics card displays memory / CPU load
     const systemCard = page.getByTestId("monitor-card-system");
     await expect(systemCard).toContainText(/memory|cpu|uptime/i);
+
+    // Service Health disclosure toggles after hydration.
+    await waitForHydration(page);
+    const healthToggle = page.getByTestId("monitor-service-health-toggle");
+    const expandedBefore = await healthToggle.getAttribute("aria-expanded");
+    expect(expandedBefore === "true" || expandedBefore === "false").toBe(true);
+    await healthToggle.click();
+    await expect(healthToggle).toHaveAttribute(
+      "aria-expanded",
+      expandedBefore === "true" ? "false" : "true",
+    );
 
     // Verify zero client-side JavaScript execution errors occurred on the dashboard
     expect(consoleErrors).toEqual([]);

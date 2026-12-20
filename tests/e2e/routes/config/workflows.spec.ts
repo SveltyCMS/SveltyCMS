@@ -41,8 +41,15 @@ test.describe("Config Workflows", () => {
     await expect(builder).toBeVisible({ timeout: ACTION_TIMEOUT });
     await expect(page.getByTestId("workflow-toolbar")).toBeVisible({ timeout: ACTION_TIMEOUT });
     await expect(page.getByTestId("workflow-canvas")).toBeVisible({ timeout: ACTION_TIMEOUT });
-    // Save may live in builder toolbar OR sticky page-actions — always .first()
-    await expect(page.getByTestId("workflow-save").first()).toBeVisible({
+    // Primary actions live in the page title header (no bottom footer action bar).
+    const titleHeader = page.getByTestId("admin-page-title");
+    await expect(titleHeader.getByTestId("workflow-actions")).toBeVisible({
+      timeout: ACTION_TIMEOUT,
+    });
+    await expect(titleHeader.getByTestId("workflow-save")).toBeVisible({
+      timeout: ACTION_TIMEOUT,
+    });
+    await expect(titleHeader.getByTestId("workflow-add-state")).toBeVisible({
       timeout: ACTION_TIMEOUT,
     });
     await expect(page.getByTestId("workflow-state-draft").first()).toBeVisible({

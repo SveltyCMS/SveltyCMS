@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:cog"
 author: "SveltyCMS Team"
 created: "2025-10-03"
-updated: "2026-11-01"
+updated: "2026-12-20"
 tags:
   - "settings"
   - "configuration"
@@ -179,6 +179,27 @@ Controls which AI crawlers are disallowed in `/robots.txt`:
 | `block-all`       | Additionally disallows OAI-SearchBot, PerplexityBot, Applebot-Extended, Bytespider and more                                                               |
 
 Search crawlers (Googlebot, Bingbot) are never affected by these directives.
+
+### Discovery routes
+
+SveltyCMS serves the crawler discovery documents directly from the CMS so a
+headless frontend can proxy them (or let the frontend domain call them):
+
+| Route                           | Contents                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/sitemap.xml`                  | `<sitemapindex>` pointing at the chunked collection sitemaps plus `/sitemap-images.xml` and `/sitemap-news.xml` |
+| `/sitemap-<collection>-<n>.xml` | Collection `<urlset>` chunks capped at 50 000 URLs / 50 MB                                                      |
+| `/sitemap-images.xml`           | Google Image sitemap (`xmlns:image`) from SEO images and media fields                                           |
+| `/sitemap-news.xml`             | Google News sitemap (`xmlns:news`) for entries published in the last 48 hours                                   |
+| `/llms.txt`                     | llmstxt.org guide for LLM crawlers and agents (site name, description, published collection links)              |
+
+The sitemap plugin's `frontendDomain` setting is used as the `<loc>` base on every
+discovery route (falling back to the request origin), so a headless install never
+advertises the API host. Collections with `seo.sitemap: false`, `system_*` tables,
+`redirects`, and `pages` without the site starter are excluded from the sitemap,
+image/news sitemaps, and `llms.txt`; entries with `noindex` or an external
+canonical are excluded from all of them. Responses are cached for 5 minutes per
+tenant and invalidated when content is published or deleted.
 
 ---
 

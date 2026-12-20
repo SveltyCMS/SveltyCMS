@@ -21,23 +21,12 @@ Features:
 	import {
 		button_cancel,
 		button_retry,
-		common_active,
-		widgetcard_core,
-		widgetcard_custom,
 		wd_clear_all_filters,
 		wd_clear_all_filters_aria,
 		wd_clear_search,
 		wd_clear_search_aria,
 		wd_error_heading,
 		wd_filter_aria,
-		wd_info_active_aria,
-		wd_info_active_title,
-		wd_info_core_aria,
-		wd_info_core_title,
-		wd_info_custom_aria,
-		wd_info_custom_title,
-		wd_info_total_aria,
-		wd_info_total_title,
 		wd_limited_access,
 		wd_limited_access_desc,
 		wd_loading,
@@ -47,7 +36,6 @@ Features:
 		wd_no_match_part1,
 		wd_no_widgets,
 		wd_search_placeholder,
-		wd_total,
 		wd_uninstall,
 		wd_uninstall_confirm_part1,
 		wd_uninstall_confirm_part2,
@@ -347,102 +335,9 @@ Features:
 			</div>
 		{/if}
 
-		<!-- Summary Cards with Colored Backgrounds and Tooltips -->
-		<div class="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4" data-testid="widget-stats">
-			<!-- Total Widgets -->
-			<div class="relative rounded preset-tonal-tertiary p-2.5 sm:p-4 shadow-sm transition-all">
-				<Button
-					variant="transparent"
-					aria-label={wd_info_total_aria()}
-					title={wd_info_total_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
-				>
-					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
-				</Button>
-				<div class="flex items-center gap-3">
-					<iconify-icon icon="mdi:widgets" width="24" class="text-2xl text-current"></iconify-icon>
-					<div>
-						<h3 class="font-semibold text-current">{wd_total()}</h3>
-						<p class="text-2xl font-bold text-current">
-							{stats.total}
-						</p>
-					</div>
-				</div>
-			</div>
-
-			<!-- Active Widgets -->
-			<div class="relative rounded preset-tonal-success p-2.5 sm:p-4 shadow-sm transition-all">
-				<Button
-					variant="transparent"
-					aria-label={wd_info_active_aria()}
-					title={wd_info_active_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
-				>
-					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
-				</Button>
-				<div class="flex items-center gap-3">
-					<iconify-icon icon="mdi:check-circle" width="24" class="text-2xl text-current"
-					></iconify-icon>
-					<div>
-						<h3 class="font-semibold text-current">{common_active()}</h3>
-						<p class="text-2xl font-bold text-current">
-							{stats.active}
-						</p>
-					</div>
-				</div>
-			</div>
-
-			<!-- Core Widgets -->
-			<div class="relative rounded preset-tonal-tertiary p-4 shadow-sm transition-all">
-				<Button
-					variant="transparent"
-					aria-label={wd_info_core_aria()}
-					title={wd_info_core_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
-				>
-					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
-				</Button>
-				<div class="flex items-center gap-3">
-					<iconify-icon icon="mdi:puzzle" width="24" class="text-2xl text-current"></iconify-icon>
-					<div>
-						<h3 class="font-semibold text-current">
-							{widgetcard_core()}
-						</h3>
-						<p class="text-2xl font-bold text-current">
-							{stats.core}
-						</p>
-					</div>
-				</div>
-			</div>
-
-			<!-- Custom Widgets -->
-			<div class="relative rounded preset-tonal-warning p-4 shadow-sm transition-all">
-				<Button
-					variant="transparent"
-					aria-label={wd_info_custom_aria()}
-					title={wd_info_custom_title()}
-					class="p-0! min-w-0 absolute inset-e-2 top-2 text-current"
-				>
-					<iconify-icon icon="mdi:information" width="20"></iconify-icon>
-				</Button>
-				<div class="flex items-center gap-3">
-					<iconify-icon icon="mdi:puzzle-plus" width="24" class="text-2xl text-current"
-					></iconify-icon>
-					<div>
-						<h3 class="font-semibold text-current">
-							{widgetcard_custom()}
-						</h3>
-						<p class="text-2xl font-bold text-current">
-							{stats.custom}
-						</p>
-					</div>
-				</div>
-			</div>
-		</div>
-
 		<!-- Filters and Search -->
 		<div
-			class="card bg-surface-500/10 border border-surface-500/30 rounded-lg mt-3 sm:mt-6 space-y-2.5 sm:space-y-4 p-2.5 sm:p-4"
+			class="card bg-surface-500/10 border border-surface-500/30 rounded-lg space-y-2.5 sm:space-y-4 p-2.5 sm:p-4"
 		>
 			<!-- Search and Sync Button Row -->
 			<div class="flex flex-col gap-3 sm:flex-row sm:items-center">

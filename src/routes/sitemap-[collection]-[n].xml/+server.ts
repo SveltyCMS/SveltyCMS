@@ -12,21 +12,21 @@
  * - Only collections the CMS can route publicly are served — an unknown,
  *   opted-out (`seo.sitemap: false`) or unroutable collection is a 404, never an
  *   empty-but-valid file a crawler would keep retrying
+ * - `<loc>` values come from the sitemap plugin's `frontendDomain` when set
  */
 
 import type { RequestHandler } from "@sveltejs/kit";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
-import { pluginRegistry } from "@src/plugins/registry";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import {
   buildSitemapPlan,
   loadSitemapEntries,
   parseSitemapChunkPath,
-  resolvePublicBase,
   type SitemapCollectionSource,
 } from "@src/services/content/seo/sitemap-plan.server";
+import { resolvePublicBaseForTenant } from "@src/services/content/seo/sitemap-public.server";
 
 const NOT_FOUND = () => new Response("Not found", { status: 404 });
 
@@ -36,9 +36,6 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
   const tenantId = (locals.tenantId as string | null | undefined) ?? undefined;
   if (!dbAdapter) return new Response("Database not initialized", { status: 500 });
-
-  const state = await pluginRegistry.getPluginState("sitemap", tenantId || "default");
-  const settings = (state?.settings ?? {}) as Record<string, unknown>;
 
   const cms = new LocalCMS(dbAdapter, { tenantId });
   const collections = (await cms.collections.list()) as SitemapCollectionSource[];
@@ -56,7 +53,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
         return Array.isArray(result?.data) ? result.data : [];
       }, collection),
     origin: url.origin,
-    publicBase: resolvePublicBase(settings.frontendDomain, url.origin),
+    publicBase: await resolvePublicBaseForTenant(tenantId, url.origin),
     defaultLang: getPublicSettingSync("DEFAULT_CONTENT_LANGUAGE") || "en",
     siteStarterEnabled: isSiteStarterEnabled(),
     onlyCollection: target.collection,

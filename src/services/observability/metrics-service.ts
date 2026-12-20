@@ -104,7 +104,6 @@ class MetricsCounters {
     bottlenecks: new Map<string, number>(),
   };
 
-  startTime = Date.now();
   lastReset = Date.now();
   lastActivity = Date.now();
 }
@@ -112,10 +111,14 @@ class MetricsCounters {
 class MetricsService {
   private globalCounters = new MetricsCounters();
   private tenantCounters = new Map<string, MetricsCounters>();
+  /** Fixed at instance creation so `uptime` never resets with the hourly counter rollover. */
+  private readonly processStartedAt = Date.now();
   private lastReset = Date.now();
   private readonly MAX_BOTTLENECKS = 100;
   private readonly PRUNE_INTERVAL_MS = 300_000; // 5 min
   private readonly IDLE_THRESHOLD_MS = 600_000; // 10 min
+  /** Request counters roll over after one hour; the monitor labels them "Last 60 min". */
+  private readonly REPORT_WINDOW_MS = 60 * 60 * 1000;
 
   constructor() {
     // Background pruning of stale tenants
@@ -147,7 +150,7 @@ class MetricsService {
 
   private shouldReset(): boolean {
     const now = Date.now();
-    if (now - this.lastReset >= 60 * 60 * 1000) {
+    if (now - this.lastReset >= this.REPORT_WINDOW_MS) {
       this.lastReset = now;
       return true;
     }
@@ -300,7 +303,7 @@ class MetricsService {
     }
     const c = this.getCounters(tenantId);
     const now = Date.now();
-    const uptime = now - c.startTime;
+    const uptime = now - this.processStartedAt;
 
     const safeRate = (num: number, den: number): number => (den > 0 ? (num / den) * 100 : 0);
 

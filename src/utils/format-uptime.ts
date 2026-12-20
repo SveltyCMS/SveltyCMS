@@ -2,11 +2,12 @@
  * @file src/utils/format-uptime.ts
  * @description Pure formatter for process uptime values expressed in MILLISECONDS.
  *
- * `metricsService.getSystemMetrics()` reports `uptime` as `Date.now() - startTime`,
- * i.e. always milliseconds. The admin monitor used to guess the unit from the
- * magnitude (`raw > 10_000_000` ⇒ seconds), so a 29-minute process rendered as
- * "20d". There is no heuristic here: callers pass milliseconds and the unit never
- * depends on the value.
+ * `metricsService.getSystemMetrics()` reports `uptime` as process uptime in
+ * milliseconds (`Date.now() - processStartedAt`, independent of the hourly counter
+ * rollover). The admin monitor used to guess the unit from the magnitude
+ * (`raw > 10_000_000` ⇒ seconds), so a 29-minute process rendered as "20d". There
+ * is no heuristic here: callers pass milliseconds and the unit never depends on
+ * the value.
  *
  * Features:
  * - deterministic `1d 2h 3m` / `29m` / `< 1m` output (no locale, SSR-safe)
@@ -27,7 +28,7 @@ const MS_PER_DAY = 86_400_000;
 /**
  * Formats a millisecond uptime as a compact human duration.
  *
- * @param ms Uptime in milliseconds (e.g. `Date.now() - startTime`).
+ * @param ms Uptime in milliseconds (e.g. `Date.now() - processStartedAt`).
  * @returns `Just started` for non-positive/non-finite input, `< 1m` below one
  *          minute, otherwise the non-zero day/hour/minute parts joined by spaces.
  *

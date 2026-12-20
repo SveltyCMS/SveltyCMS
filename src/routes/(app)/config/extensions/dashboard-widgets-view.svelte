@@ -328,10 +328,7 @@
 						</div>
 					</div>
 
-					<div class="mt-4 flex items-center justify-between border-t border-surface-500/15 pt-3">
-						<span class="text-[11px] text-(--admin-text-muted)">
-							CMS {widget.sveltycms}
-						</span>
+					<div class="mt-4 flex items-center justify-end border-t border-surface-500/15 pt-3">
 						<Button
 							variant="ghost"
 							size="sm"

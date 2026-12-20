@@ -6,7 +6,7 @@ order: 15
 icon: "mdi:web"
 author: "SveltyCMS Team"
 created: "2026-07-10"
-updated: "2026-07-10"
+updated: "2026-12-20"
 tags:
   - "frontend"
   - "site-starter"
@@ -133,6 +133,19 @@ Pages carry an `seo` field from the [SEO widget](https://github.com/SveltyCMS/Sv
 
 The assembly lives in `src/services/content/seo/seo-head.server.ts` (pure helpers in `seo-head.ts`, component in `src/components/site/seo-head.svelte`). `/sitemap.xml` and `/robots.txt` respect the same data — `noindex` entries and duplicate-canonical entries are excluded from the sitemap (see `src/services/content/seo/sitemap-builder.ts`).
 
+### Discovery endpoints
+
+| Route                           | Purpose                                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `/sitemap.xml`                  | `<sitemapindex>` listing the chunked collection sitemaps plus `/sitemap-images.xml` and `/sitemap-news.xml`          |
+| `/sitemap-<collection>-<n>.xml` | `<urlset>` chunks capped at 50 000 URLs (50 MB) per sitemaps.org; opted-out, internal, or unroutable collections 404 |
+| `/sitemap-images.xml`           | Google Image sitemap (`xmlns:image`) built from SEO images and common media fields                                   |
+| `/sitemap-news.xml`             | Google News sitemap (`xmlns:news`) for entries published in the last 48 hours                                        |
+| `/llms.txt`                     | llmstxt.org guide for LLM crawlers and agents: site name/description plus published collection links                 |
+| `/robots.txt`                   | Disallow rules for admin/auth/system routes plus the sitemap URL and optional `AI_CRAWLER_POLICY` per-crawler groups |
+
+All discovery routes are tenant-scoped, cached for 5 minutes (invalidated on publish/delete through the sitemap plugin), and resolve `<loc>` from the sitemap plugin's `frontendDomain` when set so a headless install never advertises its API host. Collections marked `seo.sitemap: false`, CMS-internal `system_*` tables, `redirects`, and the `pages` collection without the site starter are excluded consistently across the sitemap, image/news sitemaps, and `llms.txt`.
+
 ---
 
 ## Headless alternatives
@@ -184,7 +197,10 @@ src/services/content/seo/
 ├── seo-head-core.ts        # Client-safe locale fallback + entity helpers
 ├── seo-head.ts             # Pure head metadata builder (JSON-LD, OG, hreflang)
 ├── seo-head.server.ts      # Server assembly incl. media ID → URL resolution
-└── sitemap-builder.ts      # sitemap.xml + robots.txt serializers
+├── sitemap-builder.ts      # Pure sitemap / image / news / robots / llms serializers
+├── sitemap-plan.server.ts  # Chunked sitemap plan + public collection filtering
+├── sitemap-public.server.ts # Public base resolution (frontendDomain, else origin)
+└── sitemap-cache.ts        # Namespaced 5-minute discovery cache + invalidation
 ```
 
 ---

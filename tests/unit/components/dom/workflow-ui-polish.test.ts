@@ -330,11 +330,14 @@ describe("A11 — Clickable transition label pills and responsive toolbar", () =
       expect(transLabelInput).toBeTruthy();
       expect(transLabelInput?.value).toBe("Submit for Review");
 
-      // Bottom toolbar wraps cleanly and Delete definition button is not clipped to size-9
+      // The action bar lives in the page title header (no bottom footer bar),
+      // wraps cleanly, and Delete definition is not clipped to size-9.
+      const titleHeader = target.querySelector<HTMLElement>("[data-testid=admin-page-title]");
       const deleteBtn = target.querySelector<HTMLButtonElement>(
         "[data-testid=workflow-delete-definition]",
       );
       expect(deleteBtn).toBeTruthy();
+      expect(titleHeader?.contains(deleteBtn ?? null)).toBe(true);
       expect(deleteBtn?.parentElement?.className).toContain("flex-wrap");
       expect(deleteBtn?.className).not.toContain("size-9");
     } finally {

@@ -119,4 +119,38 @@ describe("ToastStore", () => {
 
     expect(toast.toasts).toHaveLength(1);
   });
+
+  it("serializes Infinity durations with a sentinel instead of null", async () => {
+    vi.stubGlobal("window", { addEventListener: () => {} });
+    vi.resetModules();
+    const { toast: browserToast } = await import("@stores/toast.svelte");
+    try {
+      browserToast.clear();
+      browserToast.show({ type: "info", message: "Sticky", duration: Infinity, persistent: true });
+      browserToast.handleBeforeNavigate();
+      const raw = sessionStorage.getItem("toast_queue_v2") ?? "";
+      const stored = raw ? JSON.parse(raw) : [];
+      expect(stored[0].duration).toBe("Infinity");
+      expect(stored[0].remainingTime).toBe("Infinity");
+    } finally {
+      browserToast.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("never persists toasts that carry action callbacks", () => {
+    toast.show({
+      type: "warning",
+      message: "With action",
+      duration: Infinity,
+      persistent: true,
+      action: { label: "Go", onClick: () => {} },
+      secondaryAction: { label: "Disable", onClick: () => {} },
+    });
+    toast.handleBeforeNavigate();
+    const raw = sessionStorage.getItem("toast_queue_v2") ?? "[]";
+    expect(JSON.parse(raw).some((t: { message: string }) => t.message === "With action")).toBe(
+      false,
+    );
+  });
 });

@@ -616,7 +616,7 @@ Performance metrics from the MetricsService.
 }
 ```
 
-> The `system.uptime` value is milliseconds: `MetricsService.getSystemMetrics()` returns `Date.now() - startTime`. The admin monitor formats it with `formatUptimeMs()` from `@utils/format-uptime` (e.g. `29m`, `1d 2h 3m`, `< 1m`), which never infers the unit from the value.
+> The `system.uptime` value is milliseconds of process uptime: `MetricsService.getSystemMetrics()` returns `Date.now() - processStartedAt` (fixed at service creation, so it survives the hourly request-counter rollover). The admin monitor formats it with `formatUptimeMs()` from `@utils/format-uptime` (e.g. `29m`, `1d 2h 3m`, `< 1m`), which never infers the unit from the value.
 
 **Use Case**: performance-widget, unified-metrics-widget
 
@@ -1095,7 +1095,7 @@ const stats = await securityResponseService.getSecurityStats(tenantId);
 const active = await securityResponseService.getActiveIncidents(tenantId);
 ```
 
-- **Incident feed**: `getSecurityStats()` and `getActiveIncidents()` read the tenant-scoped incident store. `analyzeRequest()` (called from `hooks/handle-security.ts` on every request) and `reportSecurityEvent()` append threat indicators and evaluate the response policies; a confirmed incident is persisted with `securityStore.addIncident()`. The monitor (`/config/monitor`) renders the counts plus the recent-incident list.
+- **Incident feed**: `getSecurityStats()` (active incidents, 24 h total, threat distribution) and `getActiveIncidents()` read the tenant-scoped incident store. `analyzeRequest()` (called from `hooks/handle-security.ts` on every request) and `reportSecurityEvent()` append threat indicators and evaluate the response policies; a confirmed incident is persisted with `securityStore.addIncident()`. The monitor (`/config/monitor`) maps those values to the Security card (`activeIncidents`, `totalIncidentsLast24h`, blocked-IP count from `countSecurityEntries("block")`) and renders up to five newest active incidents in the feed.
 - **No SIEM exporter in this tree**: there is no `monitoring-service.ts`, no `securityMonitor.configureWebhook()` API, and no CEF/LEEF/log-format exporter. Forwarding incidents to an external SIEM requires a custom integration against the audit log or the incident store; earlier revisions of this page documented an API that does not exist.
 - **Outbound webhooks** are the event-driven path (`config:webhooks`, `X-Svelty-Signature`). They deliver configured events and are not a security-alert transport on their own.
 

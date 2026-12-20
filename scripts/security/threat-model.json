@@ -105,7 +105,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "ae11783e604aebb1a3e09f54084a65efa667cd26e745ce4d65b8c46a404de1d7",
+      "fingerprint": "89fe8d33558fc7629cef3d4bd50bb4d8c0db82d38498f8321fe06e80a86df727",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -157,7 +157,7 @@
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "1c2d15839eeb7f74c5e8609d72be2cc23847c3995c5f9f500e0aa652189184e7",
+      "fingerprint": "d99d2541be89ac7594ded4ebd64ae758883ad958ddf66f49352d1090f269d381",
       "owner": "admin",
       "review_interval_days": 180,
       "critical_paths": [
@@ -165,7 +165,7 @@
         "src/routes/(app)/config/**",
         "src/utils/page-guards.server.ts"
       ],
-      "critical_fingerprint": "457a0abeceebe1fe34c4d79c87deb6f86cd74e78cd6a89f09c22e00065bb6832",
+      "critical_fingerprint": "6102f16346d81a3e651c78befd821e16b98972f6a63437619974c72fca710d54",
       "related_surfaces": ["auth-session", "content-write"]
     },
     {
@@ -213,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "55189c66433ef19f21f9fc4acf33e7cc34d56b309ecdbc78096e5220268b3ae6",
+      "fingerprint": "7e48724cc1175828acdd7c901c012cb9042a13c07a9f312dd9027f37f79f8f70",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [

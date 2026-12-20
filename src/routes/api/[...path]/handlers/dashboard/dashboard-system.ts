@@ -17,6 +17,7 @@ import { metricsService } from "@src/services/observability/metrics-service";
 import { auditLogService } from "@src/services/security/audit-service";
 import { getSystemInfo } from "@utils/system-info.server";
 import { cacheService } from "@src/databases/cache/cache-service";
+import { countSecurityEntries } from "@src/services/security/state-store";
 import { nowISODateString } from "@utils/date";
 import type { DatabaseId } from "@src/content/types";
 import { rawResponse } from "../base";
@@ -66,40 +67,6 @@ function normalizeDashboardLog(log: RawAuditLogRecord) {
     message,
     messageHtml: typeof log.messageHtml === "string" ? log.messageHtml : message,
   };
-}
-
-/** Count security keys matching `prefix` in Redis or the L1 cache fallback. */
-async function countSecurityKeys(prefix: string): Promise<number> {
-  const redis = cacheService.getRedisClient();
-  if (redis && redis.isOpen) {
-    try {
-      if (typeof redis.scanIterator === "function") {
-        let count = 0;
-        for await (const _ of redis.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
-          count++;
-          if (count >= 1000) break;
-        }
-        return count;
-      }
-      return 0;
-    } catch (error) {
-      logger.debug("[dashboard] redis security key scan failed", error);
-      return 0;
-    }
-  }
-  try {
-    const l1 = (cacheService as unknown as { l1?: Map<string, unknown> }).l1;
-    if (l1) {
-      let count = 0;
-      for (const key of l1.keys()) {
-        if (key.includes(prefix)) count++;
-      }
-      return count;
-    }
-  } catch (error) {
-    logger.debug("[dashboard] suppressed error", error);
-  }
-  return 0;
 }
 
 export async function handleDashboardHealth({ event, cms }: DashboardContext): Promise<Response> {
@@ -447,8 +414,8 @@ export async function handleDashboardSecurity({
   const [statsRes, activeIncidents, blockedIPs, throttledIPs] = await Promise.all([
     securityResponseService.getSecurityStats(tenantId || undefined),
     securityResponseService.getActiveIncidents(tenantId || undefined),
-    countSecurityKeys("svelty:sec:block:"),
-    countSecurityKeys("svelty:sec:throttle:"),
+    countSecurityEntries("block"),
+    countSecurityEntries("throttle"),
   ]);
 
   const report = metricsService.getReport(tenantId as string);

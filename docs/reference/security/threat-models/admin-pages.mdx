@@ -25,6 +25,27 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-20 (workflow builder)** — `/config/workflows` moved its page
+> actions (Add State, Add Transition, Auto Layout, Save, Delete definition) from a
+> bottom action bar into the `AdminPageShell` page-title header; the admin gate
+> (`requireAdminPage(locals, "workflows")`) is unchanged and still runs before any
+> loader work. The builder chrome now constructs `LocalCMS` with the caller's
+> tenant id and the 500 fallback uses `raise()` so internal error messages are no
+> longer sent to the browser. No new mutation path or capability was introduced;
+> saving and deleting definitions still goes through the guarded `/api/workflows`
+> endpoints.
+
+> **Review 2026-12-20 (system monitor)** — `/config/monitor` now loads through the
+> shared `requireAdminPage(locals, "monitor")` guard (previously a local
+> `isAdmin` check), so the page is denied for non-admin sessions before any
+> loader runs. The new queue-telemetry loader reads `system.jobs.count` scoped to
+> the caller's tenant (`null` for a global admin) and is read-only; the security
+> feed maps `getSecurityStats()` + `getActiveIncidents()` to the same tenant and
+> caps the list at five incidents. Blocked-IP counts use the existing
+> `svelty:sec:block:` cache prefix (capped at 1,000 keys). No new write path,
+> payload capability, or cross-tenant read was introduced; every failure still
+> degrades to a zero/unknown payload rather than an error page.
+
 > **Review 2026-12-12** — the admin layout now carries `pendingWidgets`: the
 > names of widgets the scanner found but the database registry does not own
 > (60 s cached, computed only for `locals.isAdmin`). It is a name list, not a

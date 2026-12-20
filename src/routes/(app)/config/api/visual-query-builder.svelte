@@ -259,7 +259,7 @@
 								<Button
 									variant="ghost"
 									size="sm"
-									class="text-error-600 dark:text-error-100 hover:bg-error-500/10 shrink-0 p-1.5"
+									class="text-error-500 hover:bg-error-500/10 shrink-0 p-1.5"
 									onclick={() => removeFilter(filter.id)}
 									aria-label={api_vqb_remove_filter_aria()}
 								>

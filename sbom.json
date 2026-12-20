@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:51077534-a200-4bf5-9331-bb2c914667fc",
+  "serialNumber": "urn:uuid:b0e89f11-9213-447b-bee9-baafd2ac2e95",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T13:44:01.791Z",
+    "timestamp": "2026-12-20T15:12:23.525Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -7329,15 +7329,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/lint-staged@17.7.0",
+      "bom-ref": "pkg:npm/lint-staged@17.7.1",
       "name": "lint-staged",
-      "version": "17.7.0",
-      "purl": "pkg:npm/lint-staged@17.7.0",
+      "version": "17.7.1",
+      "purl": "pkg:npm/lint-staged@17.7.1",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Sd6NxkMgy7tSRicpCTSUWxnE6gIdAdaZvHGqo/AVlhkosx5YbN+TGAY5Vz8qMn/4KKTceXRQidrkYd6paMybRw=="
+          "content": "sha512-JdwpDBcnWeHQY1XLVQVErxcpt5ty2s0u4gAEQ36n8GuJIa32R6w9FDg6uRJlPHt9jPigKHpM/TQkpWqkTvxj5Q=="
         }
       ]
     },
@@ -13048,7 +13048,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/lint-staged@17.7.0",
+      "ref": "pkg:npm/lint-staged@17.7.1",
       "dependsOn": [
         "pkg:npm/picomatch@4.0.7",
         "pkg:npm/string-argv@0.4.0",

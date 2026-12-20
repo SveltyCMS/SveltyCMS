@@ -61,8 +61,13 @@ type RouteEvent = Parameters<typeof getIndexNow>[0];
 const ORIGIN = "https://cms.example.com";
 const LLMS_TENANT_A = "llms-tenant-a";
 const LLMS_TENANT_B = "llms-tenant-b";
+const LLMS_TENANT_EDGE = "llms-tenant-edge";
 const SITEMAP_TENANT_A = "sitemap-tenant-a";
 const SITEMAP_TENANT_B = "sitemap-tenant-b";
+const IMAGES_TENANT = "tenant-images";
+const IMAGES_TENANT_EDGE = "tenant-images-edge";
+const NEWS_TENANT = "tenant-news";
+const NEWS_TENANT_EDGE = "tenant-news-edge";
 
 function makeEvent(path: string, tenantId?: string): RouteEvent {
   return {
@@ -79,8 +84,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   invalidateSitemapCache(`llms:${LLMS_TENANT_A}`);
   invalidateSitemapCache(`llms:${LLMS_TENANT_B}`);
+  invalidateSitemapCache(LLMS_TENANT_EDGE);
   invalidateSitemapCache(SITEMAP_TENANT_A);
   invalidateSitemapCache(SITEMAP_TENANT_B);
+  invalidateSitemapCache(IMAGES_TENANT);
+  invalidateSitemapCache(IMAGES_TENANT_EDGE);
+  invalidateSitemapCache(NEWS_TENANT);
+  invalidateSitemapCache(NEWS_TENANT_EDGE);
   invalidateSitemapCache("global");
   h.listCollections.mockResolvedValue([]);
   h.findEntries.mockResolvedValue({ data: [] });
@@ -225,6 +235,42 @@ describe("GET /llms.txt", () => {
     expect(otherBody).toContain("second");
     expect(otherBody).not.toContain("/posts/first");
     expect(h.listCollections).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the public frontendDomain and honours opt-out, noindex, and the pages gate", async () => {
+    settings({
+      SITE_NAME: "Alpha CMS",
+      DEFAULT_CONTENT_LANGUAGE: "en",
+    });
+    h.siteStarterEnabled.mockReturnValue(false);
+    h.getPluginState.mockResolvedValue({
+      settings: { frontendDomain: "https://www.example.com" },
+    });
+    h.listCollections.mockResolvedValue([
+      { name: "posts", label: "Posts" },
+      { name: "forms", label: "Forms", seo: { sitemap: false } },
+      { name: "pages", label: "Pages" },
+      { name: "redirects", label: "Redirects" },
+    ]);
+    h.findEntries.mockResolvedValue({
+      data: [
+        { slug: "hello", title: "Hello", description: "Visible" },
+        { slug: "hidden", title: "Hidden", seo: { en: { robotsMeta: "noindex" } } },
+      ],
+    });
+
+    const response = await getLlms(makeEvent("/llms.txt", LLMS_TENANT_EDGE));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("- [Hello](https://www.example.com/posts/hello): Visible");
+    expect(body).not.toContain("cms.example.com");
+    expect(body).not.toContain("Hidden");
+    expect(body).not.toContain("Forms");
+    expect(body).not.toContain("Pages");
+    expect(body).not.toContain("Redirects");
+    expect(h.findEntries).toHaveBeenCalledTimes(1);
+    expect(h.findEntries).toHaveBeenCalledWith("posts", expect.anything());
   });
 });
 
@@ -372,6 +418,8 @@ describe("GET /sitemap.xml", () => {
     ).text();
 
     expect(index).toContain("<loc>https://www.example.com/sitemap-posts-0.xml</loc>");
+    expect(index).toContain("<loc>https://www.example.com/sitemap-images.xml</loc>");
+    expect(index).toContain("<loc>https://www.example.com/sitemap-news.xml</loc>");
     expect(index).not.toContain("<loc>https://cms.example.com");
     expect(child).toContain("<loc>https://www.example.com/posts/hello</loc>");
     expect(child).not.toContain("cms.example.com");
@@ -439,7 +487,7 @@ describe("GET /sitemap-images.xml", () => {
       data: [{ slug: "photo-1", image: "/media/photo1.jpg", title: "Photo One" }],
     });
 
-    const response = await getSitemapImages(makeEvent("/sitemap-images.xml", "tenant-images"));
+    const response = await getSitemapImages(makeEvent("/sitemap-images.xml", IMAGES_TENANT));
     const body = await response.text();
 
     expect(response.status).toBe(200);
@@ -447,6 +495,36 @@ describe("GET /sitemap-images.xml", () => {
     expect(body).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
     expect(body).toContain("<loc>https://cms.example.com/gallery/photo-1</loc>");
     expect(body).toContain("<image:loc>https://cms.example.com/media/photo1.jpg</image:loc>");
+  });
+
+  it("uses the public frontendDomain and skips opted-out, internal, and unroutable collections", async () => {
+    settings({ DEFAULT_CONTENT_LANGUAGE: "en" });
+    h.siteStarterEnabled.mockReturnValue(false);
+    h.getPluginState.mockResolvedValue({
+      settings: { frontendDomain: "https://www.example.com" },
+    });
+    h.listCollections.mockResolvedValue([
+      { name: "gallery" },
+      { name: "forms", seo: { sitemap: false } },
+      { name: "pages" },
+      { name: "system_users" },
+      { name: "redirects" },
+    ]);
+    h.findEntries.mockResolvedValue({
+      data: [{ slug: "photo-1", image: "/media/photo1.jpg", title: "Photo One" }],
+    });
+
+    const response = await getSitemapImages(makeEvent("/sitemap-images.xml", IMAGES_TENANT_EDGE));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("<loc>https://www.example.com/gallery/photo-1</loc>");
+    expect(body).toContain("<image:loc>https://www.example.com/media/photo1.jpg</image:loc>");
+    expect(body).not.toContain("cms.example.com");
+    expect(body).not.toContain("forms");
+    expect(body).not.toContain("pages");
+    expect(h.findEntries).toHaveBeenCalledTimes(1);
+    expect(h.findEntries).toHaveBeenCalledWith("gallery", expect.anything());
   });
 });
 
@@ -459,12 +537,37 @@ describe("GET /sitemap-news.xml", () => {
       data: [{ slug: "breaking", title: "Breaking News", publishedAt: recentDate }],
     });
 
-    const response = await getSitemapNews(makeEvent("/sitemap-news.xml", "tenant-news"));
+    const response = await getSitemapNews(makeEvent("/sitemap-news.xml", NEWS_TENANT));
     const body = await response.text();
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/xml");
     expect(body).toContain('xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"');
     expect(body).toContain("<news:title>Breaking News</news:title>");
+  });
+
+  it("uses the public frontendDomain and skips opted-out collections", async () => {
+    settings({ DEFAULT_CONTENT_LANGUAGE: "en", SITE_NAME: "News Desk" });
+    h.getPluginState.mockResolvedValue({
+      settings: { frontendDomain: "https://www.example.com" },
+    });
+    h.listCollections.mockResolvedValue([
+      { name: "news" },
+      { name: "forms", seo: { sitemap: false } },
+    ]);
+    const recentDate = new Date(Date.now() - 3600 * 1000).toISOString();
+    h.findEntries.mockResolvedValue({
+      data: [{ slug: "breaking", title: "Breaking News", publishedAt: recentDate }],
+    });
+
+    const response = await getSitemapNews(makeEvent("/sitemap-news.xml", NEWS_TENANT_EDGE));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("<news:title>Breaking News</news:title>");
+    expect(body).not.toContain("cms.example.com");
+    expect(body).not.toContain("forms");
+    expect(h.findEntries).toHaveBeenCalledTimes(1);
+    expect(h.findEntries).toHaveBeenCalledWith("news", expect.anything());
   });
 });

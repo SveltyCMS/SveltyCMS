@@ -309,7 +309,7 @@ ${entries.join("\n")}
 }
 
 export interface BuildImageSitemapOptions {
-  /** Absolute base (request origin), e.g. `https://example.com`. */
+  /** Absolute public base (frontend domain on headless installs), e.g. `https://example.com`. */
   origin: string;
   entries: SitemapEntryInput[];
   defaultLang: string;
@@ -317,7 +317,7 @@ export interface BuildImageSitemapOptions {
 }
 
 export interface BuildNewsSitemapOptions {
-  /** Absolute base (request origin), e.g. `https://example.com`. */
+  /** Absolute public base (frontend domain on headless installs), e.g. `https://example.com`. */
   origin: string;
   entries: SitemapEntryInput[];
   defaultLang: string;
@@ -386,6 +386,8 @@ export function buildImageSitemapXml(options: BuildImageSitemapOptions): string 
 
   for (const entry of entries) {
     if (typeof entry.slug !== "string" || !entry.slug.trim()) continue;
+    // Defense in depth: a draft row must never leak into a public document.
+    if (entry.status !== undefined && !isPublishedStatusValue(entry.status)) continue;
     if (!entryIsIndexable(entry, origin, defaultLang)) continue;
 
     const loc = publicEntryUrl({
@@ -433,6 +435,8 @@ export function buildNewsSitemapXml(options: BuildNewsSitemapOptions): string {
 
   for (const entry of entries) {
     if (typeof entry.slug !== "string" || !entry.slug.trim()) continue;
+    // Defense in depth: a draft row must never leak into a public document.
+    if (entry.status !== undefined && !isPublishedStatusValue(entry.status)) continue;
     if (!entryIsIndexable(entry, origin, defaultLang)) continue;
 
     const pubDate = toW3CDateTime(entry.publishedAt ?? entry.createdAt ?? entry.updatedAt);

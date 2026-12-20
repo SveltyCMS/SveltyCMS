@@ -57,6 +57,12 @@ export interface SecurityIncident {
   tenantId?: string;
 }
 
+export interface SecurityStats {
+  activeIncidents: number;
+  totalIncidentsLast24h: number;
+  threatDistribution: Record<"low" | "medium" | "high" | "critical", number>;
+}
+
 export interface SecurityPolicy {
   cooldownPeriod: number;
   name: string;

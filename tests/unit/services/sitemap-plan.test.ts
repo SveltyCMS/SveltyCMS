@@ -21,6 +21,7 @@ import {
   collectionIsPublic,
   loadSitemapEntries,
   parseSitemapChunkPath,
+  publicDiscoveryCollections,
   resolvePublicBase,
   sitemapChunkLoc,
   type SitemapCollectionSource,
@@ -86,6 +87,24 @@ describe("collectionIsPublic", () => {
     expect(collectionIsPublic({ name: "pages" }, true)).toBe(true);
     expect(collectionIsPublic({ name: "posts" }, false)).toBe(true);
     expect(collectionIsPublic({ name: "posts", seo: {} }, false)).toBe(true);
+  });
+});
+
+describe("publicDiscoveryCollections", () => {
+  it("excludes internal tables, redirects, opt-outs, and unroutable pages", () => {
+    const collections: SitemapCollectionSource[] = [
+      { name: "system_users" },
+      { name: "redirects" },
+      { name: "forms", seo: { sitemap: false } },
+      { name: "pages" },
+      { name: "posts" },
+    ];
+
+    expect(publicDiscoveryCollections(collections, false).map((c) => c.name)).toEqual(["posts"]);
+    expect(publicDiscoveryCollections(collections, true).map((c) => c.name)).toEqual([
+      "pages",
+      "posts",
+    ]);
   });
 });
 
@@ -244,5 +263,21 @@ describe("buildSitemapPlan", () => {
 
   it("caps what one collection can contribute", async () => {
     expect(MAX_ENTRIES_PER_COLLECTION).toBe(SITEMAP_MAX_URLS_PER_FILE * 2);
+  });
+
+  it("appends extra sitemap documents (images/news) to the index", async () => {
+    const result = await plan({
+      collections: [{ name: "posts" }],
+      loadEntries: async () => [entry("hello")],
+      publicBase: "https://www.example.com",
+      extraIndexEntries: [
+        { loc: "https://www.example.com/sitemap-images.xml" },
+        { loc: "https://www.example.com/sitemap-news.xml" },
+      ],
+    });
+
+    expect(result.chunks).toHaveLength(1);
+    expect(result.indexXml).toContain("<loc>https://www.example.com/sitemap-images.xml</loc>");
+    expect(result.indexXml).toContain("<loc>https://www.example.com/sitemap-news.xml</loc>");
   });
 });
