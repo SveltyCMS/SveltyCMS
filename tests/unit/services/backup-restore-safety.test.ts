@@ -11,12 +11,15 @@
  * - Hoists existing-role lookup when restoring `roles.json`
  * - Fails loudly when a batch insert returns `success: false` or throws
  * - Leaves existing data untouched when a collection NDJSON file cannot be read
+ * - Evicts expired UUID-keyed restore plans via `restorePlanCreatedAt` while keeping fresh ones
+ * - Surfaces encrypted `manifest.json` envelopes in `listBackups()` and hides them when tenant-filtered
  */
 
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { backupArtifactAad, encryptBackupData } from "@src/services/core/backup-crypto";
 import { backupService, type BackupManifest } from "@src/services/core/backup-service";
 import type { IDBAdapter } from "@src/databases/db-interface";
 
@@ -673,5 +676,81 @@ describe("BackupService.runRestoreSync safety", () => {
     expect(findMany).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledTimes(2);
+  });
+
+  it("evicts expired UUID-keyed restore plans via restorePlanCreatedAt while keeping fresh ones", () => {
+    const internal = service as unknown as {
+      restorePlans: Map<string, unknown>;
+      restorePlanCreatedAt: Map<string, number>;
+    };
+    const oldId = "plan_550e8400-e29b-41d4-a716-446655440000";
+    const freshId = "plan_6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    const orphanId = "plan_orphan-without-timestamp";
+    const now = Date.now();
+
+    internal.restorePlans.set(oldId, { planId: oldId });
+    internal.restorePlanCreatedAt.set(oldId, now - 10_000);
+    internal.restorePlans.set(freshId, { planId: freshId });
+    internal.restorePlanCreatedAt.set(freshId, now - 500);
+    internal.restorePlans.set(orphanId, { planId: orphanId });
+
+    try {
+      service.cleanupPlans(5_000);
+      expect(internal.restorePlans.has(oldId)).toBe(false);
+      expect(internal.restorePlanCreatedAt.has(oldId)).toBe(false);
+      expect(internal.restorePlans.has(orphanId)).toBe(false);
+      expect(internal.restorePlans.has(freshId)).toBe(true);
+      expect(internal.restorePlanCreatedAt.has(freshId)).toBe(true);
+    } finally {
+      internal.restorePlans.delete(oldId);
+      internal.restorePlanCreatedAt.delete(oldId);
+      internal.restorePlans.delete(freshId);
+      internal.restorePlanCreatedAt.delete(freshId);
+      internal.restorePlans.delete(orphanId);
+      internal.restorePlanCreatedAt.delete(orphanId);
+    }
+  });
+
+  it("detects encrypted manifests in listBackups and omits them under tenant filtering", async () => {
+    const backupsRoot = path.join(tmpDir, "storage", "backups");
+    const encDir = path.join(backupsRoot, "backup-encrypted");
+    const plainDir = path.join(backupsRoot, "backup-plain");
+    await fs.mkdir(encDir, { recursive: true });
+    await fs.mkdir(plainDir, { recursive: true });
+
+    const encryptedManifest = await encryptBackupData(
+      JSON.stringify(makeManifest("tenant-a")),
+      "test-backup-key-with-sufficient-entropy-123456",
+      backupArtifactAad("manifest.json"),
+    );
+    await fs.writeFile(path.join(encDir, "manifest.json"), encryptedManifest);
+    await fs.writeFile(
+      path.join(plainDir, "manifest.json"),
+      JSON.stringify(makeManifest("tenant-a")),
+      "utf-8",
+    );
+
+    const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(tmpDir);
+    try {
+      const all = await service.listBackups();
+      expect(all.success).toBe(true);
+      const encArtifact = all.backups.find((b) => b.label === "backup-encrypted");
+      const plainArtifact = all.backups.find((b) => b.label === "backup-plain");
+      expect(encArtifact).toMatchObject({
+        encrypted: true,
+        tenantId: "encrypted",
+        adapter: "unknown",
+      });
+      expect(plainArtifact).toMatchObject({
+        encrypted: false,
+        tenantId: "tenant-a",
+      });
+
+      const scoped = await service.listBackups("tenant-a");
+      expect(scoped.success).toBe(true);
+      expect(scoped.backups.map((b) => b.label)).toEqual(["backup-plain"]);
+    } finally {
+      cwdSpy.mockRestore();
+    }
   });
 });

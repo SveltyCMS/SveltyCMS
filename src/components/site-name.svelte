@@ -80,7 +80,7 @@ import SiteName from './site-name.svelte';
 {:else if parts}
 	<!-- Site name with highlighted portion -->
 	<span class="text-start font-bold {textClass}">
-		{parts.before}<span class="text-primary-500">
+		{parts.before}<span class="text-primary-900 dark:text-primary-500">
 			{parts.highlight}
 		</span>{parts.after}
 	</span>

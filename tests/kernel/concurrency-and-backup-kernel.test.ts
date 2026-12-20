@@ -36,13 +36,13 @@ import {
 } from "@src/services/sdk/namespaces/collections/revisions";
 import { settingsService, type PrivateEnv } from "@src/services/core/settings-service";
 import { tenantService } from "@src/services/core/tenant-service";
+import { resolveBackupPath } from "@src/services/core/backup-archive";
 import {
   backupArtifactAad,
-  backupService,
   decryptBackupData,
   encryptBackupData,
-  resolveBackupPath,
-} from "@src/services/core/backup-service";
+} from "@src/services/core/backup-crypto";
+import { backupService } from "@src/services/core/backup-service";
 import {
   contentPackageService,
   type ContentPackage,

@@ -12,7 +12,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupService, resolveBackupPath } from "@src/services/core/backup-service";
+import { resolveBackupPath } from "@src/services/core/backup-archive";
+import { backupService } from "@src/services/core/backup-service";
 
 describe("backup path containment", () => {
   let root: string;

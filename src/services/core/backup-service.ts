@@ -46,27 +46,23 @@ import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId, DatabaseTransaction, IDBAdapter } from "@src/databases/db-interface";
 import { generateUUID } from "@utils/native-utils";
 import { raise } from "@utils/error-handling";
-import {
-  AES256_HKDF_INFO,
-  AES256_HKDF_SALT,
-  aesGcmDecryptWithKeys,
-  resolveStaticAesKey,
-} from "@utils/security/crypto";
-import {
-  createChecksum,
-  verifyChecksum as verifyChecksumWithProfile,
-} from "@utils/security/checksum";
-import { hybridOpen, hybridSeal, isMlKemAvailable } from "@utils/security/hybrid-kem";
+import { createChecksum } from "@utils/security/checksum";
 import { sanitizeExportRecord } from "@utils/security/sanitize-export";
 import {
-  deriveKeyId,
-  encodeBackupEnvelope,
-  keysForEnvelope,
-  parseBackupEnvelope,
-  parseKeyRingJson,
-  type ResolvedKeyRing,
-} from "@utils/security/envelope";
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+  BACKUP_SCAN_CONCURRENCY,
+  SENSITIVE_COLLECTIONS,
+  getBackupDirSize,
+  isSensitiveSettingKey,
+  resolveBackupPath,
+  runWithConcurrency,
+  verifyBackupChecksums,
+} from "./backup-archive";
+import {
+  backupArtifactAad,
+  decryptBackupData,
+  encryptBackupData,
+  isEncryptedBackupBlob,
+} from "./backup-crypto";
 import { jobQueue } from "@src/services/background/jobs/job-queue-service";
 import type {
   BackupCreateJobPayload,
@@ -82,29 +78,6 @@ const loadEventBusModule = /* @__PURE__ */ lazyModule(
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
-/** Independent backup reads/stats fan out with a small cap to avoid an I/O stampede. */
-const BACKUP_SCAN_CONCURRENCY = 4;
-
-/** Run `worker` over `items` with at most `limit` in flight, preserving input order. */
-async function runWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = [];
-  let index = 0;
-  const workerCount = Math.min(Math.max(1, limit), items.length);
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (true) {
-      const current = index++;
-      if (current >= items.length) return;
-      results[current] = await worker(items[current]);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-}
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -115,447 +88,23 @@ const BACKUP_SCHEMA_VERSION = 1;
 /** CMS version string. */
 const CMS_VERSION = "0.0.7";
 
-/** Sensitive collection names that must never be backed up. */
-const SENSITIVE_COLLECTIONS = new Set([
-  "users",
-  "sessions",
-  "tokens",
-  "apikeys",
-  "api_keys",
-  "secrets",
-  "auth_tokens",
-  "password_resets",
-  "login_attempts",
-  "audit_logs",
-]);
-
-/** Sensitive setting key patterns to never export. */
-const SENSITIVE_SETTING_PATTERNS = [
-  "SECRET",
-  "TOKEN",
-  "KEY",
-  "PASSWORD",
-  "ENCRYPTION",
-  "JWT",
-  "PRIVATE",
-  "API_KEY",
-  "CREDENTIAL",
-  "AUTH_TOKEN",
-  "SSO",
-  "SAML",
-  "OIDC",
-  "OAUTH",
-  "SMTP_PASS",
-  "MAIL_PASS",
-  "DB_",
-  "MONGO_",
-  "REDIS_",
-  "STRIPE",
-  "PAYPAL",
-];
-
 /**
  * Sensitive fields are stripped by the shared `sanitizeExportRecord` helper —
  * the same recursion (objects + arrays, depth-capped) used by the content
  * package export. Never re-declare a local field list here.
  */
 
-// ---------------------------------------------------------------------------
-// Encryption helpers
-// ---------------------------------------------------------------------------
-
-const BACKUP_AES_ALGORITHM = "aes-256-gcm";
-const BACKUP_IV_LENGTH = 12; // NIST SP 800-38D recommended GCM nonce
-const BACKUP_AUTH_TAG_LENGTH = 16;
-const HYBRID_BACKUP_MAGIC = Buffer.from("SCHP1", "ascii");
-/** AAD-bound hybrid PQC backup envelope (`"SCHP2"` + ML-KEM-768 / X25519+ML-KEM-768). */
-const HYBRID_BACKUP_MAGIC_V2 = Buffer.from("SCHP2", "ascii");
-const HYBRID_BACKUP_AAD = Buffer.from("sveltycms-backup-v1", "utf8");
-/** AAD-bound v3 envelope: `"SCHB3"[kidLen][kid][iv][ciphertext][tag]`. */
-const BACKUP_V3_MAGIC = Buffer.from("SCHB3", "ascii");
-const BACKUP_AAD_PREFIX = "svelty-backup:v2";
-const BACKUP_KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
-
-function hybridBackupArtifactAad(aad: string): Buffer {
-  return Buffer.from(`sveltycms-backup-v2:${aad}`, "utf8");
-}
-
-/**
- * AAD that binds a backup blob to its relative artifact path. Encrypt and
- * decrypt must use the same value; it prevents an attacker from swapping a
- * ciphertext between two files in the same archive.
- */
-export function backupArtifactAad(relativePath: string): string {
-  const normalized = relativePath.replace(/\\/g, "/").replace(/^\/+/, "");
-  return `${BACKUP_AAD_PREFIX}:${normalized}`;
-}
-
-/** Default backup storage root (must stay in sync with `listBackups`). */
-export function defaultBackupRoot(): string {
-  return path.resolve(process.cwd(), "storage", "backups");
-}
-
-/**
- * Resolve a path to its real location even when the leaf does not exist yet:
- * the nearest existing parent is passed through `fs.realpath`, then the
- * missing suffix is re-appended.
- */
-async function realpathNearest(target: string): Promise<string> {
-  let probe = target;
-  const suffix: string[] = [];
-  while (true) {
-    try {
-      const real = await fs.realpath(probe);
-      return path.resolve(real, ...suffix);
-    } catch {
-      const parent = path.dirname(probe);
-      if (parent === probe) return path.resolve(target);
-      suffix.unshift(path.basename(probe));
-      probe = parent;
-    }
-  }
-}
-
-/**
- * Contain a user-supplied backup path inside the backup root.
- *
- * Rejects `..` escapes, paths on another drive/root, and symlink escapes
- * (the nearest existing parent is `realpath`-resolved and re-checked).
- * Returns the normalized absolute path, or `null` when it is not contained.
- */
-export async function resolveBackupPath(
-  candidatePath: string,
-  rootDir: string = defaultBackupRoot(),
-): Promise<string | null> {
-  if (typeof candidatePath !== "string" || candidatePath.trim() === "") return null;
-
-  const root = path.resolve(rootDir);
-  const candidate = path.resolve(root, candidatePath);
-  const relative = path.relative(root, candidate);
-  if (
-    relative === "" ||
-    relative === ".." ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  ) {
-    return null;
-  }
-
-  const realRoot = await realpathNearest(root);
-  const realCandidate = await realpathNearest(candidate);
-  const realRelative = path.relative(realRoot, realCandidate);
-  if (
-    realRelative === "" ||
-    realRelative === ".." ||
-    realRelative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(realRelative)
-  ) {
-    return null;
-  }
-
-  return candidate;
-}
-
-interface ParsedBackupV3Envelope {
-  keyId: string;
-  iv: Buffer;
-  ciphertext: Buffer;
-  tag: Buffer;
-}
-
-function encodeBackupEnvelopeV3(
-  iv: Buffer,
-  ciphertext: Buffer,
-  tag: Buffer,
-  keyId: string,
-): Buffer {
-  const id = Buffer.from(keyId, "utf8");
-  return Buffer.concat([BACKUP_V3_MAGIC, Buffer.from([id.length]), id, iv, ciphertext, tag]);
-}
-
-function parseBackupEnvelopeV3(combined: Buffer): ParsedBackupV3Envelope | null {
-  if (
-    combined.length < BACKUP_V3_MAGIC.length ||
-    !combined.subarray(0, BACKUP_V3_MAGIC.length).equals(BACKUP_V3_MAGIC)
-  ) {
-    return null;
-  }
-
-  const idOffset = BACKUP_V3_MAGIC.length;
-  if (combined.length < idOffset + 1) return null;
-  const idLength = combined[idOffset];
-  if (idLength === 0 || idLength > 64) return null;
-
-  const offset = idOffset + 1 + idLength;
-  if (combined.length < offset + BACKUP_IV_LENGTH + BACKUP_AUTH_TAG_LENGTH) return null;
-
-  const keyId = combined.subarray(idOffset + 1, offset).toString("utf8");
-  if (!BACKUP_KEY_ID_RE.test(keyId)) return null;
-
-  return {
-    keyId,
-    iv: combined.subarray(offset, offset + BACKUP_IV_LENGTH),
-    ciphertext: combined.subarray(
-      offset + BACKUP_IV_LENGTH,
-      combined.length - BACKUP_AUTH_TAG_LENGTH,
-    ),
-    tag: combined.subarray(combined.length - BACKUP_AUTH_TAG_LENGTH),
+interface PreferenceSetterHost {
+  system?: {
+    preferences?: {
+      set?: (key: string, value: unknown, scope: string, tenantId?: string) => Promise<unknown>;
+    };
   };
 }
 
-/** Single fail-closed error for wrong keys, missing AAD, and tampered archives. */
-function backupDecryptionError(): never {
-  raise(
-    500,
-    "Backup decryption failed — wrong key or tampered archive",
-    "BACKUP_DECRYPTION_FAILED",
-  );
-}
-
-/** Opt-in hybrid backup envelope (`SCHP1` + ML-KEM-768/AES-256-GCM). */
-function hybridBackupsEnabled(): boolean {
-  return process.env.PQC_HYBRID_BACKUPS === "true";
-}
-
-/**
- * Historical backup key candidates, in the order they were introduced:
- * HKDF-SHA-256 → UTF-8 slice → resolved static key → legacy digests.
- * Encrypt keeps HKDF first so existing archives stay readable.
- */
-function backupKeyCandidates(encryptionKey: string): Buffer[] {
-  const hkdfKey = Buffer.from(
-    hkdfSync("sha256", encryptionKey, AES256_HKDF_SALT, AES256_HKDF_INFO.backupArtifact, 32),
-  );
-  const keys: Buffer[] = [hkdfKey];
-  const utf8 = Buffer.from(encryptionKey, "utf8");
-  if (utf8.length >= 32) keys.push(utf8.subarray(0, 32));
-  const resolved = resolveStaticAesKey(
-    { hkdfSync, createHash },
-    encryptionKey,
-    AES256_HKDF_INFO.backupArtifact,
-  );
-  keys.push(resolved.primary, ...resolved.fallbacks);
-  const unique: Buffer[] = [];
-  for (const key of keys) {
-    if (!unique.some((existing) => existing.equals(key))) unique.push(key);
-  }
-  return unique;
-}
-
-/**
- * Backup key ring: the primary HKDF key gets an ID; `BACKUP_KEY_RING` entries
- * are decrypt-only keys kept during a rotation window.
- */
-function backupKeyRing(encryptionKey: string): ResolvedKeyRing {
-  const candidates = backupKeyCandidates(encryptionKey);
-  const primary = candidates[0];
-  const explicitId = process.env.BACKUP_KEY_ID?.trim();
-  const primaryId =
-    explicitId && /^[A-Za-z0-9._-]{1,64}$/.test(explicitId)
-      ? explicitId
-      : deriveKeyId(primary, createHash);
-
-  const entries = [{ id: primaryId, key: primary }];
-  const legacy = candidates.slice(1);
-  for (const ring of parseKeyRingJson(process.env.BACKUP_KEY_RING)) {
-    const ringCandidates = backupKeyCandidates(ring.raw);
-    const key = ringCandidates[0];
-    if (!entries.some((entry) => entry.key.equals(key))) entries.push({ id: ring.id, key });
-    legacy.push(...ringCandidates.slice(1));
-  }
-
-  return { primaryId, primary, entries, legacy };
-}
-
-/**
- * Encrypts backup data using AES-256-GCM.
- *
- * New service writes pass an AAD and use the v3 layout
- * `"SCHB3"[kidLen][kid][12-byte IV][ciphertext][16-byte auth tag]`.
- * Calls without an AAD keep writing the legacy `SCHB2` envelope for
- * backward-compatible tooling; every backup-service caller supplies AAD.
- *
- * @param aad - `backupArtifactAad(relativePath)` for the artifact being sealed.
- */
-export async function encryptBackupData(
-  data: string,
-  encryptionKey: string,
-  aad?: string,
-): Promise<Buffer> {
-  if (hybridBackupsEnabled()) {
-    const publicKey = process.env.PQC_KEM_PUBLIC_KEY;
-    if (!publicKey) {
-      throw new Error("PQC_HYBRID_BACKUPS requires PQC_KEM_PUBLIC_KEY");
-    }
-    // A public-key-only configuration produces archives this process cannot
-    // restore. Fail at write time instead of discovering it during recovery.
-    if (!process.env.PQC_KEM_PRIVATE_KEY) {
-      throw new Error("PQC_HYBRID_BACKUPS requires PQC_KEM_PRIVATE_KEY to restore archives");
-    }
-    if (process.env.PQC_X25519_PUBLIC_KEY?.trim() && !process.env.PQC_X25519_PRIVATE_KEY?.trim()) {
-      throw new Error(
-        "PQC_X25519_PUBLIC_KEY is set but PQC_X25519_PRIVATE_KEY is missing; hybrid archives would be unreadable",
-      );
-    }
-    if (!(await isMlKemAvailable())) {
-      throw new Error("PQC_HYBRID_BACKUPS requires a runtime with ML-KEM-768 WebCrypto support");
-    }
-    const classicalPublicKey = process.env.PQC_X25519_PUBLIC_KEY?.trim() || undefined;
-    const envelope = await hybridSeal(Buffer.from(data, "utf8"), {
-      publicKey,
-      classicalPublicKey,
-      aad: aad ? hybridBackupArtifactAad(aad) : HYBRID_BACKUP_AAD,
-    });
-    const magic = aad ? HYBRID_BACKUP_MAGIC_V2 : HYBRID_BACKUP_MAGIC;
-    return Buffer.concat([magic, Buffer.from(envelope, "utf8")]);
-  }
-
-  const ring = backupKeyRing(encryptionKey);
-  const iv = randomBytes(BACKUP_IV_LENGTH);
-  const cipher = createCipheriv(
-    BACKUP_AES_ALGORITHM,
-    ring.primary,
-    iv,
-  ) as import("node:crypto").CipherGCM;
-  if (aad) cipher.setAAD(Buffer.from(aad, "utf8"));
-  const encrypted = Buffer.concat([cipher.update(data, "utf8"), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-
-  return aad
-    ? encodeBackupEnvelopeV3(iv, encrypted, authTag, ring.primaryId)
-    : encodeBackupEnvelope(iv, encrypted, authTag, ring.primaryId);
-}
-
-/**
- * Decrypts backup data encrypted with AES-256-GCM or hybrid ML-KEM (`SCHP1`/`SCHP2`).
- *
- * `SCHP2` and `SCHB3` require the same per-artifact AAD used on write; legacy
- * `SCHP1`, `SCHB2`, and the oldest `[iv][ciphertext][tag]` layout remain readable
- * without AAD so archives written before this change can still be restored.
- */
-export async function decryptBackupData(
-  encrypted: Buffer,
-  encryptionKey: string,
-  aad?: string,
-): Promise<string> {
-  if (
-    encrypted.length >= HYBRID_BACKUP_MAGIC_V2.length &&
-    encrypted.subarray(0, HYBRID_BACKUP_MAGIC_V2.length).equals(HYBRID_BACKUP_MAGIC_V2)
-  ) {
-    if (!aad) {
-      logger.error("[BackupService] SCHP2 hybrid backup envelope requires an AAD");
-      backupDecryptionError();
-    }
-    const privateKey = process.env.PQC_KEM_PRIVATE_KEY;
-    if (!privateKey) {
-      throw new Error("Hybrid backup requires PQC_KEM_PRIVATE_KEY");
-    }
-    const classicalPrivateKey = process.env.PQC_X25519_PRIVATE_KEY?.trim() || undefined;
-    try {
-      const plaintext = await hybridOpen(
-        encrypted.subarray(HYBRID_BACKUP_MAGIC_V2.length).toString("utf8"),
-        { privateKey, classicalPrivateKey, aad: hybridBackupArtifactAad(aad) },
-      );
-      try {
-        return Buffer.from(plaintext).toString("utf8");
-      } finally {
-        plaintext.fill(0);
-      }
-    } catch {
-      backupDecryptionError();
-    }
-  }
-
-  if (
-    encrypted.length >= HYBRID_BACKUP_MAGIC.length &&
-    encrypted.subarray(0, HYBRID_BACKUP_MAGIC.length).equals(HYBRID_BACKUP_MAGIC)
-  ) {
-    const privateKey = process.env.PQC_KEM_PRIVATE_KEY;
-    if (!privateKey) {
-      throw new Error("Hybrid backup requires PQC_KEM_PRIVATE_KEY");
-    }
-    const classicalPrivateKey = process.env.PQC_X25519_PRIVATE_KEY?.trim() || undefined;
-    try {
-      const plaintext = await hybridOpen(
-        encrypted.subarray(HYBRID_BACKUP_MAGIC.length).toString("utf8"),
-        { privateKey, classicalPrivateKey, aad: HYBRID_BACKUP_AAD },
-      );
-      try {
-        return Buffer.from(plaintext).toString("utf8");
-      } finally {
-        plaintext.fill(0);
-      }
-    } catch {
-      backupDecryptionError();
-    }
-  }
-
-  const ring = backupKeyRing(encryptionKey);
-  const v3 = parseBackupEnvelopeV3(encrypted);
-  if (v3) {
-    if (!aad) {
-      logger.error("[BackupService] SCHB3 backup envelope requires an AAD");
-      backupDecryptionError();
-    }
-
-    const selection = keysForEnvelope(ring, { version: 2, keyId: v3.keyId });
-    if (selection.unknownKeyId) {
-      logger.error("[BackupService] Backup envelope references an unknown key ID", {
-        keyId: v3.keyId,
-      });
-      backupDecryptionError();
-    }
-
-    const decrypted = aesGcmDecryptWithKeys(
-      { createDecipheriv },
-      {
-        keys: selection.keys,
-        iv: v3.iv,
-        authTag: v3.tag,
-        ciphertext: v3.ciphertext,
-        aad: Buffer.from(aad, "utf8"),
-        algorithm: BACKUP_AES_ALGORITHM,
-      },
-    );
-    if (!decrypted) {
-      backupDecryptionError();
-    }
-    return decrypted.toString("utf8");
-  }
-
-  const parsed = parseBackupEnvelope(encrypted, BACKUP_IV_LENGTH, BACKUP_AUTH_TAG_LENGTH);
-  if (!parsed) {
-    backupDecryptionError();
-  }
-
-  const selection = keysForEnvelope(ring, parsed);
-  if (selection.unknownKeyId) {
-    logger.error("[BackupService] Backup envelope references an unknown key ID", {
-      keyId: parsed.keyId,
-    });
-    backupDecryptionError();
-  }
-
-  if (aad) {
-    logger.warn(
-      "[BackupService] Decrypting a legacy backup envelope without AAD — restore continues for backward compatibility",
-    );
-  }
-
-  const decrypted = aesGcmDecryptWithKeys(
-    { createDecipheriv },
-    {
-      keys: selection.keys,
-      iv: parsed.iv,
-      authTag: parsed.tag,
-      ciphertext: parsed.ciphertext,
-      algorithm: BACKUP_AES_ALGORITHM,
-    },
-  );
-  if (!decrypted) {
-    backupDecryptionError();
-  }
-  return decrypted.toString("utf8");
+function getPreferenceSetter(adapter: IDBAdapter) {
+  const fn = (adapter as unknown as PreferenceSetterHost).system?.preferences?.set;
+  return typeof fn === "function" ? fn : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -736,6 +285,7 @@ export interface BackupCollectionEntries {
  */
 export class BackupService {
   private restorePlans: Map<string, RestorePlan> = new Map();
+  private restorePlanCreatedAt: Map<string, number> = new Map();
 
   constructor() {}
 
@@ -794,7 +344,7 @@ export class BackupService {
               colName,
               {},
               {
-                tenantId: tenantId as any,
+                tenantId: tenantId as DatabaseId,
               },
             );
             return {
@@ -930,8 +480,8 @@ export class BackupService {
           filter.tenantId = tenantId;
         }
 
-        const entriesResult = await adapter.crud.findMany(colName, filter as any, {
-          tenantId: tenantId as any,
+        const entriesResult = await adapter.crud.findMany(colName, filter as never, {
+          tenantId: tenantId as DatabaseId,
         });
 
         if (!entriesResult.success || !entriesResult.data) {
@@ -1207,7 +757,7 @@ export class BackupService {
       }
 
       // Check checksums
-      checksumsValid = await this.verifyChecksums(resolvedPath, manifest);
+      checksumsValid = await verifyBackupChecksums(resolvedPath, manifest.checksums);
       if (!checksumsValid) {
         errors.push("Checksum verification failed — backup may be tampered or corrupted");
       }
@@ -1394,7 +944,7 @@ export class BackupService {
             const countResult = await adapter.crud.count(
               colName,
               {},
-              { tenantId: targetTenant as any },
+              { tenantId: targetTenant as DatabaseId },
             );
             existingCount = countResult.success ? (countResult.data ?? 0) : 0;
           } catch {
@@ -1518,6 +1068,7 @@ export class BackupService {
     };
 
     this.restorePlans.set(planId, plan);
+    this.restorePlanCreatedAt.set(planId, Date.now());
 
     logger.debug(
       `[BackupService] Restore plan created: planId=${planId}, ${plan.summary.totalCollections} collections, ${plan.summary.totalEntries} entries`,
@@ -2195,8 +1746,8 @@ export class BackupService {
           if (existing) {
             const cleaned = { ...role };
             delete cleaned._id;
-            await adapter.crud.update("roles", existing._id as any, cleaned, {
-              tenantId: targetTenant as any,
+            await adapter.crud.update("roles", existing._id as DatabaseId, cleaned, {
+              tenantId: targetTenant as DatabaseId,
             });
           } else {
             const cleaned = { ...role };
@@ -2204,8 +1755,8 @@ export class BackupService {
             if (targetTenant !== "global") {
               cleaned.tenantId = targetTenant;
             }
-            const insertRes = await adapter.crud.insert("roles", cleaned as any, {
-              tenantId: targetTenant as any,
+            const insertRes = await adapter.crud.insert("roles", cleaned as never, {
+              tenantId: targetTenant as DatabaseId,
             });
             if (insertRes?.success && insertRes.data && roleName) {
               const insertedId = String((insertRes.data as { _id?: unknown })._id ?? "");
@@ -2253,8 +1804,36 @@ export class BackupService {
           const manifestPath = path.join(backupPath, "manifest.json");
 
           try {
-            const manifestRaw = await fs.readFile(manifestPath, "utf-8");
-            const manifest = JSON.parse(manifestRaw) as BackupManifest;
+            const rawBuf = await fs.readFile(manifestPath);
+
+            // Detect encrypted manifests (binary envelope) before JSON.parse
+            if (isEncryptedBackupBlob(rawBuf)) {
+              // Cannot verify tenant ownership without decrypting; skip when tenant-filtered
+              if (tenantId) {
+                return null;
+              }
+              let sizeBytes = 0;
+              try {
+                sizeBytes = await getBackupDirSize(backupPath);
+              } catch {
+                // catch-allow: size calculation is best-effort metadata
+              }
+              return {
+                path: backupPath,
+                label: dirName,
+                createdAt: "",
+                tenantId: "encrypted",
+                adapter: "unknown",
+                cmsVersion: "unknown",
+                numCollections: 0,
+                numEntries: 0,
+                includesMedia: false,
+                sizeBytes,
+                encrypted: true,
+              };
+            }
+
+            const manifest = JSON.parse(rawBuf.toString("utf-8")) as BackupManifest;
 
             // Filter by tenant if requested
             if (tenantId && manifest.tenantId !== tenantId && manifest.tenantId !== "global") {
@@ -2264,17 +1843,9 @@ export class BackupService {
             // Calculate total size
             let sizeBytes = 0;
             try {
-              sizeBytes = await this.getDirSize(backupPath);
+              sizeBytes = await getBackupDirSize(backupPath);
             } catch {
-              // Ignore size calculation errors
-            }
-
-            // Check if encrypted (manifest.json is binary, not plain JSON)
-            let encrypted = false;
-            try {
-              JSON.parse(manifestRaw);
-            } catch {
-              encrypted = true;
+              // catch-allow: size calculation is best-effort metadata
             }
 
             return {
@@ -2288,7 +1859,7 @@ export class BackupService {
               numEntries: manifest.resources?.entries ?? 0,
               includesMedia: manifest.includesMedia ?? false,
               sizeBytes,
-              encrypted,
+              encrypted: false,
             };
           } catch {
             // Skip invalid backup directories
@@ -2331,7 +1902,7 @@ export class BackupService {
     }
 
     try {
-      const result = await db.system.jobs.getById(jobId as any);
+      const result = await db.system.jobs.getById(jobId as DatabaseId);
       if (!result.success || !result.data) {
         return null;
       }
@@ -2462,7 +2033,7 @@ export class BackupService {
           value?: unknown;
         }>) {
           const key = String(pref.key ?? pref.name ?? "");
-          if (key && !this.isSensitiveSettingKey(key)) {
+          if (key && !isSensitiveSettingKey(key)) {
             settings[key] = pref.value;
           }
         }
@@ -2470,8 +2041,8 @@ export class BackupService {
 
       // Fallback: try fetching legacy settings entities if system_preferences had none
       if (Object.keys(settings).length === 0) {
-        const settingsResult = await adapter.crud.findMany("settings", {} as any, {
-          tenantId: tenantId as any,
+        const settingsResult = await adapter.crud.findMany("settings", {} as never, {
+          tenantId: tenantId as DatabaseId,
         });
 
         if (settingsResult.success && settingsResult.data) {
@@ -2480,7 +2051,7 @@ export class BackupService {
             value?: unknown;
           }>) {
             const key = String(setting.key ?? "");
-            if (key && !this.isSensitiveSettingKey(key)) {
+            if (key && !isSensitiveSettingKey(key)) {
               settings[key] = setting.value;
             }
           }
@@ -2501,8 +2072,8 @@ export class BackupService {
     tenantId: string,
   ): Promise<Array<Record<string, unknown>>> {
     try {
-      const result = await adapter.crud.findMany("roles", {} as any, {
-        tenantId: tenantId as any,
+      const result = await adapter.crud.findMany("roles", {} as never, {
+        tenantId: tenantId as DatabaseId,
       });
 
       if (result.success && result.data) {
@@ -2527,8 +2098,8 @@ export class BackupService {
     const mediaMap: Record<string, unknown> = {};
 
     try {
-      const result = await adapter.crud.findMany("media", {} as any, {
-        tenantId: tenantId as any,
+      const result = await adapter.crud.findMany("media", {} as never, {
+        tenantId: tenantId as DatabaseId,
       });
 
       if (result.success && result.data) {
@@ -2566,74 +2137,6 @@ export class BackupService {
   }
 
   /**
-   * Checks if a setting key is sensitive and should not be exported.
-   */
-  private isSensitiveSettingKey(key: string): boolean {
-    const upper = key.toUpperCase();
-    return SENSITIVE_SETTING_PATTERNS.some((pattern) => upper.includes(pattern));
-  }
-
-  /**
-   * Verifies checksums of all files in the backup against the manifest.
-   * Accepts prefixed (SHA-384/512) and legacy bare-hex (SHA-256) values.
-   */
-  private async verifyChecksums(backupPath: string, manifest: BackupManifest): Promise<boolean> {
-    if (!manifest.checksums || Object.keys(manifest.checksums).length === 0) {
-      logger.warn(`[BackupService] No checksums in manifest — cannot verify integrity`);
-      return false;
-    }
-
-    try {
-      for (const [filePath, expectedChecksum] of Object.entries(manifest.checksums)) {
-        // Skip manifest.json in the checksums — it was computed differently
-        if (filePath === "manifest.json") continue;
-
-        // 🛡️ CONTAINMENT: manifest entries are archive data, not trusted paths.
-        const fullPath = await resolveBackupPath(filePath, backupPath);
-        if (!fullPath) {
-          logger.warn(`[BackupService] Refusing checksum path outside the backup: ${filePath}`);
-          return false;
-        }
-
-        try {
-          const raw = await fs.readFile(fullPath);
-
-          // NDJSON files are hashed as raw UTF-8 text during backup creation (or base64 when encrypted).
-          let matches: boolean;
-          if (filePath.endsWith(".ndjson")) {
-            matches =
-              verifyChecksumWithProfile(expectedChecksum, raw.toString("utf-8")) ||
-              verifyChecksumWithProfile(expectedChecksum, raw.toString("base64"));
-          } else {
-            try {
-              const parsed = JSON.parse(raw.toString("utf-8"));
-              matches = verifyChecksumWithProfile(expectedChecksum, parsed);
-            } catch {
-              // Binary or encrypted — checksum the raw buffer
-              matches = verifyChecksumWithProfile(expectedChecksum, raw.toString("base64"));
-            }
-          }
-
-          if (!matches) {
-            logger.warn(
-              `[BackupService] Checksum mismatch for "${filePath}": expected=${expectedChecksum.substring(0, 16)}..., got a different digest`,
-            );
-            return false;
-          }
-        } catch {
-          // File missing — non-critical since not all backups have all files
-          logger.debug(`[BackupService] File not found during checksum verification: ${filePath}`);
-        }
-      }
-
-      return true;
-    } catch (err) {
-      logger.error(`[BackupService] Error during checksum verification:`, err);
-      return false;
-    }
-  }
-
-  /**
    * Gets existing settings from the database.
    */
   private async getExistingSettings(
@@ -2662,8 +2165,8 @@ export class BackupService {
         return settings;
       }
 
-      const result = await adapter.crud.findMany("settings", {} as any, {
-        tenantId: tenantId as any,
+      const result = await adapter.crud.findMany("settings", {} as never, {
+        tenantId: tenantId as DatabaseId,
       });
 
       if (result.success && result.data) {
@@ -2692,8 +2195,8 @@ export class BackupService {
     tenantId: string,
   ): Promise<Array<{ _id: string; name: string }>> {
     try {
-      const result = await adapter.crud.findMany("roles", {} as any, {
-        tenantId: tenantId as any,
+      const result = await adapter.crud.findMany("roles", {} as never, {
+        tenantId: tenantId as DatabaseId,
       });
 
       if (result.success && result.data) {
@@ -2719,21 +2222,8 @@ export class BackupService {
     tenantId: string,
   ): Promise<void> {
     try {
-      const prefSetter = (
-        adapter as unknown as {
-          system?: {
-            preferences?: {
-              set?: (
-                key: string,
-                value: unknown,
-                scope: string,
-                tenantId?: string,
-              ) => Promise<unknown>;
-            };
-          };
-        }
-      ).system?.preferences?.set;
-      if (typeof prefSetter === "function") {
+      const prefSetter = getPreferenceSetter(adapter);
+      if (prefSetter) {
         await prefSetter(key, value, "system", tenantId);
         return;
       }
@@ -2755,33 +2245,20 @@ export class BackupService {
     tenantId: string,
   ): Promise<void> {
     try {
-      const prefSetter = (
-        adapter as unknown as {
-          system?: {
-            preferences?: {
-              set?: (
-                key: string,
-                value: unknown,
-                scope: string,
-                tenantId?: string,
-              ) => Promise<unknown>;
-            };
-          };
-        }
-      ).system?.preferences?.set;
-      if (typeof prefSetter === "function") {
+      const prefSetter = getPreferenceSetter(adapter);
+      if (prefSetter) {
         await prefSetter(key, value, "system", tenantId);
         return;
       }
       // Find the existing setting to get its ID
-      const result = await adapter.crud.findOne("settings", { key, tenantId } as any, {
-        tenantId: tenantId as any,
+      const result = await adapter.crud.findOne("settings", { key, tenantId } as never, {
+        tenantId: tenantId as DatabaseId,
       });
 
       if (result.success && result.data) {
-        const id = (result.data as any)._id;
-        await adapter.crud.update("settings", id, { value } as any, {
-          tenantId: tenantId as any,
+        const id = (result.data as { _id: DatabaseId })._id;
+        await adapter.crud.update("settings", id, { value } as never, {
+          tenantId: tenantId as DatabaseId,
         });
       }
     } catch (err) {
@@ -2790,43 +2267,16 @@ export class BackupService {
   }
 
   /**
-   * Recursively calculates the total size of a directory.
-   */
-  private async getDirSize(dirPath: string): Promise<number> {
-    let totalSize = 0;
-
-    try {
-      const entries = await fs.readdir(dirPath, { withFileTypes: true });
-      for (const entry of entries) {
-        const fullPath = path.join(dirPath, entry.name);
-        if (entry.isDirectory()) {
-          totalSize += await this.getDirSize(fullPath);
-        } else {
-          const stat = await fs.stat(fullPath);
-          totalSize += stat.size;
-        }
-      }
-    } catch {
-      // Ignore permission errors
-    }
-
-    return totalSize;
-  }
-
-  /**
    * Cleans up old restore plans that are past retention.
    */
   public cleanupPlans(maxAgeMs: number = 3600000): void {
     const now = Date.now();
     for (const [planId] of this.restorePlans) {
-      // Plan IDs contain a timestamp as the first segment
-      const timestampStr = planId.split("_")[1];
-      if (timestampStr) {
-        const timestamp = parseInt(timestampStr, 10);
-        if (!isNaN(timestamp) && now - timestamp > maxAgeMs) {
-          this.restorePlans.delete(planId);
-          logger.debug(`[BackupService] Cleaned up restore plan: ${planId}`);
-        }
+      const createdAt = this.restorePlanCreatedAt.get(planId);
+      if (createdAt === undefined || now - createdAt > maxAgeMs) {
+        this.restorePlans.delete(planId);
+        this.restorePlanCreatedAt.delete(planId);
+        logger.debug(`[BackupService] Cleaned up restore plan: ${planId}`);
       }
     }
   }

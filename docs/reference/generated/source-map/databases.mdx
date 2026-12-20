@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-159 files in the `databases` area.
+160 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -91,6 +91,7 @@ tags:
 | `src/databases/core/schema-data.ts` | Minimal schema shape consumed by the per-adapter DDL sync helpers. |
 | `src/databases/core/sql-adapter-core.ts` | Abstract intermediate base class for all SQL-based database adapters (SQLite, MariaDB, PostgreSQL). |
 | `src/databases/core/sql-aggregate.ts` | SQL aggregation runner translating MongoDB-style aggregation pipelines into Drizzle SQL. |
+| `src/databases/core/sql-atomic-increment.ts` | Shared cross-dialect orchestration for 'atomicIncrement()' across |
 | `src/databases/core/sql-coalescer.ts` | Statement coalescing manager for SQL database adapters. |
 | `src/databases/core/sql-crud-delete.ts` | Shared deletion, soft-deletion, and restore pipelines for SQL database adapters. |
 | `src/databases/core/sql-crud-read.ts` | SQL CRUD read pipeline implementations (findOne, findMany, streamMany, findById, exists, count). |

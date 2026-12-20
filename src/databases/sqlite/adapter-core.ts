@@ -22,6 +22,12 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { getJsonDataPatch, parseJsonDataBlob } from "../core/query-primitives";
+import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import {
+  buildDynamicColumnAdditions,
+  buildJsonDataReadSql,
+  buildPublishedListIndexDdl,
+} from "@databases/shared/sql-adapter-helpers";
 import type {
   BaseEntity,
   BaseQueryOptions,
@@ -55,7 +61,6 @@ import {
   type SQLiteColumnBuilderBase,
 } from "drizzle-orm/sqlite-core";
 import {
-  assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
   convertArrayDatesToISO,
@@ -127,46 +132,6 @@ interface SqliteProfileMetrics {
   queryCount: number;
   queryTimeMs?: number;
   busyRetries?: number;
-}
-
-/** Input for SQLite's lazy published-list covering partial index. */
-export interface SqlitePublishedListIndexSpec {
-  tableName: string;
-  column: string;
-  direction: "asc" | "desc";
-  /** A tenant filter exists on the table, so the index leads with `tenantId`. */
-  withTenant: boolean;
-  /** The table carries `isDeleted`; SQLite wire queries filter `"isDeleted" = 0`. */
-  hasDeleted: boolean;
-}
-
-/**
- * Builds the `CREATE INDEX IF NOT EXISTS` DDL for a SQLite published-list
- * partial covering index matching `SqliteWireStreamEngine.findListWireStream`.
- */
-export function buildSqlitePublishedListIndexDdl(spec: SqlitePublishedListIndexSpec): {
-  indexName: string;
-  safeTable: string;
-  ddl: string;
-} {
-  const safeTable = assertSafeSqlIdentifier(spec.tableName, "table");
-  const safeCol = assertSafeSqlIdentifier(spec.column, "column");
-  const dir = spec.direction === "desc" ? "DESC" : "ASC";
-  const indexName = assertSafeSqlIdentifier(
-    boundedSqlIndexName(
-      `${spec.tableName}_${spec.column}_${spec.withTenant ? "t" : "o"}_pub_list_id`,
-    ),
-    "index",
-  );
-  const cols = spec.withTenant
-    ? `("tenantId", "${safeCol}" ${dir}, "_id" ${dir})`
-    : `("${safeCol}" ${dir}, "_id" ${dir})`;
-  const predicate = `"status" IN ('publish', 'published')${spec.hasDeleted ? ' AND "isDeleted" = 0' : ""}`;
-  return {
-    indexName,
-    safeTable,
-    ddl: `CREATE INDEX IF NOT EXISTS "${indexName}" ON "${safeTable}" ${cols} WHERE ${predicate}`,
-  };
 }
 
 // Isolation for multi-threaded testing
@@ -304,7 +269,13 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     const idColName = this.getIdColumn(table)?.name ?? "_id";
     const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "sqlite");
     const row = this.prepareAndExecute(
-      `SELECT "data" FROM "${assertSafeSqlIdentifier(tableName, "table")}" WHERE "${assertSafeSqlIdentifier(idColName, "column")}" = ?${tenantSql} LIMIT 1`,
+      buildJsonDataReadSql({
+        tableName: assertSafeSqlIdentifier(tableName, "table"),
+        idColumn: assertSafeSqlIdentifier(idColName, "column"),
+        quote: '"',
+        idPlaceholder: "?",
+        tenantSql,
+      }),
       "get",
       String(id),
       ...tenantParams,
@@ -938,22 +909,17 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       publishedAt: integer("publishedAt", { mode: "timestamp_ms" }),
     };
 
-    if (columnsToAdd) {
-      for (const [colName, colType] of columnsToAdd.entries()) {
-        if (RESERVED_DYNAMIC_COLUMNS_EXTENDED.has(colName)) continue;
-        if (colType === "boolean") {
-          columns[colName] = integer(colName, { mode: "boolean" });
-          booleanCols.push(colName);
-        } else if (colType === "integer") {
-          columns[colName] =
-            colName === "publishedAt"
-              ? integer(colName, { mode: "timestamp_ms" })
-              : integer(colName);
-        } else {
-          columns[colName] = text(colName);
-        }
+    const extra = buildDynamicColumnAdditions(columnsToAdd, RESERVED_DYNAMIC_COLUMNS_EXTENDED);
+    for (const col of extra.columns) {
+      if (col.kind === "boolean") {
+        columns[col.name] = integer(col.name, { mode: "boolean" });
+      } else if (col.kind === "integer") {
+        columns[col.name] = integer(col.name);
+      } else {
+        columns[col.name] = text(col.name);
       }
     }
+    booleanCols.push(...extra.booleanColumns);
 
     registerTableSchema(name, Object.keys(columns), booleanCols);
 
@@ -1314,6 +1280,10 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   public async disconnect(): Promise<DatabaseResult<void>> {
     try {
       this.state = "closing";
+      for (const timer of this.pendingIndexTimers) {
+        clearTimeout(timer);
+      }
+      this.pendingIndexTimers.clear();
       this._versionCache = null;
       this._resolvedDbPath = null;
       this._statementCache.clear();
@@ -1344,17 +1314,21 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
    * than `updatedAt`. Deferred one tick so the read that discovered the sort
    * does not wait on the build.
    */
+  private readonly pendingIndexTimers = new Set<ReturnType<typeof setTimeout>>();
+
   /** Defer non-blocking DDL execution so index creation never stalls the active read path. */
   private deferIndexDdl(ddl: string, label: string): void {
-    setTimeout(() => {
-      try {
-        this.prepareAndExecuteWrite(ddl, "run");
-      } catch (err) {
+    const timer = setTimeout(() => {
+      this.pendingIndexTimers.delete(timer);
+      if (!this.connected || !this._sqlite || this.state !== "connected") return;
+      void this.prepareAndExecuteWrite(ddl, "run").catch((err: unknown) => {
         logger.debug(
           `[SQLite] ${label} failed: ${err instanceof Error ? err.message : String(err)}`,
         );
-      }
+      });
     }, 0);
+    timer.unref?.();
+    this.pendingIndexTimers.add(timer);
   }
 
   protected override scheduleListSortIndex(tableName: string, plan: ListIndexRequest): void {
@@ -1383,12 +1357,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     if (this._publishedListIndexKeys.size >= MAX_LAZY_INDEXES) return;
     this._publishedListIndexKeys.add(key);
 
-    const { ddl } = buildSqlitePublishedListIndexDdl({
+    const { ddl } = buildPublishedListIndexDdl({
+      dialect: "sqlite",
       tableName,
       column,
       direction,
       withTenant,
       hasDeleted,
+      safeName: boundedSqlIndexName,
     });
     this.deferIndexDdl(ddl, `published list index for ${tableName}.${column}`);
   }
@@ -2053,116 +2029,75 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    return this.wrap(
-      async () => {
-        const table = this.getTable(collection);
-        if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = getTableName(table as Table);
-        const idCol = this.getIdColumn(table);
-        if (!idCol) throw new Error("ID column not found");
-
-        const now = new Date();
-        const nowMs = now.getTime();
-        const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "sqlite");
-        const dataCol = this.getColumn(table, "data");
-        const idStr = String(id);
-        // Identifiers may be embedded; values (_id, amount, tenantId, timestamp) are always bound.
-        const safeField = assertSafeSqlIdentifier(field);
-        const amountNum = assertFiniteAmount(amount);
-        // 🚀 ROW-STORE HYBRID: materialized numeric fields live in a column —
-        // increment the column directly (json_set on `data` would no-op for new
-        // rows whose field never entered the blob).
-        const fieldIsColumn = !!this.getColumn(table, field);
-
-        // Bind amount + timestamp as parameters (stable SQL text → statement cache hits).
-        // The JSON path is also bound (`?`) — SQLite accepts string parameters for
-        // json_set/json_extract paths, so one cached statement serves every field.
-        const jsonPath = `$.${safeField}`;
-        const updateReturning = fieldIsColumn
-          ? `UPDATE "${tableName}" SET "${safeField}" = coalesce("${safeField}", 0) + ?, "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql} RETURNING *`
-          : dataCol
-            ? `UPDATE "${tableName}" SET "data" = json_set(coalesce("data", '{}'), ?, coalesce(json_extract(coalesce("data", '{}'), ?), 0) + ?), "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql} RETURNING *`
-            : `UPDATE "${tableName}" SET "${safeField}" = coalesce("${safeField}", 0) + ?, "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql} RETURNING *`;
-
-        // Prefer: return=minimal — one UPDATE, no row read-back. The ack is
-        // the id. A zero change-count is a missing row, same as the SELECT path.
-        if (options.skipReturning === true) {
-          const updateOnly = updateReturning.replace(/ RETURNING \*$/, "");
-          return this.withWriteLock(() => {
-            const info = this.prepareAndExecute(
-              updateOnly,
-              "run",
-              ...(dataCol && !fieldIsColumn ? [jsonPath, jsonPath] : []),
-              amountNum,
-              nowMs,
-              idStr,
-              ...tenantParams,
-            ) as { changes?: number };
-            if (!info?.changes) {
-              throw new Error(`Entry not found after increment: ${idStr}`);
+    const buildSqliteQuery = (
+      plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan,
+      returning: boolean,
+    ) => {
+      const useJson = plan.hasDataCol && !plan.fieldIsColumn;
+      const jsonPath = `$.${plan.safeField}`;
+      const suffix = returning ? " RETURNING *" : "";
+      const sql = plan.fieldIsColumn
+        ? `UPDATE "${plan.tableName}" SET "${plan.safeField}" = coalesce("${plan.safeField}", 0) + ?, "updatedAt" = ? WHERE "${plan.idColName}" = ?${plan.tenantSql}${suffix}`
+        : plan.hasDataCol
+          ? `UPDATE "${plan.tableName}" SET "data" = json_set(coalesce("data", '{}'), ?, coalesce(json_extract(coalesce("data", '{}'), ?), 0) + ?), "updatedAt" = ? WHERE "${plan.idColName}" = ?${plan.tenantSql}${suffix}`
+          : `UPDATE "${plan.tableName}" SET "${plan.safeField}" = coalesce("${plan.safeField}", 0) + ?, "updatedAt" = ? WHERE "${plan.idColName}" = ?${plan.tenantSql}${suffix}`;
+      const args = [
+        ...(useJson ? [jsonPath, jsonPath] : []),
+        plan.amountNum,
+        Date.now(),
+        plan.idStr,
+        ...plan.tenantParams,
+      ];
+      return { sql, args };
+    };
+    return executeSqlAtomicIncrement(
+      {
+        dialect: "sqlite",
+        getTable: (c) => this.getTable(c),
+        getIdColumn: (t) => this.getIdColumn(t),
+        getColumn: (t, name) => this.getColumn(t, name),
+        wrap: (fn, code, ctx, opts) => this.wrap(fn, code, ctx, opts),
+        execSkipReturning: (plan) =>
+          this.withWriteLock(() => {
+            const { sql, args } = buildSqliteQuery(plan, false);
+            const info = this.prepareAndExecute(sql, "run", ...args) as { changes?: number };
+            return Number(info?.changes ?? 0);
+          }),
+        execReturning: (plan) =>
+          this.withWriteLock(() => {
+            try {
+              const { sql, args } = buildSqliteQuery(plan, true);
+              const rows = this.prepareAndExecute(sql, "all", ...args);
+              if (Array.isArray(rows) && rows.length > 0) {
+                return rows[0] as Record<string, unknown>;
+              }
+            } catch (err: unknown) {
+              logger.debug(
+                `SQLite RETURNING failed, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
+              );
             }
-            return { _id: idStr };
-          });
-        }
-
-        // 🔒 SPAN LOCK: the UPDATE (+ its SELECT read-back) must be atomic —
-        // another writer must not interleave between the increment and the
-        // returned-row read.
-        return this.withWriteLock(() => {
-          try {
-            const rows = this.prepareAndExecute(
-              updateReturning,
+            return null;
+          }),
+        execUpdateAndSelect: (plan) =>
+          this.withWriteLock(() => {
+            const { sql, args } = buildSqliteQuery(plan, false);
+            this.prepareAndExecute(sql, "run", ...args);
+            const selectRows = this.prepareAndExecute(
+              `SELECT * FROM "${plan.tableName}" WHERE "${plan.idColName}" = ?${plan.tenantSql} LIMIT 1`,
               "all",
-              ...(dataCol && !fieldIsColumn ? [jsonPath, jsonPath] : []),
-              amountNum,
-              nowMs,
-              idStr,
-              ...tenantParams,
+              plan.idStr,
+              ...plan.tenantParams,
             );
-            if (Array.isArray(rows) && rows.length > 0) {
-              return convertDatesToISO(rows[0], {
-                table: collection,
-              }) as Record<string, unknown>;
-            }
-          } catch (err: unknown) {
-            logger.debug(
-              `SQLite RETURNING failed, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
-            );
-          }
-
-          const updateSql = fieldIsColumn
-            ? `UPDATE "${tableName}" SET "${safeField}" = coalesce("${safeField}", 0) + ?, "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql}`
-            : dataCol
-              ? `UPDATE "${tableName}" SET "data" = json_set(coalesce("data", '{}'), ?, coalesce(json_extract(coalesce("data", '{}'), ?), 0) + ?), "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql}`
-              : `UPDATE "${tableName}" SET "${safeField}" = coalesce("${safeField}", 0) + ?, "updatedAt" = ? WHERE "${idCol.name}" = ?${tenantSql}`;
-
-          this.prepareAndExecute(
-            updateSql,
-            "run",
-            ...(dataCol && !fieldIsColumn ? [jsonPath, jsonPath] : []),
-            amountNum,
-            nowMs,
-            idStr,
-            ...tenantParams,
-          );
-
-          const selectRows = this.prepareAndExecute(
-            `SELECT * FROM "${tableName}" WHERE "${idCol.name}" = ?${tenantSql} LIMIT 1`,
-            "all",
-            idStr,
-            ...tenantParams,
-          );
-          if (!Array.isArray(selectRows) || selectRows.length === 0) {
-            throw new Error(`Entry not found after increment: ${idStr}`);
-          }
-          return convertDatesToISO(selectRows[0], {
-            table: collection,
-          }) as Record<string, unknown>;
-        });
+            return Array.isArray(selectRows) && selectRows.length > 0
+              ? (selectRows[0] as Record<string, unknown>)
+              : null;
+          }),
       },
-      "ATOMIC_INCREMENT_FAILED",
-      undefined,
-      { ...options, isWrite: true },
+      collection,
+      id,
+      field,
+      amount,
+      options,
     );
   }
 

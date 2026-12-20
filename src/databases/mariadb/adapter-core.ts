@@ -33,6 +33,7 @@ import {
 } from "../core/sql-adapter-core";
 import { MariadbWireStreamEngine } from "./mariadb-wire-stream";
 import { MARIADB_DIALECT, type SqlDialect } from "../core/sql-query-builder";
+import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
@@ -79,7 +80,6 @@ import {
   type MySqlColumnBuilderBase,
 } from "drizzle-orm/mysql-core";
 import {
-  assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
   convertArrayDatesToISO,
@@ -2072,72 +2072,55 @@ export abstract class AdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    return this.wrap(
-      async () => {
-        const table = this.getTable(collection);
-        if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = getTableName(table as Table);
-        const idCol = this.getIdColumn(table);
-        if (!idCol) throw new Error("ID column not found");
-
-        // Identifiers may be embedded; values (_id, amount, tenantId) are always bound via raw.execute.
-        const safeField = assertSafeSqlIdentifier(field);
-        const amountNum = assertFiniteAmount(amount);
-        const idStr = String(id);
-        const dataCol = this.getColumn(table, "data");
-        // 🚀 ROW-STORE HYBRID: materialized numeric fields live in a column —
-        // increment the column directly (JSON_SET on `data` would no-op for new
-        // rows whose field never entered the blob).
-        const fieldIsColumn = !!this.getColumn(table, field);
-        const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
-        const idColName = idCol.name || "_id";
-
-        if (options.skipReturning === true) {
-          let header: unknown;
-          if (dataCol && !fieldIsColumn) {
-            header = await this.mariaExecJsonIncrement(
-              (token) =>
-                `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
-              (pathParams) => [...pathParams, amountNum, idStr, ...tenantParams],
-              safeField,
-            );
-          } else {
-            header = await this.raw.execute(
-              `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
-              [amountNum, idStr, ...tenantParams],
-            );
-          }
-          const affected = Number((header as { affectedRows?: number })?.affectedRows ?? 0);
-          if (affected === 0) throw new Error(`Entry not found after increment: ${idStr}`);
-          return { _id: idStr };
-        }
-
-        if (this._insertReturningSupported !== false) {
+    const execMariaUpdate = async (
+      plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan,
+    ) => {
+      if (plan.hasDataCol && !plan.fieldIsColumn) {
+        return this.mariaExecJsonIncrement(
+          (token) =>
+            `UPDATE \`${plan.tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${plan.idColName}\` = ?${plan.tenantSql}`,
+          (pathParams) => [...pathParams, plan.amountNum, plan.idStr, ...plan.tenantParams],
+          plan.safeField,
+        );
+      }
+      return this.raw.execute(
+        `UPDATE \`${plan.tableName}\` SET \`${plan.safeField}\` = COALESCE(\`${plan.safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${plan.idColName}\` = ?${plan.tenantSql}`,
+        [plan.amountNum, plan.idStr, ...plan.tenantParams],
+      );
+    };
+    return executeSqlAtomicIncrement(
+      {
+        dialect: "mysql",
+        mariaDoubleParseJson: true,
+        getTable: (c) => this.getTable(c),
+        getIdColumn: (t) => this.getIdColumn(t),
+        getColumn: (t, name) => this.getColumn(t, name),
+        wrap: (fn, code, ctx, opts) => this.wrap(fn, code, ctx, opts),
+        execSkipReturning: async (plan) => {
+          const header = await execMariaUpdate(plan);
+          return Number((header as { affectedRows?: number })?.affectedRows ?? 0);
+        },
+        execReturning: async (plan) => {
+          // Only use the single-round-trip upsert when unscoped; tenant-scoped calls
+          // always use the tenant-filtered UPDATE + SELECT fallback below.
+          if (this._insertReturningSupported === false || plan.tenantSql.length > 0) return null;
           try {
-            // Prefer single-round-trip upsert with bound params when RETURNING is available.
-            // API-12: UTC_TIMESTAMP() (not NOW()) keeps the row version in the same
-            // UTC wall-clock the session is pinned to and `sqlTimestampToIso` labels Z.
-            const upsertSql = fieldIsColumn
-              ? `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`
-              : `INSERT INTO \`${tableName}\` (\`_id\`, \`${safeField}\`, \`updatedAt\`) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`;
-
-            const upsertParams = [idStr, amountNum, amountNum];
-
+            // API-12: UTC_TIMESTAMP() keeps row versions in the same UTC clock the session uses.
             const rows =
-              dataCol && !fieldIsColumn
+              plan.hasDataCol && !plan.fieldIsColumn
                 ? ((await this.mariaExecJsonIncrement(
                     (token) =>
-                      `INSERT INTO \`${tableName}\` (\`_id\`, \`data\`, \`updatedAt\`) VALUES (?, '{}', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`,
-                    (pathParams) => [idStr, ...pathParams, amountNum],
-                    safeField,
+                      `INSERT INTO \`${plan.tableName}\` (\`_id\`, \`data\`, \`updatedAt\`) VALUES (?, '{}', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`,
+                    (pathParams) => [plan.idStr, ...pathParams, plan.amountNum],
+                    plan.safeField,
                   )) as unknown[])
-                : ((await this.raw.execute(upsertSql, upsertParams)) as unknown[]);
+                : ((await this.raw.execute(
+                    `INSERT INTO \`${plan.tableName}\` (\`_id\`, \`${plan.safeField}\`, \`updatedAt\`) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE \`${plan.safeField}\` = COALESCE(\`${plan.safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() RETURNING *`,
+                    [plan.idStr, plan.amountNum, plan.amountNum],
+                  )) as unknown[]);
             if (Array.isArray(rows) && rows.length > 0) {
               this._insertReturningSupported = true;
-              return convertDatesToISO(rows[0], {
-                mariaDoubleParseJson: true,
-                table: collection,
-              }) as Record<string, unknown>;
+              return rows[0] as Record<string, unknown>;
             }
           } catch (err: unknown) {
             this._insertReturningSupported = false;
@@ -2145,45 +2128,24 @@ export abstract class AdapterCore extends SqlAdapterCore {
               `MariaDB INSERT...RETURNING not supported, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
             );
           }
-        }
-
-        // Fallback: parameterized UPDATE + SELECT (works on all MariaDB/MySQL versions)
-        if (fieldIsColumn) {
-          await this.raw.execute(
-            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
-            [amountNum, idStr, ...tenantParams],
-          );
-        } else if (dataCol) {
-          await this.mariaExecJsonIncrement(
-            (token) =>
-              `UPDATE \`${tableName}\` SET \`data\` = ${this.mariaJsonSetExpr(token)}, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
-            (pathParams) => [...pathParams, amountNum, idStr, ...tenantParams],
-            safeField,
-          );
-        } else {
-          await this.raw.execute(
-            `UPDATE \`${tableName}\` SET \`${safeField}\` = COALESCE(\`${safeField}\`, 0) + ?, \`updatedAt\` = UTC_TIMESTAMP() WHERE \`${idColName}\` = ?${tenantSql}`,
-            [amountNum, idStr, ...tenantParams],
-          );
-        }
-
-        const fallbackRows = (await this.raw.execute(
-          `SELECT * FROM \`${tableName}\` WHERE \`${idColName}\` = ?${tenantSql} LIMIT 1`,
-          [idStr, ...tenantParams],
-        )) as unknown[];
-
-        if (!Array.isArray(fallbackRows) || fallbackRows.length === 0) {
-          throw new Error(`Entry not found after increment: ${idStr}`);
-        }
-
-        return convertDatesToISO(fallbackRows[0], {
-          mariaDoubleParseJson: true,
-          table: collection,
-        }) as Record<string, unknown>;
+          return null;
+        },
+        execUpdateAndSelect: async (plan) => {
+          await execMariaUpdate(plan);
+          const fallbackRows = (await this.raw.execute(
+            `SELECT * FROM \`${plan.tableName}\` WHERE \`${plan.idColName}\` = ?${plan.tenantSql} LIMIT 1`,
+            [plan.idStr, ...plan.tenantParams],
+          )) as unknown[];
+          return Array.isArray(fallbackRows) && fallbackRows.length > 0
+            ? (fallbackRows[0] as Record<string, unknown>)
+            : null;
+        },
       },
-      "ATOMIC_INCREMENT_FAILED",
-      undefined,
-      { ...options, isWrite: true },
+      collection,
+      id,
+      field,
+      amount,
+      options,
     );
   }
 

@@ -36,11 +36,13 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { POSTGRES_DIALECT, type SqlDialect } from "../core/sql-query-builder";
+import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
   buildMultiRowValuesSql,
   buildPostgresJsonPath,
+  buildPublishedListIndexDdl,
   jsonPathSegments,
   quoteSqlIdentifierList,
 } from "@databases/shared/sql-adapter-helpers";
@@ -88,7 +90,6 @@ import {
   type PgColumnBuilderBase,
 } from "drizzle-orm/pg-core";
 import {
-  assertFiniteAmount,
   assertSafeSqlIdentifier,
   buildRawTenantClause,
   convertArrayDatesToISO,
@@ -101,7 +102,6 @@ import { PG_STATEMENT_WARMUP_ENV } from "./statement-warmup";
 
 import {
   PG_TEXT_DATE_TYPES,
-  buildPublishedListIndexDdl,
   pgConnectionParameters,
   pgIdleTimeout,
   pgSafeIndexName,
@@ -1150,11 +1150,13 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     const safeTable = assertSafeSqlIdentifier(tableName, "table");
     const safeCol = assertSafeSqlIdentifier(column, "column");
     const { ddl, indexName } = buildPublishedListIndexDdl({
+      dialect: "postgres",
       tableName,
       column,
       direction,
       withTenant,
       hasDeleted,
+      safeName: pgSafeIndexName,
     });
     this.runIndexDdl(ddl, safeTable, `published list index for ${tableName}.${safeCol}`, indexName);
   }
@@ -2241,78 +2243,62 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    return this.wrap(
-      async () => {
-        const table = this.getTable(collection);
-        if (!table) throw new Error(`Collection table not found: ${collection}`);
-        const tableName = assertSafeSqlIdentifier(getTableName(table as Table), "table");
-        const idCol = this.getIdColumn(table);
-        if (!idCol) throw new Error("ID column not found");
-
-        // Identifiers may be embedded; values (_id, amount, tenantId) are always bound.
-        const safeField = assertSafeSqlIdentifier(field);
-        const safeIdCol = assertSafeSqlIdentifier(idCol.name, "column");
-        const amountNum = assertFiniteAmount(amount);
-        const idStr = String(id);
-        const dataCol = this.getColumn(table, "data");
-        // 🚀 ROW-STORE HYBRID: materialized numeric fields live in a column —
-        // increment the column directly (jsonb_set on `data` would no-op for
-        // new rows whose field never entered the blob).
-        const fieldIsColumn = !!this.getColumn(table, field);
-
-        const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "postgres", {
-          paramIndex: fieldIsColumn || !dataCol ? 3 : 4,
-        });
-
-        let sqlQuery: string;
-        let params: unknown[];
-
-        if (!fieldIsColumn && dataCol) {
-          // Param $3 is the field name — statement text is stable and plans once for all numeric JSON fields
-          params = [idStr, amountNum, field, ...tenantParams];
-          sqlQuery = `UPDATE "${tableName}" SET "data" = jsonb_set(CASE WHEN jsonb_typeof("data") = 'object' THEN "data" ELSE '{}'::jsonb END, ARRAY[$3]::text[], to_jsonb(coalesce(("data"->>$3)::numeric, 0) + $2::numeric)), "updatedAt" = now() WHERE "${safeIdCol}" = $1${tenantSql} RETURNING *`;
-        } else {
-          params = [idStr, amountNum, ...tenantParams];
-          sqlQuery = `UPDATE "${tableName}" SET "${safeField}" = coalesce("${safeField}", 0) + $2::numeric, "updatedAt" = now() WHERE "${safeIdCol}" = $1${tenantSql} RETURNING *`;
-        }
-
-        const execute = async (sql: string): Promise<unknown> => {
-          let lastErr: unknown;
-          for (let attempt = 0; attempt < 5; attempt++) {
-            try {
-              return await this.raw.execute(sql, params);
-            } catch (err) {
-              lastErr = err;
-              const pgErr = err as { message?: string; code?: string };
-              if (
-                attempt < 4 &&
-                (pgErr.message?.includes("too many clients") || pgErr.code === "53300")
-              ) {
-                await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
-                continue;
-              }
-              throw err;
-            }
+    const buildPgQuery = (plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan) => {
+      const useJson = !plan.fieldIsColumn && plan.hasDataCol;
+      const params = useJson
+        ? [plan.idStr, plan.amountNum, plan.safeField, ...plan.tenantParams]
+        : [plan.idStr, plan.amountNum, ...plan.tenantParams];
+      const sqlQuery = useJson
+        ? `UPDATE "${plan.tableName}" SET "data" = jsonb_set(CASE WHEN jsonb_typeof("data") = 'object' THEN "data" ELSE '{}'::jsonb END, ARRAY[$3]::text[], to_jsonb(coalesce(("data"->>$3)::numeric, 0) + $2::numeric)), "updatedAt" = now() WHERE "${plan.idColName}" = $1${plan.tenantSql} RETURNING *`
+        : `UPDATE "${plan.tableName}" SET "${plan.safeField}" = coalesce("${plan.safeField}", 0) + $2::numeric, "updatedAt" = now() WHERE "${plan.idColName}" = $1${plan.tenantSql} RETURNING *`;
+      return { sqlQuery, params };
+    };
+    const executeWithRetry = async (sql: string, params: unknown[]): Promise<unknown> => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          return await this.raw.execute(sql, params);
+        } catch (err) {
+          lastErr = err;
+          const pgErr = err as { message?: string; code?: string };
+          if (
+            attempt < 4 &&
+            (pgErr.message?.includes("too many clients") || pgErr.code === "53300")
+          ) {
+            await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+            continue;
           }
-          throw lastErr;
-        };
-
-        if (options.skipReturning === true) {
-          const result = await execute(sqlQuery.replace(/ RETURNING \*$/, ""));
-          const count = Number((result as { count?: number } | undefined)?.count ?? 0);
-          if (count === 0) throw new Error(`Entry not found: ${idStr}`);
-          return { _id: idStr };
+          throw err;
         }
-
-        const rows = (await execute(sqlQuery)) as unknown[];
-        if (!Array.isArray(rows) || rows.length === 0) {
-          throw new Error(`Entry not found after increment: ${idStr}`);
-        }
-        return rows[0] as Record<string, unknown>;
+      }
+      throw lastErr;
+    };
+    return executeSqlAtomicIncrement(
+      {
+        dialect: "postgres",
+        tenantParamIndex: (fieldIsColumn, hasDataCol) => (fieldIsColumn || !hasDataCol ? 3 : 4),
+        getTable: (c) => this.getTable(c),
+        getIdColumn: (t) => this.getIdColumn(t),
+        getColumn: (t, name) => this.getColumn(t, name),
+        wrap: (fn, code, ctx, opts) => this.wrap(fn, code, ctx, opts),
+        execSkipReturning: async (plan) => {
+          const { sqlQuery, params } = buildPgQuery(plan);
+          const result = await executeWithRetry(sqlQuery.replace(/ RETURNING \*$/, ""), params);
+          return Number((result as { count?: number } | undefined)?.count ?? 0);
+        },
+        execReturning: async (plan) => {
+          const { sqlQuery, params } = buildPgQuery(plan);
+          const rows = (await executeWithRetry(sqlQuery, params)) as unknown[];
+          return Array.isArray(rows) && rows.length > 0
+            ? (rows[0] as Record<string, unknown>)
+            : null;
+        },
       },
-      "ATOMIC_INCREMENT_FAILED",
-      undefined,
-      { ...options, isWrite: true },
+      collection,
+      id,
+      field,
+      amount,
+      options,
     );
   }
 

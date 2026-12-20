@@ -209,7 +209,7 @@ describe("backup key rotation", () => {
 
     vi.stubEnv("BACKUP_KEY_RING", "");
     const { encryptBackupData, decryptBackupData } =
-      await import("@src/services/core/backup-service");
+      await import("@src/services/core/backup-crypto");
     const blob = await encryptBackupData("payload", OLD_KEY);
 
     expect(blob.subarray(0, 5).toString("ascii")).toBe("SCHB2");

@@ -10,16 +10,19 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildPublishedListIndexDdl } from "@src/databases/postgresql/postgres-utils";
+import { buildPublishedListIndexDdl } from "@databases/shared/sql-adapter-helpers";
+import { pgSafeIndexName } from "@src/databases/postgresql/postgres-utils";
 
 describe("buildPublishedListIndexDdl", () => {
   it("builds the no-tenant partial index with the deleted-row predicate", () => {
     const { indexName, safeTable, ddl } = buildPublishedListIndexDdl({
+      dialect: "postgres",
       tableName: "collection_articles",
       column: "views",
       direction: "desc",
       withTenant: false,
       hasDeleted: true,
+      safeName: pgSafeIndexName,
     });
 
     expect(indexName).toBe("collection_articles_views_o_pub_list_id");
@@ -31,11 +34,13 @@ describe("buildPublishedListIndexDdl", () => {
 
   it("leads with tenantId and omits the deleted predicate when the table has no isDeleted", () => {
     const { indexName, ddl } = buildPublishedListIndexDdl({
+      dialect: "postgres",
       tableName: "collection_articles",
       column: "views",
       direction: "asc",
       withTenant: true,
       hasDeleted: false,
+      safeName: pgSafeIndexName,
     });
 
     expect(indexName).toBe("collection_articles_views_t_pub_list_id");
@@ -47,31 +52,37 @@ describe("buildPublishedListIndexDdl", () => {
   it("rejects identifiers that are not plain SQL names", () => {
     expect(() =>
       buildPublishedListIndexDdl({
+        dialect: "postgres",
         tableName: "collection_articles; DROP TABLE users",
         column: "views",
         direction: "desc",
         withTenant: false,
         hasDeleted: true,
+        safeName: pgSafeIndexName,
       }),
     ).toThrow();
     expect(() =>
       buildPublishedListIndexDdl({
+        dialect: "postgres",
         tableName: "collection_articles",
         column: 'views" --',
         direction: "desc",
         withTenant: false,
         hasDeleted: true,
+        safeName: pgSafeIndexName,
       }),
     ).toThrow();
   });
 
   it("keeps the generated index name within PostgreSQL's 63-byte limit", () => {
     const { indexName } = buildPublishedListIndexDdl({
+      dialect: "postgres",
       tableName: `collection_${"a".repeat(40)}`,
       column: "views_that_are_counted_in_a_long_name".slice(0, 40),
       direction: "desc",
       withTenant: true,
       hasDeleted: true,
+      safeName: pgSafeIndexName,
     });
     expect(indexName.length).toBeLessThanOrEqual(63);
   });

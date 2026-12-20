@@ -17,7 +17,10 @@
  * - multi-row `VALUES (...), (...)` builder with per-column DEFAULT fallbacks
  * - dynamic-table extra column classification (integer/boolean/varchar)
  * - point read SQL shape for the JSON `data` column
+ * - publication-clamped lazy partial list index DDL (PostgreSQL & SQLite)
  */
+
+import { assertSafeSqlIdentifier } from "../core/relational-utils";
 
 /** Identifier quote character: ANSI (`"`) or MariaDB backtick (`` ` ``). */
 export type SqlIdentifierQuote = "`" | '"';
@@ -199,4 +202,48 @@ export function buildJsonDataReadSql(options: JsonDataReadSqlOptions): string {
     `SELECT ${quoteSqlIdentifier("data", quote)} FROM ${quoteSqlIdentifier(tableName, quote)}` +
     ` WHERE ${quoteSqlIdentifier(idColumn, quote)} = ${idPlaceholder}${tenantSql} LIMIT 1`
   );
+}
+
+/** Input for the lazy publication-clamped partial list index (PostgreSQL / SQLite). */
+export interface PublishedListIndexSpec {
+  readonly dialect: "postgres" | "sqlite";
+  readonly tableName: string;
+  readonly column: string;
+  readonly direction: "asc" | "desc";
+  /** A tenant equality exists in the compiled query, so the index leads with `tenantId`. */
+  readonly withTenant: boolean;
+  /** The table carries `isDeleted`; the wire query adds `= false` / `= 0`. */
+  readonly hasDeleted: boolean;
+  /** Dialect identifier-length bounding function (e.g. `pgSafeIndexName` / `boundedSqlIndexName`). */
+  readonly safeName: (name: string) => string;
+}
+
+/**
+ * DDL for the publication-clamped partial list index matching wire queries
+ * (`status IN ('publish','published')`). `IF NOT EXISTS` keeps the lazy
+ * scheduler idempotent across processes and restarts.
+ */
+export function buildPublishedListIndexDdl(spec: PublishedListIndexSpec): {
+  indexName: string;
+  safeTable: string;
+  ddl: string;
+} {
+  const safeTable = assertSafeSqlIdentifier(spec.tableName, "table");
+  const safeCol = assertSafeSqlIdentifier(spec.column, "column");
+  const dir = spec.direction === "desc" ? "DESC" : "ASC";
+  const indexName = assertSafeSqlIdentifier(
+    spec.safeName(`${spec.tableName}_${spec.column}_${spec.withTenant ? "t" : "o"}_pub_list_id`),
+    "index",
+  );
+  const cols = spec.withTenant
+    ? `("tenantId", "${safeCol}" ${dir}, "_id" ${dir})`
+    : `("${safeCol}" ${dir}, "_id" ${dir})`;
+  const deletedLiteral = spec.dialect === "postgres" ? "false" : "0";
+  const predicate = `"status" IN ('publish', 'published')${spec.hasDeleted ? ` AND "isDeleted" = ${deletedLiteral}` : ""}`;
+  const concurrently = spec.dialect === "postgres" ? "CONCURRENTLY " : "";
+  return {
+    indexName,
+    safeTable,
+    ddl: `CREATE INDEX ${concurrently}IF NOT EXISTS "${indexName}" ON "${safeTable}" ${cols} WHERE ${predicate}`,
+  };
 }

@@ -16,7 +16,7 @@ import {
   backupArtifactAad,
   decryptBackupData,
   encryptBackupData,
-} from "@src/services/core/backup-service";
+} from "@src/services/core/backup-crypto";
 import { generateCompositeKemKeyPair, generateKemKeyPair } from "@utils/security/hybrid-kem";
 
 const PASSPHRASE = "backup-passphrase-must-be-32-chars!!";
