@@ -14,7 +14,8 @@
  * as the application evolves.
  */
 
-import { type Permission, PermissionAction, PermissionType } from "./types";
+import type { Permission } from "./types";
+import { PermissionAction, PermissionType } from "./permission-constants";
 import type { DatabaseId } from "@src/content/types";
 
 // Core permissions that are always available

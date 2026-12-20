@@ -227,7 +227,6 @@ const UTILITY_NAMESPACE_MAP = new Map<string, UtilityNamespaceHandler>([
   ],
   ["trash", ({ event, cms, tenantId, method }) => handleTrashRoutes(event, cms, tenantId, method)],
   ["remote-video", handleRemoteVideoUtility],
-  ["remoteVideo", handleRemoteVideoUtility],
   [
     "seo",
     async ({ event, cms, tenantId, method }) =>

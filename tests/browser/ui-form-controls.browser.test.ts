@@ -586,7 +586,7 @@ describe("Checkbox & Toggle (real Chromium click, Space keyboard, ARIA & geometr
       const labelEl = mounted.target.querySelector<HTMLLabelElement>("label");
       expectVisibleBox(switchBtn, "toggle switch button");
       expectVisibleBox(labelEl, "toggle label");
-      expect(switchBtn?.className).toContain("min-w-[52px]");
+      expect(switchBtn?.firstElementChild?.className).toContain("min-w-[52px]");
       expect(switchBtn?.getAttribute("aria-label")).toBe("Maintenance Mode");
       expect(switchBtn?.getAttribute("aria-checked")).toBe("false");
 

@@ -35,8 +35,10 @@ import {
   isApiLike,
   isBootstrapRoute,
   isStaticOrInternalRequest,
+  isDynamicDocumentRoute,
   classifyRequest,
-  STATIC_ASSET_REGEX,
+  INTERNAL_PATH_REGEX,
+  STATIC_EXT_REGEX,
   restrictedResponse,
   boundaryResponse,
   withMutableHeaders,
@@ -922,7 +924,11 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     );
 
     const out = withMutableHeaders(response, (headers) => {
-      if (!STATIC_ASSET_REGEX.test(pathname)) {
+      const isStaticAsset =
+        INTERNAL_PATH_REGEX.test(pathname) ||
+        pathname.startsWith("/files/") ||
+        (!isDynamicDocumentRoute(pathname) && STATIC_EXT_REGEX.test(pathname));
+      if (!isStaticAsset) {
         applyAllSecurityHeaders(headers, isHttps, origin, pathname, allowSameOriginFrame);
       } else {
         headers.set("Cache-Control", "public, max-age=31536000, immutable");

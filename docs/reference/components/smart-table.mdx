@@ -191,7 +191,7 @@ Exporting dataset slices without client memory bottlenecks:
 | `system/table/table-pagination` full copy         | Direct `ui/table/pagination` `variant="cms"` (compat wrapper deleted) |
 | Duplicate virtualization in entry-list + ui/table | `createSmartTable.virtual`                                            |
 | Index-based selection in entry-list               | **Id-based** selection (safe with virtual rows)                       |
-| Weak `TableController` class ×2                   | `createSmartTable` + legacy re-export                                 |
+| Weak `TableController` class ×2                   | `createSmartTable` (legacy `TableController` removed)                 |
 | Filters only in entry-list                        | Platform filter engine reusable by any server table                   |
 
 ## Security (CMS tables)
@@ -217,7 +217,7 @@ See [Collection Filtering Platform](../architecture/collection-filtering.mdx).
 | **website-tokens**           | `createSmartTable` (server) + `onQueryChange` → `/api/website-tokens`       |
 | **config queue / sync**      | Shared chrome for the read-only job and change tables                       |
 | **tenants admin**            | Shared chrome (SSR list)                                                    |
-| **Legacy `TableController`** | Deprecated; re-exported for compatibility                                   |
+| **Legacy `TableController`** | Removed — use `createSmartTable`                                            |
 
 **Other `<table>` UIs (not full smart-table yet):** permissions matrix, media details mini-tables, migration wizard field map, accessibility help, `ui/table.svelte` design shell.
 

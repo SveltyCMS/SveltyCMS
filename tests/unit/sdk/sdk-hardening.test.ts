@@ -41,7 +41,6 @@ vi.mock("@src/utils/media/media-storage.server", () => ({
   // Aliases exported by the real module — kept for parity
   saveFileToDisk: vi.fn().mockResolvedValue("/files/mock_path.png"),
   saveResizedImages: vi.fn().mockResolvedValue({}),
-  moveMediaToTrash: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@src/utils/media/slim-sniffer.server", async (importOriginal) => {
@@ -56,7 +55,7 @@ vi.mock("@src/utils/media/media-utils", async (importOriginal) => {
   const real = await importOriginal<typeof import("@src/utils/media/media-utils")>();
   return {
     ...real,
-    validateMediaFileServer: vi.fn().mockReturnValue({ valid: true }),
+    validateBuffer: vi.fn().mockReturnValue({ valid: true }),
     resolveMediaRelPath: vi.fn().mockImplementation((item: any) => item.path || item.url),
     buildOriginalRelPath: vi
       .fn()

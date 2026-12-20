@@ -19,7 +19,7 @@
 
 import { AppError } from "@utils/error-handling";
 import { safeContentDispositionFilename } from "@utils/security/constants";
-import { json, type RequestEvent } from "@sveltejs/kit";
+import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { ContentPackage } from "@src/services/core/content-package-service";
@@ -437,17 +437,6 @@ export async function handleImporterRoutes(
   const { request } = event;
   const action = segments[1];
 
-  if (!action && request.method === "GET") {
-    return json(
-      {
-        success: true,
-        message:
-          "Use /api/importers/sources to list supported formats, or /api/migration/import to upload files.",
-      },
-      { status: 200, headers: { Deprecation: "true" } },
-    );
-  }
-
   if (action === "sources" && request.method === "GET") {
     return successResponse(event, {
       sources: [
@@ -486,39 +475,6 @@ export async function handleImporterRoutes(
         },
       ],
     });
-  }
-
-  if (action === "validate" && request.method === "POST") {
-    return json(
-      {
-        success: true,
-        message:
-          "Importer validation — not yet implemented via this endpoint. Use /api/migration/import for file uploads.",
-      },
-      { status: 501 },
-    );
-  }
-
-  if (action === "preview" && request.method === "POST") {
-    return json(
-      {
-        success: true,
-        message:
-          "Importer preview — not yet implemented via this endpoint. Use /api/migration/import for file uploads.",
-      },
-      { status: 501 },
-    );
-  }
-
-  if (action === "jobs" && request.method === "POST") {
-    return json(
-      {
-        success: true,
-        message:
-          "Background import jobs — use the Smart Importer plugin UI or /api/migration/import.",
-      },
-      { status: 501 },
-    );
   }
 
   throw new AppError(`Importer action "${action || "(none)"}" is not implemented`, 404);

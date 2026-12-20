@@ -20,7 +20,7 @@ tags:
 
 The theme namespace powers the **Design System** workspace (`/config/design-system`): it reads and writes the active admin theme, manages multiple named themes, imports presets, and serves public tenant branding for the login screen.
 
-The write surface (`/api/theme/*`) is dispatched by the catch-all gatekeeper (`src/routes/api/[...path]`) through `handleThemeRoutes` in `src/routes/api/[...path]/handlers/system.ts`. One route — `GET /api/theme/public` — is a **standalone, unauthenticated** endpoint (`src/routes/api/theme/public/+server.ts`).
+The write surface (`/api/theme/*`) is dispatched by the catch-all gatekeeper (`src/routes/api/[...path]`) through `handleThemeRoutes` in `src/routes/api/[...path]/handlers/system/system-theme.ts` (lazy-re-exported from `system.ts`). One route — `GET /api/theme/public` — is a **standalone, unauthenticated** endpoint (`src/routes/api/theme/public/+server.ts`).
 
 > [!IMPORTANT]
 > Namespace permissions are authorized **fail-closed** by the dispatcher against `ENDPOINT_PERMISSIONS`:
@@ -52,16 +52,17 @@ The write surface (`/api/theme/*`) is dispatched by the catch-all gatekeeper (`s
 
 The active theme's admin settings live in `Theme.config.adminTheme`. The service stores the fields below (`StoredAdminTheme`):
 
-| Field            | Type     | Description                                                                               |
-| :--------------- | :------- | :---------------------------------------------------------------------------------------- |
-| `density`        | `string` | `compact` \| `cozy` \| `spacious`                                                         |
-| `variant`        | `string` | `flat` \| `bordered` \| `elevated`                                                        |
-| `features`       | `object` | `stickyActionBar`, `collapsibleSidebar`, `brandedLogin`, `layoutRegions`                  |
-| `customCss`      | `string` | Runtime admin CSS. **Sanitized server-side** on save (see below)                          |
-| `layoutState`    | `object` | Per-theme sidebar/shell region visibility                                                 |
-| `lockedSettings` | `object` | Per-key lock flags (`density`, `variant`, `reducedMotion`, `highContrast`, `layoutState`) |
-| `presetSource`   | `string` | Set when the theme was created from an imported preset                                    |
-| `updatedAt`      | `string` | ISO timestamp                                                                             |
+| Field            | Type     | Description                                                                                                   |
+| :--------------- | :------- | :------------------------------------------------------------------------------------------------------------ |
+| `density`        | `string` | `compact` \| `cozy` \| `spacious`                                                                             |
+| `variant`        | `string` | `flat` \| `bordered` \| `elevated`                                                                            |
+| `themeName`      | `string` | Optional display name / preset identifier for the active theme                                                |
+| `features`       | `object` | `stickyActionBar`, `collapsibleSidebar`, `brandedLogin`, `highContrastMode`, `reducedMotion`, `layoutRegions` |
+| `customCss`      | `string` | Runtime admin CSS. **Sanitized server-side** on save (see below)                                              |
+| `layoutState`    | `object` | Per-theme sidebar/shell region visibility (`full` \| `hidden` \| `compact`)                                   |
+| `lockedSettings` | `object` | Per-key lock flags (`density`, `variant`, `reducedMotion`, `highContrast`, `layoutState`, `themeId`)          |
+| `presetSource`   | `string` | Set when the theme was created from an imported preset                                                        |
+| `updatedAt`      | `string` | ISO timestamp                                                                                                 |
 
 ### Get config
 

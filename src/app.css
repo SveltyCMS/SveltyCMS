@@ -440,11 +440,6 @@
   @apply bg-transparent text-surface-500 hover:bg-surface-500/10 dark:text-surface-300 dark:hover:bg-surface-500/20;
 }
 
-/* --- legacy alias kept for existing markup --- */
-@utility preset-soft-surface {
-  @apply bg-surface-200/30 text-surface-700 dark:bg-surface-700/30 dark:text-surface-200;
-}
-
 /* ========================================================================
    STEPPER CONTRAST REPAIR (SV-024)
    ========================================================================

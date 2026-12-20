@@ -49,7 +49,7 @@ describe("hotkey shifted keys", () => {
       () => {
         fired += 1;
       },
-      "Zoom in",
+      { description: "Zoom in" },
     );
     try {
       press("f");
@@ -68,7 +68,7 @@ describe("hotkey shifted keys", () => {
       () => {
         fired += 1;
       },
-      "Free crop",
+      { description: "Free crop" },
     );
     try {
       press("F", { shiftKey: true });
@@ -83,8 +83,12 @@ describe("hotkey shifted keys", () => {
     let writtenEscape = 0;
     let writtenEsc = 0;
     // Both spellings normalize to "esc" — same stack, so LIFO decides the winner.
-    const stopEscape = registerHotkey("escape", () => (writtenEscape += 1), "Close editor");
-    const stopEsc = registerHotkey("esc", () => (writtenEsc += 1), "Close (alt)");
+    const stopEscape = registerHotkey("escape", () => (writtenEscape += 1), {
+      description: "Close editor",
+    });
+    const stopEsc = registerHotkey("esc", () => (writtenEsc += 1), {
+      description: "Close (alt)",
+    });
     try {
       press("Escape");
       expect(writtenEsc).toBe(1);

@@ -878,7 +878,9 @@ describe("StickyActions & Modal advanced flows (real Chromium coordination, focu
       toast.success("Settings synced");
       await settle();
       const region = toastHost.target.querySelector<HTMLElement>("[data-toast-region]");
-      expect(region?.getAttribute("style")).toContain("bottom: 4.25rem");
+      expect(region?.getAttribute("style")).toContain(
+        "bottom: calc(4.25rem + env(safe-area-inset-bottom))",
+      );
 
       // 2. Enabling theme.features.stickyActionBar hides the in-place duplicate while preserving ui.stickyActionContent
       theme.features = { ...DEFAULT_THEME_FEATURES, stickyActionBar: true };

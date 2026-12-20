@@ -191,17 +191,13 @@ function ensureGlobalListener() {
 export function registerHotkey(
   combo: KeyCombo,
   handler: (e: KeyboardEvent) => void,
-  options: HotkeyOptions | string = {},
-  deprecatedPreventDefault?: boolean,
+  options: HotkeyOptions = {},
 ): () => void {
   const norm = normalizeCombo(combo);
   const descriptor = parseCombo(norm);
   const id = generateUUID();
 
-  const opts: HotkeyOptions =
-    typeof options === "string"
-      ? { description: options, preventDefault: deprecatedPreventDefault ?? true }
-      : { preventDefault: true, enableInInputs: false, ...options };
+  const opts: HotkeyOptions = { preventDefault: true, enableInInputs: false, ...options };
 
   const registration: HotkeyRegistration = { id, handler, ...opts };
 

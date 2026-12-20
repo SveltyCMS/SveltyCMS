@@ -9,7 +9,6 @@ import {
   isAllowedUploadMime,
   getExtensionFromMimeType,
   sanitizedFilename,
-  getSanitizedFileName,
   validateFile,
   validateBuffer,
   resolveMediaRelPath,
@@ -106,12 +105,6 @@ describe("media-utils — filename sanitization", () => {
 
   it("throws on invalid input", () => {
     expect(() => sanitizedFilename("")).toThrow("Invalid filename");
-  });
-
-  it("backward compat alias works", () => {
-    const result = getSanitizedFileName("test.PNG");
-    expect(result.fileNameWithoutExt).toBe("test");
-    expect(result.ext).toBe("png");
   });
 });
 

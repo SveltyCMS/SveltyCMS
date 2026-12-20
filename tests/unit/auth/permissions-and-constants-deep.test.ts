@@ -52,7 +52,8 @@ import {
   readSessionCookie,
   readSessionIdFromCookieHeader,
 } from "@src/utils/security/session-cookie";
-import { PermissionAction, PermissionType, type Role, type User } from "@src/databases/auth/types";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
+import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { nowISODateString } from "@utils/date";
 

@@ -756,10 +756,8 @@ async function signUpInternal(event: RequestEvent, input: any) {
     // the middleware already provisioned. Never collapse demo users into the
     // shared global tree — that would leak their edits to other visitors.
     if (tenantIsolation) {
-      tid =
-        event.cookies.get("__Host-demo_tenant_id") ||
-        event.cookies.get("demo_tenant_id") ||
-        generateUUID();
+      const demoCookieName = isSecureConnection(event) ? "__Host-demo_tenant_id" : "demo_tenant_id";
+      tid = event.cookies.get(demoCookieName) || generateUUID();
     }
   } else {
     if (!t) return { success: false, message: "Invitation required." };

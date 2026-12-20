@@ -689,7 +689,7 @@ describe("handleAuthentication — deep behavioral coverage", () => {
   });
 
   describe("Demo mode (getDemoTTLSeconds and handleDemoTenantAssignment)", () => {
-    it("reads existing demo tenant cookie on HTTP and HTTPS fallback without re-seeding", async () => {
+    it("reads existing demo tenant cookie on HTTP and requires __Host- prefix on HTTPS", async () => {
       mocks.privateSettings.set("DEMO", true);
       resetMultiTenantCache();
 
@@ -703,18 +703,34 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       expect(evHttp.locals.tenantId).toBe("demo-existing-1");
       expect(mocks.seedDemoTenant).not.toHaveBeenCalled();
 
-      // HTTPS falls back to unprefixed demo_tenant_id cookie
-      const evHttps = createAuthEvent("/dashboard", {
+      // HTTPS requires __Host-demo_tenant_id (ignores unprefixed demo_tenant_id)
+      const evHttpsHost = createAuthEvent("/dashboard", {
+        protocol: "https:",
+        hostname: "demo.example.com",
+        cookies: { "__Host-demo_tenant_id": "demo-host-https" },
+      });
+      await handleAuthentication({
+        event: evHttpsHost,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+      expect(evHttpsHost.locals.tenantId).toBe("demo-host-https");
+      expect(mocks.seedDemoTenant).not.toHaveBeenCalled();
+
+      const evHttpsUnprefixed = createAuthEvent("/dashboard", {
         protocol: "https:",
         hostname: "demo.example.com",
         cookies: { demo_tenant_id: "demo-legacy-https" },
       });
       await handleAuthentication({
-        event: evHttps,
+        event: evHttpsUnprefixed,
         resolve: vi.fn().mockResolvedValue(new Response("ok")),
       });
-      expect(evHttps.locals.tenantId).toBe("demo-legacy-https");
-      expect(mocks.seedDemoTenant).not.toHaveBeenCalled();
+      expect(evHttpsUnprefixed.locals.tenantId).not.toBe("demo-legacy-https");
+      expect(evHttpsUnprefixed.locals.tenantId).toBeTruthy();
+      expect(mocks.seedDemoTenant).toHaveBeenCalledWith(
+        expect.anything(),
+        evHttpsUnprefixed.locals.tenantId,
+      );
     });
 
     it("generates a new demo tenant UUID, applies DEMO_TTL cookie maxAge (and fallback on error), and seeds tenant", async () => {

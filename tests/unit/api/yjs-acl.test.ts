@@ -15,7 +15,7 @@ import {
 } from "@src/routes/api/collaboration/yjs/yjs-access";
 import { invalidatePermissionCache, registerPermission } from "@src/databases/auth/permissions";
 import type { Role, User } from "@src/databases/auth/types";
-import { PermissionAction, PermissionType } from "@src/databases/auth/types";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { AppError } from "@utils/error-handling";
 

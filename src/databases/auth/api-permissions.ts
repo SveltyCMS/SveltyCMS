@@ -28,7 +28,6 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:export": ["admin"], // Full system export
   "api:import": ["admin"], // Full system import
   "api:export-data": ["admin"], // Collection export
-  "api:import-data": ["admin"], // Collection import
   "api:system": ["admin", "editor"], // System status (version, health)
   "api:system/health": ["*"], // Public health check
   "api:system/prewarm-route": ["*"], // Predictive preload server-side route warming

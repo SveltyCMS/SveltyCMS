@@ -24,9 +24,8 @@ import { corePermissions } from "@src/databases/auth/core-permissions";
 import { ADMIN_PERM_MASK } from "@src/databases/auth/permission-bitmask";
 import { resetRevocationEpochs, isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
 import {
-  PermissionAction,
-  PermissionType,
   type ApiKey,
   type Permission,
   type Role,

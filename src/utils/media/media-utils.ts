@@ -406,9 +406,6 @@ export function validateBuffer(
   return { valid: true };
 }
 
-/** Alias for backward compatibility */
-export const validateMediaFileServer = validateBuffer;
-
 // ─── Filename sanitization (merged from media-processing.ts) ──────────────
 
 /** Sanitize filename for safe upload/storage */
@@ -427,15 +424,6 @@ export function sanitizedFilename(original: string): {
   logger.trace("Filename sanitized", { original, name, ext });
 
   return { name: sanitize(name), ext };
-}
-
-/** Alias for backward compatibility */
-export function getSanitizedFileName(filename: string): {
-  fileNameWithoutExt: string;
-  ext: string;
-} {
-  const { name, ext } = sanitizedFilename(filename);
-  return { fileNameWithoutExt: name, ext };
 }
 
 // ─── Media API client helpers (merged from api.ts) ────────────────────────

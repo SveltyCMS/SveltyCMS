@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-73 namespaces dispatched by `src/routes/api/[...path]/+server.ts`.
+70 namespaces dispatched by `src/routes/api/[...path]/+server.ts`.
 
 > [!IMPORTANT]
 > `unmapped` means the namespace has no `ENDPOINT_PERMISSIONS` entry. Some namespaces (for example `auth` actions) are handled by a dedicated dispatcher branch and enforce access inside the handler; `unmapped` is not a claim that the namespace is public. A namespace without such a branch fails closed with `403`.
@@ -56,7 +56,6 @@ tags:
 | `graphql` | GET → collection:read · POST → collection:write | `src/routes/api/[...path]/handlers/content.ts` | `handleGraphqlRoutes` |
 | `health` | unmapped | `src/routes/api/[...path]/handlers/system.ts` | `handleHealthRoutes` |
 | `import` | config:importexport | `src/routes/api/[...path]/handlers/system.ts` | `handleImportRoutes` |
-| `import-data` | config:importexport | `src/routes/api/[...path]/handlers/content-transfer.ts` | `handleImporterRoutes` |
 | `importer` | config:importexport | `src/routes/api/[...path]/handlers/content-transfer.ts` | `handleImporterRoutes` |
 | `importers` | GET → content:read · POST → content:import | `src/routes/api/[...path]/handlers/content-transfer.ts` | `handleImporterRoutes` |
 | `logs` | system:admin | `src/routes/api/[...path]/handlers/system.ts` | `handleLogsRoutes` |
@@ -69,7 +68,6 @@ tags:
 | `plugin-settings` | plugin:settings:manage | `src/routes/api/[...path]/handlers/system.ts` | `handlePluginSettingsRoutes` |
 | `reinitialize` | unmapped | `src/routes/api/[...path]/handlers/testing.ts` | `handleTestingRoutes` |
 | `remote-video` | collection:read | `src/routes/api/[...path]/handlers/utility.ts` | `handleUtilityRoutes` |
-| `remoteVideo` | collection:read | `src/routes/api/[...path]/handlers/utility.ts` | `handleUtilityRoutes` |
 | `reset` | unmapped | `src/routes/api/[...path]/handlers/testing.ts` | `handleTestingRoutes` |
 | `scim` | unmapped | `src/routes/api/[...path]/handlers/scim.ts` | `handleScimRoutes` |
 | `search` | collection:read | `src/routes/api/[...path]/handlers/content.ts` | `handleContentRoutes` |
@@ -86,7 +84,6 @@ tags:
 | `system-settings` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSettingsRoutes` |
 | `system-virtual-folder` | GET → media:read · POST → media:write · DELETE → media:delete | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemVirtualFolderRoutes` |
 | `system-webhooks` | config:webhooks | `src/routes/api/[...path]/handlers/system.ts` | `handleWebhookRoutes` |
-| `systemVirtualFolder` | GET → media:read · POST → media:write · DELETE → media:delete | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemVirtualFolderRoutes` |
 | `telemetry` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemRoutes` |
 | `testing` | system:admin | `src/routes/api/[...path]/handlers/testing.ts` | `handleTestingRoutes` |
 | `theme` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleThemeRoutes` |

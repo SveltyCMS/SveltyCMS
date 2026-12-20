@@ -114,10 +114,10 @@ if (!status.active && !status.hasLicense) {
 
 ### Server-Side API Endpoint
 
-The RemoteVideo widget requires a server endpoint to fetch metadata. Create `/api/remoteVideo` route:
+The RemoteVideo widget requires a server endpoint to fetch metadata. Create `/api/remote-video` route:
 
 ```typescript
-// src/routes/api/remoteVideo/+server.ts
+// src/routes/api/remote-video/+server.ts
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 

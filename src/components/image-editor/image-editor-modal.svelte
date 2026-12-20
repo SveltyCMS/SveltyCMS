@@ -207,10 +207,10 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 
 	// One registration for the whole editor session. Tool docks add their own
 	// keys only while that tool is active, and those win because the stack is LIFO.
-	registerHotkey('mod+s', () => void handleSaveClick(), 'Save edited image');
-	registerHotkey('mod+z', () => imageEditorStore.handleUndo(), 'Undo');
-	registerHotkey('mod+shift+z', () => imageEditorStore.handleRedo(), 'Redo');
-	registerHotkey('mod+y', () => imageEditorStore.handleRedo(), 'Redo');
+	registerHotkey('mod+s', () => void handleSaveClick(), { description: 'Save edited image' });
+	registerHotkey('mod+z', () => imageEditorStore.handleUndo(), { description: 'Undo' });
+	registerHotkey('mod+shift+z', () => imageEditorStore.handleRedo(), { description: 'Redo' });
+	registerHotkey('mod+y', () => imageEditorStore.handleRedo(), { description: 'Redo' });
 	// The parent <Modal> (useDialog) also closes on Escape. Stop the event at the
 	// window-capture layer AND suppress the native <dialog> close request so this
 	// editor's discard confirm actually gates the close — otherwise a cancelled
@@ -225,14 +225,14 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 			event.preventDefault();
 			handleCancelClick();
 		},
-		'Close editor'
+		{ description: 'Close editor' }
 	);
-	registerHotkey('=', () => handleZoomAction('in'), 'Zoom in');
-	registerHotkey('+', () => handleZoomAction('in'), 'Zoom in');
-	registerHotkey('-', () => handleZoomAction('out'), 'Zoom out');
-	registerHotkey('mod+0', () => handleZoomAction('fit'), 'Fit image');
-	registerHotkey('mod+1', () => handleZoomAction('actual'), 'Actual pixels');
-	registerHotkey('\\', () => toggleCompare(), 'Toggle compare');
+	registerHotkey('=', () => handleZoomAction('in'), { description: 'Zoom in' });
+	registerHotkey('+', () => handleZoomAction('in'), { description: 'Zoom in' });
+	registerHotkey('-', () => handleZoomAction('out'), { description: 'Zoom out' });
+	registerHotkey('mod+0', () => handleZoomAction('fit'), { description: 'Fit image' });
+	registerHotkey('mod+1', () => handleZoomAction('actual'), { description: 'Actual pixels' });
+	registerHotkey('\\', () => toggleCompare(), { description: 'Toggle compare' });
 	registerHotkey(
 		'[',
 		(event) => {
@@ -240,8 +240,7 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 			event.preventDefault();
 			nudgeCompare(-5);
 		},
-		'Move compare left',
-		false
+		{ description: 'Move compare left', preventDefault: false }
 	);
 	registerHotkey(
 		']',
@@ -250,8 +249,7 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 			event.preventDefault();
 			nudgeCompare(5);
 		},
-		'Move compare right',
-		false
+		{ description: 'Move compare right', preventDefault: false }
 	);
 
 	// Focus trap: loop TAB inside the modal

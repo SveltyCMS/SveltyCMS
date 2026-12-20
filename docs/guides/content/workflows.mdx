@@ -145,11 +145,12 @@ isolation and a 24-hour `dedupeKey` window:
   requested, including the reviewer's comment) or advancing it to a final
   approved state notifies the entry's author (`recipientUserId`) with a direct
   edit link. Self-triggered moves skip notifying the actor.
-- **Inbox (`/inbox`):** Every authenticated user has an **Inbox** entry in the
-  left sidebar showing messages addressed to them directly or to any role they
-  hold, unread counts, mark-read / mark-all-read actions, and an opt-in
-  per-user email-copy preference (`messages.emailNotifications`, off by
-  default).
+- **Inbox (`/inbox`):** Every authenticated user has access to `/inbox` from the
+  left sidebar user-profile avatar (no dedicated Inbox row): when `inboxUnread > 0`,
+  the avatar links to `/inbox` and shows the unread badge (`data-testid="nav-inbox-badge"`);
+  otherwise it links to `/user`. The inbox shows messages addressed to them directly
+  or to any role they hold, unread counts, mark-read / mark-all-read actions, and an
+  opt-in per-user email-copy preference (`messages.emailNotifications`, off by default).
 - **Per-user read state for shared role alerts:** Direct user notifications
   stamp `readAt`, while role-addressed rows leave `readAt` unset and store
   per-user timestamps in `metadata.readBy[userId]`. One reviewer marking a

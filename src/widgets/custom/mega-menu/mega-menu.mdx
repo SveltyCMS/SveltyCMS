@@ -313,6 +313,8 @@ interface MenuItem {
 
 <!-- Recursive MenuItem Component -->
 <script lang="ts">
+  import { locale } from "@stores/locale-store.svelte";
+
   interface Props {
     item: MenuItem;
     currentPath?: string;
@@ -321,15 +323,15 @@ interface MenuItem {
 
   let { item, currentPath, level = 0 }: Props = $props();
 
-  $: isActive = currentPath && item._fields.url === currentPath;
-  $: hasChildren = item.children && item.children.length > 0;
+  const isActive = $derived(currentPath && item._fields.url === currentPath);
+  const hasChildren = $derived(item.children && item.children.length > 0);
 </script>
 
 {#if hasChildren}
   <details class="menu-item" open={level === 0}>
     <summary class="menu-summary {isActive ? 'active' : ''}">
       <a href={item._fields.url} class="menu-link">
-        {item._fields.title?.[app.contentLanguage] || 'Untitled'}
+        {item._fields.title?.[locale.contentLanguage] || 'Untitled'}
       </a>
     </summary>
     <ul class="submenu">
@@ -342,7 +344,7 @@ interface MenuItem {
   </details>
 {:else}
   <a href={item._fields.url} class="menu-link {isActive ? 'active' : ''}">
-    {item._fields.title?.[app.contentLanguage] || 'Untitled'}
+    {item._fields.title?.[locale.contentLanguage] || 'Untitled'}
   </a>
 {/if}
 ```

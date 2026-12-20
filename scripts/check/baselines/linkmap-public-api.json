@@ -1,9 +1,8 @@
 {
-  "generatedAt": "2026-12-20T19:31:22.387Z",
+  "generatedAt": "2026-12-20T19:46:06.896Z",
   "paths": [
     "src/components/ui/tabs/index.ts",
     "src/content/index.ts",
-    "src/databases/auth/types.ts",
     "src/plugins/index.ts",
     "src/plugins/smart-importer/parsers/index.ts",
     "src/services/sdk/index.ts",

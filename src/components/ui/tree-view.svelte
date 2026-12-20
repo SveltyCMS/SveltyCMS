@@ -8,7 +8,7 @@ drag-and-drop reordering, badges with counts, per-node action buttons,
 search filtering, and RTL support.
 
 ### Props
-- `items` / `nodes` (TreeItem[]): Array of tree items (supports both prop names for compat).
+- `items` (TreeItem[]): Array of tree items.
 - `selectedId` (string | null): The ID of the currently selected node.
 - `search` (string): Search filter string — auto-expands matching nodes.
 - `expandedIds` (Set<string>): Bindable set of expanded node IDs.
@@ -26,8 +26,7 @@ search filtering, and RTL support.
 ```
 {
     id: string;          // Unique node ID (required)
-    label?: string;      // Display text (falls back to `name` for system compat)
-    name?: string;       // Alias for label (system tree-view compat)
+    label?: string;      // Display text
     icon?: string;       // Iconify icon name
     children?: TreeItem[]; // Nested child nodes
     disabled?: boolean;  // Disables interaction
@@ -67,7 +66,6 @@ search filtering, and RTL support.
 - Screen reader live region for search result count
 
 ### Features:
-- backward compatible with system tree-view (supports `nodes`, `name`, `onHover`, `onExpand`)
 - multi-density: compact (16px), comfortable (20px), spacious (24px) icon sizes
 - count badges with configurable visibility, color, and icon
 - per-node action buttons revealed on hover
@@ -88,7 +86,6 @@ search filtering, and RTL support.
 	export interface TreeItem {
 		id: string;
 		label?: string;
-		name?: string; // Backward compat with system tree-view
 		icon?: string;
 		children?: TreeItem[];
 		disabled?: boolean;
@@ -142,7 +139,6 @@ search filtering, and RTL support.
 
 	interface Props {
 		items?: TreeItem[];
-		nodes?: TreeItem[]; // Backward compat alias
 		selectedId?: string | null;
 		search?: string;
 		expandedIds?: Set<string>;
@@ -162,26 +158,17 @@ search filtering, and RTL support.
 		class?: string;
 		// Callbacks
 		onselect?: (item: TreeItem) => void;
-		onSelect?: (item: TreeItem) => void; // Backward compat
 		onreorder?: (
 			draggedId: string,
 			targetId: string,
 			position: 'before' | 'after' | 'inside'
 		) => void;
-		onReorder?: (
-			draggedId: string,
-			targetId: string,
-			position: 'before' | 'after' | 'inside'
-		) => void;
 		onhover?: (item: TreeItem) => void;
-		onHover?: (item: TreeItem) => void; // Backward compat
 		onexpand?: (item: TreeItem) => void;
-		onExpand?: (item: TreeItem) => void; // Backward compat
 	}
 
 	let {
 		items: itemsProp,
-		nodes: nodesProp,
 		selectedId = null,
 		search = '',
 		expandedIds = $bindable(new SvelteSet()),
@@ -197,23 +184,17 @@ search filtering, and RTL support.
 		externalDrop = null,
 		class: className,
 		onselect,
-		onSelect,
 		onreorder,
-		onReorder,
 		onhover,
-		onHover,
-		onexpand,
-		onExpand
+		onexpand
 	}: Props = $props();
 
-	// Normalize callbacks (support both naming conventions)
-	const handleSelect = $derived(onselect || onSelect);
-	const handleReorder = $derived(onreorder || onReorder);
-	const handleHover = $derived(onhover || onHover);
-	const handleExpand = $derived(onexpand || onExpand);
+	const handleSelect = $derived(onselect);
+	const handleReorder = $derived(onreorder);
+	const handleHover = $derived(onhover);
+	const handleExpand = $derived(onexpand);
 
-	// Normalize items: support both `items` and `nodes` props
-	const rawItems: TreeItem[] = $derived((itemsProp ?? nodesProp ?? []) as TreeItem[]);
+	const rawItems: TreeItem[] = $derived((itemsProp ?? []) as TreeItem[]);
 
 	// Seed expansion from node data. Strictly once per node id: `rawItems` is
 	// rebuilt on every upstream change, so re-seeding would keep re-opening a
@@ -319,7 +300,7 @@ search filtering, and RTL support.
 		const filter = (nodes: TreeItem[]): TreeItem[] => {
 			return nodes
 				.map((node) => {
-					const nodeLabel = node.label || node.name || '';
+					const nodeLabel = node.label || '';
 					const matches = nodeLabel.toLowerCase().includes(term);
 					if (matches) return node;
 					if (node.children) {
@@ -351,7 +332,7 @@ search filtering, and RTL support.
 
 	// --- METHODS ---
 	function getNodeLabel(node: TreeItem): string {
-		return node.label || node.name || node.id;
+		return node.label || node.id;
 	}
 
 	function setNodeExpanded(id: string, open: boolean): void {

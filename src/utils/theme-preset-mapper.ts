@@ -27,7 +27,7 @@ function isUnsafeValue(value: string): boolean {
   return unsafePatterns.some((pattern) => pattern.test(value));
 }
 
-// Property name remapping: Skeleton.dev → SveltyCMS admin theme
+// Legacy preset alias remapping → SveltyCMS admin theme
 const PROPERTY_REMAP: Record<string, string> = {
   "--color-accent-500": "--color-tertiary-500",
   "--radius-base": "--admin-radius-button",
@@ -77,7 +77,7 @@ export function mapThemePropertiesToCss(properties: Record<string, string>): str
     if (isUnsafeValue(value)) continue;
     // Only allow CSS custom property keys
     if (!prop.startsWith("--")) continue;
-    // Apply Skeleton → SveltyCMS property name remapping
+    // Apply legacy preset alias remapping
     prop = PROPERTY_REMAP[prop] || prop;
     if (prop.startsWith("--color-surface-")) hasSurface = true;
     css += `  ${prop}: ${value};\n`;

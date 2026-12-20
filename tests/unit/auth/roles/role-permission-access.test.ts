@@ -30,7 +30,7 @@ import {
   registerPermission,
 } from "@src/databases/auth/permissions";
 import type { Role, User } from "@src/databases/auth/types";
-import { PermissionAction, PermissionType } from "@src/databases/auth/types";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 
 // Mock roles that would be in database

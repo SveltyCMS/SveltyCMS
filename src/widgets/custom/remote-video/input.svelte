@@ -219,7 +219,7 @@ Part of the Three Pillars Architecture for widget system.
 		(async () => {
 			try {
 				// Call API endpoint to fetch metadata securely
-				const response = await fetch('/api/remoteVideo', {
+				const response = await fetch('/api/remote-video', {
 					method: 'POST',
 					headers: clientJsonHeaders(),
 					// Send a JSON object

@@ -83,7 +83,7 @@ Provides an organized interface for navigating hierarchical content structures.
 		icon?: string;
 		id: string;
 		isExpanded: boolean;
-		name: string;
+		label: string;
 		onClick: () => void;
 		order: number;
 		type?: 'category' | 'collection';
@@ -460,7 +460,7 @@ Provides an organized interface for navigating hierarchical content structures.
 
 			return {
 				id: node._id,
-				name: label,
+				label,
 				type: isCategory ? 'category' : 'collection',
 				isExpanded,
 				onClick: () => selectNode(node),
@@ -916,7 +916,7 @@ Provides an organized interface for navigating hierarchical content structures.
 			{/if}
 		{:else}
 			<TreeView
-				nodes={treeNodes}
+				items={treeNodes}
 				{selectedId}
 				compact={!isFullSidebar}
 				search={debouncedSearch}

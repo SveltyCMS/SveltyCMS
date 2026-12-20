@@ -377,9 +377,10 @@ return await calculateLocalZoneRates(cart);
 ```svelte
 <!-- src/plugins/my-plugin/ui-slot.svelte -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import UpgradePrompt from "@components/ui/upgrade-prompt.svelte";
 
+  let { children }: { children?: Snippet } = $props();
   let status = $state({ active: true, daysRemaining: 14, hasLicense: false });
 
   onMount(async () => {
@@ -394,7 +395,7 @@ return await calculateLocalZoneRates(cart);
       Trial active: {status.daysRemaining} days remaining.
     </div>
   {/if}
-  <slot />
+  {@render children?.()}
 {:else}
   <UpgradePrompt
     extensionId="plugin:my-plugin"

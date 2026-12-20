@@ -88,10 +88,10 @@ SveltyCMS features native AI integration and an automation engine for complex wo
 
 Migrate data from external sources or scaffold new environments.
 
-**Namespace Aliases**: Both `/api/importer` and `/api/import-data` resolve to this handler.
+**Namespace Routing**: `/api/importer` and `/api/importers` route to `handleImporterRoutes` in `src/routes/api/[...path]/handlers/content-transfer.ts`. The deprecated `/api/import-data` alias and unimplemented `/api/importers/{validate,preview,jobs}` `501` stubs have been removed; use **`POST /api/migration/import`** for supported file uploads.
 
-- **Import Data**: `POST /api/import-data` — Bulk inserts entries into a collection.
-- **Smart Import**: `POST /api/importer/external` — Automatically maps and fetches data from external CMS platforms.
+- **Source Discovery**: `GET /api/importers/sources` — Lists supported import formats.
+- **File Upload / Smart Import**: `POST /api/migration/import` — Supported streaming import endpoint.
 
 ---
 

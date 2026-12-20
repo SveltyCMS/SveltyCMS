@@ -32,6 +32,7 @@ import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { safeRedirect } from "@utils/security/safe-redirect";
 import { saveAvatarImage } from "@utils/media/media-storage.server";
 // Auth
+import { isSecureCookieContext } from "@src/databases/auth/constants";
 import type { Actions, PageServerLoad } from "./$types";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -291,9 +292,10 @@ async function handleGoogleUser(
         const roles = await auth?.getAllRoles();
         const adminRole = roles?.find((r: any) => r.isAdmin);
         inviteRole = adminRole?._id || "admin";
-        tenantId = (cookies.get("__Host-demo_tenant_id") ||
-          cookies.get("demo_tenant_id") ||
-          generateUUID()) as DatabaseId;
+        const demoCookieName = isSecureCookieContext(url.protocol, url.hostname)
+          ? "__Host-demo_tenant_id"
+          : "demo_tenant_id";
+        tenantId = (cookies.get(demoCookieName) || generateUUID()) as DatabaseId;
       } else if (isTestOAuthMock) {
         inviteRole = url.searchParams.get("__test_role__") || "admin";
       } else {

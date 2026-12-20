@@ -14,7 +14,7 @@ import type {
   EntityCreate,
   ISystemAdapter,
   Job,
-  PaginationOption,
+  PaginationOptions,
   SystemVirtualFolder,
   Theme,
   Widget,
@@ -472,7 +472,7 @@ export class RelationalSystemModule implements ISystemAdapter {
     },
 
     list: async (
-      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+      options?: PaginationOptions & BaseQueryOptions & { status?: string; taskType?: string },
     ): Promise<DatabaseResult<Job[]>> => {
       return this.adapter.wrap(async () => {
         // Fail-closed under MT: pass tenantId or withSystemScope("scheduler"|"bootstrap")

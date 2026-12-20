@@ -126,11 +126,6 @@ export const INTERNAL_PATH_REGEX =
 export const STATIC_EXT_REGEX =
   /\.(?:svg|png|jpg|jpeg|gif|css|js|mjs|cjs|woff|woff2|ttf|eot|map|json|ico|pdf|txt|xml|webmanifest)$/i;
 
-/** @deprecated Split into INTERNAL_PATH_REGEX + STATIC_EXT_REGEX (anchored to prevent ReDoS).
- * Kept for backward compatibility — legacy single regex matching both internal paths and extensions. */
-export const STATIC_ASSET_REGEX =
-  /^\/(?:@vite\/client|@fs\/|src\/|node_modules\/|vite\/|_app|static|files\/|favicon\.ico|\.svelte-kit\/generated\/client\/nodes|.*\.(svg|png|jpg|jpeg|gif|css|js|woff|woff2|ttf|eot|map|json))/;
-
 // Locale prefixes are 2–5 letters (e.g. /en/setup). MUST NOT match reserved CMS
 // segments: `/api` is 3 letters and previously made /api/setup/* "public" via this
 // regex — enabling unauthenticated setup complete (CWE-306 admin takeover).

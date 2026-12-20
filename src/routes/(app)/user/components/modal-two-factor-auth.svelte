@@ -77,7 +77,6 @@ This component provides a user interface for managing 2FA settings:
 	import { logger } from '@utils/logger';
 	import { refreshAll } from '$app/navigation';
 	// Native UI Components & Stores
-	// getModalStore deprecated - use modalState from @utils/modal-state.svelte;
 	import TwoFactorVerifyModal from './two-factor-verify-modal.svelte';
 	import QrCode from '@components/ui/qr-code.svelte';
 

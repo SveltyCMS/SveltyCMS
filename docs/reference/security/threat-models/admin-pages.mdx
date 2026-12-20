@@ -50,9 +50,11 @@ when a supporting page changes.
 > names of widgets the scanner found but the database registry does not own
 > (60 s cached, computed only for `locals.isAdmin`). It is a name list, not a
 > capability grant. Activation is a separate POST that re-checks `isAdmin`
-> server-side, so the banner cannot enable anything the caller could not enable
-> through the existing widgets route. No admin page became reachable without
-> its previous page guard.
+> server-side, so the notification cannot enable anything the caller could not
+> enable through the existing widgets route. No admin page became reachable
+> without its previous page guard. _(Update: `pendingWidgets` now renders as a
+> persistent bottom-right warning toast via `pendingWidgetsToastId` rather than
+> an inline banner.)_
 
 > **Review 2026-12-12 (builder leave guard)** — the Collection Builder's
 > `beforeNavigate` prompt now compares the draft against a loaded baseline
@@ -84,6 +86,8 @@ when a supporting page changes.
 > browser asks before discarding. The widget-discovery banner now uses the
 > inherited body text colour on the warning wash — `text-warning-500` failed
 > 4.5:1 on the light surface in RTL. No page guard or permission changed.
+> _(Update: the inline widget-discovery banner has since been replaced by a
+> persistent bottom-right warning toast.)_
 
 > **Review 2026-12-12 (attribution gate + 404 boundary)** — the `(app)` layout
 > now exposes `canReadUsers` (the caller's `user:read` grant). The right sidebar

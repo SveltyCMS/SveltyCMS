@@ -193,16 +193,10 @@ export function initializeDarkMode(initialPreference?: ThemePreference) {
     logger.debug("[theme-store.svelte] suppressed error", error);
   }
 
-  // 6. Clean up old 'darkMode' cookie if it exists
-  if (document.cookie.includes("darkMode=")) {
-    document.cookie = "darkMode=; path=/; max-age=0";
-    logger.debug("[Theme Init] Cleaned up old darkMode cookie");
-  }
-
-  // 7. Listen for system preference changes (only if using 'system' preference)
+  // 6. Listen for system preference changes (only if using 'system' preference)
   setupSystemListener();
 
-  // 8. Sync theme preference changes across open admin tabs
+  // 7. Sync theme preference changes across open admin tabs
   ensureThemeSyncChannel();
 } /**
  * Apply dark mode state to DOM

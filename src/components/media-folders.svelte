@@ -207,7 +207,7 @@ Uses the same shared TreeView as collections:
 	let tree = $derived.by((): FolderNode[] => {
 		const root: FolderNode = {
 			id: 'root',
-			name: media_root_title(),
+			label: media_root_title(),
 			path: '/mediagallery',
 			icon: 'mdi:home-outline',
 			nodeType: 'folder',
@@ -232,7 +232,7 @@ Uses the same shared TreeView as collections:
 			const isPinned = pinnedStore.isPinned(f.id);
 			map.set(f.id, {
 				id: f.id,
-				name: f.name,
+				label: f.name,
 				path: `/mediagallery?folderId=${f.id}`,
 				parentId: f.parentId,
 				order: f.order,
@@ -624,7 +624,7 @@ Uses the same shared TreeView as collections:
 		{:else if tree.length > 0}
 			<!-- Single TreeView for full + compact — same UX as collections -->
 			<TreeView
-				nodes={tree}
+				items={tree}
 				selectedId={activeFolderId}
 				bind:expandedIds={folderExpanded}
 				compact={!isSidebarFull}
@@ -632,7 +632,7 @@ Uses the same shared TreeView as collections:
 				showBadges={false}
 				allowDragDrop={isEditMode}
 				{externalDrop}
-				onReorder={reorder}
+				onreorder={reorder}
 				ariaLabel="Media virtual folders"
 			/>
 		{:else}

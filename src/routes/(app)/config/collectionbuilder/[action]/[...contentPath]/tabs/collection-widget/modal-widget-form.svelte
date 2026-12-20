@@ -143,8 +143,6 @@
 		value: any;
 		/** Injected by DialogManager — prefer this over modalState.close for result payload */
 		close?: (result?: any) => void;
-		/** @deprecated DialogManager does not pass response; use close() */
-		response?: (r: any) => void;
 		roles?: Role[];
 	}
 

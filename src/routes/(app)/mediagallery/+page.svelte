@@ -870,11 +870,9 @@
 
 		// Register Keyboard Shortcuts
 		const unhotkeys = [
-			registerHotkey(
-				'mod+f',
-				() => document.getElementById('media-gallery-search')?.focus(),
-				'Focus Search'
-			),
+			registerHotkey('mod+f', () => document.getElementById('media-gallery-search')?.focus(), {
+				description: 'Focus Search'
+			}),
 			registerHotkey(
 				'mod+a',
 				() => {
@@ -885,7 +883,7 @@
 						filteredFiles.forEach((f) => selectedFiles.add(f._id as string));
 					}
 				},
-				'Select All'
+				{ description: 'Select All' }
 			),
 			registerHotkey(
 				'escape',
@@ -894,8 +892,7 @@
 					else if (globalSearchValue) globalSearchValue = '';
 					else if (isSelectionMode) isSelectionMode = false;
 				},
-				'Clear Selection/Search',
-				false
+				{ description: 'Clear Selection/Search', preventDefault: false }
 			),
 			registerHotkey(
 				'delete',
@@ -905,7 +902,7 @@
 						handleBulkDelete(filesToDelete);
 					}
 				},
-				'Delete Selected'
+				{ description: 'Delete Selected' }
 			)
 		];
 

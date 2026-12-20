@@ -454,18 +454,6 @@ class WidgetState {
       }
     }
   }
-  /**
-   * Compatibility alias for widget registry lookup.
-   * Used by benchmarks and legacy components.
-   */
-  getWidgetModule(name: string | { label: string }): WidgetFactory | undefined {
-    const widgetName = typeof name === "string" ? name : name.label;
-    // Normalize name to PascalCase if not found as-is
-    if (this.widgetFunctions[widgetName]) return this.widgetFunctions[widgetName] as WidgetFactory;
-
-    const pascalName = widgetName.charAt(0).toUpperCase() + widgetName.slice(1);
-    return this.widgetFunctions[pascalName] as WidgetFactory;
-  }
 }
 
 const widgetStateInstance = new WidgetState();

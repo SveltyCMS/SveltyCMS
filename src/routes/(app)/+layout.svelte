@@ -610,7 +610,10 @@ This layout provides the administrative shell, including sidebars and header con
 			enableInInputs: true
 		});
 
-		registerHotkey('escape', () => ui.closeGlobalSearch(), 'Close Overlays/Command Palette', false);
+		registerHotkey('escape', () => ui.closeGlobalSearch(), {
+			description: 'Close Overlays/Command Palette',
+			preventDefault: false
+		});
 
 		return () => {
 			if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {

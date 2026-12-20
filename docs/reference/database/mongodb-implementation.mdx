@@ -235,9 +235,11 @@ is provided by the SQL adapters (SQLite, PostgreSQL, MariaDB).
 
 Code that needs all-or-nothing writes must check
 `adapter.capabilities.supportsTransactions` (false for the default standalone Mongo
-connection) and fall back to ordered writes plus compensating cleanup. A
-`MongoTransactionModule` skeleton exists for replica-set deployments, but it is not wired
-into the default adapter.
+connection) and fall back to ordered writes plus compensating cleanup.
+`MongoTransactionModule` is instantiated lazily via `transactionModule` in
+`src/databases/mongodb/mongo-db-adapter.ts`, but `db.transaction()` returns
+`TRANSACTIONS_DISABLED` before calling it on standalone MongoDB (where
+`capabilities.supportsTransactions` is false).
 
 ---
 

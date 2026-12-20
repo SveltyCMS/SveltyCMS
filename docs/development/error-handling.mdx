@@ -268,7 +268,7 @@ Widgets integrate with the `validationStore` for field-level error handling. The
 ```
 // In widget input.svelte
 import { handleWidgetValidation } from "@widgets/widgetErrorHandler";
-import { validationStore } from "@stores/store.svelte";
+import { validationStore } from "@stores/validation-store.svelte";
 import { parse } from "valibot";
 
 async function validateInput() {

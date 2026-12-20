@@ -318,7 +318,6 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   entry("api:system-settings", "api", "System settings import/export endpoint."),
   entry("api:config-sync", "api", "Configuration sync endpoint."),
   entry("api:import", "api", "Full system import endpoint."),
-  entry("api:import-data", "api", "Collection import endpoint (/api/import-data)."),
   entry("api:system", "api", "System status endpoint (/api/system)."),
   entry("api:system/health", "api", "Public health-check endpoint."),
   entry("api:system/prewarm-route", "api", "Predictive preload route-warming endpoint."),

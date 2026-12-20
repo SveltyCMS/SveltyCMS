@@ -617,7 +617,8 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { logger } from "@utils/logger";
 
 import { registerPermission, hasPermissionWithRoles } from "@src/databases/auth/permissions";
-import { PermissionAction, PermissionType, type Role, type User } from "@src/databases/auth/types";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
+import type { Role, User } from "@src/databases/auth/types";
 
 // ---------------------------------------------------------------------------
 // Permission Registration

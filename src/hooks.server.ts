@@ -75,7 +75,6 @@ import {
 } from "./hooks/handle-collection-write-lane";
 import { isSimpleCollectionRead, tryCollectionReadLane } from "./hooks/handle-collection-read-lane";
 import { isSystemReady, overallState } from "@src/stores/system/state.svelte.ts";
-import { resetIdCounters } from "@utils/id-generator";
 import { handleApiError } from "@utils/error-handling";
 import {
   handleTurboPipeline,
@@ -1183,8 +1182,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   inFlightRequests++;
   attachRouteSpec(event);
-  // Reset per-request ID counters for deterministic SSR/hydration IDs
-  resetIdCounters();
   const traceHeader =
     process.env.SVELTY_TRACE === "1" ? event.request.headers.get("x-svelty-trace") : null;
   // 🔒 SECURITY: the header is only the per-request switch. Tracing itself must

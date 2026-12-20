@@ -25,7 +25,7 @@ import {
 import { hasCollaborationAccess } from "@src/services/collaboration/access";
 import { invalidatePermissionCache, registerPermission } from "@src/databases/auth/permissions";
 import type { Permission, Role, User } from "@src/databases/auth/types";
-import { PermissionAction, PermissionType } from "@src/databases/auth/types";
+import { PermissionAction, PermissionType } from "@src/databases/auth/permission-constants";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 
 const NOW = "2026-01-01T00:00:00Z" as ISODateString;

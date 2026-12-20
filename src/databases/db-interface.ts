@@ -89,17 +89,7 @@ export type {
   ApiKey,
 };
 
-/**
- * Pagination and Sorting Options
- * @deprecated Use PaginationOptions (plural) for new code. Kept for backwards compatibility.
- */
 type SortOption = { [key: string]: "asc" | "desc" } | [string, "asc" | "desc"][];
-export interface PaginationOption {
-  filter?: Record<string, unknown>;
-  limit?: number;
-  offset?: number;
-  sort?: SortOption;
-}
 
 export interface PaginationOptions {
   cursor?: string; // For cursor-based pagination (base64-encoded last item ID + sort value)
@@ -1399,7 +1389,7 @@ export interface ISystemAdapter {
       data: Partial<EntityCreate<Tenant>>,
     ): Promise<DatabaseResult<Tenant>>;
     delete(tenantId: DatabaseId): Promise<DatabaseResult<void>>;
-    list(options?: PaginationOption): Promise<DatabaseResult<Tenant[]>>;
+    list(options?: PaginationOptions): Promise<DatabaseResult<Tenant[]>>;
   };
   themes: {
     setupThemeModels(options?: BaseQueryOptions): Promise<void>;
@@ -1453,7 +1443,7 @@ export interface ISystemAdapter {
     getById(jobId: DatabaseId, options?: BaseQueryOptions): Promise<DatabaseResult<Job | null>>;
     getNextReady(limit?: number, options?: BaseQueryOptions): Promise<DatabaseResult<Job[]>>;
     list(
-      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+      options?: PaginationOptions & BaseQueryOptions & { status?: string; taskType?: string },
     ): Promise<DatabaseResult<Job[]>>;
     count(
       filter?: Record<string, unknown>,
@@ -1774,10 +1764,7 @@ export interface IDBAdapter {
   configureReplicas?(urls: string[] | string): void;
 }
 
-// Type aliases for backward compatibility (Consider migrating away from dbInterface to DatabaseAdapter)
 export type DatabaseAdapter = IDBAdapter;
-/** @deprecated use `DatabaseAdapter` or `IDBAdapter` to match standard PascalCase conventions */
-export type dbInterface = IDBAdapter;
 
 export interface FolderContents {
   mediaFiles: Array<{

@@ -34,10 +34,9 @@ export {
 // Export safe constants
 export { generateRandomToken, generateTokenWithExpiry, SESSION_COOKIE_NAME } from "./constants";
 export type { TwoFactorSetupResponse, TwoFactorVerificationResult } from "./two-factor-auth";
+export type { PermissionAction, PermissionType } from "./permission-constants";
 export type {
   Permission,
-  PermissionAction,
-  PermissionType,
   Role,
   RolePermissions,
   Session,

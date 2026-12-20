@@ -111,7 +111,12 @@ tags:
 - **Integration wall-time**: consolidate remaining `prepareAuthenticatedContext` sites, remove redundant `cleanupTestDatabase()` hooks, move hermetic suites to unit, collapse SQL adapter smokes into one engine-parameterized contract, and replace remaining fixed sleeps with condition waits.
 
 - **Design decision — brand palette vs WCAG AA**: `--color-primary-500` cannot serve as text (1.58:1) or white-on-fill (1.94:1); darken the ramp or amend the status-shade contract before the Auth & Branding audit can go green.
-- **TypeScript 7 blocker**: stay on 6.0.3. `svelte-check@4.8` peers on `^7.1.0` (Dependabot's 7.0.2 PR is unsatisfiable and is ignored below 7.1), and `run-typecheck` / ts-morph still use the TS 6 compiler API; revisit at 7.1+.
+- **TypeScript 7 blocker**: stay on `typescript@6.0.3` for now. `svelte-check@4.8.1` already peers on `typescript@^7.1.0` (with `@sveltejs/ts-content-mapper` and `"contentMappers"` in `tsconfig.json`), so `svelte-check` is no longer the blocker. A full drop-in upgrade from `6.0.3` → `7.1.2` is still blocked by:
+  - open [`dsherret/ts-morph#1725`](https://github.com/dsherret/ts-morph/pull/1725) (linked to `#1621`; latest published `ts-morph` is still `28.0.0`),
+  - `scripts/check/run-typecheck.ts` spawning `node_modules/typescript/lib/tsc.js` (`7.1.2` ships `bin/tsc` only),
+  - `package.json` `overrides.typescript` pin (`"6.0.3"`),
+  - 10 value-importing TS 6 root `"typescript"` compiler-API callers (3 in `src/`: `collectionbuilder.server.ts`, `schema-ast.ts`, `transformers.ts`; 7 in `scripts/`: `analyze-linkmap.ts`, `check-lockfile-sync.ts`, `lint-global-timers.ts`, `lint-silent-catch.ts`, `lint-tenant-scope.ts`, `lint-transient-classification.ts`, `scan-security-risk.ts`; plus type-only `compile.ts`).
+  - Side-by-side option while waiting on `ts-morph`: install `@typescript/native@npm:typescript@^7.1` + `@sveltejs/ts-content-mapper` and run `svelte-check --tsgo`.
 
 ---
 

@@ -70,7 +70,6 @@ const HANDLER_FN: Record<string, string> = {
   webhooks: "handleWebhookRoutes",
   "system-webhooks": "handleWebhookRoutes",
   "system-virtual-folder": "handleSystemVirtualFolderRoutes",
-  systemVirtualFolder: "handleSystemVirtualFolderRoutes",
   version: "handleVersionRoutes",
   graphql: "handleGraphqlRoutes",
   "system-jobs": "handleSystemJobRoutes",
@@ -81,14 +80,12 @@ const HANDLER_FN: Record<string, string> = {
   importers: "handleImporterRoutes",
   backups: "handleBackupRoutes",
   "content-sync": "handleContentSyncRoutes",
-  "import-data": "handleImporterRoutes",
   config_sync: "handleConfigRoutes",
   "config-sync": "handleConfigRoutes",
   gdpr: "handleGdprRoutes",
   commerce: "handleCommerceRoutes",
   stripe: "handleStripeRoutes",
   "remote-video": "handleUtilityRoutes",
-  remoteVideo: "handleUtilityRoutes",
   seo: "handleUtilityRoutes",
   chat: "handleAiRoutes",
   forms: "handleFormsRoutes",
@@ -179,15 +176,11 @@ function fileReferencesNamespace(
       "content-import",
       "migrations",
       "importers",
-      "import-data",
       "backups",
       "content-sync",
     ]),
     "tests/unit/api/automation-security.test.ts": new Set(["system-jobs"]),
-    "tests/unit/api/media-security.test.ts": new Set([
-      "system-virtual-folder",
-      "systemVirtualFolder",
-    ]),
+    "tests/unit/api/media-security.test.ts": new Set(["system-virtual-folder"]),
     "tests/unit/api/bulk-delete-guard.test.ts": new Set(["trash"]),
     "tests/unit/api/dispatcher-security-matrix.test.ts": new Set(["logs", "debug", "scim"]),
   };
@@ -279,7 +272,6 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
     "tests/integration/api/webhooks.test.ts",
   ],
   "system-virtual-folder": ["tests/unit/api/media-security.test.ts"],
-  systemVirtualFolder: ["tests/unit/api/media-security.test.ts"],
 
   // Tokens / keys
   token: ["tests/unit/api/token.test.ts", "tests/integration/api/token.test.ts"],
@@ -309,7 +301,6 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   debug: ["tests/unit/api/dispatcher-security-matrix.test.ts"],
   "openapi.json": ["tests/unit/api/openapi.test.ts", "tests/integration/api/openapi.test.ts"],
   "remote-video": ["src/widgets/custom/remote-video/tests/remote-video.test.ts"],
-  remoteVideo: ["src/widgets/custom/remote-video/tests/remote-video.test.ts"],
   seo: ["tests/unit/api/dispatcher-security-matrix.test.ts"],
 
   // Enterprise
@@ -326,7 +317,6 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   "content-import": ["tests/unit/api/export-import-security.test.ts"],
   migrations: ["tests/unit/api/export-import-security.test.ts"],
   importers: ["tests/unit/api/export-import-security.test.ts"],
-  "import-data": ["tests/unit/api/export-import-security.test.ts"],
   backups: ["tests/unit/api/export-import-security.test.ts"],
   "content-sync": ["tests/unit/api/export-import-security.test.ts"],
 

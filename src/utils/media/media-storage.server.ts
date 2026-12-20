@@ -185,7 +185,6 @@ export async function deleteFile(url: string): Promise<void> {
 }
 
 /** Alias for backward compatibility */
-export const moveMediaToTrash = deleteFile;
 export const saveAvatarImage = saveAvatar;
 export const saveFileToDisk = saveFile;
 export const saveResizedImages = saveResized;

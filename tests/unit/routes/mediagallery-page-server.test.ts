@@ -49,7 +49,6 @@ vi.mock("@src/utils/media/media-service.server", () => ({
 
 vi.mock("@utils/media/media-storage.server", () => ({
   getImageSizes: vi.fn().mockReturnValue({}),
-  moveMediaToTrash: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@utils/media/media-utils", () => ({

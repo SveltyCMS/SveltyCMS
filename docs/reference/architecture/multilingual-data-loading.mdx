@@ -123,8 +123,8 @@ The language switcher dropdown:
 ```
 <!-- Best practice: Use anchor tags with preloading -->
 <script lang="ts">
-	import { contentLanguage } from '@stores/store.svelte';
-	import { page } from '$app/stores';
+	import { contentLanguage } from '@stores/locale-store.svelte';
+	import { page } from '$app/state';
 
 	function handleLanguageChange(selectedLanguage: Locale): void {
 		contentLanguage.set(selectedLanguage);
@@ -132,10 +132,10 @@ The language switcher dropdown:
 	}
 
 	function getLanguageUrl(selectedLanguage: Locale): string {
-		const currentPath = $page.url.pathname;
+		const currentPath = page.url.pathname;
 		const pathParts = currentPath.split('/').filter(Boolean);
 		pathParts[0] = selectedLanguage;
-		return '/' + pathParts.join('/') + $page.url.search;
+		return '/' + pathParts.join('/') + page.url.search;
 	}
 </script>
 
@@ -160,10 +160,10 @@ async function handleLanguageChange(selectedLanguage: Locale): Promise<void> {
   isOpen = false;
 
   // Navigate to new URL with updated language
-  const currentPath = $page.url.pathname;
+  const currentPath = page.url.pathname;
   const pathParts = currentPath.split("/").filter(Boolean);
   pathParts[0] = selectedLanguage;
-  const newPath = "/" + pathParts.join("/") + $page.url.search;
+  const newPath = "/" + pathParts.join("/") + page.url.search;
 
   // SvelteKit navigation with SSR reload
   await goto(newPath, { invalidateAll: true });

@@ -23,9 +23,9 @@ This component is self-contained — it reads all state from global stores.
 
 | Reactive Dependency              | Source                                | Purpose                       |
 | -------------------------------- | ------------------------------------- | ----------------------------- |
-| `contentLanguage`                | `@src/stores/store.svelte`            | Current active language       |
+| `contentLanguage`                | `@src/stores/locale-store.svelte`     | Current active language       |
 | `collection` / `collectionValue` | `@src/stores/collection-store.svelte` | Current entry and schema      |
-| `translationProgress`            | `@src/stores/store.svelte`            | Per-language completion stats |
+| `translationProgress`            | `@src/stores/locale-store.svelte`     | Per-language completion stats |
 | `mode`                           | `@src/stores/collection-store.svelte` | View vs. Edit mode            |
 | `publicEnv`                      | `@src/stores/global-settings.svelte`  | Available content languages   |
 

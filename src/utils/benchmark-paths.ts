@@ -25,7 +25,6 @@ export const USER_COLLECTIONS_DIR = paths.collections;
 export const BENCHMARK_COLLECTIONS_DIR = paths.benchmark.collections;
 export const USER_COMPILED_DIR = paths.compiledCollections;
 export const BENCHMARK_COMPILED_DIR = paths.benchmark.compiled;
-export const LEGACY_COMPILED_BENCHMARK_DIRS = ["nested", "batch_bench"] as const;
 
 export interface BenchmarkWorkspace {
   name: string;

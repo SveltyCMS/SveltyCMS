@@ -548,7 +548,9 @@ describe("Core UI Primitives: Button & Modal (real Chromium layout, focus & keyb
       expect(dialog!.open).toBe(true);
       expect(dialog!.getAttribute("role")).toBe("dialog");
       expect(dialog!.getAttribute("aria-modal")).toBe("true");
-      expect(dialog!.getAttribute("aria-label")).toBe("Publish settings");
+      const labelledBy = dialog!.getAttribute("aria-labelledby");
+      expect(labelledBy).toBeTruthy();
+      expect(document.getElementById(labelledBy!)?.textContent?.trim()).toBe("Publish settings");
       expect(onopen).toHaveBeenCalledTimes(1);
 
       const rect = dialog!.getBoundingClientRect();

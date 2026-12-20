@@ -9,7 +9,7 @@
  * - Create, list, activate, delete named themes
  * - Save/load per-theme admin config (density, variant, features, custom CSS)
  * - Custom CSS sanitization
- * - Skeleton.dev preset import
+ * - Theme preset import
  * - Tenant-aware storage
  */
 

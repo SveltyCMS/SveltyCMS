@@ -151,7 +151,6 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleSystemVirtualFolderRoutes",
     permission: MEDIA_VFS_RWD,
     tenantScoped: false,
-    aliases: ["systemVirtualFolder"],
   },
 
   // ── Dashboard & Preferences ────────────────────────────────────────────────
@@ -328,13 +327,6 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     permission: CONTENT_IMPORT_RW,
     tenantScoped: true,
   },
-  // Deprecated alias
-  "import-data": {
-    handler: "content-transfer",
-    fn: "handleImporterRoutes",
-    permission: "config:importexport",
-    tenantScoped: false,
-  },
   migrations: {
     handler: "migrations",
     fn: "handleMigrationRoutes",
@@ -410,7 +402,6 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleUtilityRoutes",
     permission: "collection:read",
     tenantScoped: false,
-    aliases: ["remoteVideo"],
   },
   debug: {
     handler: "utility",

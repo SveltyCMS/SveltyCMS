@@ -32,7 +32,7 @@ Advanced permission management interface with bulk actions and presets.
 	import FloatingInput from '@components/ui/floating-input.svelte';
 	import Select from '@components/ui/select.svelte';
 	import type { Role } from '@src/databases/auth/types';
-	import { PermissionAction } from '@src/databases/auth/types';
+	import { PermissionAction } from '@src/databases/auth/permission-constants';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { onMount } from 'svelte';
 	import { fade, slide } from 'svelte/transition';

@@ -1,25 +1,25 @@
 {
   "version": 1,
   "summary": {
-    "generatedAt": "2026-12-20T19:31:22.387Z",
+    "generatedAt": "2026-12-20T19:46:06.896Z",
     "totalFiles": 1661,
-    "totalLoc": 488745,
-    "totalBytes": 16740861,
-    "runtimeEdgeCount": 7199,
-    "typeEdgeCount": 1360,
-    "barrelCount": 7,
+    "totalLoc": 488598,
+    "totalBytes": 16736091,
+    "runtimeEdgeCount": 7198,
+    "typeEdgeCount": 1361,
+    "barrelCount": 6,
     "passThroughBarrelCount": 0,
-    "reExportBridgeCount": 1,
+    "reExportBridgeCount": 0,
     "microFileCount": 270,
     "singleCallerCount": 549,
     "sameDirUntestedSingleCallerCount": 10,
     "orphanFileCount": 9,
     "unusedRuntimeExportCount": 1,
-    "testOnlyRuntimeExportCount": 617,
+    "testOnlyRuntimeExportCount": 611,
     "runtimeCycleCount": 0,
     "clientServerLeakCount": 0,
-    "clientReachableFiles": 468,
-    "clientReachableKB": 4383,
+    "clientReachableFiles": 467,
+    "clientReachableKB": 4368,
     "byArea": {
       "src/hooks.client.ts": {
         "files": 1,
@@ -30,7 +30,7 @@
       },
       "src/hooks.server.ts": {
         "files": 1,
-        "loc": 1372,
+        "loc": 1369,
         "microFiles": 0,
         "barrels": 0,
         "singleCallers": 0
@@ -51,7 +51,7 @@
       },
       "src/utils": {
         "files": 253,
-        "loc": 53085,
+        "loc": 53050,
         "microFiles": 39,
         "barrels": 1,
         "singleCallers": 72
@@ -72,7 +72,7 @@
       },
       "src/stores": {
         "files": 23,
-        "loc": 7985,
+        "loc": 7967,
         "microFiles": 3,
         "barrels": 0,
         "singleCallers": 3
@@ -93,7 +93,7 @@
       },
       "src/routes": {
         "files": 364,
-        "loc": 124031,
+        "loc": 123984,
         "microFiles": 55,
         "barrels": 0,
         "singleCallers": 154
@@ -121,9 +121,9 @@
       },
       "src/databases": {
         "files": 158,
-        "loc": 78415,
+        "loc": 78393,
         "microFiles": 7,
-        "barrels": 2,
+        "barrels": 1,
         "singleCallers": 65
       },
       "src/content": {
@@ -135,7 +135,7 @@
       },
       "src/components": {
         "files": 223,
-        "loc": 53846,
+        "loc": 53824,
         "microFiles": 41,
         "barrels": 9,
         "singleCallers": 97
@@ -155,7 +155,6 @@
     "publicApiBarrelPaths": [
       "src/components/ui/tabs/index.ts",
       "src/content/index.ts",
-      "src/databases/auth/types.ts",
       "src/plugins/index.ts",
       "src/plugins/smart-importer/parsers/index.ts",
       "src/services/sdk/index.ts",

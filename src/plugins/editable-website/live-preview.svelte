@@ -564,7 +564,7 @@
 					title="Toggle Click-to-Edit"
 					aria-label="Toggle Click-to-Edit"
 					size="sm"
-					class={visualEditingEnabled ? '' : 'preset-soft-surface'}
+					class={visualEditingEnabled ? '' : 'bg-(--admin-bg-chip) text-(--admin-text-body)'}
 				>
 					<iconify-icon icon="mdi:cursor-default-click" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Visual Edit</span>

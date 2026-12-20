@@ -70,15 +70,14 @@ with interactive focal point adjustment that persists to the server.
 			() => {
 				if (show) handleSave();
 			},
-			'Save focal point from aspect preview'
+			{ description: 'Save focal point from aspect preview' }
 		);
 		registerHotkey(
 			'escape',
 			() => {
 				if (show) handleClose();
 			},
-			'Close aspect preview',
-			false
+			{ description: 'Close aspect preview', preventDefault: false }
 		);
 	});
 

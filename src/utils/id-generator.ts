@@ -128,11 +128,3 @@ export function generateId(prefix = "id"): string {
 
   return `${safePrefix}-${count}`;
 }
-
-/**
- * Resets the global ID counters.
- * @deprecated Use initIdGenerator() in +layout.svelte instead for true SSR request isolation.
- */
-export function resetIdCounters(): void {
-  _global.__ID_GLOBAL_MAP.clear();
-}

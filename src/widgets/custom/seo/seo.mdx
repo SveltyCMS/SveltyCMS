@@ -937,7 +937,7 @@ export const load: PageServerLoad = async ({ params }) => {
 ```svelte
 <!-- +page.svelte -->
 <script lang="ts">
-  export let data;
+  let { data } = $props();
   const { post, seo } = data;
 </script>
 

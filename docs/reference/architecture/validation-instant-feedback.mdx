@@ -421,7 +421,8 @@ export const validationStore = (() => {
 
 ```
 <script lang="ts">
-	import { validationStore } from '@stores/store.svelte';
+	import { Button } from '@components/ui';
+	import { validationStore } from '@stores/validation-store.svelte';
 
 	// ✅ Simple reactivity - just watch the scoreboard
 	let isFormValid = $derived(validationStore.isValid);
@@ -438,15 +439,15 @@ export const validationStore = (() => {
 	}
 </script>
 
-<button
-	type="button"
+<Button
+	variant="primary"
 	onclick={saveData}
 	disabled={!isFormValid || !canWrite}
-	class={["variant-filled-primary btn", !isFormValid && "opacity-50 cursor-not-allowed"]}
+	class={!isFormValid ? 'opacity-50 cursor-not-allowed' : ''}
 	title={isFormValid ? 'Save changes' : 'Please fix validation errors before saving'}
 >
 	Save
-</button>
+</Button>
 ```
 
 **Visual States:**
@@ -463,10 +464,10 @@ export const validationStore = (() => {
 **File:** `tests/unit/widgets/`
 
 ```
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect } from "vitest";
 import { mount } from "@testing-library/svelte";
 import input from "@widgets/core/input/input.svelte";
-import { validationStore } from "@stores/store.svelte";
+import { validationStore } from "@stores/validation-store.svelte";
 
 describe("Input Widget - Instant Validation", () => {
   it("should validate required field on mount", async () => {

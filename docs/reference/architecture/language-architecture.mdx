@@ -32,13 +32,13 @@ graph TB
     subgraph "System Language (UI)"
         ParaglideJS[ParaglideJS]
         UIMessages[messages.js]
-        SystemLang[app.systemLanguage]
+        SystemLang[locale.systemLanguage]
         AdminInterface[Admin Interface]
     end
 
     subgraph "Content Language (Data)"
         DynamicSettings[System Settings]
-        ContentLang[app.contentLanguage]
+        ContentLang[locale.contentLanguage]
         WidgetSystem[Widget System]
         Database[(Database)]
     end
@@ -152,7 +152,7 @@ src/paraglide/                # Generated — do not edit
 ```
 <script lang="ts">
 	import * as m from '@src/paraglide/messages';
-	import { app } from '@stores/store.svelte';
+	import { locale } from '@stores/locale-store.svelte';
 
 	let userName = 'Alice';
 </script>
@@ -260,11 +260,11 @@ let _contentLanguage = $state<Locale>(initialContentLanguage);
 ```
 <!-- translation-status.svelte - Recommended: Anchor tag dropdown -->
 <script lang="ts">
-	import { app } from '@stores/store.svelte';
+	import { locale } from '@stores/locale-store.svelte';
 
 	function handleLanguageChange(newLang: string) {
 		// Update singleton (syncs with server on navigation)
-		app.contentLanguage = newLang;
+		locale.contentLanguage = newLang;
 	}
 </script>
 
@@ -275,7 +275,7 @@ let _contentLanguage = $state<Locale>(initialContentLanguage);
 		data-sveltekit-preload-data="hover"
 		data-sveltekit-reload
 		onclick={() => handleLanguageChange(lang)}
-		class={{ active: lang === app.contentLanguage }}>
+		class={{ active: lang === locale.contentLanguage }}>
 		{lang.toUpperCase()}
 	</a>
 {/each}
@@ -283,10 +283,10 @@ let _contentLanguage = $state<Locale>(initialContentLanguage);
 <!-- Alternative: Programmatic navigation for complex dropdowns -->
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
-	import { app } from '@stores/store.svelte';
+	import { locale } from '@stores/locale-store.svelte';
 
 	async function switchLanguage(newLang: string) {
-		app.contentLanguage = newLang;
+		locale.contentLanguage = newLang;
 
 		// Use goto() when you need special navigation options
 		await goto(`/${newLang}/${collectionPath}`, { invalidateAll: true });
@@ -295,7 +295,7 @@ let _contentLanguage = $state<Locale>(initialContentLanguage);
 
 <select onchange={(e) => switchLanguage(e.currentTarget.value)}>
 	{#each AVAILABLE_CONTENT_LANGUAGES as lang}
-		<option value={lang} selected={lang === app.contentLanguage}>
+		<option value={lang} selected={lang === locale.contentLanguage}>
 			{lang.toUpperCase()}
 		</option>
 	{/each}
@@ -331,15 +331,15 @@ export async function load({ params }) {
 ```
 <!-- +page.svelte -->
 <script lang="ts">
-	import { contentLanguage } from '@stores/store.svelte';
+	import { contentLanguage } from '@stores/locale-store.svelte';
 
 	let { data } = $props();
 	let serverContentLanguage = $derived(data.contentLanguage);
 
 	// Keep client store in sync with URL/server
 	$effect(() => {
-		if (serverContentLanguage !== app.contentLanguage) {
-			app.contentLanguage = serverContentLanguage;
+		if (serverContentLanguage !== contentLanguage.value) {
+			contentLanguage.set(serverContentLanguage);
 		}
 	});
 </script>
@@ -552,7 +552,7 @@ Widgets always work with the normalized format, regardless of database:
 ```
 <!-- src/widgets/core/input/input.svelte -->
 <script lang="ts">
-	import { app } from '@stores/store.svelte';
+	import { locale } from '@stores/locale-store.svelte';
 	import { DEFAULT_CONTENT_LANGUAGE } from '@src/utils/constants';
 
 	interface Props {
@@ -563,7 +563,7 @@ Widgets always work with the normalized format, regardless of database:
 	let { field, value = $bindable() }: Props = $props();
 
 	// Determine which language to display
-	const _language = $derived(field.translated ? app.contentLanguage : DEFAULT_CONTENT_LANGUAGE);
+	const _language = $derived(field.translated ? locale.contentLanguage : DEFAULT_CONTENT_LANGUAGE);
 
 	// Extract language-specific value
 	const safeValue = $derived(
@@ -618,7 +618,7 @@ Widgets always work with the normalized format, regardless of database:
 1. User clicks language dropdown
 2. Selects "DE" (German)
 3. URL changes to `/de/blog-posts`
-4. `app.contentLanguage = 'de'`
+4. `locale.contentLanguage = 'de'`
 5. Server reloads with `contentLanguage: 'de'`
 6. Same entry shows EMPTY fields (no German yet)
 7. User enters German text:
@@ -677,7 +677,7 @@ Same process:
 The `translation-status` component shows completion percentage:
 
 ```
-<translation-status entry={currentEntry} availableLanguages={['en', 'de', 'fr', 'es']} currentLanguage={app.contentLanguage} />
+<translation-status entry={currentEntry} availableLanguages={['en', 'de', 'fr', 'es']} currentLanguage={locale.contentLanguage} />
 
 <!-- Displays:
   EN: 100% ✅ (3/3 translated fields filled)
@@ -744,7 +744,7 @@ if (!AVAILABLE_CONTENT_LANGUAGES.includes(params.language)) {
 **5. Use Derived Values in Widgets:**
 
 ```
-const _language = $derived(field.translated ? app.contentLanguage : DEFAULT_CONTENT_LANGUAGE);
+const _language = $derived(field.translated ? locale.contentLanguage : DEFAULT_CONTENT_LANGUAGE);
 ```
 
 ### ❌ DON'T:
@@ -753,14 +753,14 @@ const _language = $derived(field.translated ? app.contentLanguage : DEFAULT_CONT
 
 ```
 const title = value.en; // ❌ Hardcoded language
-const title = value[app.contentLanguage]; // ✅ Dynamic
+const title = value[locale.contentLanguage]; // ✅ Dynamic
 ```
 
 **2. Don't Mix UI and Content Languages:**
 
 ```
 // ❌ WRONG: Using contentLanguage for UI text
-<button>{app.contentLanguage === 'en' ? 'Save' : 'Speichern'}</button>
+<button>{locale.contentLanguage === 'en' ? 'Save' : 'Speichern'}</button>
 
 // ✅ CORRECT: Use ParaglideJS messages
 <button>{m.save_button()}</button>
@@ -1071,7 +1071,7 @@ graph TD
 ```
 <script lang="ts">
 	import * as m from '@paraglide/messages'; // systemLanguage for UI
-	import { contentLanguage } from '@stores/store.svelte'; // for sync only
+	import { contentLanguage } from '@stores/locale-store.svelte'; // for sync only
 
 	// Sync contentLanguage from server data
 	$effect(() => {
@@ -1145,7 +1145,7 @@ graph TD
 
 ```
 <script lang="ts">
-	import { contentLanguage } from '@stores/store.svelte'; // For DATA
+	import { contentLanguage } from '@stores/locale-store.svelte'; // For DATA
 	import { publicEnv } from '@stores/global-settings.svelte';
 
 	// Determine language for THIS field's data

@@ -329,7 +329,7 @@ const SUITE_RULES: SuiteRule[] = [
       "src/databases/postgresql/**",
       "src/databases/mariadb/**",
       "src/databases/db.ts",
-      "src/databases/dbInterface.ts",
+      "src/databases/db-interface.ts",
     ],
     // List individual files (not contract.test.ts / tenant-isolation.test.ts — they need preview server on :4173)
     command:

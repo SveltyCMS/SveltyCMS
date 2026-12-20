@@ -13,7 +13,7 @@ import type {
   ISystemAdapter,
   Job,
   MediaItem,
-  PaginationOption,
+  PaginationOptions,
   QueryFilter,
   SystemVirtualFolder,
   Tenant,
@@ -63,14 +63,14 @@ interface MongoSystemMethodsBundle {
     getById(id: DatabaseId): Promise<DatabaseResult<Tenant | null>>;
     update(id: DatabaseId, data: Partial<EntityCreate<Tenant>>): Promise<DatabaseResult<Tenant>>;
     delete(id: DatabaseId): Promise<DatabaseResult<void>>;
-    list(options?: PaginationOption & BaseQueryOptions): Promise<DatabaseResult<Tenant[]>>;
+    list(options?: PaginationOptions & BaseQueryOptions): Promise<DatabaseResult<Tenant[]>>;
   };
   jobs: {
     create(job: EntityCreate<Job>): Promise<DatabaseResult<Job>>;
     getById(id: DatabaseId, options?: BaseQueryOptions): Promise<DatabaseResult<Job | null>>;
     getNextReady(limit?: number, options?: BaseQueryOptions): Promise<DatabaseResult<Job[]>>;
     list(
-      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+      options?: PaginationOptions & BaseQueryOptions & { status?: string; taskType?: string },
     ): Promise<DatabaseResult<Job[]>>;
     count(filter?: Record<string, unknown>): Promise<DatabaseResult<number>>;
     update(
@@ -866,7 +866,7 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
     update: async (id: DatabaseId, data: Partial<EntityCreate<Tenant>>) =>
       (await this._getMethods()).tenants.update(id, data),
     delete: async (id: DatabaseId) => (await this._getMethods()).tenants.delete(id),
-    list: async (options?: PaginationOption & BaseQueryOptions) =>
+    list: async (options?: PaginationOptions & BaseQueryOptions) =>
       (await this._getMethods()).tenants.list(options),
   };
 
@@ -976,7 +976,7 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
     getNextReady: async (limit?: number, options?: BaseQueryOptions) =>
       (await this._getMethods()).jobs.getNextReady(limit, options),
     list: async (
-      options?: PaginationOption & BaseQueryOptions & { status?: string; taskType?: string },
+      options?: PaginationOptions & BaseQueryOptions & { status?: string; taskType?: string },
     ) => (await this._getMethods()).jobs.list(options),
     count: async (filter?: Record<string, unknown>) =>
       (await this._getMethods()).jobs.count(filter),

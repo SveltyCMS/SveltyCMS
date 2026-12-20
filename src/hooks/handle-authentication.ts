@@ -1214,13 +1214,7 @@ function getDemoTTLSeconds(): number {
 }
 
 function readDemoTenantCookie(cookies: RequestEvent["cookies"], isSecure: boolean): string | null {
-  const cookieName = getDemoTenantCookieName(isSecure);
-  return (
-    cookies.get(cookieName) ||
-    // Also check the unprefixed variant for backward compat
-    (!isSecure ? null : cookies.get("demo_tenant_id")) ||
-    null
-  );
+  return cookies.get(getDemoTenantCookieName(isSecure)) || null;
 }
 
 /**

@@ -16,7 +16,6 @@
  *   Value usage (`item.type === MediaType.Image`) is unchanged.
  * - `MediaRemoteVideo` lost `path`/`size`/`hash`/`mimeType`. Existing rows with those
  *   fields: migrate or set a `storage` field so the DB adapter can handle the split.
- * - `user` is deprecated → use `createdBy`. Both present for legacy compat.
  */
 
 import type { CmsMediaMetadata, DatabaseId, ISODateString } from "@src/databases/db-interface";
@@ -110,9 +109,6 @@ export interface MediaBase extends AuditedEntity {
   metadata: CmsMediaMetadata;
   thumbnails?: ThumbnailSet;
   versions?: MediaVersion[];
-
-  /** @deprecated Use `createdBy` (inherited from AuditedEntity). */
-  user: DatabaseId;
 }
 
 export interface StoredMediaBase extends MediaBase {

@@ -46,7 +46,7 @@ test("Check language selection updates UI text", async ({ page }) => {
   await dismissCookieConsent(page);
 
   // Language selector is core chrome on the login landing state — hard assert.
-  const languageTrigger = page.locator('.language-selector [role="button"]').first();
+  const languageTrigger = page.locator(".language-selector button").first();
   await expect(languageTrigger, "Language selector must be present on the login page").toBeVisible({
     timeout: 10_000,
   });

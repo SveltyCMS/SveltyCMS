@@ -103,7 +103,7 @@ None (TreeView has its own keyboard navigation)
 					handleSave();
 				}
 			},
-			'Save collection structure'
+			{ description: 'Save collection structure' }
 		);
 
 		registerHotkey(
@@ -121,7 +121,7 @@ None (TreeView has its own keyboard navigation)
 				// slop:suppress — keyboard-hotkey fallback navigation (no anchor target to preload)
 				goto(newCollectionHref);
 			},
-			'New collection'
+			{ description: 'New collection' }
 		);
 	});
 

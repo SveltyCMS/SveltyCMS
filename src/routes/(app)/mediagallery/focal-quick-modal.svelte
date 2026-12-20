@@ -134,15 +134,14 @@ and rule-of-thirds grid overlay.
 				() => {
 					if (show) handleSave();
 				},
-				'Save focal point'
+				{ description: 'Save focal point' }
 			),
 			registerHotkey(
 				'escape',
 				() => {
 					if (show) handleClose();
 				},
-				'Cancel focal point adjustment',
-				false
+				{ description: 'Cancel focal point adjustment', preventDefault: false }
 			)
 		];
 		return () => {

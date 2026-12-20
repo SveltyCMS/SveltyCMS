@@ -8,14 +8,6 @@
 
 import type { ISODateString, DatabaseId, FieldDefinition, BaseEntity } from "@src/content/types";
 
-// Re-export client-safe constants from the dedicated file
-// This preserves backward compatibility for all existing server-side consumers
-export { PermissionAction, PermissionType } from "./permission-constants";
-export type {
-  PermissionAction as PermissionActionType,
-  PermissionType as PermissionTypeType,
-} from "./permission-constants";
-
 // User Interface
 export interface User extends BaseEntity {
   activeSessions?: number; // Number of active sessions

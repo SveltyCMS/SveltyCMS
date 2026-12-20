@@ -38,8 +38,8 @@ describe("image editor shortcuts", () => {
   it("keeps Mod+0 and a bare 0 on different actions", () => {
     let fit = 0;
     let angle = 0;
-    const stopFit = registerHotkey("mod+0", () => (fit += 1), "Fit image");
-    const stopAngle = registerHotkey("0", () => (angle += 1), "Reset rotation");
+    const stopFit = registerHotkey("mod+0", () => (fit += 1), { description: "Fit image" });
+    const stopAngle = registerHotkey("0", () => (angle += 1), { description: "Reset rotation" });
     try {
       press("0");
       expect(angle).toBe(1);
@@ -60,8 +60,7 @@ describe("image editor shortcuts", () => {
       () => {
         removed += 1;
       },
-      "Delete selection",
-      false,
+      { description: "Delete selection", preventDefault: false },
     );
     try {
       press("Backspace");
@@ -78,7 +77,7 @@ describe("image editor shortcuts", () => {
     // engine maps KeyboardEvent.key "Escape" to "esc", so the combo must
     // normalize to the same token or the close key is dead.
     let closed = 0;
-    const stop = registerHotkey("escape", () => (closed += 1), "Close editor");
+    const stop = registerHotkey("escape", () => (closed += 1), { description: "Close editor" });
     try {
       press("Escape");
       expect(closed).toBe(1);
@@ -104,7 +103,7 @@ describe("image editor shortcuts", () => {
         event.stopPropagation();
         handled = true;
       },
-      "Close editor",
+      { description: "Close editor" },
     );
     const child = document.createElement("div");
     document.body.appendChild(child);
