@@ -403,12 +403,19 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
   dbPluginRegistry.register({
     id: "theme-sync",
     dependencies: ["base"],
-    initialize: async () => {
+    initialize: async (adapter) => {
       try {
         const { syncAllThemeFiles } = await import("@src/services/core/theme-file-sync");
         await syncAllThemeFiles();
       } catch (err) {
         logger.warn("[DB Init] Theme file sync failed (non-fatal):", err);
+      }
+      try {
+        const { ThemeManager } = await import("@src/databases/theme-manager");
+        await ThemeManager.getInstance().initialize(adapter);
+        updateServiceHealth("themeManager", "healthy", "Theme manager online");
+      } catch (err) {
+        logger.warn("[DB Init] ThemeManager initialize failed (non-fatal):", err);
       }
     },
   });

@@ -77,16 +77,18 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 	const isLightFill = $derived(t.type === 'warning' || t.type === 'success' || t.type === 'info');
 	const primaryActionClass = $derived(
 		isLightFill
-			? 'bg-surface-900/15 text-surface-950 border-surface-950/50 hover:bg-surface-900/25'
-			: 'bg-white/25 text-white border-white/40 hover:bg-white/35'
+			? 'bg-black/85 text-white border-black/90 hover:bg-black focus-visible:ring-black'
+			: 'bg-white text-surface-950 border-white hover:bg-white/90 focus-visible:ring-white'
 	);
 	const secondaryActionClass = $derived(
 		isLightFill
-			? 'bg-transparent text-surface-950 border-surface-950/60 hover:bg-surface-900/10'
-			: 'bg-transparent text-white border-white/50 hover:bg-white/15'
+			? 'bg-white/85 text-surface-950 border-surface-950/30 hover:bg-white focus-visible:ring-surface-950'
+			: 'bg-white/15 text-white border-white/40 hover:bg-white/25 focus-visible:ring-white'
 	);
 	const closeClass = $derived(
-		isLightFill ? 'text-surface-950 hover:bg-surface-900/15' : 'text-white hover:bg-white/20'
+		isLightFill
+			? 'bg-surface-900/10 border-surface-950/25 text-surface-950 hover:bg-surface-900/20 focus-visible:ring-surface-950'
+			: 'bg-white/15 border-white/25 text-white hover:bg-white/25 focus-visible:ring-white'
 	);
 
 	const icons = {
@@ -149,55 +151,55 @@ dismiss button, action button, shrink timer bar, and pause-on-hover.
 							{t.message}
 						{/if}
 					</p>
-
-					{#if t.action || t.secondaryAction}
-						<div class="mt-3 flex flex-wrap items-center gap-2">
-							{#if t.action}
-								<button
-									type="button"
-									onclick={() => {
-										t.action?.onClick();
-										if (!t.action?.keepOpen) onClose(t.id);
-									}}
-									class={cn(
-										'text-xs font-bold px-3 py-1.5 rounded transition-all duration-200 border active:scale-95',
-										primaryActionClass
-									)}
-								>
-									{t.action.label}
-								</button>
-							{/if}
-							{#if t.secondaryAction}
-								<button
-									type="button"
-									onclick={() => {
-										t.secondaryAction?.onClick();
-										if (!t.secondaryAction?.keepOpen) onClose(t.id);
-									}}
-									class={cn(
-										'text-xs font-bold px-3 py-1.5 rounded transition-all duration-200 border active:scale-95',
-										secondaryActionClass
-									)}
-								>
-									{t.secondaryAction.label}
-								</button>
-							{/if}
-						</div>
-					{/if}
 				</div>
 
 				<button
 					type="button"
 					onclick={() => onClose(t.id)}
 					class={cn(
-						'shrink-0 rounded-full p-1.5 -me-2 -mt-2 transition-colors active:scale-90',
+						'inline-flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors active:scale-90 focus-visible:outline-none focus-visible:ring-2',
 						closeClass
 					)}
 					aria-label="Dismiss notification"
 				>
-					<iconify-icon icon="mingcute:close-line" class="text-xl"></iconify-icon>
+					<iconify-icon icon="mingcute:close-line" class="text-base"></iconify-icon>
 				</button>
 			</div>
+
+			{#if t.action || t.secondaryAction}
+				<div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+					{#if t.secondaryAction}
+						<button
+							type="button"
+							onclick={() => {
+								t.secondaryAction?.onClick();
+								if (!t.secondaryAction?.keepOpen) onClose(t.id);
+							}}
+							class={cn(
+								'inline-flex h-8 items-center justify-center rounded border px-3 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2',
+								secondaryActionClass
+							)}
+						>
+							{t.secondaryAction.label}
+						</button>
+					{/if}
+					{#if t.action}
+						<button
+							type="button"
+							onclick={() => {
+								t.action?.onClick();
+								if (!t.action?.keepOpen) onClose(t.id);
+							}}
+							class={cn(
+								'inline-flex h-8 items-center justify-center rounded border px-3 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2',
+								primaryActionClass
+							)}
+						>
+							{t.action.label}
+						</button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 
 		{#if t.duration !== Infinity}

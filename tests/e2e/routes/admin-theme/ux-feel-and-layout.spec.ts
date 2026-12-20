@@ -337,6 +337,19 @@ test.describe("Monochrome Theme Smoke (light + dark)", () => {
           await page.waitForSelector("main", { state: "visible", timeout: 15_000 });
           await waitForHydration(page);
           await inspectShellTheme(page, mode, `monochrome ${route}`);
+          const appliedTheme = await page.evaluate(() => ({
+            name: document.documentElement.getAttribute("data-admin-theme"),
+            tertiary500: getComputedStyle(document.documentElement)
+              .getPropertyValue("--color-tertiary-500")
+              .trim(),
+          }));
+          expect(appliedTheme.name, `Expected Monochrome theme active on ${mode} ${route}`).toBe(
+            "Monochrome",
+          );
+          expect(
+            appliedTheme.tertiary500,
+            `Expected Monochrome --color-tertiary-500 override on ${mode} ${route}`,
+          ).toContain("27.39%");
 
           const contrastResults = await new AxeBuilder({ page: page as never })
             .include("main")

@@ -364,7 +364,7 @@ test.describe("Collection entries (edit / delete / search / error boundary)", ()
     // Admin error shell, not a bare SvelteKit error page.
     await expect(page.getByText(/HTTP 404/)).toBeVisible({ timeout: 15_000 });
 
-    const dashboard = page.getByRole("button", { name: /go to dashboard/i }).first();
+    const dashboard = page.getByRole("link", { name: /go to dashboard/i }).first();
     const reload = page.getByRole("button", { name: /reload view/i }).first();
     const back = page.getByRole("button", { name: /go back/i }).first();
 

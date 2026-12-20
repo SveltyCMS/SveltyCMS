@@ -248,7 +248,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 					: cn(
 							'border-surface-500/30 focus:border-(--admin-focus-ring) focus:outline-2 focus:outline-(--admin-focus-ring) dark:border-surface-400',
 							textColor === 'black'
-								? 'bg-(--admin-bg-card) focus:bg-(--admin-bg-card) text-surface-900'
+								? 'bg-white focus:bg-white text-surface-900'
 								: textColor === 'white'
 									? 'bg-surface-900 text-white focus:bg-surface-900 focus:text-white'
 									: 'bg-(--admin-bg-input) text-(--admin-text-body) focus:bg-(--admin-bg-input-focus) focus:text-(--admin-text-body)',

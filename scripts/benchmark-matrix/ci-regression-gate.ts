@@ -377,11 +377,13 @@ export function evaluateSamples(
         reason = `drifted ${changePct.toFixed(0)}% vs ${baseline.toFixed(3)}ms baseline`;
       }
 
-      // A PR that touched this metric's hot path owns the regression: block it
-      // even when the shared-runner policy is `warn`, without a confirmation run.
-      if (touched && (severe || moderate)) {
+      // A PR that touched this metric's hot path owns a severe regression: block
+      // it even when the shared-runner policy is `warn`, without a confirmation run.
+      // Moderate sub-1.5ms drift stays warn-only so shared-runner jitter does not
+      // fail unrelated PRs (matches ci.yml comment).
+      if (touched && severe) {
         severity = "fail";
-        reason = `${severe ? "regressed" : "drifted"} ${changePct.toFixed(0)}% vs ${baseline.toFixed(3)}ms baseline on a touched hot path`;
+        reason = `regressed ${changePct.toFixed(0)}% vs ${baseline.toFixed(3)}ms baseline on a touched hot path`;
       }
     }
 

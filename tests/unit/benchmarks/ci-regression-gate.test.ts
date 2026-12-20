@@ -359,6 +359,21 @@ describe("CI performance gate (filesystem)", () => {
     expect(result.metrics[0]?.reason).toContain("touched hot path");
   });
 
+  it("keeps moderate sub-1.5ms drift on a touched hot path warn-only", () => {
+    const result = evaluateSamples(
+      "sqlite",
+      "warn",
+      [{ label: LABEL, value: 0.77, budget: 5, hotPaths: ["src/hooks/**"] }],
+      { [LABEL]: [0.39, 0.39] },
+      {},
+      ["src/hooks/handle-security.ts"],
+    );
+    expect(result.status).toBe("warn");
+    expect(result.passed).toBe(true);
+    expect(result.metrics[0]?.touched).toBe(true);
+    expect(result.metrics[0]?.severe).toBe(false);
+  });
+
   it("keeps an untouched path on the warn-only PR policy", () => {
     const result = evaluateSamples(
       "sqlite",

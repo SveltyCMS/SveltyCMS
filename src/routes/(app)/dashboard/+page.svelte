@@ -1521,7 +1521,7 @@
 							aria-expanded={dropdownOpen}
 							data-dashboard-menu="widget"
 							data-testid="dashboard-add-first-widget"
-							class="mb-8 rounded-full bg-tertiary-500 px-6 py-3 text-lg font-semibold text-white shadow-lg dark:bg-primary-500 dark:text-surface-950"
+							class="mb-8 rounded-full bg-tertiary-600 px-6 py-3 text-lg font-semibold text-white shadow-lg dark:bg-primary-500 dark:text-surface-950"
 						>
 							<iconify-icon icon="mdi:plus" width={22} class="me-2"></iconify-icon>
 							{dashboard_add_widget()}

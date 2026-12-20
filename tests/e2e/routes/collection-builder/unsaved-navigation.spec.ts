@@ -160,7 +160,7 @@ test.describe("Leaving a dirty form through a sidebar link", () => {
     // Navigate away through a real sidebar link — not the editor's Cancel control.
     const mediaGalleryLink = page
       .getByTestId("app-left-sidebar")
-      .getByRole("button", { name: /go to media gallery/i });
+      .getByRole("link", { name: /go to media gallery/i });
     await expect(mediaGalleryLink).toBeVisible({ timeout: 20_000 });
     await mediaGalleryLink.click();
 

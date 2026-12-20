@@ -157,7 +157,7 @@
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "0b4f8f0b058a29ffe89d436c3f64866861a15e934ccdaea1ab315768ec5a85b2",
+      "fingerprint": "af88200f7a564637ce0db180195d8327cabfbdb76eef12ea150fe6742ed6d5a3",
       "owner": "admin",
       "review_interval_days": 180,
       "critical_paths": [
@@ -165,7 +165,7 @@
         "src/routes/(app)/config/**",
         "src/utils/page-guards.server.ts"
       ],
-      "critical_fingerprint": "df172a5701bd2ff816fab225189aa58a44e514bbe5849b2eba66e030504bdb13",
+      "critical_fingerprint": "3d0f37109ce7da3b6632eb03a47763b6a8ab5b969f23063f66a4ea3573b4dd32",
       "related_surfaces": ["auth-session", "content-write"]
     },
     {

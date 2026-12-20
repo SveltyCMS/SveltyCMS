@@ -94,9 +94,8 @@ test.describe("Public media share links", () => {
     await expect(page.getByText(sharedFilename, { exact: true }).first()).toBeVisible({
       timeout: 20_000,
     });
-    // Non-password link renders a direct download control (rendered as a
-    // <button> — the Button component with href + onclick prefers button).
-    await expect(page.getByRole("button", { name: /download file/i })).toBeVisible({
+    // Non-password link renders a direct download control (native <a> because Button has href).
+    await expect(page.getByRole("link", { name: /download file/i })).toBeVisible({
       timeout: 10_000,
     });
   });

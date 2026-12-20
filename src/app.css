@@ -50,10 +50,10 @@
   color-scheme: dark;
 }
 
-.dark input:-webkit-autofill,
-.dark input:-webkit-autofill:hover,
-.dark input:-webkit-autofill:focus,
-.dark input:-webkit-autofill:active {
+.dark input:not(.autofill-light):-webkit-autofill,
+.dark input:not(.autofill-light):-webkit-autofill:hover,
+.dark input:not(.autofill-light):-webkit-autofill:focus,
+.dark input:not(.autofill-light):-webkit-autofill:active {
   -webkit-text-fill-color: var(--color-surface-50);
   caret-color: var(--color-surface-50);
   -webkit-box-shadow: 0 0 0 1000px var(--color-surface-900) inset;

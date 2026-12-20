@@ -101,6 +101,14 @@ when a supporting page changes.
 > instead of bouncing through `/login` into the CMS. No endpoint permission or
 > role definition changed.
 
+> **Review 2026-12-20 (theme fallback + boot init)** — `(app)/+layout.server.ts`
+> now falls back to `ThemeManager.getInstance().getTheme(tenantId)` (catching
+> errors back to `DEFAULT_THEME`) when `locals.theme` was left unset (e.g.
+> `__testBypass` in E2E or skipped preference middleware), and `db-init.ts`
+> initializes `ThemeManager` after theme file sync. The lookup is read-only
+> and scoped to `locals.tenantId`; no auth guard, permission or write path
+> changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

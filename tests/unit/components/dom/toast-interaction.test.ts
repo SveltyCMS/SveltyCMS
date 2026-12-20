@@ -57,8 +57,10 @@ describe("Toast (client interaction)", () => {
       const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>("button"));
       const reviewBtn = buttons.find((b) => b.textContent?.trim() === "Review");
       const laterBtn = buttons.find((b) => b.textContent?.trim() === "Later");
-      expect(reviewBtn?.className).toContain("text-surface-950");
+      expect(reviewBtn?.className).toContain("bg-black/85");
+      expect(reviewBtn?.className).toContain("text-white");
       expect(laterBtn?.className).toContain("text-surface-950");
+      expect(laterBtn?.className).toContain("bg-white/85");
     } finally {
       cleanup();
     }

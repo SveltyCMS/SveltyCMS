@@ -19,7 +19,7 @@ import { contentSystem } from "@src/content/index.server";
 import { contentStore } from "@stores/content-registry.svelte";
 import { auth } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
-import { DEFAULT_THEME } from "@src/databases/theme-manager";
+import { DEFAULT_THEME, ThemeManager } from "@src/databases/theme-manager";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
 import { getPrivateSetting } from "@src/services/core/settings-service";
@@ -124,7 +124,11 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
     // sanitized flat client list from contentStore) — this layout must not
     // rebuild and ship the same node list again.
 
-    const safeTheme = theme ?? DEFAULT_THEME;
+    const safeTheme =
+      theme ??
+      (await ThemeManager.getInstance()
+        .getTheme(tenantId)
+        .catch(() => DEFAULT_THEME));
     const lockedSettings: import("@src/utils/theme-merge").AdminLockedSettings =
       (
         safeTheme as {

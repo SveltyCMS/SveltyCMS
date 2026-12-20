@@ -16,8 +16,8 @@
 -->
 
 <script lang="ts">
-	import Button from '@components/ui/button.svelte';
 	import { browser } from '$app/env';
+	import { screen } from '@src/stores/screen-size-store.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { ui } from '@src/stores/ui-store.svelte.ts';
 	import { flip } from 'svelte/animate';
@@ -80,6 +80,21 @@
 		'bottom-center':
 			'bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit items-center'
 	};
+
+	// Keep bottom toasts clear of the mobile FloatingNav FAB (12..52px) and the sticky action bar.
+	const bottomOffsetStyle = $derived.by(() => {
+		if (!effectivePosition.startsWith('bottom')) return undefined;
+		if (ui.stickyActionContent && screen.isMobile) {
+			return 'bottom: calc(8.25rem + env(safe-area-inset-bottom));';
+		}
+		if (ui.stickyActionContent) {
+			return 'bottom: calc(4.5rem + env(safe-area-inset-bottom));';
+		}
+		if (screen.isMobile) {
+			return 'bottom: calc(4.25rem + env(safe-area-inset-bottom));';
+		}
+		return undefined;
+	});
 
 	let regionEl = $state<HTMLElement | null>(null);
 	$effect(() => {
@@ -210,9 +225,7 @@
 		class="fixed inset-auto z-9999 m-0 flex flex-col gap-2 border-0 bg-transparent p-0 text-inherit {positionClasses[
 			effectivePosition
 		]} pointer-events-none w-full sm:w-auto px-4 sm:px-0"
-		style={ui.stickyActionContent && effectivePosition.startsWith('bottom')
-			? 'bottom: calc(4.25rem + env(safe-area-inset-bottom));'
-			: undefined}
+		style={bottomOffsetStyle}
 		role="region"
 		aria-label="Notifications"
 		aria-live="polite"
@@ -263,54 +276,58 @@
 									{t.message}
 								{/if}
 							</p>
-
-							{#if t.action || t.secondaryAction}
-								<div class="mt-2 flex flex-wrap items-center gap-2">
-									{#if t.action}
-										<Button
-											variant="transparent"
-											onclick={() => {
-												t.action?.onClick();
-												if (!t.action?.keepOpen) toast.close(t.id);
-											}}
-											class="text-inherit! text-xs font-medium px-2.5 py-1 sm:px-3 sm:py-1.5 rounded transition-colors border {isLightToast(
-												t.type
-											)
-												? 'bg-surface-900/15 border-surface-950/40 hover:bg-surface-900/25'
-												: 'bg-white/20 border-white/30 hover:bg-white/30'}"
-										>
-											{t.action.label}
-										</Button>
-									{/if}
-									{#if t.secondaryAction}
-										<Button
-											variant="transparent"
-											onclick={() => {
-												t.secondaryAction?.onClick();
-												if (!t.secondaryAction?.keepOpen) toast.close(t.id);
-											}}
-											class="text-inherit! text-xs font-medium px-2.5 py-1 sm:px-3 sm:py-1.5 rounded transition-colors border {isLightToast(
-												t.type
-											)
-												? 'bg-transparent border-surface-950/50 hover:bg-surface-900/10'
-												: 'bg-transparent border-white/40 hover:bg-white/15'}"
-										>
-											{t.secondaryAction.label}
-										</Button>
-									{/if}
-								</div>
-							{/if}
 						</div>
 
-						<Button
-							variant="transparent"
+						<button
+							type="button"
 							onclick={() => toast.close(t.id)}
-							class="text-inherit! shrink-0 opacity-80 hover:opacity-100 transition-opacity -me-1 -mt-1 sm:me-0 sm:mt-0 p-1"
+							class="inline-flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors active:scale-90 focus-visible:outline-none focus-visible:ring-2 {isLightToast(
+								t.type
+							)
+								? 'border-surface-950/25 bg-surface-900/10 text-surface-950 hover:bg-surface-900/20 focus-visible:ring-surface-950'
+								: 'border-white/25 bg-white/15 text-white hover:bg-white/25 focus-visible:ring-white'}"
 							aria-label="Dismiss notification"
 						>
-							<iconify-icon icon="mdi:close" class="text-lg"></iconify-icon>
-						</Button>
+							<iconify-icon icon="mdi:close" class="text-base"></iconify-icon>
+						</button>
 					</div>
+
+					{#if t.action || t.secondaryAction}
+						<div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+							{#if t.secondaryAction}
+								<button
+									type="button"
+									onclick={() => {
+										t.secondaryAction?.onClick();
+										if (!t.secondaryAction?.keepOpen) toast.close(t.id);
+									}}
+									class="inline-flex h-8 items-center justify-center rounded border px-3 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 {isLightToast(
+										t.type
+									)
+										? 'border-surface-950/30 bg-white/85 text-surface-950 hover:bg-white focus-visible:ring-surface-950'
+										: 'border-white/40 bg-white/15 text-white hover:bg-white/25 focus-visible:ring-white'}"
+								>
+									{t.secondaryAction.label}
+								</button>
+							{/if}
+							{#if t.action}
+								<button
+									type="button"
+									onclick={() => {
+										t.action?.onClick();
+										if (!t.action?.keepOpen) toast.close(t.id);
+									}}
+									class="inline-flex h-8 items-center justify-center rounded border px-3 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 {isLightToast(
+										t.type
+									)
+										? 'border-black/90 bg-black/85 text-white hover:bg-black focus-visible:ring-black'
+										: 'border-white bg-white text-surface-950 hover:bg-white/90 focus-visible:ring-white'}"
+								>
+									{t.action.label}
+								</button>
+							{/if}
+						</div>
+					{/if}
 				</div>
 
 				{#if t.duration !== Infinity}
