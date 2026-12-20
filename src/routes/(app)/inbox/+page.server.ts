@@ -19,10 +19,11 @@ import type { Actions, PageServerLoad } from "./$types";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { rethrow } from "@utils/error-handling";
+import { getUntypedSetting } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
-import type { Role, User } from "@src/databases/auth/types";
 import {
   getEmailNotificationPreference,
+  inboxRoleKeysFor,
   listInbox,
   markAllRead,
   markRead,
@@ -106,25 +107,6 @@ function toDto(row: Message): InboxMessageDto {
   };
 }
 
-/**
- * Role keys a message can be addressed to: role `_id`s AND role names, because
- * workflow `requiredRole` accepts either form.
- *
- * `roles` MUST already be narrowed to the roles the caller holds — passing the
- * whole tenant role table here would put every tenant role in the inbox scope
- * and let an author read (and mark read) a row addressed to `reviewer`.
- */
-function roleKeysFor(user: User, roles: Role[] = []): string[] {
-  const keys = new Set<string>();
-  for (const role of roles) {
-    if (role._id) keys.add(String(role._id));
-    if (role.name) keys.add(String(role.name));
-  }
-  for (const id of user.roleIds ?? []) keys.add(String(id));
-  if (user.role) keys.add(String(user.role));
-  return [...keys];
-}
-
 function scopeFor(locals: App.Locals): InboxScope {
   const user = getAuthenticatedUser(locals);
   // locals.roles is the WHOLE tenant role table (the access matrix renders from
@@ -133,7 +115,7 @@ function scopeFor(locals: App.Locals): InboxScope {
   return {
     tenantId: (locals.tenantId as string | null | undefined) ?? null,
     userId: String(user._id),
-    roleIds: roleKeysFor(user, callerRoles),
+    roleIds: inboxRoleKeysFor(user, callerRoles),
   };
 }
 
@@ -143,7 +125,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   const callerRoles = resolveCallerRoles(locals);
   const tenantId = scope.tenantId ?? undefined;
   try {
-    const [rows, unread, emailNotifications, pendingQueue] = await Promise.all([
+    const [rows, unread, emailNotifications, pendingQueue, smtpConfigured] = await Promise.all([
       listInbox({ ...scope, limit: INBOX_LIMIT }),
       unreadCount(scope),
       getEmailNotificationPreference({ userId: scope.userId, tenantId: scope.tenantId }),
@@ -151,11 +133,16 @@ export const load: PageServerLoad = async ({ locals }) => {
         logger.warn("[Inbox] could not load pending review queue:", err);
         return [] as WorkflowQueueItem[];
       }),
+      // Email copies can only be sent when an SMTP host exists; hide the toggle otherwise.
+      getUntypedSetting<string>("SMTP_HOST", "private")
+        .then((host) => typeof host === "string" && host.trim().length > 0)
+        .catch(() => false),
     ]);
     return {
       messages: rows.map(toDto),
       unread,
       emailNotifications,
+      smtpConfigured,
       pendingQueue,
       unavailable: false,
     };
@@ -166,6 +153,7 @@ export const load: PageServerLoad = async ({ locals }) => {
       messages: [],
       unread: 0,
       emailNotifications: false,
+      smtpConfigured: false,
       pendingQueue: [] as WorkflowQueueItem[],
       unavailable: true,
     };

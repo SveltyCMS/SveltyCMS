@@ -115,26 +115,28 @@ eight locale bundles, which is tracked separately from this backbone.
 	{/snippet}
 
 	<div class="flex w-full flex-col gap-3" data-testid="inbox-page">
-		<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-3">
-			<div>
-				<p class="text-sm font-medium">Email notifications</p>
-				<p class="text-xs text-surface-600 dark:text-surface-400">
-					Send me a copy of new notifications by email. Off by default.
-				</p>
-			</div>
-			<form method="POST" action="?/setEmailPreference">
-				<input type="hidden" name="enabled" value={emailOn ? 'false' : 'true'} />
-				<Button
-					type="submit"
-					variant={emailOn ? 'primary' : 'tertiary'}
-					size="sm"
-					aria-pressed={emailOn}
-					data-testid="inbox-email-toggle"
-				>
-					{emailOn ? 'On' : 'Off'}
-				</Button>
-			</form>
-		</AdminCard>
+		{#if data.smtpConfigured}
+			<AdminCard class="flex flex-wrap items-center justify-between gap-3 p-3">
+				<div>
+					<p class="text-sm font-medium">Email notifications</p>
+					<p class="text-xs text-surface-600 dark:text-surface-400">
+						Send me a copy of new notifications by email. Off by default.
+					</p>
+				</div>
+				<form method="POST" action="?/setEmailPreference">
+					<input type="hidden" name="enabled" value={emailOn ? 'false' : 'true'} />
+					<Button
+						type="submit"
+						variant={emailOn ? 'primary' : 'tertiary'}
+						size="sm"
+						aria-pressed={emailOn}
+						data-testid="inbox-email-toggle"
+					>
+						{emailOn ? 'On' : 'Off'}
+					</Button>
+				</form>
+			</AdminCard>
+		{/if}
 
 		{#if pendingQueue.length > 0}
 			<AdminCard class="flex flex-col gap-3 p-3" data-testid="reviewer-queue">

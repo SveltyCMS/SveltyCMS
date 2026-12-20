@@ -73,7 +73,12 @@ Features:
 						aria-label={button_previous?.() || 'Go to previous step'}
 						class="flex items-center gap-2"
 					>
-						<iconify-icon icon="mdi:arrow-left-bold" class="h-5 w-5 rtl:-scale-x-100"
+						<iconify-icon
+							icon="mdi:arrow-left"
+							width="18"
+							height="18"
+							class="inline-flex shrink-0 rtl:-scale-x-100"
+							aria-hidden="true"
 						></iconify-icon>
 						<span class="inline">{button_previous()}</span>
 					</Button>
@@ -118,7 +123,12 @@ Features:
 							{/if}
 						{:else}
 							<span class="inline">{button_next()}</span>
-							<iconify-icon icon="mdi:arrow-right-bold" class="h-5 w-5 rtl:-scale-x-100"
+							<iconify-icon
+								icon="mdi:arrow-right"
+								width="18"
+								height="18"
+								class="inline-flex shrink-0 rtl:-scale-x-100"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</Button>
@@ -144,7 +154,13 @@ Features:
 							<span class="inline">Completing...</span>
 						{:else}
 							<span class="inline">{button_complete?.() || 'Complete'}</span>
-							<iconify-icon icon="mdi:check-bold" class="h-5 w-5"></iconify-icon>
+							<iconify-icon
+								icon="mdi:check-bold"
+								width="18"
+								height="18"
+								class="inline-flex shrink-0"
+								aria-hidden="true"
+							></iconify-icon>
 						{/if}
 					</Button>
 				</SystemTooltip>

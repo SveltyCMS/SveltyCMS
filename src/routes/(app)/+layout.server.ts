@@ -23,6 +23,9 @@ import { DEFAULT_THEME } from "@src/databases/theme-manager";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
 import { getPrivateSetting } from "@src/services/core/settings-service";
+import { resolveCallerRoles } from "@src/databases/auth/permissions";
+import { inboxRoleKeysFor, unreadCount } from "@src/services/messaging/deliver";
+import type { User } from "@src/databases/auth/types";
 import { getWidgetDiscovery } from "@src/services/core/widget-discovery.server";
 import { getCollectionOrder } from "@utils/collection-order.server";
 import {
@@ -194,6 +197,21 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       }
     }
 
+    // Unread inbox count drives the red badge on the sidebar user avatar.
+    // Never allowed to break the shell.
+    let inboxUnread = 0;
+    if (sessionUser) {
+      try {
+        inboxUnread = await unreadCount({
+          tenantId: (tenantId as string | null | undefined) ?? null,
+          userId: String(sessionUser._id),
+          roleIds: inboxRoleKeysFor(sessionUser as unknown as User, resolveCallerRoles(locals)),
+        });
+      } catch (err) {
+        logger.debug("[layout] inbox unread count failed", err);
+      }
+    }
+
     return {
       theme: safeTheme,
       tenantId,
@@ -201,6 +219,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       canWriteMedia,
       canReadUsers,
       pendingWidgets,
+      inboxUnread,
 
       user: safeUser,
       // Layout-owned copy of the same snapshot. Page loads may legitimately return

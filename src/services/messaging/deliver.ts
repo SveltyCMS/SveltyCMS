@@ -45,7 +45,7 @@ import type {
   IDBAdapter,
   QueryFilter,
 } from "@src/databases/db-interface";
-import type { Role } from "@src/databases/auth/types";
+import type { Role, User } from "@src/databases/auth/types";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
@@ -115,6 +115,24 @@ export interface InboxScope {
   userId: string;
   /** Role `_id`s AND names the user holds; role-addressed rows match either. */
   roleIds?: string[];
+}
+
+/**
+ * Role keys a message can be addressed to: role `_id`s AND role names, because
+ * workflow `requiredRole` accepts either form.
+ *
+ * `roles` MUST already be narrowed to the roles the caller holds — passing the
+ * whole tenant role table would let an author read a row addressed to `reviewer`.
+ */
+export function inboxRoleKeysFor(user: User, roles: Role[] = []): string[] {
+  const keys = new Set<string>();
+  for (const role of roles) {
+    if (role._id) keys.add(String(role._id));
+    if (role.name) keys.add(String(role.name));
+  }
+  for (const id of user.roleIds ?? []) keys.add(String(id));
+  if (user.role) keys.add(String(user.role));
+  return [...keys];
 }
 
 export interface InboxQuery extends InboxScope {

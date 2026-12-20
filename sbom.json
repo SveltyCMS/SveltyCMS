@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:32e15aa0-3b32-4289-8a74-d6f5a9ede0f3",
+  "serialNumber": "urn:uuid:51077534-a200-4bf5-9331-bb2c914667fc",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T10:34:09.462Z",
+    "timestamp": "2026-12-20T13:44:01.791Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -5747,15 +5747,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/deepmerge-ts@8.0.2",
+      "bom-ref": "pkg:npm/deepmerge-ts@8.0.3",
       "name": "deepmerge-ts",
-      "version": "8.0.2",
-      "purl": "pkg:npm/deepmerge-ts@8.0.2",
+      "version": "8.0.3",
+      "purl": "pkg:npm/deepmerge-ts@8.0.3",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-uqbvqLUMrc6p0MO+WBRtTxY55hmyh94WRwI5a++PZe54X+bfVh59FSN7uWCBCW1CCVjzjnrwzfI8zidE2obMMw=="
+          "content": "sha512-akKjGyLp+T+3Qri8/wwvjtQl6AeQFd2Md9+N0l3Qn0Mf1YjM4GtruoE8ZuF8/KEH1dQJN905XhEFTDd9yAuF/Q=="
         }
       ]
     },
@@ -5985,15 +5985,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/dompurify@3.5.1",
+      "bom-ref": "pkg:npm/dompurify@3.5.2",
       "name": "dompurify",
-      "version": "3.5.1",
-      "purl": "pkg:npm/dompurify@3.5.1",
+      "version": "3.5.2",
+      "purl": "pkg:npm/dompurify@3.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg=="
+          "content": "sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg=="
         }
       ]
     },
@@ -9289,15 +9289,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tinyexec@1.5.1",
+      "bom-ref": "pkg:npm/tinyexec@1.6.0",
       "name": "tinyexec",
-      "version": "1.5.1",
-      "purl": "pkg:npm/tinyexec@1.5.1",
+      "version": "1.6.0",
+      "purl": "pkg:npm/tinyexec@1.6.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw=="
+          "content": "sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw=="
         }
       ]
     },
@@ -9359,29 +9359,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts-core@7.6.9",
+      "bom-ref": "pkg:npm/tldts-core@7.6.10",
       "name": "tldts-core",
-      "version": "7.6.9",
-      "purl": "pkg:npm/tldts-core@7.6.9",
+      "version": "7.6.10",
+      "purl": "pkg:npm/tldts-core@7.6.10",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Zg/E+Ea4gdr/IyTKRb6oZIR5e5DmtHZxwaYZTd1reO0zF68TgmFBbBlVmmewzmT+qpFZ9U9jKKR/eLlThcBhjQ=="
+          "content": "sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/tldts@7.6.9",
+      "bom-ref": "pkg:npm/tldts@7.6.10",
       "name": "tldts",
-      "version": "7.6.9",
-      "purl": "pkg:npm/tldts@7.6.9",
+      "version": "7.6.10",
+      "purl": "pkg:npm/tldts@7.6.10",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-+fZ1JHVP1v8QVngQV2sh6E3gajCG6xB3rw8gteAud/JzE7zQn8THIA44Dtgz5maH7sjXpc6MHa5d7Q3QWBlCiQ=="
+          "content": "sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q=="
         }
       ]
     },
@@ -12429,7 +12429,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/deepmerge-ts@8.0.2",
+      "ref": "pkg:npm/deepmerge-ts@8.0.3",
       "dependsOn": []
     },
     {
@@ -12515,7 +12515,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/dompurify@3.5.1",
+      "ref": "pkg:npm/dompurify@3.5.2",
       "dependsOn": []
     },
     {
@@ -12798,7 +12798,7 @@
       "ref": "pkg:npm/html-to-text@10.0.1",
       "dependsOn": [
         "pkg:npm/@selderee/plugin-htmlparser2@0.12.0",
-        "pkg:npm/deepmerge-ts@8.0.2",
+        "pkg:npm/deepmerge-ts@8.0.3",
         "pkg:npm/dom-serializer@2.0.0",
         "pkg:npm/htmlparser2@10.1.0",
         "pkg:npm/selderee@0.12.0"
@@ -13052,7 +13052,7 @@
       "dependsOn": [
         "pkg:npm/picomatch@4.0.7",
         "pkg:npm/string-argv@0.4.0",
-        "pkg:npm/tinyexec@1.5.1"
+        "pkg:npm/tinyexec@1.6.0"
       ]
     },
     {
@@ -13867,7 +13867,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tinyexec@1.5.1",
+      "ref": "pkg:npm/tinyexec@1.6.0",
       "dependsOn": []
     },
     {
@@ -13890,13 +13890,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts-core@7.6.9",
+      "ref": "pkg:npm/tldts-core@7.6.10",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/tldts@7.6.9",
+      "ref": "pkg:npm/tldts@7.6.10",
       "dependsOn": [
-        "pkg:npm/tldts-core@7.6.9"
+        "pkg:npm/tldts-core@7.6.10"
       ]
     },
     {
@@ -13906,7 +13906,7 @@
     {
       "ref": "pkg:npm/tough-cookie@6.1.1",
       "dependsOn": [
-        "pkg:npm/tldts@7.6.9"
+        "pkg:npm/tldts@7.6.10"
       ]
     },
     {
@@ -14059,7 +14059,7 @@
         "pkg:npm/picomatch@4.0.7",
         "pkg:npm/std-env@4.3.0",
         "pkg:npm/tinybench@6.2.5",
-        "pkg:npm/tinyexec@1.5.1",
+        "pkg:npm/tinyexec@1.6.0",
         "pkg:npm/tinyglobby@0.2.17",
         "pkg:npm/why-is-node-running@3.2.1"
       ]

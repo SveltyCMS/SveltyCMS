@@ -171,7 +171,7 @@
 			href: '/config/access-management',
 			label: 'Access Management',
 			icon: 'mdi:account-group',
-			iconColor: 'text-error-600 dark:text-error-100',
+			iconColor: 'text-error-500',
 			permission: {
 				contextId: 'config:accessManagement',
 				name: 'Access Management',
@@ -298,7 +298,7 @@
 			href: '/dashboard',
 			label: 'Dashboard',
 			icon: 'bi:bar-chart-line',
-			iconColor: 'text-error-600 dark:text-error-100',
+			iconColor: 'text-error-500',
 			permission: {
 				contextId: 'system:dashboard',
 				name: 'Dashboard',
@@ -360,7 +360,7 @@
 			href: '/config/trash',
 			label: 'Trash',
 			icon: 'mdi:delete-restore',
-			iconColor: 'text-error-600 dark:text-error-100',
+			iconColor: 'text-error-500',
 			permission: {
 				contextId: 'config:trash',
 				name: 'Trash',
@@ -499,7 +499,7 @@
 				{const usePermissionGuard = $derived(!!item.permission)}
 
 				{#if usePermissionGuard}
-					<div in:adminStagger={{ index: idx }}>
+					<div class="contents" in:adminStagger={{ index: idx }}>
 						<PermissionGuard {...{ config: item.permission } as any}>
 							<a
 								href={item.href}
@@ -523,7 +523,7 @@
 						</PermissionGuard>
 					</div>
 				{:else}
-					<div in:adminStagger={{ index: idx }}>
+					<div class="contents" in:adminStagger={{ index: idx }}>
 						<a
 							href={item.href}
 							class={CONFIG_TILE_CLASS}

@@ -114,6 +114,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 	// return a slim `user` (permissions only) that shadows it in merged page data,
 	// which is why the avatar used to lose its name on /config and friends.
 	const user = $derived(page.data.layoutUser ?? page.data.user);
+	const inboxUnread = $derived(Number(page.data.inboxUnread ?? 0));
 	const currentPath = $derived(page.url.pathname);
 
 	// Next-navigation hint computed server-side by the behavioral learner
@@ -635,46 +636,6 @@ Route-driven sidebar content (no dual collapsible section headers):
 		<AdminZone zone="sidebar" />
 	</div>
 
-	<!-- Workflow Inbox (authenticated users) -->
-	{#if user}
-		<div class="mt-2 w-full px-1">
-			<SystemTooltip
-				title="Inbox"
-				positioning={{ placement: isRTL ? 'left' : 'right' }}
-				triggerClass="w-full"
-			>
-				<a
-					href="/inbox"
-					data-sveltekit-preload-data="hover"
-					data-testid="nav-inbox"
-					aria-label="Inbox"
-					aria-current={currentPath.startsWith('/inbox') ? 'page' : undefined}
-					onclick={handleConfigClick}
-					class="flex w-full items-center gap-2 rounded-lg min-h-10 py-1.5 text-xs font-bold uppercase tracking-wider no-underline! transition-colors {currentPath.startsWith(
-						'/inbox'
-					)
-						? 'border border-tertiary-500/40 bg-tertiary-500/10 text-surface-900 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-white'
-						: 'bg-surface-200/80 dark:bg-surface-800 hover:bg-surface-300 dark:hover:bg-surface-700 text-surface-900 dark:text-white'} {isSidebarFull
-						? 'justify-start ps-4 pe-3'
-						: 'flex-col justify-center px-1'}"
-				>
-					<iconify-icon
-						icon="mdi:inbox-outline"
-						width={isSidebarFull ? 20 : 18}
-						class="shrink-0 text-tertiary-500 dark:text-primary-500"
-						aria-hidden="true"
-					></iconify-icon>
-					<span
-						class="truncate text-center {isSidebarFull
-							? 'text-xs'
-							: 'text-[9px] leading-tight font-bold'}"
-					>
-						Inbox
-					</span>
-				</a>
-			</SystemTooltip>
-		</div>
-	{/if}
 	<!-- Footer -->
 	<div class="mb-2 mt-auto w-full">
 		<div class="mb-2 border-0 border-t" style="border-color: var(--admin-border-subtle)"></div>
@@ -694,24 +655,35 @@ Route-driven sidebar content (no dual collapsible section headers):
 					positioning={{ placement: isRTL ? 'left' : 'right' }}
 				>
 					<a
-						href="/user"
+						href={inboxUnread > 0 ? '/inbox' : '/user'}
 						data-sveltekit-preload-data="hover"
 						data-testid="nav-user-profile"
 						onclick={handleUserClick}
-						aria-label={user?.username
+						aria-label={(user?.username
 							? `${applayout_userprofile()}: ${user.username}`
-							: 'User Profile'}
+							: 'User Profile') + (inboxUnread > 0 ? ` (${inboxUnread} unread)` : '')}
 						class={isSidebarFull
 							? 'flex w-full flex-col items-center justify-center p-1 text-center'
 							: 'flex h-12 w-12 items-center justify-center rounded-full hover:bg-surface-500/20'}
 					>
-						<Avatar
-							src={avatarUrl}
-							alt="User Avatar"
-							size={isSidebarFull ? 'size-12' : 'size-10'}
-							rounded="rounded-full"
-							class="mx-auto"
-						/>
+						<span class="relative mx-auto inline-flex">
+							<Avatar
+								src={avatarUrl}
+								alt="User Avatar"
+								size={isSidebarFull ? 'size-12' : 'size-10'}
+								rounded="rounded-full"
+								class="mx-auto"
+							/>
+							{#if inboxUnread > 0}
+								<span
+									data-testid="nav-inbox-badge"
+									aria-hidden="true"
+									class="absolute -top-1 -inset-e-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-surface-50 bg-error-500 px-1 text-[10px] font-bold leading-none text-white dark:border-surface-500/40"
+								>
+									{inboxUnread > 9 ? '9+' : inboxUnread}
+								</span>
+							{/if}
+						</span>
 						{#if isSidebarFull && user?.username}
 							<div
 								class="mt-1 w-full overflow-hidden text-ellipsis whitespace-nowrap text-center text-xs font-semibold leading-tight"
