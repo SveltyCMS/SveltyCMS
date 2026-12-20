@@ -4,7 +4,7 @@ title: "Headless CMS Comparison 2026: SveltyCMS vs. Payload CMS vs. Strapi vs. D
 description: "Objective 2026 technical comparison of open-source headless CMS platforms: SveltyCMS, Payload CMS, Strapi, and Directus across performance, multi-tenancy, AI capabilities, and total cost of ownership."
 author: "SveltyCMS Team"
 created: "2026-03-21"
-updated: "2026-11-25"
+updated: "2026-12-20"
 tags:
   - "comparison"
   - "buyers-guide"
@@ -158,13 +158,13 @@ Warm concurrent 8-worker HTTP (`SVELTY_BENCHMARK_SERVER_MODE=production`, `BENCH
 
 A later run of the same harness on this host (2026-10-12) recorded higher warm lanes — `findById` **16 236 RPS**, `create` **5 266 RPS**, `update` **6 745 RPS**, seed burst **12 406 docs/s**. Both tables are dated, self-measured snapshots with their conditions stated; the [Achievements Log](./achievements-2026.mdx) carries the later numbers. Neither is a competitor ranking.
 
-#### The Architectural Paradox: Why SveltyCMS is Both Faster AND More Secure
+#### Balancing Security and Throughput
 
-In conventional architectures, security and performance stand in opposition: adding authentication, authorization, CSRF protection, and audit logging slows down request execution. SveltyCMS resolves this trade-off through architectural design:
+In conventional architectures, security and performance often pull in opposite directions: adding authentication, authorization, CSRF protection, and audit logging adds per-request work. SveltyCMS keeps that overhead low through three design choices:
 
-1. **Compiled ORM vs. Runtime AST Construction:** Drizzle ORM prepared statements eliminate the per-query AST allocation and type parsing required by Knex.js in Strapi and Directus.
+1. **Compiled ORM vs. Runtime Query Building:** Drizzle ORM prepared statements avoid the per-query AST allocation of runtime query builders (such as Knex.js, documented in Strapi and Directus).
 2. **Single-Pass SQL Batching vs. N+1 Cascade:** Relational lookups (`author`) execute in a single SQL join rather than recursive populate loops, avoiding database connection pool exhaustion under load.
-3. **Synchronous In-Memory Security Checks:** Bitmask-based RBAC, token resolution, and in-memory SHA-256 audit chaining execute in microseconds without synchronous per-request database I/O, keeping the full enterprise security stack active while outperforming unauthenticated or minimally gated community editions.
+3. **Synchronous In-Memory Security Checks:** Bitmask-based RBAC, token resolution, and in-memory SHA-256 audit chaining execute without synchronous per-request database I/O, keeping the full security stack active on every request.
 
 Versus the raw PostgreSQL ceiling (same host, 2026-10-10, `raw-db-ceiling.ts --db=postgresql`, 100k rows, 8-worker). CMS ÷ driver is **not** a competitor column; turbo-HIT lists can exceed an uncached HTTP floor.
 
@@ -183,7 +183,7 @@ Beyond raw request throughput, SveltyCMS optimizes compute resource utilization 
 1. **Reduced CPU Cycles per Mutation:** Zero-copy response pipelines (`skipReturning: true` omitting unnecessary JSON deserialization and double-parsing) remove redundant per-mutation serialization work. The throughput figures below are self-measured; we do not publish a cross-framework CPU percentage.
 2. **Pipelining and Connection Coalescing:** Native TCP socket pipelining batches multi-row inserts, dramatically cutting network syscalls and context switches.
 3. **Non-blocking Microsecond Security:** Cryptographic SHA-256 audit chaining runs synchronously in memory without blocking I/O threads, preventing server thread pool starvation.
-4. **Lower Power Footprint:** SveltyCMS reaches **2,950+ write RPS on a single 8-worker host** (self-measured; see the benchmark ledger) without a multi-node cluster. We do not publish an energy-per-request comparison.
+4. **Single-Host Write Density:** SveltyCMS reaches **2,950+ write RPS on a single 8-worker host** (self-measured; see the benchmark ledger) without a multi-node cluster. We do not publish a power or energy-per-request comparison.
 
 **Reproduce (PostgreSQL):**
 
@@ -342,11 +342,11 @@ Moving configuration and content across dev, staging, and production environment
 
 Accessibility is a procurement requirement in public-sector and enterprise deals. WCAG conformance should be designed in, not retrofitted.
 
-| Capability               | SveltyCMS                                     | Payload CMS                     | Strapi                          | Directus                        |
-| :----------------------- | :-------------------------------------------- | :------------------------------ | :------------------------------ | :------------------------------ |
-| **Accessibility target** | **WCAG 2.2 AA / ATAG 2.0 / WCAG 3.0-ready**   | No published conformance target | No published conformance target | No published conformance target |
-| **RTL support**          | **Tailwind v4 logical properties**            | Partial                         | Partial                         | Partial                         |
-| **Keyboard navigation**  | **Full keyboard support + ARIA-live regions** | Partial                         | Partial                         | Partial                         |
+| Capability               | SveltyCMS                                                                               | Payload CMS                                             | Strapi                                                  | Directus                                                |
+| :----------------------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------ | :------------------------------------------------------ | :------------------------------------------------------ |
+| **Accessibility target** | **WCAG 2.2 AA / ATAG 2.0 / WCAG 3.0-ready** (self-assessed target; no third-party VPAT) | No published conformance target (public docs, Oct 2026) | No published conformance target (public docs, Oct 2026) | No published conformance target (public docs, Oct 2026) |
+| **RTL support**          | **Tailwind v4 logical properties**                                                      | Partial                                                 | Partial                                                 | Partial                                                 |
+| **Keyboard navigation**  | **Full keyboard support + ARIA-live regions**                                           | Partial                                                 | Partial                                                 | Partial                                                 |
 
 ## Common Scenarios
 
@@ -445,7 +445,7 @@ GEO — optimizing content to be cited by generative engines (AI Overviews, Chat
 
 ### Honest read
 
-The mature ecosystems benefit from years of third-party addon depth and UI polish; SveltyCMS covers the core technical crawlability and GEO baseline (canonical, robots, image/news sitemaps, hreflang, site → collection → entry SEO cascade, per-type JSON-LD, redirects, 404 logs, breadcrumbs, `llms.txt`, IndexNow, and AI-crawler directives). Auto-generated social OG image cards remain on the backlog. Nothing above should be read as a claim that any single pattern guarantees search rankings or generative citations; the ecosystems themselves document these as hygiene and eligibility work.
+The mature ecosystems benefit from years of third-party addon depth and UI polish; SveltyCMS covers the core technical crawlability and GEO baseline (canonical, robots, paginated sitemap, hreflang, site → collection → entry SEO cascade, per-type JSON-LD, redirects, 404 logs, breadcrumbs, `llms.txt`, IndexNow, and AI-crawler directives). Image/news sitemap variants and auto-generated social OG image cards remain on the backlog. Nothing above should be read as a claim that any single pattern guarantees search rankings or generative citations; the ecosystems themselves document these as hygiene and eligibility work.
 
 ## Verdict
 

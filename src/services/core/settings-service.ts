@@ -426,8 +426,13 @@ export class SettingsService {
     // synchronously before any async reload runs (the seed writes
     // SITE_STARTER_ENABLED and the next request gates the public site on it).
     this.getOrCreateCache(effectiveTenantId).private[key] = value;
-    this.invalidateCache(effectiveTenantId);
-    this.invalidateCache();
+    // Non-global tenants inherit from GLOBAL_TENANT, so only a global write
+    // needs to invalidate every tenant's cached snapshot.
+    if (effectiveTenantId === GLOBAL_TENANT) {
+      this.invalidateCache();
+    } else {
+      this.invalidateCache(effectiveTenantId);
+    }
   }
 
   public async setPublicSetting<K extends keyof PublicEnv>(
@@ -455,8 +460,13 @@ export class SettingsService {
 
     // Write through — see `setPrivateSetting` for the sync-reader rationale.
     this.getOrCreateCache(effectiveTenantId).public[key] = value;
-    this.invalidateCache(effectiveTenantId);
-    this.invalidateCache();
+    // Non-global tenants inherit from GLOBAL_TENANT, so only a global write
+    // needs to invalidate every tenant's cached snapshot.
+    if (effectiveTenantId === GLOBAL_TENANT) {
+      this.invalidateCache();
+    } else {
+      this.invalidateCache(effectiveTenantId);
+    }
   }
 
   public async getAllSettings(tenantId?: string): Promise<Record<string, unknown>> {
