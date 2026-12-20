@@ -70,7 +70,7 @@ describe("Select (client interaction)", () => {
     { value: "published", label: "Published" },
   ];
 
-  it("fires onchange with the selected value", async () => {
+  it("fires onchange exactly once with the selected value", async () => {
     const onchange = vi.fn();
     const { target, cleanup } = renderComponent(Select, {
       value: "draft",
@@ -86,7 +86,29 @@ describe("Select (client interaction)", () => {
       await select(selectEl, "published");
 
       expect(selectEl).toHaveValue("published");
+      expect(onchange).toHaveBeenCalledTimes(1);
       expect(onchange).toHaveBeenCalledWith("published");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("forwards ...rest attributes and applies border-error-500 for error without invalid: true", () => {
+    const { target, cleanup } = renderComponent(Select, {
+      value: "draft",
+      label: "Status",
+      options,
+      error: "Selection required",
+      name: "entryStatus",
+      "data-custom-attr": "forwarded",
+    });
+
+    try {
+      const selectEl = target.querySelector<HTMLSelectElement>("select");
+      expect(selectEl).toHaveAttribute("name", "entryStatus");
+      expect(selectEl).toHaveAttribute("data-custom-attr", "forwarded");
+      expect(selectEl).toHaveAttribute("aria-invalid", "true");
+      expect(selectEl?.className).toContain("border-error-500");
     } finally {
       cleanup();
     }

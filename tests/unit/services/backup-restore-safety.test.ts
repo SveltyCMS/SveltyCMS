@@ -5,7 +5,10 @@
  * Features:
  * - Preserves `_id` on same-tenant restores so relation/media references stay intact
  * - Strips `_id` on cross-tenant restores to prevent primary-key collisions
- * - Runs each collection restore inside `adapter.transaction` when available
+ * - Runs all collection restores inside a single `adapter.transaction` when available
+ * - Rolls back all applied collections when a later collection fails (tx and standalone MongoDB)
+ * - Captures paginated snapshots (>1,000 rows, including soft-deleted) for non-transactional fallback
+ * - Hoists existing-role lookup when restoring `roles.json`
  * - Fails loudly when a batch insert returns `success: false` or throws
  * - Leaves existing data untouched when a collection NDJSON file cannot be read
  */
@@ -245,6 +248,16 @@ describe("BackupService.runRestoreSync safety", () => {
 
     expect(transaction).not.toHaveBeenCalled();
     expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenCalledWith(
+      "pages",
+      {},
+      expect.objectContaining({
+        tenantId: "global",
+        limit: 500,
+        offset: 0,
+        includeDeleted: true,
+      }),
+    );
     expect(deleteMany).toHaveBeenCalledTimes(1);
     expect(insertMany).toHaveBeenCalledWith(
       "pages",
@@ -288,15 +301,52 @@ describe("BackupService.runRestoreSync safety", () => {
     expect(insertMany).toHaveBeenNthCalledWith(2, "pages", snapshot, { tenantId: "global" });
   });
 
-  it("lists collections already applied when a later collection fails", async () => {
-    await writeCollection("a_pages", [{ _id: "p1", title: "Page" }]);
-    await writeCollection("b_posts", [{ _id: "q1", title: "Post" }]);
+  it("wraps multiple collections in a single transaction and rolls back all on failure", async () => {
+    await writeCollection("a_pages", [{ _id: "p1", title: "New Page" }]);
+    await writeCollection("b_posts", [{ _id: "q1", title: "New Post" }]);
 
+    const committed = new Map<string, Array<Record<string, unknown>>>([
+      ["a_pages", [{ _id: "orig-p", title: "Original Page" }]],
+      ["b_posts", [{ _id: "orig-q", title: "Original Post" }]],
+    ]);
+    let staged: Map<string, Array<Record<string, unknown>>> | null = null;
+
+    const deleteMany = vi.fn().mockImplementation(async (col: string) => {
+      (staged ?? committed).set(col, []);
+      return { success: true, data: 1 };
+    });
     const insertMany = vi
       .fn()
-      .mockResolvedValueOnce({ success: true, data: [] })
-      .mockResolvedValueOnce({ success: false, message: "write failed" });
-    const adapter = makeAdapter({ insertMany });
+      .mockImplementation(async (col: string, rows: Array<Record<string, unknown>>) => {
+        if (col === "b_posts") {
+          return { success: false, message: "write failed" };
+        }
+        (staged ?? committed).set(col, rows);
+        return { success: true, data: rows };
+      });
+    const transaction = vi.fn(
+      async (
+        fn: (tx: unknown) => Promise<{ success: boolean; data?: unknown; message?: string }>,
+      ) => {
+        staged = new Map(Array.from(committed.entries(), ([k, v]) => [k, [...v]]));
+        try {
+          const result = await fn({ id: "trx-single" });
+          if (result.success) {
+            committed.clear();
+            for (const [k, v] of staged) committed.set(k, v);
+          }
+          staged = null;
+          return result;
+        } catch (err) {
+          staged = null;
+          return {
+            success: false,
+            message: err instanceof Error ? err.message : String(err),
+          };
+        }
+      },
+    );
+    const adapter = makeAdapter({ deleteMany, insertMany, transaction });
 
     await expect(
       (
@@ -311,6 +361,198 @@ describe("BackupService.runRestoreSync safety", () => {
           ) => Promise<void>;
         }
       ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/applied before failure: \[a_pages\]/i);
+    ).rejects.toThrow(/atomic restore rolled back across \[a_pages, b_posts\].*write failed/i);
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(deleteMany).toHaveBeenCalledWith(
+      "a_pages",
+      {},
+      expect.objectContaining({ transaction: { id: "trx-single" } }),
+    );
+    expect(deleteMany).toHaveBeenCalledWith(
+      "b_posts",
+      {},
+      expect.objectContaining({ transaction: { id: "trx-single" } }),
+    );
+    expect(committed.get("a_pages")).toEqual([{ _id: "orig-p", title: "Original Page" }]);
+    expect(committed.get("b_posts")).toEqual([{ _id: "orig-q", title: "Original Post" }]);
+  });
+
+  it("rolls back all touched collections in reverse order on standalone MongoDB failure", async () => {
+    await writeCollection("a_pages", [{ _id: "new-p", title: "New Page" }]);
+    await writeCollection("b_posts", [{ _id: "new-q", title: "New Post" }]);
+
+    const store = new Map<string, Array<Record<string, unknown>>>([
+      ["a_pages", [{ _id: "orig-p", title: "Original Page" }]],
+      ["b_posts", [{ _id: "orig-q", title: "Original Post" }]],
+    ]);
+    let failBPostsOnce = true;
+
+    const findMany = vi
+      .fn()
+      .mockImplementation(
+        async (col: string, _filter: unknown, opts?: { offset?: number; limit?: number }) => {
+          const all = store.get(col) ?? [];
+          const offset = opts?.offset ?? 0;
+          const limit = opts?.limit ?? 500;
+          return { success: true, data: all.slice(offset, offset + limit) };
+        },
+      );
+    const deleteMany = vi.fn().mockImplementation(async (col: string) => {
+      store.set(col, []);
+      return { success: true, data: 1 };
+    });
+    const insertMany = vi
+      .fn()
+      .mockImplementation(async (col: string, rows: Array<Record<string, unknown>>) => {
+        if (col === "b_posts" && failBPostsOnce) {
+          failBPostsOnce = false;
+          return { success: false, message: "disk full on b_posts" };
+        }
+        store.set(col, [...(store.get(col) ?? []), ...rows]);
+        return { success: true, data: rows };
+      });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      supportsTransactions: false,
+    });
+
+    await expect(
+      (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
+    ).rejects.toThrow(/rolled back from snapshot: \[b_posts, a_pages\].*disk full on b_posts/i);
+
+    expect(store.get("a_pages")).toEqual([{ _id: "orig-p", title: "Original Page" }]);
+    expect(store.get("b_posts")).toEqual([{ _id: "orig-q", title: "Original Post" }]);
+  });
+
+  it("paginates pre-restore snapshots past 1,000 rows including soft-deleted records", async () => {
+    await writeCollection("pages", [{ _id: "new-1", title: "Replacement" }]);
+
+    const originalRows: Array<Record<string, unknown>> = Array.from({ length: 1120 }, (_, i) => ({
+      _id: `row-${i}`,
+      title: `Row ${i}`,
+      ...(i === 1119 ? { isDeleted: true } : {}),
+    }));
+    const store: Array<Record<string, unknown>> = [...originalRows];
+
+    const findMany = vi
+      .fn()
+      .mockImplementation(
+        async (_col: string, _filter: unknown, opts?: { offset?: number; limit?: number }) => {
+          const offset = opts?.offset ?? 0;
+          const limit = opts?.limit ?? 500;
+          return { success: true, data: store.slice(offset, offset + limit) };
+        },
+      );
+    const deleteMany = vi.fn().mockImplementation(async () => {
+      store.length = 0;
+      return { success: true, data: 0 };
+    });
+    let failFirstInsert = true;
+    const insertMany = vi
+      .fn()
+      .mockImplementation(async (_col: string, rows: Array<Record<string, unknown>>) => {
+        if (failFirstInsert) {
+          failFirstInsert = false;
+          return { success: false, message: "insert aborted" };
+        }
+        store.push(...rows);
+        return { success: true, data: rows };
+      });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      supportsTransactions: false,
+    });
+
+    await expect(
+      (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
+    ).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
+
+    expect(findMany).toHaveBeenCalledTimes(3);
+    expect(findMany.mock.calls.map((c) => c[2])).toEqual([
+      expect.objectContaining({ limit: 500, offset: 0, includeDeleted: true }),
+      expect.objectContaining({ limit: 500, offset: 500, includeDeleted: true }),
+      expect.objectContaining({ limit: 500, offset: 1000, includeDeleted: true }),
+    ]);
+    expect(store).toHaveLength(1120);
+    expect(store[1119]).toEqual({ _id: "row-1119", title: "Row 1119", isDeleted: true });
+  });
+
+  it("queries existing roles once when restoring roles.json", async () => {
+    const rolesFile = path.join(tmpDir, "database", "roles.json");
+    await fs.writeFile(
+      rolesFile,
+      JSON.stringify([
+        { _id: "r1", name: "admin" },
+        { _id: "r2", name: "editor" },
+        { _id: "r3", name: "author" },
+      ]),
+      "utf-8",
+    );
+
+    const findMany = vi.fn().mockResolvedValue({
+      success: true,
+      data: [{ _id: "existing-admin", name: "admin" }],
+    });
+    const update = vi.fn().mockResolvedValue({ success: true, data: {} });
+    const insert = vi
+      .fn()
+      .mockImplementation(async (_col: string, data: Record<string, unknown>) => ({
+        success: true,
+        data: { _id: `new-${String(data.name)}`, ...data },
+      }));
+    const adapter = {
+      crud: {
+        findMany,
+        deleteMany: vi.fn().mockResolvedValue({ success: true, data: 0 }),
+        insertMany: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        update,
+        insert,
+      },
+      transaction: vi.fn(),
+    } as unknown as IDBAdapter;
+
+    await (
+      service as unknown as {
+        runRestoreSync: (
+          adapter: IDBAdapter,
+          backupPath: string,
+          targetTenant: string,
+          manifest: BackupManifest,
+          decryptionKey: string | undefined,
+          collectionFilter: string[] | undefined,
+        ) => Promise<void>;
+      }
+    ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledTimes(2);
   });
 });

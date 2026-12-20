@@ -1,25 +1,25 @@
 {
   "version": 1,
   "summary": {
-    "generatedAt": "2026-12-20T19:46:06.896Z",
-    "totalFiles": 1661,
-    "totalLoc": 488598,
-    "totalBytes": 16736091,
-    "runtimeEdgeCount": 7198,
-    "typeEdgeCount": 1361,
+    "generatedAt": "2026-12-20T20:00:38.444Z",
+    "totalFiles": 1659,
+    "totalLoc": 488629,
+    "totalBytes": 16739346,
+    "runtimeEdgeCount": 7212,
+    "typeEdgeCount": 1359,
     "barrelCount": 6,
     "passThroughBarrelCount": 0,
     "reExportBridgeCount": 0,
-    "microFileCount": 270,
+    "microFileCount": 269,
     "singleCallerCount": 549,
     "sameDirUntestedSingleCallerCount": 10,
-    "orphanFileCount": 9,
+    "orphanFileCount": 7,
     "unusedRuntimeExportCount": 1,
-    "testOnlyRuntimeExportCount": 611,
+    "testOnlyRuntimeExportCount": 606,
     "runtimeCycleCount": 0,
     "clientServerLeakCount": 0,
     "clientReachableFiles": 467,
-    "clientReachableKB": 4368,
+    "clientReachableKB": 4367,
     "byArea": {
       "src/hooks.client.ts": {
         "files": 1,
@@ -44,15 +44,15 @@
       },
       "src/widgets": {
         "files": 160,
-        "loc": 25631,
+        "loc": 25622,
         "microFiles": 47,
         "barrels": 30,
         "singleCallers": 14
       },
       "src/utils": {
-        "files": 253,
-        "loc": 53050,
-        "microFiles": 39,
+        "files": 251,
+        "loc": 52881,
+        "microFiles": 38,
         "barrels": 1,
         "singleCallers": 72
       },
@@ -78,8 +78,8 @@
         "singleCallers": 3
       },
       "src/services": {
-        "files": 193,
-        "loc": 77077,
+        "files": 192,
+        "loc": 77131,
         "microFiles": 13,
         "barrels": 2,
         "singleCallers": 58
@@ -93,14 +93,14 @@
       },
       "src/routes": {
         "files": 364,
-        "loc": 123984,
+        "loc": 123934,
         "microFiles": 55,
         "barrels": 0,
         "singleCallers": 154
       },
       "src/plugins": {
         "files": 224,
-        "loc": 45108,
+        "loc": 45101,
         "microFiles": 54,
         "barrels": 20,
         "singleCallers": 70
@@ -120,8 +120,8 @@
         "singleCallers": 9
       },
       "src/databases": {
-        "files": 158,
-        "loc": 78393,
+        "files": 159,
+        "loc": 78605,
         "microFiles": 7,
         "barrels": 1,
         "singleCallers": 65
@@ -148,7 +148,7 @@
       "clientNodeLeaks": 0,
       "deepRelativeImports": 0,
       "testInvariantViolations": 0,
-      "clientBoundaryCandidates": 25,
+      "clientBoundaryCandidates": 26,
       "serverSvelteStoreImports": 17,
       "nonHookImportsHooks": 19
     },

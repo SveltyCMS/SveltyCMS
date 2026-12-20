@@ -56,7 +56,7 @@ export const CACHEABLE_PREFIXES = [
   "/api/user",
 ];
 
-const CACHEABLE_SEGMENTS_SET = new Set(CACHEABLE_PREFIXES.map((p) => p.slice(5)));
+export const CACHEABLE_SEGMENTS_SET = new Set(CACHEABLE_PREFIXES.map((p) => p.slice(5)));
 
 const ADMIN_APP_PREFIXES = [
   "/admin",

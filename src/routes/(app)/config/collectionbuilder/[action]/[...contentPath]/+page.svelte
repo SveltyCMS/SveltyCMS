@@ -45,6 +45,7 @@
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { widgets } from '@src/stores/widget-store.svelte.ts';
 	import { logger } from '@utils/logger';
+	import { escapeHtml } from '@utils/sanitize-html';
 	import { showConfirm } from '@utils/modal.svelte';
 	import { obj2formData } from '@utils/form.svelte';
 	import { serializeCollectionFieldsPayload } from '../../collectionbuilder-utils';
@@ -292,17 +293,6 @@
 	};
 
 	/** Escape server-provided plan text before it is injected into the sanitized modal body. */
-	const HTML_ESCAPES: Record<string, string> = {
-		'&': '&amp;',
-		'<': '&lt;',
-		'>': '&gt;',
-		'"': '&quot;',
-		"'": '&#39;'
-	};
-	function escapeHtml(value: string): string {
-		return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
-	}
-
 	/** Compact human-readable rendering of the returned migration plan. */
 	function buildMigrationPlanBody(plan?: MigrationPlan): string {
 		if (!plan) return 'Review the planned schema changes before saving.';

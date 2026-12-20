@@ -196,7 +196,6 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleAiRoutes",
     permission: "ai:use",
     tenantScoped: false,
-    aliases: ["chat"],
   },
   "ai-builder": {
     handler: "system",
@@ -273,7 +272,6 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleWebhookRoutes",
     permission: "config:webhooks",
     tenantScoped: true,
-    aliases: ["system-webhooks"],
   },
   version: {
     handler: "system",

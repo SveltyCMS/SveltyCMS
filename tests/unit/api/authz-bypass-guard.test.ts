@@ -677,7 +677,6 @@ const BOOTSTRAP_PREFIX_OVERMATCHES: Record<string, string> = {
   "system-jobs": "alias of the system handler, matched by the /api/system prefix",
   "system-settings": "alias of the settings handler, matched by the /api/system prefix",
   "system-preferences": "alias of the preference handler, matched by the /api/system prefix",
-  "system-webhooks": "alias of the webhook handler, matched by the /api/system prefix",
   "system-virtual-folder": "alias of the virtual-folder handler, matched by the /api/system prefix",
 };
 

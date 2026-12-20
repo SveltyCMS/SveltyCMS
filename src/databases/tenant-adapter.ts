@@ -77,36 +77,42 @@ function buildTenantBoundAdapter(
     };
   };
 
-  const tenantAdapter = {
+  const tenantAdapter: TenantBoundAdapter = {
     ...adapter,
     boundTenantId: defaultTenantId,
-    crud: createTenantInjectingProxy(adapter.crud, injectTenant),
-    auth: createTenantInjectingProxy(adapter.auth, injectTenant),
-    content: createTenantInjectingProxy(adapter.content, injectTenant),
-    media: createTenantInjectingProxy(adapter.media as any, injectTenant),
-    collection: createTenantInjectingProxy(adapter.collection, injectTenant),
-    system: createTenantInjectingProxy((adapter as any).system, injectTenant),
-    batch: adapter.batch
-      ? createTenantInjectingProxy(adapter.batch as any, injectTenant)
-      : (adapter as any).batch,
-    fts: (adapter as any).fts
-      ? createTenantInjectingProxy((adapter as any).fts, injectTenant)
-      : (adapter as any).fts,
+    crud: createTenantInjectingProxy(adapter.crud, injectTenant) as DatabaseAdapter["crud"],
+    auth: createTenantInjectingProxy(adapter.auth, injectTenant) as DatabaseAdapter["auth"],
+    content: createTenantInjectingProxy(
+      adapter.content,
+      injectTenant,
+    ) as DatabaseAdapter["content"],
+    media: createTenantInjectingProxy(adapter.media, injectTenant) as DatabaseAdapter["media"],
+    collection: createTenantInjectingProxy(
+      adapter.collection,
+      injectTenant,
+    ) as DatabaseAdapter["collection"],
+    system: createTenantInjectingProxy(adapter.system, injectTenant) as DatabaseAdapter["system"],
+    batch: (adapter.batch
+      ? createTenantInjectingProxy(adapter.batch, injectTenant)
+      : adapter.batch) as DatabaseAdapter["batch"],
+    fts: (adapter.fts
+      ? createTenantInjectingProxy(adapter.fts, injectTenant)
+      : adapter.fts) as DatabaseAdapter["fts"],
 
     unscoped(): DatabaseAdapter {
       return adapter;
     },
-  } as TenantBoundAdapter;
+  };
 
   // Preserve non-function props (type, isConnected, capabilities, …)
   return new Proxy(tenantAdapter, {
     get(target, prop, receiver) {
       if (prop in target) return Reflect.get(target, prop, receiver);
-      const raw = (adapter as any)[prop];
+      const raw: unknown = Reflect.get(adapter, prop, adapter);
       if (typeof raw === "function") return raw.bind(adapter);
       return raw;
     },
-  }) as TenantBoundAdapter;
+  });
 }
 
 /**

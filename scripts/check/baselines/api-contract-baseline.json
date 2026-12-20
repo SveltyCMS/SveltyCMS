@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-20T19:46:05.071Z",
+  "generatedAt": "2026-12-20T20:00:36.635Z",
   "restRoutes": {
     "/api/[...path]": ["DELETE", "GET", "PATCH", "POST", "PUT"],
     "/api/collaboration/yjs": ["GET", "POST"],
@@ -21,7 +21,6 @@
     "automations",
     "backups",
     "cache",
-    "chat",
     "collections",
     "commerce",
     "config",
@@ -64,7 +63,6 @@
     "system-preferences",
     "system-settings",
     "system-virtual-folder",
-    "system-webhooks",
     "telemetry",
     "testing",
     "theme",

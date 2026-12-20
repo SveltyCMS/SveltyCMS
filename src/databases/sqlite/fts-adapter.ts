@@ -6,26 +6,39 @@
  * Features:
  * - FTS5 MATCH queries with BM25 relevance scoring
  * - LIKE fallback when FTS5 virtual table is not configured
+ * - Soft-delete filtering (`isDeleted = 0`) and shared FTS helpers
  */
 
-import type { IFtsAdapter, DatabaseResult, DatabaseId } from "../db-interface";
-import type { IDBAdapter } from "../db-interface";
+import type {
+  BaseEntity,
+  DatabaseResult,
+  FindOptions,
+  IDBAdapter,
+  IFtsAdapter,
+  QueryFilter,
+} from "../db-interface";
 import { logger } from "@utils/logger";
-import { assertSafeSqlIdentifier, buildRawTenantClause } from "../core/relational-utils";
+import { assertSafeSqlIdentifier } from "../core/relational-utils";
+import {
+  buildFtsFilterSql,
+  clampFtsLimit,
+  clampFtsOffset,
+  escapeSqliteLiteral,
+  resolveHasIsDeletedColumn,
+  unwrapFtsQueryResults,
+  type FtsCountRow,
+} from "../core/sql-fts-helpers";
 
-function clampSqliteFtsLimit(limit?: number): number {
-  const n = typeof limit === "number" ? Math.trunc(limit) : 50;
-  return Number.isFinite(n) ? Math.max(1, Math.min(1000, n)) : 50;
-}
+type FtsSearchOptions = NonNullable<Parameters<IFtsAdapter["search"]>[2]> & {
+  includeDeleted?: boolean;
+};
 
-function clampSqliteFtsOffset(offset?: number): number {
-  const n = typeof offset === "number" ? Math.trunc(offset) : 0;
-  return Number.isFinite(n) ? Math.max(0, n) : 0;
-}
-
-function escapeSqliteLiteral(value: string): string {
-  return value.replace(/\0/g, "").replace(/'/g, "''");
-}
+type FtsRow = BaseEntity & Record<string, unknown>;
+type FtsCountEntity = BaseEntity & FtsCountRow;
+type RawSqlFindOptions<T extends BaseEntity> = FindOptions<T> & {
+  rawSql: true;
+  sql: string;
+};
 
 export class SQLiteFtsAdapter implements IFtsAdapter {
   private adapter: IDBAdapter;
@@ -37,17 +50,10 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
   async search(
     collection: string,
     query: string,
-    options?: {
-      columns?: Array<{ name: string; weight?: "A" | "B" | "C" | "D" }>;
-      limit?: number;
-      offset?: number;
-      tenantId?: string | null;
-      language?: string;
-      filters?: Record<string, unknown>;
-    },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
-    const limit = clampSqliteFtsLimit(options?.limit);
-    const offset = clampSqliteFtsOffset(options?.offset);
+    options?: FtsSearchOptions,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
+    const limit = clampFtsLimit(options?.limit);
+    const offset = clampFtsOffset(options?.offset);
 
     try {
       return await this.searchWithFts5(collection, query, limit, offset, options);
@@ -57,13 +63,32 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
     }
   }
 
+  private async runPair(
+    collection: string,
+    rawSQL: string,
+    countSQL: string,
+  ): Promise<{ items: FtsRow[]; total: number }> {
+    const [dataResult, countResult] = await Promise.all([
+      this.adapter.crud.find<FtsRow>(collection, {} as QueryFilter<FtsRow>, {
+        rawSql: true,
+        sql: rawSQL,
+      } satisfies RawSqlFindOptions<FtsRow>),
+      this.adapter.crud.find<FtsCountEntity>(collection, {} as QueryFilter<FtsCountEntity>, {
+        rawSql: true,
+        sql: countSQL,
+      } satisfies RawSqlFindOptions<FtsCountEntity>),
+    ]);
+
+    return unwrapFtsQueryResults(dataResult, countResult);
+  }
+
   private async searchWithFts5(
     collection: string,
     query: string,
     limit: number,
     offset: number,
-    options?: { tenantId?: string | null; filters?: Record<string, unknown> },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
+    options?: Pick<FtsSearchOptions, "tenantId" | "filters" | "includeDeleted">,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
     const safeCollection = assertSafeSqlIdentifier(collection, "table");
     const safeFtsTable = assertSafeSqlIdentifier(`${collection}_fts`, "table");
     const ftsQuery = query
@@ -72,15 +97,21 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
       .map((t) => `"${t.replace(/"/g, '""')}"`)
       .join(" AND ");
 
-    const filterSQL = this.buildFilterSQL(options);
+    const filterSQL = buildFtsFilterSql("sqlite", {
+      tenantId: options?.tenantId,
+      filters: options?.filters,
+      includeDeleted: options?.includeDeleted,
+      hasIsDeleted: resolveHasIsDeletedColumn(this.adapter, collection),
+      tableAlias: "c",
+    });
 
     // The FTS5 virtual table is created at boot by the schema bootstrap with
     // an explicit "_id" column (UNINDEXED) that mirrors content_nodes._id (TEXT
     // UUID) via triggers — see src/databases/system-schema-spec.ts. The
     // implicit FTS rowid is an integer and can never match a TEXT UUID, so the
     // join must use the mirror column.
-    const safeLimit = clampSqliteFtsLimit(limit);
-    const safeOffset = clampSqliteFtsOffset(offset);
+    const safeLimit = clampFtsLimit(limit);
+    const safeOffset = clampFtsOffset(offset);
     const safeMatch = escapeSqliteLiteral(ftsQuery);
     const rawSQL = `
       SELECT c.*, bm25(${safeFtsTable}) AS relevance
@@ -102,24 +133,8 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
       ${filterSQL}
     `;
 
-    const [result, countResult] = await Promise.all([
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: rawSQL } as any),
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: countSQL } as any),
-    ]);
-
-    const items: any[] = [];
-    if (result?.success && result.data) {
-      for (const row of result.data) {
-        items.push(row);
-      }
-    }
-
-    let total = items.length;
-    if (countResult?.success && countResult.data?.length > 0) {
-      total = Number((countResult.data[0] as any)?.total ?? total);
-    }
-
-    return { success: true, data: { items, total } };
+    const data = await this.runPair(collection, rawSQL, countSQL);
+    return { success: true, data };
   }
 
   private async searchWithLike(
@@ -128,16 +143,16 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
     columns: Array<{ name: string; weight?: string }> | undefined,
     limit: number,
     offset: number,
-    options?: { tenantId?: string | null; filters?: Record<string, unknown> },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
+    options?: Pick<FtsSearchOptions, "tenantId" | "filters" | "includeDeleted">,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
     const safeCollection = assertSafeSqlIdentifier(collection, "table");
     const colNames = columns?.map((c) => `"${assertSafeSqlIdentifier(c.name, "column")}"`) ?? [
-      "title",
-      "content",
-      "description",
+      '"title"',
+      '"content"',
+      '"description"',
     ];
-    const safeLimit = clampSqliteFtsLimit(limit);
-    const safeOffset = clampSqliteFtsOffset(offset);
+    const safeLimit = clampFtsLimit(limit);
+    const safeOffset = clampFtsOffset(offset);
     const escapedQuery = escapeSqliteLiteral(query)
       .replace(/\\/g, "\\\\")
       .replace(/%/g, "\\%")
@@ -145,7 +160,12 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
     const orConditions = colNames
       .map((col) => `${col} LIKE '%${escapedQuery}%' ESCAPE '\\'`)
       .join(" OR ");
-    const filterSQL = this.buildFilterSQL(options);
+    const filterSQL = buildFtsFilterSql("sqlite", {
+      tenantId: options?.tenantId,
+      filters: options?.filters,
+      includeDeleted: options?.includeDeleted,
+      hasIsDeleted: resolveHasIsDeletedColumn(this.adapter, collection),
+    });
 
     const rawSQL = `
       SELECT *, 0.5 AS relevance
@@ -162,49 +182,7 @@ export class SQLiteFtsAdapter implements IFtsAdapter {
       ${filterSQL}
     `;
 
-    const [dataResult, countResult] = await Promise.all([
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: rawSQL } as any),
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: countSQL } as any),
-    ]);
-
-    const items: any[] = [];
-    if (dataResult?.success && dataResult.data) {
-      for (const row of dataResult.data) {
-        items.push(row);
-      }
-    }
-
-    let total = items.length;
-    if (countResult?.success && countResult.data?.length > 0) {
-      total = Number((countResult.data[0] as any)?.total ?? total);
-    }
-
-    return { success: true, data: { items, total } };
-  }
-
-  private buildFilterSQL(options?: {
-    tenantId?: string | null;
-    filters?: Record<string, unknown>;
-  }): string {
-    const conditions: string[] = [];
-
-    const { sql: tenantSql } = buildRawTenantClause(
-      { tenantId: options?.tenantId as DatabaseId | null | undefined },
-      "sqlite",
-      { parameterized: false },
-    );
-    if (tenantSql) conditions.push(tenantSql.trim().replace(/^AND\s+/, ""));
-
-    if (options?.filters) {
-      for (const [key, value] of Object.entries(options.filters)) {
-        if (value !== undefined && value !== null) {
-          const safeKey = assertSafeSqlIdentifier(key, "fts.filter");
-          const strVal = escapeSqliteLiteral(String(value));
-          conditions.push(`"${safeKey}" = '${strVal}'`);
-        }
-      }
-    }
-
-    return conditions.length > 0 ? `AND ${conditions.join(" AND ")}` : "";
+    const data = await this.runPair(collection, rawSQL, countSQL);
+    return { success: true, data };
   }
 }

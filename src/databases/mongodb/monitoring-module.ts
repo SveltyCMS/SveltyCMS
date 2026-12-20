@@ -1,12 +1,35 @@
 /**
- * @file src/databases/mongodb/modules/monitoring-module.ts
+ * @file src/databases/mongodb/monitoring-module.ts
  * @description Monitoring module for MongoDB.
  */
 
 import { DatabaseModule } from "../core/base-adapter";
-import type { IMonitoringAdapter } from "../db-interface";
+import type {
+  BaseQueryOptions,
+  CacheOptions,
+  DatabaseId,
+  IMonitoringAdapter,
+} from "../db-interface";
 import type { MongoAdapterCore } from "./adapter-core";
 import { cacheService } from "@src/databases/cache/cache-service";
+import type { CacheCategory } from "@src/databases/cache/types";
+
+type TenantOrOptions = DatabaseId | null | BaseQueryOptions;
+
+interface MongoCacheSetOptions extends CacheOptions {
+  category?: CacheCategory;
+}
+
+interface MongoServerStatus {
+  opLatencies?: { reads?: { latency?: number } };
+  connections?: { current?: number };
+  opcounters?: { query?: number };
+}
+
+function unwrapTenantId(input?: TenantOrOptions): string | undefined {
+  const raw = typeof input === "object" && input !== null ? input.tenantId : input;
+  return raw ? String(raw) : undefined;
+}
 
 export class MongoMonitoringModule
   extends DatabaseModule<MongoAdapterCore>
@@ -15,10 +38,10 @@ export class MongoMonitoringModule
   cache = {
     get: <T>(key: string) =>
       cacheService.get<T>(key).then((data) => ({ success: true as const, data: data ?? null })),
-    set: <T>(key: string, value: T, options?: any) =>
+    set: <T>(key: string, value: T, options?: MongoCacheSetOptions) =>
       cacheService
         .set(key, value, options?.ttl, undefined, options?.category, options?.tags)
-        .then(() => ({ success: true as const, data: undefined as any })),
+        .then(() => ({ success: true as const, data: undefined })),
     delete: (key: string) =>
       cacheService.delete(key).then(() => ({ success: true as const, data: undefined })),
     clear: (tags?: string[]) =>
@@ -26,26 +49,28 @@ export class MongoMonitoringModule
         success: true as const,
         data: undefined,
       })),
-    invalidateCollection: (collection: string, tenantId?: any) =>
+    invalidateCollection: (collection: string, optionsOrTenantId?: TenantOrOptions) =>
       cacheService
-        .invalidateCollection(collection, tenantId)
+        .invalidateCollection(collection, unwrapTenantId(optionsOrTenantId))
         .then(() => ({ success: true as const, data: undefined })),
-    invalidateCategory: (category: string, tenantId?: any) =>
+    invalidateCategory: (category: string, optionsOrTenantId?: TenantOrOptions) =>
       cacheService
-        .invalidateByCategory(category as any, tenantId)
+        .invalidateByCategory(category as CacheCategory, unwrapTenantId(optionsOrTenantId))
         .then(() => ({ success: true as const, data: undefined })),
-    getVersion: (tenantId?: any) =>
-      cacheService.getGlobalVersion(tenantId).then((v) => ({ success: true as const, data: v })),
-    incrementVersion: (tenantId?: any) =>
+    getVersion: (optionsOrTenantId?: TenantOrOptions) =>
       cacheService
-        .incrementGlobalVersion(tenantId)
+        .getGlobalVersion(unwrapTenantId(optionsOrTenantId))
+        .then((v) => ({ success: true as const, data: v })),
+    incrementVersion: (optionsOrTenantId?: TenantOrOptions) =>
+      cacheService
+        .incrementGlobalVersion(unwrapTenantId(optionsOrTenantId))
         .then((v) => ({ success: true as const, data: v })),
   };
 
   performance = {
     getMetrics: async () => {
-      const stats: any =
-        (await (this.adapter.connection?.db as any)?.admin()?.serverStatus()) || {};
+      const db = this.adapter.connection?.db;
+      const stats: MongoServerStatus = db ? await db.admin().serverStatus() : {};
       return {
         success: true as const,
         data: {

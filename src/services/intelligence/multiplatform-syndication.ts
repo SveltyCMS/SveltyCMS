@@ -22,6 +22,7 @@ import { logger } from "@utils/logger";
 import { eventBus } from "@src/services/background/automation/event-bus";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import { lazyModule } from "@utils/lazy-module";
+import { stripHtml } from "@utils/sanitize-html";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
@@ -265,13 +266,10 @@ const DEFAULT_CORPORATE_RULES: CorporateRule[] = [
 // ─── CORE EVALUATION ENGINE ───────────────────────────────────────────────
 
 /**
- * Strips HTML tags for text analysis and length calculations.
+ * Strips HTML tags and normalizes whitespace for text analysis and length calculations.
  */
-function stripHtml(input: string): string {
-  return input
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+function stripHtmlText(input: string): string {
+  return stripHtml(input).replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -316,7 +314,7 @@ export function evaluateCorporateAlignment(params: {
     params.content.content || params.content.body || params.content.description || "",
   );
   const excerpt = String(params.content.excerpt || params.content.summary || "");
-  const bodyText = stripHtml(bodyRaw);
+  const bodyText = stripHtmlText(bodyRaw);
   const combinedText = `${title} ${excerpt} ${bodyText}`.trim();
 
   // 1. Platform-Specific Constraint Checks
@@ -497,16 +495,16 @@ export function adaptContentForPlatform<T extends Record<string, unknown>>(
 
   // Excerpt Generation if required
   if (constraints.requiresExcerpt && !masterContent.excerpt) {
-    adapted.excerpt = stripHtml(rawBody).slice(0, 160) + "...";
+    adapted.excerpt = stripHtmlText(rawBody).slice(0, 160) + "...";
   }
 
   // Channel Format Formatting
   if (platform === "kiosk" || platform === "social") {
     // Strip rich HTML to plain text for kiosks and social
-    adapted.content = stripHtml(rawBody).slice(0, constraints.maxBodyLength || 300);
+    adapted.content = stripHtmlText(rawBody).slice(0, constraints.maxBodyLength || 300);
   } else if (platform === "mobile") {
     // Mobile payload optimization
-    adapted.content = stripHtml(rawBody).slice(0, constraints.maxBodyLength || 3000);
+    adapted.content = stripHtmlText(rawBody).slice(0, constraints.maxBodyLength || 3000);
     adapted.isMobileOptimized = true;
   }
 

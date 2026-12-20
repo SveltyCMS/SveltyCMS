@@ -13,8 +13,9 @@
  * - resilient MV upsert (insert-first, update on conflict)
  */
 
-import { error } from "@sveltejs/kit";
+import { isAdmin } from "@src/databases/auth/constants";
 import { LocalCMS } from "@src/services/sdk";
+import { raise } from "@utils/error-handling";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
 import {
@@ -40,8 +41,8 @@ export interface RedirectRule extends RedirectDraft {}
 
 function requireAdmin(locals: App.Locals) {
   const user = getAuthenticatedUser(locals);
-  if (!locals.isAdmin) {
-    throw error(403, "Admin privileges required");
+  if (!(locals.isAdmin === true || isAdmin(user))) {
+    raise(403, "Admin privileges required", "FORBIDDEN");
   }
   return user;
 }
@@ -120,7 +121,7 @@ export async function listRedirects(
 ): Promise<Array<RedirectDraft & { _id?: string; id?: string }>> {
   requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) raise(500, "Database not initialized");
 
   const tid = tenantKey(tenantId);
   const result = await findRedirectMvRows(tenantId, tid, 500);
@@ -164,7 +165,7 @@ export async function saveRedirect(
 ): Promise<{ success: boolean; error?: string; id?: string }> {
   const user = requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) raise(500, "Database not initialized");
 
   const payload = toRedirectPayload(rule);
   // Cycle detection needs the tenant's current rules: without them `/a → /b`
@@ -177,7 +178,7 @@ export async function saveRedirect(
   }
   const fieldErrors = validateRedirectDraft(payload, existing);
   if (Object.keys(fieldErrors).length > 0) {
-    throw error(400, Object.values(fieldErrors).join("; "));
+    raise(400, Object.values(fieldErrors).join("; "));
   }
 
   const id = String(payload.id || generateUUID());
@@ -187,7 +188,7 @@ export async function saveRedirect(
     tenantId: tenantKey(tenantId),
   });
   if (!saved.success) {
-    throw error(
+    raise(
       400,
       saved.message || (payload.id ? "Failed to save redirect" : "Failed to create redirect"),
     );
@@ -204,9 +205,9 @@ export async function deleteRedirect(
 ): Promise<{ success: boolean }> {
   const user = requireAdmin(locals);
   const { tenantId } = locals as { tenantId?: string };
-  if (!isRedirectStorageReady()) throw error(500, "Database not initialized");
+  if (!isRedirectStorageReady()) raise(500, "Database not initialized");
   if (!id || typeof id !== "string") {
-    throw error(400, "Redirect id is required");
+    raise(400, "Redirect id is required");
   }
 
   const deleted = await deleteRedirectMvRow(id as DatabaseId, tenantKey(tenantId));
@@ -216,7 +217,7 @@ export async function deleteRedirect(
       id,
       message: deleted.message,
     });
-    throw error(400, deleted.message || "Failed to delete redirect");
+    raise(400, deleted.message || "Failed to delete redirect");
   }
   await mirrorContentCollection(
     user,

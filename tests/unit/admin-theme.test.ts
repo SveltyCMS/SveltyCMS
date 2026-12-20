@@ -27,7 +27,7 @@ import {
   getRoleBasedDensity,
   isPreferenceLocked,
 } from "../../src/utils/theme-merge";
-import { stripHtml } from "@utils/sanitize-html";
+import { sanitizeCss } from "@src/services/core/admin-theme-service";
 
 // ─── AdminTheme Class ───
 
@@ -239,57 +239,6 @@ describe("theme-merge utilities", () => {
 // ─── CSS Sanitization (from admin-theme-service) ───
 
 describe("CSS sanitization", () => {
-  // codeql[js/incomplete-multi-character-sanitization]: test mirror of the
-  // admin-only CSS blocklist in admin-theme-service.ts (annotated there too).
-  function stripScriptBlocks(str: string): string {
-    if (!str.includes("<")) return str;
-    let output = "";
-    let inScript = false;
-    let tagBuffer = "";
-
-    for (let i = 0; i < str.length; i++) {
-      const ch = str[i];
-      if (ch === "<") {
-        tagBuffer = "<";
-      } else if (ch === ">") {
-        tagBuffer += ">";
-        const lower = tagBuffer.toLowerCase();
-        if (lower.startsWith("<script")) {
-          inScript = true;
-        } else if (lower.startsWith("</script")) {
-          inScript = false;
-        }
-        tagBuffer = "";
-      } else if (tagBuffer) {
-        if (tagBuffer.length < 15) tagBuffer += ch;
-      } else if (!inScript) {
-        output += ch;
-      }
-    }
-
-    return output;
-  }
-
-  function sanitizeCss(css: string): string {
-    let cleaned = css;
-    let prev: string;
-    do {
-      prev = cleaned;
-      cleaned = cleaned
-        .replace(/url\s*\([^)]*\)/gi, "url()")
-        .replace(/expression\s*\(/gi, "/* blocked */")
-        .replace(/javascript\s*:/gi, "/* blocked */")
-        .replace(/behavior\s*:/gi, "/* blocked */")
-        .replace(/@import/gi, "/* blocked */");
-    } while (cleaned !== prev);
-
-    if (cleaned.includes("<")) {
-      cleaned = stripHtml(stripScriptBlocks(cleaned));
-    }
-
-    return cleaned;
-  }
-
   it("should strip url() references", () => {
     expect(sanitizeCss("background: url('http://evil.com')")).toBe("background: url()");
   });
@@ -300,6 +249,12 @@ describe("CSS sanitization", () => {
 
   it("should strip javascript: URIs", () => {
     expect(sanitizeCss("behavior: javascript:alert(1)")).toContain("/* blocked */");
+  });
+
+  it("should strip vbscript: and unsafe data: URIs", () => {
+    expect(sanitizeCss("background: vbscript:msgbox(1)")).toContain("/* blocked */");
+    expect(sanitizeCss("background: data:image/svg+xml;base64,abc")).toContain("/* blocked */");
+    expect(sanitizeCss("background: data:text/html;base64,abc")).toContain("/* blocked */");
   });
 
   it("should strip script tags", () => {

@@ -1836,9 +1836,8 @@ export class BackupService {
       ...(targetTenant === "global" ? { confirmWipe: true } : {}),
     });
 
-    // Restore each collection atomically when the adapter supports transactions;
-    // otherwise (e.g. standalone MongoDB where `transaction()` always returns
-    // TRANSACTIONS_DISABLED) capture a pre-restore snapshot and roll back on failure.
+    // Phase 1: preflight read & validate every NDJSON collection file before any DB write.
+    const loadedCollections: BackupCollectionEntries[] = [];
     for (const file of collectionFiles) {
       const colName = file.replace(".ndjson", "");
       let entries: Record<string, unknown>[];
@@ -1859,138 +1858,206 @@ export class BackupService {
         continue;
       }
 
+      loadedCollections.push({ collection: colName, entries });
+    }
+
+    if (failures.length > 0) {
+      throw new Error(`Restore incomplete (${failures.length} error(s)): ${failures.join("; ")}`);
+    }
+
+    const applyCollectionRestore = async (
+      colName: string,
+      entries: Record<string, unknown>[],
+      trx?: DatabaseTransaction,
+    ) => {
       logger.debug(
         `[BackupService] Restoring ${entries.length} entries to collection "${colName}" (preserveIds=${preserveIds}, transactional=${supportsTransactions})`,
       );
-
-      const applyCollectionRestore = async (trx?: DatabaseTransaction) => {
-        const baseOpts = {
-          tenantId: targetTenant as any,
-          ...(trx ? { transaction: trx } : {}),
-        };
-
-        // Hard-delete existing entries so preserved `_id` values never collide with
-        // soft-deleted rows during re-insert.
-        const clearRes = await adapter.crud.deleteMany(colName, buildFilter(), buildClearOpts(trx));
-        if (clearRes && !clearRes.success) {
-          throw new Error(
-            `Failed to clear collection "${colName}": ${clearRes.message ?? "unknown error"}`,
-          );
-        }
-
-        // Insert restored entries in batches
-        let failedBatches = 0;
-        let lastBatchError = "";
-        for (let i = 0; i < entries.length; i += batchSize) {
-          const batch = entries.slice(i, i + batchSize).map((entry) => {
-            const cleaned = { ...entry };
-            if (!preserveIds) {
-              delete cleaned._id;
-            }
-            if (targetTenant !== "global") {
-              cleaned.tenantId = targetTenant;
-            }
-            return cleaned;
-          });
-
-          try {
-            const result = await adapter.crud.insertMany(colName, batch as any, baseOpts);
-            if (!result.success) {
-              failedBatches++;
-              lastBatchError = result.message ?? "insertMany returned success=false";
-              logger.error(
-                `[BackupService] Failed to insert batch ${Math.floor(i / batchSize) + 1} for "${colName}": ${lastBatchError}`,
-              );
-            }
-          } catch (err) {
-            failedBatches++;
-            lastBatchError = err instanceof Error ? err.message : String(err);
-            logger.error(
-              `[BackupService] Error inserting batch ${Math.floor(i / batchSize) + 1} for "${colName}":`,
-              err,
-            );
-          }
-
-          if (failedBatches > 0) {
-            throw new Error(
-              `${failedBatches} batch(es) failed for "${colName}": ${lastBatchError}`,
-            );
-          }
-        }
-
-        return { success: true as const, data: entries.length };
+      const baseOpts = {
+        tenantId: targetTenant as DatabaseId,
+        ...(trx ? { transaction: trx } : {}),
       };
 
-      const rollbackFromSnapshot = async (snapshot: Record<string, unknown>[]) => {
-        const clearRollback = await adapter.crud.deleteMany(
-          colName,
-          buildFilter(),
-          buildClearOpts(),
+      // Hard-delete existing entries so preserved `_id` values never collide with
+      // soft-deleted rows during re-insert.
+      const clearRes = await adapter.crud.deleteMany(colName, buildFilter(), buildClearOpts(trx));
+      if (clearRes && !clearRes.success) {
+        throw new Error(
+          `Failed to clear collection "${colName}": ${clearRes.message ?? "unknown error"}`,
         );
-        if (clearRollback && !clearRollback.success) {
-          throw new Error(clearRollback.message ?? "rollback clear failed");
-        }
-        for (let i = 0; i < snapshot.length; i += batchSize) {
-          const batch = snapshot.slice(i, i + batchSize);
-          const restoreRes = await adapter.crud.insertMany(
+      }
+
+      // Insert restored entries in batches
+      let failedBatches = 0;
+      let lastBatchError = "";
+      for (let i = 0; i < entries.length; i += batchSize) {
+        const batch = entries.slice(i, i + batchSize).map((entry) => {
+          const cleaned = { ...entry };
+          if (!preserveIds) {
+            delete cleaned._id;
+          }
+          if (targetTenant !== "global") {
+            cleaned.tenantId = targetTenant;
+          }
+          return cleaned;
+        });
+
+        try {
+          const result = await adapter.crud.insertMany(
             colName,
             batch as Parameters<IDBAdapter["crud"]["insertMany"]>[1],
-            {
-              tenantId: targetTenant as DatabaseId,
-            },
+            baseOpts,
           );
-          if (!restoreRes.success) {
-            throw new Error(restoreRes.message ?? "rollback insertMany failed");
+          if (!result.success) {
+            failedBatches++;
+            lastBatchError = result.message ?? "insertMany returned success=false";
+            logger.error(
+              `[BackupService] Failed to insert batch ${Math.floor(i / batchSize) + 1} for "${colName}": ${lastBatchError}`,
+            );
           }
+        } catch (err) {
+          failedBatches++;
+          lastBatchError = err instanceof Error ? err.message : String(err);
+          logger.error(
+            `[BackupService] Error inserting batch ${Math.floor(i / batchSize) + 1} for "${colName}":`,
+            err,
+          );
         }
-      };
 
-      try {
-        if (supportsTransactions) {
-          const txResult = await adapter.transaction(async (trx) => applyCollectionRestore(trx));
+        if (failedBatches > 0) {
+          throw new Error(`${failedBatches} batch(es) failed for "${colName}": ${lastBatchError}`);
+        }
+      }
+    };
+
+    const rollbackFromSnapshot = async (colName: string, snapshot: Record<string, unknown>[]) => {
+      const clearRollback = await adapter.crud.deleteMany(colName, buildFilter(), buildClearOpts());
+      if (clearRollback && !clearRollback.success) {
+        throw new Error(clearRollback.message ?? "rollback clear failed");
+      }
+      for (let i = 0; i < snapshot.length; i += batchSize) {
+        const batch = snapshot.slice(i, i + batchSize);
+        const restoreRes = await adapter.crud.insertMany(
+          colName,
+          batch as Parameters<IDBAdapter["crud"]["insertMany"]>[1],
+          {
+            tenantId: targetTenant as DatabaseId,
+          },
+        );
+        if (!restoreRes.success) {
+          throw new Error(restoreRes.message ?? "rollback insertMany failed");
+        }
+      }
+    };
+
+    // Phase 2a: transactional adapters wrap the entire collection-restore loop in one transaction.
+    // Phase 2b: non-transactional adapters (e.g. standalone MongoDB) capture paginated snapshots
+    // (including soft-deleted rows) for all collections upfront and roll back in reverse order.
+    if (loadedCollections.length > 0) {
+      if (supportsTransactions) {
+        const touchedCollections: string[] = [];
+        let activeCollection = "";
+        try {
+          const txResult = await adapter.transaction(async (trx) => {
+            for (const { collection: colName, entries } of loadedCollections) {
+              activeCollection = colName;
+              await applyCollectionRestore(colName, entries, trx);
+              touchedCollections.push(colName);
+            }
+            return { success: true as const, data: touchedCollections.length };
+          });
           if (!txResult.success) {
             const msg = txResult.message ?? txResult.error?.message ?? "transaction rolled back";
-            failures.push(`collection "${colName}" restore rolled back: ${msg}`);
-          } else {
-            appliedCollections.push(colName);
-          }
-        } else {
-          // Non-transactional fallback (e.g. standalone MongoDB): snapshot existing rows first.
-          const snapRes = await adapter.crud.findMany(colName, buildFilter(), {
-            tenantId: targetTenant as DatabaseId,
-          });
-          if (!snapRes.success) {
+            const rolledBack =
+              activeCollection && !touchedCollections.includes(activeCollection)
+                ? [...touchedCollections, activeCollection]
+                : touchedCollections;
             failures.push(
-              `collection "${colName}" pre-restore snapshot failed: ${snapRes.message ?? "unknown error"}`,
+              `atomic restore rolled back across [${rolledBack.join(", ")}]${activeCollection ? ` (failed at "${activeCollection}")` : ""}: ${msg}`,
             );
-            continue;
+          } else {
+            appliedCollections.push(...touchedCollections);
           }
-          const snapshot = Array.isArray(snapRes.data)
-            ? (snapRes.data as unknown as Record<string, unknown>[])
-            : [];
-          try {
-            await applyCollectionRestore();
-            appliedCollections.push(colName);
-          } catch (applyErr) {
-            const applyMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          const rolledBack =
+            activeCollection && !touchedCollections.includes(activeCollection)
+              ? [...touchedCollections, activeCollection]
+              : touchedCollections;
+          logger.error(`[BackupService] Atomic restore transaction failed:`, err);
+          failures.push(
+            `atomic restore rolled back across [${rolledBack.join(", ")}]${activeCollection ? ` (failed at "${activeCollection}")` : ""}: ${msg}`,
+          );
+        }
+      } else {
+        const snapshots = new Map<string, Record<string, unknown>[]>();
+        for (const { collection: colName } of loadedCollections) {
+          const rows: Record<string, unknown>[] = [];
+          let offset = 0;
+          let snapError: string | null = null;
+          while (true) {
             try {
-              await rollbackFromSnapshot(snapshot);
-              failures.push(
-                `collection "${colName}" restore failed (rolled back from snapshot): ${applyMsg}`,
-              );
-            } catch (rbErr) {
-              const rbMsg = rbErr instanceof Error ? rbErr.message : String(rbErr);
-              logger.error(`[BackupService] Snapshot rollback failed for "${colName}":`, rbErr);
-              failures.push(
-                `collection "${colName}" restore failed (snapshot rollback incomplete: ${rbMsg}): ${applyMsg}`,
-              );
+              const snapRes = await adapter.crud.findMany(colName, buildFilter(), {
+                tenantId: targetTenant as DatabaseId,
+                limit: batchSize,
+                offset,
+                includeDeleted: true,
+              });
+              if (!snapRes.success) {
+                snapError = snapRes.message ?? "unknown error";
+                break;
+              }
+              const page = Array.isArray(snapRes.data)
+                ? (snapRes.data as unknown as Record<string, unknown>[])
+                : [];
+              rows.push(...page);
+              if (page.length < batchSize) break;
+              offset += batchSize;
+            } catch (err) {
+              snapError = err instanceof Error ? err.message : String(err);
+              break;
+            }
+          }
+          if (snapError !== null) {
+            logger.error(
+              `[BackupService] Pre-restore snapshot failed for "${colName}": ${snapError}`,
+            );
+            failures.push(`collection "${colName}" pre-restore snapshot failed: ${snapError}`);
+            break;
+          }
+          snapshots.set(colName, rows);
+        }
+
+        if (failures.length === 0) {
+          for (const { collection: colName, entries } of loadedCollections) {
+            try {
+              await applyCollectionRestore(colName, entries);
+              appliedCollections.push(colName);
+            } catch (applyErr) {
+              const applyMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
+              const toRollback = [...appliedCollections, colName].reverse();
+              const rolledBack: string[] = [];
+              const rollbackFailures: string[] = [];
+              for (const rbCol of toRollback) {
+                try {
+                  await rollbackFromSnapshot(rbCol, snapshots.get(rbCol) ?? []);
+                  rolledBack.push(rbCol);
+                } catch (rbErr) {
+                  const rbMsg = rbErr instanceof Error ? rbErr.message : String(rbErr);
+                  logger.error(`[BackupService] Snapshot rollback failed for "${rbCol}":`, rbErr);
+                  rollbackFailures.push(`${rbCol}: ${rbMsg}`);
+                }
+              }
+              appliedCollections.length = 0;
+              const rbSummary =
+                rollbackFailures.length === 0
+                  ? `rolled back from snapshot: [${rolledBack.join(", ")}]`
+                  : `rolled back from snapshot: [${rolledBack.join(", ")}]; snapshot rollback incomplete: [${rollbackFailures.join("; ")}]`;
+              failures.push(`collection "${colName}" restore failed (${rbSummary}): ${applyMsg}`);
+              break;
             }
           }
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        logger.error(`[BackupService] Restore failed for collection "${colName}":`, err);
-        failures.push(`collection "${colName}" restore failed: ${msg}`);
       }
     }
 
@@ -2043,11 +2110,13 @@ export class BackupService {
         : rolesRaw.toString("utf-8");
       const roles = JSON.parse(rolesJson) as Array<Record<string, unknown>>;
 
+      const existingRoles = await this.getExistingRoles(adapter, targetTenant);
+      const existingRolesByName = new Map(existingRoles.map((r) => [r.name, r]));
+
       for (const role of roles) {
         try {
           const roleName = String(role.name ?? "");
-          const existingRoles = await this.getExistingRoles(adapter, targetTenant);
-          const existing = existingRoles.find((r) => r.name === roleName);
+          const existing = existingRolesByName.get(roleName);
 
           if (existing) {
             const cleaned = { ...role };
@@ -2061,9 +2130,15 @@ export class BackupService {
             if (targetTenant !== "global") {
               cleaned.tenantId = targetTenant;
             }
-            await adapter.crud.insert("roles", cleaned as any, {
+            const insertRes = await adapter.crud.insert("roles", cleaned as any, {
               tenantId: targetTenant as any,
             });
+            if (insertRes?.success && insertRes.data && roleName) {
+              const insertedId = String((insertRes.data as { _id?: unknown })._id ?? "");
+              if (insertedId) {
+                existingRolesByName.set(roleName, { _id: insertedId, name: roleName });
+              }
+            }
           }
         } catch (err) {
           logger.error(`[BackupService] Failed to restore role "${role.name}":`, err);

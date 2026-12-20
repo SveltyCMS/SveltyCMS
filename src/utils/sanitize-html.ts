@@ -9,12 +9,30 @@
  * and normalize entities without pulling the parser into the browser bundle.
  *
  * Features:
+ * - `escapeHtml()` — map-based HTML escaping for text nodes and quoted attributes
  * - `stripHtml()` — O(N) state-machine tag removal (plain text only, not a
  *   security sanitizer)
  * - `decodeHtmlEntities()` — numeric + `&colon;` decoding for printable ASCII,
  *   used by the XSS triage to see through entity-encoded payloads
  * - `safeHref()` — scheme allowlist for authored links rendered as `href`
  */
+
+const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/**
+ * Escapes HTML metacharacters for safe interpolation into text nodes and
+ * quoted attributes.
+ */
+export function escapeHtml(value: string): string {
+  if (!value) return "";
+  return String(value).replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char] ?? char);
+}
 
 /**
  * Normalize numeric HTML entities (and `&colon;`) to their ASCII characters.

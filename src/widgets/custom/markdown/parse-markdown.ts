@@ -10,7 +10,7 @@
  * - Eliminates duplicate regex parser implementations across input/display components
  */
 
-import { decodeHtmlEntities, stripHtml } from "@utils/sanitize-html";
+import { decodeHtmlEntities, escapeHtml, stripHtml } from "@utils/sanitize-html";
 
 /** Schemes a markdown link/image may use. Everything else renders as text. */
 const SAFE_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
@@ -28,15 +28,6 @@ function stripUrlInvisibles(value: string): string {
     if (code > 0x20 && code !== 0x7f) out += char;
   }
   return out;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**

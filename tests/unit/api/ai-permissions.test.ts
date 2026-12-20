@@ -2,13 +2,13 @@
  * @file tests/unit/api/ai-permissions.test.ts
  * @description Regression tests for AI endpoint authorization.
  *
- * Before this change `/api/ai/*` and `/api/chat` were mapped to `system:settings`,
+ * Before this change `/api/ai/*` was mapped to `system:settings`,
  * so the built-in editor role received 403 on every AI button (translation,
  * enrichment, scoring). The AI surface now uses the dedicated `ai:use`
  * capability; the AI builder stays admin-gated.
  *
  * ### Features:
- * - `/api/ai` and `/api/chat` map to `ai:use`
+ * - `/api/ai` maps to `ai:use`
  * - built-in editor and developer roles carry `ai:use`
  * - a role without `ai:use` is still denied (fail-closed)
  * - `ai-builder` remains `system:settings` (admin/dev only)
@@ -32,13 +32,13 @@ const customRole = {
 };
 
 describe("AI endpoint authorization", () => {
-  it.each(["ai", "chat"])("maps /api/%s to ai:use", (namespace) => {
-    expect(
-      _checkEndpointPermission(editor, [editorRole], "POST", namespace, [namespace, "enrich"]),
-    ).toBe(true);
-    expect(
-      _checkEndpointPermission(customUser, [customRole], "POST", namespace, [namespace, "enrich"]),
-    ).toBe(false);
+  it("maps /api/ai to ai:use", () => {
+    expect(_checkEndpointPermission(editor, [editorRole], "POST", "ai", ["ai", "enrich"])).toBe(
+      true,
+    );
+    expect(_checkEndpointPermission(customUser, [customRole], "POST", "ai", ["ai", "enrich"])).toBe(
+      false,
+    );
   });
 
   it("ships ai:use on the built-in editor and developer roles", () => {

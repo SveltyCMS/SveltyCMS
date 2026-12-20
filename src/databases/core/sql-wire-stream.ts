@@ -424,7 +424,22 @@ interface CachedWireListValidation {
   cacheKey: string;
 }
 
+const WIRE_LIST_VALIDATION_CACHE_MAX = 256;
 const wireListValidationCache = new WeakMap<object, Map<string, CachedWireListValidation | null>>();
+
+function setWireListValidationCache(
+  perTable: Map<string, CachedWireListValidation | null>,
+  key: string,
+  value: CachedWireListValidation | null,
+): void {
+  if (perTable.has(key)) {
+    perTable.delete(key);
+  } else if (perTable.size >= WIRE_LIST_VALIDATION_CACHE_MAX) {
+    const oldest = perTable.keys().next().value;
+    if (oldest !== undefined) perTable.delete(oldest);
+  }
+  perTable.set(key, value);
+}
 
 /**
  * Validates `fields`, `sortField`, `sortDirection`, `limit`, and `offset` for
@@ -485,7 +500,7 @@ export function validateWireListInput(
       // SAFE_IDENT_RE rejects dotted/nested paths (`.` is not in the class), so a
       // data-only projection can never emit a nested `data->'a.b'` expression.
       if (!SAFE_IDENT_RE.test(f) || f === "data") {
-        perTable.set(rawKey, null);
+        setWireListValidationCache(perTable, rawKey, null);
         return null;
       }
       const colName = f === "id" ? "_id" : f;
@@ -494,7 +509,7 @@ export function validateWireListInput(
         // PostgreSQL-only: serve the field from the `data` jsonb blob, but only
         // for a plain top-level key (same gate as onDynamicSort).
         if (!allowJsonProjection || !JSON_PROJECTION_KEY_RE.test(colName)) {
-          perTable.set(rawKey, null);
+          setWireListValidationCache(perTable, rawKey, null);
           return null;
         }
       }
@@ -521,7 +536,7 @@ export function validateWireListInput(
 
   if (sortField) {
     if (!SAFE_IDENT_RE.test(sortField) || !executor.getColumn(table, sortField)) {
-      perTable.set(rawKey, null);
+      setWireListValidationCache(perTable, rawKey, null);
       return null;
     }
     sortCol = `${quoteChar}${assertSafeSqlIdentifier(sortField, "column")}${quoteChar}`;
@@ -544,6 +559,6 @@ export function validateWireListInput(
     orderClause,
     cacheKey,
   };
-  perTable.set(rawKey, result);
+  setWireListValidationCache(perTable, rawKey, result);
   return { ...result, limit, offset };
 }

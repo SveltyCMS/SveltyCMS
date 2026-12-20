@@ -355,6 +355,12 @@ export class SqlTransactionModule<
 
       const result = await fn(dbTransaction as DatabaseTransaction);
 
+      // If the callback called tx.rollback() and swallowed RollbackSignal, still
+      // enforce rollback instead of returning a misleading success envelope.
+      if (isRolledBack) {
+        throw new RollbackSignal();
+      }
+
       if (ctx.rollbackOnFailureEnvelope === "return") {
         if (!isCommitted && !isRolledBack) {
           if (result && typeof result === "object" && "success" in result && !result.success) {

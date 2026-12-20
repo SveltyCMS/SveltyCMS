@@ -12,6 +12,7 @@ import type { SandboxedFetcher, WidgetSandboxContext } from "./widget-contract";
 import { sandboxedWidgetFetch } from "./widget-sandbox";
 import { createWidgetStorage } from "./widget-storage";
 import { formatTime } from "@utils/format-date";
+import { formatBytes as formatFileBytes } from "@utils/file";
 
 export * from "./widget-contract";
 export { isValidDashboardEndpoint, sandboxedWidgetFetch } from "./widget-sandbox";
@@ -79,13 +80,7 @@ export function createWidgetSandbox(
  * Format bytes into human-readable units (B, KB, MB, GB, TB).
  */
 export function formatBytes(bytes: number, decimals = 1): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["B", "KB", "MB", "GB", "TB", "PB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const safeI = Math.min(i, sizes.length - 1);
-  return `${parseFloat((bytes / Math.pow(k, safeI)).toFixed(dm))} ${sizes[safeI]}`;
+  return formatFileBytes(bytes, { decimals, zeroLabel: "0 B" });
 }
 
 /**

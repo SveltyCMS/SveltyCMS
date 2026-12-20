@@ -7,7 +7,8 @@
  */
 
 import { command, getRequestEvent } from "$app/server";
-import { error } from "@sveltejs/kit";
+import { isAdmin } from "@src/databases/auth/constants";
+import { raise } from "@utils/error-handling";
 import { lazyModule } from "@utils/lazy-module";
 import * as v from "valibot";
 
@@ -19,10 +20,10 @@ const emptyInputSchema = v.optional(v.object({}), {});
 function requireAdmin() {
   const event = getRequestEvent();
   if (!event.locals.user) {
-    throw error(401, "Unauthorized");
+    raise(401, "Unauthorized");
   }
-  if (!event.locals.isAdmin) {
-    throw error(403, "Admin privileges required");
+  if (!(event.locals.isAdmin === true || isAdmin(event.locals.user))) {
+    raise(403, "Admin privileges required", "FORBIDDEN");
   }
 }
 

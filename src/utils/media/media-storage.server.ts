@@ -27,6 +27,7 @@ import { normalizeDerivativeFormat } from "./media-values";
 import { getSharp, MAX_INPUT_PIXELS, runWithSharpSlot } from "./sharp-loader.server";
 import { FastLRU, generateUUID } from "@utils/native-utils";
 import { nowISODateString } from "@src/utils/date";
+import { escapeXml } from "@src/services/content/seo/sitemap-builder";
 
 /**
  * Helper to run a process and wait for completion.
@@ -764,14 +765,6 @@ function readDelimitedPreview(text: string, delimiter: string): string[][] {
   if (rows.length < CSV_PREVIEW_MAX_ROWS && (cell.length > 0 || row.length > 0)) pushRow();
 
   return rows.map((r) => r.slice(0, CSV_PREVIEW_MAX_COLS));
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 function truncateCell(value: string, maxChars: number): string {

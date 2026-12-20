@@ -1,84 +1,147 @@
 /**
- * @file src/databases/mongodb/modules/batch-module.ts
+ * @file src/databases/mongodb/batch-module.ts
  * @description Batch operations module for MongoDB.
+ *
+ * Features:
+ * - Multi-tenant isolation checks on execute() batches (rejects mixed tenantIds)
+ * - Unordered bulkWrite / updateMany fast paths for homogeneous/heterogeneous updates
+ * - Typed host adapter access without `any`
  */
 
+import type mongoose from "mongoose";
 import { DatabaseModule } from "../core/base-adapter";
 import { applyTenantFilterToMongoQuery, sameBatchPayload } from "../core/relational-utils";
 import { nowISODateString } from "@src/utils/date";
 import { normalizeCollectionName } from "./mongodb-utils";
 import type {
+  BaseEntity,
   BaseQueryOptions,
-  DatabaseResult,
+  BatchOperation,
+  BatchResult,
+  DatabaseError,
   DatabaseId,
+  DatabaseResult,
   EntityCreate,
   EntityUpdate,
+  IBatchAdapter,
+  ICrudAdapter,
   QueryFilter,
 } from "../db-interface";
 import type { MongoAdapterCore } from "./adapter-core";
 
-export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> {
-  async execute(
-    ops: Array<{
-      operation: "insert" | "update" | "delete" | "upsert";
-      collection: string;
-      id?: DatabaseId;
-      query?: QueryFilter<any>;
-      data?: any;
-    }>,
-  ): Promise<DatabaseResult<any>> {
-    const results = await Promise.all(
+interface MongoBatchHost {
+  crud: ICrudAdapter;
+  getModel?: (collection: string) => mongoose.Model<Record<string, unknown>> | null;
+  _getOrCreateModel?: (collection: string) => mongoose.Model<Record<string, unknown>>;
+}
+
+function getOperationTenantId<T>(op: BatchOperation<T>): DatabaseId | null | undefined {
+  const dataTenant = (op.data as Record<string, unknown> | undefined)?.tenantId;
+  const queryTenant = (op.query as Record<string, unknown> | undefined)?.tenantId;
+  return (op.tenantId ?? dataTenant ?? queryTenant) as DatabaseId | null | undefined;
+}
+
+export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> implements IBatchAdapter {
+  private get host(): MongoBatchHost {
+    return this.adapter as unknown as MongoBatchHost;
+  }
+
+  private resolveModel(collection: string): mongoose.Model<Record<string, unknown>> | null {
+    return (
+      this.host.getModel?.(collection) ??
+      this.host._getOrCreateModel?.(normalizeCollectionName(collection)) ??
+      null
+    );
+  }
+
+  async execute<T>(ops: BatchOperation<T>[]): Promise<DatabaseResult<BatchResult<T>>> {
+    // 🛡️ MULTI-TENANT ISOLATION: Reject batches containing mixed tenantIds, and
+    // thread the derived scope into every operation (parity with core/batch-module.ts).
+    let batchTenantId: DatabaseId | null | undefined;
+    let hasBatchTenant = false;
+    for (const op of ops) {
+      const opTenant = getOperationTenantId(op);
+      if (!hasBatchTenant) {
+        batchTenantId = opTenant;
+        hasBatchTenant = true;
+      } else if ((opTenant ?? null) !== (batchTenantId ?? null)) {
+        const message = `[SECURITY] Batch contains mixed tenantIds: ${String(batchTenantId ?? null)} vs ${String(opTenant ?? null)}. Cross-tenant coalescing rejected.`;
+        return {
+          success: false,
+          message,
+          error: { code: "BATCH_MIXED_TENANTS", message },
+        };
+      }
+    }
+
+    const batchOptions: BaseQueryOptions =
+      batchTenantId !== undefined ? { tenantId: batchTenantId } : {};
+
+    const crud = this.host.crud;
+    const results = (await Promise.all(
       ops.map((op) => {
+        const opId = op.id ?? (op.query as { _id?: DatabaseId } | undefined)?._id;
         switch (op.operation) {
           case "insert":
-            return (this.adapter as any)["crud"].create(op.collection, op.data);
-          case "update":
-            return (this.adapter as any)["crud"].update(
+            return crud.insert<T & BaseEntity>(
               op.collection,
-              op.id || (op.query as any)?._id,
-              op.data,
+              op.data as EntityCreate<T & BaseEntity>,
+              batchOptions,
+            );
+          case "update":
+            return crud.update<T & BaseEntity>(
+              op.collection,
+              opId as DatabaseId,
+              op.data as EntityUpdate<T & BaseEntity>,
+              batchOptions,
             );
           case "delete":
-            return (this.adapter as any)["crud"].delete(
-              op.collection,
-              op.id || (op.query as any)?._id,
-            );
+            return crud.delete(op.collection, opId as DatabaseId, batchOptions);
           case "upsert":
-            return (this.adapter as any)["crud"].upsert(op.collection, op.query, op.data);
+            return crud.upsert<T & BaseEntity>(
+              op.collection,
+              (op.query ?? {}) as QueryFilter<T & BaseEntity>,
+              op.data as EntityCreate<T & BaseEntity>,
+              batchOptions,
+            );
         }
       }),
-    );
+    )) as DatabaseResult<T>[];
+
+    const errors: DatabaseError[] = [];
+    for (const r of results) {
+      if (!r.success && r.error) errors.push(r.error);
+    }
+
     return {
       success: true as const,
       data: {
         success: results.every((r) => r.success),
-        results: results as any,
-        errors: results.filter((r) => !r.success).map((r) => (r as any).error),
+        results,
+        errors,
         totalProcessed: results.length,
       },
     };
   }
 
-  async bulkInsert(
+  async bulkInsert<T extends BaseEntity>(
     collection: string,
-    data: EntityCreate<any>[],
+    data: EntityCreate<T>[],
     options: BaseQueryOptions = {},
-  ): Promise<DatabaseResult<any[]>> {
-    return (this.adapter as any)["crud"].insertMany(collection, data as any, options);
+  ): Promise<DatabaseResult<T[]>> {
+    return this.host.crud.insertMany<T>(collection, data, options);
   }
 
-  async bulkUpdate(
+  async bulkUpdate<T extends BaseEntity>(
     collection: string,
-    updates: Array<{ id: DatabaseId; data: EntityUpdate<any> }>,
+    updates: Array<{ id: DatabaseId; data: Partial<T> | Record<string, unknown> }>,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<{ modifiedCount: number }>> {
     if (!updates.length) {
       return { success: true as const, data: { modifiedCount: 0 } };
     }
 
-    const model =
-      (this.adapter as any).getModel?.(collection) ??
-      (this.adapter as any)._getOrCreateModel?.(normalizeCollectionName(collection));
+    const model = this.resolveModel(collection);
 
     // 🛡️ TENANT ISOLATION: every write filter is tenant-scoped like crud.update
     // (safeQuery would do the same) — bulk ops must never touch other tenants.
@@ -125,12 +188,12 @@ export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> {
     }
     const res = await Promise.all(
       updates.map((upd) =>
-        (this.adapter as any)["crud"].update(collection, upd.id, upd.data as any, options),
+        this.host.crud.update<T>(collection, upd.id, upd.data as EntityUpdate<T>, options),
       ),
     );
     return {
       success: true as const,
-      data: { modifiedCount: res.filter((r: { success?: boolean }) => r.success).length },
+      data: { modifiedCount: res.filter((r) => r.success).length },
     };
   }
 
@@ -139,25 +202,31 @@ export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> {
     ids: DatabaseId[],
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<{ deletedCount: number }>> {
-    return (this.adapter as any)["crud"].deleteMany(
+    return this.host.crud.deleteMany<BaseEntity>(
       collection,
-      applyTenantFilterToMongoQuery({ _id: { $in: ids } } as any, options),
+      applyTenantFilterToMongoQuery(
+        { _id: { $in: ids } },
+        options,
+      ) as unknown as QueryFilter<BaseEntity>,
       options,
     );
   }
 
-  async bulkUpsert(
+  async bulkUpsert<T extends BaseEntity>(
     collection: string,
-    items: Array<{ id: DatabaseId; data: any }>,
+    items: Array<Partial<T> & { id?: DatabaseId }>,
     options: BaseQueryOptions = {},
-  ): Promise<DatabaseResult<any>> {
-    return (this.adapter as any)["crud"].upsertMany(
+  ): Promise<DatabaseResult<T[]>> {
+    return this.host.crud.upsertMany<T>(
       collection,
       items.map((item) => ({
-        query: applyTenantFilterToMongoQuery({ _id: item.id } as any, options),
-        data: item.data,
+        query: applyTenantFilterToMongoQuery(
+          { _id: item.id },
+          options,
+        ) as unknown as QueryFilter<T>,
+        data: item as unknown as EntityCreate<T>,
       })),
       options,
-    ) as any;
+    ) as Promise<DatabaseResult<T[]>>;
   }
 }

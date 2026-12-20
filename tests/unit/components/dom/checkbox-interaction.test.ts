@@ -15,6 +15,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import { createRawSnippet } from "svelte";
 import Checkbox from "@src/components/ui/checkbox.svelte";
 import { click, press, renderComponent } from "./render";
 
@@ -141,6 +142,47 @@ describe("Checkbox (client interaction)", () => {
       expect(input).toHaveAttribute("aria-invalid", "true");
       expect(input).toHaveAttribute("aria-describedby", error?.id ?? "");
       expect(error).toHaveTextContent("You must accept the terms");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("applies peer-focus-visible:ring-2 on the visual label in default and card variants", () => {
+    const defaultRendered = renderComponent(Checkbox, {
+      checked: false,
+      label: "Default ring",
+    });
+    const cardRendered = renderComponent(Checkbox, {
+      checked: false,
+      label: "Card ring",
+      variant: "card",
+    });
+
+    try {
+      const defaultVisual = defaultRendered.target.querySelector("label[aria-hidden='true']");
+      expect(defaultVisual?.className).toContain("peer-focus-visible:ring-2");
+
+      const cardVisual = cardRendered.target.querySelector("label");
+      expect(cardVisual?.className).toContain("peer-focus-visible:ring-2");
+    } finally {
+      defaultRendered.cleanup();
+      cardRendered.cleanup();
+    }
+  });
+
+  it("renders labelSnippet in the default variant", () => {
+    const labelSnippet = createRawSnippet(() => ({
+      render: () => `<span data-testid="custom-label">Rich <strong>label</strong></span>`,
+    }));
+    const { target, cleanup } = renderComponent(Checkbox, {
+      checked: false,
+      labelSnippet,
+    });
+
+    try {
+      const snippetEl = target.querySelector("[data-testid='custom-label']");
+      expect(snippetEl).not.toBeNull();
+      expect(snippetEl).toHaveTextContent("Rich label");
     } finally {
       cleanup();
     }

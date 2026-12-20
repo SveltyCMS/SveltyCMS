@@ -15,6 +15,8 @@
  * - Dependency-free, accessible embed snippet for `POST /api/forms/:collection`
  */
 
+import { escapeHtml } from "@utils/sanitize-html";
+
 /** Collection that stores form definitions created in the admin workspace. */
 export const FORMS_DEFINITIONS_COLLECTION = "plugin_forms_definitions";
 
@@ -132,15 +134,6 @@ function isSafeRedirect(value: string): boolean {
     // catch-allow: a non-URL string is an invalid redirect by definition.
     return false;
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function renderField(field: FormsFieldDefinition): string {

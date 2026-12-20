@@ -36,24 +36,9 @@ import {
   entry_scheduled,
 } from "@src/paraglide/messages";
 import { englishPlural } from "@utils/string";
+import { escapeHtml } from "@utils/sanitize-html";
 import ConfirmDialog from "@components/system/confirm-dialog.svelte";
 import ScheduleModal from "@components/collection-display/schedule-modal.svelte";
-
-// --- Security ---
-
-/** Lightweight HTML escaper to prevent XSS in dynamically constructed modal strings */
-const escapeHtml = (str: string) =>
-  String(str).replace(
-    /[&<>'"]/g,
-    (tag) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        "'": "&#39;",
-        '"': "&quot;",
-      })[tag] || tag,
-  );
 
 // --- Types ---
 

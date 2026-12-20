@@ -6,25 +6,38 @@
  * Features:
  * - boolean mode MATCH...AGAINST queries
  * - LIKE fallback when FULLTEXT index is unavailable
+ * - Soft-delete filtering (`isDeleted = 0`) and shared FTS helpers
  */
 
-import type { IFtsAdapter, DatabaseResult, DatabaseId } from "../db-interface";
-import type { IDBAdapter } from "../db-interface";
-import { assertSafeSqlIdentifier, buildRawTenantClause } from "../core/relational-utils";
+import type {
+  BaseEntity,
+  DatabaseResult,
+  FindOptions,
+  IDBAdapter,
+  IFtsAdapter,
+  QueryFilter,
+} from "../db-interface";
+import { assertSafeSqlIdentifier } from "../core/relational-utils";
+import {
+  buildFtsFilterSql,
+  clampFtsLimit,
+  clampFtsOffset,
+  escapeMariaSqlLiteral,
+  resolveHasIsDeletedColumn,
+  unwrapFtsQueryResults,
+  type FtsCountRow,
+} from "../core/sql-fts-helpers";
 
-function escapeMariaSqlLiteral(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\0/g, "").replace(/'/g, "''");
-}
+type FtsSearchOptions = NonNullable<Parameters<IFtsAdapter["search"]>[2]> & {
+  includeDeleted?: boolean;
+};
 
-function clampFtsLimit(limit?: number): number {
-  const n = typeof limit === "number" ? Math.trunc(limit) : 50;
-  return Number.isFinite(n) ? Math.max(1, Math.min(1000, n)) : 50;
-}
-
-function clampFtsOffset(offset?: number): number {
-  const n = typeof offset === "number" ? Math.trunc(offset) : 0;
-  return Number.isFinite(n) ? Math.max(0, n) : 0;
-}
+type FtsRow = BaseEntity & Record<string, unknown>;
+type FtsCountEntity = BaseEntity & FtsCountRow;
+type RawSqlFindOptions<T extends BaseEntity> = FindOptions<T> & {
+  rawSql: true;
+  sql: string;
+};
 
 export class MariaDBFtsAdapter implements IFtsAdapter {
   private adapter: IDBAdapter;
@@ -36,15 +49,8 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
   async search(
     collection: string,
     query: string,
-    options?: {
-      columns?: Array<{ name: string; weight?: "A" | "B" | "C" | "D" }>;
-      limit?: number;
-      offset?: number;
-      tenantId?: string | null;
-      language?: string;
-      filters?: Record<string, unknown>;
-    },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
+    options?: FtsSearchOptions,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
     const columns = options?.columns ?? [
       { name: "title" },
       { name: "content" },
@@ -61,19 +67,43 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
     }
   }
 
+  private async runPair(
+    collection: string,
+    rawSQL: string,
+    countSQL: string,
+  ): Promise<{ items: FtsRow[]; total: number }> {
+    const [dataResult, countResult] = await Promise.all([
+      this.adapter.crud.find<FtsRow>(collection, {} as QueryFilter<FtsRow>, {
+        rawSql: true,
+        sql: rawSQL,
+      } satisfies RawSqlFindOptions<FtsRow>),
+      this.adapter.crud.find<FtsCountEntity>(collection, {} as QueryFilter<FtsCountEntity>, {
+        rawSql: true,
+        sql: countSQL,
+      } satisfies RawSqlFindOptions<FtsCountEntity>),
+    ]);
+
+    return unwrapFtsQueryResults(dataResult, countResult);
+  }
+
   private async searchWithMatch(
     collection: string,
     query: string,
     columns: Array<{ name: string }>,
     limit: number,
     offset: number,
-    options?: { tenantId?: string | null; filters?: Record<string, unknown> },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
+    options?: Pick<FtsSearchOptions, "tenantId" | "filters" | "includeDeleted">,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
     const safeCollection = assertSafeSqlIdentifier(collection, "table");
     const columnNames = columns
       .map((c) => `\`${assertSafeSqlIdentifier(c.name, "column")}\``)
       .join(", ");
-    const filterSQL = this.buildFilterSQL(options);
+    const filterSQL = buildFtsFilterSql("mysql", {
+      tenantId: options?.tenantId,
+      filters: options?.filters,
+      includeDeleted: options?.includeDeleted,
+      hasIsDeleted: resolveHasIsDeletedColumn(this.adapter, collection),
+    });
 
     const safeLimit = clampFtsLimit(limit);
     const safeOffset = clampFtsOffset(offset);
@@ -95,24 +125,8 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
       ${filterSQL}
     `;
 
-    const [dataResult, countResult] = await Promise.all([
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: rawSQL } as any),
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: countSQL } as any),
-    ]);
-
-    const items: any[] = [];
-    if (dataResult?.success && dataResult.data) {
-      for (const row of dataResult.data) {
-        items.push(row);
-      }
-    }
-
-    let total = items.length;
-    if (countResult?.success && countResult.data?.length > 0) {
-      total = Number((countResult.data[0] as any)?.total ?? total);
-    }
-
-    return { success: true, data: { items, total } };
+    const data = await this.runPair(collection, rawSQL, countSQL);
+    return { success: true, data };
   }
 
   private async searchWithLike(
@@ -121,15 +135,20 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
     columns: Array<{ name: string }>,
     limit: number,
     offset: number,
-    options?: { tenantId?: string | null; filters?: Record<string, unknown> },
-  ): Promise<DatabaseResult<{ items: any[]; total: number }>> {
+    options?: Pick<FtsSearchOptions, "tenantId" | "filters" | "includeDeleted">,
+  ): Promise<DatabaseResult<{ items: Record<string, unknown>[]; total: number }>> {
     const safeCollection = assertSafeSqlIdentifier(collection, "table");
     const colNames = columns.map((c) => `\`${assertSafeSqlIdentifier(c.name, "column")}\``);
     const safeLimit = clampFtsLimit(limit);
     const safeOffset = clampFtsOffset(offset);
     const escapedQuery = escapeMariaSqlLiteral(query).replace(/%/g, "\\%").replace(/_/g, "\\_");
     const orConditions = colNames.map((col) => `${col} LIKE '%${escapedQuery}%'`).join(" OR ");
-    const filterSQL = this.buildFilterSQL(options);
+    const filterSQL = buildFtsFilterSql("mysql", {
+      tenantId: options?.tenantId,
+      filters: options?.filters,
+      includeDeleted: options?.includeDeleted,
+      hasIsDeleted: resolveHasIsDeletedColumn(this.adapter, collection),
+    });
 
     const rawSQL = `
       SELECT *, 0.5 AS relevance
@@ -146,51 +165,7 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
       ${filterSQL}
     `;
 
-    const [dataResult, countResult] = await Promise.all([
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: rawSQL } as any),
-      this.adapter.crud.find(collection, {} as any, { rawSql: true, sql: countSQL } as any),
-    ]);
-
-    const items: any[] = [];
-    if (dataResult?.success && dataResult.data) {
-      for (const row of dataResult.data) {
-        items.push(row);
-      }
-    }
-
-    let total = items.length;
-    if (countResult?.success && countResult.data?.length > 0) {
-      total = Number((countResult.data[0] as any)?.total ?? total);
-    }
-
-    return { success: true, data: { items, total } };
-  }
-
-  private buildFilterSQL(options?: {
-    tenantId?: string | null;
-    filters?: Record<string, unknown>;
-  }): string {
-    const conditions: string[] = [];
-
-    // Tenant scope via the shared clause: null → `tenantId` IS NULL, a real
-    // tenant → bound-equivalent literal, "global"/unset → no predicate.
-    const { sql: tenantSql } = buildRawTenantClause(
-      { tenantId: options?.tenantId as DatabaseId | null | undefined },
-      "mysql",
-      { parameterized: false },
-    );
-    if (tenantSql) conditions.push(tenantSql.trim().replace(/^AND\s+/, ""));
-
-    if (options?.filters) {
-      for (const [key, value] of Object.entries(options.filters)) {
-        if (value !== undefined && value !== null) {
-          const safeKey = assertSafeSqlIdentifier(key, "fts.filter");
-          const strVal = escapeMariaSqlLiteral(String(value));
-          conditions.push(`\`${safeKey}\` = '${strVal}'`);
-        }
-      }
-    }
-
-    return conditions.length > 0 ? `AND ${conditions.join(" AND ")}` : "";
+    const data = await this.runPair(collection, rawSQL, countSQL);
+    return { success: true, data };
   }
 }

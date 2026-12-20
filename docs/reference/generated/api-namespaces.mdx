@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-70 namespaces dispatched by `src/routes/api/[...path]/+server.ts`.
+68 namespaces dispatched by `src/routes/api/[...path]/+server.ts`.
 
 > [!IMPORTANT]
 > `unmapped` means the namespace has no `ENDPOINT_PERMISSIONS` entry. Some namespaces (for example `auth` actions) are handled by a dedicated dispatcher branch and enforce access inside the handler; `unmapped` is not a claim that the namespace is public. A namespace without such a branch fails closed with `403`.
@@ -34,7 +34,6 @@ tags:
 | `automations` | config:automations | `src/routes/api/[...path]/handlers/system.ts` | `handleAutomationRoutes` |
 | `backups` | GET → backup:read · POST → backup:create | `src/routes/api/[...path]/handlers/backups.ts` | `handleBackupRoutes` |
 | `cache` | system:admin | `src/routes/api/[...path]/handlers/utility.ts` | `handleUtilityRoutes` |
-| `chat` | ai:use | `src/routes/api/[...path]/handlers/system.ts` | `handleAiRoutes` |
 | `collections` | GET → collections:read · POST → collections:write | `src/routes/api/[...path]/handlers/collections.ts` | `handleCollectionsRoutes` |
 | `commerce` | GET → collections:read · POST → collections:write | `src/routes/api/[...path]/handlers/commerce.ts` | `handleCommerceRoutes` |
 | `config` | GET → config:read · POST → config:write | `src/routes/api/[...path]/handlers/config.ts` | `handleConfigRoutes` |
@@ -83,7 +82,6 @@ tags:
 | `system-preferences` | dashboard:read | `src/routes/api/[...path]/handlers/system.ts` | `handlePreferenceRoutes` |
 | `system-settings` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSettingsRoutes` |
 | `system-virtual-folder` | GET → media:read · POST → media:write · DELETE → media:delete | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemVirtualFolderRoutes` |
-| `system-webhooks` | config:webhooks | `src/routes/api/[...path]/handlers/system.ts` | `handleWebhookRoutes` |
 | `telemetry` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleSystemRoutes` |
 | `testing` | system:admin | `src/routes/api/[...path]/handlers/testing.ts` | `handleTestingRoutes` |
 | `theme` | GET → system:read · POST → system:settings | `src/routes/api/[...path]/handlers/system.ts` | `handleThemeRoutes` |

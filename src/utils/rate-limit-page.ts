@@ -16,6 +16,7 @@
  */
 
 import { generateSecureToken } from "@utils/native-utils";
+import { escapeHtml } from "@utils/sanitize-html";
 
 interface RateLimitPageOptions {
   /** Human-readable retry duration (e.g. "60 seconds") */
@@ -30,23 +31,6 @@ interface RateLimitPageOptions {
   siteName?: string;
   /** Optional CSP nonce for the inline countdown and navigation script */
   nonce?: string;
-}
-
-/**
- * Escapes HTML to prevent XSS during SSR.
- */
-function escapeHtml(str: string): string {
-  return String(str).replace(
-    /[&<>"']/g,
-    (m) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;",
-      })[m]!,
-  );
 }
 
 export function renderRateLimitPage(options: RateLimitPageOptions): string {

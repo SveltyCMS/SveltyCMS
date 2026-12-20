@@ -48,11 +48,11 @@ async function runColdStartPhasedAudit() {
       server = await setupBenchmarkServer();
       const baseUrl = server.baseUrl || "http://localhost:3000";
 
-      // Verify HTTP stack readiness (TTFB probe)
-      const probeRes = await fetch(`${baseUrl}/api/health`, {
+      // Verify HTTP stack readiness (TTFB probe via HEALTH fast lane)
+      const probeRes = await fetch(`${baseUrl}/api/system/health`, {
         signal: AbortSignal.timeout(HEALTHCHECK_TIMEOUT_MS),
       }).catch(async () => {
-        // Fallback root probe if /api/health is unavailable
+        // Fallback root probe if /api/system/health is unavailable
         return fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(HEALTHCHECK_TIMEOUT_MS) });
       });
 

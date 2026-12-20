@@ -25,10 +25,6 @@ import { toTrashItem } from "@utils/trash-item";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadConfigServiceModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/services/core/config-service"),
-);
-
 const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/cache/cache-service"),
 );
@@ -44,7 +40,6 @@ const loadPostWriteModule = /* @__PURE__ */ lazyModule(
 let apiSpecService: any;
 let cacheService: any;
 let marketplaceService: import("@src/services/core/marketplace-service").MarketplaceService;
-let configService: import("@src/services/core/config-service").ConfigService;
 
 async function getApiSpecService() {
   if (!apiSpecService) {
@@ -68,13 +63,6 @@ async function getMarketplaceService() {
   return marketplaceService;
 }
 
-async function getConfigService() {
-  if (!configService) {
-    configService = (await loadConfigServiceModule()).configService;
-  }
-  return configService;
-}
-
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
 interface UtilityContext {
@@ -85,33 +73,6 @@ interface UtilityContext {
 }
 
 type UtilityNamespaceHandler = (ctx: UtilityContext) => Promise<Response | null>;
-
-async function handleConfigSyncUtility({ event, tenantId }: UtilityContext): Promise<Response> {
-  const { request } = event;
-  const service = await getConfigService();
-
-  if (request.method === "GET") {
-    const status = await service.getStatus(tenantId as string);
-    return successResponse(event, status);
-  }
-
-  if (request.method === "POST") {
-    const body = await request.json().catch(() => ({}));
-    const action = typeof body?.action === "string" ? body.action : "";
-
-    if (action === "import") {
-      await service.performImport({ tenantId: tenantId as string });
-      return successResponse(event, {
-        success: true,
-        message: "Configuration imported successfully.",
-      });
-    }
-
-    throw new AppError(`Unknown config_sync action: "${action}". Valid actions: import.`, 400);
-  }
-
-  raise(405, "Method not allowed");
-}
 
 async function handleMarketplaceUtility({
   event,
@@ -213,7 +174,6 @@ const UTILITY_NAMESPACE_MAP = new Map<string, UtilityNamespaceHandler>([
     async ({ event }) =>
       event.request.method === "GET" ? rawResponse(event, await checkForUpdates()) : null,
   ],
-  ["config_sync", handleConfigSyncUtility],
   [
     "send-mail",
     async ({ event, cms, tenantId }) =>

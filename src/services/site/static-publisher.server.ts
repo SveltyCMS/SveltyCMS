@@ -22,6 +22,7 @@ import path from "node:path";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { logger } from "@utils/logger";
+import { escapeHtml } from "@utils/sanitize-html";
 import { eventBus } from "@utils/event-bus";
 import { nowISODateString } from "@utils/date";
 import { sanitizeHtml } from "@src/utils/sanitize-html.server";
@@ -55,16 +56,6 @@ export interface StaticPublishResult {
 }
 
 const DEFAULT_PAGE_TITLE = "Page";
-
-/** Escape a string for HTML text-node and quoted-attribute contexts. */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 /** Resolve a possibly i18n-keyed field to a single string, preferring `en`. */
 function localized(value: string | Record<string, string> | undefined, fallback: string): string {

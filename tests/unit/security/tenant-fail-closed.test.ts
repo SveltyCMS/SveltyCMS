@@ -59,7 +59,6 @@ const TENANT_REQUIRED_PATHS = [
   "plugin-settings",
   "system-jobs",
   "webhooks",
-  "system-webhooks",
   "content-sync",
   "content-export",
   "content-import",
@@ -137,7 +136,6 @@ describe("tenant-required paths fail closed (MULTI_TENANT on)", () => {
       ["GET", "/api/collections/posts"],
       ["POST", "/api/content/refresh"],
       ["POST", "/api/webhooks"],
-      ["PUT", "/api/system-webhooks/w1"],
       ["POST", "/api/system-jobs/run"],
       ["GET", "/api/v1/collections/posts"],
     ];
@@ -195,7 +193,7 @@ describe("webhook fallback path fails closed", () => {
     // webhookService resolves `tenantId || "global"` (webhook-service.ts), so a
     // tenantless API request would silently write/read the global webhook bucket.
     // The boundary gate must throw first.
-    for (const pathname of ["/api/webhooks", "/api/webhooks/w1/logs", "/api/system-webhooks"]) {
+    for (const pathname of ["/api/webhooks", "/api/webhooks/w1/logs"]) {
       const err = thrown(() => assertTenantRequiredForApiPath("POST", pathname, null));
       expect(err.code, pathname).toBe("TENANT_REQUIRED");
       expect(err.status, pathname).toBe(403);

@@ -124,12 +124,57 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
     // sanitized flat client list from contentStore) — this layout must not
     // rebuild and ship the same node list again.
 
+    const safeTheme = theme ?? DEFAULT_THEME;
+    const lockedSettings: import("@src/utils/theme-merge").AdminLockedSettings =
+      (
+        safeTheme as {
+          config?: {
+            adminTheme?: { lockedSettings?: import("@src/utils/theme-merge").AdminLockedSettings };
+          };
+        } | null
+      )?.config?.adminTheme?.lockedSettings ?? {};
+    const themePresetLocked = Boolean(lockedSettings.themeId);
+
     // Parallelize critical layout queries with short-lived L1 cache
     const userCountKey = layoutUserCountKey(tenantId || "global");
     const aiSettingKey = `layout:aiEnabled`;
 
-    const [freshUser, totalUsers, aiEnabled, pluginStates, collectionOrder] = await Promise.all([
-      getFreshLayoutUser(sessionUser, tenantId),
+    const [
+      { freshUser, userThemeOverride },
+      totalUsers,
+      aiEnabled,
+      pluginStates,
+      collectionOrder,
+      pendingWidgets,
+      inboxUnread,
+      availableThemes,
+    ] = await Promise.all([
+      getFreshLayoutUser(sessionUser, tenantId).then(async (u) => {
+        let override: {
+          id: string;
+          name: string;
+          customCss?: string;
+          adminTheme: import("@src/services/core/admin-theme-service").StoredAdminTheme;
+        } | null = null;
+        const requestedThemeId = (u?.preferences?.theme as { themeId?: string } | undefined)
+          ?.themeId;
+        if (requestedThemeId && !themePresetLocked) {
+          try {
+            const match = await adminThemeService.getThemeById(requestedThemeId, tenantId);
+            if (match) {
+              override = {
+                id: match.id,
+                name: match.name,
+                customCss: match.adminTheme?.customCss || undefined,
+                adminTheme: match.adminTheme,
+              };
+            }
+          } catch (err) {
+            logger.debug("[layout] theme override failed", err);
+          }
+        }
+        return { freshUser: u, userThemeOverride: override };
+      }),
       (async () => {
         const cached = cacheService.getSync<number>(userCountKey, tenantId);
         if (cached !== null) return cached;
@@ -169,9 +214,48 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         );
         return [] as string[];
       }),
+      // Discovered-but-unregistered widgets: admins get a one-click enable banner.
+      // Cached for 60 s and never allowed to break the shell.
+      (async () => {
+        if (!locals.isAdmin) return [] as string[];
+        try {
+          return (await getWidgetDiscovery(String(tenantId ?? "global"))).pending;
+        } catch (err) {
+          logger.debug("[layout] widget discovery failed", err);
+          return [] as string[];
+        }
+      })(),
+      // Unread inbox count drives the red badge on the sidebar user avatar.
+      // Never allowed to break the shell.
+      (async () => {
+        if (!sessionUser) return 0;
+        try {
+          return await unreadCount({
+            tenantId: (tenantId as string | null | undefined) ?? null,
+            userId: String(sessionUser._id),
+            roleIds: inboxRoleKeysFor(sessionUser as unknown as User, resolveCallerRoles(locals)),
+          });
+        } catch (err) {
+          logger.debug("[layout] inbox unread count failed", err);
+          return 0;
+        }
+      })(),
+      // Available theme presets for the sidebar switcher.
+      (async () => {
+        try {
+          const summaries = await adminThemeService.listThemes(tenantId);
+          return summaries.map((t) => ({
+            id: t.id,
+            name: t.name,
+            isActive: Boolean(t.isActive),
+            isDefault: Boolean(t.isDefault),
+          }));
+        } catch (err) {
+          logger.debug("[layout] theme list failed", err);
+          return [] as Array<{ id: string; name: string; isActive: boolean; isDefault: boolean }>;
+        }
+      })(),
     ]);
-
-    const safeTheme = theme ?? DEFAULT_THEME;
 
     // Ensure user payload has string _id
     const safeUser = freshUser
@@ -186,79 +270,6 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
     // or author does not hold that grant, so the right sidebar must not probe a
     // co-author's record and eat a 403 on every entry open.
     const canReadUsers = hasPagePermission(locals, "user:read");
-
-    // Discovered-but-unregistered widgets: admins get a one-click enable banner.
-    // Cached for 60 s and never allowed to break the shell.
-    let pendingWidgets: string[] = [];
-    if (locals.isAdmin) {
-      try {
-        pendingWidgets = (await getWidgetDiscovery(String(tenantId ?? "global"))).pending;
-      } catch (err) {
-        logger.debug("[layout] widget discovery failed", err);
-      }
-    }
-
-    // Unread inbox count drives the red badge on the sidebar user avatar.
-    // Never allowed to break the shell.
-    let inboxUnread = 0;
-    if (sessionUser) {
-      try {
-        inboxUnread = await unreadCount({
-          tenantId: (tenantId as string | null | undefined) ?? null,
-          userId: String(sessionUser._id),
-          roleIds: inboxRoleKeysFor(sessionUser as unknown as User, resolveCallerRoles(locals)),
-        });
-      } catch (err) {
-        logger.debug("[layout] inbox unread count failed", err);
-      }
-    }
-
-    // Available theme presets & optional per-user theme preset override (respecting lockedSettings).
-    let availableThemes: Array<{
-      id: string;
-      name: string;
-      isActive: boolean;
-      isDefault: boolean;
-    }> = [];
-    let userThemeOverride: {
-      id: string;
-      name: string;
-      customCss?: string;
-      adminTheme: import("@src/services/core/admin-theme-service").StoredAdminTheme;
-    } | null = null;
-    const lockedSettings: import("@src/utils/theme-merge").AdminLockedSettings =
-      (
-        safeTheme as {
-          config?: {
-            adminTheme?: { lockedSettings?: import("@src/utils/theme-merge").AdminLockedSettings };
-          };
-        } | null
-      )?.config?.adminTheme?.lockedSettings ?? {};
-    const themePresetLocked = Boolean(lockedSettings.themeId);
-    try {
-      const summaries = await adminThemeService.listThemes(tenantId);
-      availableThemes = summaries.map((t) => ({
-        id: t.id,
-        name: t.name,
-        isActive: Boolean(t.isActive),
-        isDefault: Boolean(t.isDefault),
-      }));
-      const requestedThemeId = (safeUser?.preferences?.theme as { themeId?: string } | undefined)
-        ?.themeId;
-      if (requestedThemeId && !themePresetLocked) {
-        const match = await adminThemeService.getThemeById(requestedThemeId, tenantId);
-        if (match) {
-          userThemeOverride = {
-            id: match.id,
-            name: match.name,
-            customCss: match.adminTheme?.customCss || undefined,
-            adminTheme: match.adminTheme,
-          };
-        }
-      }
-    } catch (err) {
-      logger.debug("[layout] theme list/override failed", err);
-    }
 
     return {
       theme: safeTheme,

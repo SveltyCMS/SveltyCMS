@@ -93,7 +93,7 @@ export async function handleWebhookRoutes(
   // Defense-in-depth: handler-level check independent of the middleware pipeline.
   const user = requireAdminUser(event, "Admin access required for webhook management");
 
-  const isDirect = segments[0] === "webhooks" || segments[0] === "system-webhooks";
+  const isDirect = segments[0] === "webhooks";
   const baseIndex = isDirect ? 1 : 2;
   const webhookId = segments[baseIndex];
   const subAction = segments[baseIndex + 1];

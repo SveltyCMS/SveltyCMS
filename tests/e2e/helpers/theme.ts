@@ -94,3 +94,52 @@ export async function resetAdminTheme(page: Page) {
     console.warn(`[Theme] resetAdminTheme failed with status ${result.status}`);
   }
 }
+
+export interface ThemeSummary {
+  id: string;
+  name: string;
+  isActive: boolean;
+  isDefault: boolean;
+  density?: string;
+  variant?: string;
+  updatedAt?: string;
+}
+
+/** List all themes with their active/default flags */
+export async function listThemes(page: Page): Promise<ThemeSummary[]> {
+  const result = await fetchFromBrowser(page, "/api/theme/list");
+  if (!result.ok || !Array.isArray(result.data)) {
+    throw new Error(
+      `[Theme] listThemes failed with status ${result.status}: ${JSON.stringify(result.data)}`,
+    );
+  }
+  return result.data as ThemeSummary[];
+}
+
+/** Activate a theme by ID */
+export async function activateTheme(page: Page, themeId: string) {
+  const result = await fetchFromBrowser(page, "/api/theme/activate", {
+    method: "POST",
+    body: { themeId },
+  });
+  if (!result.ok) {
+    throw new Error(
+      `[Theme] activateTheme failed with status ${result.status}: ${JSON.stringify(result.data)}`,
+    );
+  }
+  return result.data;
+}
+
+/** Import a theme preset JSON string onto the active theme */
+export async function importThemePreset(page: Page, presetJson: string) {
+  const result = await fetchFromBrowser(page, "/api/theme/import-preset", {
+    method: "POST",
+    body: { presetJson },
+  });
+  if (!result.ok) {
+    throw new Error(
+      `[Theme] importThemePreset failed with status ${result.status}: ${JSON.stringify(result.data)}`,
+    );
+  }
+  return result.data;
+}

@@ -11,8 +11,20 @@
  * - Zero uncaught page errors during core admin route transitions
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "../../fixtures/base";
 import { loginAsAdmin, waitForHydration } from "../../helpers/auth";
+import {
+  activateTheme,
+  getAdminTheme,
+  importThemePreset,
+  listThemes,
+  resetAdminTheme,
+  saveAdminTheme,
+  type AdminThemePatch,
+} from "../../helpers/theme";
 
 const CORE_UX_ROUTES = ["/dashboard", "/config", "/mediagallery"] as const;
 const THEME_PARITY_ROUTES = [
@@ -21,6 +33,7 @@ const THEME_PARITY_ROUTES = [
   "/config/extensions",
   "/mediagallery",
 ] as const;
+const MONOCHROME_ROUTES = ["/dashboard", "/config/design-system", "/mediagallery"] as const;
 const REQUIRED_THEME_VARS = [
   "--admin-bg-page",
   "--admin-bg-card",
@@ -286,4 +299,67 @@ test.describe("Admin Theme Light/Dark Parity & Uniform Radii", () => {
       await page.keyboard.press("Escape");
     });
   }
+});
+
+test.describe("Monochrome Theme Smoke (light + dark)", () => {
+  test("passes shell theme inspection and scoped color-contrast across core routes", async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const themes = await listThemes(page);
+    const originalActive = themes.find((t) => t.isActive) ?? themes.find((t) => t.isDefault);
+    const originalThemeRes = await getAdminTheme(page);
+    const originalConfig =
+      originalThemeRes.ok &&
+      originalThemeRes.data &&
+      typeof originalThemeRes.data === "object" &&
+      Object.keys(originalThemeRes.data as Record<string, unknown>).length > 0
+        ? (originalThemeRes.data as AdminThemePatch & {
+            name?: string;
+            presetSource?: string;
+          })
+        : null;
+
+    const monochromeJson = readFileSync(
+      join(process.cwd(), "src", "themes", "monochrome.json"),
+      "utf8",
+    );
+
+    try {
+      await importThemePreset(page, monochromeJson);
+
+      for (const mode of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: mode });
+        for (const route of MONOCHROME_ROUTES) {
+          await page.goto(route, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector("main", { state: "visible", timeout: 15_000 });
+          await waitForHydration(page);
+          await inspectShellTheme(page, mode, `monochrome ${route}`);
+
+          const contrastResults = await new AxeBuilder({ page: page as never })
+            .include("main")
+            .withRules(["color-contrast"])
+            .analyze();
+          expect(
+            contrastResults.violations,
+            `Monochrome color-contrast violations on ${mode} ${route}`,
+          ).toEqual([]);
+        }
+      }
+    } finally {
+      if (originalConfig) {
+        await saveAdminTheme(page, {
+          ...originalConfig,
+          customCss: originalConfig.customCss ?? "",
+        });
+      } else {
+        await resetAdminTheme(page);
+      }
+      if (originalActive?.id) {
+        await activateTheme(page, originalActive.id);
+      }
+    }
+  });
 });

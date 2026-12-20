@@ -25,7 +25,7 @@ import {
   staleResponseHeader,
   type StaleWindowPolicy,
 } from "@src/services/cache/stale-window";
-import { CACHEABLE_PREFIXES } from "./handle-request-classifier";
+import { CACHEABLE_SEGMENTS_SET } from "./handle-request-classifier";
 import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permissions";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
@@ -279,10 +279,10 @@ registerTurboCacheEvictHooks({
 
 function isCacheableApiPath(pathname: string): boolean {
   if (!pathname.startsWith("/api/")) return false;
-  for (let i = 0; i < CACHEABLE_PREFIXES.length; i++) {
-    if (pathname.startsWith(CACHEABLE_PREFIXES[i])) return true;
-  }
-  return false;
+  const subPath = pathname.slice(5);
+  const firstSlash = subPath.indexOf("/");
+  const segment = firstSlash === -1 ? subPath : subPath.slice(0, firstSlash);
+  return CACHEABLE_SEGMENTS_SET.has(segment);
 }
 
 export const handleTurboGet: Handle = async ({ event, resolve }) => {
@@ -618,9 +618,9 @@ export function serveTurboCacheEntry(
   // negotiation unless a variant was actually attached.
   const compressed = resEntry.compressed;
   if (compressed) {
-    const payloadSize = resEntry.buffer
-      ? resEntry.buffer.byteLength
-      : Buffer.byteLength(rawBody, "utf-8");
+    const payloadSize =
+      resEntry.byteLength ??
+      (resEntry.buffer ? resEntry.buffer.byteLength : Buffer.byteLength(rawBody, "utf-8"));
     if (payloadSize > 1024) {
       const acceptEncoding = request.headers.get("accept-encoding") || "";
       const algo = negotiateEncoding(acceptEncoding, hasNativeCompression(), {

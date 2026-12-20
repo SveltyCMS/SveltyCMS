@@ -25,6 +25,7 @@ import {
   toggleDarkMode,
   useSystemPreference,
   themeStore,
+  userThemePrefs,
 } from "@src/stores/theme-store.svelte";
 
 describe("Theme Store - Preference and Dark Mode Resolution", () => {
@@ -185,5 +186,60 @@ describe("Theme Store - Preference and Dark Mode Resolution", () => {
     expect(themeStore.themePreference).toBe("system");
     expect(mockCookies).toContain("theme=system");
     expect(mockLocalStorage["theme"]).toBe("system");
+  });
+});
+
+describe("userThemePrefs optimistic overlay", () => {
+  afterEach(() => {
+    userThemePrefs.release();
+  });
+
+  it("merges partial layoutState updates across apply calls and over serverPrefs", () => {
+    userThemePrefs.apply({ layoutState: { leftSidebar: "hidden" } });
+    userThemePrefs.apply({ layoutState: { rightSidebar: "full" } });
+
+    expect(
+      userThemePrefs.getEffective({
+        density: "cozy",
+        layoutState: { header: "hidden", leftSidebar: "full" },
+      }),
+    ).toEqual({
+      density: "cozy",
+      layoutState: {
+        header: "hidden",
+        leftSidebar: "hidden",
+        rightSidebar: "full",
+      },
+    });
+  });
+
+  it("treats explicit {} layoutState as a clear that overrides serverPrefs.layoutState", () => {
+    userThemePrefs.apply({ layoutState: { leftSidebar: "hidden" } });
+    userThemePrefs.apply({ layoutState: {} });
+
+    expect(
+      userThemePrefs.getEffective({
+        density: "compact",
+        layoutState: { leftSidebar: "full", rightSidebar: "full" },
+      }),
+    ).toEqual({
+      density: "compact",
+      layoutState: {},
+    });
+  });
+
+  it("release() clears optimistic overrides so serverPrefs become authoritative", () => {
+    const serverPrefs = {
+      density: "spacious" as const,
+      layoutState: { leftSidebar: "full" as const },
+    };
+    userThemePrefs.apply({ density: "compact", layoutState: {} });
+    expect(userThemePrefs.getEffective(serverPrefs)?.density).toBe("compact");
+    expect(userThemePrefs.getEffective(serverPrefs)?.layoutState).toEqual({});
+
+    userThemePrefs.release();
+
+    expect(userThemePrefs.getEffective(serverPrefs)).toEqual(serverPrefs);
+    expect(userThemePrefs.getEffective(null)).toBeUndefined();
   });
 });

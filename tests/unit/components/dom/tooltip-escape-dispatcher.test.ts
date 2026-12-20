@@ -10,11 +10,14 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRawSnippet } from "svelte";
+import Tooltip from "@src/components/ui/tooltip.svelte";
 import {
   registerTooltipEscape,
   tooltipEscapeHandlerCount,
   tooltipEscapeListenerCount,
 } from "@utils/tooltip-escape";
+import { renderComponent, settle } from "./render";
 
 const cleanups: Array<() => void> = [];
 
@@ -100,5 +103,70 @@ describe("tooltip Escape dispatcher", () => {
     off();
     expect(tooltipEscapeListenerCount()).toBe(0);
     expect(tooltipEscapeHandlerCount()).toBe(0);
+  });
+});
+
+describe("Tooltip component behavior", () => {
+  it("preserves existing aria-describedby on open and restores it on hide", async () => {
+    const children = createRawSnippet(() => ({
+      render: () => `<button type="button" aria-describedby="existing-hint">Trigger</button>`,
+    }));
+    const { target, cleanup } = renderComponent(Tooltip, {
+      title: "Helpful hint",
+      children,
+    });
+
+    try {
+      const btn = target.querySelector<HTMLButtonElement>("button");
+      expect(btn).toBeTruthy();
+      expect(btn?.getAttribute("aria-describedby")).toBe("existing-hint");
+
+      btn?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await settle();
+
+      const tooltip = document.querySelector<HTMLElement>('[role="tooltip"]');
+      expect(tooltip).toBeTruthy();
+      const openDescribedBy = btn?.getAttribute("aria-describedby") ?? "";
+      expect(openDescribedBy).toContain("existing-hint");
+      expect(openDescribedBy).toContain(tooltip?.id ?? "");
+
+      press("Escape");
+      await settle();
+
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      expect(btn?.getAttribute("aria-describedby")).toBe("existing-hint");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("keeps a focus-opened tooltip open on outside mouseover", async () => {
+    const children = createRawSnippet(() => ({
+      render: () => `<button type="button">Focusable</button>`,
+    }));
+    const outside = document.createElement("div");
+    document.body.appendChild(outside);
+    const { target, cleanup } = renderComponent(Tooltip, {
+      title: "Focus tooltip",
+      children,
+    });
+
+    try {
+      const btn = target.querySelector<HTMLButtonElement>("button");
+      btn?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
+
+      outside.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
+
+      btn?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    } finally {
+      outside.remove();
+      cleanup();
+    }
   });
 });

@@ -8,9 +8,10 @@
  * labels (the labels used to render at `text-xs` with 10 px shortcuts).
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import type { ComponentProps } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import EntryListMultiButton from "@components/collection-display/entry-list-multi-button.svelte";
-import { click, renderComponent, settle, type RenderedComponent } from "./render";
+import { click, press, renderComponent, settle, type RenderedComponent } from "./render";
 
 const noop = () => {};
 
@@ -24,7 +25,7 @@ const PROPS = {
   create: noop,
   hasSelections: true,
   selectedCount: 2,
-} as never;
+} as ComponentProps<typeof EntryListMultiButton>;
 
 describe("Entry-list multi button chrome", () => {
   let rendered: RenderedComponent | null = null;
@@ -71,5 +72,77 @@ describe("Entry-list multi button chrome", () => {
     expect(label).toBeTruthy();
     expect(label?.className).toContain("font-medium");
     expect(label?.className).not.toContain("text-xs");
+  });
+
+  it("navigates menuitem focus with ArrowDown, ArrowUp, Home, and End", async () => {
+    rendered = renderComponent(EntryListMultiButton, PROPS);
+    await settle();
+
+    const toggle = rendered.target.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    if (!toggle) throw new Error("dropdown toggle missing");
+    await click(toggle);
+
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.length).toBeGreaterThanOrEqual(3);
+
+    await press(window as unknown as Element, "ArrowDown");
+    expect(document.activeElement).toBe(items[1]);
+
+    await press(window as unknown as Element, "ArrowUp");
+    expect(document.activeElement).toBe(items[0]);
+
+    await press(window as unknown as Element, "End");
+    expect(document.activeElement).toBe(items[items.length - 1]);
+
+    await press(window as unknown as Element, "Home");
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it("ignores Alt+* shortcuts inside form controls, contenteditable, and open dialogs", async () => {
+    const create = vi.fn();
+    const publish = vi.fn();
+    rendered = renderComponent(EntryListMultiButton, {
+      ...PROPS,
+      create,
+      publish,
+    });
+    await settle();
+
+    const input = document.createElement("input");
+    const textarea = document.createElement("textarea");
+    const select = document.createElement("select");
+    const editableTrue = document.createElement("div");
+    editableTrue.setAttribute("contenteditable", "true");
+    const editableEmpty = document.createElement("div");
+    editableEmpty.setAttribute("contenteditable", "");
+    document.body.append(input, textarea, select, editableTrue, editableEmpty);
+
+    try {
+      for (const el of [input, textarea, select, editableTrue, editableEmpty]) {
+        await press(el, "n", { altKey: true });
+        await press(el, "p", { altKey: true });
+      }
+      expect(create).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+
+      // Open native <dialog> blocks global Alt+* shortcuts even outside inputs.
+      const dialog = document.createElement("dialog");
+      dialog.open = true;
+      document.body.appendChild(dialog);
+      await press(document.body, "n", { altKey: true });
+      await press(document.body, "p", { altKey: true });
+      expect(create).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+
+      dialog.remove();
+      await press(document.body, "n", { altKey: true });
+      expect(create).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+      textarea.remove();
+      select.remove();
+      editableTrue.remove();
+      editableEmpty.remove();
+    }
   });
 });

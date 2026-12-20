@@ -68,7 +68,6 @@ const HANDLER_FN: Record<string, string> = {
   logs: "handleLogsRoutes",
   "api-keys": "handleApiKeyRoutes",
   webhooks: "handleWebhookRoutes",
-  "system-webhooks": "handleWebhookRoutes",
   "system-virtual-folder": "handleSystemVirtualFolderRoutes",
   version: "handleVersionRoutes",
   graphql: "handleGraphqlRoutes",
@@ -87,7 +86,6 @@ const HANDLER_FN: Record<string, string> = {
   stripe: "handleStripeRoutes",
   "remote-video": "handleUtilityRoutes",
   seo: "handleUtilityRoutes",
-  chat: "handleAiRoutes",
   forms: "handleFormsRoutes",
 };
 
@@ -257,20 +255,11 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
     "tests/unit/services/ai-service.test.ts",
     "tests/unit/api/ai-permissions.test.ts",
   ],
-  chat: [
-    "tests/unit/api/ai-security.test.ts",
-    "tests/unit/services/ai-service.test.ts",
-    "tests/unit/api/ai-permissions.test.ts",
-  ],
   "ai-builder": ["tests/unit/api/ai-builder.test.ts"],
   importer: ["tests/unit/api/export-import-security.test.ts"],
   export: ["tests/unit/api/export-import-security.test.ts"],
   import: ["tests/unit/api/export-import-security.test.ts"],
   webhooks: ["tests/unit/api/webhook-security.test.ts", "tests/integration/api/webhooks.test.ts"],
-  "system-webhooks": [
-    "tests/unit/api/webhook-security.test.ts",
-    "tests/integration/api/webhooks.test.ts",
-  ],
   "system-virtual-folder": ["tests/unit/api/media-security.test.ts"],
 
   // Tokens / keys

@@ -24,6 +24,7 @@
 
 <script lang="ts">
 	import type { WidgetSize } from '@src/content/types';
+	import { formatBytes } from '@utils/file';
 	import BaseWidget from '../../base-widget.svelte';
 	import {
 		widget_media_files_count,
@@ -78,13 +79,6 @@
 		if (type === 'warning') return 'mdi:alert-outline';
 		if (type === 'success') return 'mdi:check-circle-outline';
 		return 'mdi:information-outline';
-	}
-
-	function formatBytes(bytes: number): string {
-		if (!bytes) return '0 B';
-		const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-		const i = Math.floor(Math.log(bytes) / Math.log(1024));
-		return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`;
 	}
 </script>
 

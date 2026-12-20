@@ -569,6 +569,7 @@ export function startBehavioralEngine(): void {
   _persistTimer = setInterval(() => {
     persistBehavioralData().catch(() => {});
   }, PERSIST_INTERVAL_MS);
+  _persistTimer.unref?.();
   logger.info("[Behavioral] Learning engine started");
 }
 

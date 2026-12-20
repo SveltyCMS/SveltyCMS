@@ -102,6 +102,32 @@ import { getPluginRegistryLazy } from "./lazy-services";
 
 /** Searchable field names — hoisted so the per-item filter loop shares one array. */
 const SEARCHABLE_FIELDS = ["title", "content", "description", "name"];
+/** Non-widget system fields safe to sort on before running widget read transforms. */
+const SYSTEM_SORT_FIELDS = new Set([
+  "_id",
+  "id",
+  "status",
+  "slug",
+  "createdAt",
+  "updatedAt",
+  "createdBy",
+  "updatedBy",
+  "publishedAt",
+]);
+
+function getCollectionMeta(schema: Schema): { id: unknown; name: unknown; label: unknown } {
+  const holder = schema as { _collectionMeta?: { id: unknown; name: unknown; label: unknown } };
+  let meta = holder._collectionMeta;
+  if (!meta) {
+    meta = {
+      id: schema._id,
+      name: schema.name,
+      label: schema.label,
+    };
+    holder._collectionMeta = meta;
+  }
+  return meta;
+}
 
 type SortSpec = [string, "asc" | "desc"][] | Record<string, "asc" | "desc">;
 
@@ -663,10 +689,12 @@ export async function executeSearch(
     baseFilter.status = status;
   }
 
+  const sortIsSystemField = !sortField || SYSTEM_SORT_FIELDS.has(sortField);
+
   const searchPromises = collectionsToSearch.map(async (collectionId) => {
     const collection =
       collectionMap.get(collectionId) || (await cs.getCollection(collectionId, tenantId));
-    if (!collection) return [];
+    if (!collection) return null;
 
     try {
       // Hot flags resolved once per collection — the result lane below
@@ -699,19 +727,24 @@ export async function executeSearch(
         const decrypted = (rawDecrypted instanceof Promise ? await rawDecrypted : rawDecrypted) as {
           data?: unknown;
         };
-        let items = Array.isArray(decrypted.data) ? decrypted.data : [];
+        let items = Array.isArray(decrypted.data)
+          ? (decrypted.data as Record<string, unknown>[])
+          : [];
         if (query) {
           const lowerQuery = query.toLowerCase();
-          items = items.filter((item: Record<string, unknown>) => {
+          items = items.filter((item) => {
             return SEARCHABLE_FIELDS.some((field) => {
-              const value = (item as Record<string, unknown>)[field];
+              const value = item[field];
               return typeof value === "string" && value.toLowerCase().includes(lowerQuery);
             });
           });
         }
 
-        if (items.length > 0) {
-          await applyWidgetPipeline(collection as Schema, items, {
+        if (items.length === 0) return null;
+
+        // When sorting on a widget field, transform before sorting so ordering stays exact.
+        if (!sortIsSystemField && hot._hasActiveWidgets) {
+          await applyWidgetPipeline(collection, items, {
             dbAdapter: ctx._dbAdapter,
             user,
             type: "GET",
@@ -720,45 +753,103 @@ export async function executeSearch(
             skipValidation: options.skipValidation,
             action: "search",
           });
-
-          // 🚀 Zero-Copy Projection: Mutate directly to avoid spread/allocation overhead
-          for (let i = 0; i < items.length; i++) {
-            (items[i] as Record<string, unknown>)._collection = {
-              id: collection._id,
-              name: collection.name,
-              label: collection.label,
-            };
-          }
         }
 
-        return items;
+        const collectionMeta = getCollectionMeta(collection);
+        // 🚀 Zero-Copy Projection: Mutate directly to avoid spread/allocation overhead
+        for (let i = 0; i < items.length; i++) {
+          items[i]._collection = collectionMeta;
+        }
+
+        return { collection, hot, items };
       }
-      return [];
+      return null;
     } catch {
-      return [];
+      return null;
     }
   });
 
-  const resultsArrays = await Promise.all(searchPromises);
-  const searchResults = resultsArrays.flat();
+  const resultGroups = await Promise.all(searchPromises);
+  const searchResults: Record<string, unknown>[] = [];
+  let hasDeferredWidgets = false;
+  let itemOwners: Map<
+    Record<string, unknown>,
+    { collection: Schema; hot: ReturnType<typeof ensureSchemaHotFlags> }
+  > | null = null;
+
+  for (let g = 0; g < resultGroups.length; g++) {
+    const group = resultGroups[g];
+    if (!group) continue;
+    const { collection, hot, items } = group;
+    if (sortIsSystemField && hot._hasActiveWidgets) {
+      hasDeferredWidgets = true;
+      if (!itemOwners) itemOwners = new Map();
+      const owner = { collection, hot };
+      for (let i = 0; i < items.length; i++) {
+        itemOwners.set(items[i], owner);
+      }
+    }
+    for (let i = 0; i < items.length; i++) {
+      searchResults.push(items[i]);
+    }
+  }
 
   if (sortField && searchResults.length > 0) {
-    searchResults.sort((a: Record<string, unknown>, b: Record<string, unknown>) => {
+    const isIsoDateSort = sortField === "updatedAt" || sortField === "createdAt";
+    const sortAsc = sortDirection === "asc";
+    searchResults.sort((a, b) => {
       const aVal = a[sortField];
       const bVal = b[sortField];
       if (typeof aVal === "string" && typeof bVal === "string") {
-        return sortDirection === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+        if (isIsoDateSort) {
+          return aVal < bVal ? (sortAsc ? -1 : 1) : aVal > bVal ? (sortAsc ? 1 : -1) : 0;
+        }
+        return sortAsc ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
       }
       if (typeof aVal === "number" && typeof bVal === "number") {
-        return sortDirection === "asc" ? aVal - bVal : bVal - aVal;
+        return sortAsc ? aVal - bVal : bVal - aVal;
       }
       return 0;
     });
   }
 
   const startIndex = (page - 1) * limit;
+  const pageItems = searchResults.slice(startIndex, startIndex + limit);
+
+  if (hasDeferredWidgets && itemOwners && pageItems.length > 0) {
+    const byCollection = new Map<Schema, Record<string, unknown>[]>();
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      const owner = itemOwners.get(item);
+      if (!owner) continue;
+      let bucket = byCollection.get(owner.collection);
+      if (!bucket) {
+        bucket = [];
+        byCollection.set(owner.collection, bucket);
+      }
+      bucket.push(item);
+    }
+    await Promise.all(
+      Array.from(byCollection.entries(), async ([collection, bucket]) => {
+        try {
+          await applyWidgetPipeline(collection, bucket, {
+            dbAdapter: ctx._dbAdapter,
+            user,
+            type: "GET",
+            tenantId,
+            collectionName: collection.name,
+            skipValidation: options.skipValidation,
+            action: "search",
+          });
+        } catch (err) {
+          logger.debug("[CollectionsNamespace] search widget pipeline failed", err);
+        }
+      }),
+    );
+  }
+
   return {
-    items: searchResults.slice(startIndex, startIndex + limit),
+    items: pageItems,
     total: searchResults.length,
     page,
     pageSize: limit,
@@ -1241,11 +1332,20 @@ export async function executeFind(
             const allPluginData = await Promise.all(
               hooks.map((hook) => hook(pluginContext, data as EntryData[])),
             );
+            const rows = data as Array<{ _id?: unknown; pluginData?: Record<string, unknown> }>;
+            const rowById = new Map<
+              string,
+              { _id?: unknown; pluginData?: Record<string, unknown> }
+            >();
+            for (let i = 0; i < rows.length; i++) {
+              const row = rows[i];
+              if (!row) continue;
+              const key = String(row._id);
+              if (!rowById.has(key)) rowById.set(key, row);
+            }
             for (const hookData of allPluginData) {
               for (const entryData of hookData) {
-                const found = (
-                  data as Array<{ _id?: unknown; pluginData?: Record<string, unknown> }>
-                ).find((r) => String(r._id) === String(entryData.entryId));
+                const found = rowById.get(String(entryData.entryId));
                 if (found) {
                   found.pluginData = { ...found.pluginData, ...entryData.data };
                 }

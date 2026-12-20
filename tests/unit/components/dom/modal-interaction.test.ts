@@ -128,4 +128,99 @@ describe("Modal (client interaction)", () => {
       cleanup();
     }
   });
+
+  it("ref-counts body scroll lock across two stacked modals and restores on unmount", async () => {
+    document.body.style.overflow = "auto";
+
+    const outer = renderComponent(Modal, { open: true, title: "Outer modal" });
+    const inner = renderComponent(Modal, { open: true, title: "Inner modal" });
+    await settle();
+
+    try {
+      const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog");
+      expect(dialogs).toHaveLength(2);
+      expect(document.body.style.overflow).toBe("hidden");
+
+      // Closing the inner modal keeps body scroll locked for the outer modal.
+      await press(dialogs[1], "Escape");
+      await settle();
+      expect(dialogs[1].open).toBe(false);
+      expect(dialogs[0].open).toBe(true);
+      expect(document.body.style.overflow).toBe("hidden");
+
+      // Closing the outer modal releases the final lock and restores previous overflow.
+      await press(dialogs[0], "Escape");
+      await settle();
+      expect(dialogs[0].open).toBe(false);
+      expect(document.body.style.overflow).toBe("auto");
+
+      // Unmounting an open modal also releases its scroll lock.
+      const unmounted = renderComponent(Modal, { open: true, title: "Unmount modal" });
+      await settle();
+      expect(document.body.style.overflow).toBe("hidden");
+      unmounted.cleanup();
+      await settle();
+      expect(document.body.style.overflow).toBe("auto");
+    } finally {
+      inner.cleanup();
+      outer.cleanup();
+    }
+  });
+
+  it("closes only the inner modal when Escape is pressed on a nested dialog", async () => {
+    const outerClose = vi.fn();
+    const innerClose = vi.fn();
+    const outer = renderComponent(Modal, {
+      open: true,
+      title: "Outer",
+      onclose: outerClose,
+    });
+    const inner = renderComponent(Modal, {
+      open: true,
+      title: "Inner",
+      onclose: innerClose,
+    });
+    await settle();
+
+    try {
+      const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog");
+      expect(dialogs).toHaveLength(2);
+
+      // Append inner dialog inside outer dialog to verify stopPropagation blocks bubbling.
+      dialogs[0].appendChild(dialogs[1]);
+      await press(dialogs[1], "Escape");
+      await settle();
+
+      expect(dialogs[1].open).toBe(false);
+      expect(innerClose).toHaveBeenCalledTimes(1);
+      expect(dialogs[0].open).toBe(true);
+      expect(outerClose).not.toHaveBeenCalled();
+    } finally {
+      inner.cleanup();
+      outer.cleanup();
+    }
+  });
+
+  it("honors closeOnEsc: false on native cancel events", async () => {
+    const onclose = vi.fn();
+    const { cleanup } = renderComponent(Modal, {
+      open: true,
+      title: "Non-cancelable",
+      closeOnEsc: false,
+      onclose,
+    });
+
+    try {
+      const dialog = queryDialog();
+      const cancelEvent = new Event("cancel", { cancelable: true, bubbles: true });
+      dialog.dispatchEvent(cancelEvent);
+      await settle();
+
+      expect(cancelEvent.defaultPrevented).toBe(true);
+      expect(dialog.open).toBe(true);
+      expect(onclose).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
 });
