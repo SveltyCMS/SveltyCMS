@@ -453,7 +453,14 @@ async function signInInternal(event: RequestEvent, input: any) {
   const isToken = input.isToken === true;
 
   const result = safeParse(loginFormSchema, { email, password, isToken });
-  if (!result.success) return { success: false, errors: flatten(result.issues).nested };
+  if (!result.success) {
+    const firstIssue = result.issues[0];
+    return {
+      success: false,
+      message: firstIssue?.message || "Please check your details.",
+      errors: flatten(result.issues).nested,
+    };
+  }
   const { email: e, password: p } = result.output;
 
   let user: any = null;
@@ -718,7 +725,14 @@ async function signUpInternal(event: RequestEvent, input: any) {
     confirm_password,
     token,
   });
-  if (!result.success) return { success: false, errors: flatten(result.issues).nested };
+  if (!result.success) {
+    const firstIssue = result.issues[0];
+    return {
+      success: false,
+      message: firstIssue?.message || "Please check your details.",
+      errors: flatten(result.issues).nested,
+    };
+  }
   const { email: e, username: u, password: p, token: t } = result.output;
 
   const mt = isMultiTenantEnabled();
@@ -845,7 +859,14 @@ async function forgotPWInternal(event: RequestEvent, input: any) {
 
   const email = input.email as string;
   const result = safeParse(forgotFormSchema, { email });
-  if (!result.success) return { success: false, errors: flatten(result.issues).nested };
+  if (!result.success) {
+    const firstIssue = result.issues[0];
+    return {
+      success: false,
+      message: firstIssue?.message || "Please check your details.",
+      errors: flatten(result.issues).nested,
+    };
+  }
 
   // Check if SMTP is configured (independent of user existence to prevent timing attacks)
   let smtpConfigured = false;
@@ -941,7 +962,14 @@ async function resetPWInternal(event: RequestEvent, input: any) {
   const email = input.email as string;
 
   const result = safeParse(resetFormSchema, { password, confirmPassword, token, email });
-  if (!result.success) return { success: false, errors: flatten(result.issues).nested };
+  if (!result.success) {
+    const firstIssue = result.issues[0];
+    return {
+      success: false,
+      message: firstIssue?.message || "Please check your details.",
+      errors: flatten(result.issues).nested,
+    };
+  }
   const { password: p, token: t, email: e } = result.output;
 
   const user = await auth.checkUser({ email: e });
@@ -1056,7 +1084,14 @@ async function requestMagicLinkInternal(event: RequestEvent, input: any) {
 
   const email = input.email as string;
   const result = safeParse(forgotFormSchema, { email });
-  if (!result.success) return { success: false, errors: flatten(result.issues).nested };
+  if (!result.success) {
+    const firstIssue = result.issues[0];
+    return {
+      success: false,
+      message: firstIssue?.message || "Please check your details.",
+      errors: flatten(result.issues).nested,
+    };
+  }
 
   const { sendMagicLinkForEmail } = await import("@src/databases/auth/magic-link");
   const sendResult = await sendMagicLinkForEmail(event, result.output.email);

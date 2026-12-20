@@ -162,9 +162,23 @@
 				return;
 			}
 
+			const fieldErrors = result.errors as Record<string, string[] | undefined> | undefined;
+			const firstFieldError = fieldErrors
+				? Object.values(fieldErrors)
+						.flat()
+						.find((m): m is string => typeof m === 'string' && m.length > 0)
+				: undefined;
+			if (fieldErrors && signUpForm.errors) {
+				for (const [field, messages] of Object.entries(fieldErrors)) {
+					if (Array.isArray(messages) && messages.length > 0) {
+						signUpForm.errors[field] = messages;
+					}
+				}
+			}
+
 			toast.error({
 				title: 'Sign Up Failed',
-				description: result.message || 'Failed to create account'
+				description: result.message || firstFieldError || 'Failed to create account'
 			});
 			formElement?.classList.add('wiggle');
 			setTimeout(() => {
