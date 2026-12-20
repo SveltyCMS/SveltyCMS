@@ -4,7 +4,7 @@
 
 <h1 align="center"><strong>SveltyCMS - Headless CMS with SvelteKit Power</strong></h1>
 <p align="center"><strong><a href="https://SveltyCMS.com">SveltyCMS.com</a></strong> <img src="https://img.shields.io/github/package-json/v/SveltyCMS/SveltyCMS?color=blue&style=flat-square&label=" alt="Version" style="vertical-align: middle;"></p>
-<p align="center"><strong>(Still in Development — your support is appreciated!)</strong></p>
+<p align="center"><strong>Public Beta — actively hardened toward v1.0; feedback and issues welcome!</strong></p>
 
 <p align="center">
   <a href="https://demo.sveltycms.com"><img src="https://img.shields.io/badge/Live%20Demo-demo.sveltycms.com-22c55e?style=for-the-badge&logo=svelte&logoColor=white" alt="Live Demo"></a>

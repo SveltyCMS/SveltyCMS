@@ -103,15 +103,16 @@ let lastEnvHash = "";
 /**
  * Initialize the public environment settings from the server.
  */
-export function initPublicEnv(env: PublicEnv) {
+export function initPublicEnv(env: PublicEnv, options?: { enableLiveSync?: boolean }) {
   if (!env || typeof env !== "object") {
     logger.warn("[GlobalSettings] Attempted to initialize with invalid environment object");
     return;
   }
 
   // Ensure SSE starts even when navigating from /login or /setup to an authenticated route
-  // with an identical publicEnv hash.
-  if (isBrowser) {
+  // with an identical publicEnv hash. Skip on unauthenticated routes (e.g. 404/public pages)
+  // so the browser does not open `/api/content/events` and log a 401.
+  if (isBrowser && options?.enableLiveSync !== false) {
     startListening();
   }
 

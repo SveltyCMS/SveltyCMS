@@ -213,7 +213,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 		if (browser && page.data) {
 			untrack(() => {
 				if (page.data.settings) {
-					initPublicEnv(page.data.settings);
+					initPublicEnv(page.data.settings, { enableLiveSync: Boolean(page.data.user) });
 				}
 				if (page.data.navigationStructure) {
 					if (page.data.navigationStructure !== lastAppliedNavigationStructure) {
@@ -236,7 +236,7 @@ This layout initializes the most critical global states (i18n, Theme, Settings).
 									: page.data.navigationStructure
 						);
 						// Initialize the modern content system with hydration data
-						initializeContent(page.data);
+						initializeContent(page.data, { enableLiveSync: Boolean(page.data.user) });
 					}
 					// Mark initialization as finished successfully here
 					globalLoadingStore.stopLoading(loadingOperations.initialization);

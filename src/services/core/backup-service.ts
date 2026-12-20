@@ -40,7 +40,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { dbAdapter } from "@src/databases/db";
-import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
+import type { DatabaseId, DatabaseTransaction, IDBAdapter } from "@src/databases/db-interface";
 import { generateUUID } from "@utils/native-utils";
 import { raise } from "@utils/error-handling";
 import {
@@ -1784,13 +1784,16 @@ export class BackupService {
   }
 
   /**
-   * Runs restore synchronously. Destructive — overwrites existing data.
+   * Runs restore synchronously. Destructive — overwrites existing data per
+   * collection inside a transaction when the adapter supports it, preserves
+   * `_id` for same-tenant restores so relation/media references remain intact,
+   * and fails loudly on any read, clear, or batch-insert error.
    */
   private async runRestoreSync(
     adapter: IDBAdapter,
     backupPath: string,
     targetTenant: string,
-    _manifest: BackupManifest,
+    manifest: BackupManifest,
     decryptionKey: string | undefined,
     collectionFilter: string[] | undefined,
   ): Promise<void> {
@@ -1810,7 +1813,13 @@ export class BackupService {
       collectionFiles = collectionFiles.filter((f) => requestedSet.has(f.replace(".ndjson", "")));
     }
 
-    // Clear existing data per collection before restore (destructive)
+    // Preserve `_id` on same-tenant restores so relation/media references stay valid.
+    // Strip `_id` only when cloning into a different tenant to prevent PK collisions.
+    const preserveIds = !manifest.tenantId || manifest.tenantId === targetTenant;
+    const failures: string[] = [];
+    const batchSize = 500;
+
+    // Restore each collection atomically when the adapter provides transactions.
     for (const file of collectionFiles) {
       const colName = file.replace(".ndjson", "");
       let entries: Record<string, unknown>[];
@@ -1818,53 +1827,108 @@ export class BackupService {
       try {
         entries = await this.readCollectionFile(collectionsDir, file, decryptionKey);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         logger.error(`[BackupService] Failed to read backup data for "${colName}":`, err);
+        failures.push(`collection "${colName}" read failed: ${msg}`);
+        continue;
+      }
+
+      // Roles are restored via database/roles.json; skip empty virtual system-table exports
+      // (e.g. `permissions`, which has no `collection_permissions` table on SQLite).
+      if ((colName === "permissions" || colName === "roles") && entries.length === 0) {
+        logger.debug(`[BackupService] Skipping empty system table export "${colName}"`);
         continue;
       }
 
       logger.debug(
-        `[BackupService] Restoring ${entries.length} entries to collection "${colName}"`,
+        `[BackupService] Restoring ${entries.length} entries to collection "${colName}" (preserveIds=${preserveIds})`,
       );
 
-      // Delete existing entries in the collection for this tenant
-      try {
-        await adapter.crud.deleteMany(
+      const applyCollectionRestore = async (trx?: DatabaseTransaction) => {
+        const baseOpts = {
+          tenantId: targetTenant as any,
+          ...(trx ? { transaction: trx } : {}),
+        };
+
+        // Hard-delete existing entries inside the transaction so preserved `_id` values
+        // never collide with soft-deleted rows during re-insert.
+        const clearRes = await adapter.crud.deleteMany(
           colName,
           targetTenant !== "global" ? ({ tenantId: targetTenant } as any) : ({} as any),
           {
-            tenantId: targetTenant as any,
+            ...baseOpts,
+            permanent: true,
             ...(targetTenant === "global" ? { confirmWipe: true } : {}),
           },
         );
-      } catch (err) {
-        logger.warn(`[BackupService] Failed to clear collection "${colName}":`, err);
-      }
+        if (clearRes && !clearRes.success) {
+          throw new Error(
+            `Failed to clear collection "${colName}": ${clearRes.message ?? "unknown error"}`,
+          );
+        }
 
-      // Insert restored entries in batches
-      const batchSize = 500;
-      for (let i = 0; i < entries.length; i += batchSize) {
-        const batch = entries.slice(i, i + batchSize).map((entry) => {
-          const cleaned = { ...entry };
-          delete cleaned._id;
-          if (targetTenant !== "global") {
-            cleaned.tenantId = targetTenant;
-          }
-          return cleaned;
-        });
-
-        try {
-          const result = await adapter.crud.insertMany(colName, batch as any, {
-            tenantId: targetTenant as any,
+        // Insert restored entries in batches
+        let failedBatches = 0;
+        let lastBatchError = "";
+        for (let i = 0; i < entries.length; i += batchSize) {
+          const batch = entries.slice(i, i + batchSize).map((entry) => {
+            const cleaned = { ...entry };
+            if (!preserveIds) {
+              delete cleaned._id;
+            }
+            if (targetTenant !== "global") {
+              cleaned.tenantId = targetTenant;
+            }
+            return cleaned;
           });
-          if (!result.success) {
-            logger.warn(
-              `[BackupService] Failed to insert batch for "${colName}": ${result.message}`,
+
+          try {
+            const result = await adapter.crud.insertMany(colName, batch as any, baseOpts);
+            if (!result.success) {
+              failedBatches++;
+              lastBatchError = result.message ?? "insertMany returned success=false";
+              logger.error(
+                `[BackupService] Failed to insert batch ${Math.floor(i / batchSize) + 1} for "${colName}": ${lastBatchError}`,
+              );
+            }
+          } catch (err) {
+            failedBatches++;
+            lastBatchError = err instanceof Error ? err.message : String(err);
+            logger.error(
+              `[BackupService] Error inserting batch ${Math.floor(i / batchSize) + 1} for "${colName}":`,
+              err,
             );
           }
-        } catch (err) {
-          logger.error(`[BackupService] Error inserting batch for "${colName}":`, err);
+
+          if (failedBatches > 0) {
+            throw new Error(
+              `${failedBatches} batch(es) failed for "${colName}": ${lastBatchError}`,
+            );
+          }
         }
+
+        return { success: true as const, data: entries.length };
+      };
+
+      try {
+        if (typeof adapter.transaction === "function") {
+          const txResult = await adapter.transaction(async (trx) => applyCollectionRestore(trx));
+          if (!txResult.success) {
+            const msg = txResult.message ?? txResult.error?.message ?? "transaction rolled back";
+            failures.push(`collection "${colName}" restore rolled back: ${msg}`);
+          }
+        } else {
+          await applyCollectionRestore();
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.error(`[BackupService] Restore failed for collection "${colName}":`, err);
+        failures.push(`collection "${colName}" restore failed: ${msg}`);
       }
+    }
+
+    if (failures.length > 0) {
+      throw new Error(`Restore incomplete (${failures.length} error(s)): ${failures.join("; ")}`);
     }
 
     // Restore settings

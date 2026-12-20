@@ -58,7 +58,10 @@ export function useContent(): ContentContext {
  * server it warns instead, because boot-time initialization belongs to
  * `content/index.server.ts`.
  */
-export async function initializeContent(pageData?: ContentHydrationData): Promise<void> {
+export async function initializeContent(
+  pageData?: ContentHydrationData,
+  options?: { enableLiveSync?: boolean },
+): Promise<void> {
   if (pageData?.contentNodes) {
     contentStore.sync(pageData.contentNodes);
   }
@@ -66,8 +69,10 @@ export async function initializeContent(pageData?: ContentHydrationData): Promis
     if (contentStore.initState === "uninitialized") {
       contentStore.initState = "initialized";
     }
-    const { contentLiveSync } = await import("./content-sse.svelte");
-    contentLiveSync.start();
+    if (options?.enableLiveSync !== false) {
+      const { contentLiveSync } = await import("./content-sse.svelte");
+      contentLiveSync.start();
+    }
   } else {
     logger.warn(
       "[contentSystem] initialize() called on server from client facade. Import from './index.server' instead.",
