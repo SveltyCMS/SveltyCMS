@@ -624,6 +624,7 @@ async function completeSetupInternal(
       const { seedWebsiteStarterPages } = await import("./seed");
       await seedWebsiteStarterPages(dbAdapter, {
         siteName: system.siteName || "SveltyCMS",
+        tenantId: effectiveTenantId,
         legalTitle: market.legalTitle,
         legalSlug: market.legalSlug,
         legalBody: legalPageBody(system.siteName || "SveltyCMS", market.homeCountry),

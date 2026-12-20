@@ -28,9 +28,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   }
 
   try {
-    // Check redirect cache first (production only)
+    // Check redirect cache first (production only), scoped per tenant so one
+    // tenant's first collection never redirects another tenant.
+    const cacheKey = `${tenantId ?? "global"}:${language}`;
     if (process.env.NODE_ENV === "production") {
-      const cached = _redirectCache.get(language);
+      const cached = _redirectCache.get(cacheKey);
       if (cached && Date.now() - cached.ts < REDIRECT_CACHE_TTL) {
         throw redirect(302, cached.url);
       }
@@ -47,7 +49,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     const redirectUrl = await contentSystem.getFirstCollectionRedirectUrl(language, tenantId);
 
     if (redirectUrl) {
-      _redirectCache.set(language, { url: redirectUrl, ts: Date.now() });
+      _redirectCache.set(cacheKey, { url: redirectUrl, ts: Date.now() });
       throw redirect(302, redirectUrl);
     }
 

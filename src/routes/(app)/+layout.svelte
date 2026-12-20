@@ -55,17 +55,20 @@ This layout provides the administrative shell, including sidebars and header con
 	import { widgets } from '@src/stores/widget-store.svelte.ts';
 	import Portal from '@components/ui/portal.svelte';
 	import {
+		activate,
 		applayout_application_error,
 		applayout_close_left_sidebar,
 		applayout_close_right_sidebar,
 		applayout_left_sidebar_nav,
 		applayout_page_actions,
-		applayout_right_sidebar
+		applayout_right_sidebar,
+		builder_ts_available_widgets,
+		common_error
 	} from '@src/paraglide/messages';
 	import BackToTop from '@components/ui/back-to-top.svelte';
 	import Slot from '@components/system/slot.svelte';
 	import AdminZone from '@components/system/admin-zone.svelte';
-	import WidgetDiscoveryBanner from '@components/system/widget-discovery-banner.svelte';
+	import { toast } from '@src/stores/toast.svelte';
 	import { setAdminZoneCapabilityChecker } from '@src/plugins/admin-zone-registry.svelte.ts';
 	// Plugin UI slots are an admin concern. The catalog (16 plugin indexes) used to
 	// ride in the public entry chunk; registering it here keeps it on admin routes
@@ -93,7 +96,7 @@ This layout provides the administrative shell, including sidebars and header con
 	import { browser } from '$app/env';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	// SvelteKit Navigation
-	import { afterNavigate, invalidate, onNavigate } from '$app/navigation';
+	import { afterNavigate, goto, invalidate, invalidateAll, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 
 	import { setContentContext } from '@src/content/context';
@@ -648,6 +651,96 @@ This layout provides the administrative shell, including sidebars and header con
 			}
 		}, 100);
 	});
+	// Show discovered-but-unregistered widgets as a persistent bottom-right toast
+	// instead of an inline banner. Clicking Activate registers/enables them and
+	// navigates to /config/extensions; Dismiss remembers this widget set.
+	let pendingWidgetsToastId: string | null = null;
+	let lastPendingWidgetsKey = '';
+	let activatingWidgets = false;
+
+	async function activatePendingWidgets(storageKey: string) {
+		if (activatingWidgets) return;
+		activatingWidgets = true;
+		try {
+			const response = await fetch('/api/system/widgets?action=enable-available', {
+				method: 'POST',
+				headers: clientJsonHeaders(),
+				body: JSON.stringify({ tenantId: data.tenantId ?? null })
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			try {
+				localStorage.setItem(storageKey, '1');
+			} catch {
+				// catch-allow: storage can be disabled; invalidation clears pendingWidgets
+			}
+			if (pendingWidgetsToastId) {
+				toast.close(pendingWidgetsToastId);
+				pendingWidgetsToastId = null;
+			}
+			await invalidateAll();
+			await goto('/config/extensions');
+		} catch (err) {
+			logger.error('[widgets] enable-available failed', err);
+			toast.error(common_error());
+		} finally {
+			activatingWidgets = false;
+		}
+	}
+
+	$effect(() => {
+		if (!browser || !data.user?.isAdmin) return;
+		const pending = data.pendingWidgets ?? [];
+		const storageKey = `svelty:widgets-dismissed:${pending.join('|')}`;
+		if (pending.length === 0) {
+			if (pendingWidgetsToastId) {
+				untrack(() => {
+					toast.close(pendingWidgetsToastId!);
+					pendingWidgetsToastId = null;
+				});
+			}
+			lastPendingWidgetsKey = '';
+			return;
+		}
+		if (lastPendingWidgetsKey === storageKey) return;
+		untrack(() => {
+			let dismissed = false;
+			try {
+				dismissed = localStorage.getItem(storageKey) === '1';
+			} catch {
+				// catch-allow: storage can be disabled; toast simply stays visible
+			}
+			if (dismissed) {
+				lastPendingWidgetsKey = storageKey;
+				return;
+			}
+			if (pendingWidgetsToastId) toast.close(pendingWidgetsToastId);
+			const preview = pending.slice(0, 3).join(', ');
+			const overflow = pending.length > 3 ? ` +${pending.length - 3}` : '';
+			pendingWidgetsToastId = toast.show({
+				type: 'warning',
+				title: builder_ts_available_widgets(),
+				message: `${preview}${overflow}`,
+				position: 'bottom-right',
+				duration: Infinity,
+				persistent: true,
+				action: {
+					label: activate(),
+					onClick: () => {
+						void activatePendingWidgets(storageKey);
+					}
+				},
+				onDismiss: () => {
+					pendingWidgetsToastId = null;
+					try {
+						localStorage.setItem(storageKey, '1');
+					} catch {
+						// catch-allow: storage can be disabled; dismissal is best-effort
+					}
+				}
+			});
+			lastPendingWidgetsKey = storageKey;
+		});
+	});
 </script>
 
 <svelte:head>
@@ -774,22 +867,6 @@ This layout provides the administrative shell, including sidebars and header con
 							<header class="sticky top-0 z-20 w-full shrink-0"><HeaderEdit /></header>
 						{/if}
 
-						{#if data.user?.isAdmin}
-							<WidgetDiscoveryBanner
-								widgets={data.pendingWidgets ?? []}
-								tenantId={data.tenantId ?? null}
-							/>
-						{/if}
-
-						<!-- Standardized page-entry motion for every admin route. Keyed on
-					     pathname so only real navigations replay the transition (query
-					     params like ?edit / ?create stay put). adminPage respects
-					     prefers-reduced-motion and the theme's reducedMotion flag. -->
-						<!-- A plugin workspace takes over the content column: the page below
-						     is unmounted so its PageTitle cannot paint over the workspace
-						     title (two stacked <h1>s) and its content stays out of the a11y
-						     tree. `page.data` is untouched, so closing the workspace restores
-						     the page without a refetch. -->
 						{#if !pluginWorkspace.isOpen}
 							{#key page.url.pathname}
 								<div

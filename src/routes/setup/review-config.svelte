@@ -126,7 +126,7 @@ This component presents a summary of all configuration steps before finalizing t
 						></iconify-icon>
 						{setup_review_section_database?.() || 'Database Configuration'}
 					</h3>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							{setup_label_database_type ? setup_label_database_type() : 'Type'}:
 							<SystemTooltip title={setup_help_database_type?.() || 'Database type'}>
@@ -206,7 +206,7 @@ This component presents a summary of all configuration steps before finalizing t
 						></iconify-icon>
 						{setup_review_section_admin?.() || 'Administrator Account'}
 					</h3>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							{form_username()}:
 							<SystemTooltip title={setup_help_admin_username?.() || 'Admin username'}>
@@ -250,7 +250,7 @@ This component presents a summary of all configuration steps before finalizing t
 						></iconify-icon>
 						{setup_review_section_media?.() || 'Media Storage'}
 					</h3>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							Storage Type:
 							<SystemTooltip
@@ -295,7 +295,7 @@ This component presents a summary of all configuration steps before finalizing t
 						></iconify-icon>
 						Email Configuration
 					</h3>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							Status:
 							<SystemTooltip
@@ -306,7 +306,7 @@ This component presents a summary of all configuration steps before finalizing t
 						</dt>
 						<dd
 							class="font-semibold {emailSettings.smtpConfigured
-								? 'text-success-500'
+								? 'text-tertiary-500 dark:text-primary-500'
 								: 'text-warning-500'}"
 						>
 							<span class="inline-flex items-center gap-1.5">
@@ -365,7 +365,7 @@ This component presents a summary of all configuration steps before finalizing t
 						></iconify-icon>
 						{setup_review_section_system?.() || 'System Settings'}
 					</h3>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">
 							CMS Name:
 							<SystemTooltip title={setup_help_site_name?.() || 'The name for your CMS instance.'}>
