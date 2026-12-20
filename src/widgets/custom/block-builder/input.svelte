@@ -247,14 +247,14 @@
 
 			<!-- View Mode Switcher -->
 			<div
-				class="inline-flex rounded-lg border border-surface-500/20 bg-surface-500/10 p-0.5"
+				class="inline-flex rounded border border-surface-500/20 bg-surface-500/10 p-0.5"
 				role="group"
 				aria-label="View Mode"
 			>
 				<button
 					type="button"
 					onclick={() => (viewMode = 'editor')}
-					class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
+					class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
 					'editor'
 						? 'bg-primary-500 text-surface-950 shadow-xs'
 						: 'text-surface-400 hover:text-(--admin-text-body)'}"
@@ -267,7 +267,7 @@
 				<button
 					type="button"
 					onclick={() => (viewMode = 'wireframe')}
-					class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
+					class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden {viewMode ===
 					'wireframe'
 						? 'bg-primary-500 text-surface-950 shadow-xs'
 						: 'text-surface-400 hover:text-(--admin-text-body)'}"
@@ -388,7 +388,7 @@
 			{#each blocks as block, index (block._id)}
 				{const meta = $derived(getBlockMeta(block._type))}
 				<div
-					class="rounded-lg border border-surface-500/20 bg-surface-500/10 shadow-xs transition-shadow dark:bg-surface-900/20"
+					class="rounded border border-surface-500/20 bg-surface-500/10 shadow-xs transition-shadow dark:bg-surface-900/20"
 					data-testid="block-item-{block._type}"
 				>
 					<!-- Block Header -->
@@ -637,7 +637,7 @@
 					<!-- Visual Representation of Block Contents -->
 					{#if block._type === 'hero'}
 						<div
-							class="rounded-lg border border-primary-500/20 bg-primary-500/10 p-5 text-center space-y-2"
+							class="rounded border border-primary-500/20 bg-primary-500/10 p-5 text-center space-y-2"
 						>
 							<h3 class="text-base font-bold text-(--admin-text-body)">
 								{String(block.data.headline || 'Hero Headline')}
@@ -648,7 +648,7 @@
 							{#if block.data.buttonText}
 								<div class="pt-2">
 									<span
-										class="inline-block rounded-md bg-primary-500 px-3 py-1 text-xs font-semibold text-surface-950 shadow-xs"
+										class="inline-block rounded bg-primary-500 px-3 py-1 text-xs font-semibold text-surface-950 shadow-xs"
 									>
 										{String(block.data.buttonText)}
 									</span>
@@ -668,7 +668,7 @@
 							<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
 								{#each [1, 2, 3] as i (i)}
 									<div
-										class="rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 text-start"
+										class="rounded border border-surface-500/20 bg-surface-500/10 p-3 text-start"
 									>
 										<div class="flex items-center gap-1.5 text-success-500 font-semibold text-xs">
 											<iconify-icon icon="mdi:check-circle-outline" width="14"></iconify-icon>
@@ -689,7 +689,7 @@
 							<div class="grid grid-cols-3 gap-2">
 								{#each [1, 2, 3] as i (i)}
 									<div
-										class="rounded-lg border border-tertiary-500/20 bg-tertiary-500/10 p-2.5 text-center"
+										class="rounded border border-tertiary-500/20 bg-tertiary-500/10 p-2.5 text-center"
 									>
 										<div class="text-base font-bold text-tertiary-500">
 											{String(block.data[`stat${i}_value`] || '100%')}
@@ -711,7 +711,7 @@
 							<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
 								{#each [1, 2, 3] as i (i)}
 									<div
-										class="rounded-lg border border-warning-500/25 bg-warning-500/10 p-3 text-start space-y-1"
+										class="rounded border border-warning-500/25 bg-warning-500/10 p-3 text-start space-y-1"
 									>
 										<div class="flex items-center justify-between">
 											<span class="text-xs font-bold text-(--admin-text-body)">
@@ -729,14 +729,14 @@
 							</div>
 						</div>
 					{:else if block._type === 'logo-cloud'}
-						<div class="rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 text-center">
+						<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3 text-center">
 							<p class="text-xs font-medium text-surface-400 mb-2">
 								{String(block.data.headline || 'Trusted Partners')}
 							</p>
 							<div class="flex flex-wrap items-center justify-center gap-1.5">
 								{#each String(block.data.logos || 'Partner A, Partner B, Partner C').split(',') as logo, logoIdx (logoIdx)}
 									<span
-										class="rounded-md border border-surface-500/25 bg-surface-500/10 px-2 py-0.5 text-[11px] font-mono text-surface-400"
+										class="rounded border border-surface-500/25 bg-surface-500/10 px-2 py-0.5 text-[11px] font-mono text-surface-400"
 									>
 										{logo.trim()}
 									</span>
@@ -745,7 +745,7 @@
 						</div>
 					{:else if block._type === 'testimonial'}
 						<div
-							class="rounded-lg border border-primary-500/25 bg-primary-500/10 p-4 text-start relative"
+							class="rounded border border-primary-500/25 bg-primary-500/10 p-4 text-start relative"
 						>
 							<iconify-icon icon="mdi:format-quote-open" width="24" class="text-primary-500/40 mb-1"
 							></iconify-icon>
@@ -759,7 +759,7 @@
 							</div>
 						</div>
 					{:else if block._type === 'faq'}
-						<div class="rounded-lg border border-tertiary-500/20 bg-tertiary-500/10 p-3 space-y-1">
+						<div class="rounded border border-tertiary-500/20 bg-tertiary-500/10 p-3 space-y-1">
 							<div class="flex items-center gap-1.5 text-xs font-bold text-(--admin-text-body)">
 								<iconify-icon icon="mdi:help-circle" width="14" class="text-tertiary-500"
 								></iconify-icon>
@@ -771,7 +771,7 @@
 						</div>
 					{:else if block._type === 'cta'}
 						<div
-							class="rounded-lg border border-warning-500/30 bg-warning-500/10 p-4 text-center space-y-2"
+							class="rounded border border-warning-500/30 bg-warning-500/10 p-4 text-center space-y-2"
 						>
 							<h4 class="text-sm font-bold text-(--admin-text-body)">
 								{String(block.data.title || 'Call to Action')}
@@ -781,13 +781,13 @@
 							{/if}
 							<div class="pt-1 flex items-center justify-center gap-2">
 								<span
-									class="rounded-md bg-warning-500 px-3 py-1 text-xs font-semibold text-white shadow-xs"
+									class="rounded bg-warning-500 px-3 py-1 text-xs font-semibold text-white shadow-xs"
 								>
 									{String(block.data.primaryText || 'Get Started')}
 								</span>
 								{#if block.data.secondaryText}
 									<span
-										class="rounded-md border border-surface-500/30 px-3 py-1 text-xs font-medium text-surface-400"
+										class="rounded border border-surface-500/30 px-3 py-1 text-xs font-medium text-surface-400"
 									>
 										{String(block.data.secondaryText)}
 									</span>
@@ -795,7 +795,7 @@
 							</div>
 						</div>
 					{:else if block._type === 'media'}
-						<div class="rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 text-center">
+						<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3 text-center">
 							<div
 								class="flex h-24 items-center justify-center rounded border border-dashed border-surface-500/30 bg-surface-500/10 text-surface-400"
 							>
@@ -812,7 +812,7 @@
 						</div>
 					{:else}
 						<!-- Generic fallback wireframe -->
-						<div class="rounded-lg border border-surface-500/20 bg-surface-500/10 p-3">
+						<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3">
 							<p class="text-xs text-surface-400 line-clamp-2">
 								{JSON.stringify(block.data)}
 							</p>
@@ -834,7 +834,7 @@
 					<button
 						type="button"
 						onclick={() => addBlock(def)}
-						class="flex flex-col items-start rounded-lg border border-surface-500/20 p-3.5 text-start transition-all hover:border-primary-500 hover:bg-primary-500/10 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden"
+						class="flex flex-col items-start rounded border border-surface-500/20 p-3.5 text-start transition-all hover:border-primary-500 hover:bg-primary-500/10 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-hidden"
 					>
 						<div class="flex items-center gap-2.5">
 							<div
@@ -885,7 +885,7 @@
 							<div class="flex items-center justify-between gap-2">
 								<div class="flex items-center gap-2">
 									<div
-										class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-500/10 text-primary-500"
+										class="flex h-9 w-9 items-center justify-center rounded bg-primary-500/10 text-primary-500"
 									>
 										<iconify-icon icon={blueprint.icon} width="20"></iconify-icon>
 									</div>

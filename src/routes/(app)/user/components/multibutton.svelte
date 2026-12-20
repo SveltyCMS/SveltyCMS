@@ -460,7 +460,7 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 	<div
 		class="group/main relative flex h-10 items-center overflow-visible transition-all duration-200 {!isDisabled
 			? 'active:scale-95'
-			: ''} max-sm:rounded-full max-sm:shadow-none! sm:rounded-s-full sm:rounded-e-md sm:shadow-xl {isDisabled
+			: ''} max-sm:rounded-full max-sm:shadow-none! sm:rounded-s-full sm:rounded-e sm:shadow-xl {isDisabled
 			? 'max-sm:border max-sm:border-(--admin-border-default) max-sm:bg-(--admin-bg-card)'
 			: 'max-sm:border max-sm:border-transparent'} sm:border sm:border-white/20 {isDropdownOpen
 			? 'ring-2 ring-primary-500/50'
@@ -501,7 +501,7 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 			aria-expanded={isDropdownOpen}
 			aria-label={usermultibutton_toggle_menu()}
 			title={usermultibutton_select_action()}
-			class="max-sm:w-8 max-sm:rounded-e-full max-sm:rounded-s-none max-sm:p-0! max-sm:shadow-none! sm:w-10 sm:rounded-e-md sm:p-0! sm:text-white sm:shadow-inner {!isDisabled
+			class="max-sm:w-8 max-sm:rounded-e-full max-sm:rounded-s-none max-sm:p-0! max-sm:shadow-none! sm:w-10 sm:rounded-e sm:p-0! sm:text-white sm:shadow-inner {!isDisabled
 				? actionConfig[listboxValue].buttonClass +
 					' max-sm:text-white sm:bg-none! sm:bg-surface-800 sm:hover:bg-surface-700 active:scale-95 cursor-pointer'
 				: 'pointer-events-none max-sm:bg-transparent! max-sm:text-surface-600! max-sm:opacity-100! dark:max-sm:text-surface-400! sm:opacity-50'}"

@@ -172,7 +172,7 @@ and first/last navigation used by the admin CMS.
 	<div class="flex w-full items-center gap-2 md:hidden">
 		{#if canPaginate}
 			<nav
-				class="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)"
+				class="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-card)"
 				aria-label="Table pagination"
 			>
 				{@render pagerLink({
@@ -222,7 +222,7 @@ and first/last navigation used by the admin CMS.
 					aria-label="Items per page"
 					bind:value={rowsPerPage}
 					onchange={(e) => updateRows(parseInt((e.target as HTMLSelectElement).value, 10))}
-					class="h-full cursor-pointer appearance-none rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) pe-7 ps-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
+					class="h-full cursor-pointer appearance-none rounded border border-(--admin-border-default) bg-(--admin-bg-card) pe-7 ps-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-(--admin-text-muted)"
 				>
 					{#each rowsPerPageOptions as pageSize (pageSize)}
 						<option value={pageSize}>{pageSize} {entrylist_rows()}</option>
@@ -282,7 +282,7 @@ and first/last navigation used by the admin CMS.
 	{#if canPaginate || canChangePageSize}
 		<nav class="hidden items-center md:flex" aria-label="Table pagination">
 			<div
-				class="inline-flex items-center overflow-hidden rounded-md border border-surface-500/30 dark:border-surface-600"
+				class="inline-flex items-center overflow-hidden rounded border border-surface-500/30 dark:border-surface-600"
 			>
 				{#if canPaginate}
 					<SystemTooltip title="First Page">

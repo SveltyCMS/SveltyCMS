@@ -745,7 +745,7 @@ Features:
 					>
 						{#each sessionGroups as group (group.key)}
 							<li
-								class="rounded-lg border {group.isCurrent
+								class="rounded border {group.isCurrent
 									? 'border-primary-500/60 bg-primary-500/10 shadow-sm ring-1 ring-primary-500/30 dark:border-primary-500/50 dark:bg-primary-500/10 dark:ring-primary-500/25'
 									: 'border-surface-100 dark:border-surface-500/40'}"
 								data-testid="session-group"
@@ -756,7 +756,7 @@ Features:
 								>
 									<div class="flex min-w-0 flex-1 items-start gap-2.5">
 										<span
-											class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg {group.isCurrent
+											class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded {group.isCurrent
 												? 'bg-primary-500 text-surface-950 dark:bg-primary-500 dark:text-surface-950'
 												: 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500'}"
 											aria-hidden="true"
@@ -833,7 +833,7 @@ Features:
 								>
 									{#each group.members as member, mi (String(member._id ?? member.id ?? mi))}
 										<li
-											class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-[11px] {member.isCurrent
+											class="flex items-center justify-between gap-2 rounded px-2.5 py-2 text-[11px] {member.isCurrent
 												? 'border border-primary-500/40 bg-primary-500/10 dark:border-primary-500/50 dark:bg-primary-500/10'
 												: 'border border-transparent bg-surface-500/10 dark:bg-surface-900/20'}"
 											data-testid={member.isCurrent ? 'session-member-current' : 'session-member'}

@@ -270,7 +270,7 @@ Features:
 		{#snippet header()}
 			<div class="flex min-w-0 flex-1 items-center gap-3 pe-1">
 				<div
-					class="media-checkerboard flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-surface-500/30 md:h-12 md:w-12 dark:border-surface-500/40"
+					class="media-checkerboard flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded border border-surface-500/30 md:h-12 md:w-12 dark:border-surface-500/40"
 				>
 					<img
 						src={getImageUrl(activeFile)}
@@ -361,7 +361,7 @@ Features:
 										type="text"
 										bind:value={editingTag.value}
 										class="h-7 w-28"
-										inputClass="rounded-md border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
+										inputClass="rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
 										onkeydown={(e) => {
 											if (e.key === 'Enter') editTag(tag, editingTag!.value, 'ai');
 											if (e.key === 'Escape') editingTag = null;
@@ -464,7 +464,7 @@ Features:
 										type="text"
 										bind:value={editingTag.value}
 										class="h-7 w-28"
-										inputClass="rounded-md border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
+										inputClass="rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-2 text-xs text-(--admin-text-body) outline-none focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500/20"
 										onkeydown={(e) => {
 											if (e.key === 'Enter') editTag(tag, editingTag!.value, 'user');
 											if (e.key === 'Escape') editingTag = null;

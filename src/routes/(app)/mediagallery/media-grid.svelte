@@ -855,7 +855,7 @@
 					{/if}
 
 					<div
-						class="media-checkerboard relative aspect-square w-full overflow-hidden rounded-t-lg border border-surface-500/30 dark:border-surface-500/40"
+						class="media-checkerboard relative aspect-square w-full overflow-hidden rounded-t border border-surface-500/30 dark:border-surface-500/40"
 					>
 						<!--
             Use a div (not <button>) so HTML5 drag can start from the thumbnail.

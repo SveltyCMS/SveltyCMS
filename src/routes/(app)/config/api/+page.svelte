@@ -343,7 +343,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				href="/api/docs"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex items-center gap-1.5 rounded-lg border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/10 dark:bg-surface-800 dark:text-surface-100"
+				class="inline-flex items-center gap-1.5 rounded border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/10 dark:bg-surface-800 dark:text-surface-100"
 			>
 				<iconify-icon icon="mdi:open-in-new" width="14"></iconify-icon>
 				{api_full_swagger()}
@@ -535,7 +535,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 						</div>
 
 						<div
-							class="relative min-h-65 rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
+							class="relative min-h-65 rounded border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if restLoading}
 								<div class="flex h-full min-h-55 items-center justify-center text-surface-300">
@@ -573,7 +573,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 										href={data.graphqlEndpoint}
 										target="_blank"
 										rel="noopener noreferrer"
-										class="inline-flex items-center gap-1.5 rounded-lg border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/20 dark:bg-surface-800 dark:text-surface-100"
+										class="inline-flex items-center gap-1.5 rounded border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/20 dark:bg-surface-800 dark:text-surface-100"
 									>
 										<iconify-icon icon="mdi:open-in-new" width="14" aria-hidden="true"
 										></iconify-icon>
@@ -673,7 +673,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 						</div>
 
 						<div
-							class="relative min-h- rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
+							class="relative min-h- rounded border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100 overflow-x-auto max-h-125"
 						>
 							{#if gqlLoading}
 								<div class="flex h-full min-h- items-center justify-center text-surface-300">
@@ -741,7 +741,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 					<!-- Generated Snippet Display -->
 					<div
-						class="relative rounded-lg border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100"
+						class="relative rounded border border-surface-500/20 bg-surface-900 p-4 text-xs font-mono text-surface-100"
 					>
 						<pre class="overflow-x-auto">{generatedSnippet}</pre>
 					</div>
@@ -840,7 +840,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				rel="noopener noreferrer"
 				title={api_full_swagger()}
 				aria-label={api_full_swagger()}
-				class="md:hidden inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-surface-500/20 bg-surface-500/10 px-2.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/20 dark:bg-surface-800 dark:text-surface-100 whitespace-nowrap"
+				class="md:hidden inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded border border-surface-500/20 bg-surface-500/10 px-2.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/20 dark:bg-surface-800 dark:text-surface-100 whitespace-nowrap"
 			>
 				<iconify-icon icon="mdi:open-in-new" width="15"></iconify-icon>
 				<span>Swagger</span>

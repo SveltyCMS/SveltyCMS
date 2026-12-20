@@ -370,11 +370,26 @@ export async function deliver(input: DeliverInput, db?: Adapter | null): Promise
         error: describe(inserted),
       };
     }
+    const createdMessage = (inserted.data as Message) ?? (row as unknown as Message);
+    // Opt-in email copy: only when explicitly addressed to a user who enabled
+    // `messages.emailNotifications` AND SMTP is configured. Fire-and-forget so
+    // mail failures never block or fail inbox delivery.
+    if (input.recipientUserId) {
+      void sendOptionalEmailCopy(
+        {
+          tenantId: input.tenantId ?? null,
+          userId: input.recipientUserId,
+          subject: input.subject,
+          body: input.body,
+        },
+        adapter,
+      );
+    }
     return {
       success: true,
       created: true,
       deduped: false,
-      message: (inserted.data as Message) ?? (row as unknown as Message),
+      message: createdMessage,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -867,6 +882,51 @@ export async function getEmailNotificationPreference(
   });
   if (!result.success || typeof result.data !== "boolean") return DEFAULT_EMAIL_NOTIFICATIONS;
   return result.data;
+}
+
+/**
+ * Best-effort opt-in email copy for direct inbox notifications.
+ * Checks `messages.emailNotifications` (default off) and `SMTP_HOST` before
+ * looking up the recipient address and calling `sendMail()`.
+ */
+async function sendOptionalEmailCopy(
+  input: { tenantId: string | null; userId: string; subject: string; body: string },
+  adapter: Adapter,
+): Promise<void> {
+  try {
+    const enabled = await getEmailNotificationPreference(
+      { userId: input.userId, tenantId: input.tenantId },
+      adapter,
+    );
+    if (!enabled) return;
+
+    const smtpRes = await adapter.system.preferences.get<string>("SMTP_HOST", {
+      scope: "system",
+    });
+    if (!smtpRes.success || typeof smtpRes.data !== "string" || !smtpRes.data.trim()) return;
+
+    const userRes = await adapter.auth.getUserById(input.userId as DatabaseId, {
+      tenantId: (input.tenantId ?? undefined) as never,
+    });
+    const email = userRes.success ? userRes.data?.email : undefined;
+    if (!email) return;
+
+    const escapedBody = input.body
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\r?\n/g, "<br />");
+
+    const { sendMail } = await import("@utils/email.server");
+    await sendMail({
+      recipientEmail: email,
+      subject: input.subject,
+      templateName: "custom-email",
+      props: { body: escapedBody },
+    });
+  } catch (err) {
+    logger.debug("[Messaging] optional email copy skipped", err);
+  }
 }
 
 /** Persist the per-user "email me a copy" toggle. */

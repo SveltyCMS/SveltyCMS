@@ -283,7 +283,7 @@
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex items-start gap-3 min-w-0">
 							<div
-								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
+								class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 							>
 								<iconify-icon
 									icon={item.icon ||
@@ -522,7 +522,7 @@
 			</div>
 
 			<div
-				class="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border border-(--admin-border-default) bg-surface-500/10 p-3 text-xs"
+				class="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded border border-(--admin-border-default) bg-surface-500/10 p-3 text-xs"
 			>
 				<div>
 					<span class="block text-(--admin-text-muted)">Package ID</span>

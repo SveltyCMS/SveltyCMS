@@ -91,12 +91,12 @@ Radii are **density-driven**, not per-component. The four tokens live in `src/ut
 
 `src/app.css` aliases Tailwind's radius scale onto those tokens, so **every** `rounded-*` utility follows the active density — including portalled overlays:
 
-| Utility                                    | Resolves to                                            |
-| :----------------------------------------- | :----------------------------------------------------- |
-| `rounded`                                  | `--admin-radius-input` (preferred across `src/`)       |
-| `rounded-sm`                               | `--admin-radius-button`                                |
-| `rounded-md`, `rounded-lg`                 | `--admin-radius-input`                                 |
-| `rounded-xl`, `rounded-2xl`, `rounded-3xl` | `--admin-radius-card` (aliased only; unused in `src/`) |
+| Utility                                    | Resolves to                                                 |
+| :----------------------------------------- | :---------------------------------------------------------- |
+| `rounded`                                  | `--admin-radius-input` (preferred across `src/`)            |
+| `rounded-sm`                               | `--admin-radius-button`                                     |
+| `rounded-md`, `rounded-lg`                 | `--admin-radius-input` (forbidden in `src/`; use `rounded`) |
+| `rounded-xl`, `rounded-2xl`, `rounded-3xl` | `--admin-radius-card` (aliased only; unused in `src/`)      |
 
 Rules:
 

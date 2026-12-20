@@ -270,7 +270,7 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 				variant="transparent"
 				class="h-1.5! w-1.5! min-w-0! rounded-full! border-none p-0! bg-(--admin-border-default)! transition-all duration-250! {visibleIndex ===
 				i
-					? 'w-4.5! rounded-[3px]! bg-tertiary-500! dark:bg-primary-500! '
+					? 'w-4.5! rounded-sm! bg-tertiary-500! dark:bg-primary-500! '
 					: ''}"
 				aria-label={`Select preset ${preset.title || i + 1}`}
 				aria-current={visibleIndex === i ? 'true' : undefined}

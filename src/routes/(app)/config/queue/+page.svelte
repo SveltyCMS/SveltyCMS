@@ -876,7 +876,7 @@
 							{queue_last_error()}
 						</h4>
 						<pre
-							class="overflow-x-auto whitespace-pre-wrap rounded-lg border border-error-500/30 bg-error-500/10 p-3 font-mono text-xs text-error-500">{selectedJob.lastError}</pre>
+							class="overflow-x-auto whitespace-pre-wrap rounded border border-error-500/30 bg-error-500/10 p-3 font-mono text-xs text-error-500">{selectedJob.lastError}</pre>
 					</div>
 				{/if}
 
@@ -885,7 +885,7 @@
 						{queue_payload()}
 					</h4>
 					<pre
-						class="max-h-64 overflow-auto rounded-lg border border-surface-500/30 bg-surface-900 p-3 font-mono text-xs text-surface-100">{typeof selectedJob.payload ===
+						class="max-h-64 overflow-auto rounded border border-surface-500/30 bg-surface-900 p-3 font-mono text-xs text-surface-100">{typeof selectedJob.payload ===
 						'string'
 							? (() => {
 									try {

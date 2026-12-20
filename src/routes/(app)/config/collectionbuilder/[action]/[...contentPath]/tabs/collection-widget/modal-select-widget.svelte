@@ -116,7 +116,7 @@
 									>
 										<div class="flex items-start justify-between w-full">
 											<div
-												class="flex h-12 w-12 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-600 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:bg-surface-700 dark:text-primary-400"
+												class="flex h-12 w-12 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:bg-surface-700 dark:text-primary-400"
 											>
 												<iconify-icon icon={availableWidgets[item]?.Icon || 'mdi:puzzle'} width="28"
 												></iconify-icon>

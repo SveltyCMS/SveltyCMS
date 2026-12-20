@@ -249,7 +249,7 @@ into theme customCss (marked block), and preview on native components.
 						{#if val}
 							<div class="flex flex-col items-center gap-0.5" title="{varName}: {val}">
 								<div
-									class="h-8 w-12 rounded-md border"
+									class="h-8 w-12 rounded border"
 									style="background: {val}; border-color: var(--admin-border-default)"
 								></div>
 								<span class="text-[10px]" style="color: var(--admin-text-muted)">{shade}</span>

@@ -322,7 +322,7 @@
 									onclick={() => togglePermission(roleName, 'view')}
 									role="checkbox"
 									aria-checked={perm.view}
-									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.view
+									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.view
 										? 'border-tertiary-500/40 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/40 dark:bg-primary-900/20 dark:text-primary-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
@@ -335,7 +335,7 @@
 									onclick={() => togglePermission(roleName, 'edit')}
 									role="checkbox"
 									aria-checked={perm.edit}
-									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.edit
+									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.edit
 										? 'border-warning-500/40 bg-warning-500/10 text-warning-600 dark:bg-warning-900/20 dark:text-warning-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
@@ -348,7 +348,7 @@
 									onclick={() => togglePermission(roleName, 'write')}
 									role="checkbox"
 									aria-checked={perm.write}
-									class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors {perm.write
+									class="flex h-9 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors {perm.write
 										? 'border-success-500/40 bg-success-500/10 text-success-600 dark:bg-success-900/20 dark:text-success-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>

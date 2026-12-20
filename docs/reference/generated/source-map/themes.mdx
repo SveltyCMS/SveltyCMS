@@ -20,8 +20,9 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-1 files in the `themes` area.
+2 files in the `themes` area.
 
 | File | Description |
 | :--- | :--- |
-| `src/themes/builtin-defaults.ts` | Built-in default admin theme config sourced from '/src/themes/default.json'. |
+| `src/themes/builtin-defaults.ts` | Single source of truth for built-in theme presets sourced from '/src/themes/*.json'. |
+| `src/themes/preset-catalog.ts` | Client-safe single source of truth for built-in theme presets. |

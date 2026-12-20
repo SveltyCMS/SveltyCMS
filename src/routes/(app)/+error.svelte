@@ -66,7 +66,7 @@ None (reads `page` rune from `$app/state`).
 
 			{#if page.url}
 				<div
-					class="mt-4 inline-flex max-w-md items-center rounded-lg border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-mono text-surface-600 dark:text-surface-400"
+					class="mt-4 inline-flex max-w-md items-center rounded border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-mono text-surface-600 dark:text-surface-400"
 				>
 					<span class="truncate">{page.url.pathname}{page.url.search}</span>
 				</div>

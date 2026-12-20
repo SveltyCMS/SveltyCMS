@@ -97,6 +97,25 @@ export const load: PageServerLoad = async ({ locals }) => {
       contentStore.sync(normalizedNodes);
     }
 
+    // Deduplicate by normalized `nodeType:path` so a seed + refresh ID mismatch
+    // never renders the same collection (e.g. "Pages") twice in Collection Builder.
+    if (Array.isArray(contentStructure) && contentStructure.length > 1) {
+      const byKey = new Map<string, (typeof contentStructure)[number]>();
+      for (const node of contentStructure) {
+        const key = `${node.nodeType ?? "collection"}:${String(node.path ?? node._id ?? "").toLowerCase()}`;
+        const existing = byKey.get(key);
+        if (!existing || (!existing.collectionDef && node.collectionDef)) {
+          byKey.set(key, node);
+        }
+      }
+      if (byKey.size < contentStructure.length) {
+        logger.debug(
+          `[CollectionBuilder] Deduplicated ${contentStructure.length - byKey.size} duplicate content node(s)`,
+        );
+        contentStructure = Array.from(byKey.values());
+      }
+    }
+
     const serializedStructure = serializeStructureNodes(contentStructure || []);
     const userId = user._id?.toString();
 

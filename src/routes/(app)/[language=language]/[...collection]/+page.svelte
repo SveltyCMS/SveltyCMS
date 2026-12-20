@@ -909,7 +909,7 @@ This page dynamically switches between List views and Field editors based on the
 			{#if isLockedUnderReview && effectiveMode === 'edit'}
 				<div
 					role="status"
-					class="mb-3 shrink-0 rounded-lg border border-warning-500/30 bg-warning-500/10 px-4 py-2.5 text-sm text-warning-500 dark:text-warning-400"
+					class="mb-3 shrink-0 rounded border border-warning-500/30 bg-warning-500/10 px-4 py-2.5 text-sm text-warning-500 dark:text-warning-400"
 				>
 					<!-- copy:ignore -->
 					Content is locked for editing while under review{reviewStateLabel

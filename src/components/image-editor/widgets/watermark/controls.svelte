@@ -130,7 +130,7 @@ Pintura-style watermark bottom dock controls.
 				aria-label="Opacity"
 				id="watermark-text"
 				type="text"
-				class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-md outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] min-w-40 flex-1"
+				class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] min-w-40 flex-1"
 				value={textDraft}
 				placeholder="Watermark text"
 				oninput={(e) => onTextDraftChange(e.currentTarget.value)}
@@ -153,7 +153,7 @@ Pintura-style watermark bottom dock controls.
 				position
 			</span>
 			<div
-				class="flex-[0_0_auto] grid grid-cols-3 gap-0.5 items-center h-auto min-h-0 p-0.5 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-lg"
+				class="flex-[0_0_auto] grid grid-cols-3 gap-0.5 items-center h-auto min-h-0 p-0.5 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded"
 			>
 				{#each positions as pos (pos.value)}
 					<button

@@ -543,7 +543,7 @@
 		ondrop={handleFileDrop}
 		ondragover={handleDragOver}
 		ondragleave={handleDragLeave}
-		class="mt-2 flex min-h-56 w-full max-w-full select-none flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed px-4 py-6 transition-colors sm:flex-row {dragActive
+		class="mt-2 flex min-h-56 w-full max-w-full select-none flex-col items-center justify-center gap-4 rounded border-2 border-dashed px-4 py-6 transition-colors sm:flex-row {dragActive
 			? 'border-tertiary-500 bg-tertiary-500/10'
 			: 'border-surface-500/40 bg-(--admin-bg-card) dark:border-surface-500 dark:bg-surface-800'}"
 		role="region"
@@ -637,7 +637,7 @@
 				{const iconName = $derived(getFileIcon(file))}
 
 				<div
-					class="group relative flex flex-col overflow-hidden rounded-lg border border-surface-500/30 shadow-sm transition-all hover:shadow-md dark:border-surface-500/40"
+					class="group relative flex flex-col overflow-hidden rounded border border-surface-500/30 shadow-sm transition-all hover:shadow-md dark:border-surface-500/40"
 					data-testid="media-upload-queued"
 				>
 					<!-- Delete button -->
@@ -725,7 +725,7 @@
 				type="button"
 				onclick={() => input?.click()}
 				disabled={isUploading}
-				class="flex h-auto! min-h-0 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-(--admin-border-default) py-4 whitespace-normal"
+				class="flex h-auto! min-h-0 w-full flex-col items-center justify-center gap-2 rounded border-2 border-dashed border-(--admin-border-default) py-4 whitespace-normal"
 				data-testid="media-upload-add-files"
 			>
 				<iconify-icon icon="mingcute:add-fill" width={24} aria-hidden="true"></iconify-icon>
@@ -783,7 +783,7 @@
 <!-- Upload Progress -->
 {#if isUploading}
 	<div
-		class="mt-4 w-full rounded-lg border border-surface-500 bg-surface-500/10 p-4 dark:bg-surface-700"
+		class="mt-4 w-full rounded border border-surface-500 bg-surface-500/10 p-4 dark:bg-surface-700"
 	>
 		<div
 			class="mb-2 h-2 w-full overflow-hidden rounded-full bg-surface-300 dark:bg-surface-600"

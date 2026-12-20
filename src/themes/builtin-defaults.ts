@@ -1,21 +1,35 @@
 /**
  * @file src/themes/builtin-defaults.ts
- * @description Built-in default admin theme config sourced from `/src/themes/default.json`.
+ * @description Single source of truth for built-in theme presets sourced from `/src/themes/*.json`.
  *
- * Keeps setup seed, ThemeManager fallback, and file-based presets in sync.
+ * Keeps setup wizard, Valibot schemas, ThemeManager fallback, and file-based presets in sync.
  * Additional theme presets can be added as JSON files in `/src/themes/` —
  * they are auto-synced to the database on server boot.
  *
  * ### Features:
- * - load default.json at runtime
- * - map shorthand palette properties to scoped customCss
- * - export adminTheme config for DB seeding
+ * - Single `BUILTIN_THEME_PRESETS` catalog (id, title, description, swatches, file)
+ * - Preset-aware fallback (`inlineFallbackFor`)
+ * - Map shorthand palette properties to scoped `customCss`
+ * - Export `adminTheme` config for DB seeding
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StoredAdminTheme } from "@src/services/core/admin-theme-service";
 import { mapPresetToAdminTheme } from "@utils/theme-preset-mapper";
+import {
+  BUILTIN_THEME_PRESETS,
+  BUILTIN_THEME_PRESET_IDS,
+  getBuiltinThemePresetMeta,
+  type BuiltinThemePresetId,
+} from "./preset-catalog";
+
+export {
+  BUILTIN_THEME_PRESETS,
+  BUILTIN_THEME_PRESET_IDS,
+  getBuiltinThemePresetMeta,
+  type BuiltinThemePresetId,
+};
 
 /** Read a built-in theme JSON file from `/src/themes/` */
 function loadBuiltinThemeFile(basename: string): Record<string, unknown> | null {
@@ -28,18 +42,16 @@ function loadBuiltinThemeFile(basename: string): Record<string, unknown> | null 
   }
 }
 
-/** Built-in theme presets available during first-time setup and Design System. */
-export type BuiltinThemePresetId = "default" | "monochrome";
-
 /** Admin theme config applied on fresh installs for a given built-in preset. */
 export function buildBuiltinAdminThemeConfig(
   presetId: BuiltinThemePresetId = "default",
 ): Partial<StoredAdminTheme> & { name: string } {
-  const preset = loadBuiltinThemeFile(presetId);
+  const meta = BUILTIN_THEME_PRESETS.find((p) => p.id === presetId) ?? BUILTIN_THEME_PRESETS[0];
+  const preset = loadBuiltinThemeFile(meta.id);
   if (!preset) {
     return {
-      ...inlineDefaultFallback(),
-      name: presetId === "monochrome" ? "Monochrome" : "Default",
+      ...inlineFallbackFor(meta.id),
+      name: meta.id === "monochrome" ? "Monochrome" : "Default",
     };
   }
 
@@ -54,8 +66,8 @@ export function buildBuiltinAdminThemeConfig(
 
   return {
     ...layout,
-    name: typeof name === "string" ? name : presetId === "monochrome" ? "Monochrome" : "Default",
-    themeName: presetId,
+    name: typeof name === "string" ? name : meta.id === "monochrome" ? "Monochrome" : "Default",
+    themeName: meta.id,
     ...(typeof presetSource === "string" ? { presetSource } : {}),
     customCss: mapped.customCss || undefined,
   };
@@ -67,11 +79,12 @@ export function buildDefaultAdminThemeConfig(): Partial<StoredAdminTheme> {
   return config;
 }
 
-function inlineDefaultFallback(): Partial<StoredAdminTheme> {
+function inlineFallbackFor(presetId: BuiltinThemePresetId): Partial<StoredAdminTheme> {
   return {
     density: "cozy",
     variant: "bordered",
-    themeName: "default",
+    themeName: presetId,
+    ...(presetId === "monochrome" ? { presetSource: "sveltycms-monochrome" } : {}),
     features: {
       stickyActionBar: true,
       collapsibleSidebar: true,

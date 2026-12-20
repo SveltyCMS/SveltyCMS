@@ -1,15 +1,6 @@
 /**
  * @file src/utils/theme-merge.ts
- * @description Hardened theme merging utility.
- *
- * ### Hardening (audit 2026-07):
- * - Deep merge: deepMerge replaces Object.assign for nested LayoutState/features
- * - CSS sanitization: blocks expression() and javascript: in custom CSS
- * - Immutability: returns new objects, no mutation of input arguments
- * - Nullish coalescing: ?? ensures false/0 aren't treated as undefined
- *
- * Merge tenant admin theme defaults with per-user preferences and locked settings.
- * Also resolves login-page branding (logo, accent, site name) from tenant admin theme config.
+ * @description Merges tenant theme defaults, per-user preferences, and locked settings.
  */
 
 import {

@@ -145,6 +145,18 @@ Features:
 	fullHeight={true}
 	flushContent={true}
 >
+	{#snippet actions()}
+		<Button
+			variant="ghost"
+			size="md"
+			href="/inbox"
+			data-preload="hover"
+			leadingIcon="mdi:inbox-outline"
+			data-testid="user-open-inbox-link"
+		>
+			<!-- copy:ignore -->Inbox
+		</Button>
+	{/snippet}
 	<div class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2" data-testid="user-account-page">
 		<!-- Tabs directly under PageTitle -->
 		<div class="shrink-0">
@@ -226,7 +238,7 @@ Features:
 
 				{#snippet failed(_error, reset)}
 					<div
-						class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+						class="flex flex-col items-center justify-center gap-3 rounded border border-error-500/30 bg-error-500/10 p-6 text-center"
 						role="alert"
 					>
 						<p class="text-sm text-(--admin-text-body)">

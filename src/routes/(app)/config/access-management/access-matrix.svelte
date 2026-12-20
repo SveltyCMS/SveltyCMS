@@ -676,7 +676,7 @@ and a live Effective Access Simulator panel.
 
 	{#if loadError}
 		<div
-			class="flex items-center justify-between gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm text-(--admin-text-body)"
+			class="flex items-center justify-between gap-3 rounded border border-error-500/30 bg-error-500/10 p-3 text-sm text-(--admin-text-body)"
 			role="alert"
 		>
 			<span>{loadError}</span>
@@ -685,7 +685,7 @@ and a live Effective Access Simulator panel.
 	{/if}
 
 	<!-- Role x Collection Matrix -->
-	<div class="overflow-x-auto rounded-lg border border-(--admin-border-default)">
+	<div class="overflow-x-auto rounded border border-(--admin-border-default)">
 		<table class={SMART_TABLE} data-testid="access-matrix-table">
 			<thead class={SMART_TABLE_THEAD}>
 				<tr>
@@ -867,7 +867,7 @@ and a live Effective Access Simulator panel.
 																getFieldMode(col.key, activeRoleKey, field.name)
 															)}
 															<div
-																class="flex items-center justify-between gap-2 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-2"
+																class="flex items-center justify-between gap-2 rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-2"
 															>
 																<div class="min-w-0 flex-1">
 																	<p
@@ -960,7 +960,7 @@ and a live Effective Access Simulator panel.
 				<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
 					<!-- Compiled Permissions + Row Filters -->
 					<div
-						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
+						class="flex flex-col gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
 					>
 						<div class="flex flex-wrap items-center gap-1.5">
 							<span class="me-1 text-xs font-semibold text-(--admin-text-body)">
@@ -978,7 +978,7 @@ and a live Effective Access Simulator panel.
 								{access_matrix_simulator_row_filters()}
 							</span>
 							<pre
-								class="overflow-x-auto rounded-md border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 font-mono text-xs text-(--admin-text-body)"
+								class="overflow-x-auto rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 font-mono text-xs text-(--admin-text-body)"
 								data-testid="simulator-row-filters">{JSON.stringify(
 									simulatedAccess.rowFilters,
 									null,
@@ -989,7 +989,7 @@ and a live Effective Access Simulator panel.
 
 					<!-- Effective Field Access -->
 					<div
-						class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
+						class="flex flex-col gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-3"
 					>
 						<div class="flex items-center justify-between gap-2">
 							<span class="text-xs font-semibold text-(--admin-text-body)">

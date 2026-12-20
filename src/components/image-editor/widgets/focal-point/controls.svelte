@@ -68,7 +68,7 @@ Pintura-style focal point bottom dock controls.
 					max="100"
 					value={focalX}
 					oninput={(e) => updateField('x', (e.currentTarget as HTMLInputElement).value)}
-					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-md outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] w-10 text-center"
+					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] w-10 text-center"
 				/>
 			</label>
 			<label
@@ -84,7 +84,7 @@ Pintura-style focal point bottom dock controls.
 					max="100"
 					value={focalY}
 					oninput={(e) => updateField('y', (e.currentTarget as HTMLInputElement).value)}
-					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-md outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] w-10 text-center"
+					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] w-10 text-center"
 				/>
 			</label>
 		</div>

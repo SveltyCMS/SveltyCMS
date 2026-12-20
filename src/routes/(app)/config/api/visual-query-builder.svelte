@@ -232,7 +232,7 @@
 					<div class="space-y-2">
 						{#each filters as filter (filter.id)}
 							<div
-								class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-lg bg-surface-500/10 border border-surface-500/30"
+								class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded bg-surface-500/10 border border-surface-500/30"
 							>
 								<Input
 									bind:value={filter.field}
@@ -270,7 +270,7 @@
 
 						{#if filters.length === 0}
 							<div
-								class="p-4 text-center rounded-lg border border-dashed border-surface-500/30 text-xs text-(--admin-text-muted)"
+								class="p-4 text-center rounded border border-dashed border-surface-500/30 text-xs text-(--admin-text-muted)"
 							>
 								{api_vqb_no_filters()}
 							</div>
@@ -354,7 +354,7 @@
 				</div>
 
 				<div
-					class="p-3 rounded-lg bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto break-all"
+					class="p-3 rounded bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto break-all"
 				>
 					{generatedRestUrl}
 				</div>
@@ -377,7 +377,7 @@
 				</div>
 
 				<pre
-					class="p-3 rounded-lg bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto">{generatedGraphql}</pre>
+					class="p-3 rounded bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto">{generatedGraphql}</pre>
 			</div>
 		</AdminCard>
 
@@ -416,7 +416,7 @@
 				</div>
 
 				<div
-					class="p-3 rounded-lg bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto max-h-80"
+					class="p-3 rounded bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto max-h-80"
 				>
 					{#if isExecuting}
 						<div class="flex items-center justify-center py-8 text-surface-400">

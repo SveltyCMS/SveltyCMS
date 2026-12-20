@@ -534,7 +534,7 @@
 										size="sm"
 										type="button"
 										onclick={() => addSuggestedTag(stag)}
-										class="text-xs px-2 py-0.5 rounded-md"
+										class="text-xs px-2 py-0.5 rounded"
 										aria-label={collection_tags_suggested_add_aria({ tag: stag })}
 									>
 										+ {stag}

@@ -224,7 +224,7 @@ Features:
 	<div class="flex items-start justify-between gap-4 border-b border-surface-500/20 pb-4">
 		<div class="flex items-center gap-3">
 			<div
-				class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-500/10 text-primary-500 dark:bg-primary-500/20"
+				class="flex h-10 w-10 items-center justify-center rounded bg-primary-500/10 text-primary-500 dark:bg-primary-500/20"
 			>
 				<iconify-icon icon="mdi:fingerprint" width={24} aria-hidden="true"></iconify-icon>
 			</div>
@@ -280,7 +280,7 @@ Features:
 					<div class="flex items-center justify-between p-3.5">
 						<div class="flex items-center gap-3">
 							<div
-								class="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-500/10 text-(--admin-text-muted)"
+								class="flex h-9 w-9 items-center justify-center rounded bg-surface-500/10 text-(--admin-text-muted)"
 							>
 								<iconify-icon
 									icon={getDeviceIcon(auth.credentialDeviceType, auth.transports)}

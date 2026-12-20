@@ -225,7 +225,7 @@
 
 {#if effectiveEditable}
 	<div
-		class="mx-auto mb-4 flex w-full max-w-5xl flex-wrap items-center gap-2 rounded-lg border border-surface-500/30 bg-surface-500/10 p-2 text-surface-600 dark:text-surface-400"
+		class="mx-auto mb-4 flex w-full max-w-5xl flex-wrap items-center gap-2 rounded border border-surface-500/30 bg-surface-500/10 p-2 text-surface-600 dark:text-surface-400"
 		role="toolbar"
 		aria-label="Page blocks"
 	>
@@ -233,7 +233,7 @@
 		<div class="flex flex-wrap items-center gap-1">
 			<button
 				type="button"
-				class="h-10 rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
+				class="h-10 rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
 				onclick={() => addBlock('hero')}
 				aria-label="Add hero block"
 			>
@@ -241,7 +241,7 @@
 			</button>
 			<button
 				type="button"
-				class="h-10 rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
+				class="h-10 rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
 				onclick={() => addBlock('paragraph')}
 				aria-label="Add paragraph block"
 			>
@@ -249,7 +249,7 @@
 			</button>
 			<button
 				type="button"
-				class="h-10 rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
+				class="h-10 rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
 				onclick={() => addBlock('cta')}
 				aria-label="Add call-to-action block"
 			>
@@ -257,7 +257,7 @@
 			</button>
 			<button
 				type="button"
-				class="h-10 rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
+				class="h-10 rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium hover:bg-surface-500/10 dark:bg-surface-800"
 				onclick={() => addBlock('image')}
 				aria-label="Add image block"
 			>
@@ -269,13 +269,13 @@
 			<ul class="flex flex-wrap items-center gap-1" aria-label="Block order">
 				{#each blocks as block (block.id)}
 					<li
-						class="flex items-center gap-1 rounded-md border border-surface-500/20 bg-surface-500/80 px-1 dark:bg-surface-800/80"
+						class="flex items-center gap-1 rounded border border-surface-500/20 bg-surface-500/80 px-1 dark:bg-surface-800/80"
 					>
 						<span class="px-1 text-xs">{block.type} {block.index + 1}</span>
 						{#if block.type !== 'image'}
 							<button
 								type="button"
-								class="flex h-10 w-10 items-center justify-center rounded-md hover:bg-surface-500/10"
+								class="flex h-10 w-10 items-center justify-center rounded hover:bg-surface-500/10"
 								onclick={() => flipBlock(block.index)}
 								aria-label={`Change ${block.type} block type`}
 								title="Paragraph → Hero → CTA"
@@ -285,7 +285,7 @@
 						{/if}
 						<button
 							type="button"
-							class="flex h-10 w-10 items-center justify-center rounded-md hover:bg-surface-500/10 disabled:opacity-40"
+							class="flex h-10 w-10 items-center justify-center rounded hover:bg-surface-500/10 disabled:opacity-40"
 							onclick={() => moveBlock(block.index, -1)}
 							disabled={block.index === 0}
 							aria-label={`Move ${block.type} block up`}
@@ -294,7 +294,7 @@
 						</button>
 						<button
 							type="button"
-							class="flex h-10 w-10 items-center justify-center rounded-md hover:bg-surface-500/10 disabled:opacity-40"
+							class="flex h-10 w-10 items-center justify-center rounded hover:bg-surface-500/10 disabled:opacity-40"
 							onclick={() => moveBlock(block.index, 1)}
 							disabled={block.index === blocks.length - 1}
 							aria-label={`Move ${block.type} block down`}
@@ -303,7 +303,7 @@
 						</button>
 						<button
 							type="button"
-							class="flex h-10 w-10 items-center justify-center rounded-md text-error-500 hover:bg-error-500/10"
+							class="flex h-10 w-10 items-center justify-center rounded text-error-500 hover:bg-error-500/10"
 							onclick={() => removeBlock(block.index)}
 							aria-label={`Delete ${block.type} block`}
 						>

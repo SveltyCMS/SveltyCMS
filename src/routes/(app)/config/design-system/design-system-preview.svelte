@@ -247,7 +247,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 			{#each semanticRoles as role (role.varName)}
 				<div class="flex flex-col items-center gap-1">
 					<div
-						class="h-10 w-16 rounded-md border"
+						class="h-10 w-16 rounded border"
 						style="background-color: var({role.varName}); border-color: var(--admin-border-default)"
 						title={role.varName}
 					></div>
@@ -281,7 +281,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 						{#each KEY_SHADES as shade (shade)}
 							<div class="flex flex-col items-center gap-1">
 								<div
-									class="h-10 w-16 rounded-md border"
+									class="h-10 w-16 rounded border"
 									style="background-color: var(--color-{palette}-{shade}); border-color: var(--admin-border-default)"
 									title="{palette}-{shade}"
 								></div>
@@ -407,7 +407,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 					</div>
 					<div
 						in:adminPage={{ duration: 240, rise: 8 }}
-						class="rounded-md border px-4 py-3 text-sm"
+						class="rounded border px-4 py-3 text-sm"
 						style="border-color: var(--admin-border-default); background: var(--admin-bg-card); color: var(--admin-text-body)"
 					>
 						{dsp_adminpage_desc()}
@@ -423,7 +423,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 					</div>
 					<div
 						in:adminFade={{ duration: 200 }}
-						class="rounded-md border px-4 py-3 text-sm"
+						class="rounded border px-4 py-3 text-sm"
 						style="border-color: var(--admin-border-default); background: var(--admin-bg-card); color: var(--admin-text-body)"
 					>
 						{dsp_adminfade_desc()}
@@ -439,7 +439,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 					</div>
 					<div
 						in:adminSlide={{ duration: 240, distance: 48 }}
-						class="rounded-md border px-4 py-3 text-sm"
+						class="rounded border px-4 py-3 text-sm"
 						style="border-color: var(--admin-border-default); background: var(--admin-bg-card); color: var(--admin-text-body)"
 					>
 						{dsp_adminslide_desc()}
@@ -457,7 +457,7 @@ so preview stays in sync with Layout & Visual Style tabs.
 						{#each ['first', 'second', 'third', 'fourth'] as item, i (item)}
 							<div
 								in:adminStagger={{ index: i }}
-								class="rounded-md border px-4 py-2 text-xs"
+								class="rounded border px-4 py-2 text-xs"
 								style="border-color: var(--admin-border-default); background: var(--admin-bg-card); color: var(--admin-text-body)"
 							>
 								{item}

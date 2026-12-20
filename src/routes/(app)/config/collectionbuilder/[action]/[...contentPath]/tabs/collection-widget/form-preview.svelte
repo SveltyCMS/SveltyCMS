@@ -192,7 +192,7 @@ before saving to the database.
 				{preview_viewport_label()}
 			</span>
 			<div
-				class="flex items-center rounded-lg border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40"
+				class="flex items-center rounded border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40"
 				role="group"
 				aria-label={preview_responsive_aria()}
 			>
@@ -281,7 +281,7 @@ before saving to the database.
 				<div class="flex items-center justify-between">
 					<div class="flex items-center gap-3">
 						<div
-							class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-surface-500/30 bg-tertiary-500/10 text-tertiary-600 dark:border-surface-500/40 dark:bg-surface-800 dark:text-primary-500"
+							class="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-surface-500/30 bg-tertiary-500/10 text-tertiary-600 dark:border-surface-500/40 dark:bg-surface-800 dark:text-primary-500"
 						>
 							<iconify-icon icon={collectionIcon || 'mdi:widgets'} width="22"></iconify-icon>
 						</div>
@@ -320,7 +320,7 @@ before saving to the database.
 							type="button"
 							role="tab"
 							aria-selected={activePreviewTab === tabName}
-							class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {activePreviewTab ===
+							class="px-3 py-1.5 rounded text-xs font-semibold transition-colors {activePreviewTab ===
 							tabName
 								? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-500/10 dark:text-primary-400 border border-tertiary-500/30 dark:border-primary-500/40'
 								: 'text-(--admin-text-muted) hover:text-(--admin-text-body) hover:bg-surface-500/10'}"
@@ -441,7 +441,7 @@ before saving to the database.
 									</label>
 								{:else if widgetKey.includes('media') || widgetKey.includes('image')}
 									<div
-										class="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-surface-500/30 bg-surface-500/10 p-6 text-center hover:border-tertiary-500/50 transition-colors"
+										class="flex flex-col items-center justify-center rounded border-2 border-dashed border-surface-500/30 bg-surface-500/10 p-6 text-center hover:border-tertiary-500/50 transition-colors"
 									>
 										<iconify-icon
 											icon="mdi:cloud-upload-outline"
@@ -461,7 +461,7 @@ before saving to the database.
 									</div>
 								{:else if widgetKey.includes('rich') || widgetKey.includes('markdown')}
 									<div
-										class="rounded-lg border border-surface-500/30 dark:border-surface-600 overflow-hidden"
+										class="rounded border border-surface-500/30 dark:border-surface-600 overflow-hidden"
 									>
 										<div
 											class="flex items-center gap-1 border-b border-surface-500/20 bg-surface-500/10 px-2 py-1.5 text-(--admin-text-muted)"
@@ -523,7 +523,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || 'Enter text...'}
-										class="w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 py-2 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
 									></textarea>
 								{:else if widgetKey.includes('date')}
 									<input
@@ -531,7 +531,7 @@ before saving to the database.
 										type="date"
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
-										class="h-10 w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
 									/>
 								{:else if widgetKey.includes('number') || widgetKey.includes('currency')}
 									<input
@@ -540,7 +540,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || '0'}
-										class="h-10 w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
 									/>
 								{:else}
 									<input
@@ -549,7 +549,7 @@ before saving to the database.
 										aria-label={item.label || key}
 										bind:value={sampleValues[key]}
 										placeholder={placeholder || `Enter ${item.label || 'value'}...`}
-										class="h-10 w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
+										class="h-10 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3 text-sm text-(--admin-text-body) focus:border-tertiary-500 focus:outline-none"
 									/>
 								{/if}
 

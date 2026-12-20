@@ -216,7 +216,7 @@ Features:
 	<div class="modal-category-container px-0.5">
 		{#if formError}
 			<div
-				class="mb-4 rounded-lg border border-error-500/20 bg-error-500/10 p-3 text-sm text-error-500 dark:text-error-400"
+				class="mb-4 rounded border border-error-500/20 bg-error-500/10 p-3 text-sm text-error-500 dark:text-error-400"
 				role="alert"
 			>
 				{formError}
@@ -321,11 +321,11 @@ Features:
 							{modalcategory_preview()}
 						</h3>
 						<div
-							class="flex items-center gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3.5"
+							class="flex items-center gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3.5"
 							data-testid="category-preview"
 						>
 							<div
-								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-400"
+								class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-400"
 							>
 								<iconify-icon icon={previewIcon} width="26" height="26" aria-hidden="true"
 								></iconify-icon>
@@ -360,7 +360,7 @@ Features:
 									onclick={() => (formData.newCategoryIcon = quickIcon)}
 									aria-label={quickIcon}
 									aria-pressed={previewIcon === quickIcon}
-									class="flex h-8 w-8 items-center justify-center rounded-md border transition-colors {previewIcon ===
+									class="flex h-8 w-8 items-center justify-center rounded border transition-colors {previewIcon ===
 									quickIcon
 										? 'border-tertiary-500 bg-tertiary-500/10 text-tertiary-500 dark:border-primary-500 dark:bg-primary-500/10 dark:text-primary-400'
 										: 'border-surface-500/30 text-(--admin-text-muted) hover:border-surface-500/60 hover:text-(--admin-text-body)'}"
@@ -371,7 +371,7 @@ Features:
 						</div>
 					</div>
 
-					<div class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3">
+					<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3">
 						<IconifyIconsPicker
 							bind:iconselected={formData.newCategoryIcon}
 							icon={previewIcon}

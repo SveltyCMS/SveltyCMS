@@ -652,7 +652,7 @@
 			class="flex shrink-0 items-center gap-3 border-b border-(--admin-border-default) py-4 ps-6 pe-4"
 		>
 			<div
-				class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500"
+				class="flex size-10 shrink-0 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500"
 			>
 				<iconify-icon
 					icon={local.icon || widgetFn?.Icon || 'mdi:widgets'}
@@ -840,7 +840,7 @@
 					<!-- Behaviour switches: one row, hint under each title -->
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-2">
 						<div
-							class="flex items-center justify-between gap-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3"
+							class="flex items-center justify-between gap-4 rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3"
 						>
 							<div class="flex flex-col gap-0.5">
 								<p class="text-sm font-semibold text-(--admin-text-body)">
@@ -862,7 +862,7 @@
 						</div>
 
 						<div
-							class="flex items-center justify-between gap-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3"
+							class="flex items-center justify-between gap-4 rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3"
 						>
 							<div class="flex flex-col gap-0.5">
 								<p class="text-sm font-semibold text-(--admin-text-body)">
@@ -1225,7 +1225,7 @@
 					<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 						<!-- Visibility -->
 						<div
-							class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-4"
+							class="flex flex-col gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-4"
 						>
 							<div class="flex items-center justify-between gap-3">
 								<p class="text-sm font-semibold text-(--admin-text-body)">
@@ -1234,7 +1234,7 @@
 								<Button
 									type="button"
 									variant="transparent"
-									class="h-auto! gap-2 rounded-lg border border-(--admin-border-default) px-3! py-2! hover:border-tertiary-500/40 dark:hover:border-primary-500/40"
+									class="h-auto! gap-2 rounded border border-(--admin-border-default) px-3! py-2! hover:border-tertiary-500/40 dark:hover:border-primary-500/40"
 									onclick={() =>
 										updatePerms({
 											visibility: localPerms.visibility === 'public' ? 'private' : 'public'
@@ -1262,7 +1262,7 @@
 
 						<!-- Require auth -->
 						<div
-							class="flex flex-col gap-3 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-4"
+							class="flex flex-col gap-3 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-4"
 						>
 							<div class="flex min-h-10 items-center justify-between gap-3">
 								<p class="text-sm font-semibold text-(--admin-text-body)">
@@ -1284,7 +1284,7 @@
 
 					<!-- Role matrix -->
 					{#if rolesProp.length > 0}
-						<div class="overflow-hidden rounded-lg border border-(--admin-border-default)">
+						<div class="overflow-hidden rounded border border-(--admin-border-default)">
 							<div
 								class="flex flex-col gap-1 border-b border-(--admin-border-default) bg-(--admin-bg-card) px-4 py-3"
 							>
@@ -1344,7 +1344,7 @@
 						</div>
 					{:else}
 						<div
-							class="rounded-lg border border-dashed border-(--admin-border-default) p-6 text-center"
+							class="rounded border border-dashed border-(--admin-border-default) p-6 text-center"
 						>
 							<iconify-icon
 								icon="mdi:shield-account-outline"

@@ -347,7 +347,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<!-- Density: keeps the picker usable on a laptop without forcing 300px tiles. -->
 					<div
-						class="flex items-center gap-1 rounded-lg border border-(--admin-border-default) p-0.5"
+						class="flex items-center gap-1 rounded border border-(--admin-border-default) p-0.5"
 						role="group"
 						aria-label={mediagallery_density_group()}
 					>
@@ -442,7 +442,7 @@
 							type="search"
 							bind:value={searchQuery}
 							placeholder={mediagallery_picker_search_placeholder()}
-							class="h-9 w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) ps-9 pe-3 text-sm text-(--admin-text-body) placeholder:text-(--admin-text-muted) focus:border-tertiary-500 focus:outline-none focus:ring-2 focus:ring-tertiary-500/20 dark:focus:border-primary-500 dark:focus:ring-primary-500/20"
+							class="h-9 w-full rounded border border-(--admin-border-default) bg-(--admin-bg-card) ps-9 pe-3 text-sm text-(--admin-text-body) placeholder:text-(--admin-text-muted) focus:border-tertiary-500 focus:outline-none focus:ring-2 focus:ring-tertiary-500/20 dark:focus:border-primary-500 dark:focus:ring-primary-500/20"
 							data-testid="media-library-search"
 						/>
 					</label>

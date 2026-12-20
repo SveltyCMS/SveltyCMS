@@ -211,7 +211,7 @@
 							<a
 								{href}
 								data-preload="hover"
-								class="group flex items-center gap-2.5 rounded-lg border border-transparent bg-surface-500/10 px-3 py-2 text-start transition-colors hover:border-surface-500/30 hover:bg-surface-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500 dark:hover:border-surface-500/40 dark:focus-visible:ring-primary-500"
+								class="group flex items-center gap-2.5 rounded border border-transparent bg-surface-500/10 px-3 py-2 text-start transition-colors hover:border-surface-500/30 hover:bg-surface-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary-500 dark:hover:border-surface-500/40 dark:focus-visible:ring-primary-500"
 							>
 								<div class="min-w-0 flex-1">
 									<div

@@ -85,7 +85,7 @@ Previews and previously rendered as a bare standalone page.
 									href="?email={encodeURIComponent(file)}"
 									data-preload="hover"
 									aria-current={isSelected ? 'page' : undefined}
-									class="flex min-h-10 items-center rounded-md border-s-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring) {isSelected
+									class="flex min-h-10 items-center rounded border-s-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--admin-focus-ring) {isSelected
 										? 'border-primary-500 bg-primary-500/10 font-medium text-primary-500 dark:text-primary-400'
 										: 'border-transparent text-(--admin-text-body) hover:bg-surface-500/10'}"
 								>
@@ -110,7 +110,7 @@ Previews and previously rendered as a bare standalone page.
 					></iframe>
 				{:else if previewError}
 					<div class="p-4">
-						<div class="rounded-lg border border-error-500/30 bg-error-500/10 p-4 text-error-500">
+						<div class="rounded border border-error-500/30 bg-error-500/10 p-4 text-error-500">
 							<p class="font-medium">
 								Failed to render {selectedEmail ? humanizeTemplate(selectedEmail) : 'the template'}
 							</p>

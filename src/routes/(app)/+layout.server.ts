@@ -220,7 +220,12 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       isActive: boolean;
       isDefault: boolean;
     }> = [];
-    let userThemeOverride: { id: string; name: string; customCss?: string } | null = null;
+    let userThemeOverride: {
+      id: string;
+      name: string;
+      customCss?: string;
+      adminTheme: import("@src/services/core/admin-theme-service").StoredAdminTheme;
+    } | null = null;
     try {
       const summaries = await adminThemeService.listThemes(tenantId);
       availableThemes = summaries.map((t) => ({
@@ -241,6 +246,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
             id: match.id,
             name: match.name,
             customCss: match.adminTheme?.customCss || undefined,
+            adminTheme: match.adminTheme,
           };
         }
       }

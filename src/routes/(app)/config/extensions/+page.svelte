@@ -154,7 +154,7 @@
 
 						{#snippet failed(_error, reset)}
 							<div
-								class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+								class="flex flex-col items-center justify-center gap-3 rounded border border-error-500/30 bg-error-500/10 p-6 text-center"
 								role="alert"
 							>
 								<p class="text-sm text-(--admin-text-body)">

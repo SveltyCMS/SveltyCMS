@@ -140,7 +140,7 @@ Pintura-style crop bottom dock — pill buttons, horizontal scroll, no card chro
 								field.field as 'x' | 'y' | 'width' | 'height',
 								(e.currentTarget as HTMLInputElement).value
 							)}
-						class="w-14 h-7 px-1 text-[11px] text-(--editor-chrome-text) text-center bg-(--editor-chrome-elevated) border border-transparent rounded-md outline-none focus-visible:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]"
+						class="w-14 h-7 px-1 text-[11px] text-(--editor-chrome-text) text-center bg-(--editor-chrome-elevated) border border-transparent rounded outline-none focus-visible:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]"
 					/>
 				</label>
 			{/each}

@@ -789,7 +789,7 @@
 									}
 								}}
 								placeholder={builder_ts_quick_add_placeholder()}
-								class="w-full rounded-lg border border-(--admin-border-default) bg-(--admin-bg-input) px-3.5 py-2 text-xs text-(--admin-text-body) placeholder:text-(--admin-text-muted) focus:border-tertiary-500 focus:bg-(--admin-bg-input-focus) focus:outline-hidden sm:text-sm dark:focus:border-primary-500"
+								class="w-full rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-3.5 py-2 text-xs text-(--admin-text-body) placeholder:text-(--admin-text-muted) focus:border-tertiary-500 focus:bg-(--admin-bg-input-focus) focus:outline-hidden sm:text-sm dark:focus:border-primary-500"
 								data-testid="quick-add-field-input"
 							/>
 						</div>
@@ -1261,7 +1261,7 @@
 												<iconify-icon icon="mdi:plus" width="14"></iconify-icon>
 											</span>
 											<div
-												class="flex h-10 w-10 items-center justify-center rounded-lg bg-tertiary-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white {tone ===
+												class="flex h-10 w-10 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 dark:bg-surface-700 dark:text-primary-400 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white {tone ===
 												'market'
 													? 'bg-warning-500/10 text-warning-500 group-hover:bg-warning-500 group-hover:text-surface-950'
 													: ''}"
@@ -1305,7 +1305,7 @@
 							<div class="space-y-2">
 								{#each remoteFiltered as w (w.id)}
 									<div
-										class="rounded-lg border border-warning-500/30 bg-(--admin-bg-card) p-3 dark:border-warning-500/40"
+										class="rounded border border-warning-500/30 bg-(--admin-bg-card) p-3 dark:border-warning-500/40"
 									>
 										<div class="flex items-start gap-2">
 											<div
@@ -1350,7 +1350,7 @@
 						target="_blank"
 						rel="noopener noreferrer"
 						data-testid="browse-marketplace-widgets"
-						class="flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-warning-500/30 bg-warning-500/10 p-3 text-sm font-semibold text-warning-600 transition-colors hover:bg-warning-500/10 dark:border-warning-500/40 dark:bg-warning-900/20 dark:text-warning-400 dark:hover:bg-warning-900/20"
+						class="flex items-center justify-center gap-2 rounded border-2 border-dashed border-warning-500/30 bg-warning-500/10 p-3 text-sm font-semibold text-warning-600 transition-colors hover:bg-warning-500/10 dark:border-warning-500/40 dark:bg-warning-900/20 dark:text-warning-400 dark:hover:bg-warning-900/20"
 					>
 						<iconify-icon icon="mdi:store-outline" width="18"></iconify-icon>
 						{builder_ts_browse_marketplace()}
@@ -1358,7 +1358,7 @@
 					</a>
 					<a
 						href="/config/extensions"
-						class="flex items-center justify-center gap-2 rounded-lg border border-surface-500/30 p-2 text-xs font-medium text-(--admin-text-muted) hover:bg-surface-500/10 dark:border-surface-500/40 dark:text-surface-300 dark:hover:bg-surface-800"
+						class="flex items-center justify-center gap-2 rounded border border-surface-500/30 p-2 text-xs font-medium text-(--admin-text-muted) hover:bg-surface-500/10 dark:border-surface-500/40 dark:text-surface-300 dark:hover:bg-surface-800"
 					>
 						<iconify-icon icon="mdi:puzzle-outline" width="16"></iconify-icon>
 						{builder_ts_extensions_link()}

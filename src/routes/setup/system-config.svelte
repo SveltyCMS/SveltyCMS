@@ -96,6 +96,7 @@ Features:
 	} from '@utils/system-locale';
 	import { logger } from '@utils/logger';
 	import { safeParse } from 'valibot';
+	import { BUILTIN_THEME_PRESETS, type BuiltinThemePresetId } from '@src/themes/preset-catalog';
 
 	// --- PROPS ---
 	let { systemSettings = $bindable(), validationErrors } = $props();
@@ -989,14 +990,14 @@ Features:
 
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2" role="radiogroup" aria-label="Theme Style">
 				<!-- copy:ignore -->
-				{#each [{ id: 'default', title: 'Colorful (Default)', desc: 'Vibrant SveltyCMS green & blue accents with clear hierarchy.', swatches: ['bg-[#5fd317]', 'bg-[#1d4ed8]', 'bg-[#0f172a]'] }, { id: 'monochrome', title: 'Monochrome (Editorial)', desc: 'Calm neutral palette with WCAG 3-aligned ink and quiet chrome.', swatches: ['bg-[#d4d4d8]', 'bg-[#52525b]', 'bg-[#27272a]'] }] as preset (preset.id)}
+				{#each BUILTIN_THEME_PRESETS as preset (preset.id)}
 					{const selected = $derived((systemSettings.themePreset ?? 'default') === preset.id)}
 					<button
 						type="button"
 						role="radio"
 						aria-checked={selected}
 						data-testid={`setup-theme-preset-${preset.id}`}
-						onclick={() => (systemSettings.themePreset = preset.id as 'default' | 'monochrome')}
+						onclick={() => (systemSettings.themePreset = preset.id as BuiltinThemePresetId)}
 						class="flex flex-col items-start gap-2 rounded border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) {selected
 							? 'border-tertiary-500 bg-tertiary-500/10 dark:border-primary-500 dark:bg-primary-900/20'
 							: 'border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50'}"
@@ -1007,11 +1008,14 @@ Features:
 							</span>
 							<div class="flex items-center gap-1" aria-hidden="true">
 								{#each preset.swatches as swatch (swatch)}
-									<span class="size-4 rounded-full border border-surface-500/30 {swatch}"></span>
+									<span
+										class="size-4 rounded-full border border-surface-500/30"
+										style="background-color: {swatch}"
+									></span>
 								{/each}
 							</div>
 						</div>
-						<p class="text-xs text-(--admin-text-muted)">{preset.desc}</p>
+						<p class="text-xs text-(--admin-text-muted)">{preset.description}</p>
 					</button>
 				{/each}
 			</div>

@@ -136,7 +136,7 @@ It provides functionality to:
 
 		<!-- Display current admin role -->
 		<div
-			class="flex items-center justify-between rounded-lg border border-(--admin-border-default) bg-surface-500/10 px-3 py-2.5 text-sm"
+			class="flex items-center justify-between rounded border border-(--admin-border-default) bg-surface-500/10 px-3 py-2.5 text-sm"
 		>
 			<span class="text-(--admin-text-muted)">{access_admin_role_current()}</span>
 			<span class="font-semibold text-tertiary-900 dark:text-primary-400">{currentAdminName}</span>

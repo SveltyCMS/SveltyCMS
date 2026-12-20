@@ -322,8 +322,8 @@
      select and textarea in the product from one place instead of the dual
      light/dark utility stacks that used to be baked into .input. */
   --admin-bg-input: color-mix(in oklch, var(--color-surface-50) 50%, transparent);
-  --admin-bg-input-hover: #fff;
-  --admin-bg-input-focus: #fff;
+  --admin-bg-input-hover: var(--color-surface-50);
+  --admin-bg-input-focus: var(--color-surface-50);
   --admin-bg-input-disabled: var(--color-surface-100);
   --admin-bg-chip: color-mix(in oklch, var(--color-surface-500) 12%, transparent);
 

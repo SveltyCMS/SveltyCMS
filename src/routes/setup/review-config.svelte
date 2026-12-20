@@ -14,6 +14,7 @@ This component presents a summary of all configuration steps before finalizing t
 <script lang="ts">
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import HelpIcon from '@components/ui/help-icon.svelte';
+	import { getBuiltinThemePresetMeta } from '@src/themes/preset-catalog';
 	// ParaglideJS
 	import {
 		form_email,
@@ -518,8 +519,8 @@ This component presents a summary of all configuration steps before finalizing t
 								<HelpIcon ariaLabel="Help for Theme Style" />
 							</SystemTooltip>
 						</dt>
-						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold capitalize">
-							{systemSettings.themePreset === 'monochrome' ? 'Monochrome' : 'Default'}
+						<dd class="text-tertiary-500 dark:text-primary-500 font-semibold">
+							{getBuiltinThemePresetMeta(systemSettings.themePreset).title}
 						</dd>
 
 						<dt class="flex items-center justify-between font-medium text-(--admin-text-body)">

@@ -35,7 +35,7 @@
 		{/if}
 		<ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			{#each data.products as product (product.id)}
-				<li class="rounded-lg border border-surface-500/30 p-4 dark:border-surface-500/40">
+				<li class="rounded border border-surface-500/30 p-4 dark:border-surface-500/40">
 					<a href="/shop/{product.slug}" class="font-semibold" data-preload="hover">
 						{product.title}
 					</a>

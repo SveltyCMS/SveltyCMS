@@ -77,7 +77,7 @@ aspect ratio preview with draggable focal point.
 <div class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-5 shadow-sm">
 	<!-- Header -->
 	<div class="mb-4 flex items-center gap-3">
-		<div class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-500/10">
+		<div class="flex h-10 w-10 items-center justify-center rounded bg-primary-500/10">
 			<iconify-icon icon="mdi:crosshairs-gps" width="24" class="text-primary-500"></iconify-icon>
 		</div>
 		<div>
@@ -105,7 +105,7 @@ aspect ratio preview with draggable focal point.
 			value={searchQuery}
 			oninput={handleSearchInput}
 			aria-label="Search media for focal point preview"
-			class="w-full rounded-lg border border-surface-500/30 bg-surface-500/10 py-2 ps-3 pe-3 text-sm text-surface-900 placeholder:text-surface-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500/30 dark:border-surface-600 dark:bg-surface-700 dark:text-surface-50"
+			class="w-full rounded border border-surface-500/30 bg-surface-500/10 py-2 ps-3 pe-3 text-sm text-surface-900 placeholder:text-surface-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500/30 dark:border-surface-600 dark:bg-surface-700 dark:text-surface-50"
 		/>
 	</div>
 
@@ -121,7 +121,7 @@ aspect ratio preview with draggable focal point.
 				<button
 					type="button"
 					onclick={() => openPreview(item)}
-					class="group relative overflow-hidden rounded-lg border border-surface-500/30 bg-surface-500/10 transition-all hover:border-primary-500 hover:shadow-md dark:border-surface-600 dark:bg-surface-700 dark:hover:border-primary-500"
+					class="group relative overflow-hidden rounded border border-surface-500/30 bg-surface-500/10 transition-all hover:border-primary-500 hover:shadow-md dark:border-surface-600 dark:bg-surface-700 dark:hover:border-primary-500"
 					aria-label={`Preview aspect ratios for ${item.filename}`}
 				>
 					<div class="aspect-square overflow-hidden">

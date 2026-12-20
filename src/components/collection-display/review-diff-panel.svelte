@@ -79,7 +79,7 @@ Features:
 
 <section
 	aria-label="Review changes comparison"
-	class="rounded-lg border border-surface-500/30 bg-surface-500/10 p-4"
+	class="rounded border border-surface-500/30 bg-surface-500/10 p-4"
 >
 	<div class="mb-3 flex items-center justify-between gap-2">
 		<h2 class="text-sm font-semibold text-surface-900 dark:text-surface-100">
@@ -101,7 +101,7 @@ Features:
 	{:else}
 		<div class="space-y-2.5">
 			{#each changedFields as diff (diff.name)}
-				<div class="rounded-md border border-surface-500/20 bg-surface-500/10 p-2.5">
+				<div class="rounded border border-surface-500/20 bg-surface-500/10 p-2.5">
 					<div class="mb-1.5 text-xs font-medium text-surface-600 dark:text-surface-400">
 						{diff.label}
 					</div>

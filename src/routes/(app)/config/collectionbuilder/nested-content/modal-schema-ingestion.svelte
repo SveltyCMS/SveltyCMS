@@ -314,7 +314,7 @@ Features:
 	<!-- Error state -->
 	{#if parseError}
 		<div
-			class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-600 dark:text-error-400"
+			class="rounded border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-600 dark:text-error-400"
 		>
 			<strong>{builder_ingest_error_label()}</strong>
 			{parseError}

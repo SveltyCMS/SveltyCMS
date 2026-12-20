@@ -702,7 +702,7 @@
 											{#each availableContentTypes as ct (ct)}
 												<button
 													onclick={() => toggleContentType(ct)}
-													class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border
+													class="px-3 py-1.5 rounded text-xs font-medium transition-all border
                         {selectedContentTypes.has(ct)
 														? 'border-tertiary-500 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500 dark:bg-primary-500/10 dark:text-primary-500'
 														: 'border-surface-500/30 bg-surface-500/10 text-surface-500 dark:border-surface-500/40 dark:bg-surface-800'}"
@@ -1043,17 +1043,17 @@
 
 							<!-- Stats Grid -->
 							<div class="grid grid-cols-3 gap-2 sm:gap-4">
-								<div class="rounded-lg bg-tertiary-500/10 p-4 text-center dark:bg-primary-500/10">
+								<div class="rounded bg-tertiary-500/10 p-4 text-center dark:bg-primary-500/10">
 									<p class="text-2xl font-bold text-tertiary-600 dark:text-primary-500">
 										{importResult?.imported || 0}
 									</p>
 									<p class="text-xs text-surface-500">Imported</p>
 								</div>
-								<div class="rounded-lg bg-warning-500/10 p-4 text-center">
+								<div class="rounded bg-warning-500/10 p-4 text-center">
 									<p class="text-2xl font-bold text-warning-600">{importResult?.failed || 0}</p>
 									<p class="text-xs text-surface-500">Failed</p>
 								</div>
-								<div class="rounded-lg bg-surface-500/10 p-4 text-center dark:bg-surface-800">
+								<div class="rounded bg-surface-500/10 p-4 text-center dark:bg-surface-800">
 									<p class="text-2xl font-bold text-surface-600 dark:text-surface-400">
 										{estimatedCount}
 									</p>

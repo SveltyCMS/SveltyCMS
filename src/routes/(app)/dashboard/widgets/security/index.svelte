@@ -447,7 +447,7 @@
 						<!-- Premium upgrade banner for active incidents (only when height allows) -->
 						{#if !isLicensed && size.h >= 3}
 							<div
-								class="mt-2 rounded-lg bg-warning-500/10 dark:bg-warning-900/20 border border-warning-500/20 dark:border-warning-500/40 px-3 py-2 flex items-center justify-between"
+								class="mt-2 rounded bg-warning-500/10 dark:bg-warning-900/20 border border-warning-500/20 dark:border-warning-500/40 px-3 py-2 flex items-center justify-between"
 							>
 								<span class="text-xs text-warning-600 dark:text-warning-400">
 									<iconify-icon icon="mdi:crown" class="inline me-1 text-warning-500"

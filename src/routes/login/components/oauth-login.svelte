@@ -99,7 +99,7 @@
 			href={provider.authUrl}
 			data-preload="hover"
 			onmouseenter={prefetchFirstCollection}
-			class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-md border border-surface-500/30 bg-surface-500/10 hover:bg-surface-500/20 text-surface-900 dark:text-surface-100 transition-colors shadow-xs"
+			class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded border border-surface-500/30 bg-surface-500/10 hover:bg-surface-500/20 text-surface-900 dark:text-surface-100 transition-colors shadow-xs"
 			aria-label={`Sign in with ${provider.name}`}
 		>
 			<iconify-icon icon={provider.icon} width={22} aria-hidden="true"></iconify-icon>

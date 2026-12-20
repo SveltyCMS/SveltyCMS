@@ -74,7 +74,7 @@ export interface SystemSettings {
   mediaFolder: string;
   mediaStorageType: "local" | "s3" | "r2" | "cloudinary";
   multiTenant: boolean;
-  themePreset?: "default" | "monochrome";
+  themePreset?: import("@src/themes/preset-catalog").BuiltinThemePresetId;
   passwordMinLength: number;
   preset: string | null;
   redisHost: string;

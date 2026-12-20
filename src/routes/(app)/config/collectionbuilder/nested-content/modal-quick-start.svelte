@@ -101,7 +101,7 @@ Selecting a template auto-creates the collections using the installTemplateColle
 				onclick={() => selectPreset(preset.id)}
 				onmouseenter={() => (hoveredPreset = preset.id)}
 				onmouseleave={() => (hoveredPreset = null)}
-				class="relative h-auto! w-full flex-col items-stretch justify-start rounded-lg border-2 p-4! text-start hover:-translate-y-0.5 {isSelected
+				class="relative h-auto! w-full flex-col items-stretch justify-start rounded border-2 p-4! text-start hover:-translate-y-0.5 {isSelected
 					? 'border-tertiary-500 dark:border-primary-500 bg-tertiary-500/6 dark:bg-primary-500/8 ring-2 ring-tertiary-500/20 dark:ring-primary-500/20 shadow-md'
 					: hoveredPreset === preset.id
 						? 'border-surface-500 dark:border-surface-600 bg-surface-500/10 dark:bg-surface-700/60'
@@ -110,7 +110,7 @@ Selecting a template auto-creates the collections using the installTemplateColle
 				<!-- Icon, Title & Selection -->
 				<div class="mb-3 flex items-start gap-2.5">
 					<div
-						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-tertiary-500/10 dark:bg-primary-500/10"
+						class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-tertiary-500/10 dark:bg-primary-500/10"
 					>
 						<iconify-icon
 							icon={preset.icon}

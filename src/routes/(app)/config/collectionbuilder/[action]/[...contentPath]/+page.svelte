@@ -604,7 +604,7 @@
 					</div>
 					<!-- View Mode Switcher -->
 					<div
-						class="grid w-full grid-cols-4 md:flex md:w-auto items-center rounded-lg border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40 dark:bg-surface-500/10"
+						class="grid w-full grid-cols-4 md:flex md:w-auto items-center rounded border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40 dark:bg-surface-500/10"
 						role="group"
 						aria-label={builder_editor_view_mode_aria()}
 					>
@@ -752,7 +752,7 @@
 
 					{#snippet failed(_error, reset)}
 						<div
-							class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+							class="flex flex-col items-center justify-center gap-3 rounded border border-error-500/30 bg-error-500/10 p-6 text-center"
 							role="alert"
 						>
 							<p class="text-sm text-(--admin-text-body)">

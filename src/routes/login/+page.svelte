@@ -595,7 +595,7 @@
 								variant="ghost"
 								onclick={() => handleLanguageSelection(lang)}
 								aria-label={getLanguageName(lang)}
-								class="w-full px-3 py-2 text-start rounded-md cursor-pointer hover:bg-white/10 text-white transition-colors"
+								class="w-full px-3 py-2 text-start rounded cursor-pointer hover:bg-white/10 text-white transition-colors"
 							>
 								<div class="flex w-full items-center justify-between">
 									<span class="text-sm font-medium text-white/90">
@@ -613,7 +613,7 @@
 								variant="ghost"
 								onclick={() => handleLanguageSelection(lang)}
 								aria-label={getLanguageName(lang)}
-								class="w-full px-3 py-2 text-start rounded-md cursor-pointer hover:bg-white/10 text-white transition-colors"
+								class="w-full px-3 py-2 text-start rounded cursor-pointer hover:bg-white/10 text-white transition-colors"
 							>
 								<div class="flex w-full items-center justify-between">
 									<span class="text-sm font-medium text-white/90">

@@ -970,7 +970,7 @@ Professional free-form canvas with:
 						{/snippet}
 					</Input>
 					<div
-						class="flex flex-col justify-center gap-1 rounded-lg border border-(--admin-border-default) px-3 py-2"
+						class="flex flex-col justify-center gap-1 rounded border border-(--admin-border-default) px-3 py-2"
 						data-testid="workflow-gate-publication"
 					>
 						<Checkbox
@@ -1226,7 +1226,7 @@ Professional free-form canvas with:
 									>
 										<Tooltip title="Drag to move">
 											<span
-												class="inline-flex size-7 items-center justify-center rounded-md text-surface-400 hover:bg-surface-500/10 hover:text-surface-600 dark:hover:bg-surface-800"
+												class="inline-flex size-7 items-center justify-center rounded text-surface-400 hover:bg-surface-500/10 hover:text-surface-600 dark:hover:bg-surface-800"
 												aria-hidden="true"
 											>
 												<iconify-icon icon="mdi:drag-vertical" width="16"></iconify-icon>
@@ -1235,7 +1235,7 @@ Professional free-form canvas with:
 										<Tooltip title={workflows_delete_state_aria()}>
 											<button
 												type="button"
-												class="inline-flex size-7 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-error-500/10 hover:text-error-500"
+												class="inline-flex size-7 items-center justify-center rounded text-surface-400 transition-colors hover:bg-error-500/10 hover:text-error-500"
 												aria-label={`Delete state ${state.label}`}
 												onclick={(e) => {
 													e.stopPropagation();
@@ -1255,7 +1255,7 @@ Professional free-form canvas with:
 											{#each transitions.filter((t) => t.from === state.id) as trans (trans.id)}
 												<button
 													type="button"
-													class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs transition-colors
+													class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-xs transition-colors
 													{selectedTransitionId === trans.id
 														? 'bg-primary-500/10 text-primary-600 dark:text-primary-400 font-medium'
 														: 'hover:bg-surface-500/10 dark:hover:bg-surface-800/80'}"
@@ -1283,7 +1283,7 @@ Professional free-form canvas with:
 
 					<!-- Bottom-Right Canvas Controls (desktop only; moved into Properties header on <lg) -->
 					<div
-						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)/90 p-1 shadow-md backdrop-blur-sm"
+						class="hidden lg:flex absolute bottom-3 inset-e-3 z-30 items-center gap-1 rounded border border-(--admin-border-default) bg-(--admin-bg-card)/90 p-1 shadow-md backdrop-blur-sm"
 					>
 						<Tooltip title="Zoom out">
 							<button
@@ -1348,7 +1348,7 @@ Professional free-form canvas with:
 
 						<!-- Mobile/Tablet Zoom Controls inside Properties header -->
 						<div
-							class="flex lg:hidden items-center gap-0.5 rounded-lg border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40"
+							class="flex lg:hidden items-center gap-0.5 rounded border border-surface-500/30 bg-surface-500/10 p-0.5 dark:border-surface-500/40"
 						>
 							<button
 								type="button"
@@ -1410,13 +1410,13 @@ Professional free-form canvas with:
 												type="color"
 												bind:value={node.color}
 												aria-label="Accent Color"
-												class="h-10 w-12 cursor-pointer rounded-lg border border-surface-500/30 bg-transparent p-1 dark:border-surface-500/40"
+												class="h-10 w-12 cursor-pointer rounded border border-surface-500/30 bg-transparent p-1 dark:border-surface-500/40"
 											/>
 										</div>
 									</div>
 
 									<div
-										class="grid grid-cols-2 gap-2 rounded-lg border border-surface-100 bg-surface-500/50 p-2.5 dark:border-surface-500/40 dark:bg-surface-900/50"
+										class="grid grid-cols-2 gap-2 rounded border border-surface-100 bg-surface-500/50 p-2.5 dark:border-surface-500/40 dark:bg-surface-900/50"
 									>
 										<Checkbox
 											checked={node.isInitial ?? false}

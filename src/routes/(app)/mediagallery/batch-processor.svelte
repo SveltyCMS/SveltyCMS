@@ -317,7 +317,7 @@
 
 			{#if failures.length > 0}
 				<div
-					class="mt-4 rounded-md border border-error-500/30 bg-error-500/10 p-3 dark:bg-error-900/20"
+					class="mt-4 rounded border border-error-500/30 bg-error-500/10 p-3 dark:bg-error-900/20"
 					role="region"
 					aria-label={mediagallery_batch_failed_assets()}
 					aria-live="polite"

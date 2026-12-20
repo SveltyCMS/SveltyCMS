@@ -39,6 +39,7 @@ import {
 } from "valibot";
 
 import { publicEnv } from "@src/stores/global-settings.svelte";
+import { BUILTIN_THEME_PRESET_IDS } from "@src/themes/preset-catalog";
 
 // NOTE: Error messages are plain strings for universal (client/server) compatibility.
 const getMinPasswordLength = () => {
@@ -399,7 +400,7 @@ export const systemSettingsSchema = object({
   mediaFolder: optional(string(), "./mediaFolder"),
   demoMode: optional(boolean(), false),
   multiTenant: optional(boolean(), false),
-  themePreset: optional(picklist(["default", "monochrome"]), "default"),
+  themePreset: optional(picklist(BUILTIN_THEME_PRESET_IDS), "default"),
   useRedis: optional(boolean(), false),
   redisHost: optional(string(), "localhost"),
   redisPort: optional(string(), "6379"),

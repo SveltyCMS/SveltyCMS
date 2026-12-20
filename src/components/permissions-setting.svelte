@@ -509,7 +509,7 @@ Advanced permission management interface with bulk actions and presets.
 										disabled={role.isAdmin}
 										aria-label={`${permissionsState[role._id]?.[action] ? 'Disable' : 'Enable'} ${action} for ${role.name}`}
 										data-testid={`perm-${role._id}-${action}`}
-										class="inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-150 {permissionsState[
+										class="inline-flex h-8 w-8 items-center justify-center rounded transition-all duration-150 {permissionsState[
 											role._id
 										]?.[action]
 											? 'bg-success-500 text-white hover:bg-success-600'

@@ -306,7 +306,7 @@
 			title={filename}
 			loading="lazy"
 			data-testid="media-pdf-frame"
-			class="h-full min-h-96 w-full rounded-lg border border-surface-500/30 bg-white dark:border-surface-500/40"
+			class="h-full min-h-96 w-full rounded border border-surface-500/30 bg-white dark:border-surface-500/40"
 		></iframe>
 	</div>
 {:else if kind === 'delimited'}
@@ -322,7 +322,7 @@
 					<span>Loading table preview…</span>
 				</p>
 				<div
-					class="overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card)"
+					class="overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-card)"
 					aria-hidden="true"
 				>
 					{#each skeletonRows as rowIndex (rowIndex)}
@@ -388,7 +388,7 @@
 			     possible, so the region is intentionally focusable. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
-				class="max-h-[min(50dvh,16rem)] overflow-auto rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:focus-visible:outline-primary-500"
+				class="max-h-[min(50dvh,16rem)] overflow-auto rounded border border-(--admin-border-default) bg-(--admin-bg-card) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary-500 dark:focus-visible:outline-primary-500"
 				role="region"
 				aria-label={`Table preview of ${filename}`}
 				tabindex="0"
@@ -453,7 +453,7 @@
 	>
 		{#if showThumbnail}
 			<div
-				class="flex max-h-[min(30dvh,11rem)] w-full items-center justify-center overflow-hidden rounded-lg border border-surface-500/30 bg-white p-2 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)] dark:border-surface-500/40"
+				class="flex max-h-[min(30dvh,11rem)] w-full items-center justify-center overflow-hidden rounded border border-surface-500/30 bg-white p-2 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)] dark:border-surface-500/40"
 			>
 				<img
 					src={thumbnailUrl}

@@ -40,7 +40,7 @@ export const SMART_TABLE_ROW_HOVER =
 
 /** Column manager strip (DnD) */
 export const SMART_TABLE_COLUMN_MANAGER =
-  "flex flex-col justify-center rounded-t-md border-b border-(--admin-border-default) bg-(--admin-bg-card) p-2 text-center";
+  "flex flex-col justify-center rounded-t border-b border-(--admin-border-default) bg-(--admin-bg-card) p-2 text-center";
 
 /** Toolbar row above the table (title + filter + actions) */
 export const SMART_TABLE_TOOLBAR = "my-4 flex flex-wrap items-center justify-between gap-2";

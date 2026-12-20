@@ -261,7 +261,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 							class="absolute inset-x-0 top-[42%] z-0 mx-auto flex w-fit flex-col items-center pointer-events-none -translate-y-1/2"
 							aria-hidden="true"
 						>
-							<div class="w-[1.5px] h-3.5 bg-(--editor-chrome-border) rounded-[1px]"></div>
+							<div class="w-[1.5px] h-3.5 bg-(--editor-chrome-border) rounded-full"></div>
 						</div>
 					{/if}
 					<div
@@ -348,7 +348,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 						class="absolute inset-x-0 top-[42%] z-0 mx-auto flex w-fit flex-col items-center pointer-events-none -translate-y-1/2"
 						aria-hidden="true"
 					>
-						<div class="w-[1.5px] h-3.5 bg-(--editor-chrome-border) rounded-[1px]"></div>
+						<div class="w-[1.5px] h-3.5 bg-(--editor-chrome-border) rounded-full"></div>
 					</div>
 					<div
 						class="absolute top-[42%] z-2 w-3.5 h-3.5 pointer-events-none bg-(--editor-chrome-text) rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.35)] -translate-x-1/2 -translate-y-1/2"

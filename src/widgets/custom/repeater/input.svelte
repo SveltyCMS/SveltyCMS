@@ -227,7 +227,7 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 		{#each items as item, index (item.id)}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
-				class="rounded-lg border border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-800"
+				class="rounded border border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-800"
 				style="touch-action: pan-y;"
 				animate:flip={{ duration: 300 }}
 				{@attach attachLiftAndCarry(() => ({

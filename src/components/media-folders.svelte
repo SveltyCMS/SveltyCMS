@@ -528,7 +528,7 @@ Uses the same shared TreeView as collections:
 					onclick={toggleCompactSearch}
 					aria-label={mediafolders_search_aria()}
 					aria-expanded={isCompactSearchOpen}
-					class="relative flex h-9 w-9 items-center justify-center rounded-lg p-0! min-w-0 transition-colors {isCompactSearchOpen ||
+					class="relative flex h-9 w-9 items-center justify-center rounded p-0! min-w-0 transition-colors {isCompactSearchOpen ||
 					search
 						? 'bg-tertiary-500/20 text-tertiary-600 dark:text-primary-400'
 						: 'hover:bg-surface-200 dark:hover:bg-surface-800'}"

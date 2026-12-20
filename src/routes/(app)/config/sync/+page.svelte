@@ -349,7 +349,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 						</p>
 
 						<div class="grid gap-2 md:grid-cols-3">
-							<div class="rounded-md border border-surface-500/20 bg-surface-500/10 p-3">
+							<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3">
 								<div class="flex items-center gap-1.5 text-sm font-semibold">
 									<iconify-icon
 										icon="mdi:export"
@@ -361,7 +361,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 								</div>
 								<p class="mt-1 text-xs text-(--admin-text-muted)">{sync_step_export_desc()}</p>
 							</div>
-							<div class="rounded-md border border-surface-500/20 bg-surface-500/10 p-3">
+							<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3">
 								<div class="flex items-center gap-1.5 text-sm font-semibold">
 									<iconify-icon
 										icon="mdi:source-branch"
@@ -373,7 +373,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 								</div>
 								<p class="mt-1 text-xs text-(--admin-text-muted)">{sync_step_diff_desc()}</p>
 							</div>
-							<div class="rounded-md border border-surface-500/20 bg-surface-500/10 p-3">
+							<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3">
 								<div class="flex items-center gap-1.5 text-sm font-semibold">
 									<iconify-icon
 										icon="mdi:sync"
@@ -410,7 +410,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 					{#if activeTab === 'sync'}
 						{#if status?.unmetRequirements && status.unmetRequirements.length > 0}
 							<div
-								class="alert my-3 rounded-md border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-4"
+								class="alert my-3 rounded border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-4"
 								transition:slide
 							>
 								<h4 class="flex items-center gap-2 font-bold">
@@ -432,7 +432,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 
 						<!-- Promotion Safety Mode & Action Bar (single aligned row on desktop) -->
 						<div
-							class="rounded-lg border border-(--admin-border-default) bg-surface-500/10 p-3 sm:p-4"
+							class="rounded border border-(--admin-border-default) bg-surface-500/10 p-3 sm:p-4"
 						>
 							<div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
 								<!-- Safety Mode Selector -->
@@ -453,7 +453,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 											id="safety-mode-select"
 											aria-label={sync_safety_mode_aria()}
 											bind:value={selectedMode}
-											class="rounded-md border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-1.5 text-sm text-(--admin-text-body) focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+											class="rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-1.5 text-sm text-(--admin-text-body) focus:outline-hidden focus:ring-2 focus:ring-primary-500"
 										>
 											{#each ['merge', 'add', 'mirror', 'replace'] as const as mode (mode)}
 												<option value={mode}>{modeDescriptions[mode].label}</option>
@@ -578,7 +578,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 
 					{#if activeTab === 'backups'}
 						<div transition:slide|local class="space-y-4">
-							<div class="rounded-lg border border-(--admin-border-default) bg-surface-500/10 p-3">
+							<div class="rounded border border-(--admin-border-default) bg-surface-500/10 p-3">
 								<h3 class="flex items-center gap-2 text-sm font-semibold">
 									<iconify-icon icon="mdi:database-export-outline"></iconify-icon>
 									{sync_backup_heading()}
@@ -603,7 +603,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 
 								{#if snapshots.length === 0}
 									<div
-										class="rounded-lg border border-surface-500/20 bg-surface-500/10 p-6 text-center text-sm text-(--admin-text-muted)"
+										class="rounded border border-surface-500/20 bg-surface-500/10 p-6 text-center text-sm text-(--admin-text-muted)"
 										data-testid="sync-snapshots-empty"
 									>
 										{sync_snapshots_empty()}
@@ -645,7 +645,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 							</div>
 
 							<div class="grid gap-2 md:grid-cols-2">
-								<div class="rounded-lg border border-(--admin-border-default) p-3">
+								<div class="rounded border border-(--admin-border-default) p-3">
 									<h4 class="text-sm font-semibold">Content</h4>
 									<p class="mt-1 text-xs text-(--admin-text-muted)">
 										Entries, media and pages travel as content packages (NDJSON), not as schema.
@@ -659,7 +659,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									</a>
 								</div>
 
-								<div class="rounded-lg border border-(--admin-border-default) p-3">
+								<div class="rounded border border-(--admin-border-default) p-3">
 									<h4 class="text-sm font-semibold">Full database backup</h4>
 									<p class="mt-1 text-xs text-(--admin-text-muted)">
 										Snapshots belong to the database engine: <code>pg_dump</code>,
@@ -754,7 +754,7 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 <Modal bind:open={confirmModalOpen} title={sync_confirm_title()} size="sm">
 	<div class="space-y-4 p-2">
 		<div
-			class="rounded-lg border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
+			class="rounded border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
 		>
 			{sync_confirm_body()}
 		</div>

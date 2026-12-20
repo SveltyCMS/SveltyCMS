@@ -342,7 +342,7 @@ This component provides a user interface for managing 2FA settings:
 				<!-- Error state with retry -->
 				<div class="flex flex-col items-center justify-center gap-3 py-8">
 					<div
-						class="alert bg-error-500/10 text-error-500 border border-error-500/30 dark:bg-error-500/20 dark:text-error-400 dark:border-error-500/40 rounded-lg p-3 w-full"
+						class="alert bg-error-500/10 text-error-500 border border-error-500/30 dark:bg-error-500/20 dark:text-error-400 dark:border-error-500/40 rounded p-3 w-full"
 					>
 						<iconify-icon icon="mdi:alert-circle" width={20}></iconify-icon>
 						<div class="alert-message">
@@ -423,7 +423,7 @@ This component provides a user interface for managing 2FA settings:
 
 					<!-- Backup Codes Warning -->
 					<div
-						class="alert bg-warning-500/10 text-warning-500 border border-warning-500/30 dark:bg-warning-500/20 dark:text-warning-400 dark:border-warning-500/40 rounded-lg p-3"
+						class="alert bg-warning-500/10 text-warning-500 border border-warning-500/30 dark:bg-warning-500/20 dark:text-warning-400 dark:border-warning-500/40 rounded p-3"
 					>
 						<iconify-icon icon="mdi:information" width={20}></iconify-icon>
 						<div class="alert-message">
@@ -436,7 +436,7 @@ This component provides a user interface for managing 2FA settings:
 		{:else}
 			<!-- 2FA Already Enabled - Management Options -->
 			<div
-				class="alert bg-success-500/10 text-success-500 border border-success-500/30 dark:bg-success-500/20 dark:text-success-400 dark:border-success-500/40 rounded-lg p-3"
+				class="alert bg-success-500/10 text-success-500 border border-success-500/30 dark:bg-success-500/20 dark:text-success-400 dark:border-success-500/40 rounded p-3"
 			>
 				<iconify-icon icon="mdi:shield-check" width={24}></iconify-icon>
 				<div class="alert-message">
@@ -447,7 +447,7 @@ This component provides a user interface for managing 2FA settings:
 			<!-- Show backup codes if generated -->
 			{#if backupCodes.length > 0}
 				<div
-					class="alert bg-warning-500/10 text-warning-500 border border-warning-500/30 dark:bg-warning-500/20 dark:text-warning-400 dark:border-warning-500/40 rounded-lg p-3"
+					class="alert bg-warning-500/10 text-warning-500 border border-warning-500/30 dark:bg-warning-500/20 dark:text-warning-400 dark:border-warning-500/40 rounded p-3"
 				>
 					<iconify-icon icon="mdi:key-variant" width={24}></iconify-icon>
 					<div class="alert-message">

@@ -110,7 +110,7 @@
 {#if licenseStatus && !licenseStatus.active && !licenseStatus.hasLicense}
 	<BaseWidget {label} {theme} {icon} {widgetId} {size} {onSizeChange} onCloseRequest={onRemove}>
 		<div
-			class="flex h-full flex-col items-center justify-center text-center px-4 bg-(--admin-bg-chip) rounded-lg"
+			class="flex h-full flex-col items-center justify-center text-center px-4 bg-(--admin-bg-chip) rounded"
 		>
 			<iconify-icon icon="mdi:lock-outline" class="text-4xl text-warning-500 mb-2"></iconify-icon>
 			<h3 class="text-sm font-semibold text-(--admin-text-muted)">

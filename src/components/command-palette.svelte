@@ -731,7 +731,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 					{const path = $derived(item.triggerPath || item.entry.path || '')}
 					{#snippet rowContent()}
 						<span
-							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded
 								{selected
 								? 'bg-white/15 text-white'
 								: 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500'}"
@@ -808,7 +808,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 							id="palette-result-{index}"
 							role="option"
 							aria-selected={selected}
-							class="group flex w-full items-center gap-3 rounded-md px-2 py-3 text-start transition-[background-color,color,transform] duration-150
+							class="group flex w-full items-center gap-3 rounded px-2 py-3 text-start transition-[background-color,color,transform] duration-150
 								focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-50
 								dark:focus-visible:ring-surface-300 dark:focus-visible:ring-offset-surface-900
 								{selected
@@ -825,7 +825,7 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 							id="palette-result-{index}"
 							role="option"
 							aria-selected={selected}
-							class="group flex w-full items-center gap-3 rounded-md px-2 py-3 text-start transition-[background-color,color,transform] duration-150
+							class="group flex w-full items-center gap-3 rounded px-2 py-3 text-start transition-[background-color,color,transform] duration-150
 								focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-50
 								dark:focus-visible:ring-surface-300 dark:focus-visible:ring-offset-surface-900
 								{selected

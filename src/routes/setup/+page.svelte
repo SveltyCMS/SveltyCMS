@@ -676,7 +676,7 @@
 
 								{#snippet failed(_error, reset)}
 									<div
-										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
+										class="flex flex-col items-center justify-center gap-3 rounded border border-error-500/30 bg-error-500/10 p-6 text-center"
 										role="alert"
 									>
 										<p class="text-sm text-(--admin-text-body)">
@@ -731,7 +731,7 @@
 		aria-describedby="setup-other-tab-body"
 	>
 		<div
-			class="w-full max-w-md rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-xl"
+			class="w-full max-w-md rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-6 shadow-xl"
 		>
 			<h2 id="setup-other-tab-title" class="text-lg font-semibold text-(--admin-text-body)">
 				{setup_other_tab_title()}

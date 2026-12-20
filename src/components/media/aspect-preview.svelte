@@ -138,14 +138,14 @@ aspect-preview plugin and Drupal's focal point preview.
 	>
 		{#each ratios as ratio (ratioKey(ratio))}
 			<div
-				class="flex flex-col overflow-hidden rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) shadow-sm transition-shadow hover:shadow-md"
+				class="flex flex-col overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-card) shadow-sm transition-shadow hover:shadow-md"
 				role="listitem"
 			>
 				<!-- Preview container -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
 					class={[
-						'relative w-full overflow-hidden rounded-t-lg bg-surface-200 dark:bg-surface-900',
+						'relative w-full overflow-hidden rounded-t bg-surface-200 dark:bg-surface-900',
 						interactive && 'cursor-crosshair touch-none'
 					]}
 					style="aspect-ratio: {ratio.width} / {ratio.height};"
@@ -203,7 +203,7 @@ aspect-preview plugin and Drupal's focal point preview.
 	</div>
 {:else}
 	<div
-		class="flex items-center justify-center rounded-lg border-2 border-dashed border-surface-500/30 p-8 dark:border-surface-600"
+		class="flex items-center justify-center rounded border-2 border-dashed border-surface-500/30 p-8 dark:border-surface-600"
 	>
 		<p class="text-sm text-(--admin-text-muted)">No image to preview</p>
 	</div>

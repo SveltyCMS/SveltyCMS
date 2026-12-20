@@ -286,9 +286,7 @@
 </script>
 
 <div class="flex flex-col">
-	<div
-		class="border border-tertiary-500/30 rounded-t-md p-2 text-center dark:border-primary-500/40"
-	>
+	<div class="border border-tertiary-500/30 rounded-t p-2 text-center dark:border-primary-500/40">
 		<p>
 			{collection_widgetfield_addrequired()}
 			<span class="text-tertiary-500 dark:text-primary-500">{contentTypes}</span>

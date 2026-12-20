@@ -1833,7 +1833,7 @@
 						<!-- Current folder: not a link, but still a droppable so the drag is
 							 told "already here" with the same error ring the sidebar uses. -->
 						<span
-							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded-md px-2 py-2 font-medium text-(--admin-text-body) sm:max-w-[16rem] sm:px-1.5 sm:py-1 dark:text-surface-100"
+							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded px-2 py-2 font-medium text-(--admin-text-body) sm:max-w-[16rem] sm:px-1.5 sm:py-1 dark:text-surface-100"
 							aria-current="page"
 							data-media-drop-target={dropKey}
 							data-testid={`media-breadcrumb-${dropKey}`}
@@ -1860,7 +1860,7 @@
 					{:else}
 						<a
 							href={item.href ?? '/mediagallery'}
-							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded-md px-2 py-2 text-sm font-medium transition-colors sm:max-w-[16rem] sm:px-1.5 sm:py-1 sm:text-base
+							class="inline-flex max-w-48 shrink-0 items-center gap-1 truncate rounded px-2 py-2 text-sm font-medium transition-colors sm:max-w-[16rem] sm:px-1.5 sm:py-1 sm:text-base
 								{selectedFiles.size > 0
 								? 'bg-(--admin-bg-chip) text-(--admin-text-body) hover:bg-tertiary-500/10 hover:text-tertiary-600 dark:hover:bg-primary-500/10 dark:hover:text-primary-400'
 								: 'hover:text-tertiary-600 dark:hover:text-primary-400'}"

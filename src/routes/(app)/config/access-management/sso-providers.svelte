@@ -340,7 +340,7 @@
 <div class="space-y-6">
 	<!-- Overview header -->
 	<div
-		class="p-4 rounded-lg border border-surface-500/30 bg-surface-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+		class="p-4 rounded border border-surface-500/30 bg-surface-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
 	>
 		<div class="space-y-1">
 			<div class="flex items-center gap-2">
@@ -373,7 +373,7 @@
 	<!-- Edit / Add Modal Card -->
 	{#if isEditing}
 		<div
-			class="p-5 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) shadow-md space-y-5 animate-fade-in"
+			class="p-5 rounded border border-(--admin-border-default) bg-(--admin-bg-card) shadow-md space-y-5 animate-fade-in"
 			role="region"
 			aria-label={sso_editor_aria()}
 		>
@@ -794,7 +794,7 @@
 		<div class="p-8 text-center text-sm text-(--admin-text-muted)">{sso_loading()}</div>
 	{:else if providers.length === 0}
 		<div
-			class="p-8 text-center rounded-lg border border-dashed border-surface-500/30 text-(--admin-text-muted) space-y-3"
+			class="p-8 text-center rounded border border-dashed border-surface-500/30 text-(--admin-text-muted) space-y-3"
 		>
 			<iconify-icon
 				icon="mdi:shield-outline"
@@ -816,11 +816,11 @@
 		<div class="grid grid-cols-1 gap-4">
 			{#each providers as provider (provider.id)}
 				<div
-					class="p-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50 transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+					class="p-4 rounded border border-(--admin-border-default) bg-(--admin-bg-card) hover:border-surface-500/50 transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
 				>
 					<div class="flex items-start gap-3">
 						<div
-							class="w-10 h-10 rounded-lg bg-surface-500/10 flex items-center justify-center shrink-0 border border-surface-500/20"
+							class="w-10 h-10 rounded bg-surface-500/10 flex items-center justify-center shrink-0 border border-surface-500/20"
 						>
 							<iconify-icon
 								icon={provider.icon || 'mdi:shield-key-outline'}

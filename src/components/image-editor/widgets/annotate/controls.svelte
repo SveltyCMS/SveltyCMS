@@ -104,7 +104,7 @@ Pintura-style annotate bottom dock — single centered row with colors, text, an
 				<input
 					aria-label="Stroke width"
 					id="annotation-text"
-					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-md outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] min-w-28 max-sm:min-w-22"
+					class="h-7 px-2 text-[11px] font-medium text-(--editor-chrome-text) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded outline-none focus:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0 [[type=number]]:[-moz-appearance:textfield] [[type=number]]:[appearance:textfield] min-w-28 max-sm:min-w-22"
 					type="text"
 					value={textDraft}
 					placeholder="Enter text"

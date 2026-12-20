@@ -1070,7 +1070,7 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 
 	<!-- Redis Caching (moved from the System step) -->
 	<section id="redis-section" class="mt-6 border-t border-(--admin-border-default) pt-4">
-		<div class="rounded-lg border border-(--admin-border-default) bg-(--admin-bg-chip) p-4">
+		<div class="rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-4">
 			<div class="flex items-center justify-between gap-4">
 				<Checkbox
 					bind:checked={systemSettings.useRedis}

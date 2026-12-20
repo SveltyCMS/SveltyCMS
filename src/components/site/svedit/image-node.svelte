@@ -155,7 +155,7 @@ point is stored as two percentages and applied with `object-position`.
 					/>
 					<div class="flex flex-wrap items-center gap-2">
 						<label
-							class="inline-flex h-10 items-center rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium"
+							class="inline-flex h-10 items-center rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium"
 						>
 							Replace image
 							<input
@@ -168,7 +168,7 @@ point is stored as two percentages and applied with `object-position`.
 						</label>
 						<button
 							type="button"
-							class="inline-flex h-10 items-center rounded-md border border-error-500/40 px-3 text-sm font-medium text-error-500 hover:bg-error-500/10"
+							class="inline-flex h-10 items-center rounded border border-error-500/40 px-3 text-sm font-medium text-error-500 hover:bg-error-500/10"
 							onclick={() => setProp('src', '')}
 						>
 							Remove
@@ -195,7 +195,7 @@ point is stored as two percentages and applied with `object-position`.
 				{uploading ? 'Uploading image…' : 'Drop an image here, or'}
 			</p>
 			<label
-				class="inline-flex h-10 items-center rounded-md border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium"
+				class="inline-flex h-10 items-center rounded border border-surface-500/30 bg-surface-500/10 px-3 text-sm font-medium"
 			>
 				Choose a file
 				<input

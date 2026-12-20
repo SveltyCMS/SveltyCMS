@@ -47,7 +47,7 @@ export interface SystemSettings {
   preset?: string | null;
   multiTenant?: boolean;
   demoMode?: boolean;
-  themePreset?: "default" | "monochrome";
+  themePreset?: import("@src/themes/preset-catalog").BuiltinThemePresetId;
   siteName?: string;
   useRedis?: boolean;
   redisHost?: string;
@@ -683,6 +683,12 @@ async function completeSetupInternal(
           await adminThemeService.activateTheme(target.id, effectiveTenantId);
           logger.info(`[Setup] Activated Monochrome theme preset`);
         }
+      }
+      if (dbAdapter?.system?.preferences) {
+        await dbAdapter.system.preferences.set("THEME_PRESET", selectedPreset, {
+          scope: "system",
+          category: "public",
+        });
       }
     } catch (err) {
       logger.warn("[Setup] Theme preset activation failed (falling back to Default):", err);

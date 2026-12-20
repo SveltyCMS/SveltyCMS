@@ -371,7 +371,7 @@ Features:
 		<!-- Live Translation Status Notification -->
 		{#if isBatchTranslating}
 			<div
-				class="p-3 rounded-lg bg-primary-500/10 border border-primary-500/30 flex items-center gap-2.5 text-xs font-medium text-primary-600 dark:text-primary-400 animate-pulse"
+				class="p-3 rounded bg-primary-500/10 border border-primary-500/30 flex items-center gap-2.5 text-xs font-medium text-primary-600 dark:text-primary-400 animate-pulse"
 			>
 				<iconify-icon icon="mdi:loading" class="animate-spin text-primary-500 shrink-0" width="18"
 				></iconify-icon>
@@ -403,7 +403,7 @@ Features:
 						<div class="flex items-center justify-between gap-3">
 							<div class="flex items-center gap-3 min-w-0">
 								<span
-									class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold uppercase shrink-0 border {token.borderClass} {token.textClass} bg-(--admin-bg-chip)"
+									class="w-8 h-8 rounded flex items-center justify-center text-xs font-bold uppercase shrink-0 border {token.borderClass} {token.textClass} bg-(--admin-bg-chip)"
 								>
 									{locale}
 								</span>

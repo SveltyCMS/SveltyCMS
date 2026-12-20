@@ -114,7 +114,12 @@ This layout provides the administrative shell, including sidebars and header con
 		darkMode: boolean;
 		nonce: string;
 		theme: import('@src/databases/db-interface').Theme;
-		userThemeOverride?: { id: string; name: string; customCss?: string } | null;
+		userThemeOverride?: {
+			id: string;
+			name: string;
+			customCss?: string;
+			adminTheme?: import('@src/services/core/admin-theme-service').StoredAdminTheme;
+		} | null;
 		predictedNextPath?: string | null;
 		pendingWidgets?: string[];
 	}
@@ -208,8 +213,11 @@ This layout provides the administrative shell, including sidebars and header con
 
 	$effect(() => {
 		const serverPrefs = data.user?.preferences?.theme;
+		const effectiveBaseConfig = data.userThemeOverride?.adminTheme
+			? { ...data.userThemeOverride.adminTheme, lockedSettings: dbAdminConfig?.lockedSettings }
+			: dbAdminConfig;
 		const merged = mergeAdminThemeWithUserPrefs(
-			dbAdminConfig,
+			effectiveBaseConfig,
 			userThemePrefs.getEffective(serverPrefs),
 			userRole
 		);

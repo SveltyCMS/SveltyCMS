@@ -634,7 +634,7 @@ search filtering, and RTL support.
 					'transition-all border border-transparent',
 					isCompactRail
 						? cn(
-								'flex-col items-center justify-center gap-1 overflow-hidden rounded-lg px-1 py-2 text-center',
+								'flex-col items-center justify-center gap-1 overflow-hidden rounded px-1 py-2 text-center',
 								isSelected
 									? 'border-tertiary-500/40 dark:border-primary-500/40 bg-tertiary-500/10 dark:bg-primary-500/10 text-tertiary-600 dark:text-primary-400 shadow-xs'
 									: isCategory
@@ -643,7 +643,7 @@ search filtering, and RTL support.
 								isFocused && 'ring-2 ring-inset ring-primary-500/50'
 							)
 						: cn(
-								'items-center justify-start rounded-lg px-2 text-start',
+								'items-center justify-start rounded px-2 text-start',
 								densityTokens.padding,
 								densityTokens.touch,
 								isSelected

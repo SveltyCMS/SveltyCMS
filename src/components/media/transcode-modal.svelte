@@ -214,7 +214,7 @@
 
 	{#if transcodeState?.status === 'failed' && transcodeState.error}
 		<p
-			class="preset-tonal-error rounded-lg border border-error-500/30 p-3 text-xs dark:border-error-500/40"
+			class="preset-tonal-error rounded border border-error-500/30 p-3 text-xs dark:border-error-500/40"
 		>
 			{transcodeState.error}
 		</p>
@@ -222,7 +222,7 @@
 
 	{#if errorMessage}
 		<p
-			class="preset-tonal-error rounded-lg border border-error-500/30 p-3 text-xs dark:border-error-500/40"
+			class="preset-tonal-error rounded border border-error-500/30 p-3 text-xs dark:border-error-500/40"
 			role="alert"
 			data-testid="transcode-error"
 		>

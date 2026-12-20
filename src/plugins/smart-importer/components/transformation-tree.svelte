@@ -161,7 +161,7 @@
 		class="flex flex-wrap items-center gap-2 p-3 bg-surface-500/10 dark:bg-surface-900 border border-surface-500/30 dark:border-surface-500/40 rounded"
 	>
 		<div
-			class="flex items-center gap-1 bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded-lg px-2 py-1 flex-1 min-w-30 sm:min-w-37.5"
+			class="flex items-center gap-1 bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded px-2 py-1 flex-1 min-w-30 sm:min-w-37.5"
 		>
 			<iconify-icon icon="mdi:magnify" width="14" class="text-surface-400 shrink-0"></iconify-icon>
 			<input
@@ -175,7 +175,7 @@
 
 		<select
 			bind:value={confidenceFilter}
-			class="bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-xs rounded-lg px-2 py-1 text-surface-600"
+			class="bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-xs rounded px-2 py-1 text-surface-600"
 			aria-label="Filter by confidence"
 		>
 			<option value="all">All ({stats.total})</option>
@@ -186,7 +186,7 @@
 
 		<button
 			onclick={toggleSelectAll}
-			class="text-[10px] font-bold uppercase px-2 py-1 rounded-lg border border-surface-500/30 dark:border-surface-500/40 text-surface-500 hover:bg-surface-500/10 dark:hover:bg-surface-800 transition"
+			class="text-[10px] font-bold uppercase px-2 py-1 rounded border border-surface-500/30 dark:border-surface-500/40 text-surface-500 hover:bg-surface-500/10 dark:hover:bg-surface-800 transition"
 			aria-label={selectAll ? 'Deselect all' : 'Select all'}
 		>
 			{selectAll ? '✕' : '☐'}
@@ -196,7 +196,7 @@
 		<div class="flex items-center gap-1">
 			<select
 				bind:value={bulkAction}
-				class="bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-xs rounded-lg px-2 py-1 text-surface-600"
+				class="bg-white dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-xs rounded px-2 py-1 text-surface-600"
 				aria-label="Bulk action"
 			>
 				<option value="">Bulk…</option>
@@ -207,14 +207,14 @@
 			<button
 				onclick={applyBulkAction}
 				disabled={!bulkAction}
-				class="text-[10px] font-bold px-2 py-1 rounded-lg bg-tertiary-500 text-white disabled:opacity-30 transition"
+				class="text-[10px] font-bold px-2 py-1 rounded bg-tertiary-500 text-white disabled:opacity-30 transition"
 			>
 				Apply
 			</button>
 			{#if undoStack.length > 0}
 				<button
 					onclick={undo}
-					class="text-[10px] px-1.5 py-1 rounded-lg border border-surface-500/30 text-surface-400 hover:text-surface-600 transition"
+					class="text-[10px] px-1.5 py-1 rounded border border-surface-500/30 text-surface-400 hover:text-surface-600 transition"
 					aria-label="Undo last bulk action"
 					title="Undo"
 				>
@@ -246,7 +246,7 @@
 				</div>
 				{#if selectedNode.sampleValue}
 					<div
-						class="text-[10px] text-surface-600 dark:text-surface-400 bg-surface-500/10 dark:bg-surface-900 rounded-lg p-2 font-mono"
+						class="text-[10px] text-surface-600 dark:text-surface-400 bg-surface-500/10 dark:bg-surface-900 rounded p-2 font-mono"
 					>
 						{selectedNode.sampleValue}
 					</div>
@@ -311,7 +311,7 @@
 		aria-selected={isSelected}
 	>
 		<div
-			class="flex flex-col gap-1.5 p-2.5 border rounded-lg transition shadow-xs cursor-pointer {isSelected
+			class="flex flex-col gap-1.5 p-2.5 border rounded transition shadow-xs cursor-pointer {isSelected
 				? 'bg-tertiary-500/10 dark:bg-tertiary-500/10 border-tertiary-500'
 				: 'bg-white dark:bg-surface-900 border-surface-500/30 dark:border-surface-500/40'} {node.confidence <
 				50 && !isSelected
@@ -343,7 +343,7 @@
 							e.stopPropagation();
 							node.open = !isOpen;
 						}}
-						class="flex shrink-0 items-center justify-center h-5 w-5 rounded-md hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 transition"
+						class="flex shrink-0 items-center justify-center h-5 w-5 rounded hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 transition"
 						aria-label={isOpen ? 'Collapse' : 'Expand'}
 					>
 						<iconify-icon icon={isOpen ? 'mdi:chevron-down' : 'mdi:chevron-right'} width="14"
@@ -411,7 +411,7 @@
 				<input
 					type="text"
 					bind:value={node.suggestedTarget}
-					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-surface-600 dark:text-surface-400 focus:outline-none focus:border-tertiary-500 w-24"
+					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 rounded px-1.5 py-0.5 text-[10px] font-mono text-surface-600 dark:text-surface-400 focus:outline-none focus:border-tertiary-500 w-24"
 					aria-label="Target for {node.label}"
 				/>
 				<select
@@ -421,7 +421,7 @@
 						node.action = (e.target as HTMLSelectElement).value as any;
 						onActionChange?.(node.id, node.action);
 					}}
-					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-[10px] rounded-md px-1.5 py-0.5 text-surface-600 focus:outline-none"
+					class="bg-surface-500/10 dark:bg-surface-500/10 border border-surface-500/30 dark:border-surface-500/40 text-[10px] rounded px-1.5 py-0.5 text-surface-600 focus:outline-none"
 				>
 					<option value="map">Map</option>
 					<option value="split">Split</option>

@@ -122,7 +122,7 @@
 	<div class="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-4" data-testid="dashboard-widgets-stats">
 		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
-				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-primary"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded preset-tonal-primary"
 			>
 				<iconify-icon icon="mdi:view-dashboard" width="20" aria-hidden="true"></iconify-icon>
 			</div>
@@ -140,7 +140,7 @@
 
 		<AdminCard class="flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-4">
 			<div
-				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-lg preset-tonal-success"
+				class="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded preset-tonal-success"
 			>
 				<iconify-icon icon="mdi:gift-outline" width="20" aria-hidden="true"></iconify-icon>
 			</div>
@@ -158,7 +158,7 @@
 
 		<AdminCard class="flex items-center gap-3.5 p-4">
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-tertiary"
+				class="flex h-11 w-11 shrink-0 items-center justify-center rounded preset-tonal-tertiary"
 			>
 				<iconify-icon icon="mdi:star-outline" width="22" aria-hidden="true"></iconify-icon>
 			</div>
@@ -172,7 +172,7 @@
 
 		<AdminCard class="flex items-center gap-3.5 p-4">
 			<div
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg preset-tonal-secondary"
+				class="flex h-11 w-11 shrink-0 items-center justify-center rounded preset-tonal-secondary"
 			>
 				<iconify-icon icon="mdi:chart-line" width="22" aria-hidden="true"></iconify-icon>
 			</div>
@@ -268,7 +268,7 @@
 						<div class="flex items-start justify-between gap-3">
 							<div class="flex items-center gap-3">
 								<div
-									class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
+									class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 								>
 									<iconify-icon
 										icon={widget.icon || 'mdi:view-dashboard'}
@@ -359,7 +359,7 @@
 		<div class="flex flex-col gap-4" data-testid="dashboard-widget-detail-modal">
 			<div class="flex items-center gap-3">
 				<div
-					class="flex h-12 w-12 items-center justify-center rounded-lg bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
+					class="flex h-12 w-12 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 				>
 					<iconify-icon icon={detailWidget.icon || 'mdi:view-dashboard'} width="28"></iconify-icon>
 				</div>
@@ -380,7 +380,7 @@
 			</p>
 
 			<div
-				class="grid grid-cols-2 gap-3 rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 text-xs"
+				class="grid grid-cols-2 gap-3 rounded border border-surface-500/20 bg-surface-500/10 p-3 text-xs"
 			>
 				<div>
 					<span class="text-(--admin-text-muted) block">{dwv_author()}</span>
@@ -411,7 +411,7 @@
 			</div>
 
 			{#if detailWidget.requiresPlugin}
-				<div class="flex items-center gap-2 rounded-lg preset-tonal-warning p-2.5 text-xs">
+				<div class="flex items-center gap-2 rounded preset-tonal-warning p-2.5 text-xs">
 					<iconify-icon icon="mdi:alert-circle-outline" width="16"></iconify-icon>
 					<span>
 						{dwv_plugin_req_part1()} <strong>{detailWidget.requiresPlugin}</strong>{' '}

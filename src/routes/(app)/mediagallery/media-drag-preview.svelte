@@ -198,9 +198,9 @@ Mount once per page that hosts media drag sources.
 {#if visible}
 	<Portal>
 		<div class="pointer-events-none fixed inset-0 z-9999" aria-hidden="true">
-			<!-- Thumbnail: rounded-lg like gallery tiles; no hard .card border (those look sharp mid-drag) -->
+			<!-- Thumbnail: rounded like gallery tiles; no hard .card border (those look sharp mid-drag) -->
 			<div
-				class="media-checkerboard absolute overflow-hidden rounded-lg shadow-lg {returning
+				class="media-checkerboard absolute overflow-hidden rounded shadow-lg {returning
 					? 'transition-[left,top] duration-200 ease-out'
 					: ''}"
 				style:left="{cardX}px"

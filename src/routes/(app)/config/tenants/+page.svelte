@@ -586,7 +586,7 @@
 <Modal bind:open={deleteModalOpen} title={tenants_delete_title()} size="sm">
 	<div class="space-y-4 p-2">
 		<div
-			class="rounded-lg border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
+			class="rounded border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-3 text-sm"
 		>
 			{tenants_delete_confirm_prefix()} <strong>{tenantToDelete?.name ?? ''}</strong>
 			{tenants_delete_confirm_suffix()}

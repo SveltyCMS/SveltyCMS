@@ -127,12 +127,12 @@
 				class={variant === 'underline'
 					? tabTrigger(activeTab === tab.id)
 					: variant === 'pills'
-						? `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
+						? `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 ${
 								activeTab === tab.id
 									? 'bg-(--admin-bg-card) shadow-sm text-(--admin-text-body)'
 									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
 							}`
-						: `flex items-center gap-2.5 whitespace-nowrap rounded-lg! px-4 py-3 text-sm font-medium transition-all duration-200 ${
+						: `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 ${
 								activeTab === tab.id
 									? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
 									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'

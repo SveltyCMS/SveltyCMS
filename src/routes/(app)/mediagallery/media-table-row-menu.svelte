@@ -66,7 +66,7 @@ Per-row action menu for media gallery table and compact grid views — details, 
 	);
 
 	const menuItemClass =
-		'h-auto! w-full justify-start gap-2.5 rounded-md px-3! py-2! text-start text-sm! font-medium! text-(--admin-text-body) hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--admin-focus-ring)';
+		'h-auto! w-full justify-start gap-2.5 rounded px-3! py-2! text-start text-sm! font-medium! text-(--admin-text-body) hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--admin-focus-ring)';
 
 	function updateMenuPosition() {
 		if (!triggerEl) return;

@@ -60,7 +60,7 @@ this page is the staged queue for larger batches. Both read the same
 			<div
 				role="alert"
 				data-testid="upload-media-forbidden"
-				class="flex flex-col items-start gap-3 rounded-lg border border-warning-500/30 bg-warning-500/10 p-5"
+				class="flex flex-col items-start gap-3 rounded border border-warning-500/30 bg-warning-500/10 p-5"
 			>
 				<div class="flex items-center gap-2 text-warning-500">
 					<iconify-icon icon="mdi:shield-lock-outline" width="20" aria-hidden="true"></iconify-icon>

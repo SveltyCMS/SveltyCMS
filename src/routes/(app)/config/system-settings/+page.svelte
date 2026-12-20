@@ -638,7 +638,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 								<strong>{structureInfo.isMultiTenant ? 'Multi-Tenant' : 'Single-Tenant'}</strong>
 							</p>
 							{#if structureInfo.warnings && structureInfo.warnings.length > 0}
-								<div class="mt-2 rounded-lg bg-warning-500/10 p-3 text-warning-500">
+								<div class="mt-2 rounded bg-warning-500/10 p-3 text-warning-500">
 									{#each structureInfo.warnings as w, i (i)}
 										<p class="text-xs">{'\u26a0\ufe0f'} {w}</p>
 									{/each}

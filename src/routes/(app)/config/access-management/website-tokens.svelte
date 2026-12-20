@@ -690,7 +690,7 @@
 								}))}
 								data-header-id={header.id}
 								role="listitem"
-								class="inline-flex items-center rounded-lg border transition-all {header.visible
+								class="inline-flex items-center rounded border transition-all {header.visible
 									? 'bg-(--admin-bg-card) border-surface-500/30 dark:border-surface-600 text-(--admin-text-body)'
 									: 'bg-surface-500/10 dark:bg-surface-900/50 border-dashed border-surface-500 dark:border-surface-600 text-(--admin-text-muted)'}"
 							>

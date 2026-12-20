@@ -836,7 +836,7 @@
 	>
 		{#if file.type === 'image'}
 			<div
-				class="media-checkerboard flex max-h-[min(30dvh,11rem)] w-full flex-1 items-center justify-center overflow-hidden rounded-lg sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
+				class="media-checkerboard flex max-h-[min(30dvh,11rem)] w-full flex-1 items-center justify-center overflow-hidden rounded sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
 				style:background-color={file.metadata?.dominantColor || undefined}
 			>
 				{#if previewUnavailable}
@@ -889,7 +889,7 @@
 						src={hlsMaster}
 						poster={videoPoster}
 						label={`Preview ${file.filename}`}
-						class="max-h-[min(30dvh,11rem)] w-full max-w-full rounded-lg bg-surface-900 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
+						class="max-h-[min(30dvh,11rem)] w-full max-w-full rounded bg-surface-900 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
 					/>
 				</svelte:boundary>
 			{:else}
@@ -903,7 +903,7 @@
 					aria-label={`Preview ${file.filename}`}
 					data-testid="media-video-player"
 					data-mode="direct"
-					class="max-h-[min(30dvh,11rem)] w-full max-w-full rounded-lg bg-surface-900 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
+					class="max-h-[min(30dvh,11rem)] w-full max-w-full rounded bg-surface-900 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
 				></video>
 			{/if}
 		{:else if file.type === 'audio'}
@@ -1032,7 +1032,7 @@
 				<div in:fade={{ duration: 150 }} class="flex flex-col gap-4">
 					<!-- Editable Asset Fields -->
 					<div
-						class="rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/60"
+						class="rounded border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/60"
 					>
 						<dl class="space-y-3">
 							<!-- Asset Name -->
@@ -1149,7 +1149,7 @@
 											</div>
 											{#if altSuggestion}
 												<div
-													class="mt-2 rounded-md border border-primary-500/30 bg-primary-500/10 p-2"
+													class="mt-2 rounded border border-primary-500/30 bg-primary-500/10 p-2"
 													data-testid="media-alt-suggestion"
 												>
 													<p class="text-xs text-surface-600 dark:text-surface-100">
@@ -1271,7 +1271,7 @@
 					</div>
 
 					<div
-						class="rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 font-mono text-xs dark:border-surface-500/40 dark:bg-surface-900/60"
+						class="rounded border border-surface-500/30 bg-surface-500/10 p-3 font-mono text-xs dark:border-surface-500/40 dark:bg-surface-900/60"
 					>
 						<dl class="space-y-2.5">
 							<div class="grid grid-cols-[minmax(0,7.5rem)_1fr] items-start gap-x-3 gap-y-0.5">
@@ -1423,7 +1423,7 @@
 				<div in:fade={{ duration: 150 }} class="flex flex-col gap-4">
 					{#if canWriteMedia}
 						<div
-							class="flex flex-col items-center gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 text-center dark:border-surface-500/40 dark:bg-surface-900/60"
+							class="flex flex-col items-center gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-4 text-center dark:border-surface-500/40 dark:bg-surface-900/60"
 						>
 							<iconify-icon
 								icon="mdi:cloud-upload-outline"
@@ -1468,7 +1468,7 @@
 
 					{#if (file.versions?.length || 0) >= 2}
 						<div
-							class="rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
+							class="rounded border border-surface-500/30 bg-surface-500/10 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
 						>
 							<h3 class="mb-1 text-sm font-semibold text-surface-600 dark:text-surface-100">
 								Compare Versions
@@ -1513,7 +1513,7 @@
 
 							{#if compareResult}
 								<div
-									class="mt-4 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
+									class="mt-4 rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-3"
 								>
 									<div class="mb-3 flex flex-wrap gap-2">
 										<Badge variant={compareResult.contentChanged ? 'warning' : 'success'} size="sm">
@@ -1580,7 +1580,7 @@
 						</h3>
 						<div class="flex flex-col gap-2">
 							<div
-								class="flex flex-col gap-3 rounded-lg border border-primary-500/20 bg-primary-500/10 p-3 sm:flex-row sm:items-center sm:justify-between"
+								class="flex flex-col gap-3 rounded border border-primary-500/20 bg-primary-500/10 p-3 sm:flex-row sm:items-center sm:justify-between"
 							>
 								<div class="flex min-w-0 items-center gap-3">
 									<Badge variant="primary" size="sm">Active</Badge>
@@ -1599,7 +1599,7 @@
 
 							{#each file.versions || [] as ver (ver.version)}
 								<div
-									class="flex flex-col gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
+									class="flex flex-col gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
 								>
 									<div class="flex min-w-0 items-center gap-3">
 										<Badge variant="surface" size="sm">v{ver.version}</Badge>
@@ -1673,7 +1673,7 @@
 								     entryId alone threw a duplicate-key error and left the tab stuck. -->
 								{#each references as ref, index (`${ref.collectionId ?? ref.collectionName ?? ref.collection ?? ''}:${ref.entryId}:${ref.fieldPath ?? ref.fieldName ?? ref.field ?? ''}:${index}`)}
 									<div
-										class="flex flex-col gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
+										class="flex flex-col gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
 									>
 										<div class="min-w-0">
 											<span
@@ -1704,7 +1704,7 @@
 									</div>
 								{:else}
 									<div
-										class="rounded-lg border border-dashed border-surface-500/30 p-4 dark:border-surface-500/40 sm:p-6 sm:text-center"
+										class="rounded border border-dashed border-surface-500/30 p-4 dark:border-surface-500/40 sm:p-6 sm:text-center"
 									>
 										<iconify-icon
 											icon="mdi:link-variant-off"
@@ -1723,7 +1723,7 @@
 			{:else if activeTab === 'share'}
 				<div in:fade={{ duration: 150 }} class="flex flex-col gap-4">
 					<div
-						class="flex flex-col gap-3 rounded-lg border border-surface-500/30 bg-surface-500/10 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
+						class="flex flex-col gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-4 dark:border-surface-500/40 dark:bg-surface-900/60"
 					>
 						<h4 class="text-sm font-semibold text-surface-600 dark:text-surface-100">
 							Create Expiring Public Link
@@ -1779,7 +1779,7 @@
 							{#each file.metadata?.sharedLinks || [] as link (link.url || link)}
 								{const expired = $derived(isExpired(link.expiry))}
 								<div
-									class="flex flex-col gap-2 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/60"
+									class="flex flex-col gap-2 rounded border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/60"
 								>
 									<div class="flex flex-wrap items-center justify-between gap-2">
 										<div class="flex items-center gap-2">
