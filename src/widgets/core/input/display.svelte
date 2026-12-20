@@ -66,9 +66,7 @@ Renders current language text with truncation for long content
 
 <!-- ✨ IMPROVED: Better accessibility and visual truncation -->
 <span
-	class="truncate"
-	class:cursor-help={shouldTruncate}
-	class:italic={isPlaceholder}
+	class={['truncate', shouldTruncate && 'cursor-help', isPlaceholder && 'italic']}
 	style={isPlaceholder ? 'color: var(--admin-text-muted)' : undefined}
 	title={shouldTruncate ? fullText : undefined}
 	aria-label={isPlaceholder

@@ -17,7 +17,7 @@
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	// Stores
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -905,7 +905,7 @@
 	<!-- Token Picker Proxy Input -->
 	<!--
 		This hidden input receives the focus when the external "Insert Token" button is clicked.
-		It triggers the use:tokenTarget action to open the picker.
+		It triggers the attachTokenTarget attachment to open the picker.
 		The onInsert handler then redirects the inserted token to the actual Tiptap editor.
 		This prevents the Token Picker from opening whenever the user just clicks into the editor to type.
 	-->
@@ -916,7 +916,7 @@
 		class="sr-only"
 		aria-hidden="true"
 		tabindex="-1"
-		use:tokenTarget={{
+		{@attach attachTokenTarget(() => ({
 			name: field.db_fieldName,
 			label: field.label,
 			collection: (field as any).collection,
@@ -924,7 +924,7 @@
 				// Insert token into the Tiptap editor at current cursor position
 				editor?.chain().focus().insertContent(token).run();
 			}
-		}}
+		}))}
 	/>
 
 	{#if showSource}

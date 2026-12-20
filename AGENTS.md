@@ -193,7 +193,7 @@ Pipeline: pre-commit = test-db-safety → format/lint/**typecheck** → risk aud
 >
 > This replaced the 2026-10-23 opt-in policy after two green-local/red-CI Unit runs: the hook had exited before running anything, and the CI-only failure was an unhandled jsdom timer error (all 155 component tests passing). A green hook is now evidence; GitHub Actions remains the authority for the multi-DB/E2E matrix. `--no-verify` is still blocked by `scripts/git-safe.ts`; the semantic-release step on `main` runs after a green gate.
 >
-> **Gate results are cached per tree** in `.git/svelty-gate-cache.json` (`scripts/runs/gate-cache.ts`): tree hash + `package.json`/`bun.lock`/Vitest/Playwright config hashes + runtime + DB mode, plus the diff base for diff-scoped gates. Pre-commit records `check`/unit/components; pre-push reuses them, and skips coverage when no `src/`, `tests/` or coverage config changed. A dirty or untracked worktree never records or hits — every gate reads the filesystem. `bun run scripts/runs/gate-cache.ts clear` forces a full run.
+> **Gate results are cached per tree** in `.git/svelty-gate-cache.json` (`scripts/runs/gate-cache.ts`): tree hash + `package.json`/`bun.lock`/Vitest/Playwright config hashes + runtime + DB mode, plus the diff base for diff-scoped gates. Pre-commit records `check`/unit/components; pre-push reuses them, scopes build/integration/bundle/probes, P0 coverage, components, and tenant isolation to relevant changed paths (force with `PREPUSH_FULL=1`), and keeps the local perf guard opt-in (`PERF_GUARD=1` or `PREPUSH_FULL=1`). A dirty or untracked worktree never records or hits — every gate reads the filesystem. `bun run scripts/runs/gate-cache.ts clear` forces a full run.
 
 ## 5. Architecture (brief)
 

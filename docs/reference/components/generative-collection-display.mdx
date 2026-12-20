@@ -44,9 +44,9 @@ Two child-list spellings are accepted: `children` (JSON-Render style) and `eleme
 ```svelte
 {#snippet renderElement(elementKey: string, depth: number = 0)}
   {#if currentSpec && depth < 16}
-    {@const element = currentSpec.elements[elementKey]}
+    {const element = $derived(currentSpec.elements[elementKey])}
     {#if element && element.visible !== false}
-      {@const Comp = sveltyRegistry[element.type] ?? sveltyRegistry.Text}
+      {const Comp = $derived(sveltyRegistry[element.type] ?? sveltyRegistry.Text)}
       <svelte:boundary onerror={(err) => logger.error(err)}>
         <Comp {element} loading={isRegenerating}>
           {#each resolveChildKeys(element) as childKey (childKey)}

@@ -1595,28 +1595,31 @@ bulk actions, and predictive preloading.
 	     table instead of touching the sidebar border. -->
 	<div class="mb-1 flex flex-nowrap items-center justify-between gap-2 shrink-0 {CONTENT_PADDING}">
 		<div class="min-w-0 flex-1 overflow-x-auto">
-			{#await statusFacets}
-				<SmartTableStatusFacets
-					facets={{}}
-					total={activeStatusFacet ? undefined : totalItems}
-					active={activeStatusFacet}
-					onSelect={onStatusFacetSelect}
-				/>
-			{:then facets}
+			<svelte:boundary>
+				{const facets = $derived(await statusFacets)}
 				<SmartTableStatusFacets
 					{facets}
 					total={activeStatusFacet ? undefined : totalItems}
 					active={activeStatusFacet}
 					onSelect={onStatusFacetSelect}
 				/>
-			{:catch}
-				<SmartTableStatusFacets
-					facets={{}}
-					total={activeStatusFacet ? undefined : totalItems}
-					active={activeStatusFacet}
-					onSelect={onStatusFacetSelect}
-				/>
-			{/await}
+				{#snippet pending()}
+					<SmartTableStatusFacets
+						facets={{}}
+						total={activeStatusFacet ? undefined : totalItems}
+						active={activeStatusFacet}
+						onSelect={onStatusFacetSelect}
+					/>
+				{/snippet}
+				{#snippet failed()}
+					<SmartTableStatusFacets
+						facets={{}}
+						total={activeStatusFacet ? undefined : totalItems}
+						active={activeStatusFacet}
+						onSelect={onStatusFacetSelect}
+					/>
+				{/snippet}
+			</svelte:boundary>
 		</div>
 
 		<Button
@@ -1637,13 +1640,15 @@ bulk actions, and predictive preloading.
 	</div>
 
 	{#if columnShow}
-		{#await loadEntryListColumnManager() then { default: EntryListColumnManager }}
+		<svelte:boundary>
+			{const { default: EntryListColumnManager } = await loadEntryListColumnManager()}
 			<EntryListColumnManager
 				{displayTableHeaders}
 				onHeadersChange={handleHeadersChange}
 				onResetView={handleResetView}
 			/>
-		{/await}
+			{#snippet pending()}{/snippet}
+		</svelte:boundary>
 	{/if}
 
 	<div class="flex min-h-0 flex-1 flex-col {CONTENT_PADDING}">
@@ -1740,13 +1745,15 @@ bulk actions, and predictive preloading.
 										/>
 
 										{#each visibleTableHeaders as header (header.id)}
-											{@const colKey = ((header as TableHeader).name || header.id) as string}
-											{@const rankInfo = smartTable.getSortRank(colKey)}
-											{@const isActiveSort = rankInfo !== null}
+											{const colKey = $derived(
+												((header as TableHeader).name || header.id) as string
+											)}
+											{const rankInfo = $derived(smartTable.getSortRank(colKey))}
+											{const isActiveSort = $derived(rankInfo !== null)}
 											<th
 												class="{SMART_TABLE_TH} relative min-w-20 overflow-hidden {cellPaddingClass}"
 												style={smartTable.getColumnWidthStyle(colKey)}
-												aria-sort={isActiveSort
+												aria-sort={rankInfo
 													? rankInfo.direction === 1
 														? 'ascending'
 														: rankInfo.direction === -1
@@ -1767,7 +1774,7 @@ bulk actions, and predictive preloading.
 														aria-label="Sort by {(header as TableHeader).label}"
 													>
 														<span class="truncate">{(header as TableHeader).label}</span>
-														{#if isActiveSort}
+														{#if rankInfo}
 															{#if smartTable.multiSort.length > 1}
 																<span
 																	class="inline-flex items-center justify-center rounded-full bg-primary-500/20 text-primary-600 dark:text-primary-400 text-[10px] w-4 h-4 font-bold"
@@ -1775,10 +1782,8 @@ bulk actions, and predictive preloading.
 																	{rankInfo.rank}
 																</span>
 															{/if}
-															{@const sortIcon =
-																rankInfo.direction === 1 ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 															<iconify-icon
-																icon={sortIcon}
+																icon={rankInfo.direction === 1 ? 'mdi:arrow-up' : 'mdi:arrow-down'}
 																width="14"
 																class="shrink-0 origin-center"
 															></iconify-icon>
@@ -1801,9 +1806,9 @@ bulk actions, and predictive preloading.
 									{/if}
 									{#if tableData.length > 0}
 										{#each visibleRows as entry, index (entry._id)}
-											{@const rowId = String(entry._id ?? '')}
-											{@const rowSelected = smartTable.isSelected(rowId)}
-											{@const isFocused = focusedRowIndex === index}
+											{const rowId = $derived(String(entry._id ?? ''))}
+											{const rowSelected = $derived(smartTable.isSelected(rowId))}
+											{const isFocused = $derived(focusedRowIndex === index)}
 											<tr
 												class="group transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset {rowSelected
 													? SMART_TABLE_ROW_SELECTED
@@ -1842,9 +1847,13 @@ bulk actions, and predictive preloading.
 														></td>
 													{/if}
 													{#each visibleTableHeaders.slice(columnWindow.start, columnWindow.end) as header, sliceIdx (header.id)}
-														{@const colIdx = columnWindow.start + sliceIdx}
-														{@const cellKey = ((header as TableHeader).name || header.id) as string}
-														{@const isFocusedCell = isFocused && focusedColIndex === colIdx}
+														{const colIdx = $derived(columnWindow.start + sliceIdx)}
+														{const cellKey = $derived(
+															((header as TableHeader).name || header.id) as string
+														)}
+														{const isFocusedCell = $derived(
+															isFocused && focusedColIndex === colIdx
+														)}
 														<td
 															role="gridcell"
 															dir="auto"
@@ -1882,7 +1891,9 @@ bulk actions, and predictive preloading.
 																</div>
 															{:else if (header as TableHeader).component}
 																<!-- Dynamic Plugin Component Injection -->
-																{@const pluginId = ((header as TableHeader).id || '').split('-')[0]}
+																{const pluginId = $derived(
+																	((header as TableHeader).id || '').split('-')[0]
+																)}
 
 																<PluginComponent
 																	{pluginId}
@@ -1975,7 +1986,8 @@ bulk actions, and predictive preloading.
 {/if}
 
 {#if isBulkEditOpen}
-	{#await loadBulkFieldEditModal() then { default: BulkFieldEditModal }}
+	<svelte:boundary>
+		{const { default: BulkFieldEditModal } = await loadBulkFieldEditModal()}
 		<BulkFieldEditModal
 			bind:isOpen={isBulkEditOpen}
 			selectedCount={smartTable.selectedCount}
@@ -1983,11 +1995,13 @@ bulk actions, and predictive preloading.
 			onApply={handleApplyBulkEdit}
 			onClose={() => (isBulkEditOpen = false)}
 		/>
-	{/await}
+		{#snippet pending()}{/snippet}
+	</svelte:boundary>
 {/if}
 
 {#if isAdvancedFilterOpen}
-	{#await loadAdvancedFilterModal() then { default: AdvancedFilterModal }}
+	<svelte:boundary>
+		{const { default: AdvancedFilterModal } = await loadAdvancedFilterModal()}
 		<AdvancedFilterModal
 			bind:isOpen={isAdvancedFilterOpen}
 			fields={currentCollection?.fields || []}
@@ -1996,7 +2010,8 @@ bulk actions, and predictive preloading.
 			onApply={handleApplyAdvancedFilters}
 			onClose={() => (isAdvancedFilterOpen = false)}
 		/>
-	{/await}
+		{#snippet pending()}{/snippet}
+	</svelte:boundary>
 {/if}
 
 <style>

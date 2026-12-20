@@ -103,8 +103,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 			</button>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center justify-center h-7 w-7 px-0 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-				class:editor-pill-active={isFlippedH}
+				class={[
+					'inline-flex flex-[0_0_auto] gap-1.5 items-center justify-center h-7 w-7 px-0 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+					isFlippedH && 'editor-pill-active'
+				]}
 				onclick={onFlipHorizontal}
 				title="Flip horizontal (H)"
 				aria-label="Flip horizontal"
@@ -114,8 +116,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 			</button>
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center justify-center h-7 w-7 px-0 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-				class:editor-pill-active={isFlippedV}
+				class={[
+					'inline-flex flex-[0_0_auto] gap-1.5 items-center justify-center h-7 w-7 px-0 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+					isFlippedV && 'editor-pill-active'
+				]}
 				onclick={onFlipVertical}
 				title="Flip vertical (V)"
 				aria-label="Flip vertical"
@@ -133,8 +137,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 			{#each presetAngles as angle (angle)}
 				<button
 					type="button"
-					class="inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-					class:editor-pill-active={Math.abs(displayAngle - angle) < 0.5}
+					class={[
+						'inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+						Math.abs(displayAngle - angle) < 0.5 && 'editor-pill-active'
+					]}
 					onclick={() => onRotationChange(angle)}
 					title={angle === 0 ? 'Reset rotation (0)' : `Rotate to ${angle} degrees`}
 					aria-label="Rotate to {angle} degrees"
@@ -147,8 +153,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 		{#if onGridToggle}
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-				class:editor-pill-active={showGrid}
+				class={[
+					'inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+					showGrid && 'editor-pill-active'
+				]}
 				onclick={onGridToggle}
 				title="Toggle grid (G)"
 				aria-label="Toggle grid"
@@ -161,8 +169,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 		{#if onSnapToggle}
 			<button
 				type="button"
-				class="inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-				class:editor-pill-active={snapToAngles}
+				class={[
+					'inline-flex flex-[0_0_auto] gap-1.5 items-center px-1.75 text-[10px] tabular-nums h-7 font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+					snapToAngles && 'editor-pill-active'
+				]}
 				onclick={onSnapToggle}
 				title="Snap to angles"
 				aria-label="Snap to angles"

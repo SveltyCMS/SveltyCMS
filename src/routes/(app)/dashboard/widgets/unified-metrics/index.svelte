@@ -155,7 +155,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const m = data as UnifiedMetrics | null}
+		{const m = $derived(data as UnifiedMetrics | null)}
 
 		{#if !m}
 			<div class="flex h-full items-center justify-center">
@@ -167,8 +167,8 @@
 				</div>
 			</div>
 		{:else}
-			{@const health = computeHealth(m)}
-			{@const avgCache = (m.api.cacheHitRate + m.authentication.cacheHitRate) / 2}
+			{const health = $derived(computeHealth(m))}
+			{const avgCache = $derived((m.api.cacheHitRate + m.authentication.cacheHitRate) / 2)}
 
 			{#if isCompact}
 				<div class="flex h-full items-center gap-3 overflow-hidden">

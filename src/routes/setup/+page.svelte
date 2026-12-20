@@ -642,41 +642,36 @@
 										bind:this={dbConfigComponent}
 									/>
 								{:else if wizard.currentStep === 1}
-									{#await loadAdminConfig() then { default: AdminConfig }}
-										<AdminConfig
-											bind:adminUser={wizard.adminUser}
-											validationErrors={wizard.validationErrors}
-											passwordRequirements={setupStore.passwordRequirements}
-											checkPasswordRequirements={() => {
-												/* now handled by derived rune */
-											}}
-											onnext={nextStep}
-										/>
-									{/await}
+									{const { default: AdminConfig } = await loadAdminConfig()}
+									<AdminConfig
+										bind:adminUser={wizard.adminUser}
+										validationErrors={wizard.validationErrors}
+										passwordRequirements={setupStore.passwordRequirements}
+										checkPasswordRequirements={() => {
+											/* now handled by derived rune */
+										}}
+										onnext={nextStep}
+									/>
 								{:else if wizard.currentStep === 2}
-									{#await loadProjectConfig() then { default: ProjectConfig }}
-										<ProjectConfig bind:systemSettings={wizard.systemSettings} />
-									{/await}
+									{const { default: ProjectConfig } = await loadProjectConfig()}
+									<ProjectConfig bind:systemSettings={wizard.systemSettings} />
 								{:else if wizard.currentStep === 3}
-									{#await loadSystemConfig() then { default: SystemConfig }}
-										<SystemConfig
-											bind:systemSettings={wizard.systemSettings}
-											validationErrors={wizard.validationErrors}
-										/>
-									{/await}
+									{const { default: SystemConfig } = await loadSystemConfig()}
+									<SystemConfig
+										bind:systemSettings={wizard.systemSettings}
+										validationErrors={wizard.validationErrors}
+									/>
 								{:else if wizard.currentStep === 4}
-									{#await loadEmailConfig() then { default: EmailConfig }}
-										<EmailConfig />
-									{/await}
+									{const { default: EmailConfig } = await loadEmailConfig()}
+									<EmailConfig />
 								{:else if wizard.currentStep === 5}
-									{#await loadReviewConfig() then { default: ReviewConfig }}
-										<ReviewConfig
-											dbConfig={wizard.dbConfig}
-											adminUser={wizard.adminUser}
-											systemSettings={wizard.systemSettings}
-											emailSettings={wizard.emailSettings}
-										/>
-									{/await}
+									{const { default: ReviewConfig } = await loadReviewConfig()}
+									<ReviewConfig
+										dbConfig={wizard.dbConfig}
+										adminUser={wizard.adminUser}
+										systemSettings={wizard.systemSettings}
+										emailSettings={wizard.emailSettings}
+									/>
 								{/if}
 
 								{#snippet failed(_error, reset)}

@@ -76,11 +76,10 @@ Bottom circular tool rail for mobile editor.
 	{#each tools as tool (tool.id)}
 		<button
 			type="button"
-			class="inline-flex flex-[0_1_auto] items-center justify-center size-10 text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) disabled:cursor-not-allowed disabled:opacity-35 {selectedToolId ===
-			tool.id
-				? 'bg-(--editor-chrome-elevated)'
-				: ''}"
-			class:editor-pill-active={selectedToolId === tool.id}
+			class={[
+				'inline-flex flex-[0_1_auto] items-center justify-center size-10 text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) disabled:cursor-not-allowed disabled:opacity-35',
+				selectedToolId === tool.id && 'bg-(--editor-chrome-elevated) editor-pill-active'
+			]}
 			onpointerenter={() => void tool.loadTool?.()}
 			onfocus={() => void tool.loadTool?.()}
 			onclick={() => handleSelect(tool.id)}

@@ -503,7 +503,7 @@
 				aria-label="Migration wizard steps"
 			>
 				{#each ['Upload', 'Map Fields', 'Validate', 'Import', 'Review'] as label, i (i)}
-					{@const s = i + 1}
+					{const s = $derived(i + 1)}
 					<button
 						onclick={() => goToStep(s)}
 						disabled={s > step + 1 || (s === 2 && !file) || (s >= 3 && fieldMappings.length === 0)}

@@ -250,11 +250,10 @@
 						{/if}
 
 						<span
-							class:block={truncate}
-							class:overflow-hidden={truncate}
-							class:text-ellipsis={truncate}
-							class:whitespace-nowrap={truncate}
-							class:max-md:whitespace-normal={truncate && !longMobileTitle}
+							class={[
+								truncate && 'block overflow-hidden text-ellipsis whitespace-nowrap',
+								truncate && !longMobileTitle && 'max-md:whitespace-normal'
+							]}
 						>
 							{#each titleParts as part, i (i)}
 								<span

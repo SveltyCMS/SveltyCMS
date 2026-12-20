@@ -114,8 +114,8 @@
 	<input type="hidden" {name} {value} />
 
 	{#each options as option, i (i)}
-		{@const active = value === option.value}
-		{@const isTabFocusable = active || (activeIndex === -1 && i === 0)}
+		{const active = $derived(value === option.value)}
+		{const isTabFocusable = $derived(active || (activeIndex === -1 && i === 0))}
 		<button
 			type="button"
 			role="radio"

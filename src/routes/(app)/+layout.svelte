@@ -717,16 +717,20 @@ This layout provides the administrative shell, including sidebars and header con
 		"
 	>
 		{#if ui.isCommandBarVisible}
-			{#await loadCommandPalette() then { default: CommandPalette }}
+			<svelte:boundary>
+				{const { default: CommandPalette } = await loadCommandPalette()}
 				<CommandPalette />
-			{/await}
+				{#snippet pending()}{/snippet}
+			</svelte:boundary>
 		{/if}
 
 		<!-- One global picker: every tokenTarget / fields.svelte trigger writes to activeInput. -->
 		{#if activeInput.current}
-			{#await loadTokenPicker() then { default: TokenPicker }}
+			<svelte:boundary>
+				{const { default: TokenPicker } = await loadTokenPicker()}
 				<TokenPicker />
-			{/await}
+				{#snippet pending()}{/snippet}
+			</svelte:boundary>
 		{/if}
 
 		<div class="relative z-0 h-full overflow-hidden">
@@ -801,9 +805,11 @@ This layout provides the administrative shell, including sidebars and header con
 						     column so the shell + sidebars stay available. The overlay is
 						     `absolute inset-0` against this `relative` <main>. -->
 						{#if pluginWorkspace.isOpen}
-							{#await loadPluginWorkspaceOverlay() then { default: PluginWorkspaceOverlay }}
+							<svelte:boundary>
+								{const { default: PluginWorkspaceOverlay } = await loadPluginWorkspaceOverlay()}
 								<PluginWorkspaceOverlay />
-							{/await}
+								{#snippet pending()}{/snippet}
+							</svelte:boundary>
 						{/if}
 
 						<!-- Sticky action bar (only rendered when content exists) -->
@@ -842,12 +848,14 @@ This layout provides the administrative shell, including sidebars and header con
 							class="max-md:hidden max-h-dvh w-64 shrink-0 border-s border-(--admin-border-default) bg-(--admin-surface-sidebar) md:max-lg:hidden"
 							aria-label={applayout_right_sidebar()}
 						>
-							{#await loadRightSidebar()}
-								<!-- Empty placeholder: the rail's fixed width keeps layout identical. -->
-								<div class="h-full" aria-hidden="true"></div>
-							{:then { default: RightSidebar }}
+							<svelte:boundary>
+								{const { default: RightSidebar } = await loadRightSidebar()}
 								<RightSidebar />
-							{/await}
+								{#snippet pending()}
+									<!-- Empty placeholder: the rail's fixed width keeps layout identical. -->
+									<div class="h-full" aria-hidden="true"></div>
+								{/snippet}
+							</svelte:boundary>
 						</aside>
 					{/if}
 				</div>
@@ -898,11 +906,13 @@ This layout provides the administrative shell, including sidebars and header con
 							aria-label={applayout_right_sidebar()}
 							transition:adminSlide={{ distance: 240 }}
 						>
-							{#await loadRightSidebar()}
-								<div class="h-full" aria-hidden="true"></div>
-							{:then { default: RightSidebar }}
+							<svelte:boundary>
+								{const { default: RightSidebar } = await loadRightSidebar()}
 								<RightSidebar />
-							{/await}
+								{#snippet pending()}
+									<div class="h-full" aria-hidden="true"></div>
+								{/snippet}
+							</svelte:boundary>
 						</div>
 					</Portal>
 				{/if}
@@ -918,9 +928,11 @@ This layout provides the administrative shell, including sidebars and header con
 
 		{#if screen.isMobile}
 			<Portal>
-				{#await loadFloatingNav() then { default: FloatingNav }}
+				<svelte:boundary>
+					{const { default: FloatingNav } = await loadFloatingNav()}
 					<FloatingNav />
-				{/await}
+					{#snippet pending()}{/snippet}
+				</svelte:boundary>
 			</Portal>
 		{/if}
 		<BackToTop />

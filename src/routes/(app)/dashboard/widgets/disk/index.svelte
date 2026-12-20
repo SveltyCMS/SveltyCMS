@@ -87,37 +87,39 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data: fetchedData }: { data: FetchedData | undefined })}
-		{@const disks = (() => {
-			if (!fetchedData?.diskInfo) return [];
-			return Object.entries(fetchedData.diskInfo).map(([key, value]) => {
-				const disk = value as any;
-				const total =
-					typeof disk.totalGb === 'string' ? parseFloat(disk.totalGb) : disk.totalGb || 0;
-				const used = typeof disk.usedGb === 'string' ? parseFloat(disk.usedGb) : disk.usedGb || 0;
-				const calculatedPercent = total > 0 ? (used / total) * 100 : 0;
-				const rawPercent =
-					typeof disk.usedPercentage === 'string'
-						? parseFloat(disk.usedPercentage)
-						: typeof disk.usedPercentage === 'number'
-							? disk.usedPercentage
-							: calculatedPercent;
-				const percent = Math.min(100, Math.max(0, rawPercent));
-				return {
-					key,
-					name: key === 'root' ? 'Root' : `${key.toUpperCase()}:`,
-					total: Math.max(0, total),
-					used: Math.max(0, used),
-					free: Math.max(0, total - used),
-					percent,
-					freePercent: Math.max(0, 100 - percent),
-					level: percent > 85 ? 'high' : percent > 70 ? 'medium' : 'low',
-					mountPoint: disk.mountPoint || '/',
-					filesystem: disk.filesystem || ''
-				};
-			});
-		})()}
+		{const disks = $derived(
+			(() => {
+				if (!fetchedData?.diskInfo) return [];
+				return Object.entries(fetchedData.diskInfo).map(([key, value]) => {
+					const disk = value as any;
+					const total =
+						typeof disk.totalGb === 'string' ? parseFloat(disk.totalGb) : disk.totalGb || 0;
+					const used = typeof disk.usedGb === 'string' ? parseFloat(disk.usedGb) : disk.usedGb || 0;
+					const calculatedPercent = total > 0 ? (used / total) * 100 : 0;
+					const rawPercent =
+						typeof disk.usedPercentage === 'string'
+							? parseFloat(disk.usedPercentage)
+							: typeof disk.usedPercentage === 'number'
+								? disk.usedPercentage
+								: calculatedPercent;
+					const percent = Math.min(100, Math.max(0, rawPercent));
+					return {
+						key,
+						name: key === 'root' ? 'Root' : `${key.toUpperCase()}:`,
+						total: Math.max(0, total),
+						used: Math.max(0, used),
+						free: Math.max(0, total - used),
+						percent,
+						freePercent: Math.max(0, 100 - percent),
+						level: percent > 85 ? 'high' : percent > 70 ? 'medium' : 'low',
+						mountPoint: disk.mountPoint || '/',
+						filesystem: disk.filesystem || ''
+					};
+				});
+			})()
+		)}
 
-		{@const disk = disks.find((d) => d.key === activeDiskKey) || disks[0]}
+		{const disk = $derived(disks.find((d) => d.key === activeDiskKey) || disks[0])}
 
 		{#if disk}
 			<div

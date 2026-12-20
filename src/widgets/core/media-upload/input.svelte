@@ -42,8 +42,8 @@
 	import Badge from '@components/ui/badge.svelte';
 	import { flip } from 'svelte/animate';
 	import { untrack } from 'svelte';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
-	import { droppable } from '@thisux/sveltednd';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import { page } from '$app/state';
 	import type { FieldType } from './';
@@ -395,18 +395,20 @@
 </script>
 
 <div
-	class="min-h-30 rounded border-2 border-dashed border-surface-500/30 p-4 dark:border-surface-600"
-	class:!border-error-500={error}
+	class={[
+		'min-h-30 rounded border-2 border-dashed border-surface-500/30 p-4 dark:border-surface-600',
+		error && '!border-error-500'
+	]}
 >
 	{#if selectedFiles.length > 0}
 		<div
 			class="mb-4 grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-4"
-			use:droppable={{
+			{@attach attachDroppable<MediaFile>(() => ({
 				container: 'media-grid',
 				callbacks: { onDrop: handleMediaDrop },
-				direction: 'grid',
+				direction: 'grid' as const,
 				attributes: { dragOverClass: 'bg-secondary-200' }
-			}}
+			}))}
 			role="list"
 			aria-label={common_media_files()}
 		>
@@ -417,12 +419,12 @@
 					style="border-radius: var(--admin-radius-input, 0.25rem); touch-action: pan-y;"
 					data-file-id={file._id}
 					animate:flip
-					use:liftAndCarry={{
+					{@attach attachLiftAndCarry(() => ({
 						container: 'media-grid',
 						dragData: file,
 						handle: '.media-drag-handle',
 						keyboard: true
-					}}
+					}))}
 					role="listitem"
 					tabindex="0"
 				>
@@ -541,7 +543,8 @@
 			<div
 				class="flex h-full w-full overflow-hidden rounded-2xl border border-surface-500 bg-surface-500/10 shadow-2xl dark:bg-surface-900"
 			>
-				{#await loadMediaLibraryModal() then { default: MediaLibraryModal }}
+				<svelte:boundary>
+					{const { default: MediaLibraryModal } = await loadMediaLibraryModal()}
 					<MediaLibraryModal
 						standalone={true}
 						allowedTypes={(field.allowedTypes as string[] | undefined) ?? []}
@@ -552,14 +555,15 @@
 						onConfirm={handleMediaSelection}
 						onClose={closeMediaLibrary}
 					/>
-				{/await}
+				</svelte:boundary>
 			</div>
 		</div>
 	</Portal>
 {/if}
 
 {#if focalPointPluginEnabled && aspectPreviewFile}
-	{#await loadAspectPreviewModal() then { default: AspectPreviewModal }}
+	<svelte:boundary>
+		{const { default: AspectPreviewModal } = await loadAspectPreviewModal()}
 		<AspectPreviewModal
 			media={{
 				_id: aspectPreviewFile._id,
@@ -572,7 +576,7 @@
 				aspectPreviewFile = null;
 			}}
 		/>
-	{/await}
+	</svelte:boundary>
 {/if}
 
 <style>

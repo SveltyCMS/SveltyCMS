@@ -63,7 +63,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { SvelteDate, SvelteURLSearchParams } from 'svelte/reactivity';
-	import { draggable, droppable } from '@thisux/sveltednd';
+	import { attachDraggable, attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import AdminCard from '@components/admin-card.svelte';
 	import Badge from '@components/ui/badge.svelte';
@@ -674,18 +674,20 @@
 						{#each displayTableHeaders as header (header.id)}
 							<div
 								animate:flip={{ duration: 300 }}
-								use:draggable={{
+								{@attach attachDraggable(() => ({
 									container: 'columns',
 									dragData: header,
 									keyboard: true,
 									handle: '.column-drag-handle'
-								}}
-								use:droppable={{
+								}))}
+								{@attach attachDroppable(() => ({
 									container: 'columns',
-									callbacks: { onDrop: handleColumnDrop },
-									direction: 'horizontal',
+									callbacks: {
+										onDrop: (s) => handleColumnDrop(s as DragDropState<TableHeader>)
+									},
+									direction: 'horizontal' as const,
 									attributes: { dragOverClass: 'ring-2 ring-primary-500 scale-105' }
-								}}
+								}))}
 								data-header-id={header.id}
 								role="listitem"
 								class="inline-flex items-center rounded-lg border transition-all {header.visible
@@ -830,10 +832,9 @@
 							{#each displayTableHeaders.filter((h: TableHeader) => h.visible) as header (header.id)}
 								<td class={SMART_TABLE_TD} style={smartTable.getColumnWidthStyle(header.key)}>
 									{#if header.key === 'token'}
-										{@const tokenText =
-											typeof token.token === 'string' && token.token.length > 0
-												? token.token
-												: null}
+										{const tokenText = $derived(
+											typeof token.token === 'string' && token.token.length > 0 ? token.token : null
+										)}
 										<div class="flex items-center gap-2">
 											<code class="bg-(--admin-bg-card) px-2 py-1 rounded">
 												{#if tokenText}
@@ -883,8 +884,10 @@
 										{formatDate(token.createdAt)}
 									{:else if header.key === 'expiresAt'}
 										{#if token.expiresAt}
-											{@const daysLeft = Math.ceil(
-												(new Date(token.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+											{const daysLeft = $derived(
+												Math.ceil(
+													(new Date(token.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+												)
 											)}
 											<span
 												class={daysLeft < 7 && daysLeft > 0

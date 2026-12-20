@@ -499,7 +499,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 										data-testid="automation-trigger-types"
 									>
 										{#each [{ type: 'event', label: 'Event Hook', icon: 'mdi:flash-outline', desc: automation_trigger_event_desc() }, { type: 'schedule', label: 'Schedule', icon: 'mdi:clock-outline', desc: automation_trigger_schedule_desc() }, { type: 'manual', label: 'Manual', icon: 'mdi:gesture-tap', desc: automation_trigger_manual_desc() }] as triggerOption (triggerOption.type)}
-											{@const isSelected = flow.trigger.type === triggerOption.type}
+											{const isSelected = $derived(flow.trigger.type === triggerOption.type)}
 											<Button
 												variant="transparent"
 												aria-pressed={isSelected}
@@ -626,7 +626,8 @@ and preview/test functionality. Reuses TokenPicker patterns.
 
 					<!-- STEP 2: Operations (lazy: drag/drop + config forms stay out of the initial chunk) -->
 					{#if activeStep === 2}
-						{#await loadOperationChain() then { default: OperationChain }}
+						<svelte:boundary>
+							{const { default: OperationChain } = await loadOperationChain()}
 							<OperationChain
 								bind:operations={flow.operations}
 								{activeStep}
@@ -636,14 +637,15 @@ and preview/test functionality. Reuses TokenPicker patterns.
 								onMove={moveOperation}
 								onInsertToken={insertToken}
 							/>
-						{/await}
+						</svelte:boundary>
 					{/if}
 
 					<!-- STEP 3: Preview & Test (lazy: result renderer + token reference) -->
 					{#if activeStep === 3}
-						{#await loadPreviewTest() then { default: PreviewTest }}
+						<svelte:boundary>
+							{const { default: PreviewTest } = await loadPreviewTest()}
 							<PreviewTest {flow} {isNew} {isTesting} {testResult} onTest={testFlow} />
-						{/await}
+						</svelte:boundary>
 					{/if}
 				</AdminCard>
 

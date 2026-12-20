@@ -1023,13 +1023,14 @@ None (TreeView has its own keyboard navigation)
 	{/if}
 
 	{#if isCategoryModalOpen}
-		{#await loadModalCategory() then { default: ModalCategory }}
+		<svelte:boundary>
+			{const { default: ModalCategory } = await loadModalCategory()}
 			<ModalCategory
 				bind:open={isCategoryModalOpen}
 				existingCategory={editingCategory}
 				onresult={handleCategoryModalResult}
 			/>
-		{/await}
+		</svelte:boundary>
 	{/if}
 
 	<Slot name="collection_builder" />

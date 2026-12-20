@@ -352,24 +352,32 @@ before saving to the database.
 				<!-- Simulated Fields Form Grid -->
 				<form onsubmit={(e) => e.preventDefault()} class="grid grid-cols-12 gap-5">
 					{#each displayedItems as item, idx (item._dragId)}
-						{@const isVisible = evaluateCondition((item as any).showIf, sampleValues)}
+						{const isVisible = $derived(evaluateCondition((item as any).showIf, sampleValues))}
 						{#if isVisible}
-							{@const colSpan = getColSpanClass(item.width)}
-							{@const key = item.db_fieldName || `field_${item.id}`}
-							{@const placeholder = typeof item.placeholder === 'string' ? item.placeholder : ''}
-							{@const isRequired =
-								item.required || evaluateCondition((item as any).requiredIf, sampleValues)}
-							{@const currentSection = ((item as { section?: string }).section || '').trim()}
-							{@const prevSection =
+							{const colSpan = $derived(getColSpanClass(item.width))}
+							{const key = $derived(item.db_fieldName || `field_${item.id}`)}
+							{const placeholder = $derived(
+								typeof item.placeholder === 'string' ? item.placeholder : ''
+							)}
+							{const isRequired = $derived(
+								item.required || evaluateCondition((item as any).requiredIf, sampleValues)
+							)}
+							{const currentSection = $derived(
+								((item as { section?: string }).section || '').trim()
+							)}
+							{const prevSection = $derived(
 								idx > 0
 									? ((displayedItems[idx - 1] as { section?: string }).section || '').trim()
-									: ''}
-							{@const isNewSection = currentSection && currentSection !== prevSection}
-							{@const widgetKey = (
-								(item.widget as { key?: string })?.key ||
-								(item.widget as { Name?: string })?.Name ||
-								'input'
-							).toLowerCase()}
+									: ''
+							)}
+							{const isNewSection = $derived(currentSection && currentSection !== prevSection)}
+							{const widgetKey = $derived(
+								(
+									(item.widget as { key?: string })?.key ||
+									(item.widget as { Name?: string })?.Name ||
+									'input'
+								).toLowerCase()
+							)}
 
 							{#if isNewSection}
 								<div

@@ -77,7 +77,7 @@
 	}
 </script>
 
-<div class:hidden={!show} class="relative">
+<div class={['relative', !show && 'hidden']}>
 	<Button
 		variant="outline"
 		onclick={handleClick}

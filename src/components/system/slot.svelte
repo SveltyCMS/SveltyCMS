@@ -53,22 +53,26 @@
 <div class={inline ? 'contents' : 'slot-zone'} data-zone={name}>
 	{#each slots as slot (slot.id)}
 		<div class={inline ? 'contents' : 'slot-item mb-4 last:mb-0'}>
-			{#await componentLoader(slot)}
-				<div class="h-20 w-full animate-pulse rounded bg-(--admin-bg-card)"></div>
-			{:then Component}
+			<svelte:boundary>
+				<!-- svelte-ignore state_referenced_locally -- keyed by slot.id and memoized per slot -->
+				{const Component = await componentLoader(slot)}
 				{#if 'default' in Component}
 					<Component.default {...props} {...slot.props} />
 				{:else}
 					<Component {...props} {...slot.props} />
 				{/if}
-			{:catch error}
-				<div
-					class="rounded border border-error-500/50 bg-error-500/10 p-2 text-xs text-error-600 dark:bg-error-900/10 dark:text-error-500"
-				>
-					<strong>Slot Error ({slot.id}):</strong>
-					{error.message}
-				</div>
-			{/await}
+				{#snippet pending()}
+					<div class="h-20 w-full animate-pulse rounded bg-(--admin-bg-card)"></div>
+				{/snippet}
+				{#snippet failed(error)}
+					<div
+						class="rounded border border-error-500/50 bg-error-500/10 p-2 text-xs text-error-600 dark:bg-error-900/10 dark:text-error-500"
+					>
+						<strong>Slot Error ({slot.id}):</strong>
+						{error instanceof Error ? error.message : String(error)}
+					</div>
+				{/snippet}
+			</svelte:boundary>
 		</div>
 	{/each}
 </div>

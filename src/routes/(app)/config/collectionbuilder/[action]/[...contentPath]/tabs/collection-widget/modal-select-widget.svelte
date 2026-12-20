@@ -80,17 +80,20 @@
 		<!-- Grid -->
 		<div data-testid="select-widget-grid">
 			{#each ['Core', 'Custom', 'Marketplace'] as category (category)}
-				{@const categoryKeys =
+				{const categoryKeys = $derived(
 					category === 'Core'
 						? widgets.coreWidgets
 						: category === 'Custom'
 							? widgets.customWidgets
 							: category === 'Marketplace'
 								? widgets.marketplaceWidgets
-								: []}
+								: []
+				)}
 
-				{@const filteredKeys = categoryKeys.filter(
-					(key) => !searchTerm || key.toLowerCase().includes(searchTerm.toLowerCase())
+				{const filteredKeys = $derived(
+					categoryKeys.filter(
+						(key) => !searchTerm || key.toLowerCase().includes(searchTerm.toLowerCase())
+					)
 				)}
 
 				{#if filteredKeys.length > 0}

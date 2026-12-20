@@ -398,11 +398,11 @@ Features:
 						</tr>
 					{:else}
 						{#each data.logs as row, idx (row._id ?? `${row.timestamp}-${idx}`)}
-							{@const rowKey = row._id ?? `${row.timestamp}-${idx}`}
-							{@const diffs = extractFieldDiffs(row.details)}
-							{@const extraDetails = getRemainingDetails(row.details)}
-							{@const hasDetails = diffs.length > 0 || extraDetails !== null}
-							{@const isExpanded = Boolean(expandedRows[rowKey])}
+							{const rowKey = $derived(row._id ?? `${row.timestamp}-${idx}`)}
+							{const diffs = $derived(extractFieldDiffs(row.details))}
+							{const extraDetails = $derived(getRemainingDetails(row.details))}
+							{const hasDetails = $derived(diffs.length > 0 || extraDetails !== null)}
+							{const isExpanded = $derived(Boolean(expandedRows[rowKey]))}
 							<tr class="hover:bg-surface-500/10">
 								<td
 									class="whitespace-nowrap px-4 py-3 text-xs text-surface-600 dark:text-surface-400"

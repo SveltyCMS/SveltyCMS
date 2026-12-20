@@ -239,7 +239,7 @@
 				<!-- Mobile card list -->
 				<div class="md:hidden divide-y divide-surface-200 dark:divide-surface-700/60">
 					{#each tenants as tenant (tenant._id)}
-						{@const id = String(tenant._id)}
+						{const id = $derived(String(tenant._id))}
 						<div class="p-3.5 space-y-2.5">
 							<div class="flex items-start justify-between gap-2">
 								<div class="min-w-0">
@@ -336,7 +336,7 @@
 						</thead>
 						<tbody>
 							{#each tenants as tenant (tenant._id)}
-								{@const id = String(tenant._id)}
+								{const id = $derived(String(tenant._id))}
 								<tr
 									class="border-t border-surface-100 text-(--admin-text-muted) dark:border-surface-500/40 {SMART_TABLE_ROW_HOVER}"
 								>

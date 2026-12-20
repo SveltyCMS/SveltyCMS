@@ -66,8 +66,8 @@ vi.mock("@src/stores/widget-store.svelte", widgetStoreMock);
 vi.mock("@src/stores/widget-store.svelte.ts", widgetStoreMock);
 
 const dnd = vi.hoisted(() => ({
-  draggable: vi.fn((_node: unknown, _params?: unknown) => ({ destroy() {} })),
-  droppable: vi.fn((_node: unknown, _params?: unknown) => ({ destroy() {} })),
+  attachDraggable: vi.fn((_getOptions?: () => unknown) => (_node: unknown) => () => {}),
+  attachDroppable: vi.fn((_getOptions?: () => unknown) => (_node: unknown) => () => {}),
 }));
 
 vi.mock("@thisux/sveltednd", () => dnd);
@@ -187,8 +187,8 @@ beforeEach(() => {
   modal.trigger.mockReset();
   modal.close.mockReset();
   modal.active = { component: (() => {}) as never, props: {} };
-  dnd.draggable.mockClear();
-  dnd.droppable.mockClear();
+  dnd.attachDraggable.mockClear();
+  dnd.attachDroppable.mockClear();
 });
 
 afterEach(() => {
@@ -503,9 +503,9 @@ describe("collection field list", () => {
       expect(titleRow).toBeDefined();
       expect(bodyRow).toBeDefined();
 
-      const dropParams = dnd.droppable.mock.calls[0]?.[1] as
-        | { callbacks: { onDrop: (state: DropState) => void } }
-        | undefined;
+      const dropParams = (
+        dnd.attachDroppable.mock.calls[0]?.[0] as (() => unknown) | undefined
+      )?.() as { callbacks: { onDrop: (state: DropState) => void } } | undefined;
       expect(dropParams).toBeDefined();
 
       dropParams!.callbacks.onDrop({

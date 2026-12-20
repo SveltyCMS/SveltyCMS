@@ -68,8 +68,10 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 		{#each annotateTools as tool (tool.id)}
 			<button
 				type="button"
-				class="annotate-mobile-pill annotate-mobile-tool-pill"
-				class:annotate-mobile-pill-active={currentTool === tool.id}
+				class={[
+					'annotate-mobile-pill annotate-mobile-tool-pill',
+					currentTool === tool.id && 'annotate-mobile-pill-active'
+				]}
 				onclick={() => onSetTool(currentTool === tool.id ? null : tool.id)}
 				aria-label={tool.label}
 				aria-pressed={currentTool === tool.id}
@@ -84,8 +86,10 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 		{#each strokePresets as color (color)}
 			<button
 				type="button"
-				class="annotate-mobile-swatch-btn"
-				class:annotate-mobile-swatch-btn-active={strokeColor.toLowerCase() === color}
+				class={[
+					'annotate-mobile-swatch-btn',
+					strokeColor.toLowerCase() === color && 'annotate-mobile-swatch-btn-active'
+				]}
 				style:--swatch-color={color}
 				onclick={() => onStrokeColorChange(color)}
 				aria-label="Stroke color {color}"
@@ -94,8 +98,10 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 		{/each}
 		<button
 			type="button"
-			class="annotate-mobile-swatch-btn annotate-mobile-swatch-btn-custom"
-			class:annotate-mobile-swatch-btn-active={!isStrokePreset(strokeColor)}
+			class={[
+				'annotate-mobile-swatch-btn annotate-mobile-swatch-btn-custom',
+				!isStrokePreset(strokeColor) && 'annotate-mobile-swatch-btn-active'
+			]}
 			style:--swatch-color={isStrokePreset(strokeColor) ? 'transparent' : strokeColor}
 			onclick={openStrokePicker}
 			aria-label="Custom stroke color"
@@ -109,9 +115,11 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 		{#each fillPresets as color (color)}
 			<button
 				type="button"
-				class="annotate-mobile-swatch-btn"
-				class:annotate-mobile-swatch-btn-transparent={color === 'transparent'}
-				class:annotate-mobile-swatch-btn-active={fillColor.toLowerCase() === color}
+				class={[
+					'annotate-mobile-swatch-btn',
+					color === 'transparent' && 'annotate-mobile-swatch-btn-transparent',
+					fillColor.toLowerCase() === color && 'annotate-mobile-swatch-btn-active'
+				]}
 				style:--swatch-color={fillSwatchStyle(color)}
 				onclick={() => onFillColorChange(color)}
 				aria-label="Fill color {color === 'transparent' ? 'none' : color}"
@@ -120,8 +128,10 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 		{/each}
 		<button
 			type="button"
-			class="annotate-mobile-swatch-btn annotate-mobile-swatch-btn-custom"
-			class:annotate-mobile-swatch-btn-active={!isFillPreset(fillColor)}
+			class={[
+				'annotate-mobile-swatch-btn annotate-mobile-swatch-btn-custom',
+				!isFillPreset(fillColor) && 'annotate-mobile-swatch-btn-active'
+			]}
 			style:--swatch-color={isFillPreset(fillColor) ? 'transparent' : fillColor}
 			onclick={openFillPicker}
 			aria-label="Custom fill color"
@@ -133,8 +143,10 @@ Mobile annotate controls — single centered scroll strip; preset swatches + cus
 
 		<button
 			type="button"
-			class="annotate-mobile-pill annotate-mobile-delete-pill"
-			class:annotate-mobile-pill-disabled={!hasSelection}
+			class={[
+				'annotate-mobile-pill annotate-mobile-delete-pill',
+				!hasSelection && 'annotate-mobile-pill-disabled'
+			]}
 			onclick={() => onDeleteAnnotation?.()}
 			disabled={!hasSelection || !onDeleteAnnotation}
 			aria-label="Delete selected annotation"

@@ -14,7 +14,8 @@
 #
 # POLICY: enforced — there is no opt-out environment variable.
 # Flags:
-#   PREPUSH_FULL=1       Also run DB parity, E2E gate, and Deploy Backdoor Probe
+#   PREPUSH_FULL=1       Also run DB parity, E2E gate, Deploy Backdoor Probe, and all scoped steps
+#   PERF_GUARD=1         Opt in to the local competitive workload perf guard
 #   --only-failures      Skip build, re-run only previously failed suites via test:smart
 #   SKIP_DB_PARITY=true  Skip the adapter parity step (when PREPUSH_FULL=1)
 #   SKIP_E2E_SMOKE=true  Skip the Chromium smoke gate (when PREPUSH_FULL=1)
@@ -238,15 +239,29 @@ if run "🛡️  Database safety" pm_run scripts/check/check-test-db-safety.ts; 
   OK=$((OK + 1))
 fi
 
+# Step 2 — Production build, integration, bundle size, and probes.
+# Skip these on test-only/docs-only pushes; CI runs the full matrix.
+BUILD_PATHS='^(src/|vite\.config|svelte\.config|package\.json|bun\.lock|config/|scripts/security/)'
+NEED_BUILD=false
+if [ "${PREPUSH_FULL:-0}" = "1" ] || has_push_changes "$BUILD_PATHS"; then
+  NEED_BUILD=true
+fi
+
 # Step 2 — Production build (mirrors CI build job; smart-reuses fresh 4-adapter build)
-if run "🏗️  Build (4 adapters)" pm_run scripts/runs/integration-harness.ts --ensure-build; then
+if [ "$NEED_BUILD" = false ]; then
+  info "No build-relevant paths changed — skipping build (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif run "🏗️  Build (4 adapters)" pm_run scripts/runs/integration-harness.ts --ensure-build; then
   OK=$((OK + 1))
 fi
 
 # Step 2a — SQLite integration tests (diff-scoped). The harness build above is
 # the prerequisite; `--diff` runs only suites mapped from changed files and
 # falls back to the full suite when none are affected.
-if gate_cached "integration@${DIFF_SCOPE}"; then
+if [ "$NEED_BUILD" = false ]; then
+  info "No build-relevant paths changed — skipping SQLite integration (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif gate_cached "integration@${DIFF_SCOPE}"; then
   info "SQLite integration already passed for this tree + diff base — skipping"
   OK=$((OK + 1))
 elif run "🗄️  Integration tests (SQLite, diff)" pm_run scripts/runs/run-integration.ts --no-build --diff; then
@@ -257,24 +272,27 @@ fi
 # Step 2b — Bundle size gate. Must run before the deploy probe: that probe
 # rebuilds `build/` in deploy mode and rewrites `.svelte-kit/output`, which
 # made this scan race a missing chunk when the two overlapped.
-if run "📦  Bundle size gate" pm_run scripts/check/check-bundle-size.ts; then
+if [ "$NEED_BUILD" = false ]; then
+  info "No build-relevant paths changed — skipping bundle size gate (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif run "📦  Bundle size gate" pm_run scripts/check/check-bundle-size.ts; then
   OK=$((OK + 1))
 fi
 
 # Step 2b2 — Performance regression guard (competitive workload replica).
-# Same protocol as the external harness at a smaller scale. Compares warm RPS
-# per workload with the machine-local baseline and fails on a drop above
-# PERF_GUARD_MAX_DROP_PCT (default 20%). Runs only when performance-sensitive
-# paths changed. The first run on a machine records the baseline; re-record
-# after an intentional change with BENCH_SAVE_BASELINE=1.
-if has_push_changes '^(src/(databases|hooks|routes/api|services|utils|stores)/|src/hooks\.server\.ts|tests/benchmarks/(competitive-workload-replica|modules)/?)'; then
-  TOTAL=$((TOTAL + 1))
-  if run "⚡  Perf guard (competitive replica)" env \
-    CI=false BENCHMARK_RECORD=0 \
-    BENCH_DOCS="${PERF_GUARD_DOCS:-1000}" BENCH_ROUNDS="${PERF_GUARD_ROUNDS:-3}" \
-    BENCH_GUARD_MAX_DROP_PCT="${PERF_GUARD_MAX_DROP_PCT:-20}" BENCH_SCALE_GUARD=1 \
-    bun test tests/benchmarks/competitive-workload-replica.test.ts; then
-    OK=$((OK + 1))
+# Opt-in locally (PREPUSH_FULL=1 or PERF_GUARD=1); CI runs the dedicated bench
+# gate on every push/PR. Compares warm RPS per workload with the machine-local
+# baseline and fails on a drop above PERF_GUARD_MAX_DROP_PCT (default 20%).
+if [ "${PREPUSH_FULL:-0}" = "1" ] || [ "${PERF_GUARD:-0}" = "1" ]; then
+  if has_push_changes '^(src/(databases|hooks|routes/api|services|utils|stores)/|src/hooks\.server\.ts|tests/benchmarks/(competitive-workload-replica|modules)/?)'; then
+    TOTAL=$((TOTAL + 1))
+    if run "⚡  Perf guard (competitive replica)" env \
+      CI=false BENCHMARK_RECORD=0 \
+      BENCH_DOCS="${PERF_GUARD_DOCS:-1000}" BENCH_ROUNDS="${PERF_GUARD_ROUNDS:-3}" \
+      BENCH_GUARD_MAX_DROP_PCT="${PERF_GUARD_MAX_DROP_PCT:-20}" BENCH_SCALE_GUARD=1 \
+      bun test tests/benchmarks/competitive-workload-replica.test.ts; then
+      OK=$((OK + 1))
+    fi
   fi
 fi
 
@@ -284,7 +302,10 @@ fi
 # nothing but the completed build/ and none of them binds a port, so they
 # overlap instead of paying four process/boot latencies in series
 # (measured serially: ~84s; parallel: the slowest probe).
-if gate_cached probes; then
+if [ "$NEED_BUILD" = false ]; then
+  info "No build-relevant paths changed — skipping build & security probes (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif gate_cached probes; then
   info "Build & security probes already passed for this tree — skipping"
   OK=$((OK + 1))
 elif run "🔐  Build & security probes (4 parallel)" pm_run scripts/runs/run-probe-group.ts; then
@@ -338,7 +359,11 @@ elif run "🧪  Unit tests (changed paths)" pm_run test:unit:changed; then
 fi
 
 # Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
-if gate_cached tenant; then
+TENANT_PATHS='^(src/(databases|hooks|services|routes/api|utils/security)/|tests/unit/multi-tenancy/|package\.json|bun\.lock)'
+if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$TENANT_PATHS"; then
+  info "No backend/tenancy paths changed — skipping tenant isolation tests (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif gate_cached tenant; then
   info "Tenant isolation tests already passed for this tree — skipping"
   OK=$((OK + 1))
 elif run "🏢  Tenant isolation tests" pm_run test:tenant; then
@@ -351,11 +376,11 @@ fi
 # CI runs these under a different reporter, and a suite can be 100 % green and
 # still exit 1 on unhandled errors (jsdom teardown, icon timers, leaked
 # promises) or coverage floor regressions. Run the same commands before push.
-# Coverage only matters when what it instruments (src), the suites that cover
-# it (tests) or the coverage config changed. A tooling/docs push reuses the last
-# green coverage run — the plain suite already ran at commit time.
-if ! has_push_changes '^(src/|tests/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock|scripts/test/(check-coverage-budget\.ts|coverage-budget\.json))'; then
-  info "No instrumented source or coverage config changed — skipping coverage"
+# Scope P0 coverage and component interactions to the paths they exercise;
+# PREPUSH_FULL=1 forces both and CI runs the full matrix.
+COVERAGE_P0_PATHS='^(src/(databases/auth|hooks|utils/security|routes/api)/|scripts/test/(check-coverage-budget\.ts|coverage-budget\.json)|vitest\.config\.ts|package\.json|bun\.lock)'
+if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$COVERAGE_P0_PATHS"; then
+  info "No P0-covered paths changed — skipping P0 coverage (PREPUSH_FULL=1 to force)"
   OK=$((OK + 1))
 elif gate_cached coverage; then
   info "Coverage already passed for this tree — skipping"
@@ -364,7 +389,11 @@ elif run "🧪  Unit coverage + budget (P0 fast)" pm_run test:coverage:p0; then
   OK=$((OK + 1))
   record_gate coverage
 fi
-if gate_cached components; then
+COMPONENT_PATHS='^(src/(components|routes|widgets|stores)/|tests/unit/components/|vitest\.dom\.config\.ts|package\.json|bun\.lock)|\.svelte(\.ts)?$'
+if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$COMPONENT_PATHS"; then
+  info "No UI/component paths changed — skipping component interactions (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif gate_cached components; then
   info "Component interactions already passed for this tree — skipping"
   OK=$((OK + 1))
 elif run "🧩  Component interactions (CI parity)" pm_run test:unit:components; then

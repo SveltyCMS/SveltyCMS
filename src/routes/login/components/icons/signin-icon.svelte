@@ -32,10 +32,12 @@
 </script>
 
 <div
-	class="icon dark:text-dark absolute inset-x-0 top-1/2 mx-auto w-max -translate-y-1/2 transition-all duration-300"
-	class:hide={!show}
-	class:pointer-events-none={!show || disabled}
-	class:opacity-50={disabled}
+	class={[
+		'icon dark:text-dark absolute inset-x-0 top-1/2 mx-auto w-max -translate-y-1/2 transition-all duration-300',
+		!show && 'hide',
+		(!show || disabled) && 'pointer-events-none',
+		disabled && 'opacity-50'
+	]}
 >
 	<div
 		onclick={handleClick}

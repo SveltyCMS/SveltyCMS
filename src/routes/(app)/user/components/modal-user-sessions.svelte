@@ -290,7 +290,7 @@ Features:
 			</div>
 		{:else}
 			{#each sessions as s (s._id || s.id)}
-				{@const info = parseDevice(s.userAgent)}
+				{const info = $derived(parseDevice(s.userAgent))}
 				<div
 					class="flex items-center justify-between gap-3 rounded-lg border border-surface-500/20 bg-surface-500/10 p-3 transition-colors hover:bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-800/40 dark:hover:bg-surface-800/80"
 				>

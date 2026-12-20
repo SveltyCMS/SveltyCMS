@@ -866,14 +866,15 @@ This page dynamically switches between List views and Field editors based on the
 		</div>
 	{:else if effectiveMode === 'view' || effectiveMode === 'modify'}
 		<!-- EntryList updates in place across collections; it swaps its per-collection state itself. -->
-		{@const listMetrics =
+		{const listMetrics = $derived(
 			(data?.listMetrics as {
 				count: number;
 				hitRate: number;
 				p50Ms: number;
 				p95Ms: number;
 				avgMs: number;
-			} | null) ?? null}
+			} | null) ?? null
+		)}
 		<EntryList
 			collection={activeCollection}
 			{entries}
@@ -884,14 +885,15 @@ This page dynamically switches between List views and Field editors based on the
 			canCreate={data.canCreate ?? false}
 		/>
 	{:else if ['edit', 'create'].includes(effectiveMode)}
-		{@const activeEntryId = String(collections.activeValue?._id || urlEditParam || '')}
+		{const activeEntryId = $derived(String(collections.activeValue?._id || urlEditParam || ''))}
 		<div
 			id="fields_container"
 			class="fields flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-visible"
 		>
 			{#if resumeDraft}
-				{@const activeResume = resumeDraft}
-				{#await loadDraftResumeBanner() then { default: DraftResumeBanner }}
+				{const activeResume = $derived(resumeDraft)}
+				<svelte:boundary>
+					{const { default: DraftResumeBanner } = await loadDraftResumeBanner()}
 					<div class="mb-3 shrink-0">
 						<DraftResumeBanner
 							updatedAt={activeResume.draft.updatedAt}
@@ -901,7 +903,8 @@ This page dynamically switches between List views and Field editors based on the
 							onDiscard={discardResumeDraft}
 						/>
 					</div>
-				{/await}
+					{#snippet pending()}{/snippet}
+				</svelte:boundary>
 			{/if}
 			{#if isLockedUnderReview && effectiveMode === 'edit'}
 				<div
@@ -915,7 +918,8 @@ This page dynamically switches between List views and Field editors based on the
 				</div>
 			{/if}
 			{#if isReadOnly && isReviewMode && effectiveMode === 'edit' && activeEntryId}
-				{#await loadReviewDiffPanel() then { default: ReviewDiffPanel }}
+				<svelte:boundary>
+					{const { default: ReviewDiffPanel } = await loadReviewDiffPanel()}
 					<div class="mb-3 shrink-0">
 						<ReviewDiffPanel
 							fields={activeCollection.fields}
@@ -924,17 +928,21 @@ This page dynamically switches between List views and Field editors based on the
 							contentLanguage={serverContentLanguage}
 						/>
 					</div>
-				{/await}
+					{#snippet pending()}{/snippet}
+				</svelte:boundary>
 			{/if}
 			{#if effectiveMode === 'edit' && activeEntryId}
-				{#await loadWorkflowActions() then { default: WorkflowActions }}
+				<svelte:boundary>
+					{const { default: WorkflowActions } = await loadWorkflowActions()}
 					<div class="mb-3 shrink-0">
 						<WorkflowActions collectionId={activeCollection._id!} entryId={activeEntryId} />
 					</div>
-				{/await}
+					{#snippet pending()}{/snippet}
+				</svelte:boundary>
 			{/if}
 			<!-- Pass the server-loaded data directly as props -->
-			{#await loadFieldsEditor() then { default: Fields }}
+			<svelte:boundary>
+				{const { default: Fields } = await loadFieldsEditor()}
 				{#if isReadOnly}
 					<fieldset disabled class="contents">
 						<Fields
@@ -952,7 +960,8 @@ This page dynamically switches between List views and Field editors based on the
 						contentLanguage={serverContentLanguage}
 					/>
 				{/if}
-			{/await}
+				{#snippet pending()}{/snippet}
+			</svelte:boundary>
 		</div>
 	{/if}
 </div>

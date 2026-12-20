@@ -311,9 +311,8 @@
 					<div class="p-1.5 sm:p-2">
 						{#if currentTab === '3'}
 							<svelte:boundary>
-								{#await loadWebsiteTokens() then { default: WebsiteTokens }}
-									<WebsiteTokens permissions={page.data.permissions} />
-								{/await}
+								{const { default: WebsiteTokens } = await loadWebsiteTokens()}
+								<WebsiteTokens permissions={page.data.permissions} />
 								{#snippet failed(_error, reset)}
 									<div
 										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
@@ -333,9 +332,8 @@
 					<div class="p-1.5 sm:p-2">
 						{#if currentTab === '4'}
 							<svelte:boundary>
-								{#await loadSsoProviders() then { default: SsoProviders }}
-									<SsoProviders availableRoles={rolesData} />
-								{/await}
+								{const { default: SsoProviders } = await loadSsoProviders()}
+								<SsoProviders availableRoles={rolesData} />
 								{#snippet failed(_error, reset)}
 									<div
 										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"
@@ -355,9 +353,8 @@
 					<div class="p-1.5 sm:p-2">
 						{#if currentTab === '5'}
 							<svelte:boundary>
-								{#await loadAccessMatrix() then { default: AccessMatrix }}
-									<AccessMatrix roleData={rolesData} {setRoleData} />
-								{/await}
+								{const { default: AccessMatrix } = await loadAccessMatrix()}
+								<AccessMatrix roleData={rolesData} {setRoleData} />
 								{#snippet failed(_error, reset)}
 									<div
 										class="flex flex-col items-center justify-center gap-3 rounded-lg border border-error-500/30 bg-error-500/10 p-6 text-center"

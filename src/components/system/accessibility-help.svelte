@@ -7,7 +7,6 @@
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
 	import { onMount } from 'svelte';
-	import type { ActionReturn } from 'svelte/action';
 
 	interface Props {
 		close?: () => void;
@@ -34,8 +33,8 @@
 		{ key: 'Arrow Keys', desc: 'Navigate within components' }
 	];
 
-	// Focus Trap Action
-	function focusTrap(node: HTMLElement): ActionReturn {
+	// Focus Trap Attachment
+	function focusTrap(node: HTMLElement) {
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === 'Tab') {
 				const focusableElements = node.querySelectorAll(
@@ -58,10 +57,8 @@
 		};
 
 		node.addEventListener('keydown', handleKeyDown);
-		return {
-			destroy() {
-				node.removeEventListener('keydown', handleKeyDown);
-			}
+		return () => {
+			node.removeEventListener('keydown', handleKeyDown);
 		};
 	}
 
@@ -83,7 +80,7 @@
 	aria-describedby="a11y-dialog-desc"
 	class="max-h-[80vh] cursor-auto space-y-6 overflow-y-auto p-4 sm:p-6"
 	bind:this={dialogRef}
-	use:focusTrap
+	{@attach focusTrap}
 	tabindex="-1"
 >
 	<h2 id="a11y-dialog-title" class="sr-only">Accessibility Help</h2>

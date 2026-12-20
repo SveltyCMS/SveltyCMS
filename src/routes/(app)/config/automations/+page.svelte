@@ -364,7 +364,7 @@ Lists all configured workflow automations with status, trigger, and operation su
 				<div class="grid gap-4">
 					{#each filteredFlows as flow (flow.id)}
 						<div
-							class:opacity-50={!flow.active}
+							class={[!flow.active && 'opacity-50']}
 							transition:slide
 							data-testid={`automation-card-${flow.id}`}
 							data-automation-name={flow.name}
@@ -388,19 +388,19 @@ Lists all configured workflow automations with status, trigger, and operation su
 									<!-- Icon & Status -->
 									<div class="flex items-center gap-3 flex-1 min-w-0">
 										<div
-											class="shrink-0 w-10 h-10 rounded flex items-center justify-center {flow.active
-												? 'bg-primary-500/10'
-												: ''}"
-											class:dark:bg-primary-900={flow.active}
-											class:bg-surface-200={!flow.active}
-											class:dark:bg-surface-700={!flow.active}
+											class={[
+												'shrink-0 w-10 h-10 rounded flex items-center justify-center',
+												flow.active
+													? 'bg-primary-500/10 dark:bg-primary-900'
+													: 'bg-surface-200 dark:bg-surface-700'
+											]}
 										>
 											<iconify-icon
 												icon={getTriggerIcon(flow)}
-												class="text-xl"
-												class:text-tertiary-600={flow.active}
-												class:dark:text-primary-600={flow.active}
-												class:dark:text-primary-500={flow.active}
+												class={[
+													'text-xl',
+													flow.active && 'text-tertiary-600 dark:text-primary-500'
+												]}
 											></iconify-icon>
 										</div>
 

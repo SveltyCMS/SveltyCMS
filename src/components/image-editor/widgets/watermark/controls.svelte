@@ -204,8 +204,10 @@ Pintura-style watermark bottom dock controls.
 					{#each sizePresets as preset (preset.value)}
 						<button
 							type="button"
-							class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-							class:editor-pill-active={Math.abs(currentSize - preset.value) < 5}
+							class={[
+								'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+								Math.abs(currentSize - preset.value) < 5 && 'editor-pill-active'
+							]}
 							onclick={() => onSizeChange(preset.value)}
 							title="{preset.label} ({preset.value}%)"
 						>
@@ -217,8 +219,10 @@ Pintura-style watermark bottom dock controls.
 				{#if onTileToggle}
 					<button
 						type="button"
-						class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-						class:editor-pill-active={isTiled}
+						class={[
+							'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+							isTiled && 'editor-pill-active'
+						]}
 						onclick={onTileToggle}
 						title="Tile watermark"
 						aria-label="Tile watermark across image"

@@ -172,8 +172,8 @@
 	onDataLoaded={handleDataLoaded}
 >
 	{#snippet children({ data })}
-		{@const healthData = data as HealthData | null}
-		{@const components = healthData?.components || {}}
+		{const healthData = $derived(data as HealthData | null)}
+		{const components = $derived(healthData?.components || {})}
 
 		{#if !healthData}
 			<div class="flex h-full items-center justify-center">
@@ -271,8 +271,8 @@
 						<!-- Services Cards Feed -->
 						<div class="flex-1 overflow-y-auto pe-1 space-y-2 custom-scroll max-h-55">
 							{#each Object.entries(components) as [name, service] (name)}
-								{@const latency = service.performance?.latency}
-								{@const history = latencyHistory[name] || []}
+								{const latency = $derived(service.performance?.latency)}
+								{const history = $derived(latencyHistory[name] || [])}
 								<div
 									class="rounded-2xl bg-surface-500/10 dark:bg-surface-800/40 p-3 border border-(--admin-border-default) flex items-center justify-between gap-3"
 								>
@@ -303,14 +303,20 @@
 									<div class="flex items-center gap-3">
 										<!-- Mini SVG Latency Sparkline inside card -->
 										{#if history.length > 1}
-											{@const maxVal = Math.max(...history, 50)}
-											{@const points = history.map((val, i) => ({
-												x: (i / Math.max(1, history.length - 1)) * 40,
-												y: 14 - (val / maxVal) * 12
-											}))}
-											{@const linePath = points
-												.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
-												.join(' ')}
+											{const maxVal = $derived(Math.max(...history, 50))}
+											{const points = $derived(
+												history.map((val, i) => ({
+													x: (i / Math.max(1, history.length - 1)) * 40,
+													y: 14 - (val / maxVal) * 12
+												}))
+											)}
+											{const linePath = $derived(
+												points
+													.map(
+														(p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`
+													)
+													.join(' ')
+											)}
 											<Tooltip
 												title={dashboard_health_latency_trend()}
 												positioning={{ placement: 'top' }}

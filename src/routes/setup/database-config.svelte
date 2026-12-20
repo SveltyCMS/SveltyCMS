@@ -896,9 +896,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 	     never show "connection OK" while Next is disabled (SV-018). -->
 	{#if wizard.lastDbTestResult && !setupStore.dbConfigChangedSinceTest && (wizard.dbTestPassed ? Boolean(wizard.successMessage) : Boolean(wizard.errorMessage))}
 		<div
-			class="mt-6 flex flex-col rounded border-s-4 p-0 text-sm overflow-hidden"
-			class:border-primary-500={!!wizard.successMessage}
-			class:border-error-500={!!wizard.errorMessage}
+			class={[
+				'mt-6 flex flex-col rounded border-s-4 p-0 text-sm overflow-hidden',
+				wizard.successMessage && 'border-primary-500',
+				wizard.errorMessage && 'border-error-500'
+			]}
 			aria-live="polite"
 			aria-atomic="true"
 		>

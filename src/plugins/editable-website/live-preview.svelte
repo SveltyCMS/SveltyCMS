@@ -713,8 +713,10 @@
 			{#if autoSaveEnabled}
 				<span>·</span>
 				<span
-					class:text-error-500={autoSaveStatus === 'error'}
-					class:text-success-500={autoSaveStatus === 'saved'}
+					class={[
+						autoSaveStatus === 'error' && 'text-error-500',
+						autoSaveStatus === 'saved' && 'text-success-500'
+					]}
 				>
 					{autoSaveStatus === 'saving'
 						? 'Saving…'

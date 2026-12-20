@@ -65,8 +65,7 @@ Mobile crop controls — compact aspect/shape strips; no x/y/w/h or rotate/flip 
 		{#each aspectPresets as preset, i (preset.label)}
 			<button
 				type="button"
-				class="crop-mobile-pill"
-				class:crop-mobile-pill-active={activePreset === i}
+				class={['crop-mobile-pill', activePreset === i && 'crop-mobile-pill-active']}
 				onclick={() => selectPreset(preset, i)}
 				aria-label="Aspect ratio {preset.label}"
 				aria-pressed={activePreset === i}
@@ -80,8 +79,7 @@ Mobile crop controls — compact aspect/shape strips; no x/y/w/h or rotate/flip 
 		{#each shapePresets as shape (shape.id)}
 			<button
 				type="button"
-				class="crop-mobile-pill"
-				class:crop-mobile-pill-active={isShapeActive(shape.id)}
+				class={['crop-mobile-pill', isShapeActive(shape.id) && 'crop-mobile-pill-active']}
 				onclick={() => onCropShapeChange(shape.id)}
 				aria-label={shape.label}
 				aria-pressed={isShapeActive(shape.id)}

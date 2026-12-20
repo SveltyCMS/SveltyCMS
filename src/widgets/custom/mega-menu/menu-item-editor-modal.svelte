@@ -93,19 +93,20 @@ menu item at a specific level. Uses the standard widget loading system.
 		{#if meta.fields && meta.fields.length > 0}
 			<div class="grid grid-cols-1 gap-6">
 				{#each meta.fields as field (getFieldName(field))}
-					{@const fieldName = getFieldName(field)}
-					{@const widgetName = field.widget?.Name || ''}
-					{@const widgetLoader = getWidgetLoader(widgetName)}
+					{const fieldName = $derived(getFieldName(field))}
+					{const widgetName = $derived(field.widget?.Name || '')}
+					{const widgetLoader = $derived(getWidgetLoader(widgetName))}
 
 					<div class="field-wrapper">
 						{#if widgetLoader}
-							{#await loadWidgetLoader() then { default: WidgetLoader }}
+							<svelte:boundary>
+								{const { default: WidgetLoader } = await loadWidgetLoader()}
 								<WidgetLoader
 									loader={widgetLoader}
 									{field}
 									bind:value={meta.item._fields[fieldName]}
 								/>
-							{/await}
+							</svelte:boundary>
 						{:else}
 							<div
 								class="p-4 bg-error-500/10 dark:bg-error-900/20 border border-error-500/30 dark:border-error-500/40 rounded text-error-600 dark:text-error-500 flex items-center gap-3"

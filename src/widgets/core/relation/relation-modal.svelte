@@ -214,9 +214,9 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 		{:else}
 			<div class="grid grid-cols-1 gap-2 p-1">
 				{#each filteredEntries as entry (entry._id || entry.id)}
-					{@const id = entry._id || entry.id || ''}
-					{@const idStr = String(id)}
-					{@const isSelected = selected.has(idStr)}
+					{const id = $derived(entry._id || entry.id || '')}
+					{const idStr = $derived(String(id))}
+					{const isSelected = $derived(selected.has(idStr))}
 					<Button
 						variant="outline"
 						type="button"
@@ -235,7 +235,7 @@ Optimized with Svelte 5 runes for sub-millisecond reactivity.
 
 						<div class="flex flex-col overflow-hidden">
 							<span class="truncate font-medium">{entry[displayField] || idStr}</span>
-							<span class="truncate text-xs opacity-50 font-mono" class:text-white={isSelected}>
+							<span class={['truncate text-xs opacity-50 font-mono', isSelected && 'text-white']}>
 								{idStr}
 							</span>
 						</div>

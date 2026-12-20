@@ -399,7 +399,7 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 </AdminPageShell>
 
 {#if showModal && editingWebhook}
-	{@const activeWebhook = editingWebhook}
+	{const activeWebhook = $derived(editingWebhook)}
 	<div
 		class="fixed inset-0 z-1000 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
 		transition:fade

@@ -100,8 +100,10 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const analytics = ((data as { success?: boolean; data?: MediaAnalytics })?.data ??
-			data) as MediaAnalytics | null}
+		{const analytics = $derived(
+			((data as { success?: boolean; data?: MediaAnalytics })?.data ??
+				data) as MediaAnalytics | null
+		)}
 
 		{#if !analytics?.total}
 			<div class="flex h-full flex-col items-center justify-center text-center">

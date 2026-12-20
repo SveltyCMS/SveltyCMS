@@ -149,7 +149,7 @@ Advanced icon picker with search, pagination, and favorites.
 		return icons.slice(0, visibleLimit);
 	});
 
-	// Intersection Observer Action for Infinite Scroll
+	// Intersection Observer Attachment for Infinite Scroll
 	function intersectionObserverAction(node: HTMLElement) {
 		const observer = new IntersectionObserver((entries) => {
 			if (entries[0].isIntersecting) {
@@ -159,10 +159,8 @@ Advanced icon picker with search, pagination, and favorites.
 
 		observer.observe(node);
 
-		return {
-			destroy() {
-				observer.disconnect();
-			}
+		return () => {
+			observer.disconnect();
 		};
 	}
 
@@ -797,8 +795,10 @@ Advanced icon picker with search, pagination, and favorites.
 						in:fade={{ duration: prefersReducedMotion ? 0 : 300 }}
 					>
 						{#each displayIcons as icon, index (icon)}
-							{@const fullIconName = icon.includes(':') ? icon : `${selectedLibrary}:${icon}`}
-							{@const isSelectedIcon = iconselected === fullIconName}
+							{const fullIconName = $derived(
+								icon.includes(':') ? icon : `${selectedLibrary}:${icon}`
+							)}
+							{const isSelectedIcon = $derived(iconselected === fullIconName)}
 							<div
 								onclick={() => selectIcon(icon)}
 								onkeydown={(e) => {
@@ -856,7 +856,7 @@ Advanced icon picker with search, pagination, and favorites.
 
 						<!-- Sentinel for IntersectionObserver (infinite scroll) -->
 						{#if activeTab === 'search' && !isLoading}
-							<div class="col-span-full h-4" use:intersectionObserverAction></div>
+							<div class="col-span-full h-4" {@attach intersectionObserverAction}></div>
 						{/if}
 					</div>
 				{:else if hasSearchQuery && activeTab === 'search'}

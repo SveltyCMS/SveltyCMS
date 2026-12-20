@@ -89,7 +89,7 @@
 </script>
 
 {#if sveditDocument}
-	{@const { default: SveditPageRenderer } = await loadSveditRenderer()}
+	{const { default: SveditPageRenderer } = $derived(await loadSveditRenderer())}
 	<SveditPageRenderer
 		document={sveditDocument}
 		{editable}
@@ -193,7 +193,7 @@
 					<!-- slop:suppress security — serverSanitizedHtml() sanitizes each stored block server-side -->
 					<div class="prose dark:prose-invert">{@html sanitizedBlockHtml(block.body)}</div>
 				{:else if block.type === 'cta' && block.ctaText}
-					{@const ctaHref = safeHref(block.ctaHref)}
+					{const ctaHref = $derived(safeHref(block.ctaHref))}
 					{#if ctaHref}
 						<Button variant="primary" href={ctaHref}>{block.ctaText}</Button>
 					{:else}

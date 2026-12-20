@@ -297,8 +297,10 @@ and proper ARIA dialog semantics. Opens on-demand from Media Gallery or MediaUpl
 {#if image}
 	<div
 		bind:this={modalContainer}
-		class="image-editor-panel relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
-		class:image-editor-panel--mobile={isMobileEditor}
+		class={[
+			'image-editor-panel relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden',
+			isMobileEditor && 'image-editor-panel--mobile'
+		]}
 		data-admin-theme="default"
 		role="dialog"
 		aria-label="Image Editor — edit and transform your image"

@@ -26,7 +26,7 @@ Features:
 	import { CONTENT_PADDING } from './content-classes';
 	import type { TableHeader } from '@src/content/types';
 	import { entrylist_all, entrylist_dnd, entrylist_reset_view } from '@src/paraglide/messages';
-	import { draggable, droppable, type DragDropState } from '@thisux/sveltednd';
+	import { attachDraggable, attachDroppable, type DragDropState } from '@thisux/sveltednd';
 	import { flip } from 'svelte/animate';
 
 	interface Props {
@@ -124,19 +124,19 @@ Features:
 				{#each displayTableHeaders as header (header.id)}
 					<div
 						animate:flip={{ duration: 300 }}
-						use:draggable={{
+						{@attach attachDraggable(() => ({
 							container: 'columns',
 							dragData: header,
 							keyboard: true,
 							direction: 'horizontal',
 							handle: '.column-drag-handle'
-						}}
-						use:droppable={{
+						}))}
+						{@attach attachDroppable(() => ({
 							container: 'columns',
 							callbacks: { onDrop: handleColumnDrop },
 							direction: 'horizontal',
 							attributes: { dragOverClass: 'ring-2 ring-primary-500 scale-105' }
-						}}
+						}))}
 						data-header-id={header.id}
 						role="listitem"
 						class="inline-flex items-center rounded-lg border transition-all {header.visible

@@ -164,7 +164,7 @@
 
 		<div class="mt-3 space-y-4">
 			{#each enrichments as enrichment (previewKey(enrichment))}
-				{@const state = previews[previewKey(enrichment)]}
+				{const state = $derived(previews[previewKey(enrichment)])}
 				<article
 					class="rounded border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/20"
 				>

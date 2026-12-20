@@ -746,15 +746,12 @@ for the image editor canvas with reactive rendering.
 >
 	<!-- svelte-canvas component -->
 	<button
-		class="canvas-container block h-full w-full border-0 p-0 text-start focus:outline-none select-none touch-none bg-(--editor-canvas-bg,var(--editor-chrome-bg,#0a0a0a)) bg-none border-none rounded-none shadow-none outline-none focus-visible:outline-none {compareHover ||
-		compareDragging
-			? 'cursor-ew-resize'
-			: 'cursor-grab active:cursor-grabbing'} {isDragging ? 'bg-primary-500/10' : ''}"
-		class:border-2={isDragging}
-		class:border-tertiary-500={isDragging}
-		class:dark:border-primary-500={isDragging}
-		class:border-dashed={isDragging}
-		class:dark:bg-primary-900={isDragging}
+		class={[
+			'canvas-container block h-full w-full border-0 p-0 text-start focus:outline-none select-none touch-none bg-(--editor-canvas-bg,var(--editor-chrome-bg,#0a0a0a)) bg-none border-none rounded-none shadow-none outline-none focus-visible:outline-none',
+			compareHover || compareDragging ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
+			isDragging &&
+				'bg-primary-500/10 border-2 border-tertiary-500 dark:border-primary-500 border-dashed dark:bg-primary-900'
+		]}
 		ondragover={handleDragOver}
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}

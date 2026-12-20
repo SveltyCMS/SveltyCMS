@@ -422,19 +422,21 @@ goal progress, and micro SVG sparklines for any collection in the CMS.
 
 				<!-- Micro SVG Sparkline (shows if height >= 2 or size permits) -->
 				{#if metricData.sparkline && metricData.sparkline.length > 1 && size.h >= 2}
-					{@const pts = metricData.sparkline}
-					{@const min = Math.min(...pts)}
-					{@const max = Math.max(...pts)}
-					{@const range = max - min || 1}
-					{@const width = 180}
-					{@const height = 36}
-					{@const coords = pts.map((pt, i) => {
-						const x = (i / (pts.length - 1)) * width;
-						const y = height - ((pt - min) / range) * (height - 8) - 4;
-						return `${x.toFixed(1)},${y.toFixed(1)}`;
-					})}
-					{@const pathD = `M ${coords.join(' L ')}`}
-					{@const areaD = `${pathD} L ${width},${height} L 0,${height} Z`}
+					{const pts = $derived(metricData.sparkline)}
+					{const min = $derived(Math.min(...pts))}
+					{const max = $derived(Math.max(...pts))}
+					{const range = $derived(max - min || 1)}
+					{const width = $derived(180)}
+					{const height = $derived(36)}
+					{const coords = $derived(
+						pts.map((pt, i) => {
+							const x = (i / (pts.length - 1)) * width;
+							const y = height - ((pt - min) / range) * (height - 8) - 4;
+							return `${x.toFixed(1)},${y.toFixed(1)}`;
+						})
+					)}
+					{const pathD = $derived(`M ${coords.join(' L ')}`)}
+					{const areaD = $derived(`${pathD} L ${width},${height} L 0,${height} Z`)}
 					<div class="mt-2 w-full pt-1">
 						<svg
 							viewBox="0 0 {width} {height}"

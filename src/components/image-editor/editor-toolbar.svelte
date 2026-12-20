@@ -49,8 +49,10 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 			<Tooltip title="Compare before / after (\)" positioning={{ placement: 'bottom' }}>
 				<button
 					type="button"
-					class="editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)"
-					class:editor-toolbar-solo-btn-active={isComparing}
+					class={[
+						'editor-toolbar-solo-btn inline-flex items-center justify-center size-(--editor-control-h) bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-(--editor-radius-control) transition-[background,color,border-color] duration-150 text-(--editor-chrome-text) hover:text-(--editor-chrome-text-hover) hover:bg-(--editor-chrome-elevated)',
+						isComparing && 'editor-toolbar-solo-btn-active'
+					]}
 					onclick={toggleCompare}
 					aria-pressed={isComparing}
 					aria-label="Toggle compare mode"

@@ -459,7 +459,7 @@ It provides the following functionality:
 						<!-- List only non-admin roles -->
 						{#each roles as role (role._id)}
 							{#if !role.isAdmin}
-								{@const headerState = getHeaderCheckboxState(role)}
+								{const headerState = $derived(getHeaderCheckboxState(role))}
 								<th class={SMART_TABLE_TH} scope="col">
 									<div class="flex flex-col items-center gap-1.5">
 										<SystemTooltip

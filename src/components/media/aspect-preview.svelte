@@ -144,9 +144,10 @@ aspect-preview plugin and Drupal's focal point preview.
 				<!-- Preview container -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
-					class="relative w-full overflow-hidden rounded-t-lg bg-surface-200 dark:bg-surface-900"
-					class:cursor-crosshair={interactive}
-					class:touch-none={interactive}
+					class={[
+						'relative w-full overflow-hidden rounded-t-lg bg-surface-200 dark:bg-surface-900',
+						interactive && 'cursor-crosshair touch-none'
+					]}
 					style="aspect-ratio: {ratio.width} / {ratio.height};"
 					onpointerdown={handlePointerDown}
 					onpointermove={handlePointerMove}

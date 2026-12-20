@@ -38,13 +38,13 @@
 	import { triggerMediaDownload } from '@utils/media/download';
 	import type { MediaBase, MediaImage } from '@utils/media/media-models';
 	import { normalizeProcessingStatus } from '@utils/media/media-values';
-	import { draggable } from '@thisux/sveltednd';
+	import { attachDraggable } from '@thisux/sveltednd';
 	import {
 		MEDIA_DRAG_CONTAINER,
 		resolveMediaDragIds,
 		suppressNativeDragGhost
 	} from '@utils/media/media-dnd';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
 	import { formatBytes } from '@utils/file';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import {
@@ -516,17 +516,20 @@
 				</div>
 
 				{#each paginatedFiles as file (file._id || file.filename)}
-					{@const fileId = file._id?.toString() || file.filename}
-					{@const processing = processingStatusOf(file)}
-					{@const inUse = publishedMediaIds.has(fileId)}
-					{@const isImage = file.type === 'image'}
-					{@const candidateUrls = mediaPreviewCandidates(file, 'thumbnail', {
-						includeOriginal: isImage
-					})}
-					{@const previewKey = previewKeyOf(fileId, candidateUrls)}
-					{@const previewIndex = previewAttempts.get(previewKey) ?? 0}
-					{@const previewFailed =
-						missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)}
+					{const fileId = $derived(file._id?.toString() || file.filename)}
+					{const processing = $derived(processingStatusOf(file))}
+					{const inUse = $derived(publishedMediaIds.has(fileId))}
+					{const isImage = $derived(file.type === 'image')}
+					{const candidateUrls = $derived(
+						mediaPreviewCandidates(file, 'thumbnail', {
+							includeOriginal: isImage
+						})
+					)}
+					{const previewKey = $derived(previewKeyOf(fileId, candidateUrls))}
+					{const previewIndex = $derived(previewAttempts.get(previewKey) ?? 0)}
+					{const previewFailed = $derived(
+						missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)
+					)}
 
 					<div
 						class="flex cursor-grab items-center gap-3 border-b border-s-2 border-s-transparent border-surface-500/30 px-2 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
@@ -536,7 +539,7 @@
 						role="row"
 						tabindex="0"
 						aria-selected={selectedFiles.has(fileId)}
-						use:liftAndCarry={{
+						{@attach attachLiftAndCarry(() => ({
 							container: MEDIA_DRAG_CONTAINER,
 							dragData: {
 								ids: resolveMediaDragIds(fileId, selectedFiles),
@@ -548,7 +551,7 @@
 							},
 							interactive: ['[data-no-drag]'],
 							attributes: { draggingClass: 'opacity-50' }
-						}}
+						}))}
 						ondragstart={suppressNativeDragGhost}
 						title={mediagallery_drag_to_folder_breadcrumb()}
 						onclick={(e) => handleRowClick(file, e)}
@@ -811,17 +814,20 @@
 
 				<tbody>
 					{#each paginatedFiles as file (file._id || file.filename)}
-						{@const fileId = file._id?.toString() || file.filename}
-						{@const processing = processingStatusOf(file)}
-						{@const inUse = publishedMediaIds.has(fileId)}
-						{@const isImage = file.type === 'image'}
-						{@const candidateUrls = mediaPreviewCandidates(file, 'thumbnail', {
-							includeOriginal: isImage
-						})}
-						{@const previewKey = previewKeyOf(fileId, candidateUrls)}
-						{@const previewIndex = previewAttempts.get(previewKey) ?? 0}
-						{@const previewFailed =
-							missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)}
+						{const fileId = $derived(file._id?.toString() || file.filename)}
+						{const processing = $derived(processingStatusOf(file))}
+						{const inUse = $derived(publishedMediaIds.has(fileId))}
+						{const isImage = $derived(file.type === 'image')}
+						{const candidateUrls = $derived(
+							mediaPreviewCandidates(file, 'thumbnail', {
+								includeOriginal: isImage
+							})
+						)}
+						{const previewKey = $derived(previewKeyOf(fileId, candidateUrls))}
+						{const previewIndex = $derived(previewAttempts.get(previewKey) ?? 0)}
+						{const previewFailed = $derived(
+							missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)
+						)}
 
 						<tr
 							class="group cursor-grab border-b border-surface-500/30 align-middle last:border-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--admin-focus-ring) active:cursor-grabbing dark:border-surface-500/40
@@ -830,7 +836,7 @@
 							onkeydown={(e) => handleKeyDown(e, file)}
 							tabindex="0"
 							aria-selected={selectedFiles.has(fileId)}
-							use:draggable={{
+							{@attach attachDraggable(() => ({
 								container: MEDIA_DRAG_CONTAINER,
 								dragData: {
 									ids: resolveMediaDragIds(fileId, selectedFiles),
@@ -842,7 +848,7 @@
 								},
 								interactive: ['[data-no-drag]'],
 								attributes: { draggingClass: 'opacity-50' }
-							}}
+							}))}
 							ondragstart={suppressNativeDragGhost}
 							title={mediagallery_drag_to_folder_breadcrumb()}
 						>
@@ -1016,14 +1022,16 @@
 </AdminCard>
 
 {#if showTagModal}
-	{#await loadTagEditorModal() then mod}
+	<svelte:boundary>
+		{const mod = await loadTagEditorModal()}
 		<mod.default
 			bind:show={showTagModal}
 			bind:file={taggingFile}
 			onUpdate={onUpdateImage}
 			hideGenerate={true}
 		/>
-	{/await}
+		{#snippet pending()}{/snippet}
+	</svelte:boundary>
 {/if}
 
 <style>

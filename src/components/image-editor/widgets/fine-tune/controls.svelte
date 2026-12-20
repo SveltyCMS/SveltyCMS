@@ -95,8 +95,10 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 				{#each categories as cat (cat)}
 					<button
 						type="button"
-						class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-						class:editor-pill-active={activeCategory === cat}
+						class={[
+							'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+							activeCategory === cat && 'editor-pill-active'
+						]}
 						onclick={() => onCategoryChange(cat as 'basic' | 'tone' | 'color' | 'detail')}
 						role="tab"
 						aria-selected={activeCategory === cat}
@@ -111,8 +113,10 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 			{#if showPresets && onPresetApply}
 				<button
 					type="button"
-					class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-					class:editor-pill-active={showPresetsPanel}
+					class={[
+						'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+						showPresetsPanel && 'editor-pill-active'
+					]}
 					onclick={() => (showPresetsPanel = !showPresetsPanel)}
 					title="Presets"
 				>
@@ -136,8 +140,10 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 			{#if onCompareToggle}
 				<button
 					type="button"
-					class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-					class:editor-pill-active={isComparing}
+					class={[
+						'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+						isComparing && 'editor-pill-active'
+					]}
 					onclick={onCompareToggle}
 					title="Compare (C)"
 					aria-pressed={isComparing}
@@ -180,13 +186,15 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 			class="inline-flex flex-[0_0_auto] gap-0.5 items-center h-auto min-h-0 p-0.5 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-full shrink-0"
 		>
 			{#each getAdjustmentsByCategory(activeCategory as 'basic' | 'tone' | 'color' | 'detail') as adj (adj.key)}
-				{@const adjConfig = getAdjustmentConfig(adj.key)}
-				{@const hasChange = (adjustments?.[adj.key] ?? 0) !== 0}
+				{const adjConfig = $derived(getAdjustmentConfig(adj.key))}
+				{const hasChange = $derived((adjustments?.[adj.key] ?? 0) !== 0)}
 				<button
 					type="button"
-					class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-					class:editor-pill-active={activeAdjustment === adj.key}
-					class:editor-pill-changed={hasChange && activeAdjustment !== adj.key}
+					class={[
+						'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+						activeAdjustment === adj.key && 'editor-pill-active',
+						hasChange && activeAdjustment !== adj.key && 'editor-pill-changed'
+					]}
 					onclick={() => onAdjustmentChange(adj.key)}
 					title={adjConfig?.description || adj.label}
 					aria-label="Adjust {adj.label}"
@@ -249,8 +257,10 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 			class="inline-flex flex-[0_0_auto] gap-0.5 items-center justify-center h-auto min-h-0 p-0.5 px-2 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-full shrink-0 max-lg:order-4"
 		>
 			<span
-				class="min-w-8 text-[11px] font-medium tabular-nums leading-7 text-center text-(--editor-chrome-text) opacity-60"
-				class:editor-pill-changed={value !== 0}
+				class={[
+					'min-w-8 text-[11px] font-medium tabular-nums leading-7 text-center text-(--editor-chrome-text) opacity-60',
+					value !== 0 && 'editor-pill-changed'
+				]}
 				aria-live="polite"
 			>
 				{displayValue}

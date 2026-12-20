@@ -179,7 +179,10 @@ Features:
 					/>
 				{:else if activeTab === 'security'}
 					<!-- ═══ TAB 2: Security — resolves lazy chunk + streamed sessions in parallel ═══ -->
-					{#await Promise.all( [loadTabSecurity(), data.initialSessions] ) then [{ default: TabSecurity }, initialSessions]}
+					<svelte:boundary>
+						{const [{ default: TabSecurity }, initialSessions] = $derived(
+							await Promise.all([loadTabSecurity(), data.initialSessions])
+						)}
 						<TabSecurity
 							{user}
 							serverUser={data.user}
@@ -187,12 +190,15 @@ Features:
 							{is2FAEnabledGlobal}
 							csrfToken={data.csrfToken ?? undefined}
 						/>
-					{/await}
+						{#snippet pending()}{/snippet}
+					</svelte:boundary>
 				{:else if activeTab === 'settings'}
 					<!-- ═══ TAB 3: User Settings — two columns (Appearance/Collab | Privacy) ═══ -->
-					{#await loadTabSettings() then { default: TabSettings }}
+					<svelte:boundary>
+						{const { default: TabSettings } = await loadTabSettings()}
 						<TabSettings {user} serverUser={data.user} csrfToken={data.csrfToken ?? undefined} />
-					{/await}
+						{#snippet pending()}{/snippet}
+					</svelte:boundary>
 				{:else if activeTab === 'management' && canManageUsers}
 					<!-- ╭╥╮ TAB 4: User Management — resolves lazy chunk + streamed users in parallel ╭╥╮ -->
 					<div class="min-w-0">
@@ -202,7 +208,10 @@ Features:
 						>
 							{userpage_management_intro()}
 						</p>
-						{#await Promise.all( [loadUserManagement(), data.initialUsers] ) then [{ default: UserManagement }, initialUsers]}
+						<svelte:boundary>
+							{const [{ default: UserManagement }, initialUsers] = $derived(
+								await Promise.all([loadUserManagement(), data.initialUsers])
+							)}
 							<UserManagement
 								currentUser={user as never}
 								isMultiTenant={!!isMultiTenant}
@@ -210,7 +219,8 @@ Features:
 								initialUsers={initialUsers?.users ?? null}
 								initialTotal={initialUsers?.totalItems ?? null}
 							/>
-						{/await}
+							{#snippet pending()}{/snippet}
+						</svelte:boundary>
 					</div>
 				{/if}
 

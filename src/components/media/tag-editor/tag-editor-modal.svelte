@@ -254,9 +254,9 @@ Features:
 </script>
 
 {#if file}
-	{@const activeFile = file}
-	{@const pendingCount = activeFile.metadata?.aiTags?.length ?? 0}
-	{@const savedCount = activeFile.metadata?.tags?.length ?? 0}
+	{const activeFile = $derived(file)}
+	{const pendingCount = $derived(activeFile.metadata?.aiTags?.length ?? 0)}
+	{const savedCount = $derived(activeFile.metadata?.tags?.length ?? 0)}
 
 	<Modal
 		bind:open={show}

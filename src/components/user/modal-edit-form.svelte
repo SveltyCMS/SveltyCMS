@@ -366,8 +366,10 @@ Efficiently manages user data updates with validation, role selection, and delet
 
 			<!-- Password field -->
 			<div
-				class:opacity-50={isOwnProfile && !isCurrentPasswordValidated}
-				class="transition-opacity duration-200"
+				class={[
+					'transition-opacity duration-200',
+					isOwnProfile && !isCurrentPasswordValidated && 'opacity-50'
+				]}
 			>
 				<FloatingInput
 					type="security"
@@ -389,8 +391,10 @@ Efficiently manages user data updates with validation, role selection, and delet
 
 			<!-- Password Confirm -->
 			<div
-				class:opacity-50={isOwnProfile && !isCurrentPasswordValidated}
-				class="transition-opacity duration-200"
+				class={[
+					'transition-opacity duration-200',
+					isOwnProfile && !isCurrentPasswordValidated && 'opacity-50'
+				]}
 			>
 				<FloatingInput
 					type="security"

@@ -485,8 +485,8 @@ FIXES:
 		</div>
 
 		{#each dropdownLanguages as lang (lang)}
-			{@const percentage = languageProgress[lang] || 0}
-			{@const isActive = currentLanguage === lang}
+			{const percentage = $derived(languageProgress[lang] || 0)}
+			{const isActive = $derived(currentLanguage === lang)}
 
 			<Button
 				variant="ghost"
@@ -573,8 +573,10 @@ FIXES:
 	</Dropdown>
 
 	{#if isCockpitOpen}
-		{#await loadTranslationCockpit() then { default: TranslationCockpit }}
+		<svelte:boundary>
+			{const { default: TranslationCockpit } = await loadTranslationCockpit()}
 			<TranslationCockpit bind:open={isCockpitOpen} />
-		{/await}
+			{#snippet pending()}{/snippet}
+		</svelte:boundary>
 	{/if}
 </div>

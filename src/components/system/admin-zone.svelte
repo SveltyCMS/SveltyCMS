@@ -64,22 +64,26 @@ pathname, collection, isAdmin).
 <div class={inline ? 'contents' : 'admin-zone'} data-zone={zone}>
 	{#each entries as entry (entry.id)}
 		<div class={inline ? 'contents' : 'admin-zone-item'}>
-			{#await componentLoader(entry)}
-				<div class="h-16 w-full animate-pulse rounded bg-(--admin-bg-card)"></div>
-			{:then Component}
+			<svelte:boundary>
+				<!-- svelte-ignore state_referenced_locally -- keyed by entry.id and memoized per entry -->
+				{const Component = await componentLoader(entry)}
 				{#if 'default' in Component}
 					<Component.default {...entry.props} {...context} />
 				{:else}
 					<Component {...entry.props} {...context} />
 				{/if}
-			{:catch error}
-				<div
-					class="rounded border border-error-500/50 bg-error-500/10 p-2 text-xs text-error-600 dark:bg-error-900/10 dark:text-error-500"
-				>
-					<strong>Zone Error ({entry.id}):</strong>
-					{error.message}
-				</div>
-			{/await}
+				{#snippet pending()}
+					<div class="h-16 w-full animate-pulse rounded bg-(--admin-bg-card)"></div>
+				{/snippet}
+				{#snippet failed(error)}
+					<div
+						class="rounded border border-error-500/50 bg-error-500/10 p-2 text-xs text-error-600 dark:bg-error-900/10 dark:text-error-500"
+					>
+						<strong>Zone Error ({entry.id}):</strong>
+						{error instanceof Error ? error.message : String(error)}
+					</div>
+				{/snippet}
+			</svelte:boundary>
 		</div>
 	{/each}
 </div>

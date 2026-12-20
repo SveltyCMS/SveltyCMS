@@ -23,7 +23,12 @@ const resolvedAliases = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [svelte({ configFile: false }) as unknown as PluginOption],
+  plugins: [
+    svelte({
+      configFile: false,
+      compilerOptions: { experimental: { async: true } },
+    }) as unknown as PluginOption,
+  ],
   resolve: {
     conditions: ["browser"],
     alias: {

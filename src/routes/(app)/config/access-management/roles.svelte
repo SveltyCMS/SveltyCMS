@@ -39,7 +39,7 @@ It provides the following functionality:
 	import { modalState } from '@utils/modal.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
-	import { draggable, droppable } from '@thisux/sveltednd';
+	import { attachDraggable, attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
@@ -324,13 +324,19 @@ It provides the following functionality:
 							<li
 								class="animate-flip flex flex-col gap-1.5 rounded border border-(--admin-border-default) p-2.5 sm:p-3 hover:bg-surface-200 dark:hover:bg-surface-700 md:flex-row md:items-center md:justify-between transition-colors"
 								role="listitem"
-								use:draggable={{ container: 'roles', dragData: role, keyboard: true }}
-								use:droppable={{
+								{@attach attachDraggable(() => ({
 									container: 'roles',
-									callbacks: { onDrop: handleRoleDrop },
-									direction: 'vertical',
+									dragData: role,
+									keyboard: true
+								}))}
+								{@attach attachDroppable(() => ({
+									container: 'roles',
+									callbacks: {
+										onDrop: (s) => handleRoleDrop(s as DragDropState<Role & { id: string }>)
+									},
+									direction: 'vertical' as const,
 									attributes: { dragOverClass: 'bg-secondary-200' }
-								}}
+								}))}
 								data-role-id={role.id}
 								tabindex="0"
 								aria-label={access_roles_role_aria({ name: role.name })}

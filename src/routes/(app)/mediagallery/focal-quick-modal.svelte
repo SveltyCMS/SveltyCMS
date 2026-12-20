@@ -186,9 +186,10 @@ and rule-of-thirds grid overlay.
 		></div>
 
 		<div
-			class="relative mx-4 flex max-h-[90vh] w-full flex-col rounded bg-(--admin-bg-card) shadow-xl dark:bg-surface-800"
-			class:max-w-lg={!focalPointPluginEnabled}
-			class:max-w-3xl={focalPointPluginEnabled}
+			class={[
+				'relative mx-4 flex max-h-[90vh] w-full flex-col rounded bg-(--admin-bg-card) shadow-xl dark:bg-surface-800',
+				!focalPointPluginEnabled ? 'max-w-lg' : 'max-w-3xl'
+			]}
 			transition:adminFade={{ duration: 150 }}
 		>
 			<!-- Header -->

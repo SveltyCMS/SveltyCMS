@@ -65,16 +65,16 @@ flowchart TB
 
 ### Component Roles
 
-| Component              | Path                                                          | Role                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **header-edit**        | `src/components/header-edit.svelte`                           | Mobile save/cancel/delete actions, validation gating                                                                                    |
-| **right-sidebar**      | `src/components/right-sidebar.svelte`                         | Desktop save/status/scheduling actions                                                                                                  |
-| **fields**             | `src/components/collection-display/fields.svelte`             | Dynamic field rendering, validation                                                                                                     |
-| **widget-loader**      | `src/components/collection-display/widget-loader.svelte`      | Async widget loading with error handling                                                                                                |
-| **translation-status** | `src/components/collection-display/translation-status.svelte` | Translation progress per language                                                                                                       |
-| **TokenPicker**        | `src/components/token-picker.svelte`                          | Dynamic token insertion; mounted once in `(app)/+layout.svelte`, opened by `activeInput` from `fields.svelte` and `tokenTarget` widgets |
-| **page-footer**        | `src/components/page-footer.svelte`                           | Desktop fallback metadata: created/updated timestamps, authors, and revision count when the right sidebar is hidden                     |
-| **Revisions**          | (within fields)                                               | Historical snapshots with revert capability                                                                                             |
+| Component              | Path                                                          | Role                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **header-edit**        | `src/components/header-edit.svelte`                           | Mobile save/cancel/delete actions, validation gating                                                                                          |
+| **right-sidebar**      | `src/components/right-sidebar.svelte`                         | Desktop save/status/scheduling actions                                                                                                        |
+| **fields**             | `src/components/collection-display/fields.svelte`             | Dynamic field rendering, validation                                                                                                           |
+| **widget-loader**      | `src/components/collection-display/widget-loader.svelte`      | Async widget loading with error handling                                                                                                      |
+| **translation-status** | `src/components/collection-display/translation-status.svelte` | Translation progress per language                                                                                                             |
+| **TokenPicker**        | `src/components/token-picker.svelte`                          | Dynamic token insertion; mounted once in `(app)/+layout.svelte`, opened by `activeInput` from `fields.svelte` and `attachTokenTarget` widgets |
+| **page-footer**        | `src/components/page-footer.svelte`                           | Desktop fallback metadata: created/updated timestamps, authors, and revision count when the right sidebar is hidden                           |
+| **Revisions**          | (within fields)                                               | Historical snapshots with revert capability                                                                                                   |
 
 ---
 
@@ -337,7 +337,7 @@ const progress = (translated.size / total.size) * 100;
 
 ## TokenPicker
 
-A floating panel for inserting dynamic tokens into input fields. It is mounted once in the `(app)` layout; field-level Insert Token buttons and `use:tokenTarget` widgets only publish the target through `activeInput`.
+A floating panel for inserting dynamic tokens into input fields. It is mounted once in the `(app)` layout; field-level Insert Token buttons and `{@attach attachTokenTarget(...)}` widgets only publish the target through `activeInput`.
 
 ### Features {#features-3}
 

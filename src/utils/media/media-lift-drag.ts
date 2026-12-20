@@ -24,6 +24,7 @@
 
 import { draggable } from "@thisux/sveltednd";
 import type { DraggableOptions } from "@thisux/sveltednd";
+import type { Attachment } from "svelte/attachments";
 
 /** Press duration before the item lifts. Matches the mobile DnD prototype. */
 const HOLD_MS = 200;
@@ -36,127 +37,129 @@ function needsHoldGate(pointerType: string): boolean {
 }
 
 /**
- * Svelte action: `draggable` with a press-and-hold gate on touch input.
+ * Svelte 5 attachment factory: `draggable` with a press-and-hold gate on touch input.
  *
- * @param node - element to make draggable
- * @param options - forwarded verbatim to sveltednd's `draggable`
+ * Pass a getter so reactive option updates are observed by Svelte's attachment effect
+ * and read fresh on pointer interaction.
+ *
+ * @param getOptions - getter returning options forwarded verbatim to sveltednd's `draggable`
  */
-export function liftAndCarry<T>(node: HTMLElement, options: DraggableOptions<T>) {
-  let current = options;
-  // Idle disabled so sveltednd leaves `touch-action` alone and the list scrolls.
-  const inner = draggable(node, { ...current, disabled: true });
+export function attachLiftAndCarry<T>(
+  getOptions: () => DraggableOptions<T>,
+): Attachment<HTMLElement> {
+  return (node: HTMLElement) => {
+    let current = getOptions();
+    // Idle disabled so sveltednd leaves `touch-action` alone and the list scrolls.
+    const inner = draggable(node, { ...current, disabled: true });
 
-  let holdTimer: ReturnType<typeof setTimeout> | null = null;
-  let startX = 0;
-  let startY = 0;
-  let lifted = false;
-  /** Mouse input bypasses the gate for good; tracked apart from `lifted` so a
-   *  later touch on the same element still gets the hold gate on hybrid devices. */
-  let mousePassthrough = false;
-  let pending: PointerEvent | null = null;
+    let holdTimer: ReturnType<typeof setTimeout> | null = null;
+    let startX = 0;
+    let startY = 0;
+    let lifted = false;
+    /** Mouse input bypasses the gate for good; tracked apart from `lifted` so a
+     *  later touch on the same element still gets the hold gate on hybrid devices. */
+    let mousePassthrough = false;
+    let pending: PointerEvent | null = null;
 
-  function setInnerDisabled(disabled: boolean) {
-    inner.update({ ...current, disabled });
-  }
-
-  /** Block the browser's scroll/zoom once the item is lifted. */
-  function onTouchMove(event: TouchEvent) {
-    if (lifted) event.preventDefault();
-  }
-
-  function cancelHold() {
-    if (holdTimer) {
-      clearTimeout(holdTimer);
-      holdTimer = null;
+    function setInnerDisabled(disabled: boolean) {
+      current = getOptions();
+      inner.update({ ...current, disabled });
     }
-    pending = null;
-  }
 
-  function lift() {
-    if (!pending) return;
-    const source = pending;
-    holdTimer = null;
-    pending = null;
-    lifted = true;
+    /** Block the browser's scroll/zoom once the item is lifted. */
+    function onTouchMove(event: TouchEvent) {
+      if (lifted) event.preventDefault();
+    }
 
-    // Hand the gesture to sveltednd: enabling it and replaying the press makes
-    // the library's own handlePointerDown run for real, so drag state, drop
-    // dispatch and auto-scroll all come from the library rather than from here.
-    setInnerDisabled(false);
-    node.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: source.clientX,
-        clientY: source.clientY,
-        pointerId: source.pointerId,
-        pointerType: source.pointerType,
-        isPrimary: source.isPrimary,
-        button: 0,
-        buttons: 1,
-      }),
-    );
-
-    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(8);
-  }
-
-  function onPointerDown(event: PointerEvent) {
-    if (current.disabled) return;
-    if (!needsHoldGate(event.pointerType)) {
-      // Mouse: hand straight over to sveltednd and leave it enabled.
-      if (!mousePassthrough) {
-        mousePassthrough = true;
-        setInnerDisabled(false);
+    function cancelHold() {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
       }
-      return;
-    }
-    if (lifted) return;
-    // A touch after a mouse drag must re-arm the gate, or touch-action stays
-    // 'none' and the list can't be scrolled by finger again.
-    if (mousePassthrough) {
-      mousePassthrough = false;
-      setInnerDisabled(true);
+      pending = null;
     }
 
-    startX = event.clientX;
-    startY = event.clientY;
-    pending = event;
-    holdTimer = setTimeout(lift, HOLD_MS);
+    function lift() {
+      if (!pending) return;
+      const source = pending;
+      holdTimer = null;
+      pending = null;
+      lifted = true;
 
-    document.addEventListener("pointermove", onPointerMove, { passive: true });
-    document.addEventListener("pointerup", onPointerUp);
-    document.addEventListener("pointercancel", onPointerUp);
-  }
+      // Hand the gesture to sveltednd: enabling it and replaying the press makes
+      // the library's own handlePointerDown run for real, so drag state, drop
+      // dispatch and auto-scroll all come from the library rather than from here.
+      setInnerDisabled(false);
+      node.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: source.clientX,
+          clientY: source.clientY,
+          pointerId: source.pointerId,
+          pointerType: source.pointerType,
+          isPrimary: source.isPrimary,
+          button: 0,
+          buttons: 1,
+        }),
+      );
 
-  function onPointerMove(event: PointerEvent) {
-    if (lifted || !pending) return;
-    if (Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_CANCEL_PX) {
+      if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(8);
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      current = getOptions();
+      if (current.disabled) return;
+      if (!needsHoldGate(event.pointerType)) {
+        // Mouse: hand straight over to sveltednd and leave it enabled.
+        if (!mousePassthrough) {
+          mousePassthrough = true;
+          setInnerDisabled(false);
+        }
+        return;
+      }
+      if (lifted) return;
+      // A touch after a mouse drag must re-arm the gate, or touch-action stays
+      // 'none' and the list can't be scrolled by finger again.
+      if (mousePassthrough) {
+        mousePassthrough = false;
+        setInnerDisabled(true);
+      }
+
+      startX = event.clientX;
+      startY = event.clientY;
+      pending = event;
+      holdTimer = setTimeout(lift, HOLD_MS);
+
+      document.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.addEventListener("pointerup", onPointerUp);
+      document.addEventListener("pointercancel", onPointerUp);
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      if (lifted || !pending) return;
+      if (Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_CANCEL_PX) {
+        cancelHold();
+      }
+    }
+
+    function onPointerUp() {
       cancelHold();
+      document.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("pointercancel", onPointerUp);
+      if (!lifted) return;
+      // Re-arm after sveltednd's own pointerup handler has finished the drop.
+      setTimeout(() => {
+        lifted = false;
+        setInnerDisabled(true);
+      }, 0);
     }
-  }
 
-  function onPointerUp() {
-    cancelHold();
-    document.removeEventListener("pointermove", onPointerMove);
-    document.removeEventListener("pointerup", onPointerUp);
-    document.removeEventListener("pointercancel", onPointerUp);
-    if (!lifted) return;
-    // Re-arm after sveltednd's own pointerup handler has finished the drop.
-    setTimeout(() => {
-      lifted = false;
-      setInnerDisabled(true);
-    }, 0);
-  }
+    node.addEventListener("pointerdown", onPointerDown, { capture: true });
+    node.addEventListener("touchmove", onTouchMove, { passive: false });
 
-  node.addEventListener("pointerdown", onPointerDown, { capture: true });
-  node.addEventListener("touchmove", onTouchMove, { passive: false });
-
-  return {
-    update(newOptions: DraggableOptions<T>) {
-      current = newOptions;
-      setInnerDisabled(!lifted && !mousePassthrough);
-    },
-    destroy() {
+    return () => {
       cancelHold();
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerup", onPointerUp);
@@ -164,6 +167,6 @@ export function liftAndCarry<T>(node: HTMLElement, options: DraggableOptions<T>)
       node.removeEventListener("pointerdown", onPointerDown, { capture: true });
       node.removeEventListener("touchmove", onTouchMove);
       inner.destroy();
-    },
+    };
   };
 }

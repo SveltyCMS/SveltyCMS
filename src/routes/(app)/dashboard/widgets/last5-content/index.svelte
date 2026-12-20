@@ -116,7 +116,7 @@
 >
 	{#snippet children({ data: items }: { data: FetchedData })}
 		{#if items && Array.isArray(items) && items.length > 0}
-			{@const limit = size.h === 1 ? 1 : 5}
+			{const limit = $derived(size.h === 1 ? 1 : 5)}
 			<div
 				class="flex flex-col h-full overflow-hidden"
 				role="region"

@@ -181,10 +181,10 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 	</th>
 
 	{#each headers as header (header.id)}
-		{@const def = defFor(header)}
-		{@const type = def?.type ?? 'text'}
-		{@const name = header.name || ''}
-		{@const value = currentValue(header)}
+		{const def = $derived(defFor(header))}
+		{const type = $derived(def?.type ?? 'text')}
+		{const name = $derived(header.name || '')}
+		{const value = $derived(currentValue(header))}
 		<th class="min-w-28 max-w-[16rem] overflow-hidden p-1 align-middle">
 			<div class="flex min-w-0 items-center gap-1">
 				{#if type === 'select' || type === 'boolean'}
@@ -211,7 +211,7 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 						/>
 					</label>
 				{:else if type === 'numberRange'}
-					{@const range = parseNumberRange(value)}
+					{const range = $derived(parseNumberRange(value))}
 					<div
 						class="flex w-full min-w-0 items-center gap-1"
 						role="group"

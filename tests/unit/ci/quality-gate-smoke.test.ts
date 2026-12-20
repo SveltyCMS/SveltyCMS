@@ -152,7 +152,7 @@ describe("pre-push hook", () => {
     // rebase re-runs them instead of borrowing a result from another diff.
     expect(prePush).toContain('gate_cached "integration@${DIFF_SCOPE}"');
     expect(prePush).toContain('gate_cached "e2e@${DIFF_SCOPE}"');
-    expect(prePush).toContain("No instrumented source or coverage config changed");
+    expect(prePush).toContain("No P0-covered paths changed");
   });
 
   it("runs the independent probes concurrently and keeps the deploy probe late", () => {

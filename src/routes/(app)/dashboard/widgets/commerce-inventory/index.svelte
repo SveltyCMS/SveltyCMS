@@ -118,7 +118,7 @@
 		onCloseRequest={onRemove}
 	>
 		{#snippet children({ data })}
-			{@const payload = data as InventoryPayload | null}
+			{const payload = $derived(data as InventoryPayload | null)}
 			{#if !payload}
 				<div class="flex h-full items-center justify-center text-xs text-(--admin-text-muted)">
 					{widget_commerce_inventory_loading()}

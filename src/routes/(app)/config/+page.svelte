@@ -496,7 +496,7 @@
 
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
 			{#each visibleConfigItems as item, idx (item.id || item.label)}
-				{@const usePermissionGuard = !!item.permission}
+				{const usePermissionGuard = $derived(!!item.permission)}
 
 				{#if usePermissionGuard}
 					<div in:adminStagger={{ index: idx }}>

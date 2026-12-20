@@ -81,8 +81,7 @@ Mobile watermark controls — action/size strips + position grid; opacity slider
 
 		<button
 			type="button"
-			class="watermark-mobile-pill"
-			class:watermark-mobile-pill-disabled={!hasSelection}
+			class={['watermark-mobile-pill', !hasSelection && 'watermark-mobile-pill-disabled']}
 			onclick={onDeleteWatermark}
 			disabled={!hasSelection}
 			aria-label="Delete watermark"
@@ -93,8 +92,7 @@ Mobile watermark controls — action/size strips + position grid; opacity slider
 		{#if hasSelection && onTileToggle}
 			<button
 				type="button"
-				class="watermark-mobile-pill"
-				class:watermark-mobile-pill-active={isTiled}
+				class={['watermark-mobile-pill', isTiled && 'watermark-mobile-pill-active']}
 				onclick={onTileToggle}
 				aria-label="Tile watermark across image"
 				aria-pressed={isTiled}
@@ -111,8 +109,10 @@ Mobile watermark controls — action/size strips + position grid; opacity slider
 			{#each sizePresets as preset (preset.value)}
 				<button
 					type="button"
-					class="watermark-mobile-pill watermark-mobile-size-pill"
-					class:watermark-mobile-pill-active={isSizeActive(preset.value)}
+					class={[
+						'watermark-mobile-pill watermark-mobile-size-pill',
+						isSizeActive(preset.value) && 'watermark-mobile-pill-active'
+					]}
 					onclick={() => onSizeChange(preset.value)}
 					aria-label="Size {preset.label}"
 					aria-pressed={isSizeActive(preset.value)}
@@ -132,8 +132,10 @@ Mobile watermark controls — action/size strips + position grid; opacity slider
 				{#each positions as pos (pos.value)}
 					<button
 						type="button"
-						class="watermark-mobile-position-btn"
-						class:watermark-mobile-position-btn-active={currentPosition === pos.value}
+						class={[
+							'watermark-mobile-position-btn',
+							currentPosition === pos.value && 'watermark-mobile-position-btn-active'
+						]}
 						onclick={() => onPositionChange(pos.value)}
 						title={pos.title}
 						aria-label={pos.title}

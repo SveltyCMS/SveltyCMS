@@ -36,8 +36,7 @@ Mobile blur controls — compact centered action strip; strength slider lives in
 
 		<button
 			type="button"
-			class="blur-mobile-pill"
-			class:blur-mobile-pill-disabled={!hasActiveRegion}
+			class={['blur-mobile-pill', !hasActiveRegion && 'blur-mobile-pill-disabled']}
 			onclick={onDeleteRegion}
 			disabled={!hasActiveRegion}
 			aria-label="Delete selected region"
@@ -47,8 +46,7 @@ Mobile blur controls — compact centered action strip; strength slider lives in
 
 		<button
 			type="button"
-			class="blur-mobile-pill"
-			class:blur-mobile-pill-disabled={regionCount === 0}
+			class={['blur-mobile-pill', regionCount === 0 && 'blur-mobile-pill-disabled']}
 			onclick={onReset}
 			disabled={regionCount === 0}
 			aria-label="Reset all blur regions"

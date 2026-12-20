@@ -231,7 +231,7 @@ eight locale bundles, which is tracked separately from this backbone.
 					{:else}
 						<ul class="flex flex-col gap-1.5" data-testid="queue-list">
 							{#each filteredQueue as item (`${item.collectionId}::${item.entryId}`)}
-								{@const itemKey = `${item.collectionId}::${item.entryId}`}
+								{const itemKey = $derived(`${item.collectionId}::${item.entryId}`)}
 								<li
 									class="flex flex-wrap items-center justify-between gap-2 rounded border border-surface-500/20 p-2"
 								>

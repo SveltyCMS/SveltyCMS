@@ -51,8 +51,10 @@ Mobile focal point controls — preset strip + reset; X/Y sliders live in editor
 		{#each presets as preset (preset.label)}
 			<button
 				type="button"
-				class="focal-mobile-pill"
-				class:focal-mobile-pill-active={isPresetActive(preset.x, preset.y)}
+				class={[
+					'focal-mobile-pill',
+					isPresetActive(preset.x, preset.y) && 'focal-mobile-pill-active'
+				]}
 				onclick={() => applyPreset(preset.x, preset.y)}
 				aria-label="Focal point {preset.label}"
 				aria-pressed={isPresetActive(preset.x, preset.y)}

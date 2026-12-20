@@ -509,38 +509,34 @@
 		}
 	}
 
-	function setupWidgetObserver(element: HTMLElement, params: [string, string, boolean]) {
-		const [widgetId, componentName, firstScreen] = params;
+	function setupWidgetObserver(widgetId: string, componentName: string, firstScreen: boolean) {
+		return (element: HTMLElement) => {
+			// First-screen widgets are statically bundled and already in the SSR payload —
+			// there is nothing left to observe.
+			if (firstScreen) {
+				return;
+			}
 
-		// First-screen widgets are statically bundled and already in the SSR payload —
-		// there is nothing left to observe.
-		if (firstScreen) {
-			return {
-				destroy() {}
-			};
-		}
+			const observer = new IntersectionObserver(
+				(entries) => {
+					entries.forEach((entry) => {
+						if (entry.isIntersecting && !loadedWidgets.has(widgetId)) {
+							loadWidgetComponent(widgetId, componentName);
+							observer.disconnect();
+							widgetObservers.delete(widgetId);
+						}
+					});
+				},
+				{ rootMargin: '100px' }
+			);
 
-		const observer = new IntersectionObserver(
-			(entries) => {
-				entries.forEach((entry) => {
-					if (entry.isIntersecting && !loadedWidgets.has(widgetId)) {
-						loadWidgetComponent(widgetId, componentName);
-						observer.disconnect();
-						widgetObservers.delete(widgetId);
-					}
-				});
-			},
-			{ rootMargin: '100px' }
-		);
+			observer.observe(element);
+			widgetObservers.set(widgetId, observer);
 
-		observer.observe(element);
-		widgetObservers.set(widgetId, observer);
-
-		return {
-			destroy() {
+			return () => {
 				observer.disconnect();
 				widgetObservers.delete(widgetId);
-			}
+			};
 		};
 	}
 
@@ -1039,8 +1035,8 @@
 {/snippet}
 
 {#snippet widgetTile(Widget: Component, item: DashboardWidgetConfig)}
-	{@const widgetInfo = widgetRegistry[item.component]}
-	{@const requirement = data.widgetRequirements?.[item.component]}
+	{const widgetInfo = $derived(widgetRegistry[item.component])}
+	{const requirement = $derived(data.widgetRequirements?.[item.component])}
 	<WidgetScope
 		config={item}
 		tenantId={data.tenantId}
@@ -1116,7 +1112,7 @@
 							{dashboard_layout_presets()}
 						</div>
 						{#each DASHBOARD_PRESETS as preset (preset.id)}
-							{@const presetCount = presetAvailability.get(preset.id) ?? 0}
+							{const presetCount = $derived(presetAvailability.get(preset.id) ?? 0)}
 							<Button
 								variant="ghost"
 								role="menuitem"
@@ -1288,7 +1284,7 @@
 						</div>
 						<div class="max-h-64 overflow-y-auto py-1">
 							{#each filteredWidgets as widgetName (widgetName)}
-								{@const widgetInfo = widgetRegistry[widgetName]}
+								{const widgetInfo = $derived(widgetRegistry[widgetName])}
 								<Button
 									variant="ghost"
 									class="w-full justify-start gap-2 px-4 py-2 hover:bg-primary-500/10 dark:hover:bg-primary-900/20"
@@ -1429,11 +1425,10 @@
 					{/if}
 
 					{#each sortedPreferences as item, i (item.id)}
-						{@const widgetName = item.label || item.component}
-						{@const WidgetComponent = loadedWidgets.get(item.id)}
-						{@const FirstScreenWidget = getFirstScreenWidget(
-							item.component,
-							widgetRegistry[item.component]?.entryFile
+						{const widgetName = $derived(item.label || item.component)}
+						{const WidgetComponent = $derived(loadedWidgets.get(item.id))}
+						{const FirstScreenWidget = $derived(
+							getFirstScreenWidget(item.component, widgetRegistry[item.component]?.entryFile)
 						)}
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1456,7 +1451,7 @@
 							in:adminStagger={{ index: i, rise: 0 }}
 							onpointerdown={(event) => handleDragStart(event, item, event.currentTarget)}
 							onkeydown={(event) => handleWidgetKeydown(event, item)}
-							use:setupWidgetObserver={[item.id, item.component, FirstScreenWidget !== null]}
+							{@attach setupWidgetObserver(item.id, item.component, FirstScreenWidget !== null)}
 						>
 							<svelte:boundary>
 								{#snippet failed(_error, reset)}
@@ -1488,10 +1483,10 @@
 								{/if}
 							</svelte:boundary>
 							{#if dropIndicator}
-								{@const currentIndex = sortedPreferences.findIndex(
-									(p: DashboardWidgetConfig) => p.id === item.id
+								{const currentIndex = $derived(
+									sortedPreferences.findIndex((p: DashboardWidgetConfig) => p.id === item.id)
 								)}
-								{@const isDropTarget = dropIndicator.targetIndex === currentIndex}
+								{const isDropTarget = $derived(dropIndicator.targetIndex === currentIndex)}
 								{#if isDropTarget}
 									<div
 										class="pointer-events-none absolute inset-x-0 top-0 z-20 h-1 bg-tertiary-500 dark:bg-primary-500"

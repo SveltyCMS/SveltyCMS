@@ -28,7 +28,7 @@
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import { common_clear, widget_clear_value } from '@src/paraglide/messages';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import { getFieldName } from '@utils/schema/field-utils';
@@ -52,12 +52,11 @@
 
 	$effect(() => {
 		if (!inputRef) return;
-		const inst = tokenTarget(inputRef, {
+		return attachTokenTarget(() => ({
 			name: fieldName,
 			label: field.label as string,
 			collection: (field as any).collection
-		});
-		return () => inst.destroy();
+		}))(inputRef);
 	});
 
 	const safeValue = $derived.by(() => {
@@ -104,12 +103,13 @@
 
 <div class="number-widget flex flex-col gap-1">
 	<div
-		class="flex items-center transition-all bg-white dark:bg-surface-900 focus-within:ring-2 focus-within:ring-primary-500/40"
+		class={[
+			'flex items-center transition-all bg-white dark:bg-surface-900 focus-within:ring-2 focus-within:ring-primary-500/40',
+			!!error && 'ring-2 ring-error-500'
+		]}
 		style="border-radius: var(--admin-radius-input, 0.25rem); border: var(--admin-border-width, 1px) solid {error
 			? 'var(--color-error-500)'
 			: 'var(--admin-border-default, var(--color-surface-200))'}"
-		class:ring-2={!!error}
-		class:ring-error-500={!!error}
 	>
 		{#if field.prefix}
 			<span

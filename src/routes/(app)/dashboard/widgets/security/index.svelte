@@ -150,8 +150,8 @@
 	onDataLoaded={handleDataLoaded}
 >
 	{#snippet children({ data })}
-		{@const statsData = data?.stats as SecurityStats | null}
-		{@const activeIncidents = data?.incidents || []}
+		{const statsData = $derived(data?.stats as SecurityStats | null)}
+		{const activeIncidents = $derived(data?.incidents || [])}
 
 		{#if !statsData}
 			<div class="flex h-full items-center justify-center">
@@ -200,14 +200,18 @@
 
 						<!-- Mini Sparkline inside compact mode -->
 						{#if threatHistory.length > 1}
-							{@const maxVal = Math.max(...threatHistory, 3)}
-							{@const points = threatHistory.map((val, i) => ({
-								x: (i / Math.max(1, threatHistory.length - 1)) * 60,
-								y: 18 - (val / maxVal) * 14 - 2
-							}))}
-							{@const linePath = points
-								.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
-								.join(' ')}
+							{const maxVal = $derived(Math.max(...threatHistory, 3))}
+							{const points = $derived(
+								threatHistory.map((val, i) => ({
+									x: (i / Math.max(1, threatHistory.length - 1)) * 60,
+									y: 18 - (val / maxVal) * 14 - 2
+								}))
+							)}
+							{const linePath = $derived(
+								points
+									.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
+									.join(' ')
+							)}
 							<div class="w-16 h-5 opacity-80" aria-hidden="true">
 								<svg viewBox="0 0 60 18" class="w-full h-full overflow-visible">
 									<path
@@ -277,15 +281,21 @@
 
 							<!-- Sparkline Trend Chart -->
 							{#if threatHistory.length > 1}
-								{@const maxVal = Math.max(...threatHistory, 5)}
-								{@const points = threatHistory.map((val, i) => ({
-									x: (i / Math.max(1, threatHistory.length - 1)) * 100,
-									y: 28 - (val / maxVal) * 22 - 2
-								}))}
-								{@const linePath = points
-									.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
-									.join(' ')}
-								{@const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(2)} 28 L ${points[0].x.toFixed(2)} 28 Z`}
+								{const maxVal = $derived(Math.max(...threatHistory, 5))}
+								{const points = $derived(
+									threatHistory.map((val, i) => ({
+										x: (i / Math.max(1, threatHistory.length - 1)) * 100,
+										y: 28 - (val / maxVal) * 22 - 2
+									}))
+								)}
+								{const linePath = $derived(
+									points
+										.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
+										.join(' ')
+								)}
+								{const areaPath = $derived(
+									`${linePath} L ${points[points.length - 1].x.toFixed(2)} 28 L ${points[0].x.toFixed(2)} 28 Z`
+								)}
 
 								<div class="w-24 h-8" aria-hidden="true" title={widget_security_trend_title()}>
 									<svg viewBox="0 0 100 28" class="w-full h-full overflow-visible">

@@ -28,7 +28,7 @@
 	import { modalState } from '@utils/modal.svelte';
 	// Using iconify-icon web component
 	import { getGuiFields } from '@utils/schema/field-utils';
-	import { draggable, droppable } from '@thisux/sveltednd';
+	import { attachDraggable, attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import { untrack } from 'svelte';
 	// Stores
@@ -306,18 +306,20 @@
 			{#each fields as field (field.id)}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
-					use:draggable={{
+					{@attach attachDraggable(() => ({
 						container: 'widget-fields',
 						dragData: field,
 						handle: '.field-drag-handle',
 						keyboard: true
-					}}
-					use:droppable={{
+					}))}
+					{@attach attachDroppable(() => ({
 						container: 'widget-fields',
-						callbacks: { onDrop: handleFieldDrop },
-						direction: 'vertical',
+						callbacks: {
+							onDrop: (s) => handleFieldDrop(s as DragDropState<Field>)
+						},
+						direction: 'vertical' as const,
 						attributes: { dragOverClass: 'bg-secondary-200' }
-					}}
+					}))}
 					data-field-label={field.label}
 					class="border border-surface-500/30 my-2 grid w-full grid-cols-6 items-center rounded p-1 text-start text-(--admin-text-body) hover:bg-surface-500/10 dark:border-surface-500/40"
 					role="listitem"

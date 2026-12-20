@@ -883,14 +883,15 @@
 				 for assets that were never transcoded (a `<video src>` must be the media
 				 file itself, a poster/thumbnail derivative would break playback). -->
 			{#if hlsMaster}
-				{#await loadHlsVideoPlayer() then mod}
+				<svelte:boundary>
+					{const mod = await loadHlsVideoPlayer()}
 					<mod.default
 						src={hlsMaster}
 						poster={videoPoster}
 						label={`Preview ${file.filename}`}
 						class="max-h-[min(30dvh,11rem)] w-full max-w-full rounded-lg bg-surface-900 sm:max-h-[min(38dvh,20rem)] lg:max-h-[min(32dvh,18rem)]"
 					/>
-				{/await}
+				</svelte:boundary>
 			{:else}
 				<!-- svelte-ignore a11y_media_has_caption — CMS assets carry no authored subtitle track; captions ship inside the source file when present. -->
 				<video
@@ -915,9 +916,10 @@
 				<audio src={mediaUrl(file)} controls class="w-full"></audio>
 			</div>
 		{:else if documentPreview}
-			{#await loadDocumentPreview() then mod}
+			<svelte:boundary>
+				{const mod = await loadDocumentPreview()}
 				<mod.default {...documentPreview} />
-			{/await}
+			</svelte:boundary>
 		{/if}
 
 		<div class="mt-3 flex w-full flex-col items-stretch gap-2 sm:mt-4 sm:items-center">
@@ -1775,7 +1777,7 @@
 						</h3>
 						<div class="flex flex-col gap-2">
 							{#each file.metadata?.sharedLinks || [] as link (link.url || link)}
-								{@const expired = isExpired(link.expiry)}
+								{const expired = $derived(isExpired(link.expiry))}
 								<div
 									class="flex flex-col gap-2 rounded-lg border border-surface-500/30 bg-surface-500/10 p-3 dark:border-surface-500/40 dark:bg-surface-900/60"
 								>
@@ -1856,9 +1858,10 @@
 	{#if file.type === 'video'}
 		<Modal bind:open={showTranscode} title="Transcode video" size="lg">
 			{#if showTranscode}
-				{#await loadTranscodeModal() then mod}
+				<svelte:boundary>
+					{const mod = await loadTranscodeModal()}
 					<mod.default {file} onClose={() => (showTranscode = false)} />
-				{/await}
+				</svelte:boundary>
 			{/if}
 		</Modal>
 	{/if}

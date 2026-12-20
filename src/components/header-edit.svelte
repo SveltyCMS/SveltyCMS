@@ -509,8 +509,10 @@
 </script>
 
 <header
-	class="sticky top-0 z-20 flex w-full items-center justify-between bg-(--admin-bg-page) px-2 py-1 h-14"
-	class:border-b-0={showMore}
+	class={[
+		'sticky top-0 z-20 flex w-full items-center justify-between bg-(--admin-bg-page) px-2 py-1 h-14',
+		showMore && 'border-b-0'
+	]}
 >
 	<div class="flex items-center gap-1.5 flex-1 min-w-0">
 		{#if ui.state.leftSidebar === 'hidden'}
@@ -555,9 +557,10 @@
 	<div class="flex items-center gap-1.5 shrink-0">
 		{#if !isDesktop}
 			{#if showMore}
-				{#await loadTranslationStatus() then { default: TranslationStatus }}
+				<svelte:boundary>
+					{const { default: TranslationStatus } = await loadTranslationStatus()}
 					<TranslationStatus />
-				{/await}
+				</svelte:boundary>
 				{#if ['edit', 'create'].includes(currentMode)}
 					<Button
 						variant="tertiary"
@@ -578,9 +581,10 @@
 					<iconify-icon icon="material-symbols:filter-list-rounded" width="30"></iconify-icon>
 				</Button>
 			{:else}
-				{#await loadTranslationStatus() then { default: TranslationStatus }}
+				<svelte:boundary>
+					{const { default: TranslationStatus } = await loadTranslationStatus()}
 					<TranslationStatus />
-				{/await}
+				</svelte:boundary>
 
 				{#if ['edit', 'create'].includes(currentMode)}
 					{#if showNextButton}
@@ -611,9 +615,10 @@
 			{/if}
 		{:else}
 			<!-- Desktop: Translation status visible by default -->
-			{#await loadTranslationStatus() then { default: TranslationStatus }}
+			<svelte:boundary>
+				{const { default: TranslationStatus } = await loadTranslationStatus()}
 				<TranslationStatus />
-			{/await}
+			</svelte:boundary>
 		{/if}
 
 		{#if !ui.wizard.headerActionButton}
@@ -636,10 +641,10 @@
 			<div class="flex flex-col items-center">
 				<Toggle value={publishToggle} disabled={disableStatusToggle} onToggle={toggleStatus} />
 				<span
-					class="mt-1 text-xs"
-					class:text-tertiary-500={publishToggle}
-					class:dark:text-primary-500={publishToggle}
-					class:text-error-500={!publishToggle}
+					class={[
+						'mt-1 text-xs',
+						publishToggle ? 'text-tertiary-500 dark:text-primary-500' : 'text-error-500'
+					]}
 				>
 					{publishToggle ? status_publish() : status_unpublish()}
 				</span>

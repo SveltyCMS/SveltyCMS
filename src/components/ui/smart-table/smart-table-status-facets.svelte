@@ -94,7 +94,7 @@ quiet row never reads as more important than the current selection.
 			All{#if allCount > 0}<span class="ms-1 opacity-80">({allCount})</span>{/if}
 		</button>
 		{#each CHIP_ORDER as chip (chip.key)}
-			{@const count = Number(facets[chip.key] ?? 0)}
+			{const count = $derived(Number(facets[chip.key] ?? 0))}
 			{#if count > 0 || active === chip.key}
 				<button
 					type="button"

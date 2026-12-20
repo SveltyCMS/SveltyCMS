@@ -214,7 +214,7 @@ Features:
 			{#if tags.length > 0}
 				<div class="flex items-center gap-1 flex-wrap">
 					{#each tags as tag (tag)}
-						{@const color = getTagColor(tag)}
+						{const color = $derived(getTagColor(tag))}
 						<span
 							class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold rounded-full {color.bg} {color.text} border {color.border}"
 						>

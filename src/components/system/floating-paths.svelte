@@ -4,7 +4,7 @@
 **Animated SVG Background Pattern Component**
 
 Creates a dynamic animated background with SVG paths using native
-Svelte 5 $state and requestAnimationFrame. Each path has independent
+Svelte 5 $state and onAnimationFrame. Each path has independent
 random timing (duration + phase offset) so they never synchronize,
 creating organic layered motion from the first frame.
 
@@ -22,7 +22,7 @@ creating organic layered motion from the first frame.
 -->
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onAnimationFrame } from 'svelte';
 
 	interface Props {
 		background?: string;
@@ -68,14 +68,14 @@ creating organic layered motion from the first frame.
 		}))
 	);
 
-	onMount(() => {
+	let startTime: number | null = null;
+
+	$effect(() => {
 		const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		if (prefersReducedMotion) return;
 
-		let animationId: number;
-		const startTime = performance.now();
-
-		const animate = (currentTime: number) => {
+		onAnimationFrame((currentTime) => {
+			startTime ??= currentTime;
 			const elapsed = (currentTime - startTime) / 1000;
 
 			// Mutate in place — no new array, no new objects, no GC per frame.
@@ -91,12 +91,7 @@ creating organic layered motion from the first frame.
 				p.opacity = 0.3 + cosWave * 0.3;
 				p.pathOffset = mirrorAnimation ? 1 - triangleWave : triangleWave;
 			}
-
-			animationId = requestAnimationFrame(animate);
-		};
-
-		animationId = requestAnimationFrame(animate);
-		return () => cancelAnimationFrame(animationId);
+		});
 	});
 </script>
 

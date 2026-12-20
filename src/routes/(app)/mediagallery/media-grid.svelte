@@ -66,7 +66,7 @@
 		resolveMediaDragIds,
 		suppressNativeDragGhost
 	} from '@utils/media/media-dnd';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
 	import { formatBytes } from '@utils/file';
 	import { logger } from '@utils/logger';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -776,18 +776,21 @@
 			></div>
 		{/if}
 		{#each visibleFiles as file (file._id || file.filename)}
-			{@const fileId = file._id?.toString() || file.filename}
-			{@const processing = processingStatusOf(file)}
-			{@const inUse = publishedMediaIds.has(fileId)}
-			{@const isImage = file.type === 'image'}
-			{@const candidateUrls = mediaPreviewCandidates(file, previewSize, {
-				includeOriginal: isImage
-			})}
-			{@const previewKey = previewKeyOf(fileId, candidateUrls)}
-			{@const previewIndex = previewAttempts.get(previewKey) ?? 0}
-			{@const previewSrc = candidateUrls[previewIndex] ?? ''}
-			{@const previewFailed =
-				missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)}
+			{const fileId = $derived(file._id?.toString() || file.filename)}
+			{const processing = $derived(processingStatusOf(file))}
+			{const inUse = $derived(publishedMediaIds.has(fileId))}
+			{const isImage = $derived(file.type === 'image')}
+			{const candidateUrls = $derived(
+				mediaPreviewCandidates(file, previewSize, {
+					includeOriginal: isImage
+				})
+			)}
+			{const previewKey = $derived(previewKeyOf(fileId, candidateUrls))}
+			{const previewIndex = $derived(previewAttempts.get(previewKey) ?? 0)}
+			{const previewSrc = $derived(candidateUrls[previewIndex] ?? '')}
+			{const previewFailed = $derived(
+				missingImages.has(previewKey) || (isImage && candidateUrls.length === 0)
+			)}
 
 			<!-- Row wrapper (display: contents) keeps the gridcell as the grid item while
 			     satisfying the grid's required row → gridcell ownership. -->
@@ -798,7 +801,7 @@
 					role="gridcell"
 					tabindex="-1"
 					aria-selected={selectedFiles.has(fileId)}
-					use:liftAndCarry={{
+					{@attach attachLiftAndCarry(() => ({
 						container: MEDIA_DRAG_CONTAINER,
 						dragData: {
 							ids: resolveMediaDragIds(fileId, selectedFiles),
@@ -810,7 +813,7 @@
 						},
 						interactive: ['[data-no-drag]'],
 						attributes: { draggingClass: 'opacity-50' }
-					}}
+					}))}
 					ondragstart={suppressNativeDragGhost}
 					data-testid="media-item"
 					data-media-id={fileId}
@@ -983,7 +986,7 @@
 							data-testid="media-grid-actions"
 						>
 							{#if gridSize === 'tiny' || gridSize === 'small'}
-								{@const downloadHref = mediaDownloadHref(file)}
+								{const downloadHref = $derived(mediaDownloadHref(file))}
 								<!-- A 6-button vertical rail overflows tiny/small square tiles and clips
 								     the Delete button; one portalled menu keeps every action reachable,
 								     paired with a direct download link for parity without expanding the menu. -->
@@ -1079,10 +1082,9 @@
 														</td>
 													</tr>
 													{#if file.thumbnails}
-														{@const hasWebp = hasWebpVariants(file.thumbnails)}
-														{@const primaryLabel = primaryFormatLabel(
-															file.thumbnails,
-															storedMime(file)
+														{const hasWebp = $derived(hasWebpVariants(file.thumbnails))}
+														{const primaryLabel = $derived(
+															primaryFormatLabel(file.thumbnails, storedMime(file))
 														)}
 														<tr class="border-b border-(--admin-border-default)">
 															<td
@@ -1094,9 +1096,9 @@
 															</td>
 														</tr>
 														{#each deriveSizeKeys(file.thumbnails) as sizeKey (sizeKey)}
-															{@const webpKey = getWebpKey(file.thumbnails, sizeKey)}
-															{@const thumb = thumbnailOf(file.thumbnails, sizeKey)}
-															{@const thumbSize = thumbnailSize(thumb)}
+															{const webpKey = $derived(getWebpKey(file.thumbnails, sizeKey))}
+															{const thumb = $derived(thumbnailOf(file.thumbnails, sizeKey))}
+															{const thumbSize = $derived(thumbnailSize(thumb))}
 															<tr class="border-b border-(--admin-border-default) last:border-0">
 																<td
 																	class="py-1 px-2 font-bold text-tertiary-600 dark:text-primary-400 border-e border-(--admin-border-default) text-start"
@@ -1326,14 +1328,16 @@
 </div>
 
 {#if showTagModal}
-	{#await loadTagEditorModal() then mod}
+	<svelte:boundary>
+		{const mod = await loadTagEditorModal()}
 		<mod.default
 			bind:show={showTagModal}
 			bind:file={taggingFile}
 			onUpdate={onUpdateImage}
 			hideGenerate={true}
 		/>
-	{/await}
+		{#snippet pending()}{/snippet}
+	</svelte:boundary>
 {/if}
 
 <style>

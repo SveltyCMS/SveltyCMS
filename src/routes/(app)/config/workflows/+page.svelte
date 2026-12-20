@@ -335,12 +335,12 @@ Professional free-form canvas with:
 		toast.success('Layout reset');
 	}
 
-	function registerState(node: HTMLElement, id: string) {
-		stateEls.set(id, node);
-		return {
-			destroy: () => {
+	function registerState(id: string) {
+		return (node: HTMLElement) => {
+			stateEls.set(id, node);
+			return () => {
 				stateEls.delete(id);
-			}
+			};
 		};
 	}
 
@@ -1096,9 +1096,9 @@ Professional free-form canvas with:
 
 						<!-- State cards -->
 						{#each states as state (state.id)}
-							{@const isSelected = selectedNodeId === state.id}
+							{const isSelected = $derived(selectedNodeId === state.id)}
 							<div
-								use:registerState={state.id}
+								{@attach registerState(state.id)}
 								role="group"
 								data-testid={`workflow-state-${state.id}`}
 								data-wf-state-id={state.id}
@@ -1320,7 +1320,7 @@ Professional free-form canvas with:
 
 					<div class="{propertiesOpen ? 'mt-3 block' : 'hidden'} lg:mt-4 lg:block">
 						{#if selectedNodeId}
-							{@const node = states.find((s) => s.id === selectedNodeId)}
+							{const node = $derived(states.find((s) => s.id === selectedNodeId))}
 							{#if node}
 								<div class="space-y-3 sm:space-y-4" in:fade={{ duration: 150 }}>
 									<div class="flex items-center gap-2">
@@ -1391,7 +1391,7 @@ Professional free-form canvas with:
 								</div>
 							{/if}
 						{:else if selectedTransitionId}
-							{@const trans = transitions.find((t) => t.id === selectedTransitionId)}
+							{const trans = $derived(transitions.find((t) => t.id === selectedTransitionId))}
 							{#if trans}
 								<div class="space-y-3 sm:space-y-4" in:fade={{ duration: 150 }}>
 									<Badge variant="secondary" size="sm">{workflows_transition_label()}</Badge>

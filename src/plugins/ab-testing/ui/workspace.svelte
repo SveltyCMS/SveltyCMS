@@ -262,7 +262,7 @@
 								</thead>
 								<tbody>
 									{#each samples as sample (sample.id)}
-										{@const comparison = compareFor(sample.id)}
+										{const comparison = $derived(compareFor(sample.id))}
 										<tr class="border-t border-(--admin-border-default)">
 											<td class="px-2 py-1">{sample.id}</td>
 											<td class="px-2 py-1 text-end">{sample.weight}%</td>

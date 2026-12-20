@@ -348,14 +348,16 @@
 			<!-- Audit log list with chain indicators -->
 			<div class="flex flex-col gap-0">
 				{#each logs as log, index (log._id ?? index)}
-					{@const isLast = index === logs.length - 1}
-					{@const previousHash = (log as unknown as Record<string, unknown>).previousHash as
-						string | undefined}
-					{@const chainHash = (log as unknown as Record<string, unknown>).chainHash as
-						string | undefined}
-					{@const hasChain = Boolean(previousHash && chainHash)}
-					{@const diffs = extractFieldDiffs(log.details)}
-					{@const extraDetails = getRemainingDetails(log.details)}
+					{const isLast = $derived(index === logs.length - 1)}
+					{const previousHash = $derived(
+						(log as unknown as Record<string, unknown>).previousHash as string | undefined
+					)}
+					{const chainHash = $derived(
+						(log as unknown as Record<string, unknown>).chainHash as string | undefined
+					)}
+					{const hasChain = $derived(Boolean(previousHash && chainHash))}
+					{const diffs = $derived(extractFieldDiffs(log.details))}
+					{const extraDetails = $derived(getRemainingDetails(log.details))}
 
 					<div class="flex gap-2">
 						<!-- Chain indicator dots -->

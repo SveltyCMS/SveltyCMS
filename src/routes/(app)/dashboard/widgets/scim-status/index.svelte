@@ -121,7 +121,7 @@
 		onDataLoaded={updateSyncHistory}
 	>
 		{#snippet children({ data })}
-			{@const scim = data as ScimMetrics | null}
+			{const scim = $derived(data as ScimMetrics | null)}
 
 			{#if !scim}
 				<div class="flex h-full items-center justify-center">
@@ -133,16 +133,20 @@
 					</div>
 				</div>
 			{:else}
-				{@const points = syncHistory.map((val: number, i: number) => ({
-					x: (i / Math.max(1, syncHistory.length - 1)) * 80,
-					y: 18 - (Math.min(50, val) / 50) * 14 - 2 // Normalized trend height
-				}))}
-				{@const linePath = points
-					.map(
-						(p: { x: number; y: number }, i: number) =>
-							`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`
-					)
-					.join(' ')}
+				{const points = $derived(
+					syncHistory.map((val: number, i: number) => ({
+						x: (i / Math.max(1, syncHistory.length - 1)) * 80,
+						y: 18 - (Math.min(50, val) / 50) * 14 - 2 // Normalized trend height
+					}))
+				)}
+				{const linePath = $derived(
+					points
+						.map(
+							(p: { x: number; y: number }, i: number) =>
+								`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`
+						)
+						.join(' ')
+				)}
 
 				<div
 					class="flex h-full flex-col justify-between"

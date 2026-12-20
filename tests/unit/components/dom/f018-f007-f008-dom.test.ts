@@ -365,7 +365,7 @@ describe("F-008 DOM: warm-cache guard stops 403 background traffic", () => {
     try {
       await vi.advanceTimersByTimeAsync(2500);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      await click(target.querySelector('[data-testid="refresh-rows"]'));
+      target.querySelector<HTMLButtonElement>('[data-testid="refresh-rows"]')?.click();
       await vi.advanceTimersByTimeAsync(2500);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     } finally {

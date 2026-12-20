@@ -91,8 +91,8 @@ Selecting a template auto-creates the collections using the installTemplateColle
 		aria-label={builder_quickstart_template_aria()}
 	>
 		{#each availablePresets as preset (preset.id)}
-			{@const isSelected = selectedPreset === preset.id}
-			{@const collections = preset.collections ?? []}
+			{const isSelected = $derived(selectedPreset === preset.id)}
+			{const collections = $derived(preset.collections ?? [])}
 			<Button
 				type="button"
 				variant="transparent"

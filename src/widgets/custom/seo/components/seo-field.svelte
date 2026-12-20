@@ -6,7 +6,7 @@
 	import { common_input, common_textarea } from '@src/paraglide/messages';
 	import type { FieldInstance } from '@src/content/types';
 	import type { Locale } from '@src/paraglide/runtime';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import { insertTokenAtSelection, type TokenSelection } from '@src/services/token/insert-token';
 	import { activeInput } from '@src/stores/active-input-store.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
@@ -64,15 +64,14 @@
 	$effect(() => {
 		const el = tokenElement();
 		if (!el) return;
-		const inst = tokenTarget(el, {
+		return attachTokenTarget(() => ({
 			name: field.db_fieldName,
 			label: field.label,
 			collection: field.collection as string,
 			// Only the `{}` button opens the picker; typing into the field must not.
 			openOnFocus: false,
 			onInsert: (token: string) => insertToken(token)
-		});
-		return () => inst.destroy();
+		}))(el);
 	});
 
 	function insertToken(token: string) {

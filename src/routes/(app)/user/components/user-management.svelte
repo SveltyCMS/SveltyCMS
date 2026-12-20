@@ -1047,7 +1047,7 @@
 					/>
 
 					{#each displayTableHeaders.filter((header) => header.visible) as header (header.id)}
-						{@const colKey = String(header.key)}
+						{const colKey = $derived(String(header.key))}
 						<th
 							class="{SMART_TABLE_TH} relative cursor-pointer hover:bg-surface-500/10 dark:hover:bg-surface-800"
 							style={smartTable.getColumnWidthStyle(colKey)}
@@ -1078,11 +1078,13 @@
 
 			<tbody class="divide-y divide-surface-200/30 dark:divide-surface-700/30">
 				{#each tableData as row, index (getAdminRowId(row) || index)}
-					{@const rowId = getAdminRowId(row)}
-					{@const rowSelected = smartTable.isSelected(rowId)}
-					{@const expiresVal: string | Date | null = isToken(row) ? row.expires : null}
-					{@const isConsumed = isToken(row) && row.consumed}
-					{@const isExpired = showUsertoken && expiresVal && new Date(expiresVal) < new Date()}
+					{const rowId = $derived(getAdminRowId(row))}
+					{const rowSelected = $derived(smartTable.isSelected(rowId))}
+					{const expiresVal: string | Date | null = $derived(isToken(row) ? row.expires : null)}
+					{const isConsumed = $derived(isToken(row) && row.consumed)}
+					{const isExpired = $derived(
+						showUsertoken && expiresVal && new Date(expiresVal) < new Date()
+					)}
 					<tr
 						class="{isExpired || isConsumed
 							? 'bg-surface-500/10 opacity-60 dark:bg-surface-900/20'
@@ -1257,8 +1259,8 @@
 												{adminarea_consumed()}
 											</span>
 										{:else if row.expires}
-											{@const isTokenExpired = checkTokenExpired(row)}
-											{@const remainingTime = getRemainingTime(row.expires)}
+											{const isTokenExpired = $derived(checkTokenExpired(row))}
+											{const remainingTime = $derived(getRemainingTime(row.expires))}
 											<span class={isTokenExpired ? 'font-semibold text-error-500' : ''}>
 												{remainingTime}
 												{#if isTokenExpired}

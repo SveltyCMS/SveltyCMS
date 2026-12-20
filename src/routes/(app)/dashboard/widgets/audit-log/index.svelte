@@ -133,7 +133,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const logs = (Array.isArray(data) ? data : []) as AuditEntry[]}
+		{const logs = $derived((Array.isArray(data) ? data : []) as AuditEntry[])}
 
 		{#if logs.length === 0}
 			<!-- ===== Empty ===== -->

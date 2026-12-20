@@ -396,7 +396,7 @@
 			window.addEventListener('mouseup', stop);
 		};
 		node.addEventListener('mousedown', onMouseDown);
-		return { destroy: () => node.removeEventListener('mousedown', onMouseDown) };
+		return () => node.removeEventListener('mousedown', onMouseDown);
 	}
 </script>
 
@@ -408,7 +408,10 @@
 		style="inset-inline-end: {rightPosition};"
 		transition:adminFade={{ duration: 150 }}
 	>
-		<header use:draggable class="mb-4 flex cursor-move select-none items-center justify-between">
+		<header
+			{@attach draggable}
+			class="mb-4 flex cursor-move select-none items-center justify-between"
+		>
 			<div class="flex items-center gap-3">
 				{#if mode === 'configure'}
 					<Button

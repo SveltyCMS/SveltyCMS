@@ -79,7 +79,7 @@ Previews and previously rendered as a bare standalone page.
 						class="flex h-full min-h-0 gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-y-auto lg:pb-0"
 					>
 						{#each files as file (file)}
-							{@const isSelected = file === selectedEmail}
+							{const isSelected = $derived(file === selectedEmail)}
 							<li class="shrink-0 lg:shrink">
 								<a
 									href="?email={encodeURIComponent(file)}"

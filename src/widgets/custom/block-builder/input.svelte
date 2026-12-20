@@ -386,7 +386,7 @@
 	{#if viewMode === 'editor' && blocks.length > 0}
 		<div class="space-y-3">
 			{#each blocks as block, index (block._id)}
-				{@const meta = getBlockMeta(block._type)}
+				{const meta = $derived(getBlockMeta(block._type))}
 				<div
 					class="rounded-lg border border-surface-500/20 bg-surface-500/10 shadow-xs transition-shadow dark:bg-surface-900/20"
 					data-testid="block-item-{block._type}"
@@ -574,7 +574,7 @@
 	{#if viewMode === 'wireframe' && blocks.length > 0}
 		<div class="space-y-4" data-testid="block-builder-wireframe-view">
 			{#each blocks as block, index (block._id)}
-				{@const meta = getBlockMeta(block._type)}
+				{const meta = $derived(getBlockMeta(block._type))}
 				<div
 					class="relative rounded-xl border border-surface-500/25 bg-surface-500/10 p-4 transition-all hover:border-primary-500/40 dark:bg-surface-900/20"
 				>

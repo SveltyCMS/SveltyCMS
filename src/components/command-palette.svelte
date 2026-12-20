@@ -726,9 +726,9 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 					{sectionHeading(group.section)}
 				</div>
 				{#each group.items as item, i (item.entry.id + (item.triggerKey ?? '') + (group.startIndex + i))}
-					{@const index = group.startIndex + i}
-					{@const selected = index === selectedIndex}
-					{@const path = item.triggerPath || item.entry.path || ''}
+					{const index = $derived(group.startIndex + i)}
+					{const selected = $derived(index === selectedIndex)}
+					{const path = $derived(item.triggerPath || item.entry.path || '')}
 					{#snippet rowContent()}
 						<span
 							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md

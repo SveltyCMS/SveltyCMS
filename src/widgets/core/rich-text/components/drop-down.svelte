@@ -45,19 +45,19 @@
 	// Action to capture each item's button element reference. The action is bound
 	// to a `contents` wrapper (not the <Button> component), so resolve the button
 	// inside the node — roving focus needs the real element, not the wrapper.
-	function captureItem(node: HTMLElement, index: number) {
-		const btn = (
-			node.matches('button, [role="button"], [role="menuitem"]')
-				? node
-				: node.querySelector('button, [role="button"], [role="menuitem"]')
-		) as HTMLButtonElement | null;
-		itemRefs[index] = btn;
-		return {
-			destroy() {
+	function captureItem(index: number) {
+		return (node: HTMLElement) => {
+			const btn = (
+				node.matches('button, [role="button"], [role="menuitem"]')
+					? node
+					: node.querySelector('button, [role="button"], [role="menuitem"]')
+			) as HTMLButtonElement | null;
+			itemRefs[index] = btn;
+			return () => {
 				if (itemRefs[index] === btn) {
 					itemRefs[index] = null;
 				}
-			}
+			};
 		};
 	}
 
@@ -155,7 +155,7 @@
 	}
 </script>
 
-<div class="relative {className}" class:hidden={!show} bind:this={dropdownRef}>
+<div class={['relative', className, !show && 'hidden']} bind:this={dropdownRef}>
 	<div bind:this={buttonWrapperRef} class="contents">
 		<Button
 			variant="primary"
@@ -191,9 +191,10 @@
 				></iconify-icon>
 			{/if}
 			<span
-				class="hidden text-sm sm:inline"
-				class:text-tertiary-50={!!getActiveItem()}
-				class:text-surface-800={!getActiveItem()}
+				class={[
+					'hidden text-sm sm:inline',
+					getActiveItem() ? 'text-tertiary-50' : 'text-surface-800'
+				]}
 			>
 				{getButtonText()}
 			</span>
@@ -233,7 +234,7 @@
 			}}
 		>
 			{#each items as item, i (item.name || item.title || i)}
-				<span class="contents" use:captureItem={i}>
+				<span class="contents" {@attach captureItem(i)}>
 					<Button
 						variant="outline"
 						onclick={(e: MouseEvent) => selectItem(item, e)}

@@ -136,7 +136,7 @@ search filtering, and RTL support.
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fly, scale } from 'svelte/transition';
 	import { onMount } from 'svelte';
-	import { droppable } from '@thisux/sveltednd';
+	import { attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 
@@ -556,19 +556,20 @@ search filtering, and RTL support.
 </script>
 
 {#snippet treeNode(node: TreeItem, depth: number)}
-	{@const hasChildren = !!(node.children && node.children.length > 0)}
-	{@const expanded = expandedIds.has(node.id)}
-	{@const isSelected = selectedId === node.id}
-	{@const isFocused = focusedNodeId === node.id}
-	{@const nodeLabel = getNodeLabel(node)}
+	{const hasChildren = $derived(!!(node.children && node.children.length > 0))}
+	{const expanded = $derived(expandedIds.has(node.id))}
+	{const isSelected = $derived(selectedId === node.id)}
+	{const isFocused = $derived(focusedNodeId === node.id)}
+	{const nodeLabel = $derived(getNodeLabel(node))}
 	<!-- Pinned-visible actions sit where the badge is (the badge only hides on hover
 	     otherwise), so drop the badge while they are shown to avoid the overlap. -->
-	{@const showBadge =
+	{const showBadge = $derived(
 		shouldShowBadge(node) &&
-		!(showActionsAlways && !!node.actions?.length && computedDensity !== 'compact')}
-	{@const isCompactRail = computedDensity === 'compact'}
-	{@const isCategory = node.type === 'category' || node.nodeType === 'category'}
-	{@const showChevron = hasChildren || (allowDragDrop && canNestInto(node))}
+			!(showActionsAlways && !!node.actions?.length && computedDensity !== 'compact')
+	)}
+	{const isCompactRail = $derived(computedDensity === 'compact')}
+	{const isCategory = $derived(node.type === 'category' || node.nodeType === 'category')}
+	{const showChevron = $derived(hasChildren || (allowDragDrop && canNestInto(node)))}
 
 	<div class="flex flex-col" data-item-id={node.id}>
 		<!--
@@ -583,7 +584,7 @@ search filtering, and RTL support.
 			class="group/item relative isolate flex w-full min-w-0 items-center"
 			data-node-type={node.type || node.nodeType || undefined}
 			data-media-drop-target={externalDrop?.enabled ? node.id : undefined}
-			use:droppable={externalDroppableOptions(node.id)}
+			{@attach attachDroppable(() => externalDroppableOptions(node.id))}
 			role="treeitem"
 			id={`treenode-${node.id}`}
 			tabindex={isFocused || selectedId === node.id || (focusedNodeId === null && depth === 0)

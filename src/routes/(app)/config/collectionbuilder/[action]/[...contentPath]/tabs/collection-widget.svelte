@@ -79,8 +79,8 @@
 		inferWidgetFromFieldName,
 		type InferredWidgetResult
 	} from '@src/routes/(app)/config/collectionbuilder/smart-inference';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
-	import { droppable, dndState } from '@thisux/sveltednd';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachDroppable, dndState } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 
 	type WidgetListItem = FieldInstance & { id: number; _dragId: string };
@@ -727,14 +727,15 @@
 		{@render codePane(true)}
 	{:else if viewMode === 'preview'}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col w-full h-full">
-			{#await loadFormPreview() then { default: FormPreview }}
+			<svelte:boundary>
+				{const { default: FormPreview } = await loadFormPreview()}
 				<FormPreview
 					{items}
 					collectionName={collections.active?.name}
 					collectionIcon={collections.active?.icon}
 					collectionDescription={collections.active?.description}
 				/>
-			{/await}
+			</svelte:boundary>
 		</div>
 	{:else}
 		<!-- ═══ LEFT: Field canvas (visible in canvas & split modes) ═══ -->
@@ -831,22 +832,26 @@
 					aria-label={builder_ts_fields_list_aria()}
 				>
 					{#each items as item, index (item._dragId)}
-						{@const isDuplicate = duplicateFieldNames.has(
-							(item.db_fieldName || '').trim().toLowerCase()
+						{const isDuplicate = $derived(
+							duplicateFieldNames.has((item.db_fieldName || '').trim().toLowerCase())
 						)}
-						{@const dropLine = activeDropLine?.dragId === item._dragId ? activeDropLine.pos : null}
+						{const dropLine = $derived(
+							activeDropLine?.dragId === item._dragId ? activeDropLine.pos : null
+						)}
 						<div
-							use:liftAndCarry={{
+							{@attach attachLiftAndCarry(() => ({
 								container: 'widget-fields',
 								dragData: { kind: 'field', dragId: item._dragId } satisfies FieldDrag,
 								keyboard: true,
 								handle: '.field-drag-handle'
-							}}
-							use:droppable={{
+							}))}
+							{@attach attachDroppable(() => ({
 								container: fieldDropContainer(item._dragId),
-								callbacks: { onDrop: handleFieldDrop },
-								direction: 'vertical'
-							}}
+								callbacks: {
+									onDrop: (s) => handleFieldDrop(s as DragDropState<PaletteDrag | FieldDrag>)
+								},
+								direction: 'vertical' as const
+							}))}
 							animate:flip={{ duration: flipDurationMs }}
 							class="group relative py-1.5"
 							style="touch-action: pan-y;"
@@ -1074,11 +1079,13 @@
 					     below the last row moves it to the end, and palette drags can drop here. -->
 					{#if items.length > 0}
 						<div
-							use:droppable={{
+							{@attach attachDroppable(() => ({
 								container: 'widget-fields-end',
-								callbacks: { onDrop: handleFieldDrop },
-								direction: 'vertical'
-							}}
+								callbacks: {
+									onDrop: (s) => handleFieldDrop(s as DragDropState<PaletteDrag | FieldDrag>)
+								},
+								direction: 'vertical' as const
+							}))}
 							class="relative h-10"
 							aria-hidden="true"
 						>
@@ -1093,11 +1100,13 @@
 
 					{#if items.length === 0}
 						<div
-							use:droppable={{
+							{@attach attachDroppable(() => ({
 								container: 'widget-fields-end',
-								callbacks: { onDrop: handleFieldDrop },
-								direction: 'vertical'
-							}}
+								callbacks: {
+									onDrop: (s) => handleFieldDrop(s as DragDropState<PaletteDrag | FieldDrag>)
+								},
+								direction: 'vertical' as const
+							}))}
 							class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-colors {endZoneActive
 								? 'border-warning-500/40 bg-warning-500/10'
 								: 'border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-900/20'}"
@@ -1231,12 +1240,12 @@
 											type="button"
 											data-palette-tile
 											style="touch-action: pan-y;"
-											use:liftAndCarry={{
+											{@attach attachLiftAndCarry(() => ({
 												container: 'widget-palette',
 												dragData: { kind: 'palette', widgetKey: w.key } satisfies PaletteDrag,
 												handle: '[data-palette-tile]',
 												keyboard: true
-											}}
+											}))}
 											onclick={() => addSidebarWidget(w.key)}
 											data-testid={`quick-add-${w.key.toLowerCase()}`}
 											aria-label={`Add ${w.label} widget`}

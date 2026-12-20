@@ -29,7 +29,7 @@ Part of the Three Pillars Architecture for widget system.
 	import Input from '@components/ui/input.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import { widget_required_hint } from '@src/paraglide/messages';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import { publicEnv } from '@src/stores/global-settings.svelte';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
@@ -50,12 +50,11 @@ Part of the Three Pillars Architecture for widget system.
 
 	$effect(() => {
 		if (!inputRef) return;
-		const inst = tokenTarget(inputRef, {
+		return attachTokenTarget(() => ({
 			name: field.db_fieldName,
 			label: field.label,
 			collection: (field as any).collection
-		});
-		return () => inst.destroy();
+		}))(inputRef);
 	});
 
 	// Convert ISO string to YYYY-MM-DD format for native input

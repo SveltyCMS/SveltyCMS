@@ -176,7 +176,9 @@
 				aria-labelledby={sizeLabelId}
 			>
 				{#each SIZE_PRESETS as preset (preset.label)}
-					{@const isSelected = editSize.w === preset.size.w && editSize.h === preset.size.h}
+					{const isSelected = $derived(
+						editSize.w === preset.size.w && editSize.h === preset.size.h
+					)}
 					<Button
 						variant="transparent"
 						role="radio"

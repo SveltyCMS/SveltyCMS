@@ -41,9 +41,9 @@ offset within the row on the native `dragover` event — that event carries
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { tick, untrack } from 'svelte';
-	import { droppable, dndState } from '@thisux/sveltednd';
+	import { attachDroppable, dndState } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
 	import { suppressNativeDragGhost } from '@utils/media/media-dnd';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { screen } from '@src/stores/screen-size-store.svelte.ts';
@@ -1109,8 +1109,10 @@ offset within the row on the native `dragover` event — that event carries
      ARIA tree, and a non-interactive role must not be focusable. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-	class="collection-builder-tree relative w-full h-auto rounded"
-	class:is-dragging={dndState.isDragging}
+	class={[
+		'collection-builder-tree relative w-full h-auto rounded',
+		dndState.isDragging && 'is-dragging'
+	]}
 	onkeydown={handleTreeKeyDown}
 	role={treeRoots.length > 0 ? 'tree' : undefined}
 	tabindex={treeRoots.length > 0 ? 0 : undefined}
@@ -1132,12 +1134,14 @@ offset within the row on the native `dragover` event — that event carries
 		<div role="group" aria-label={builder_tree_group_aria()} class="pt-0.5 sm:pt-2">
 			<!-- Invisible drop target at the very top to catch overshoots -->
 			<div
-				class="tree-top-dropzone"
-				class:active={dndState.isDragging && dndState.targetContainer === 'node:tree-top'}
+				class={[
+					'tree-top-dropzone',
+					dndState.isDragging && dndState.targetContainer === 'node:tree-top' && 'active'
+				]}
 				aria-hidden="true"
-				use:droppable={{
+				{@attach attachDroppable(() => ({
 					container: 'node:tree-top',
-					direction: 'vertical',
+					direction: 'vertical' as const,
 					callbacks: {
 						onDrop: () => {
 							const draggedId = draggedIdOf(dndState);
@@ -1145,7 +1149,7 @@ offset within the row on the native `dragover` event — that event carries
 							if (draggedId) moveNode(draggedId, null, 0);
 						}
 					}
-				}}
+				}))}
 			></div>
 			<TreeDragPreview
 				nestTargetName={nestTargetId ? findNode(treeRoots, nestTargetId)?.name : null}
@@ -1159,8 +1163,7 @@ offset within the row on the native `dragover` event — that event carries
 
 {#snippet treeNode(item: TreeNode, level: number)}
 	<div
-		class="tree-item"
-		class:hidden={!isNodeVisible(item, searchText)}
+		class={['tree-item', !isNodeVisible(item, searchText) && 'hidden']}
 		data-item-id={item.id}
 		data-node-type={item.nodeType}
 		role="treeitem"
@@ -1170,31 +1173,33 @@ offset within the row on the native `dragover` event — that event carries
 		<!-- The droppable wraps the ROW ONLY. sveltednd derives before/after from
 		     this element's own midpoint, so it must never contain the subtree. -->
 		<div
-			class="tree-row"
+			class={[
+				'tree-row',
+				dndState.isDragging && nestTargetId === item.id && 'nest-target',
+				lineFor(item.id) === 'before' && 'line-before',
+				lineFor(item.id) === 'after' && 'line-after',
+				dndState.isDragging && dragSourceId === item.id && 'drag-source'
+			]}
 			role="none"
-			class:nest-target={dndState.isDragging && nestTargetId === item.id}
-			class:line-before={lineFor(item.id) === 'before'}
-			class:line-after={lineFor(item.id) === 'after'}
-			class:drag-source={dndState.isDragging && dragSourceId === item.id}
-			use:liftAndCarry={{
+			{@attach attachLiftAndCarry(() => ({
 				container: 'tree',
 				dragData: { itemId: item.id },
 				disabled: !!searchText,
 				interactive: INTERACTIVE,
 				callbacks: { onDragStart: () => handleDragStart(item), onDragEnd: endDrag }
-			}}
+			}))}
 			ondragstart={suppressNativeDragGhost}
 			ondragover={(e: DragEvent) => handleRowDragOver(item, e)}
-			use:droppable={{
+			{@attach attachDroppable(() => ({
 				container: `node:${item.id}`,
-				direction: 'vertical',
+				direction: 'vertical' as const,
 				callbacks: {
 					onDragLeave: () => handleRowDragLeave(item),
 					onDrop: (s) => handleRowDrop(item, s),
 					onDragEnd: endDrag
 				},
 				attributes: { dragOverClass: 'row-over' }
-			}}
+			}))}
 		>
 			<TreeViewNode
 				item={{ ...item, hasChildren: item.children.length > 0 }}
@@ -1288,7 +1293,7 @@ offset within the row on the native `dragover` event — that event carries
 				{#if collectionMetadata.getTags(activeItemForTagging.id).length}
 					<div class="flex flex-wrap gap-1.5 mt-3">
 						{#each collectionMetadata.getTags(activeItemForTagging.id) as tag (tag)}
-							{@const color = getTagColor(tag)}
+							{const color = $derived(getTagColor(tag))}
 							<span
 								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium {color.bg} {color.text} border {color.border}"
 							>

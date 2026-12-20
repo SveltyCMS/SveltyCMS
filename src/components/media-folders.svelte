@@ -555,7 +555,7 @@ Uses the same shared TreeView as collections:
 						placeholder={mediafolders_search()}
 						aria-label={mediafolders_search_aria()}
 						class="w-full bg-transparent text-xs text-surface-900 placeholder:text-surface-400 focus:outline-none dark:text-surface-100"
-						use:focusOnMount
+						{@attach focusOnMount}
 					/>
 					{#if search}
 						<Button

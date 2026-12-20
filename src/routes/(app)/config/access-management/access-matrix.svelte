@@ -734,8 +734,8 @@ and a live Effective Access Simulator panel.
 					</tr>
 				{:else}
 					{#each filteredCollections as col (col.key)}
-						{@const isExpanded = Boolean(expandedCollections[col.key])}
-						{@const activeRoleKey = getSelectedDetailRole(col.key)}
+						{const isExpanded = $derived(Boolean(expandedCollections[col.key]))}
+						{const activeRoleKey = $derived(getSelectedDetailRole(col.key))}
 						<tr class={SMART_TABLE_ROW_HOVER} data-testid="access-matrix-row-{col.key}">
 							<th scope="row" class="{SMART_TABLE_TD} text-start font-medium">
 								<div class="flex items-center gap-2">
@@ -834,7 +834,9 @@ and a live Effective Access Simulator panel.
 														aria-label={access_matrix_row_presets_aria({ collection: col.name })}
 													>
 														{#each ROW_PRESET_OPTIONS as preset (preset.value)}
-															{@const currentPreset = detectRowPreset(col.key, activeRoleKey)}
+															{const currentPreset = $derived(
+																detectRowPreset(col.key, activeRoleKey)
+															)}
 															<Button
 																variant={currentPreset === preset.value ? 'primary' : 'surface'}
 																size="sm"
@@ -861,7 +863,9 @@ and a live Effective Access Simulator panel.
 												{:else}
 													<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 														{#each col.fields as field (field.name)}
-															{@const mode = getFieldMode(col.key, activeRoleKey, field.name)}
+															{const mode = $derived(
+																getFieldMode(col.key, activeRoleKey, field.name)
+															)}
 															<div
 																class="flex items-center justify-between gap-2 rounded-lg border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-2"
 															>

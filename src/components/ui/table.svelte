@@ -265,7 +265,7 @@ placeholders, and empty state.
 						<tr aria-hidden="true" style="height: {virtualTopSpacer}px"></tr>
 
 						{#each virtualData as row, vi (row._id || row.id || vi)}
-							{@const index = virtualVisibleStart + vi}
+							{const index = $derived(virtualVisibleStart + vi)}
 							{#if rowSnippet}
 								{@render rowSnippet({ row, index })}
 							{:else}

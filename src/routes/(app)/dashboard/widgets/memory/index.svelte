@@ -74,59 +74,62 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const mem = (() => {
-			const info = data?.memoryInfo;
-			const totalObj = (typeof info?.total === 'object' ? info.total : info?.totalObj) || {};
+		{const mem = $derived(
+			(() => {
+				const info = data?.memoryInfo;
+				const totalObj = (typeof info?.total === 'object' ? info.total : info?.totalObj) || {};
 
-			const totalBytes = Number(
-				info?.totalBytes ?? (typeof info?.total === 'number' ? info.total : 0)
-			);
-			const usedBytes = Number(info?.usedBytes ?? 0);
-			const freeBytes = Number(
-				info?.freeBytes ?? (totalBytes > usedBytes ? totalBytes - usedBytes : 0)
-			);
-			const usagePercent = Number(info?.usagePercent ?? 0);
+				const totalBytes = Number(
+					info?.totalBytes ?? (typeof info?.total === 'number' ? info.total : 0)
+				);
+				const usedBytes = Number(info?.usedBytes ?? 0);
+				const freeBytes = Number(
+					info?.freeBytes ?? (totalBytes > usedBytes ? totalBytes - usedBytes : 0)
+				);
+				const usagePercent = Number(info?.usagePercent ?? 0);
 
-			let totalMb = totalBytes > 0 ? totalBytes / (1024 * 1024) : Number(totalObj.totalMemMb ?? 0);
-			let usedMb = usedBytes > 0 ? usedBytes / (1024 * 1024) : Number(totalObj.usedMemMb ?? 0);
-			let freeMb = freeBytes > 0 ? freeBytes / (1024 * 1024) : Number(totalObj.freeMemMb ?? 0);
-			let percent =
-				usagePercent > 0
-					? usagePercent
-					: Number(totalObj.usedMemPercentage ?? (totalMb > 0 ? (usedMb / totalMb) * 100 : 0));
+				let totalMb =
+					totalBytes > 0 ? totalBytes / (1024 * 1024) : Number(totalObj.totalMemMb ?? 0);
+				let usedMb = usedBytes > 0 ? usedBytes / (1024 * 1024) : Number(totalObj.usedMemMb ?? 0);
+				let freeMb = freeBytes > 0 ? freeBytes / (1024 * 1024) : Number(totalObj.freeMemMb ?? 0);
+				let percent =
+					usagePercent > 0
+						? usagePercent
+						: Number(totalObj.usedMemPercentage ?? (totalMb > 0 ? (usedMb / totalMb) * 100 : 0));
 
-			if (totalMb === 0 && (usedMb > 0 || freeMb > 0)) {
-				totalMb = usedMb + freeMb;
-			}
+				if (totalMb === 0 && (usedMb > 0 || freeMb > 0)) {
+					totalMb = usedMb + freeMb;
+				}
 
-			const swapObj = data?.memoryInfo?.swap;
-			const swapUsedMb = swapObj ? Number(swapObj.usedMemMb ?? 0) : 0;
-			const swapFreeMb = swapObj ? Number(swapObj.freeMemMb ?? 0) : 0;
-			const swapTotalMb = swapUsedMb + swapFreeMb;
-			const swapPercent = swapObj ? Number(swapObj.usedMemPercentage ?? 0) : null;
+				const swapObj = data?.memoryInfo?.swap;
+				const swapUsedMb = swapObj ? Number(swapObj.usedMemMb ?? 0) : 0;
+				const swapFreeMb = swapObj ? Number(swapObj.freeMemMb ?? 0) : 0;
+				const swapTotalMb = swapUsedMb + swapFreeMb;
+				const swapPercent = swapObj ? Number(swapObj.usedMemPercentage ?? 0) : null;
 
-			return {
-				totalGB: totalMb / 1024,
-				usedGB: usedMb / 1024,
-				freeGB: freeMb / 1024,
-				percent: Math.min(100, Math.max(0, percent)),
-				level: percent > 80 ? 'high' : percent > 60 ? 'medium' : 'low',
-				freePercent: Math.max(0, 100 - percent),
+				return {
+					totalGB: totalMb / 1024,
+					usedGB: usedMb / 1024,
+					freeGB: freeMb / 1024,
+					percent: Math.min(100, Math.max(0, percent)),
+					level: percent > 80 ? 'high' : percent > 60 ? 'medium' : 'low',
+					freePercent: Math.max(0, 100 - percent),
 
-				swapTotalGB: swapTotalMb / 1024,
-				swapUsedGB: swapUsedMb / 1024,
-				swapFreeGB: swapFreeMb / 1024,
-				swapPercent: swapPercent !== null ? Math.min(100, Math.max(0, swapPercent)) : null,
-				swapLevel:
-					swapPercent !== null
-						? swapPercent > 80
-							? 'high'
-							: swapPercent > 60
-								? 'medium'
-								: 'low'
-						: 'low'
-			};
-		})()}
+					swapTotalGB: swapTotalMb / 1024,
+					swapUsedGB: swapUsedMb / 1024,
+					swapFreeGB: swapFreeMb / 1024,
+					swapPercent: swapPercent !== null ? Math.min(100, Math.max(0, swapPercent)) : null,
+					swapLevel:
+						swapPercent !== null
+							? swapPercent > 80
+								? 'high'
+								: swapPercent > 60
+									? 'medium'
+									: 'low'
+							: 'low'
+				};
+			})()
+		)}
 
 		{#if data?.memoryInfo}
 			<div

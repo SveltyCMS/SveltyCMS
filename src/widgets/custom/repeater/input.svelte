@@ -25,8 +25,8 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { flip } from 'svelte/animate';
 	import { untrack } from 'svelte';
-	import { liftAndCarry } from '@utils/media/media-lift-drag';
-	import { droppable } from '@thisux/sveltednd';
+	import { attachLiftAndCarry } from '@utils/media/media-lift-drag';
+	import { attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import { generateUUID } from '@utils/native-utils';
 	const uuidv4 = () => generateUUID();
@@ -214,12 +214,12 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 
 <div class="w-full space-y-2">
 	<div
-		use:droppable={{
+		{@attach attachDroppable<{ id: string; data: Record<string, unknown> }>(() => ({
 			container: 'repeater',
 			callbacks: { onDrop: handleRepeaterDrop },
-			direction: 'vertical',
+			direction: 'vertical' as const,
 			attributes: { dragOverClass: 'bg-secondary-200' }
-		}}
+		}))}
 		class="flex flex-col gap-2"
 		role="list"
 		aria-label={widget_repeater_items()}
@@ -230,12 +230,12 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 				class="rounded-lg border border-surface-500/30 bg-surface-500/10 dark:border-surface-500/40 dark:bg-surface-800"
 				style="touch-action: pan-y;"
 				animate:flip={{ duration: 300 }}
-				use:liftAndCarry={{
+				{@attach attachLiftAndCarry(() => ({
 					container: 'repeater',
 					dragData: item,
 					keyboard: true,
 					handle: '.repeater-drag-handle'
-				}}
+				}))}
 				data-item-id={item.id}
 				role="listitem"
 				tabindex="0"
@@ -308,17 +308,20 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 					<div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
 						{#if repeaterField.fields}
 							{#each subFieldsOf(repeaterField) as subField (subField.db_fieldName ?? subField.label)}
-								{@const subFieldName =
+								{const subFieldName = $derived(
 									subField.db_fieldName ||
-									getFieldName(subField as Parameters<typeof getFieldName>[0])}
-								{@const widgetName = subField.widget?.Name || subField.type || 'Input'}
-								{@const widgetLoader = getWidgetLoader(widgetName)}
+										getFieldName(subField as Parameters<typeof getFieldName>[0])
+								)}
+								{const widgetName = $derived(subField.widget?.Name || subField.type || 'Input')}
+								{const widgetLoader = $derived(getWidgetLoader(widgetName))}
 
 								<div
 									class="col-span-1 {subField.width ? `lg:col-span-${subField.width}` : ''} w-full"
 								>
 									{#if widgetLoader}
-										{@const subFieldLabel = subField.label || subFieldName.replace(/_/g, ' ')}
+										{const subFieldLabel = $derived(
+											subField.label || subFieldName.replace(/_/g, ' ')
+										)}
 										{#if subFieldLabel}
 											<span class="mb-1 block text-xs font-medium text-(--admin-text-muted)">
 												{subFieldLabel}

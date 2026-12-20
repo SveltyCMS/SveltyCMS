@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:ae2c38c6-f34c-40f2-9a85-6e8ad01e03ba",
+  "serialNumber": "urn:uuid:32e15aa0-3b32-4289-8a74-d6f5a9ede0f3",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-19T18:31:00.895Z",
+    "timestamp": "2026-12-20T10:34:09.462Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -5523,20 +5523,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/clsx@2.1.1",
-      "name": "clsx",
-      "version": "2.1.1",
-      "purl": "pkg:npm/clsx@2.1.1",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA=="
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/code-block-writer@13.0.3",
       "name": "code-block-writer",
       "version": "13.0.3",
@@ -9247,15 +9233,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/svelte@5.61.1",
+      "bom-ref": "pkg:npm/svelte@5.62.0",
       "name": "svelte",
-      "version": "5.61.1",
-      "purl": "pkg:npm/svelte@5.61.1",
+      "version": "5.62.0",
+      "purl": "pkg:npm/svelte@5.62.0",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ=="
+          "content": "sha512-L1nb+G4M1A5+1K6SPoCyTlW7wXLnt8TtwZQ9s2bUFetWw1ydMzMFpjeQNuGPetUfkV54c4z9IBw1Yf/2ZrvIzA=="
         }
       ]
     },
@@ -12364,10 +12350,6 @@
       ]
     },
     {
-      "ref": "pkg:npm/clsx@2.1.1",
-      "dependsOn": []
-    },
-    {
       "ref": "pkg:npm/code-block-writer@13.0.3",
       "dependsOn": []
     },
@@ -13839,7 +13821,7 @@
       "dependsOn": [
         "pkg:npm/canvas-size@1.2.6",
         "pkg:npm/hit-canvas@0.2.3",
-        "pkg:npm/svelte@5.61.1"
+        "pkg:npm/svelte@5.62.0"
       ]
     },
     {
@@ -13854,7 +13836,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/svelte@5.61.1",
+      "ref": "pkg:npm/svelte@5.62.0",
       "dependsOn": [
         "pkg:npm/@jridgewell/remapping@2.3.5",
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
@@ -13863,7 +13845,6 @@
         "pkg:npm/acorn@8.19.2",
         "pkg:npm/aria-query@5.3.0",
         "pkg:npm/axobject-query@4.1.0",
-        "pkg:npm/clsx@2.1.1",
         "pkg:npm/devalue@6.0.4",
         "pkg:npm/esm-env@1.2.2",
         "pkg:npm/esrap@2.4.2",

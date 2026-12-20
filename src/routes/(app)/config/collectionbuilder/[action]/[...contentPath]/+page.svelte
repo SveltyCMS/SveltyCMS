@@ -726,13 +726,12 @@
 							id="tabpanel-widgets"
 							aria-labelledby="tab-widgets"
 						>
-							{#await loadCollectionWidget() then { default: CollectionWidget }}
-								<CollectionWidget
-									fields={(collections.active?.fields as FieldInstance[]) || []}
-									roles={data.roles || []}
-									bind:viewMode
-								/>
-							{/await}
+							{const { default: CollectionWidget } = await loadCollectionWidget()}
+							<CollectionWidget
+								fields={(collections.active?.fields as FieldInstance[]) || []}
+								roles={data.roles || []}
+								bind:viewMode
+							/>
 						</div>
 					{:else if activeTab === 'permissions'}
 						<div
@@ -741,9 +740,8 @@
 							id="tabpanel-permissions"
 							aria-labelledby="tab-permissions"
 						>
-							{#await loadCollectionPermissions() then { default: CollectionPermissions }}
-								<CollectionPermissions roles={(data.roles as any) || []} />
-							{/await}
+							{const { default: CollectionPermissions } = await loadCollectionPermissions()}
+							<CollectionPermissions roles={(data.roles as any) || []} />
 						</div>
 					{/if}
 

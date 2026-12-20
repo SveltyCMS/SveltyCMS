@@ -975,7 +975,7 @@ Provides an organized interface for navigating hierarchical content structures.
 				{#if collectionMetadata.getTags(activeCollectionIdForTagging).length}
 					<div class="flex flex-wrap gap-1.5 mt-3">
 						{#each collectionMetadata.getTags(activeCollectionIdForTagging) as tag, i (i)}
-							{@const color = getTagColor(tag)}
+							{const color = $derived(getTagColor(tag))}
 							<span
 								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium {color.bg} {color.text} border {color.border}"
 							>

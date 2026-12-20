@@ -133,7 +133,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const items = extractQueueItems(data)}
+		{const items = $derived(extractQueueItems(data))}
 
 		{#if items.length === 0}
 			<div class="flex h-full flex-col items-center justify-center py-6 text-center" role="status">
@@ -159,10 +159,10 @@
 				<div class="h-5 w-px shrink-0 bg-(--admin-bg-chip)"></div>
 				<div class="flex flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
 					{#each items as item, idx (item.entryId || item.id || item.editUrl || idx)}
-						{@const href = resolveEditUrl(item, contentLanguage.value)}
-						{@const title = resolveTitle(item, contentLanguage.value)}
-						{@const stateLabel = resolveStateLabel(item)}
-						{@const dotColor = safeStateColor(item.stateColor)}
+						{const href = $derived(resolveEditUrl(item, contentLanguage.value))}
+						{const title = $derived(resolveTitle(item, contentLanguage.value))}
+						{const stateLabel = $derived(resolveStateLabel(item))}
+						{const dotColor = $derived(safeStateColor(item.stateColor))}
 						<a
 							{href}
 							data-preload="hover"
@@ -202,11 +202,11 @@
 					aria-label="Entries waiting for your review"
 				>
 					{#each items as item, idx (item.entryId || item.id || item.editUrl || idx)}
-						{@const href = resolveEditUrl(item, contentLanguage.value)}
-						{@const title = resolveTitle(item, contentLanguage.value)}
-						{@const collection = resolveCollection(item)}
-						{@const stateLabel = resolveStateLabel(item)}
-						{@const dotColor = safeStateColor(item.stateColor)}
+						{const href = $derived(resolveEditUrl(item, contentLanguage.value))}
+						{const title = $derived(resolveTitle(item, contentLanguage.value))}
+						{const collection = $derived(resolveCollection(item))}
+						{const stateLabel = $derived(resolveStateLabel(item))}
+						{const dotColor = $derived(safeStateColor(item.stateColor))}
 						<div role="listitem">
 							<a
 								{href}

@@ -237,23 +237,21 @@ Interactive menu builder with add/edit/reorder capabilities
 	</div>
 
 	<div
-		class="min-h-50 space-y-2"
-		class:flex={!value || value.length === 0}
-		class:items-center={!value || value.length === 0}
-		class:justify-center={!value || value.length === 0}
+		class={[
+			'min-h-50 space-y-2',
+			(!value || value.length === 0) && 'flex items-center justify-center'
+		]}
 		role="list"
 	>
 		{#if value && value.length > 0}
 			{#each value as item, index (item._id)}
 				<div
-					class="rounded border border-surface-500/30 bg-surface-500/50 transition-all duration-200 dark:text-surface-50 dark:bg-surface-800/50"
-					class:scale-95={draggedItem?._id === item._id}
-					class:opacity-50={draggedItem?._id === item._id}
-					class:!border-primary-400={dragOverIndex === index}
-					class:!bg-tertiary-500={dragOverIndex === index}
-					class:dark:bg-primary-500={dragOverIndex === index}
-					class:dark:!border-primary-600={dragOverIndex === index}
-					class:dark:!bg-primary-900={dragOverIndex === index}
+					class={[
+						'rounded border border-surface-500/30 bg-surface-500/50 transition-all duration-200 dark:text-surface-50 dark:bg-surface-800/50',
+						draggedItem?._id === item._id && 'scale-95 opacity-50',
+						dragOverIndex === index &&
+							'!border-primary-400 !bg-tertiary-500 dark:bg-primary-500 dark:!border-primary-600 dark:!bg-primary-900'
+					]}
 					draggable={(field as any).defaults?.enableDragDrop !== false}
 					ondragstart={(e) => handleDragStart(e, item)}
 					ondragover={(e) => handleDragOver(e, index)}

@@ -691,9 +691,12 @@
 								class="border-b border-surface-500/30 text-xs uppercase tracking-wide dark:border-surface-600"
 							>
 								{#each [{ key: '_id', label: queue_job_id() }, { key: 'taskType', label: queue_task_type() }, { key: 'status', label: queue_status() }, { key: 'attempts', label: queue_attempts() }, { key: 'nextRunAt', label: queue_next_run() }, { key: 'createdAt', label: queue_created() }] as col (col.key)}
-									{@const isSorted = (page.url.searchParams.get('sort') || 'createdAt') === col.key}
-									{@const sortDir =
-										page.url.searchParams.get('order') === 'asc' ? 'ascending' : 'descending'}
+									{const isSorted = $derived(
+										(page.url.searchParams.get('sort') || 'createdAt') === col.key
+									)}
+									{const sortDir = $derived(
+										page.url.searchParams.get('order') === 'asc' ? 'ascending' : 'descending'
+									)}
 									<th class="{SMART_TABLE_TH} text-center" aria-sort={isSorted ? sortDir : 'none'}>
 										<button
 											type="button"

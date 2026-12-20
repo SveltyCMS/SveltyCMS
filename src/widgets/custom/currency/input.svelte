@@ -30,7 +30,7 @@ User types "1234.56" → displays "1.234,56 €" → stores 1234.56 as number
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
 	import { widget_clear_value, widget_currency_amount } from '@src/paraglide/messages';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import { getFieldName } from '@utils/schema/field-utils';
@@ -133,10 +133,10 @@ User types "1234.56" → displays "1.234,56 €" → stores 1234.56 as number
 
 <div class="currency-widget flex flex-col gap-1">
 	<div
-		class="flex items-center rounded border transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500"
-		class:!border-error-500={!!error}
-		class:ring-2={!!error}
-		class:ring-error-500={!!error}
+		class={[
+			'flex items-center rounded border transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500',
+			!!error && '!border-error-500 ring-2 ring-error-500'
+		]}
 	>
 		{#if field.prefix}
 			<span
@@ -161,11 +161,11 @@ User types "1234.56" → displays "1.234,56 €" → stores 1234.56 as number
 					: formatter.format(0)}
 				class="w-full border-none bg-transparent py-2 text-sm font-semibold outline-none focus:ring-0 text-(--admin-text-body)"
 				inputmode="decimal"
-				use:tokenTarget={{
+				{@attach attachTokenTarget(() => ({
 					name: fieldName,
 					label: field.label,
 					collection: (field as any).collection
-				}}
+				}))}
 			/>
 		</div>
 

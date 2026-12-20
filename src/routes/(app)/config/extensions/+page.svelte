@@ -181,21 +181,18 @@
 				>
 					<svelte:boundary>
 						{#if activeTab === 'plugins'}
-							{#await loadPluginsView() then { default: PluginsView }}
-								<PluginsView {data} />
-							{/await}
+							{const { default: PluginsView } = await loadPluginsView()}
+							<PluginsView {data} />
 						{:else if activeTab === 'widgets'}
 							<WidgetDashboard {data} initialWidgets={data.widgets} />
 						{:else if activeTab === 'dashboard'}
-							{#await loadDashboardWidgetsView() then { default: DashboardWidgetsView }}
-								<DashboardWidgetsView {data} />
-							{/await}
+							{const { default: DashboardWidgetsView } = await loadDashboardWidgetsView()}
+							<DashboardWidgetsView {data} />
 						{:else if activeTab === 'marketplace'}
 							<!-- Fetched on mount: the catalog is remote and refreshable, and its
 							     /api/marketplace route is the single source of truth. -->
-							{#await loadMarketplaceView() then { default: MarketplaceView }}
-								<MarketplaceView />
-							{/await}
+							{const { default: MarketplaceView } = await loadMarketplaceView()}
+							<MarketplaceView />
 						{/if}
 
 						{#snippet failed(_error, reset)}

@@ -40,7 +40,7 @@ config forms never enter the initial chunk.
 	import { OPERATION_TYPES } from '@src/services/background/automation/types';
 	import { untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
-	import { draggable, droppable } from '@thisux/sveltednd';
+	import { attachDraggable, attachDroppable } from '@thisux/sveltednd';
 	import type { DragDropState } from '@thisux/sveltednd';
 	import {
 		automation_add_op_aria,
@@ -186,27 +186,29 @@ config forms never enter the initial chunk.
 	{#if operations.length > 0}
 		<div
 			class="space-y-3"
-			use:droppable={{
+			{@attach attachDroppable(() => ({
 				container: 'operations',
-				callbacks: { onDrop: handleOperationDrop },
-				direction: 'vertical',
+				callbacks: {
+					onDrop: (s) => handleOperationDrop(s as DragDropState<AutomationOperation>)
+				},
+				direction: 'vertical' as const,
 				attributes: { dragOverClass: 'bg-secondary-200' }
-			}}
+			}))}
 			role="list"
 			aria-label={automation_chain_aria()}
 		>
 			{#each operations as op, i (op.id)}
-				{@const meta = getOperationMeta(op.type)}
+				{const meta = $derived(getOperationMeta(op.type))}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
 					class="card p-4 border border-surface-500/30 dark:border-surface-600 rounded bg-surface-500/10 dark:bg-surface-900 relative"
 					transition:slide
-					use:draggable={{
+					{@attach attachDraggable(() => ({
 						container: 'operations',
 						dragData: op,
 						disabled: activeStep !== 2,
 						keyboard: true
-					}}
+					}))}
 					role="listitem"
 					tabindex={activeStep === 2 ? 0 : -1}
 				>
@@ -259,7 +261,7 @@ config forms never enter the initial chunk.
 
 					<!-- Webhook Config -->
 					{#if op.type === 'webhook'}
-						{@const cfg = op.config as WebhookOperationConfig}
+						{const cfg = $derived(op.config as WebhookOperationConfig)}
 						<div class="space-y-3">
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
 								<div class="md:col-span-2">
@@ -333,7 +335,7 @@ config forms never enter the initial chunk.
 
 					<!-- Email Config -->
 					{#if op.type === 'email'}
-						{@const cfg = op.config as EmailOperationConfig}
+						{const cfg = $derived(op.config as EmailOperationConfig)}
 						<div class="space-y-3">
 							<div class="relative">
 								<Input
@@ -457,7 +459,7 @@ config forms never enter the initial chunk.
 
 					<!-- Log Config -->
 					{#if op.type === 'log'}
-						{@const cfg = op.config as LogOperationConfig}
+						{const cfg = $derived(op.config as LogOperationConfig)}
 						<div class="space-y-3">
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
 								<div class="relative md:col-span-2">
@@ -509,7 +511,7 @@ config forms never enter the initial chunk.
 
 					<!-- Set Field Config -->
 					{#if op.type === 'set_field'}
-						{@const cfg = op.config as SetFieldOperationConfig}
+						{const cfg = $derived(op.config as SetFieldOperationConfig)}
 						<div class="grid grid-cols-2 gap-3">
 							<Input
 								bind:value={cfg.field}
@@ -561,7 +563,7 @@ config forms never enter the initial chunk.
 
 					<!-- Condition Config -->
 					{#if op.type === 'condition'}
-						{@const cfg = op.config as ConditionOperationConfig}
+						{const cfg = $derived(op.config as ConditionOperationConfig)}
 						<div class="grid grid-cols-3 gap-3">
 							<Input
 								bind:value={cfg.field}

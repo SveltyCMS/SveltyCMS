@@ -889,10 +889,10 @@
 					<!-- Same label row + spacing as the Default tab -->
 					<div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
 						{#each settingKeys as key (key)}
-							{@const entry = guiSchema[key] ?? {}}
-							{@const title = entry.label || settingLabel(key)}
-							{@const hint = settingHint(key)}
-							{@const isWide = WIDE_SETTINGS.has(entry.widget ?? '')}
+							{const entry = $derived(guiSchema[key] ?? {})}
+							{const title = $derived(entry.label || settingLabel(key))}
+							{const hint = $derived(settingHint(key))}
+							{const isWide = $derived(WIDE_SETTINGS.has(entry.widget ?? ''))}
 							<div class="flex flex-col gap-1.5 {isWide ? 'md:col-span-2' : ''}">
 								<div class="flex items-center gap-1">
 									<span class="text-sm font-semibold text-(--admin-text-body)">{title}</span>

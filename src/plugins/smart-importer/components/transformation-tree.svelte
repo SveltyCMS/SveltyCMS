@@ -232,7 +232,7 @@
 
 	<!-- Live Preview (click a node to see its data) -->
 	{#if showPreview && selectedNodeId}
-		{@const selectedNode = allNodes.find((n) => n.id === selectedNodeId)}
+		{const selectedNode = $derived(allNodes.find((n) => n.id === selectedNodeId))}
 		{#if selectedNode}
 			<div class="rounded-xl border border-tertiary-500/30 bg-tertiary-500/10 p-3 space-y-1">
 				<div class="flex items-center gap-1.5 mb-2">
@@ -291,18 +291,22 @@
 	selectNode?: any;
 	selectedNodeId?: string;
 })}
-	{@const { node, recommendations, onActionChange, selectNode, selectedNodeId } = props}
-	{@const isOpen = node.open ?? true}
-	{@const isSelected = node.id === selectedNodeId}
-	{@const nodeRecommendations = recommendations.filter((r: any) =>
-		r.affectedFields?.some(
-			(f: string) => f === node.label || node.label.includes(f) || f.includes(node.label)
+	{const { node, recommendations, onActionChange, selectNode, selectedNodeId } = $derived(props)}
+	{const isOpen = $derived(node.open ?? true)}
+	{const isSelected = $derived(node.id === selectedNodeId)}
+	{const nodeRecommendations = $derived(
+		recommendations.filter((r: any) =>
+			r.affectedFields?.some(
+				(f: string) => f === node.label || node.label.includes(f) || f.includes(node.label)
+			)
 		)
 	)}
 
 	<div
-		class="relative my-1 ms-4 ps-4 border-s border-surface-500/30 dark:border-surface-500/40 transition-colors"
-		class:border-tertiary-500={isSelected}
+		class={[
+			'relative my-1 ms-4 ps-4 border-s border-surface-500/30 dark:border-surface-500/40 transition-colors',
+			isSelected && 'border-tertiary-500'
+		]}
 		role="treeitem"
 		aria-selected={isSelected}
 	>

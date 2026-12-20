@@ -132,8 +132,10 @@ Pintura-style annotate bottom dock — single centered row with colors, text, an
 			{#each annotateTools as tool (tool.id)}
 				<button
 					type="button"
-					class="inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35"
-					class:editor-pill-active={currentTool === tool.id}
+					class={[
+						'inline-flex flex-[0_0_auto] gap-1.5 items-center h-7 px-2.5 text-[11px] font-medium text-(--editor-chrome-text) whitespace-nowrap bg-transparent border border-transparent rounded-full transition-[background,color,border-color] duration-150 hover:not-disabled:text-(--editor-chrome-text-hover) hover:not-disabled:bg-(--editor-chrome-elevated) hover:not-disabled:border-(--editor-chrome-border) disabled:cursor-not-allowed disabled:opacity-35',
+						currentTool === tool.id && 'editor-pill-active'
+					]}
 					onclick={() => onSetTool(tool.id)}
 					title="{tool.label} ({tool.shortcut})"
 					aria-pressed={currentTool === tool.id}

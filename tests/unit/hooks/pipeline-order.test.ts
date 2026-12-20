@@ -111,8 +111,10 @@ describe("Hooks server pipeline order snapshot", () => {
     expect(specs.ready_full.length).toBeGreaterThanOrEqual(8);
     expect(specs.setup_minimal.length).toBe(2);
 
-    await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
-    await fs.writeFile(BASELINE_FILE, JSON.stringify({ specs }, null, 2));
+    if (process.env.UPDATE_SNAPSHOTS === "1") {
+      await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
+      await fs.writeFile(BASELINE_FILE, `${JSON.stringify({ specs }, null, 2)}\n`);
+    }
   });
 
   it("keeps the recorded order in PIPELINE_TABLE unchanged", async () => {

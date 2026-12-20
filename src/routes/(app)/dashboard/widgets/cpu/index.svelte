@@ -71,7 +71,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const cpu = {
+		{const cpu = $derived({
 			current: Number(data?.cpuInfo?.historicalLoad?.usage?.at(-1) ?? 0),
 			average: data?.cpuInfo?.historicalLoad?.usage?.length
 				? Number(
@@ -87,29 +87,35 @@
 						: 'low',
 			usage: (data?.cpuInfo?.historicalLoad?.usage ?? []) as number[],
 			timestamps: (data?.cpuInfo?.historicalLoad?.timestamps ?? []) as string[]
-		}}
+		})}
 
 		{#if data?.cpuInfo}
 			<!-- SVG Chart / Sparkline Calculations -->
-			{@const chartHeight = size.h === 1 ? 40 : 150}
-			{@const rawUsage = cpu.usage.length > 0 ? cpu.usage : [cpu.current]}
-			{@const displayUsage = rawUsage.length === 1 ? [rawUsage[0], rawUsage[0]] : rawUsage}
-			{@const points = displayUsage.map((val: number, i: number) => ({
-				x: (i / Math.max(1, displayUsage.length - 1)) * 300,
-				y:
-					chartHeight -
-					(val / 100) * (chartHeight - (size.h === 1 ? 4 : 20)) -
-					(size.h === 1 ? 2 : 10)
-			}))}
-			{@const linePath = points
-				.map(
-					(p: { x: number; y: number }, i: number) =>
-						`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`
-				)
-				.join(' ')}
-			{@const areaPath = points.length
-				? `${linePath} L ${points.at(-1)!.x.toFixed(2)} ${chartHeight} L 0 ${chartHeight} Z`
-				: ''}
+			{const chartHeight = $derived(size.h === 1 ? 40 : 150)}
+			{const rawUsage = $derived(cpu.usage.length > 0 ? cpu.usage : [cpu.current])}
+			{const displayUsage = $derived(rawUsage.length === 1 ? [rawUsage[0], rawUsage[0]] : rawUsage)}
+			{const points = $derived(
+				displayUsage.map((val: number, i: number) => ({
+					x: (i / Math.max(1, displayUsage.length - 1)) * 300,
+					y:
+						chartHeight -
+						(val / 100) * (chartHeight - (size.h === 1 ? 4 : 20)) -
+						(size.h === 1 ? 2 : 10)
+				}))
+			)}
+			{const linePath = $derived(
+				points
+					.map(
+						(p: { x: number; y: number }, i: number) =>
+							`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`
+					)
+					.join(' ')
+			)}
+			{const areaPath = $derived(
+				points.length
+					? `${linePath} L ${points.at(-1)!.x.toFixed(2)} ${chartHeight} L 0 ${chartHeight} Z`
+					: ''
+			)}
 
 			<div class="flex h-full flex-col justify-between {size.h === 1 ? 'space-y-1' : 'space-y-3'}">
 				{#if size.h === 1}
@@ -167,10 +173,12 @@
 					<!-- Progress Bar -->
 					<div class="relative h-2 overflow-hidden rounded-full bg-(--admin-bg-chip)">
 						<div
-							class="h-full rounded-full transition-all duration-700 ease-out"
-							class:bg-error-500={cpu.level === 'high'}
-							class:bg-warning-500={cpu.level === 'medium'}
-							class:bg-tertiary-500={cpu.level === 'low'}
+							class={[
+								'h-full rounded-full transition-all duration-700 ease-out',
+								cpu.level === 'high' && 'bg-error-500',
+								cpu.level === 'medium' && 'bg-warning-500',
+								cpu.level === 'low' && 'bg-tertiary-500'
+							]}
 							style="width: {Math.max(4, cpu.current)}%"
 						></div>
 					</div>
@@ -255,12 +263,14 @@
 
 					<!-- Tooltip (Only in rich layout) -->
 					{#if size.h !== 1 && activeIndex !== null && points[activeIndex]}
-						{@const val = displayUsage[activeIndex] ?? cpu.current}
-						{@const rawTime = cpu.timestamps[activeIndex] || nowISODateString()}
-						{@const time = formatTime(rawTime, {
-							hour: '2-digit',
-							minute: '2-digit'
-						})}
+						{const val = $derived(displayUsage[activeIndex] ?? cpu.current)}
+						{const rawTime = $derived(cpu.timestamps[activeIndex] || nowISODateString())}
+						{const time = $derived(
+							formatTime(rawTime, {
+								hour: '2-digit',
+								minute: '2-digit'
+							})
+						)}
 						<div
 							class="absolute pointer-events-none z-20 rounded border border-(--admin-border-default) bg-(--admin-bg-card) px-3 py-2 text-xs shadow-xl backdrop-blur-md"
 							style="left: {Math.max(

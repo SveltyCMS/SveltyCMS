@@ -549,7 +549,7 @@ Home button and Settings available.
 		role="button"
 		aria-expanded={showRoutes}
 		tabindex="0"
-		use:drag
+		{@attach drag}
 		class="h-full w-full flex items-center justify-center"
 		onkeydown={(event: KeyboardEvent) => {
 			if (event.key === 'Enter' || event.key === ' ') {
@@ -574,7 +574,7 @@ Home button and Settings available.
 		<svg
 			bind:this={svg}
 			xmlns="http://www.w3.org/2000/svg"
-			use:setDash
+			{@attach setDash}
 			aria-hidden="true"
 			class="pointer-events-none fixed inset-s-0 top-0 z-9999998 h-full w-full [&&>line]:pointer-events-none [&&>line]:stroke-[#da1f1f] [&&>line]:stroke-[3px]"
 		>
@@ -589,8 +589,10 @@ Home button and Settings available.
 		<div
 			transition:fade
 			aria-hidden="true"
-			class="pointer-events-none absolute top-1/4 z-9999998 -translate-x-1/2 -translate-y-1/2 animate-[showEndPoints_0.2s_0.2s_forwards] rounded-full border bg-tertiary-500/40"
-			class:opacity-60={isMinimalMenu && spokeEndpoints.length === 0}
+			class={[
+				'pointer-events-none absolute top-1/4 z-9999998 -translate-x-1/2 -translate-y-1/2 animate-[showEndPoints_0.2s_0.2s_forwards] rounded-full border bg-tertiary-500/40',
+				isMinimalMenu && spokeEndpoints.length === 0 && 'opacity-60'
+			]}
 			style="top:{center.y}px;
 		       left:{center.x}px;
 		       width:{effectiveMenuRadius * 2}px;

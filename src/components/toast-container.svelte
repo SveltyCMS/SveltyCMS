@@ -202,8 +202,8 @@
 		aria-atomic="false"
 	>
 		{#each visibleToasts as t (t.id)}
-			{@const toastPos = getToastPosition(t.position)}
-			{@const animDir = directions}
+			{const toastPos = $derived(getToastPosition(t.position))}
+			{const animDir = $derived(directions)}
 
 			<div
 				data-toast-id={t.id}
@@ -212,11 +212,12 @@
 				animate:flip={{ duration: 300 }}
 				in:fly={{ ...animDir, duration: 300 }}
 				out:fade={{ duration: 200 }}
-				class="pointer-events-auto w-full sm:w-80 shadow-lg rounded overflow-hidden border {styles[
-					t.type
-				]}"
-				class:mt-2={toastPos.includes('top')}
-				class:mb-2={toastPos.includes('bottom')}
+				class={[
+					'pointer-events-auto w-full sm:w-80 shadow-lg rounded overflow-hidden border',
+					styles[t.type],
+					toastPos.includes('top') && 'mt-2',
+					toastPos.includes('bottom') && 'mb-2'
+				]}
 				onmouseenter={() => handleMouseEnter(t.id)}
 				onmouseleave={() => handleMouseLeave(t.id)}
 				ontouchstart={(e) => handleTouchStart(e, t.id)}

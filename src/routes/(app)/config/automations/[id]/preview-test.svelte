@@ -109,7 +109,7 @@ token reference stay out of the initial chunk.
 			<span class="font-medium">{automation_trigger_label()}</span>
 			{#if flow.trigger.type === 'event'}
 				{#each flow.trigger.events || [] as event (event)}
-					{@const meta = AUTOMATION_EVENTS.find((e) => e.event === event)}
+					{const meta = $derived(AUTOMATION_EVENTS.find((e) => e.event === event))}
 					<Badge preset="tonal" color="primary" size="sm">
 						<iconify-icon icon={meta?.icon || 'mdi:flash'} class="me-1"></iconify-icon>
 						{meta?.label || event}
@@ -129,7 +129,7 @@ token reference stay out of the initial chunk.
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			<span class="font-medium">{automation_chain_label()}</span>
 			{#each flow.operations as op, i (op.id)}
-				{@const meta = getOperationMeta(op.type)}
+				{const meta = $derived(getOperationMeta(op.type))}
 				<Badge preset="tonal" color="secondary" size="sm">
 					<iconify-icon icon={meta?.icon || 'mdi:cog'} class="me-1"></iconify-icon>
 					{meta?.label || op.type}
@@ -179,16 +179,12 @@ token reference stay out of the initial chunk.
 		<!-- Test Results -->
 		{#if testResult}
 			<div
-				class="card p-4 rounded border {testResult.status === 'success'
-					? 'bg-success-500/10 dark:bg-success-500/10'
-					: testResult.status === 'failure'
-						? 'bg-error-500/10 dark:bg-error-500/10'
-						: testResult.status === 'skipped'
-							? 'bg-warning-500/10 dark:bg-warning-500/10'
-							: ''}"
-				class:border-success-500={testResult.status === 'success'}
-				class:border-error-500={testResult.status === 'failure'}
-				class:border-warning-500={testResult.status === 'skipped'}
+				class={[
+					'card p-4 rounded border',
+					testResult.status === 'success' && 'bg-success-500/10 border-success-500',
+					testResult.status === 'failure' && 'bg-error-500/10 border-error-500',
+					testResult.status === 'skipped' && 'bg-warning-500/10 border-warning-500'
+				]}
 				transition:slide
 			>
 				<div class="flex items-center gap-2 mb-3">
@@ -198,17 +194,19 @@ token reference stay out of the initial chunk.
 							: testResult.status === 'failure'
 								? 'mdi:close-circle'
 								: 'mdi:skip-next-circle'}
-						class="text-xl"
-						class:text-success-600={testResult.status === 'success'}
-						class:text-error-600={testResult.status === 'failure'}
-						class:text-warning-600={testResult.status === 'skipped'}
+						class={[
+							'text-xl',
+							testResult.status === 'success' && 'text-success-600',
+							testResult.status === 'failure' && 'text-error-600',
+							testResult.status === 'skipped' && 'text-warning-600'
+						]}
 					></iconify-icon>
 					<span class="font-bold uppercase text-sm">{testResult.status}</span>
 					<span class="text-xs opacity-60">({testResult.duration}ms)</span>
 				</div>
 
 				{#each testResult.operationResults as opResult, i (i)}
-					{@const opMeta = OPERATION_TYPES.find((t) => t.type === opResult.type)}
+					{const opMeta = $derived(OPERATION_TYPES.find((t) => t.type === opResult.type))}
 					<div class="py-2 border-t border-(--admin-border-default)">
 						<div class="flex items-center gap-2 text-sm mb-1">
 							<iconify-icon
@@ -217,9 +215,11 @@ token reference stay out of the initial chunk.
 									: opResult.status === 'failure'
 										? 'mdi:close'
 										: 'mdi:skip-next'}
-								class:text-success-600={opResult.status === 'success'}
-								class:text-error-600={opResult.status === 'failure'}
-								class:text-warning-600={opResult.status === 'skipped'}
+								class={[
+									opResult.status === 'success' && 'text-success-600',
+									opResult.status === 'failure' && 'text-error-600',
+									opResult.status === 'skipped' && 'text-warning-600'
+								]}
 							></iconify-icon>
 							<iconify-icon icon={opMeta?.icon || 'mdi:cog'} class="opacity-60"></iconify-icon>
 							<span class="font-medium">{opMeta?.label || opResult.type}</span>

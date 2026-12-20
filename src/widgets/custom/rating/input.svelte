@@ -70,10 +70,10 @@ Interactive star rating with hover states and click selection
 </script>
 
 <div
-	class="relative flex flex-col gap-2 rounded border p-3 border-surface-500 dark:border-surface-600 bg-white dark:bg-surface-900 transition-all"
-	class:ring-2={!!error}
-	class:ring-error-500={!!error}
-	class:border-error-500={!!error}
+	class={[
+		'relative flex flex-col gap-2 rounded border p-3 border-surface-500 dark:border-surface-600 bg-white dark:bg-surface-900 transition-all',
+		!!error && 'ring-2 ring-error-500 border-error-500'
+	]}
 >
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-3">

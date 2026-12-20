@@ -21,7 +21,9 @@ const resolvedAliases = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [svelte({ configFile: false } as any)],
+  plugins: [
+    svelte({ configFile: false, compilerOptions: { experimental: { async: true } } } as any),
+  ],
   resolve: {
     // Browser resolution + client Svelte build. Without these, Vitest's SSR
     // transform imports the server entry and `mount()` is a stub that throws.

@@ -407,7 +407,9 @@
 								#
 							</th>
 							{#each columnIndexes as columnIndex (columnIndex)}
-								{@const label = csvReady.header[columnIndex] || `Column ${columnIndex + 1}`}
+								{const label = $derived(
+									csvReady.header[columnIndex] || `Column ${columnIndex + 1}`
+								)}
 								<th
 									scope="col"
 									title={label}
@@ -429,7 +431,7 @@
 									{rowIndex + 2}
 								</th>
 								{#each columnIndexes as columnIndex (columnIndex)}
-									{@const value = row[columnIndex] ?? ''}
+									{const value = $derived(row[columnIndex] ?? '')}
 									<td
 										class="border-b border-e border-surface-500/20 px-2 py-1 align-top text-surface-600 last:border-e-0 dark:text-surface-100"
 									>

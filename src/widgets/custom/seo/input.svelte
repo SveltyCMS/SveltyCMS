@@ -40,7 +40,7 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 
 	// Lucide Icons
 
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import type { SeoWidgetData } from '.';
 	import Tabs from '@components/ui/tabs';
 	import SeoAnalysisPanel from './components/seo-analysis-panel.svelte';
@@ -509,11 +509,11 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 									value={langData.schemaMarkup || ''}
 									oninput={(e) =>
 										updateField('schemaMarkup', (e.currentTarget as HTMLTextAreaElement).value)}
-									use:tokenTarget={{
+									{@attach attachTokenTarget(() => ({
 										name: field.db_fieldName,
 										label: field.label,
 										collection: field.collection
-									}}></textarea>
+									}))}></textarea>
 							</div>
 							<p class="text-xs text-surface-400 dark:text-surface-400">
 								{seo_input_schema_hint()}

@@ -133,10 +133,12 @@
 				{/each}
 
 				{#each Array(daysInMonth) as _, i (i)}
-					{@const dayNum = i + 1}
-					{@const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`}
-					{@const hasEvent = events.some((e) => e.dateStr === dateStr)}
-					{@const isToday = nowISODateString().split('T')[0] === dateStr}
+					{const dayNum = $derived(i + 1)}
+					{const dateStr = $derived(
+						`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
+					)}
+					{const hasEvent = $derived(events.some((e) => e.dateStr === dateStr))}
+					{const isToday = $derived(nowISODateString().split('T')[0] === dateStr)}
 					<div
 						class="h-6 flex items-center justify-center rounded-lg text-xs font-semibold relative transition-all {isToday
 							? 'bg-primary-500 text-white shadow-md'

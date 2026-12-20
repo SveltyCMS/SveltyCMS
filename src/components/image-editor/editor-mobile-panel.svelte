@@ -250,7 +250,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 		class="flex-[0_1_auto] min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] [scrollbar-none] [&::-webkit-scrollbar]:hidden"
 	>
 		{#if showTransformSlider}
-			<div class="flex flex-col gap-0 py-1 px-4 pb-px" class:gap-1={!useRotationSlider}>
+			<div class={['flex flex-col gap-0 py-1 px-4 pb-px', !useRotationSlider && 'gap-1']}>
 				<div class="relative flex items-center h-7.5 px-1">
 					<div
 						class="editor-mobile-slider-dots absolute inset-x-3 top-[42%] h-1.5 pointer-events-none -translate-y-1/2"
@@ -310,11 +310,10 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 					>
 						<button
 							type="button"
-							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
-							'rotation'
-								? 'bg-(--editor-chrome-elevated)'
-								: ''}"
-							class:editor-pill-active={adjustMode === 'rotation'}
+							class={[
+								'min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150',
+								adjustMode === 'rotation' && 'bg-(--editor-chrome-elevated) editor-pill-active'
+							]}
 							role="tab"
 							aria-selected={adjustMode === 'rotation'}
 							onclick={() => (adjustMode = 'rotation')}
@@ -323,11 +322,10 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 						</button>
 						<button
 							type="button"
-							class="min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150 {adjustMode ===
-							'scale'
-								? 'bg-(--editor-chrome-elevated)'
-								: ''}"
-							class:editor-pill-active={adjustMode === 'scale'}
+							class={[
+								'min-h-10 py-1.25 px-4 text-[13px] font-medium leading-[1.2] text-(--editor-chrome-text) bg-transparent border-none rounded-full transition-[background,color] duration-150',
+								adjustMode === 'scale' && 'bg-(--editor-chrome-elevated) editor-pill-active'
+							]}
 							role="tab"
 							aria-selected={adjustMode === 'scale'}
 							onclick={() => (adjustMode = 'scale')}
@@ -379,7 +377,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="w-full py-0.5 px-2.5 pb-1">
 				{#key toolbarControls!.component}
-					{@const Component = toolbarControls!.component}
+					{const Component = $derived(toolbarControls!.component)}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -419,7 +417,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="w-full py-0.5 px-2.5 pb-1">
 				{#key toolbarControls!.component}
-					{@const Component = toolbarControls!.component}
+					{const Component = $derived(toolbarControls!.component)}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -458,7 +456,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{@const Component = toolbarControls!.component}
+					{const Component = $derived(toolbarControls!.component)}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -530,7 +528,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{@const Component = toolbarControls!.component}
+					{const Component = $derived(toolbarControls!.component)}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -611,7 +609,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 
 			<div class="flex justify-center w-full min-w-0 max-w-full py-0.5 px-2.5 pb-1 box-border">
 				{#key toolbarControls!.component}
-					{@const Component = toolbarControls!.component}
+					{const Component = $derived(toolbarControls!.component)}
 					<Component {...toolbarControls!.props} />
 				{/key}
 			</div>
@@ -625,7 +623,7 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 			>
 				<div class="p-0 w-full min-w-0">
 					{#key toolbarControls!.component}
-						{@const Component = toolbarControls!.component}
+						{const Component = $derived(toolbarControls!.component)}
 						<Component {...toolbarControls!.props} />
 					{/key}
 				</div>

@@ -78,10 +78,10 @@
 
 {#snippet renderElement(elementKey: string, depth: number = 0)}
 	{#if currentSpec && depth < 16}
-		{@const element = currentSpec.elements[elementKey]}
+		{const element = $derived(currentSpec.elements[elementKey])}
 		{#if element && element.visible !== false}
-			{@const Comp = sveltyRegistry[element.type] ?? sveltyRegistry.Text}
-			{@const childKeys = resolveChildKeys(element)}
+			{const Comp = $derived(sveltyRegistry[element.type] ?? sveltyRegistry.Text)}
+			{const childKeys = $derived(resolveChildKeys(element))}
 			<svelte:boundary
 				onerror={(err) =>
 					logger.error(`[GenerativeDashboard] Render error in <${element.type}>:`, err)}

@@ -50,7 +50,7 @@ Features:
 	{/if}
 	<div class="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
 		{#if itemComponent}
-			{@const ItemComponent = itemComponent}
+			{const ItemComponent = $derived(itemComponent)}
 			{#each entries as [key, schema] (key)}
 				<ItemComponent
 					value={value?.[key]}

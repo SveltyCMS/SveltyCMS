@@ -119,7 +119,7 @@ DatabaseResilience system, sourced from `/api/database/pool-diagnostics`.
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const diagnostics = extractPoolDiagnostics(data)}
+		{const diagnostics = $derived(extractPoolDiagnostics(data))}
 
 		{#if !diagnostics}
 			<div class="flex h-full items-center justify-center">

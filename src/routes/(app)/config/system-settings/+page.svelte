@@ -432,28 +432,30 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 					{#key activeGroup.id}
 						{#if activeGroup.id === 'gdpr'}
 							<div data-testid={`settings-panel-${activeGroup.id}`}>
-								{#await loadGdprSettings()}
-									<!-- Skeleton mirrors the GDPR panel's card grid so the panel
-									     footprint is reserved until the chunk resolves. -->
-									<div class="space-y-6 max-w-full pb-32" aria-busy="true">
-										<div class="sr-only" role="status" aria-live="polite">
-											{settings_loading()}
-										</div>
-										<div class="grid grid-cols-1 md:grid-cols-2 gap-6" aria-hidden="true">
-											{#each [0, 1] as column (column)}
-												<AdminCard class="p-6 rounded space-y-4 min-h-72">
-													<div class="h-5 w-2/3 animate-pulse rounded bg-surface-500/10"></div>
-													<div class="h-3 w-full animate-pulse rounded bg-surface-500/10"></div>
-													<div class="h-3 w-4/5 animate-pulse rounded bg-surface-500/10"></div>
-													<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
-													<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
-												</AdminCard>
-											{/each}
-										</div>
-									</div>
-								{:then { default: GDPRSettings }}
+								<svelte:boundary>
+									{const { default: GDPRSettings } = await loadGdprSettings()}
 									<GDPRSettings group={activeGroup} />
-								{/await}
+									{#snippet pending()}
+										<!-- Skeleton mirrors the GDPR panel's card grid so the panel
+										     footprint is reserved until the chunk resolves. -->
+										<div class="space-y-6 max-w-full pb-32" aria-busy="true">
+											<div class="sr-only" role="status" aria-live="polite">
+												{settings_loading()}
+											</div>
+											<div class="grid grid-cols-1 md:grid-cols-2 gap-6" aria-hidden="true">
+												{#each [0, 1] as column (column)}
+													<AdminCard class="p-6 rounded space-y-4 min-h-72">
+														<div class="h-5 w-2/3 animate-pulse rounded bg-surface-500/10"></div>
+														<div class="h-3 w-full animate-pulse rounded bg-surface-500/10"></div>
+														<div class="h-3 w-4/5 animate-pulse rounded bg-surface-500/10"></div>
+														<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
+														<div class="h-9 w-full animate-pulse rounded bg-surface-500/10"></div>
+													</AdminCard>
+												{/each}
+											</div>
+										</div>
+									{/snippet}
+								</svelte:boundary>
 							</div>
 						{:else}
 							{#snippet cacheRepairSnippet()}

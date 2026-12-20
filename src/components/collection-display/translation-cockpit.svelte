@@ -387,13 +387,15 @@ Features:
 
 			<div class="grid grid-cols-1 gap-3">
 				{#each activeLocales as locale (locale)}
-					{@const progress = summary.byLocale[locale] ?? 0}
-					{@const missing = summary.missingFieldsByLocale[locale] ?? []}
-					{@const token = getStatusToken(progress)}
-					{@const isCurrent = contentLanguage.value === locale}
-					{@const isSource = sourceLanguage === locale}
-					{@const langName = getLanguageName(locale as Locale)}
-					{@const isThisTranslating = isBatchTranslating && translatingTargetLocale === locale}
+					{const progress = $derived(summary.byLocale[locale] ?? 0)}
+					{const missing = $derived(summary.missingFieldsByLocale[locale] ?? [])}
+					{const token = $derived(getStatusToken(progress))}
+					{const isCurrent = $derived(contentLanguage.value === locale)}
+					{const isSource = $derived(sourceLanguage === locale)}
+					{const langName = $derived(getLanguageName(locale as Locale))}
+					{const isThisTranslating = $derived(
+						isBatchTranslating && translatingTargetLocale === locale
+					)}
 
 					<div
 						class="p-4 rounded-xl border transition-all duration-150 {token.borderClass} {token.bgClass} flex flex-col gap-3"

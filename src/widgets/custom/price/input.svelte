@@ -90,10 +90,10 @@ Renders a currency selector and a number input side-by-side.
 
 <div class="price-widget flex flex-col gap-1">
 	<div
-		class="flex items-center gap-0 rounded border overflow-hidden transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500"
-		class:!border-error-500={!!error}
-		class:ring-2={!!error}
-		class:ring-error-500={!!error}
+		class={[
+			'flex items-center gap-0 rounded border overflow-hidden transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500',
+			!!error && '!border-error-500 ring-2 ring-error-500'
+		]}
 	>
 		<!-- Currency Select -->
 		<div

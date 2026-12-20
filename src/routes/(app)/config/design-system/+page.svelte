@@ -963,7 +963,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		<div class="shrink-0 space-y-2">
 			<!-- Active theme badge -->
 			{#if !loadingThemes}
-				{@const current = activeTheme()}
+				{const current = $derived(activeTheme())}
 				{#if current}
 					<AdminCard
 						data-testid="appearance-live-chrome"
@@ -1179,9 +1179,11 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 							<!-- ═══ LIVE PREVIEW (design system playground) ═══ -->
 						{:else if activeTab === 'preview'}
 							<div data-testid="appearance-preview-panel" in:adminFade>
-								{#await loadDesignSystemPreview() then { default: DesignSystemPreview }}
+								<svelte:boundary>
+									{const { default: DesignSystemPreview } = await loadDesignSystemPreview()}
 									<DesignSystemPreview bind:density bind:variant />
-								{/await}
+									{#snippet pending()}{/snippet}
+								</svelte:boundary>
 							</div>
 
 							<!-- ═══ THEMES (MULTI-THEME MANAGEMENT) ═══ -->
@@ -1444,9 +1446,11 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 										{theme_preview_rest()}
 									</p>
 
-									{#await loadPaletteStudio() then { default: PaletteStudio }}
+									<svelte:boundary>
+										{const { default: PaletteStudio } = await loadPaletteStudio()}
 										<PaletteStudio bind:customCss onOpenPreview={() => setActiveTab('preview')} />
-									{/await}
+										{#snippet pending()}{/snippet}
+									</svelte:boundary>
 								</section>
 
 								<!-- ═══ LAYOUT & STYLE — one control per setting ═══ -->

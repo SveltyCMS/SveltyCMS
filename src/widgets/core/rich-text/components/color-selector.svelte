@@ -118,7 +118,7 @@
 	}
 </script>
 
-<div class="wrapper" class:hidden={!show} bind:this={wrapperRef}>
+<div class={['wrapper', !show && 'hidden']} bind:this={wrapperRef}>
 	<Button
 		variant="outline"
 		type="button"
@@ -133,7 +133,7 @@
 		<iconify-icon icon="fluent-mdl2:color-solid" width={24}></iconify-icon>
 	</Button>
 	{#if expanded}
-		<div id="color-palette-{key}" class="palette" use:setPosition>
+		<div id="color-palette-{key}" class="palette" {@attach setPosition}>
 			<ColorPicker
 				bind:hex={color}
 				components={ChromeVariant}

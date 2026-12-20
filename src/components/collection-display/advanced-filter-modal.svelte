@@ -248,8 +248,8 @@ Provides operator selection, type-specific inputs, and accessible keyboard navig
 		<!-- Clause list -->
 		<form class="space-y-3 py-1" onsubmit={handleSubmit}>
 			{#each clauses as clause, index (clause.id)}
-				{@const ops = getOperatorsForField(clause.field)}
-				{@const noValue = isNoValueOperator(clause.operator)}
+				{const ops = $derived(getOperatorsForField(clause.field))}
+				{const noValue = $derived(isNoValueOperator(clause.operator))}
 				<div
 					class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded border border-surface-500/20 bg-surface-500/10 dark:bg-surface-900/20"
 				>

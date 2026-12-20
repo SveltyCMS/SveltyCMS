@@ -140,10 +140,9 @@
 		onCloseRequest={onRemove}
 	>
 		{#snippet children({ data })}
-			{@const cache = data as CacheResponse | null}
-			{@const hasData = cache?.overall != null}
+			{const cache = $derived(data as CacheResponse | null)}
 
-			{#if !hasData}
+			{#if !cache?.overall}
 				<!-- ===== Empty / Loading ===== -->
 				<div class="flex h-full flex-col items-center justify-center text-center">
 					<iconify-icon icon="mdi:cached" class="text-4xl opacity-20 mb-3"></iconify-icon>
@@ -153,7 +152,7 @@
 					<div class="text-xs text-(--admin-text-muted) mt-1">{dashboard_cache_metrics_flow()}</div>
 				</div>
 			{:else if isCompact}
-				{@const o = cache.overall}
+				{const o = $derived(cache.overall)}
 				<!-- ===== Compact (h:1) ===== -->
 				<div class="flex h-full items-center gap-3 overflow-hidden">
 					<!-- Hit rate badge -->
@@ -190,7 +189,7 @@
 					</div>
 				</div>
 			{:else}
-				{@const o = cache.overall}
+				{const o = $derived(cache.overall)}
 				<!-- ===== Rich (h:2+) ===== -->
 				<div class="flex h-full flex-col space-y-3">
 					<!-- Overall Summary -->

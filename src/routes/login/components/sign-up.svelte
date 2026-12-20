@@ -291,10 +291,13 @@
 	onkeydown={(e) => e.key === 'Enter' && onClick?.()}
 	onpointerenter={handlePointerEnter}
 	tabindex={cardTabIndex}
-	class="{baseClasses} focus-visible:outline-2 focus-visible:outline-primary-500"
-	class:active={isActive}
-	class:inactive={isInactive}
-	class:hover={isHover}
+	class={[
+		baseClasses,
+		'focus-visible:outline-2 focus-visible:outline-primary-500',
+		isActive && 'active',
+		isInactive && 'inactive',
+		isHover && 'hover'
+	]}
 >
 	{#if active === 1}
 		<div
@@ -308,11 +311,13 @@
 				</div>
 			{/if}
 			<div
-				class="relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl rounded p-6 backdrop-blur {brandedLogin &&
-				brandedVariant === 'elevated'
-					? 'bg-surface-900/95 shadow-xl border border-surface-500/40'
-					: 'bg-surface-900/0'}"
-				class:hide={active !== 1}
+				class={[
+					'relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl rounded p-6 backdrop-blur',
+					brandedLogin && brandedVariant === 'elevated'
+						? 'bg-surface-900/95 shadow-xl border border-surface-500/40'
+						: 'bg-surface-900/0',
+					active !== 1 && 'hide'
+				]}
 			>
 				<a
 					href="#signup-form"
@@ -370,8 +375,7 @@
 					id="signup-form"
 					onsubmit={handleSignUpSubmit}
 					bind:this={formElement}
-					class="items flex flex-col gap-3"
-					class:hide={active !== 1}
+					class={['items flex flex-col gap-3', active !== 1 && 'hide']}
 					inert={active !== 1}
 				>
 					<!-- Username field -->

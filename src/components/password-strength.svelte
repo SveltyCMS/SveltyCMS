@@ -248,9 +248,11 @@ Visual password strength indicator with match validation and accessibility featu
 					</div>
 				{:else}
 					<span
-						class="text-xs transition-colors {prefersReducedMotion ? 'duration-0' : 'duration-200'}"
-						class:text-error-500={!passwordsMatch}
-						class:text-success-500={passwordsMatch}
+						class={[
+							'text-xs transition-colors',
+							prefersReducedMotion ? 'duration-0' : 'duration-200',
+							passwordsMatch ? 'text-success-500' : 'text-error-500'
+						]}
 						role="status"
 						aria-live="polite"
 						transition:fade={{ duration: prefersReducedMotion ? 0 : 200 }}

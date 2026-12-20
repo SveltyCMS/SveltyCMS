@@ -27,7 +27,7 @@
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
 	import { common_clear } from '@src/paraglide/messages';
-	import { tokenTarget } from '@src/services/token/token-target';
+	import { attachTokenTarget } from '@src/services/token/token-target';
 	import { locale } from '@src/stores/locale-store.svelte';
 	import { validationStore } from '@src/stores/validation-store.svelte';
 	import { getFieldName } from '@utils/schema/field-utils';
@@ -51,12 +51,11 @@
 
 	$effect(() => {
 		if (!inputRef) return;
-		const inst = tokenTarget(inputRef, {
+		return attachTokenTarget(() => ({
 			name: fieldName,
 			label: field.label,
 			collection: (field as any).collection
-		});
-		return () => inst.destroy();
+		}))(inputRef);
 	});
 
 	const safeValue = $derived.by(() => {
@@ -103,10 +102,10 @@
 
 <div class="phone-widget flex flex-col gap-1">
 	<div
-		class="flex items-center rounded border transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500"
-		class:!border-error-500={!!error}
-		class:ring-2={!!error}
-		class:ring-error-500={!!error}
+		class={[
+			'flex items-center rounded border transition-all bg-white dark:bg-surface-900 border-surface-500 dark:border-surface-600 focus-within:ring-2 focus-within:ring-primary-500',
+			!!error && '!border-error-500 ring-2 ring-error-500'
+		]}
 	>
 		{#if field.prefix}
 			<span

@@ -383,14 +383,16 @@
 	aria-label="Authentication Page"
 >
 	<div
-		class="pointer-events-none fixed inset-0 z-10 transition-all duration-300"
-		class:opacity-0={active === undefined}
-		class:opacity-100={active !== undefined}
+		class={[
+			'pointer-events-none fixed inset-0 z-10 transition-all duration-300',
+			active === undefined ? 'opacity-0' : 'opacity-100'
+		]}
 	>
 		{#if versionCheckReady}
-			{#await loadSeasons() then { default: Seasons }}
+			<svelte:boundary>
+				{const { default: Seasons } = await loadSeasons()}
 				<Seasons />
-			{/await}
+			</svelte:boundary>
 		{/if}
 	</div>
 
@@ -474,7 +476,8 @@
 	/>
 
 	{#if active === 1 || signUpWarmed}
-		{#await loadSignUp() then { default: SignUp }}
+		<svelte:boundary>
+			{const { default: SignUp } = await loadSignUp()}
 			<SignUp
 				bind:active
 				isInviteFlow={data.isInviteFlow || false}
@@ -487,15 +490,17 @@
 				firstCollectionPath={data.firstCollectionPath || ''}
 				branding={loginBranding}
 			/>
-		{/await}
+		</svelte:boundary>
 	{/if}
 
 	{#if active == undefined}
 		{#if data.demoMode}
 			<!-- DEMO MODE -->
 			<div
-				class="absolute inset-x-0 bottom-2.75 mx-auto flex w-fit min-w-87.5 -translate-y-1/2 flex-col items-center justify-center rounded bg-error-500 p-3 text-center text-white transition-opacity duration-300 sm:bottom-12"
-				class:opacity-50={isTransitioning}
+				class={[
+					'absolute inset-x-0 bottom-2.75 mx-auto flex w-fit min-w-87.5 -translate-y-1/2 flex-col items-center justify-center rounded bg-error-500 p-3 text-center text-white transition-opacity duration-300 sm:bottom-12',
+					isTransitioning && 'opacity-50'
+				]}
 				aria-live="polite"
 				aria-atomic="true"
 				role="status"
@@ -544,8 +549,10 @@
 
 		<!-- Language Select -->
 		<div
-			class="language-selector absolute bottom-1/4 inset-x-0 flex justify-center transition-opacity duration-300"
-			class:opacity-50={isTransitioning}
+			class={[
+				'language-selector absolute bottom-1/4 inset-x-0 flex justify-center transition-opacity duration-300',
+				isTransitioning && 'opacity-50'
+			]}
 		>
 			<Dropdown
 				position="bottom"
@@ -621,9 +628,10 @@
 		<!-- CMS Version -->
 		<div class="absolute inset-x-0 bottom-5 flex justify-center">
 			{#if versionCheckReady}
-				{#await loadVersionCheck() then { default: VersionCheck }}
+				<svelte:boundary>
+					{const { default: VersionCheck } = await loadVersionCheck()}
 					<VersionCheck transparent={true} />
-				{/await}
+				</svelte:boundary>
 			{/if}
 		</div>
 	{/if}

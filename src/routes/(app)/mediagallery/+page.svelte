@@ -95,7 +95,7 @@
 		normalizeProcessingStatus,
 		type MediaType
 	} from '@utils/media/media-values';
-	import { droppable, dndState, type DragDropState } from '@thisux/sveltednd';
+	import { attachDroppable, dndState, type DragDropState } from '@thisux/sveltednd';
 	import {
 		MEDIA_DRAG_CONTAINER,
 		MEDIA_DROP_OK,
@@ -1813,11 +1813,13 @@
 				listClass="flex w-max shrink-0 items-center gap-1 text-sm sm:gap-2.5"
 			>
 				{#snippet crumb({ item, isLast })}
-					{@const folderId = crumbFolderId(item)}
-					{@const dropKey = crumbDropKey(folderId)}
-					{@const sameFolder = isCurrentCrumb(folderId)}
-					{@const isDropTarget = breadcrumbDropEnabled && dndState.targetContainer === dropKey}
-					{@const dropOptions = {
+					{const folderId = $derived(crumbFolderId(item))}
+					{const dropKey = $derived(crumbDropKey(folderId))}
+					{const sameFolder = $derived(isCurrentCrumb(folderId))}
+					{const isDropTarget = $derived(
+						breadcrumbDropEnabled && dndState.targetContainer === dropKey
+					)}
+					{const dropOptions = $derived({
 						container: dropKey,
 						disabled: !breadcrumbDropEnabled,
 						attributes: { dragOverClass: sameFolder ? MEDIA_DROP_SAME : MEDIA_DROP_OK },
@@ -1825,7 +1827,7 @@
 							onDrop: (state: DragDropState<MediaDragData>) =>
 								handleBreadcrumbDrop(state, folderId, item.label)
 						}
-					}}
+					})}
 
 					{#if isLast}
 						<!-- Current folder: not a link, but still a droppable so the drag is
@@ -1836,7 +1838,7 @@
 							data-media-drop-target={dropKey}
 							data-testid={`media-breadcrumb-${dropKey}`}
 							title={sameFolder && breadcrumbDropEnabled ? 'Already in this folder' : item.label}
-							use:droppable={dropOptions}
+							{@attach attachDroppable<MediaDragData>(() => dropOptions)}
 						>
 							{#if isDropTarget}
 								<iconify-icon
@@ -1871,7 +1873,7 @@
 							title={selectedFiles.size > 0
 								? `Move selection to ${item.label}`
 								: `Drop media here (or open) — same as sidebar`}
-							use:droppable={dropOptions}
+							{@attach attachDroppable<MediaDragData>(() => dropOptions)}
 							onclick={(e) => handleBreadcrumbActivate(e, folderId, item.label, isLast)}
 						>
 							{#if isDropTarget || selectedFiles.size > 0 || item.icon}
@@ -2299,11 +2301,8 @@
 					/>
 				</AdminCard>
 			{:else}
-				{#await loadMediaTable()}
-					<AdminCard class="flex min-h-0 w-full flex-1 flex-col">
-						<SmartTableLoading rows={6} columns={5} />
-					</AdminCard>
-				{:then mod}
+				<svelte:boundary>
+					{const mod = await loadMediaTable()}
 					<mod.default
 						{filteredFiles}
 						{isSelectionMode}
@@ -2328,7 +2327,12 @@
 						ondeleteImage={handleDeleteImage}
 						onUpdateImage={handleUpdateImage}
 					/>
-				{/await}
+					{#snippet pending()}
+						<AdminCard class="flex min-h-0 w-full flex-1 flex-col">
+							<SmartTableLoading rows={6} columns={5} />
+						</AdminCard>
+					{/snippet}
+				</svelte:boundary>
 			{/if}
 		</div>
 	</div>
@@ -2336,31 +2340,37 @@
 	<Slot name="media_gallery" inline />
 
 	{#if showBatchProcessor && assetStats.selected > 0}
-		{#await loadBatchProcessor() then mod}
+		<svelte:boundary>
+			{const mod = await loadBatchProcessor()}
 			<mod.default
 				selectedIds={selectedFiles}
 				imageIds={selectedImageIds}
 				imageNames={selectedImageNames}
 				onClose={() => (showBatchProcessor = false)}
 			/>
-		{/await}
+			{#snippet pending()}{/snippet}
+		</svelte:boundary>
 	{/if}
 
 	{#if showFocalModal && focalFile}
-		{#await loadFocalQuickModal() then mod}
+		<svelte:boundary>
+			{const mod = await loadFocalQuickModal()}
 			<mod.default
 				media={focalFile}
 				bind:show={showFocalModal}
 				onClose={() => (focalFile = null)}
 				onSave={handleFocalSave}
 			/>
-		{/await}
+			{#snippet pending()}{/snippet}
+		</svelte:boundary>
 	{/if}
 
 	{#if isMediaDragActive}
-		{#await loadMediaDragPreview() then mod}
+		<svelte:boundary>
+			{const mod = await loadMediaDragPreview()}
 			<mod.default />
-		{/await}
+			{#snippet pending()}{/snippet}
+		</svelte:boundary>
 	{/if}
 
 	{#if showAdvancedSearch}
@@ -2370,7 +2380,8 @@
 				aria-hidden="true"
 			></div>
 			<div class="fixed inset-0 z-101 flex items-center justify-center p-4">
-				{#await loadAdvancedSearchModal() then mod}
+				<svelte:boundary>
+					{const mod = await loadAdvancedSearchModal()}
 					<mod.default
 						{files}
 						initialJsonPath={jsonPathFilter}
@@ -2387,7 +2398,8 @@
 							showAdvancedSearch = false;
 						}}
 					/>
-				{/await}
+					{#snippet pending()}{/snippet}
+				</svelte:boundary>
 			</div>
 		</Portal>
 	{/if}

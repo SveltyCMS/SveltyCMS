@@ -244,8 +244,8 @@ into theme customCss (marked block), and preview on native components.
 						{paletteKey}
 					</span>
 					{#each SWATCH_SHADES as shade (shade)}
-						{@const varName = `--color-${paletteKey}-${shade}`}
-						{@const val = expandedLonghand[varName]}
+						{const varName = $derived(`--color-${paletteKey}-${shade}`)}
+						{const val = $derived(expandedLonghand[varName])}
 						{#if val}
 							<div class="flex flex-col items-center gap-0.5" title="{varName}: {val}">
 								<div

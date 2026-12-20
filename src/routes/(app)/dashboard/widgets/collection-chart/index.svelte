@@ -419,8 +419,8 @@ Supports time-series binning and categorical distributions with live drill-down.
 					<p class="text-xs text-(--admin-text-muted)">{widget_chart_no_data()}</p>
 				</div>
 			{:else}
-				{@const series = chartData.series}
-				{@const maxVal = Math.max(...series.map((s) => s.value), 1)}
+				{const series = $derived(chartData.series)}
+				{const maxVal = $derived(Math.max(...series.map((s) => s.value), 1))}
 
 				<!-- Chart Visualization based on chartType -->
 				<div class="relative flex-1 flex flex-col justify-end pt-2 pb-1 overflow-hidden min-h-30">
@@ -428,8 +428,8 @@ Supports time-series binning and categorical distributions with live drill-down.
 						<!-- Vertical Column Chart (SVG) -->
 						<div class="relative h-full w-full flex items-end justify-between gap-1 pt-6 pb-5">
 							{#each series as item, idx (item.label)}
-								{@const heightPct = Math.max(4, Math.round((item.value / maxVal) * 100))}
-								{@const isHovered = hoveredIndex === idx}
+								{const heightPct = $derived(Math.max(4, Math.round((item.value / maxVal) * 100)))}
+								{const isHovered = $derived(hoveredIndex === idx)}
 								<a
 									href={bucketHref(item.label)}
 									class="group relative flex-1 flex flex-col items-center justify-end h-full focus:outline-none"
@@ -467,7 +467,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 						<!-- Horizontal Bar List -->
 						<div class="flex flex-col gap-1.5 overflow-y-auto max-h-48 py-1">
 							{#each series as item, idx (item.label)}
-								{@const isHovered = hoveredIndex === idx}
+								{const isHovered = $derived(hoveredIndex === idx)}
 								<a
 									href={bucketHref(item.label)}
 									class="group flex flex-col gap-0.5 rounded px-1.5 py-1 transition-colors hover:bg-surface-500/10 focus:outline-none"
@@ -498,15 +498,19 @@ Supports time-series binning and categorical distributions with live drill-down.
 						</div>
 					{:else}
 						<!-- Area / Spline Chart (SVG) -->
-						{@const width = 300}
-						{@const height = 90}
-						{@const coords = series.map((item, i) => {
-							const x = (i / Math.max(1, series.length - 1)) * width;
-							const y = height - (item.value / maxVal) * (height - 16) - 8;
-							return { x, y, item, i };
-						})}
-						{@const pathD = `M ${coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' L ')}`}
-						{@const areaD = `${pathD} L ${width},${height} L 0,${height} Z`}
+						{const width = $derived(300)}
+						{const height = $derived(90)}
+						{const coords = $derived(
+							series.map((item, i) => {
+								const x = (i / Math.max(1, series.length - 1)) * width;
+								const y = height - (item.value / maxVal) * (height - 16) - 8;
+								return { x, y, item, i };
+							})
+						)}
+						{const pathD = $derived(
+							`M ${coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' L ')}`
+						)}
+						{const areaD = $derived(`${pathD} L ${width},${height} L 0,${height} Z`)}
 						<div class="relative h-full w-full pt-4">
 							<svg
 								viewBox="0 0 {width} {height}"
@@ -547,7 +551,7 @@ Supports time-series binning and categorical distributions with live drill-down.
 
 							<!-- Hover callout for area chart -->
 							{#if hoveredIndex !== null && coords[hoveredIndex]}
-								{@const c = coords[hoveredIndex]}
+								{const c = $derived(coords[hoveredIndex])}
 								<div
 									class="absolute top-0 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-surface-900 px-2 py-0.5 text-xs text-white shadow-md dark:bg-surface-500/10 dark:text-(--admin-text-body) pointer-events-none"
 									style="left: {(c.x / width) * 100}%;"

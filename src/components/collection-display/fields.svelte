@@ -912,9 +912,9 @@
 					{/if}
 					{#each filteredFields as field (field.db_fieldName || field.id || field.label || field.name)}
 						{#if field.widget && isFieldVisible(field, currentCollectionValue)}
-							{@const fieldIcon = resolveFieldIcon(field)}
-							{@const fieldName = getFieldName(field, false)}
-							{@const isRequired = isFieldRequired(field, currentCollectionValue)}
+							{const fieldIcon = $derived(resolveFieldIcon(field))}
+							{const fieldName = $derived(getFieldName(field, false))}
+							{const isRequired = $derived(isFieldRequired(field, currentCollectionValue))}
 							<div
 								class="w-full min-w-0 space-y-1 text-start"
 								id="field-container-{fieldName}"
@@ -950,17 +950,19 @@
 									<div class="flex shrink-0 items-center gap-1">
 										<!-- Per-Field Locale Badge + AI Translate (language first, then token) -->
 										{#if field.translated}
-											{@const fieldName = getFieldName(field, false)}
-											{@const currentFieldLocale = (() => {
-												// Per-field override, or the global content language.
-												// Pure read — mutating the $state map here (inside a
-												// derived during render) is a reactivity loop.
-												return fieldLocaleOverrides.get(fieldName) ?? currentContentLanguage;
-											})()}
-											{@const sourceLocale = contentLanguage.value as Locale}
-											{@const isTranslating = aiTranslatingFields.has(fieldName)}
-											{@const isTranslated = hasTranslation(fieldName, currentFieldLocale)}
-											{@const percent = getFieldTranslationPercentage(fieldName)}
+											{const fieldName = $derived(getFieldName(field, false))}
+											{const currentFieldLocale = $derived(
+												(() => {
+													// Per-field override, or the global content language.
+													// Pure read — mutating the $state map here (inside a
+													// derived during render) is a reactivity loop.
+													return fieldLocaleOverrides.get(fieldName) ?? currentContentLanguage;
+												})()
+											)}
+											{const sourceLocale = $derived(contentLanguage.value as Locale)}
+											{const isTranslating = $derived(aiTranslatingFields.has(fieldName))}
+											{const isTranslated = $derived(hasTranslation(fieldName, currentFieldLocale))}
+											{const percent = $derived(getFieldTranslationPercentage(fieldName))}
 											<div class="flex items-center gap-1">
 												<!-- Locale indicator: icon + current locale + percentage wrapped in Tooltip (pure status indicator) -->
 												<Tooltip
@@ -1051,19 +1053,23 @@
 								</div>
 
 								{#if field.widget}
-									{@const widgetName = field.widget.Name || 'Input'}
+									{const widgetName = $derived(field.widget.Name || 'Input')}
 
-									{@const loadedWidget = getCachedWidgetInputLoader(widgetName, widgetFunctions)}
+									{const loadedWidget = $derived(
+										getCachedWidgetInputLoader(widgetName, widgetFunctions)
+									)}
 
 									{#if loadedWidget}
-										{@const fieldName = getFieldName(field, false)}
-										{@const isWriteDenied = fieldWriteDenied.has(fieldName)}
+										{const fieldName = $derived(getFieldName(field, false))}
+										{const isWriteDenied = $derived(fieldWriteDenied.has(fieldName))}
 										{#if field.translated}
 											<!-- Per-field localization: determine locale (pure read —
                            mutating the $state map during render is a reactivity loop) -->
-											{@const fieldLocale = (() => {
-												return fieldLocaleOverrides.get(fieldName) ?? currentContentLanguage;
-											})()}
+											{const fieldLocale = $derived(
+												(() => {
+													return fieldLocaleOverrides.get(fieldName) ?? currentContentLanguage;
+												})()
+											)}
 											<!-- Legacy plain-string values are normalized on entry load
                            in normalizeTranslatedValues() — never write state from
                            inside a template expression (forbidden: causes
@@ -1176,7 +1182,8 @@
 								tabindex="-1"
 							>
 								<div onclick={(e) => e.stopPropagation()} role="presentation">
-									{#await loadRevisionDiffModal() then { default: RevisionDiffModal }}
+									<svelte:boundary>
+										{const { default: RevisionDiffModal } = await loadRevisionDiffModal()}
 										<RevisionDiffModal
 											oldData={selectedRevision.data}
 											newData={currentCollectionValue}
@@ -1185,7 +1192,8 @@
 											newLabel="Current Content"
 											close={() => (isDiffModalOpen = false)}
 										/>
-									{/await}
+										{#snippet pending()}{/snippet}
+									</svelte:boundary>
 								</div>
 							</div>
 						</Portal>
@@ -1195,11 +1203,11 @@
 						<h3 class="mb-3 text-lg font-bold">Quick Preview</h3>
 
 						{#if selectedRevision}
-							{@const diffObject = selectedRevision?.diff || null}
+							{const diffObject = $derived(selectedRevision?.diff || null)}
 							{#if diffObject && Object.keys(diffObject).length > 0}
 								<div class="space-y-3 font-mono text-sm">
 									{#each Object.entries(diffObject) as [key, change] (key)}
-										{@const ch = change as RevisionDiffChange}
+										{const ch = $derived(change as RevisionDiffChange)}
 										<div>
 											<strong class="font-bold text-(--admin-text-muted)">{key}:</strong>
 											{#if ch.status === 'modified'}
@@ -1295,13 +1303,8 @@
 				{#if localTabSet !== slot.id}
 					<div class="h-40" aria-hidden="true"></div>
 				{:else}
-					{#await componentLoader(slot)}
-						<div class="flex h-40 items-center justify-center">
-							<div
-								class="h-10 w-10 animate-spin rounded-full border-4 border-surface-500/30 border-t-primary-500"
-							></div>
-						</div>
-					{:then Component}
+					<svelte:boundary>
+						{const Component = $derived(await componentLoader(slot))}
 						{#if 'default' in Component}
 							<Component.default
 								collection={activeCollection}
@@ -1323,16 +1326,24 @@
 								{...slot.props}
 							/>
 						{/if}
-					{:catch error}
-						<div class="p-4">
-							<div
-								class="rounded border border-error-500/50 bg-error-500/10 p-4 text-error-600 dark:bg-error-900/10 dark:text-error-500"
-							>
-								<h3 class="mb-2 font-bold">Plugin Error ({slot.id})</h3>
-								<p>{error.message}</p>
+						{#snippet pending()}
+							<div class="flex h-40 items-center justify-center">
+								<div
+									class="h-10 w-10 animate-spin rounded-full border-4 border-surface-500/30 border-t-primary-500"
+								></div>
 							</div>
-						</div>
-					{/await}
+						{/snippet}
+						{#snippet failed(error)}
+							<div class="p-4">
+								<div
+									class="rounded border border-error-500/50 bg-error-500/10 p-4 text-error-600 dark:bg-error-900/10 dark:text-error-500"
+								>
+									<h3 class="mb-2 font-bold">Plugin Error ({slot.id})</h3>
+									<p>{error instanceof Error ? error.message : String(error)}</p>
+								</div>
+							</div>
+						{/snippet}
+					</svelte:boundary>
 				{/if}
 			</Tabs.Content>
 		{/each}

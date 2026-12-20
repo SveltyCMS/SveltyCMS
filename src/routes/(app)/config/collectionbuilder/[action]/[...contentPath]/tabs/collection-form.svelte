@@ -494,7 +494,7 @@
 					{#if currentTags.length > 0}
 						<div class="flex flex-wrap gap-1.5 pt-1">
 							{#each currentTags as tag (tag)}
-								{@const color = getTagColor(tag)}
+								{const color = $derived(getTagColor(tag))}
 								<span
 									class="inline-flex items-center gap-1 py-0.5 ps-2.5 pe-1 text-xs font-semibold rounded-full {color.bg} {color.text} border {color.border}"
 								>

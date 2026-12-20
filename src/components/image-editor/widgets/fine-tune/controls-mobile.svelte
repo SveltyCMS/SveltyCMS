@@ -26,9 +26,11 @@ Mobile fine-tune pill strip — slider lives in editor-mobile-panel (same as cro
 		{#each ADJUSTMENT_CONFIGS as adj (adj.key)}
 			<button
 				type="button"
-				class="finetune-mobile-pill"
-				class:finetune-mobile-pill-active={activeAdjustment === adj.key}
-				class:finetune-mobile-pill-changed={hasChange(adj.key) && activeAdjustment !== adj.key}
+				class={[
+					'finetune-mobile-pill',
+					activeAdjustment === adj.key && 'finetune-mobile-pill-active',
+					hasChange(adj.key) && activeAdjustment !== adj.key && 'finetune-mobile-pill-changed'
+				]}
 				onclick={() => onAdjustmentChange(adj.key)}
 				aria-label="Adjust {adj.label}"
 				aria-pressed={activeAdjustment === adj.key}

@@ -131,7 +131,9 @@ const coverageMaxWorkers = process.env.VITEST_MAX_WORKERS
   : Math.min(localMaxWorkers, 2);
 
 export default defineConfig({
-  plugins: [svelte({ configFile: false } as any)],
+  plugins: [
+    svelte({ configFile: false, compilerOptions: { experimental: { async: true } } } as any),
+  ],
   resolve: {
     alias: {
       ...resolvedAliases,

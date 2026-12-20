@@ -298,16 +298,17 @@ status pills, relative timestamps, and one-click drill-down into the entry edito
 					</Button>
 				</div>
 			{:else if listData && listData.items.length > 0}
-				{@const visible =
-					size.h === 1 ? listData.items.slice(0, 1) : listData.items.slice(0, itemLimit)}
+				{const visible = $derived(
+					size.h === 1 ? listData.items.slice(0, 1) : listData.items.slice(0, itemLimit)
+				)}
 				<div
 					class="custom-scroll flex-1 space-y-1 overflow-y-auto pe-1"
 					role="list"
 					aria-label={widget_list_recent_entries_aria()}
 				>
 					{#each visible as item, idx (String(item._id ?? item.id ?? idx))}
-						{@const pill = statusPill(item.status)}
-						{@const date = itemDate(item)}
+						{const pill = $derived(statusPill(item.status))}
+						{const date = $derived(itemDate(item))}
 						<div role="listitem">
 							<a
 								href={`/${contentLanguage.value}/${selectedCollection || savedSettings.collectionId}?edit=${String(item._id ?? item.id ?? '')}`}

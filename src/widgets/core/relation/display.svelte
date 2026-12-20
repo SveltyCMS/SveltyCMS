@@ -124,8 +124,7 @@ Renders: "Article Title" (fetched from related entry's display field)
 {#snippet ghostRelation()}
 	<span
 		bind:this={elementRef}
-		class="ghost-relation transition-opacity duration-300"
-		class:opacity-50={!hasFetched}
+		class={['ghost-relation transition-opacity duration-300', !hasFetched && 'opacity-50']}
 	>
 		{displayText}
 	</span>

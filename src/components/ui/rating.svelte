@@ -126,10 +126,10 @@ configurable step size, numeric value display, and full keyboard accessibility.
 	{...rest}
 >
 	{#each Array(count) as _, i (i)}
-		{@const fill = starFill(displayValue, i)}
-		{@const fillPercent = fill * 100}
-		{@const isFull = fill >= 1}
-		{@const isEmpty = fill <= 0}
+		{const fill = $derived(starFill(displayValue, i))}
+		{const fillPercent = $derived(fill * 100)}
+		{const isFull = $derived(fill >= 1)}
+		{const isEmpty = $derived(fill <= 0)}
 
 		<span
 			role="presentation"

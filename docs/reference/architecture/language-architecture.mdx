@@ -275,7 +275,7 @@ let _contentLanguage = $state<Locale>(initialContentLanguage);
 		data-sveltekit-preload-data="hover"
 		data-sveltekit-reload
 		onclick={() => handleLanguageChange(lang)}
-		class:active={lang === app.contentLanguage}>
+		class={{ active: lang === app.contentLanguage }}>
 		{lang.toUpperCase()}
 	</a>
 {/each}

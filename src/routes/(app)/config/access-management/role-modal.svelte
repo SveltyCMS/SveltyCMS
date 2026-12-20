@@ -32,7 +32,6 @@
 		table_search_placeholder
 	} from '@src/paraglide/messages';
 	import { modalState } from '@utils/modal.svelte';
-	import type { SvelteComponent } from 'svelte';
 	import AdminCard from '@components/admin-card.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Checkbox from '@components/ui/checkbox.svelte';
@@ -47,7 +46,7 @@
 		currentRoleId: string;
 		isEditMode: boolean;
 		/** Optional host bridge (legacy); prefer `close` from DialogManager */
-		parent?: { onClose?: () => void } | SvelteComponent | null;
+		parent?: { onClose?: () => void } | null;
 		/** Injected by dialog-manager as modalState.close.bind(modalState) */
 		close?: (value?: unknown) => void;
 		roleDescription: string;

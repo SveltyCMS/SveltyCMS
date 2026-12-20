@@ -169,11 +169,11 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 	aria-label="Progress"
 >
 	{#each steps as step, i (step.id ?? i)}
-		{@const clickable = isClickable(i)}
-		{@const done = isCompleted(i)}
-		{@const skipped = isSkipped(i)}
-		{@const current = i === currentStep}
-		{@const description = desc(step)}
+		{const clickable = $derived(isClickable(i))}
+		{const done = $derived(isCompleted(i))}
+		{const skipped = $derived(isSkipped(i))}
+		{const current = $derived(i === currentStep)}
+		{const description = $derived(desc(step))}
 
 		<div
 			class="step-item relative group {orientation === 'vertical' ? '' : 'flex-1'}"

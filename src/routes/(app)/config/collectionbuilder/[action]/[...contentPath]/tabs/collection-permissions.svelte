@@ -268,8 +268,8 @@
 			<!-- Mobile: stacked role cards (no horizontal scroll) -->
 			<div class="divide-y divide-(--admin-border-default) sm:hidden">
 				{#each roles as role (role._id || role.name)}
-					{@const roleName = getRoleName(role)}
-					{@const perm = permissions[roleName]}
+					{const roleName = $derived(getRoleName(role))}
+					{const perm = $derived(permissions[roleName])}
 					<div class="space-y-2.5 p-3">
 						<div class="flex items-center justify-between gap-2">
 							<div class="flex min-w-0 items-center gap-2.5">
@@ -443,8 +443,8 @@
 					</thead>
 					<tbody>
 						{#each roles as role (role._id || role.name)}
-							{@const roleName = getRoleName(role)}
-							{@const perm = permissions[roleName]}
+							{const roleName = $derived(getRoleName(role))}
+							{const perm = $derived(permissions[roleName])}
 							<tr
 								class="border-b border-surface-500/20 dark:border-surface-500/40 hover:bg-surface-500/10 dark:hover:bg-surface-900/50 transition-colors"
 							>

@@ -108,7 +108,7 @@
 	onCloseRequest={onRemove}
 >
 	{#snippet children({ data })}
-		{@const files = toMediaFiles(data)}
+		{const files = $derived(toMediaFiles(data))}
 
 		{#if files.length === 0}
 			<div class="flex h-full flex-col items-center justify-center text-center">

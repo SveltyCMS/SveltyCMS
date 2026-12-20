@@ -695,10 +695,13 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 	onkeydown={(e) => e.key === 'Enter' && onClick?.()}
 	onpointerenter={onPointerEnterProp}
 	tabindex={cardTabIndex}
-	class="{baseClasses} bg-white focus-visible:outline-2 focus-visible:outline-primary-500"
-	class:active={isActive}
-	class:inactive={isInactive}
-	class:hover={isHover}
+	class={[
+		baseClasses,
+		'bg-white focus-visible:outline-2 focus-visible:outline-primary-500',
+		isActive && 'active',
+		isInactive && 'inactive',
+		isHover && 'hover'
+	]}
 >
 	{#if active === 0}
 		<div
@@ -712,11 +715,13 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				</div>
 			{/if}
 			<div
-				class="relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl overflow-y-auto rounded p-6 backdrop-blur {brandedLogin &&
-				brandedVariant === 'elevated'
-					? 'bg-white shadow-xl border border-surface-500/30'
-					: 'bg-white/0'}"
-				class:hide={active !== 0}
+				class={[
+					'relative z-10 mx-auto my-auto w-full lg:w-4/5 max-w-4xl overflow-y-auto rounded p-6 backdrop-blur',
+					brandedLogin && brandedVariant === 'elevated'
+						? 'bg-white shadow-xl border border-surface-500/30'
+						: 'bg-white/0',
+					active !== 0 && 'hide'
+				]}
 			>
 				<a
 					href="#signin-form"
@@ -773,15 +778,14 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				<!-- Hidden (not just absent) when 2FA panel is active    -->
 				<!-- --------------------------------------------------------- -->
 				{#if !P_WFORGOT && !P_WRESET && !P_WMAGIC}
-					<div class:hidden={requires2FA}>
+					<div class={[requires2FA && 'hidden']}>
 						<form
 							method="POST"
 							action="?/signIn"
 							onsubmit={handleLoginSubmit}
 							id="signin-form"
 							bind:this={loginFormElement}
-							class="flex w-full flex-col gap-3"
-							class:hide={active !== 0}
+							class={['flex w-full flex-col gap-3', active !== 0 && 'hide']}
 							inert={active !== 0}
 							aria-label="Sign in"
 						>
@@ -1015,8 +1019,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 					<form
 						onsubmit={handleForgotSubmit}
 						bind:this={forgotFormElement}
-						class="flex w-full flex-col gap-3"
-						class:hide={active !== 0}
+						class={['flex w-full flex-col gap-3', active !== 0 && 'hide']}
 						inert={active !== 0}
 						aria-label="Forgot password"
 					>
@@ -1084,8 +1087,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 					<form
 						onsubmit={handleMagicSubmit}
 						bind:this={magicFormElement}
-						class="flex w-full flex-col gap-3"
-						class:hide={active !== 0}
+						class={['flex w-full flex-col gap-3', active !== 0 && 'hide']}
 						inert={active !== 0}
 						aria-label="Request magic link"
 					>
@@ -1149,8 +1151,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 					<form
 						onsubmit={handleResetSubmit}
 						bind:this={resetFormElement}
-						class="flex w-full flex-col gap-3"
-						class:hide={active !== 0}
+						class={['flex w-full flex-col gap-3', active !== 0 && 'hide']}
 						inert={active !== 0}
 						aria-label="Reset password"
 					>

@@ -152,17 +152,19 @@ Features:
 	{/if}
 
 	{#if tableData.length > 0}
-		{@const titleHeader = visibleTableHeaders[0]}
-		{@const bodyHeaders = visibleTableHeaders
-			.filter((header, index) => index > 0 && header.name !== 'status')
-			.slice(0, 4)}
+		{const titleHeader = $derived(visibleTableHeaders[0])}
+		{const bodyHeaders = $derived(
+			visibleTableHeaders
+				.filter((header, index) => index > 0 && header.name !== 'status')
+				.slice(0, 4)
+		)}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5">
 			{#each visibleRows as entry, index (entry._id)}
-				{@const rowId = String(entry._id ?? '')}
-				{@const rowSelected = isSelected(rowId)}
-				{@const isFocused = focusedRowIndex === index}
-				{@const titleField = titleHeader?.name || ''}
-				{@const rawTitle = (entry as Record<string, unknown>)[titleField]}
+				{const rowId = $derived(String(entry._id ?? ''))}
+				{const rowSelected = $derived(isSelected(rowId))}
+				{const isFocused = $derived(focusedRowIndex === index)}
+				{const titleField = $derived(titleHeader?.name || '')}
+				{const rawTitle = $derived((entry as Record<string, unknown>)[titleField])}
 				<div
 					class="group relative flex flex-col justify-between rounded-xl border p-4 sm:p-5 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 {rowSelected
 						? 'border-primary-500 bg-primary-500/10 dark:bg-primary-500/20 shadow-xs'
@@ -226,9 +228,9 @@ Features:
 					<!-- Body: Key Fields -->
 					<div class="my-3.5 space-y-2 text-xs text-(--admin-text-muted)">
 						{#each bodyHeaders as header (header.id)}
-							{@const fieldName = (header as TableHeader).name || ''}
-							{@const isDateField = fieldName === 'createdAt' || fieldName === 'updatedAt'}
-							{@const rawValue = (entry as Record<string, unknown>)[fieldName]}
+							{const fieldName = $derived((header as TableHeader).name || '')}
+							{const isDateField = $derived(fieldName === 'createdAt' || fieldName === 'updatedAt')}
+							{const rawValue = $derived((entry as Record<string, unknown>)[fieldName])}
 							<div class="flex items-start justify-between gap-3">
 								<span class="font-medium text-surface-500 capitalize shrink-0">
 									{header.label}:

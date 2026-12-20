@@ -404,9 +404,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 			: 'overflow-y-auto'}"
 	>
 		{#if ui.routeContext.isSystemSettings}
-			{#await loadSettingsMenu() then { default: SettingsMenu }}
+			<svelte:boundary>
+				{const { default: SettingsMenu } = await loadSettingsMenu()}
 				<SettingsMenu isFullSidebar={isSidebarFull} />
-			{/await}
+			</svelte:boundary>
 		{:else}
 			<!-- 1. Pinned Items -->
 			{#if pinnedStore.items.length > 0}
@@ -493,9 +494,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 				<!-- Media gallery: virtual folder tree (scrollable) + sticky bottom collections button -->
 				<div class="flex flex-col w-full" data-testid="sidebar-media-context">
 					<div class="w-full text-start space-y-2" role="region" aria-label="Media folders">
-						{#await loadMediaFolders() then { default: MediaFolders }}
+						<svelte:boundary>
+							{const { default: MediaFolders } = await loadMediaFolders()}
 							<MediaFolders />
-						{/await}
+						</svelte:boundary>
 					</div>
 
 					<div class="w-full pt-2 sticky bottom-0 z-10 bg-surface-500/10 dark:bg-surface-900">
@@ -870,9 +872,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 			<!-- Version -->
 			<div class="{isSidebarFull ? 'order-7' : 'order-6'} flex items-center justify-center">
 				{#if versionCheckReady}
-					{#await loadVersionCheck() then { default: VersionCheck }}
+					<svelte:boundary>
+						{const { default: VersionCheck } = await loadVersionCheck()}
 						<VersionCheck compact={true} />
-					{/await}
+					</svelte:boundary>
 				{/if}
 			</div>
 
