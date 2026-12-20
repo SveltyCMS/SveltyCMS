@@ -37,8 +37,11 @@
  * ```
  */
 
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId, DatabaseTransaction, IDBAdapter } from "@src/databases/db-interface";
 import { generateUUID } from "@utils/native-utils";
@@ -1930,13 +1933,18 @@ export class BackupService {
       }
     };
 
-    const rollbackFromSnapshot = async (colName: string, snapshot: Record<string, unknown>[]) => {
+    const rollbackFromSnapshot = async (colName: string, snapshotFile: string) => {
       const clearRollback = await adapter.crud.deleteMany(colName, buildFilter(), buildClearOpts());
       if (clearRollback && !clearRollback.success) {
         throw new Error(clearRollback.message ?? "rollback clear failed");
       }
-      for (let i = 0; i < snapshot.length; i += batchSize) {
-        const batch = snapshot.slice(i, i + batchSize);
+      const rl = readline.createInterface({
+        input: createReadStream(snapshotFile, { encoding: "utf-8" }),
+        crlfDelay: Infinity,
+      });
+      let batch: Record<string, unknown>[] = [];
+      const flushBatch = async () => {
+        if (batch.length === 0) return;
         const restoreRes = await adapter.crud.insertMany(
           colName,
           batch as Parameters<IDBAdapter["crud"]["insertMany"]>[1],
@@ -1947,14 +1955,34 @@ export class BackupService {
         if (!restoreRes.success) {
           throw new Error(restoreRes.message ?? "rollback insertMany failed");
         }
+        batch = [];
+      };
+      try {
+        for await (const line of rl) {
+          if (!line) continue;
+          batch.push(JSON.parse(line) as Record<string, unknown>);
+          if (batch.length >= batchSize) {
+            await flushBatch();
+          }
+        }
+        await flushBatch();
+      } finally {
+        rl.close();
       }
     };
 
     // Phase 2a: transactional adapters wrap the entire collection-restore loop in one transaction.
-    // Phase 2b: non-transactional adapters (e.g. standalone MongoDB) capture paginated snapshots
-    // (including soft-deleted rows) for all collections upfront and roll back in reverse order.
+    // Phase 2b: non-transactional adapters (e.g. standalone MongoDB) stream paginated pre-restore
+    // snapshots (including soft-deleted rows) to temp NDJSON files on disk and roll back in reverse order.
     if (loadedCollections.length > 0) {
       if (supportsTransactions) {
+        const totalEntries = loadedCollections.reduce((sum, c) => sum + c.entries.length, 0);
+        if (totalEntries > 50_000) {
+          logger.warn(
+            "[BackupService] Large transactional restore: MongoDB server transactionLifetimeLimitSeconds defaults to 60s and SQLite holds a single write lock for the full restore",
+            { collections: loadedCollections.length, totalEntries },
+          );
+        }
         const touchedCollections: string[] = [];
         let activeCollection = "";
         try {
@@ -1990,72 +2018,118 @@ export class BackupService {
           );
         }
       } else {
-        const snapshots = new Map<string, Record<string, unknown>[]>();
-        for (const { collection: colName } of loadedCollections) {
-          const rows: Record<string, unknown>[] = [];
-          let offset = 0;
-          let snapError: string | null = null;
-          while (true) {
+        const snapshotDir = await fs.mkdtemp(path.join(os.tmpdir(), "svelty-restore-snap-"));
+        const snapshotFiles = new Map<string, string>();
+        let keepSnapshotDir = false;
+        logger.warn(
+          "[BackupService] Restoring in non-transactional snapshot-fallback mode (streaming pre-restore snapshots to disk)",
+          {
+            snapshotDir,
+            collections: loadedCollections.map((c) => c.collection),
+          },
+        );
+        try {
+          for (let colIdx = 0; colIdx < loadedCollections.length; colIdx++) {
+            const { collection: colName } = loadedCollections[colIdx];
+            const safeName = `${colIdx}-${colName.replace(/[^a-zA-Z0-9_-]/g, "_")}.ndjson`;
+            const snapshotFile = path.join(snapshotDir, safeName);
+            let offset = 0;
+            let snapError: string | null = null;
+            const handle = await fs.open(snapshotFile, "w");
             try {
-              const snapRes = await adapter.crud.findMany(colName, buildFilter(), {
-                tenantId: targetTenant as DatabaseId,
-                limit: batchSize,
-                offset,
-                includeDeleted: true,
-              });
-              if (!snapRes.success) {
-                snapError = snapRes.message ?? "unknown error";
-                break;
-              }
-              const page = Array.isArray(snapRes.data)
-                ? (snapRes.data as unknown as Record<string, unknown>[])
-                : [];
-              rows.push(...page);
-              if (page.length < batchSize) break;
-              offset += batchSize;
-            } catch (err) {
-              snapError = err instanceof Error ? err.message : String(err);
-              break;
-            }
-          }
-          if (snapError !== null) {
-            logger.error(
-              `[BackupService] Pre-restore snapshot failed for "${colName}": ${snapError}`,
-            );
-            failures.push(`collection "${colName}" pre-restore snapshot failed: ${snapError}`);
-            break;
-          }
-          snapshots.set(colName, rows);
-        }
-
-        if (failures.length === 0) {
-          for (const { collection: colName, entries } of loadedCollections) {
-            try {
-              await applyCollectionRestore(colName, entries);
-              appliedCollections.push(colName);
-            } catch (applyErr) {
-              const applyMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
-              const toRollback = [...appliedCollections, colName].reverse();
-              const rolledBack: string[] = [];
-              const rollbackFailures: string[] = [];
-              for (const rbCol of toRollback) {
+              while (true) {
                 try {
-                  await rollbackFromSnapshot(rbCol, snapshots.get(rbCol) ?? []);
-                  rolledBack.push(rbCol);
-                } catch (rbErr) {
-                  const rbMsg = rbErr instanceof Error ? rbErr.message : String(rbErr);
-                  logger.error(`[BackupService] Snapshot rollback failed for "${rbCol}":`, rbErr);
-                  rollbackFailures.push(`${rbCol}: ${rbMsg}`);
+                  const snapRes = await adapter.crud.findMany(colName, buildFilter(), {
+                    tenantId: targetTenant as DatabaseId,
+                    limit: batchSize,
+                    offset,
+                    includeDeleted: true,
+                  });
+                  if (!snapRes.success) {
+                    snapError = snapRes.message ?? "unknown error";
+                    break;
+                  }
+                  const page = Array.isArray(snapRes.data)
+                    ? (snapRes.data as unknown as Record<string, unknown>[])
+                    : [];
+                  if (page.length > 0) {
+                    const chunk = `${page.map((row) => JSON.stringify(row)).join("\n")}\n`;
+                    await handle.write(chunk, null, "utf-8");
+                  }
+                  if (page.length < batchSize) break;
+                  offset += batchSize;
+                } catch (err) {
+                  snapError = err instanceof Error ? err.message : String(err);
+                  break;
                 }
               }
-              appliedCollections.length = 0;
-              const rbSummary =
-                rollbackFailures.length === 0
-                  ? `rolled back from snapshot: [${rolledBack.join(", ")}]`
-                  : `rolled back from snapshot: [${rolledBack.join(", ")}]; snapshot rollback incomplete: [${rollbackFailures.join("; ")}]`;
-              failures.push(`collection "${colName}" restore failed (${rbSummary}): ${applyMsg}`);
+            } finally {
+              await handle.close();
+            }
+            if (snapError !== null) {
+              logger.error(
+                `[BackupService] Pre-restore snapshot failed for "${colName}": ${snapError}`,
+              );
+              failures.push(`collection "${colName}" pre-restore snapshot failed: ${snapError}`);
               break;
             }
+            snapshotFiles.set(colName, snapshotFile);
+          }
+
+          if (failures.length === 0) {
+            for (const { collection: colName, entries } of loadedCollections) {
+              try {
+                await applyCollectionRestore(colName, entries);
+                appliedCollections.push(colName);
+              } catch (applyErr) {
+                const applyMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
+                const toRollback = [...appliedCollections, colName].reverse();
+                const rolledBack: string[] = [];
+                const rollbackFailures: string[] = [];
+                for (const rbCol of toRollback) {
+                  const snapshotFile = snapshotFiles.get(rbCol);
+                  try {
+                    if (!snapshotFile) {
+                      throw new Error("missing pre-restore snapshot file");
+                    }
+                    await rollbackFromSnapshot(rbCol, snapshotFile);
+                    rolledBack.push(rbCol);
+                  } catch (rbErr) {
+                    const rbMsg = rbErr instanceof Error ? rbErr.message : String(rbErr);
+                    logger.error(
+                      `[BackupService] Snapshot rollback failed for "${rbCol}" (snapshot retained at ${snapshotDir}):`,
+                      rbErr,
+                    );
+                    rollbackFailures.push(`${rbCol}: ${rbMsg}`);
+                  }
+                }
+                appliedCollections.length = 0;
+                if (rollbackFailures.length > 0) {
+                  keepSnapshotDir = true;
+                }
+                const rbSummary =
+                  rollbackFailures.length === 0
+                    ? `rolled back from snapshot: [${rolledBack.join(", ")}]`
+                    : `rolled back from snapshot: [${rolledBack.join(", ")}]; snapshot rollback incomplete: [${rollbackFailures.join("; ")}] (recovery files kept at ${snapshotDir})`;
+                failures.push(`collection "${colName}" restore failed (${rbSummary}): ${applyMsg}`);
+                break;
+              }
+            }
+          }
+
+          if (failures.length === 0) {
+            logger.info("[BackupService] Snapshot-fallback restore completed", {
+              collections: appliedCollections.length,
+            });
+          }
+        } finally {
+          if (!keepSnapshotDir) {
+            await fs.rm(snapshotDir, { recursive: true, force: true }).catch((rmErr: unknown) => {
+              logger.debug(
+                `[BackupService] Failed to remove temp snapshot dir "${snapshotDir}":`,
+                rmErr,
+              );
+            });
           }
         }
       }

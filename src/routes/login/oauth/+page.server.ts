@@ -37,6 +37,9 @@ import type { Actions, PageServerLoad } from "./$types";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadGoogleAuthLibrary = /* @__PURE__ */ lazyModule(() => import("google-auth-library"));
+const loadAuditServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/security/audit-service"),
+);
 
 // Types
 interface GoogleUserInfo {
@@ -387,6 +390,25 @@ async function handleGoogleUser(
     path: "/",
   });
   bindCsrfToSession(cookies, isSecure, session._id, { rebind: true });
+
+  try {
+    const { auditService, AuditEventType } = await loadAuditServiceModule();
+    await auditService.logEvent({
+      action: "sso_oauth_login",
+      eventType: AuditEventType.USER_LOGIN,
+      actorId: user._id as DatabaseId,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetType: "user",
+      targetId: user._id as DatabaseId,
+      severity: "low",
+      tenantId: (user.tenantId as DatabaseId | null | undefined) ?? null,
+      details: { provider: "google", method: "oauth", isFirst, mock: isTestOAuthMock },
+      result: "success",
+    });
+  } catch (auditErr) {
+    logger.debug("[OAuth] Audit event failed (non-fatal)", auditErr);
+  }
 }
 
 export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => {

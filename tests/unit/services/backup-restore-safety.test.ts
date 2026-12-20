@@ -504,6 +504,125 @@ describe("BackupService.runRestoreSync safety", () => {
     expect(store[1119]).toEqual({ _id: "row-1119", title: "Row 1119", isDeleted: true });
   });
 
+  it("streams 10,000-row snapshot rollback in 500-row NDJSON batches and removes temp dir", async () => {
+    await writeCollection("pages", [{ _id: "new-1", title: "Replacement" }]);
+    const beforeDirs = new Set(
+      (await fs.readdir(os.tmpdir())).filter((n) => n.startsWith("svelty-restore-snap-")),
+    );
+
+    const rowCount = 10_000;
+    const store: Array<Record<string, unknown>> = Array.from({ length: rowCount }, (_, i) => ({
+      _id: `row-${i}`,
+      title: `Row ${i}`,
+      ...(i === 9_999 ? { isDeleted: true } : {}),
+    }));
+
+    const findMany = vi
+      .fn()
+      .mockImplementation(
+        async (_col: string, _filter: unknown, opts?: { offset?: number; limit?: number }) => {
+          const offset = opts?.offset ?? 0;
+          const limit = opts?.limit ?? 500;
+          return { success: true, data: store.slice(offset, offset + limit) };
+        },
+      );
+    const deleteMany = vi.fn().mockImplementation(async () => {
+      store.length = 0;
+      return { success: true, data: 0 };
+    });
+    let failFirstInsert = true;
+    const insertBatchSizes: number[] = [];
+    const insertMany = vi
+      .fn()
+      .mockImplementation(async (_col: string, rows: Array<Record<string, unknown>>) => {
+        if (failFirstInsert) {
+          failFirstInsert = false;
+          return { success: false, message: "insert aborted" };
+        }
+        insertBatchSizes.push(rows.length);
+        store.push(...rows);
+        return { success: true, data: rows };
+      });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      supportsTransactions: false,
+    });
+
+    await expect(
+      (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
+    ).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
+
+    expect(insertBatchSizes).toHaveLength(20);
+    expect(insertBatchSizes.every((n) => n === 500)).toBe(true);
+    expect(store).toHaveLength(rowCount);
+    expect(store[9_999]).toEqual({ _id: "row-9999", title: "Row 9999", isDeleted: true });
+
+    const afterDirs = (await fs.readdir(os.tmpdir())).filter(
+      (n) => n.startsWith("svelty-restore-snap-") && !beforeDirs.has(n),
+    );
+    expect(afterDirs).toEqual([]);
+  });
+
+  it("retains the temp NDJSON snapshot directory when snapshot rollback fails", async () => {
+    await writeCollection("pages", [{ _id: "new-1", title: "Replacement" }]);
+
+    const findMany = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: [{ _id: "orig-1", title: "Original" }] });
+    const deleteMany = vi.fn().mockResolvedValue({ success: true, data: 1 });
+    const insertMany = vi.fn().mockResolvedValue({ success: false, message: "write failed" });
+    const adapter = makeAdapter({
+      findMany,
+      deleteMany,
+      insertMany,
+      supportsTransactions: false,
+    });
+
+    let errMessage = "";
+    try {
+      await (
+        service as unknown as {
+          runRestoreSync: (
+            adapter: IDBAdapter,
+            backupPath: string,
+            targetTenant: string,
+            manifest: BackupManifest,
+            decryptionKey: string | undefined,
+            collectionFilter: string[] | undefined,
+          ) => Promise<void>;
+        }
+      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+    } catch (err) {
+      errMessage = err instanceof Error ? err.message : String(err);
+    }
+
+    expect(errMessage).toMatch(/recovery files kept at/i);
+    const match = errMessage.match(/recovery files kept at ([^)]+)\)/);
+    expect(match?.[1]).toBeTruthy();
+    const keptDir = match![1];
+    try {
+      const files = await fs.readdir(keptDir);
+      expect(files).toHaveLength(1);
+      const raw = await fs.readFile(path.join(keptDir, files[0]), "utf-8");
+      expect(JSON.parse(raw.trim())).toEqual({ _id: "orig-1", title: "Original" });
+    } finally {
+      await fs.rm(keptDir, { recursive: true, force: true });
+    }
+  });
+
   it("queries existing roles once when restoring roles.json", async () => {
     const rolesFile = path.join(tmpDir, "database", "roles.json");
     await fs.writeFile(

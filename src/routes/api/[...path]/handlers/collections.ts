@@ -27,6 +27,11 @@ import { assertIncrementableField } from "@src/content/increment-field";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { lazyModule } from "@utils/lazy-module";
+
+const loadAuditServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/security/audit-service"),
+);
 import { logger } from "@utils/logger";
 import { safeContentDispositionFilename } from "@utils/security/constants";
 import { successResponse, fastSuccessResponse, rawResponse } from "./base";
@@ -575,17 +580,51 @@ async function handleCollectionDrafts(
     }
 
     case "DELETE": {
+      const recordDraftDiscard = async (
+        action: "draft_discarded" | "entry_drafts_discarded",
+        targetId: string,
+        discardDraftId: string | null,
+      ) => {
+        try {
+          const { auditService, AuditEventType } = await loadAuditServiceModule();
+          await auditService.logEvent({
+            action,
+            eventType: AuditEventType.DATA_DELETION,
+            actorId: (user?._id ?? null) as DatabaseId | null,
+            actorEmail: user?.email,
+            actorRole: user?.role,
+            targetType: "content_draft",
+            targetId: targetId as DatabaseId,
+            severity: "low",
+            tenantId,
+            details: {
+              collectionId,
+              entryId: targetEntryId ?? null,
+              draftId: discardDraftId,
+            },
+            result: "success",
+          });
+        } catch (auditErr) {
+          logger.debug("[Drafts] Audit event failed (non-fatal)", auditErr);
+        }
+      };
+
       if (isDraftsRoot) {
         if (!draftId) throw new AppError("Draft id required for delete", 400, "DRAFT_ID_REQUIRED");
-        return successResponse(
-          event,
-          await cms.drafts.discardDraft(collectionId, draftId, { user, tenantId }),
-        );
+        const result = await cms.drafts.discardDraft(collectionId, draftId, { user, tenantId });
+        if (result.success) {
+          await recordDraftDiscard("draft_discarded", draftId, draftId);
+        }
+        return successResponse(event, result);
       }
-      return successResponse(
-        event,
-        await cms.drafts.discardDraftsForEntry(collectionId, targetEntryId!, { user, tenantId }),
-      );
+      const result = await cms.drafts.discardDraftsForEntry(collectionId, targetEntryId!, {
+        user,
+        tenantId,
+      });
+      if (result.success) {
+        await recordDraftDiscard("entry_drafts_discarded", targetEntryId!, null);
+      }
+      return successResponse(event, result);
     }
 
     default:

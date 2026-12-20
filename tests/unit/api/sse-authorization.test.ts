@@ -377,6 +377,61 @@ describe("SSE event authorization", () => {
       ).toBe(false);
     });
 
+    it("allows private room-less chat:message only for the owner with ai permission and matching tenant", () => {
+      const alice = { _id: "alice", tenantId: TENANT, permissions: ["ai:use"], roles: [] };
+      const bob = { _id: "bob", tenantId: TENANT, permissions: ["ai:use"], roles: [] };
+      const noAi = { _id: "alice", tenantId: TENANT, permissions: [], roles: [] };
+      const payload = {
+        user: { id: "alice", username: "Alice" },
+        data: { text: "hi", room: null, conversationId: "conv-1", ownerId: "alice" },
+        tenantId: TENANT,
+      };
+      expect(
+        isSseEventAllowed({
+          event: "chat:message",
+          payload,
+          user: alice as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(true);
+      expect(
+        isSseEventAllowed({ event: "chat:message", payload, user: bob as never, tenantId: TENANT }),
+      ).toBe(false);
+      invalidatePermissionCache();
+      expect(
+        isSseEventAllowed({
+          event: "chat:message",
+          payload,
+          user: noAi as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      invalidatePermissionCache();
+      expect(
+        isSseEventAllowed({
+          event: "chat:message",
+          payload: { ...payload, tenantId: "other-tenant" },
+          user: alice as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      expect(
+        isSseEventAllowed({
+          event: "chat:message",
+          payload: { ...payload, data: { ...payload.data, room: "team-room" } },
+          user: alice as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      expect(sseAccessCacheKey("chat:message", payload)).toBe("chat:message:alice:conv-1");
+      expect(
+        sseAccessCacheKey("chat:message", {
+          ...payload,
+          data: { ...payload.data, room: "team-room" },
+        }),
+      ).toBeUndefined();
+    });
+
     it("drops an event with no name", () => {
       expect(
         isSseEventAllowed({

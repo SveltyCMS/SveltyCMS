@@ -27,6 +27,18 @@ grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-20 (draft-discard audit + SSE chat:message + restore snapshots)** —
+> `collections.ts` now records non-fatal `DATA_DELETION` audit events (`draft_discarded`
+> / `entry_drafts_discarded`) after successful draft discards; `oauth/+page.server.ts`
+> records non-fatal `USER_LOGIN` audit events (`sso_oauth_login`) on completed Google
+> OAuth sign-in. `sse-authorization.ts` now authorizes `chat:message` exclusively for
+> private room-less turns matching tenant, `conversationId`, `ownerId`, and `ai:use` /
+> `ai:admin` (rooms remain fail-closed), and `system-ai.ts` attaches `ownerId`.
+> `backup-service.ts` streams non-transactional pre-restore snapshots to temp NDJSON
+> files (retained on disk if rollback fails, cleaned up otherwise) and logs snapshot
+> fallback / large (>50k) transactional restore notices. No permission check, tenant
+> boundary, or write authorization decision was relaxed.
+
 > **Review 2026-12-20 (crawler output)** — the `src/services/content/seo/**`
 > changes only affect read-only discovery output: `sitemap-builder.ts` adds the
 > same draft-row defense to the image and news serializers that the main sitemap

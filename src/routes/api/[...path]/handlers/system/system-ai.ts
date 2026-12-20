@@ -199,7 +199,7 @@ export async function handleAiRoutes(
 
     eventBus.emit("chat:message", {
       user: userPayload,
-      data: { text, room: room || null, tab: tab || "chat", conversationId },
+      data: { text, room: room || null, tab: tab || "chat", conversationId, ownerId: userId },
       tenantId,
     });
 

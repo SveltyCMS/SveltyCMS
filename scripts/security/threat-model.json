@@ -23,7 +23,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "513072fcd1ce472bb7ace811c4bc51340b5ade485fde5868daf446de77ccff49",
+      "fingerprint": "18b912ad6baea8eb0de16e5141a826dfcb80deabbee4df12170679baa426e920",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -58,7 +58,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "140e42dd7584a40dccc52d63cfc87945b0e0e5862f14ed16494134fc9bd7ae28",
+      "fingerprint": "b9130d2b776ec3e80992cbef65463dd5cd008052a2127d55c79c2ee5e76bce3b",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -105,7 +105,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "22284e39be381bc558bb98b30ba2ac87b8eb2a315be14cea6fd8c6c9c180383c",
+      "fingerprint": "7611543c910d3fb8d55dfbde3fc64ee2e680d3152d8baa5344e899e658df5faf",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -113,7 +113,7 @@
         "src/routes/api/[...path]/handlers/collections.ts",
         "src/services/sdk/namespaces/collections/**"
       ],
-      "critical_fingerprint": "96014463dab3d603e8409c3fe016c300707818b9ba9c530025d0e613b9a0167d",
+      "critical_fingerprint": "befce1c46ca6b0071b24d320e92a62bf08552340fb77cdde35732af5ce9da556",
       "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
     },
     {
@@ -213,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "bd4c5e0a90f7f0146839b84c845893387af03d2f35e7af17653cbbfdd6a5a946",
+      "fingerprint": "5d61e97859ad24933b4585d52620d164c3c13f1143c4b1543759ea925519577e",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [
