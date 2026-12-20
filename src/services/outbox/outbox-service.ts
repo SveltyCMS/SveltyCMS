@@ -492,7 +492,15 @@ class OutboxServiceImpl {
     batchSize = 50,
   ): Promise<{ processed: number; delivered: number; failed: number }> {
     const empty = { processed: 0, delivered: 0, failed: 0 };
-    if (this.isProcessing) return empty;
+    // Wait for any in-flight pass (background kick or poll tick) instead of
+    // returning silent zeros, so concurrent callers drain their own batch.
+    while (this.isProcessing) {
+      if (this.processingInFlight) {
+        await this.processingInFlight;
+      } else {
+        await Promise.resolve();
+      }
+    }
     this.isProcessing = true;
 
     let resolveInFlight!: () => void;

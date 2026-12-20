@@ -33,6 +33,7 @@ Professional free-form canvas with:
 	import AdminSaveBar from '@components/ui/admin-save-bar.svelte';
 	import Tooltip from '@components/ui/tooltip.svelte';
 	import HelpIcon from '@components/ui/help-icon.svelte';
+	import Slot from '@src/components/system/slot.svelte';
 	import {
 		loadWorkflow as loadWorkflowApi,
 		saveWorkflowDefinition,
@@ -1632,5 +1633,6 @@ Professional free-form canvas with:
 				</Button>
 			</div>
 		</StickyActions>
+		<Slot name="workflows" />
 	</AdminPageShell>
 </div>

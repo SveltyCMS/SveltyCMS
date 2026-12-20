@@ -257,6 +257,7 @@ export type InjectionZone =
   | "config_grid" // Config page icon grid (additional tiles)
   | "plugin_workspace" // Fullscreen plugin GUI overlay (slot-driven, no routes)
   | "collection_builder" // Collection builder page
+  | "workflows" // Workflow settings page
   | "media_gallery" // Media gallery page
   | "media_gallery_toolbar" // Media gallery toolbar
   | "user_profile" // User profile/settings page

@@ -32,7 +32,25 @@ export interface TusUploadResult {
   success: boolean;
   mediaId?: string;
   message?: string;
+  status?: number;
   aborted?: boolean;
+}
+
+class TusHttpError extends Error {
+  public readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "TusHttpError";
+    this.status = status;
+  }
+}
+
+function isRetryableTusError(err: unknown): boolean {
+  if (err instanceof TusHttpError) {
+    return err.status >= 500 || err.status === 408 || err.status === 429;
+  }
+  return true;
 }
 
 interface SavedUpload {
@@ -136,8 +154,9 @@ async function createSession(
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(
+    throw new TusHttpError(
       extractUploadErrorMessage(response.status, body, "Could not start resumable upload"),
+      response.status,
     );
   }
   const location = response.headers.get("location");
@@ -156,7 +175,17 @@ async function getOffset(
     signal: options.signal,
   });
   if (response.status === 404 || response.status === 410) return null;
-  if (!response.ok) throw new Error(`Could not inspect upload (${response.status})`);
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new TusHttpError(
+      extractUploadErrorMessage(
+        response.status,
+        body,
+        `Could not inspect upload (${response.status})`,
+      ),
+      response.status,
+    );
+  }
   const offset = Number(response.headers.get("upload-offset"));
   return Number.isFinite(offset) ? offset : null;
 }
@@ -194,7 +223,10 @@ async function patchChunk(
   }
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(extractUploadErrorMessage(response.status, body, "Chunk upload failed"));
+    throw new TusHttpError(
+      extractUploadErrorMessage(response.status, body, "Chunk upload failed"),
+      response.status,
+    );
   }
   const next = Number(response.headers.get("upload-offset"));
   return {
@@ -274,7 +306,7 @@ export async function uploadFileViaTus(
           options.onProgress?.(Math.round((offset / file.size) * 100), offset);
           break;
         } catch (err: unknown) {
-          if (options.signal?.aborted) throw err;
+          if (options.signal?.aborted || !isRetryableTusError(err)) throw err;
           attempt++;
           if (attempt >= MAX_RETRIES) throw err;
           await delay(250 * attempt);
@@ -302,6 +334,7 @@ export async function uploadFileViaTus(
     }
     return {
       success: false,
+      status: err instanceof TusHttpError ? err.status : undefined,
       message: err instanceof Error ? err.message : "Resumable upload failed",
     };
   }
