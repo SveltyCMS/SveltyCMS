@@ -17,6 +17,7 @@
  * - Unified Svelte 5 state management ($state).
  * - Standardized modal templates (Confirm, Delete, Archive, Schedule).
  * - Theme-aware styling and localization.
+ * - Destructive confirms route through components/system/confirm-dialog.svelte; its title/body carry stable element ids (`CONFIRM_DIALOG_TITLE_ID` / `_DESC_ID` from @src/utils/dialog-a11y-ids.ts) so hosts can wire `role="alertdialog"` + `aria-describedby` (payload #20632 parity).
  * - Async-friendly trigger/response patterns.
  */
 

@@ -6,7 +6,7 @@ order: 15
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-19"
+updated: "2026-12-20"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-251 files in the `utils` area.
+252 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -74,6 +74,7 @@ tags:
 | `src/utils/date.ts` | Unified date and time utility system for SveltyCMS. |
 | `src/utils/debounce.ts` | Hardened, type-safe debounce utility for Svelte 5. |
 | `src/utils/demo-cleanup.ts` | Utility to clean up expired demo tenants in DEMO mode. |
+| `src/utils/dialog-a11y-ids.ts` | Stable element ids shared between the confirm dialog and its host (dialog-manager). A plain module on purpose: Svelte components may only export 'default', so constants cannot live in a '.svelte' file |
 | `src/utils/diff-utils.ts` | Utilities for computing smart differences between content revisions. |
 | `src/utils/egress-guard.ts` | Shared outbound HTTP guard for all admin/user-configured fetch calls. |
 | `src/utils/email-preview.server.ts` | Prepare rendered email HTML for the sandboxed 'srcdoc' preview iframe. |
