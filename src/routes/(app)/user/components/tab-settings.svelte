@@ -108,6 +108,9 @@ Features:
 	let myHighContrast = $state(initialThemePrefs.highContrast ?? false);
 	let savingAppearance = $state(false);
 
+	const themePresetLocked = $derived(
+		Boolean((page.data as { themePresetLocked?: boolean }).themePresetLocked)
+	);
 	const themePresetOptions = $derived.by(() => {
 		const list = (
 			(page.data as { availableThemes?: Array<{ id: string; name: string }> }).availableThemes ?? []
@@ -119,10 +122,10 @@ Features:
 		savingAppearance = true;
 		try {
 			const prefs: Record<string, unknown> = {
-				themeId: myThemeId || '',
 				reducedMotion: myReducedMotion,
 				highContrast: myHighContrast
 			};
+			if (!themePresetLocked) prefs.themeId = myThemeId || '';
 			if (myDensity) prefs.density = myDensity;
 			if (myVariant) prefs.variant = myVariant;
 			const res = await updateUserThemePrefs(prefs);
@@ -227,9 +230,15 @@ Features:
 							<Select
 								bind:value={myThemeId}
 								ariaLabel={userpage_theme_default()}
+								disabled={themePresetLocked}
 								data_testid="user-theme-preset-select"
 								options={themePresetOptions}
 							/>
+							{#if themePresetLocked}
+								<p class="text-xs text-(--admin-text-muted)">
+									<!-- copy:ignore -->Theme selection is locked by your workspace admin.
+								</p>
+							{/if}
 						</div>
 					{/if}
 					<div class="flex flex-col gap-1.5">

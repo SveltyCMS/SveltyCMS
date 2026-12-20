@@ -1,32 +1,9 @@
 <!--
 @file src/components/ui/toggle.svelte
-@component
-**SveltyCMS Toggle Switch — WCAG 3.0 Ready**
+@component Native WCAG 3.0 switch (`role="switch"`, `aria-checked`).
 
-* iOS-style toggle switch with three sizes, label, description, and
-* `role="switch"` with `aria-checked` for maximum screen reader support.
-*
-* The off state is **neutral**, not red: "off" is not an error. The brand ramp
-* marks on, and the thumb carries the state by position (plus an optional icon
-* pair) instead of the old ON/OFF text, which forced a thumb large enough to
-* make every switch look like a primary button.
-
-### Props
-- `value` (boolean): Bindable toggle state.
-- `label` (string): Label text next to the toggle.
-- `ariaLabel` (string): Accessible name for the switch when no visible `label` is rendered.
-- `description` (string): Helper text below the label.
-- `size` ('sm' | 'md' | 'lg'): Size variant.
-- `iconOn` / `iconOff` (string): Iconify icons for each state.
-- `disabled` (boolean): Disable interaction.
-- `class` (string): Additional CSS classes.
-- `onToggle` (function): Callback with new boolean state.
-
-### Features:
-- WCAG 3.0 ready with `role="switch"`, `aria-checked`, and `<label>` association
-- neutral (off) / brand (on) track, no error red for a normal off state
-- sm/md/lg sizes with proportional thumb and optional icons
-- full Svelte 5 runes: $props, $bindable, $derived
+Features:
+- neutral off / brand on track, sm/md/lg sizes, optional thumb icons, Svelte 5 runes
 -->
 
 <script lang="ts">
@@ -142,7 +119,7 @@
 			)}
 			onclick={toggle}
 			{disabled}
-			aria-checked={value}
+			aria-checked={Boolean(value)}
 			aria-label={ariaLabel || label || 'Toggle switch'}
 			role="switch"
 		>

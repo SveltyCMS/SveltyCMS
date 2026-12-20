@@ -159,6 +159,13 @@ describe("Theme consistency contract", () => {
             ).toContain(hex.toLowerCase());
           }
         }
+      } else {
+        // Default preset derives its palette from `src/app.css` `@theme` tokens.
+        const appCss = readFileSync(resolve(SRC_DIR, "app.css"), "utf8");
+        expect(appCss).toContain("--color-primary-500:");
+        expect(appCss).toContain("--color-tertiary-500:");
+        expect(appCss).toContain("--color-surface-950:");
+        expect(meta.swatches.length).toBe(3);
       }
     }
 
@@ -209,7 +216,8 @@ describe("Theme consistency contract", () => {
 
   it("keeps setup wizard free of raw Tailwind hex color classes", () => {
     const violations: string[] = [];
-    const hexClassRe = /\b(?:bg|text|border)-\[#[0-9a-fA-F]{3,8}\]/;
+    const hexClassRe =
+      /\b(?:bg|text|border|from|via|to|ring|fill|stroke|shadow)-\[#[0-9a-fA-F]{3,8}\]/;
     for (const file of walkSourceFiles(SETUP_DIR)) {
       const lines = readFileSync(file, "utf8").split("\n");
       lines.forEach((line, idx) => {

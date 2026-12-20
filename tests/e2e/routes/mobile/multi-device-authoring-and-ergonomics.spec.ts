@@ -77,8 +77,8 @@ test.describe("3-Device Authoring & Touch Ergonomics", () => {
         }
 
         const showMoreBtn = header.getByRole("button", { name: "Show more" });
-        await showMoreBtn.click();
         const menuId = await showMoreBtn.getAttribute("aria-controls");
+        await showMoreBtn.click();
         expect(menuId, "HeaderEdit Show more button must expose aria-controls").toBeTruthy();
         const menuPanel = page.locator(`#${menuId}`);
         await expect(menuPanel).toBeVisible({ timeout: ACTION_TIMEOUT });

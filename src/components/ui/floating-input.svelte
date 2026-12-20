@@ -272,7 +272,7 @@ full ARIA validation linkage, and transparent background support for overlays.
 							textColor === 'black'
 								? 'bg-(--admin-bg-card) focus:bg-(--admin-bg-card) text-surface-900'
 								: textColor === 'white'
-									? 'bg-(--admin-bg-input) text-white focus:bg-(--admin-bg-input-focus) focus:text-white'
+									? 'bg-surface-900 text-white focus:bg-surface-900 focus:text-white'
 									: 'bg-(--admin-bg-input) text-(--admin-text-body) focus:bg-(--admin-bg-input-focus) focus:text-(--admin-text-body)',
 							colorClass
 						),

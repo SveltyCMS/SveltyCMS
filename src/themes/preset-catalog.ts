@@ -22,8 +22,10 @@ export const BUILTIN_THEME_PRESETS = [
   },
 ] as const;
 
-export const BUILTIN_THEME_PRESET_IDS = ["default", "monochrome"] as const;
-export type BuiltinThemePresetId = (typeof BUILTIN_THEME_PRESET_IDS)[number];
+export type BuiltinThemePresetId = (typeof BUILTIN_THEME_PRESETS)[number]["id"];
+export const BUILTIN_THEME_PRESET_IDS = BUILTIN_THEME_PRESETS.map(
+  (p) => p.id,
+) as unknown as readonly [BuiltinThemePresetId, ...BuiltinThemePresetId[]];
 
 export function getBuiltinThemePresetMeta(id?: string | null) {
   return BUILTIN_THEME_PRESETS.find((p) => p.id === id) ?? BUILTIN_THEME_PRESETS[0];

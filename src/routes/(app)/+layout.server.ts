@@ -226,6 +226,10 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       customCss?: string;
       adminTheme: import("@src/services/core/admin-theme-service").StoredAdminTheme;
     } | null = null;
+    const themePresetLocked = Boolean(
+      (safeTheme as { config?: { adminTheme?: { lockedSettings?: { themeId?: boolean } } } } | null)
+        ?.config?.adminTheme?.lockedSettings?.themeId,
+    );
     try {
       const summaries = await adminThemeService.listThemes(tenantId);
       availableThemes = summaries.map((t) => ({
@@ -234,12 +238,9 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         isActive: Boolean(t.isActive),
         isDefault: Boolean(t.isDefault),
       }));
-      const workspaceLocked = (
-        safeTheme as { config?: { adminTheme?: { lockedSettings?: { themeId?: boolean } } } } | null
-      )?.config?.adminTheme?.lockedSettings?.themeId;
       const requestedThemeId = (safeUser?.preferences?.theme as { themeId?: string } | undefined)
         ?.themeId;
-      if (requestedThemeId && !workspaceLocked) {
+      if (requestedThemeId && !themePresetLocked) {
         const match = await adminThemeService.getThemeById(requestedThemeId, tenantId);
         if (match) {
           userThemeOverride = {
@@ -257,6 +258,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
     return {
       theme: safeTheme,
       availableThemes,
+      themePresetLocked,
       userThemeOverride,
       tenantId,
       isAdmin: !!locals.isAdmin,
@@ -309,6 +311,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         isActive: boolean;
         isDefault: boolean;
       }>,
+      themePresetLocked: false,
       userThemeOverride: null as { id: string; name: string; customCss?: string } | null,
       tenantId,
       isAdmin: !!locals.isAdmin,

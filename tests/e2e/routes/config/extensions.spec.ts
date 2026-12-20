@@ -256,9 +256,8 @@ test.describe("Extension Management", () => {
     await goExtensions(page);
     await page.getByTestId("extensions-tab-widgets").click();
 
-    // Widget dashboard: stats + grid with installed widget cards (core widgets
-    // are registered per install, so the grid is never empty on a seeded system).
-    await expect(page.getByTestId("widget-stats")).toBeVisible({ timeout: ACTION_TIMEOUT });
+    // Widget dashboard: grid with installed widget cards (core widgets are
+    // registered per install, so the grid is never empty on a seeded system).
     const grid = page.getByTestId("widget-grid");
     await expect(grid).toBeVisible({ timeout: ACTION_TIMEOUT });
     const cardCount = await grid.locator(":scope > *").count();

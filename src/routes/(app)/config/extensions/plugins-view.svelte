@@ -50,7 +50,7 @@
 	let statusFilter = $state<'all' | 'active' | 'disabled'>('all');
 
 	$effect(() => {
-		plugins = (data.plugins ?? []).map((p) => ({ ...p }));
+		plugins = (data.plugins ?? []).map((p) => ({ ...p, enabled: Boolean(p.enabled) }));
 	});
 
 	const filteredPlugins = $derived.by(() => {
