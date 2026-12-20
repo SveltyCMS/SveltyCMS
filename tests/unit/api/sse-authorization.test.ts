@@ -294,6 +294,77 @@ describe("SSE event authorization", () => {
     });
   });
 
+  describe("ai:response events", () => {
+    const aiUser = (id: string, permissions: string[] = ["ai:use"]) => ({
+      _id: id,
+      tenantId: TENANT,
+      permissions,
+      roles: [],
+    });
+
+    it("allows the owning user with matching tenant and ai:use permission (flat and nested data)", () => {
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: {
+            conversationId: "conv-1",
+            ownerId: "alice",
+            tenantId: TENANT,
+          },
+          user: aiUser("alice") as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(true);
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: {
+            data: { text: "hi", done: true, conversationId: "conv-2", ownerId: "alice" },
+            tenantId: TENANT,
+          },
+          user: aiUser("alice") as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(true);
+    });
+
+    it("denies other users, missing conversationId, cross-tenant, and users without ai permission", () => {
+      const base = { conversationId: "conv-1", ownerId: "alice", tenantId: TENANT };
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: base,
+          user: aiUser("bob") as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: { ...base, conversationId: undefined },
+          user: aiUser("alice") as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: { ...base, tenantId: "tenant-b" },
+          user: aiUser("alice") as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+      expect(
+        isSseEventAllowed({
+          event: "ai:response",
+          payload: base,
+          user: aiUser("alice", []) as never,
+          tenantId: TENANT,
+        }),
+      ).toBe(false);
+    });
+  });
+
   describe("unknown event shapes", () => {
     it("drops non-Yjs events without a collection subject", () => {
       expect(

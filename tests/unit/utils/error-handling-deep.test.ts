@@ -111,6 +111,7 @@ describe("error-handling deep behavioral coverage", () => {
         success: false,
         message: "Validation Failed",
         code: "VALIDATION_ERROR",
+        fieldErrors: [{ path: "users.0.email", message: "Invalid email address", rule: "email" }],
         issues: ["users.0.email: Invalid email address"],
       });
     });
@@ -130,6 +131,10 @@ describe("error-handling deep behavioral coverage", () => {
         success: false,
         message: "Validation Failed",
         code: "VALIDATION_ERROR",
+        fieldErrors: [
+          { path: "", message: "Expected string at root" },
+          { path: "", message: "Keyless path issue" },
+        ],
         issues: ["Expected string at root", "Keyless path issue"],
       });
     });

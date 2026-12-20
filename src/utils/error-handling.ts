@@ -62,10 +62,17 @@ export type KnownAppErrorCode =
 
 export type AppErrorCode = KnownAppErrorCode | (string & {});
 
+export interface ValidationFieldError {
+  path: string;
+  message: string;
+  rule?: string;
+}
+
 export interface ApiErrorResponse {
   code: AppErrorCode;
   /** Structured, non-sensitive context (e.g. `{ currentVersion }` on a 409). */
   details?: unknown;
+  fieldErrors?: ValidationFieldError[];
   issues?: string[];
   message: string;
   stack?: string;
@@ -123,21 +130,31 @@ function isValiError(err: unknown): err is ValiError<GenericSchema> {
   );
 }
 
+function issuePathOf(issue: ValiError<GenericSchema>["issues"][number]): string {
+  if (!issue.path) return "";
+  return issue.path
+    .map((p) => p.key)
+    .filter((key) => key !== undefined && key !== null)
+    .join(".");
+}
+
 /**
  * Formats Valibot issues into clean messages, supporting nested objects
  * and numeric array index keys (e.g., "users.0.email").
  */
 function formatValibotIssues(err: ValiError<GenericSchema>): string[] {
   return err.issues.map((issue) => {
-    if (!issue.path) return issue.message;
-
-    const pathKeys = issue.path
-      .map((p) => p.key)
-      .filter((key) => key !== undefined && key !== null)
-      .join(".");
-
+    const pathKeys = issuePathOf(issue);
     return pathKeys ? `${pathKeys}: ${issue.message}` : issue.message;
   });
+}
+
+function formatValibotFieldErrors(err: ValiError<GenericSchema>): ValidationFieldError[] {
+  return err.issues.map((issue) => ({
+    path: issuePathOf(issue),
+    message: issue.message,
+    rule: issue.type || issue.kind || undefined,
+  }));
 }
 
 // ─── Static envelopes (production fast paths) ───────────────────────────
@@ -188,6 +205,7 @@ export function handleApiError(err: unknown, event: RequestEvent) {
   let message = "Internal Server Error";
   let code = "INTERNAL_SERVER_ERROR";
   let issues: string[] | undefined;
+  let fieldErrors: ValidationFieldError[] | undefined;
   let details: unknown;
 
   const requestPath = event.url.pathname;
@@ -197,6 +215,7 @@ export function handleApiError(err: unknown, event: RequestEvent) {
     message = "Validation Failed";
     code = "VALIDATION_ERROR";
     issues = formatValibotIssues(err);
+    fieldErrors = formatValibotFieldErrors(err);
     logger.warn(`API Validation Error [${requestPath}]`, { issues });
   } else if (isAppError(err)) {
     status = err.status;
@@ -266,6 +285,7 @@ export function handleApiError(err: unknown, event: RequestEvent) {
     message,
     code,
     ...(details !== undefined && { details }),
+    ...(fieldErrors && { fieldErrors }),
     ...(issues && { issues }),
   };
 

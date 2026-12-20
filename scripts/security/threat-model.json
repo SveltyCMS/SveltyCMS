@@ -23,7 +23,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "36b731e45a19669db5f92f32cf895a9cfd892ca02b241ee201dd1e7e1887d0d0",
+      "fingerprint": "513072fcd1ce472bb7ace811c4bc51340b5ade485fde5868daf446de77ccff49",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -213,7 +213,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-20",
-      "fingerprint": "7303428aedd7f2418c5f57d4c2db3c581f2e7242acc9d09b154a7af4d17d0053",
+      "fingerprint": "bd4c5e0a90f7f0146839b84c845893387af03d2f35e7af17653cbbfdd6a5a946",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [

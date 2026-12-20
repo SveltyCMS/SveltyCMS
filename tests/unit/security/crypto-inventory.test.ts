@@ -26,6 +26,7 @@ import {
   AES256_HKDF_INFO,
   DUMMY_ARGON2_HASH,
   ENCRYPTION_CONFIG,
+  resolveArgon2Config,
   resolveStaticAesKey,
 } from "@utils/security/crypto";
 import { hashApiKey } from "@src/databases/auth/api-keys";
@@ -93,5 +94,32 @@ describe("documented crypto inventory", () => {
 
     expect(digest).not.toBe(createHash("sha256").update(key).digest("base64url"));
     expect(hashApiKey(key)).toBe(digest);
+  });
+
+  it("allows configurable Argon2id parameters in production while clamping to OWASP floors", () => {
+    expect(
+      resolveArgon2Config({
+        NODE_ENV: "production",
+        ARGON2_MEMORY_COST: "1024",
+        ARGON2_TIME_COST: "1",
+        ARGON2_PARALLELISM: "0",
+      }),
+    ).toEqual({ memoryCost: 19_456, timeCost: 2, parallelism: 4, type: 2 });
+
+    expect(
+      resolveArgon2Config({
+        NODE_ENV: "production",
+        ARGON2_MEMORY_COST: "131072",
+        ARGON2_TIME_COST: "4",
+        ARGON2_PARALLELISM: "2",
+      }),
+    ).toEqual({ memoryCost: 131_072, timeCost: 4, parallelism: 2, type: 2 });
+
+    expect(resolveArgon2Config({ NODE_ENV: "test", VITEST: "true" })).toEqual({
+      memoryCost: 1024,
+      timeCost: 1,
+      parallelism: 1,
+      type: 2,
+    });
   });
 });

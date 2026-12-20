@@ -118,6 +118,12 @@ tags:
   - 10 value-importing TS 6 root `"typescript"` compiler-API callers (3 in `src/`: `collectionbuilder.server.ts`, `schema-ast.ts`, `transformers.ts`; 7 in `scripts/`: `analyze-linkmap.ts`, `check-lockfile-sync.ts`, `lint-global-timers.ts`, `lint-silent-catch.ts`, `lint-tenant-scope.ts`, `lint-transient-classification.ts`, `scan-security-risk.ts`; plus type-only `compile.ts`).
   - Side-by-side option while waiting on `ts-morph`: install `@typescript/native@npm:typescript@^7.1` + `@sveltejs/ts-content-mapper` and run `svelte-check --tsgo`.
 
+- **Remaining platform backlog (verified 2026-12-20)**:
+  - **AI assistant admin drawer UI**: SSE authorization (`ai:response`) + `conversationId`/`ownerId` payloads are now wired; only the `.svelte` chat drawer consumer remains.
+  - **Signed one-click updates / rollback**: `version-check.svelte` stays a badge + link (prefer atomic container/image deploys until signed release-manifest verification and rollback staging are designed).
+  - **Native S3 multipart uploads**: durable resumable uploads already ship via TUS 1.0.0 (`src/services/media/tus-upload.server.ts`, 5 MiB chunks); native S3 `CreateMultipartUpload` / `UploadPart` / `CompleteMultipartUpload` remains backlog.
+  - _(Already shipped — no action needed: `<Slot name="workflows" />` is mounted in `src/routes/(app)/config/workflows/+page.svelte`; machine-readable `fieldErrors` are now emitted alongside `issues` in `src/utils/error-handling.ts`; Argon2id costs are configurable via `ARGON2_MEMORY_COST`/`ARGON2_TIME_COST`/`ARGON2_PARALLELISM` with OWASP floor clamping in `src/utils/security/crypto.ts`.)_
+
 ---
 
 ## 8. Enterprise, Security & Community (Active Backlog)

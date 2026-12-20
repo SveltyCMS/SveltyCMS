@@ -23,6 +23,7 @@ import type { Role, User } from "@src/databases/auth/types";
 /** Event names whose payload carries raw Yjs document bytes. */
 const YJS_EVENT_PREFIX = "yjs:";
 const YJS_DOCUMENT_EVENTS = new Set(["yjs:sync", "yjs:awareness"]);
+const AI_RESPONSE_EVENT = "ai:response";
 
 /** Collection id used by tenant-wide content signals (`notifyContentUpdate`). */
 const WILDCARD_COLLECTION = "*";
@@ -63,6 +64,10 @@ export function isSseEventAllowed(input: SseAccessInput): boolean {
     return isYjsEventAllowed(event, payload, user, roles);
   }
 
+  if (event === AI_RESPONSE_EVENT) {
+    return isAiResponseAllowed(payload, user, roles);
+  }
+
   const collectionId = payload?.collection;
   if (typeof collectionId !== "string" || collectionId.length === 0) return false;
   if (collectionId === WILDCARD_COLLECTION) {
@@ -95,6 +100,31 @@ function isYjsEventAllowed(
   return hasCollaborationAccess(user, roles, "read", collectionId);
 }
 
+function aiField(
+  payload: SsePayload | null | undefined,
+  key: "conversationId" | "ownerId",
+): string | null {
+  const top = payload?.[key];
+  if (typeof top === "string" && top.length > 0) return top;
+  const nested = (payload?.data as Record<string, unknown> | undefined)?.[key];
+  return typeof nested === "string" && nested.length > 0 ? nested : null;
+}
+
+function isAiResponseAllowed(
+  payload: SsePayload | null | undefined,
+  user: User,
+  roles: Role[] | undefined,
+): boolean {
+  const conversationId = aiField(payload, "conversationId");
+  const ownerId = aiField(payload, "ownerId");
+  if (!conversationId || !ownerId) return false;
+  if (String(user._id) !== ownerId) return false;
+  return (
+    hasPermissionWithRoles(user, "ai:use", roles ?? []) ||
+    hasPermissionWithRoles(user, "ai:admin", roles ?? [])
+  );
+}
+
 function tenantMismatch({ event, payload, tenantId }: SseAccessInput): boolean {
   if (!tenantId || !event) return false;
 
@@ -102,8 +132,8 @@ function tenantMismatch({ event, payload, tenantId }: SseAccessInput): boolean {
   const eventTenant =
     typeof rawTenant === "string" || typeof rawTenant === "number" ? String(rawTenant) : null;
 
-  if (event.startsWith(YJS_EVENT_PREFIX)) {
-    // Document bytes are tenant-private: no missing, null or `all` wildcard.
+  if (event.startsWith(YJS_EVENT_PREFIX) || event === AI_RESPONSE_EVENT) {
+    // Document bytes and AI responses are tenant-private: no missing, null or `all` wildcard.
     return eventTenant === null || eventTenant !== String(tenantId);
   }
 
@@ -126,6 +156,14 @@ export function sseAccessCacheKey(
     const docId = payload?.docId;
     return typeof docId === "string" && docId.length > 0
       ? `${YJS_EVENT_PREFIX}${docId}`
+      : undefined;
+  }
+
+  if (event === AI_RESPONSE_EVENT) {
+    const conversationId = aiField(payload, "conversationId");
+    const ownerId = aiField(payload, "ownerId");
+    return conversationId && ownerId
+      ? `${AI_RESPONSE_EVENT}:${ownerId}:${conversationId}`
       : undefined;
   }
 

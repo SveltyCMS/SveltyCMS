@@ -178,6 +178,31 @@ describe("Error Handling - Envelope content-length", () => {
     );
     expect(JSON.parse(body)).toMatchObject({ success: false, code: "NOT_FOUND" });
   });
+
+  it("emits machine-readable fieldErrors alongside issues for Valibot errors", async () => {
+    const valiError = {
+      name: "ValiError",
+      issues: [
+        {
+          kind: "validation",
+          type: "min_length",
+          message: "Too short",
+          path: [{ key: "users" }, { key: 0 }, { key: "email" }],
+        },
+      ],
+    };
+    const event = createMockEvent("/api/user/me", { method: "POST", user: null });
+    const res = handleApiError(valiError, event);
+    const parsed = JSON.parse(await res.text()) as {
+      issues: string[];
+      fieldErrors: Array<{ path: string; message: string; rule?: string }>;
+    };
+    expect(res.status).toBe(400);
+    expect(parsed.issues).toEqual(["users.0.email: Too short"]);
+    expect(parsed.fieldErrors).toEqual([
+      { path: "users.0.email", message: "Too short", rule: "min_length" },
+    ]);
+  });
 });
 
 describe("Error Handling - Wrap Error", () => {

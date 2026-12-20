@@ -247,6 +247,8 @@ export async function handleAiRoutes(
                   done: true,
                   error: "MODERATION_BLOCKED",
                   reason: moderation.reason ?? "moderation_flagged",
+                  conversationId,
+                  ownerId: userId,
                 },
                 tenantId,
               });
@@ -257,7 +259,13 @@ export async function handleAiRoutes(
             logger.warn("RTC: AI moderation unavailable; response suppressed", { tenantId });
             eventBus.emit("ai:response", {
               user: { _id: "ai", username: "SveltyAgent" },
-              data: { text: "", done: true, error: "MODERATION_UNAVAILABLE" },
+              data: {
+                text: "",
+                done: true,
+                error: "MODERATION_UNAVAILABLE",
+                conversationId,
+                ownerId: userId,
+              },
               tenantId,
             });
             return;
@@ -271,7 +279,13 @@ export async function handleAiRoutes(
 
           eventBus.emit("ai:response", {
             user: { _id: "ai", username: "SveltyAgent" },
-            data: { text: safeText, done: true, redacted: safeText !== result.text },
+            data: {
+              text: safeText,
+              done: true,
+              redacted: safeText !== result.text,
+              conversationId,
+              ownerId: userId,
+            },
             tenantId,
           });
         } catch (err) {

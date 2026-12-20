@@ -18,24 +18,47 @@ import { logger } from "@utils/logger";
 // fast config — E2E/preview servers keep production parameters.
 // NODE_ENV=production always wins: a stray VITEST/BUN_TEST flag in a production
 // environment must not drop the cost to 1 MB.
-const NODE_ENV = typeof process !== "undefined" ? process.env.NODE_ENV : undefined;
-const IS_TEST =
-  NODE_ENV !== "production" &&
-  (NODE_ENV === "test" || process.env.VITEST === "true" || process.env.BUN_TEST === "true");
+export interface Argon2Config {
+  readonly memoryCost: number;
+  readonly timeCost: number;
+  readonly parallelism: number;
+  readonly type: 2;
+}
 
-export const ARGON2_CONFIG = IS_TEST
-  ? ({
-      memoryCost: 1024, // 1 MB
-      timeCost: 1,
-      parallelism: 1,
-      type: 2, // argon2id
-    } as const)
-  : ({
-      memoryCost: 65_536, // 64 MB
-      timeCost: 3,
-      parallelism: 4,
-      type: 2, // argon2id
-    } as const);
+const OWASP_MIN_ARGON2 = {
+  memoryCost: 19_456, // 19 MiB OWASP floor
+  timeCost: 2,
+  parallelism: 1,
+} as const;
+
+function parsePositiveInt(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/** Resolve Argon2id parameters from env vars while clamping prod to OWASP floors. */
+export function resolveArgon2Config(
+  env: NodeJS.ProcessEnv = typeof process !== "undefined" ? process.env : {},
+): Argon2Config {
+  const isProd = env.NODE_ENV === "production";
+  const isTest =
+    !isProd && (env.NODE_ENV === "test" || env.VITEST === "true" || env.BUN_TEST === "true");
+  if (isTest) {
+    return { memoryCost: 1024, timeCost: 1, parallelism: 1, type: 2 };
+  }
+  const memoryCost = parsePositiveInt(env.ARGON2_MEMORY_COST) ?? 65_536;
+  const timeCost = parsePositiveInt(env.ARGON2_TIME_COST) ?? 3;
+  const parallelism = parsePositiveInt(env.ARGON2_PARALLELISM) ?? 4;
+  return {
+    memoryCost: Math.max(OWASP_MIN_ARGON2.memoryCost, memoryCost),
+    timeCost: Math.max(OWASP_MIN_ARGON2.timeCost, timeCost),
+    parallelism: Math.max(OWASP_MIN_ARGON2.parallelism, parallelism),
+    type: 2,
+  };
+}
+
+export const ARGON2_CONFIG: Argon2Config = resolveArgon2Config();
 
 export const ENCRYPTION_CONFIG = {
   algorithm: "aes-256-gcm" as const,
