@@ -843,4 +843,66 @@ describe("Collections API Unit Tests", () => {
       );
     });
   });
+
+  describe("Read locale selector (optional ?locale=)", () => {
+    it("forwards a valid locale as the SDK language option instead of the stream lane", async () => {
+      const { handleCollectionFind } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const find = vi.fn().mockResolvedValue({ success: true, data: [] });
+      const findStreaming = vi.fn();
+      const cms = { collections: { find, count: vi.fn(), findStreaming } };
+      const user = createMockUser({ _id: "user-123", email: "test@example.com" });
+      const ev = createMockRequestEvent({
+        method: "GET",
+        path: "collections/posts?limit=3&stream=true&locale=de",
+        user,
+        tenantId: "t1",
+      });
+
+      await handleCollectionFind(ev as any, cms as any, "t1" as any, user as any, "posts", ev.url);
+
+      expect(find).toHaveBeenCalledWith(
+        "posts",
+        expect.objectContaining({ limit: 3, language: "de" }),
+      );
+      expect(findStreaming).not.toHaveBeenCalled();
+    });
+
+    it("normalizes a regional locale tag", async () => {
+      const { handleCollectionFind } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const find = vi.fn().mockResolvedValue({ success: true, data: [] });
+      const cms = { collections: { find, count: vi.fn(), findStreaming: vi.fn() } };
+      const user = createMockUser({ _id: "user-123" });
+      const ev = createMockRequestEvent({
+        method: "GET",
+        path: "collections/posts?locale=de-DE",
+        user,
+        tenantId: "t1",
+      });
+
+      await handleCollectionFind(ev as any, cms as any, "t1" as any, user as any, "posts", ev.url);
+
+      expect(find).toHaveBeenCalledWith("posts", expect.objectContaining({ language: "de-de" }));
+    });
+
+    it("rejects malformed locale values with a 400 before touching the SDK", async () => {
+      const { handleCollectionFind } =
+        await import("@src/routes/api/[...path]/handlers/collections");
+      const find = vi.fn();
+      const cms = { collections: { find, count: vi.fn(), findStreaming: vi.fn() } };
+      const user = createMockUser({ _id: "user-123" });
+      const ev = createMockRequestEvent({
+        method: "GET",
+        path: "collections/posts?locale=de_DE!",
+        user,
+        tenantId: "t1",
+      });
+
+      await expect(
+        handleCollectionFind(ev as any, cms as any, "t1" as any, user as any, "posts", ev.url),
+      ).rejects.toMatchObject({ status: 400, code: "INVALID_LOCALE" });
+      expect(find).not.toHaveBeenCalled();
+    });
+  });
 });

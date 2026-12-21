@@ -405,3 +405,44 @@ export function uniqueDbFieldName(base: string, existing: readonly string[]): st
   while (taken.has(candidate.toLowerCase())) candidate = `${root}_${++n}`;
   return candidate;
 }
+
+/**
+ * Field-level settings every collection widget understands, independent of the
+ * keys its own `GuiSchema` declares. Widgets such as MediaUpload list only
+ * their widget-specific options in `GuiSchema`; when the save path copied just
+ * those keys, label, db_fieldName, required and translated were dropped and the
+ * field fell back to `unnamed_field` / "Unnamed Field".
+ */
+export const COMMON_WIDGET_CONFIG_KEYS = [
+  "label",
+  "db_fieldName",
+  "required",
+  "translated",
+  "icon",
+  "helper",
+  "width",
+  "placeholder",
+  "default",
+] as const;
+
+/**
+ * Keys of the widget config passed to the generated `widgets.<Name>({...})` call:
+ * the widget's own GuiSchema keys plus the common field settings above.
+ */
+export function widgetConfigKeys(guiSchemaKeys: Iterable<string>): string[] {
+  const keys = new Set<string>(COMMON_WIDGET_CONFIG_KEYS);
+  for (const key of guiSchemaKeys) keys.add(key);
+  return [...keys];
+}
+
+/**
+ * Coerce the boolean field flags saved from the widget dialog. A field created
+ * from the palette starts without them (`undefined`), and widget defaults later
+ * turned that into `translated: true` for Input/RichText even though the user
+ * never marked the field as translated (stray "EN 50% / DE 50%" badge).
+ */
+export function normalizeWidgetFlags<T extends Record<string, unknown>>(
+  field: T,
+): T & { required: boolean; translated: boolean } {
+  return { ...field, required: Boolean(field.required), translated: Boolean(field.translated) };
+}

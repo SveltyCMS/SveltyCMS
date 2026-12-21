@@ -1,6 +1,8 @@
 /**
  * @file src/services/site/page-resolver.server.ts
- * @description Resolves public site pages from the `pages` collection via LocalCMS.
+ * @description Resolves public site pages from the `pages` collection via LocalCMS,
+ * with a narrow fallback to published blog entries (`posts` / `post`) so imported
+ * WordPress posts remain reachable at `/<slug>`.
  */
 
 import { dbAdapter } from "@src/databases/db";
@@ -84,8 +86,37 @@ export function localizeSitePage(page: SitePage, lang: string): SitePage {
   };
 }
 
+export const FALLBACK_RENDERABLE_COLLECTIONS = ["posts", "post"] as const;
+
+/**
+ * Project a blog post row onto the site renderer's page shape.
+ *
+ * WordPress imports store rich text in `content`, while the site renderer reads
+ * `body`. Keep the original row (title/slug/SEO) and only bridge the body.
+ */
+export function toRenderableSitePage(row: Record<string, unknown>): SitePage {
+  const body = row.body ?? row.content;
+  // Only structured block documents belong in `content`; imported WordPress
+  // rich text is an HTML string and must render through the sanitized `body`
+  // sink, never ride along as an unsanitized hydration payload.
+  const structuredContent =
+    row.content && typeof row.content === "object"
+      ? (row.content as SitePage["content"])
+      : undefined;
+  return {
+    ...(row as SitePage),
+    body: body as SitePage["body"],
+    content: structuredContent,
+    slug: (row.slug as string | undefined) ?? (row._slug as string | undefined),
+  };
+}
+
 /**
  * Fetches a site page entry by URL path or preview entry id.
+ *
+ * Resolution is published-only unless `draft` is true. When no `pages` entry
+ * matches `/<slug>`, published rows from the small allowlist of renderable blog
+ * collections are tried too; drafts and unknown collections stay unresolved.
  */
 export async function resolveSitePage(options: ResolveSitePageOptions): Promise<SitePage | null> {
   if (!dbAdapter) return null;
@@ -93,33 +124,43 @@ export async function resolveSitePage(options: ResolveSitePageOptions): Promise<
   const { pathname, tenantId, draft = false, entryId, user } = options;
   const cms = new LocalCMS(dbAdapter, { tenantId: tenantId ?? undefined });
   const slug = pathToPageSlug(pathname);
+  const filter: Record<string, unknown> = entryId ? { _id: entryId } : { slug };
 
-  try {
-    const filter: Record<string, unknown> = entryId ? { _id: entryId } : { slug };
-
-    const result = await cms.collections.find("pages", {
-      filter,
-      limit: 1,
-      tenantId,
-      publicationFilter: draft ? "all" : "published",
-      user,
-      system: draft ? true : undefined,
-    });
-
-    if (!result?.success || !Array.isArray(result.data) || result.data.length === 0) {
+  const findOne = async (collectionId: string): Promise<Record<string, unknown> | null> => {
+    try {
+      const result = await cms.collections.find(collectionId, {
+        filter,
+        limit: 1,
+        tenantId,
+        publicationFilter: draft ? "all" : "published",
+        user,
+        system: draft ? true : undefined,
+      });
+      if (!result?.success || !Array.isArray(result.data) || result.data.length === 0) {
+        return null;
+      }
+      return result.data[0] as Record<string, unknown>;
+    } catch (err) {
+      // An install with no `pages` collection is the normal empty homepage
+      // (the loader then redirects). That is not a failed resolve.
+      const code = (err as { code?: string } | null)?.code;
+      if (code === "COLLECTION_NOT_FOUND") {
+        logger.debug("[Site] Site collection is not installed", { collectionId, slug, entryId });
+        return null;
+      }
+      logger.warn("[Site] Page resolve failed", { collectionId, slug, entryId, error: err });
       return null;
     }
+  };
 
-    return result.data[0] as SitePage;
-  } catch (err) {
-    // An install with no `pages` collection is the normal empty homepage
-    // (the loader then redirects). That is not a failed resolve.
-    const code = (err as { code?: string } | null)?.code;
-    if (code === "COLLECTION_NOT_FOUND") {
-      logger.debug("[Site] Pages collection is not installed", { slug, entryId });
-      return null;
-    }
-    logger.warn("[Site] Page resolve failed", { slug, entryId, error: err });
-    return null;
+  const page = await findOne("pages");
+  if (page) return page as SitePage;
+  if (entryId) return null;
+
+  for (const collectionId of FALLBACK_RENDERABLE_COLLECTIONS) {
+    const row = await findOne(collectionId);
+    if (row) return toRenderableSitePage(row);
   }
+
+  return null;
 }

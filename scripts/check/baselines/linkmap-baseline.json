@@ -1,25 +1,25 @@
 {
   "version": 1,
   "summary": {
-    "generatedAt": "2026-12-20T20:00:38.444Z",
-    "totalFiles": 1659,
-    "totalLoc": 488629,
-    "totalBytes": 16739346,
-    "runtimeEdgeCount": 7212,
-    "typeEdgeCount": 1359,
+    "generatedAt": "2026-12-21T09:15:30.373Z",
+    "totalFiles": 1664,
+    "totalLoc": 489687,
+    "totalBytes": 16781763,
+    "runtimeEdgeCount": 7235,
+    "typeEdgeCount": 1365,
     "barrelCount": 6,
     "passThroughBarrelCount": 0,
     "reExportBridgeCount": 0,
-    "microFileCount": 269,
+    "microFileCount": 270,
     "singleCallerCount": 549,
     "sameDirUntestedSingleCallerCount": 10,
     "orphanFileCount": 7,
-    "unusedRuntimeExportCount": 1,
-    "testOnlyRuntimeExportCount": 606,
+    "unusedRuntimeExportCount": 3,
+    "testOnlyRuntimeExportCount": 608,
     "runtimeCycleCount": 0,
     "clientServerLeakCount": 0,
-    "clientReachableFiles": 467,
-    "clientReachableKB": 4367,
+    "clientReachableFiles": 468,
+    "clientReachableKB": 4377,
     "byArea": {
       "src/hooks.client.ts": {
         "files": 1,
@@ -30,7 +30,7 @@
       },
       "src/hooks.server.ts": {
         "files": 1,
-        "loc": 1369,
+        "loc": 1397,
         "microFiles": 0,
         "barrels": 0,
         "singleCallers": 0
@@ -50,11 +50,11 @@
         "singleCallers": 14
       },
       "src/utils": {
-        "files": 251,
-        "loc": 52881,
+        "files": 252,
+        "loc": 53052,
         "microFiles": 38,
         "barrels": 1,
-        "singleCallers": 72
+        "singleCallers": 71
       },
       "src/types": {
         "files": 2,
@@ -78,11 +78,11 @@
         "singleCallers": 3
       },
       "src/services": {
-        "files": 192,
-        "loc": 77131,
+        "files": 194,
+        "loc": 77309,
         "microFiles": 13,
         "barrels": 2,
-        "singleCallers": 58
+        "singleCallers": 60
       },
       "src/server": {
         "files": 2,
@@ -92,18 +92,18 @@
         "singleCallers": 2
       },
       "src/routes": {
-        "files": 364,
-        "loc": 123934,
-        "microFiles": 55,
+        "files": 365,
+        "loc": 124225,
+        "microFiles": 56,
         "barrels": 0,
         "singleCallers": 154
       },
       "src/plugins": {
         "files": 224,
-        "loc": 45101,
+        "loc": 45352,
         "microFiles": 54,
         "barrels": 20,
-        "singleCallers": 70
+        "singleCallers": 69
       },
       "src/params": {
         "files": 2,
@@ -114,14 +114,14 @@
       },
       "src/hooks": {
         "files": 29,
-        "loc": 13699,
+        "loc": 13786,
         "microFiles": 4,
         "barrels": 0,
         "singleCallers": 9
       },
       "src/databases": {
-        "files": 159,
-        "loc": 78605,
+        "files": 160,
+        "loc": 78638,
         "microFiles": 7,
         "barrels": 1,
         "singleCallers": 65
@@ -135,7 +135,7 @@
       },
       "src/components": {
         "files": 223,
-        "loc": 53824,
+        "loc": 53843,
         "microFiles": 41,
         "barrels": 9,
         "singleCallers": 97
@@ -148,7 +148,7 @@
       "clientNodeLeaks": 0,
       "deepRelativeImports": 0,
       "testInvariantViolations": 0,
-      "clientBoundaryCandidates": 26,
+      "clientBoundaryCandidates": 27,
       "serverSvelteStoreImports": 17,
       "nonHookImportsHooks": 19
     },

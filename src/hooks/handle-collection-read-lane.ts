@@ -333,7 +333,20 @@ export function collectionListLaneCacheKey(requestKey: string): string {
 
 /** True for GET/HEAD of a collection list or single entry. */
 export function isSimpleCollectionRead(event: RequestEvent): boolean {
-  return resolveReadLaneTarget(event) !== null;
+  const target = resolveReadLaneTarget(event);
+  if (!target) return false;
+  const requestedLocale = event.url.searchParams.get("locale")?.trim().toLowerCase();
+  if (!requestedLocale) return true;
+  // Locale-selected reads only travel through the wire/ORM lane when the
+  // requested locale is the collection's compiled default. A non-default
+  // locale needs the dispatcher handler, which forwards `?locale=` to the SDK
+  // language mapping; wire/ORM rows here stay default-language only.
+  const meta = getCollectionWireMeta(
+    target.collectionId,
+    (event.locals.tenantId as string | undefined) ?? null,
+  );
+  const compiledDefault = (meta?.defaultLocale || "en").trim().toLowerCase();
+  return requestedLocale === compiledDefault;
 }
 
 /**

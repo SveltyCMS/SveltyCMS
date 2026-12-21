@@ -11,6 +11,7 @@
 
 import { visit, type DocumentNode } from "graphql";
 import { getOrParseDocument } from "./cost-analyzer";
+import { isPureIntrospectionDocument } from "./introspection";
 
 export const DEFAULT_MAX_DEPTH = 6;
 export const DEFAULT_MAX_ALIASES = 15;
@@ -62,6 +63,30 @@ export function checkGraphqlQueryLimits(
   } catch {
     // Let Yoga's parser report syntax errors with standard GraphQL formatting.
     return { allowed: true, depth: 0, aliases: 0, complexity: 0 };
+  }
+
+  // Pure introspection (GraphiQL schema fetch) is exempt from depth/complexity
+  // in dev: its fragment definitions are visited as separate roots and used to
+  // report depth 10. Aliases are still capped so repeated `__schema` aliases
+  // cannot amplify the response.
+  if (exemptIntrospection && isPureIntrospectionDocument(doc)) {
+    let introspectionAliases = 0;
+    visit(doc, {
+      Field(node) {
+        if (node.alias) introspectionAliases++;
+      },
+    });
+    if (introspectionAliases > maxAliases) {
+      return {
+        allowed: false,
+        depth: 0,
+        aliases: introspectionAliases,
+        complexity: 0,
+        code: "GRAPHQL_ALIASES_EXCEEDED",
+        reason: `Query alias count ${introspectionAliases} exceeds maximum allowed aliases of ${maxAliases}.`,
+      };
+    }
+    return { allowed: true, depth: 0, aliases: introspectionAliases, complexity: 0 };
   }
 
   let currentDepth = 0;

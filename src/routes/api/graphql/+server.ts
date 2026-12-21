@@ -474,6 +474,7 @@ const securityValidationPlugin = {
     const query = params?.source || params?.query;
     if (typeof query === "string") {
       const guard = checkGraphqlQueryLimits(query, {
+        maxDepth: MAX_QUERY_DEPTH,
         exemptIntrospection: !isIntrospectionBlocked(),
       });
       if (!guard.allowed) {
@@ -642,6 +643,16 @@ async function createGraphQLSchema(dbAdapter: any, tenantId?: string | null) {
   const registered = await registerCollections(tenantId);
   const { typeDefs: collectionTypeDefs, queryFields } = registered;
   const collectionResolversMap = await collectionsResolvers(dbAdapter, null, tenantId, registered);
+  // Schema registration puts per-type field resolvers (e.g. `Pages.title`,
+  // `TeamMembers.namename`) alongside Query/Mutation on this map. Destructure
+  // them separately so they are merged into the root resolver object — without
+  // them GraphQL falls back to default property access on `{ en, de }` objects
+  // and localized fields resolve to null.
+  const {
+    Query: collectionQueryResolvers,
+    Mutation: collectionMutationResolvers,
+    ...collectionTypeResolvers
+  } = collectionResolversMap;
 
   const typeDefs = `
     ${userTypeDefs()}
@@ -692,10 +703,11 @@ async function createGraphQLSchema(dbAdapter: any, tenantId?: string | null) {
 
   const resolvers = {
     JSON: JSONScalar,
+    ...collectionTypeResolvers,
     Query: {
       ...userResolvers(dbAdapter),
       ...systemResolvers.Query,
-      ...collectionResolversMap.Query,
+      ...collectionQueryResolvers,
       ...mediaResolvers(dbAdapter),
       ...seoResolvers.Query,
       ...virtualCollectionsResolvers(dbAdapter, tenantId),
@@ -705,7 +717,7 @@ async function createGraphQLSchema(dbAdapter: any, tenantId?: string | null) {
       // `systemResolvers` only declares Query; Mutation is added dynamically by
       // the collections map, so probe it as an optional record rather than `any`.
       ...(systemResolvers as { Mutation?: Record<string, unknown> }).Mutation,
-      ...collectionResolversMap.Mutation,
+      ...collectionMutationResolvers,
       ...virtualCollectionsMutationResolvers(dbAdapter, tenantId),
       ...dataOperationsMutationResolvers(dbAdapter, tenantId),
     },

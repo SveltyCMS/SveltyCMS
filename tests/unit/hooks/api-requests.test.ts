@@ -264,14 +264,80 @@ describe("handleApiRequests middleware paths", () => {
     expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("returns 401 for an anonymous user denied access", async () => {
-    const event = createMockEvent("/api/collections/Articles", {
+  it("admits an anonymous published collection read", async () => {
+    const event = createMockEvent("/api/collections/pages?limit=3", {
       method: "GET",
+      user: { _id: "anon-1", role: "guest", isAnonymous: true },
+    });
+    const resolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    const res = await handleApiRequests({ event, resolve });
+    expect(res.status).toBe(200);
+    expect(resolve).toHaveBeenCalledWith(event);
+  });
+
+  it("still denies anonymous writes", async () => {
+    const event = createMockEvent("/api/collections/pages", {
+      method: "POST",
       user: { _id: "anon-1", role: "guest", isAnonymous: true },
     });
     const res = await handleApiRequests({ event, resolve: vi.fn() });
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("still denies anonymous draft/preview collection reads", async () => {
+    for (const pathname of [
+      "/api/collections/pages?limit=3&publicationFilter=all",
+      "/api/collections/pages?limit=3&draft=true",
+      "/api/collections/pages?limit=3&status=draft",
+      "/api/collections/pages?limit=3&asOf=2026-01-01",
+      "/api/collections/pages/entry-1/revisions",
+      "/api/collections/pages/export",
+    ]) {
+      const event = createMockEvent(pathname, {
+        method: "GET",
+        user: { _id: "anon-1", role: "guest", isAnonymous: true },
+      });
+      const resolve = vi.fn();
+      const res = await handleApiRequests({ event, resolve });
+      expect(res.status, pathname).toBe(401);
+      expect(await res.json()).toMatchObject({ code: "UNAUTHORIZED" });
+      expect(resolve, pathname).not.toHaveBeenCalled();
+    }
+  });
+
+  it("admits an anonymous GraphQL read operation but not mutations or unpublished scopes", async () => {
+    const readEvent = createMockEvent("/api/graphql", {
+      method: "GET",
+      user: { _id: "anon-1", role: "guest", isAnonymous: true },
+    });
+    readEvent.url.searchParams.set("query", "query { pages { id } }");
+    const readResolve = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const readRes = await handleApiRequests({ event: readEvent, resolve: readResolve });
+    expect(readRes.status).toBe(200);
+    expect(readResolve).toHaveBeenCalledWith(readEvent);
+
+    for (const query of ['mutation { pages { delete(id: "1") } }', ""]) {
+      const event = createMockEvent("/api/graphql", {
+        method: "POST",
+        user: { _id: "anon-1", role: "guest", isAnonymous: true },
+      });
+      event.locals.__graphqlParsedBody = { query };
+      const res = await handleApiRequests({ event, resolve: vi.fn() });
+      expect(res.status, query).toBe(401);
+      expect(await res.json()).toMatchObject({ code: "UNAUTHORIZED" });
+    }
+
+    const draftEvent = createMockEvent("/api/graphql", {
+      method: "POST",
+      user: { _id: "anon-1", role: "guest", isAnonymous: true },
+      headers: { "x-publication-filter": "draft" },
+    });
+    draftEvent.locals.__graphqlParsedBody = {
+      query: "query { pages { id } }",
+    };
+    const draftRes = await handleApiRequests({ event: draftEvent, resolve: vi.fn() });
+    expect(draftRes.status).toBe(401);
   });
 
   it("serves a cached GET response without resolving", async () => {

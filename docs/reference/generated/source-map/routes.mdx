@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-353 files in the `routes` area.
+354 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -221,7 +221,7 @@ tags:
 | `src/routes/(app)/user/user.remote.ts` | User remote functions — LocalCMS, no HTTP hop through /api. |
 | `src/routes/(site)/+layout.server.ts` | Shared server data for the optional SvelteKit site starter. |
 | `src/routes/(site)/+layout.svelte` | Root layout for the optional in-repo SvelteKit site starter. |
-| `src/routes/(site)/+page.server.ts` | Homepage loader — public site for guests, CMS redirect for authenticated editors. |
+| `src/routes/(site)/+page.server.ts` | Homepage loader — serves the public site to every visitor, including editors. |
 | `src/routes/(site)/+page.svelte` | Site starter homepage. |
 | `src/routes/(site)/[...slug]/+page.server.ts` | Catch-all public page loader for the site starter. |
 | `src/routes/(site)/[...slug]/+page.svelte` | Catch-all public page renderer for the site starter. |
@@ -323,6 +323,7 @@ tags:
 | `src/routes/api/collaboration/yjs/yjs-access.ts` | Access helpers for the Yjs collaboration endpoint. |
 | `src/routes/api/graphql/+server.ts` | GraphQL API endpoint using GraphQL Yoga + Unified Dispatcher. |
 | `src/routes/api/graphql/cost-analyzer.ts` | GraphQL query cost analysis middleware. |
+| `src/routes/api/graphql/introspection.ts` | Introspection-query detection shared by the parse-time guards. |
 | `src/routes/api/graphql/jit-cache.ts` | Bounded LRU JIT cache for compiled GraphQL query execution plans. |
 | `src/routes/api/graphql/loaders.ts` | High-performance, request-scoped batching infrastructure for SveltyCMS GraphQL layer. |
 | `src/routes/api/graphql/query-guard.ts` | GraphQL DoS protection guard enforcing query depth, alias, and complexity caps. |

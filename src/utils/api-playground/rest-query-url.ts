@@ -26,6 +26,8 @@
 export type PlaygroundFilterOperator = "eq" | "ne" | "contains" | "gt" | "lt" | "in";
 
 export interface PlaygroundFilterRow {
+  /** Stable row id used by the visual builder's keyed list; ignored by the URL builders. */
+  id?: string;
   field: string;
   operator: PlaygroundFilterOperator;
   value: string;

@@ -68,6 +68,72 @@ function getApiPermissionPath(pathname: string | null): string | null {
   return end > start ? pathname.slice(start, end) : null;
 }
 
+/**
+ * True when an anonymous guest may read this collection path.
+ *
+ * Only list and point reads are public. The collection list (`list`), cross
+ * collection `search`, exports, revisions, drafts and anything deeper stay on
+ * the authenticated pipeline — the guest role only grants read capabilities,
+ * and the SDK independently clamps publication to `published` and redacts
+ * guarded fields for this actor.
+ */
+function isAnonymousCollectionRead(pathname: string): boolean {
+  const prefix = "/api/collections/";
+  if (!pathname.startsWith(prefix)) return false;
+  const segments = pathname.slice(prefix.length).split("/").filter(Boolean);
+  if (segments.length === 0 || segments.length > 2) return false;
+  const collectionId = segments[0];
+  const entryId = segments[1];
+  if (!collectionId) return false;
+  if (collectionId === "list" || collectionId === "search" || collectionId === "reorder")
+    return false;
+  return entryId !== "export" && entryId !== "revisions" && entryId !== "drafts";
+}
+
+/** Reject explicit requests for unpublished states before the read runs. */
+function requestsUnpublished(url: URL): boolean {
+  if (url.searchParams.has("asOf")) return true;
+  if (url.searchParams.get("draft") === "true" || url.searchParams.has("preview")) return true;
+  const status = url.searchParams.get("status")?.trim().toLowerCase();
+  if (status && status !== "publish" && status !== "published") return true;
+  const publicationFilter = url.searchParams.get("publicationFilter")?.trim().toLowerCase();
+  return Boolean(publicationFilter && publicationFilter !== "published");
+}
+
+/**
+ * Narrow anonymous admission for published public reads.
+ *
+ * `handleAuthentication` injects an ephemeral `guest` actor for credential-less
+ * collection/GraphQL reads. That actor must be allowed through the hook so the
+ * SDK can enforce the published clamp and field redaction, but writes and
+ * draft/preview requests stay unauthenticated 401s.
+ */
+function isAnonymousReadAllowed(event: {
+  url: URL;
+  request: Request;
+  locals: App.Locals;
+}): boolean {
+  const { url, request, locals } = event;
+  const method = request.method;
+
+  if (url.pathname === "/api/graphql") {
+    if (method === "GET" || method === "HEAD") {
+      const query = url.searchParams.get("query");
+      return Boolean(query && isGraphqlReadOperation(query)) && !requestsUnpublished(url);
+    }
+    if (method !== "POST") return false;
+    const parsed = locals.__graphqlParsedBody;
+    const query = typeof parsed?.query === "string" ? parsed.query : "";
+    const headerFilter = request.headers.get("x-publication-filter")?.trim().toLowerCase();
+    if (headerFilter && headerFilter !== "published") return false;
+    return query.length > 0 && isGraphqlReadOperation(query) && !requestsUnpublished(url);
+  }
+
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (requestsUnpublished(url)) return false;
+  return isAnonymousCollectionRead(url.pathname);
+}
+
 function resolveApiRoleKeys(locals: App.Locals): string | string[] {
   const primary = locals.user?.role || "guest";
   const callerRoles = resolveCallerRoles(locals);
@@ -253,14 +319,18 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     const apiEndpoint =
       nextSlash === -1 ? apiPermissionPath : apiPermissionPath.slice(0, nextSlash);
 
+    let anonymousPublicRead = false;
     if (url.pathname !== "/api/user/logout") {
       const isAnonymous = Boolean(
         (locals.user as { isAnonymous?: boolean } | undefined)?.isAnonymous,
       );
       if (isAnonymous) {
-        // Ephemeral anonymous users (no real auth) must never pass authenticated
-        // wildcard (`["*"]`) or role-gated API routes — always answer 401.
-        throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+        if (!isAnonymousReadAllowed(event)) {
+          // Ephemeral anonymous users may only perform published public reads.
+          // Writes, draft/preview reads and privileged endpoints answer 401.
+          throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+        }
+        anonymousPublicRead = true;
       }
       const userRole = locals.user?.role || "guest";
       const callerRoleKeys = resolveApiRoleKeys(locals);
@@ -270,7 +340,11 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
         (url.pathname === "/api/widgets/active" ||
           url.pathname === "/api/theme/get-current-theme" ||
           url.pathname === "/api/content/events");
+      // The guest role table intentionally omits `api:collections` for write
+      // scopes; a validated anonymous published read already passed the narrow
+      // admission above, so it must not be re-denied by the role table.
       const hasStaticApiAccess =
+        anonymousPublicRead ||
         isAuthenticatedShellRead ||
         hasApiPermission(callerRoleKeys, apiPermissionPath, isAdmin(locals.user));
       const hasDynamicRoleAccess =

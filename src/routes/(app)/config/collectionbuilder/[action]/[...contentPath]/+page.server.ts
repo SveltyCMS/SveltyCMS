@@ -50,6 +50,7 @@ import {
   normalizeCollectionFieldsPayload,
   type OrderedWidgetList,
   validateMinimumCollectionFields,
+  widgetConfigKeys,
 } from "../../collectionbuilder-utils";
 
 // Type definitions for widget field structure
@@ -646,7 +647,7 @@ async function goThrough(
           : widgetName;
 
       const widgetConfig: Record<string, unknown> = {};
-      for (const guiKey of Object.keys(widget.GuiSchema || {})) {
+      for (const guiKey of widgetConfigKeys(Object.keys(widget.GuiSchema || {}))) {
         if (guiKey === "permissions") {
           continue;
         }

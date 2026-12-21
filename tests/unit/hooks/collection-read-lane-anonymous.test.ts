@@ -71,6 +71,7 @@ vi.mock("@utils/tenant-isolation.server", () => ({
 import {
   tryCollectionReadLane,
   collectionListLaneCacheKey,
+  isSimpleCollectionRead,
 } from "@src/hooks/handle-collection-read-lane";
 
 const COLLECTION = "Articles";
@@ -353,5 +354,17 @@ describe("collection read lane — anonymous admission (F1/F2/F3)", () => {
     expect(findPointWireStreamMock).toHaveBeenCalledTimes(2);
     expect(hit.headers.get("X-Cache")).toBe("TURBO-HIT");
     expect(hit.headers.get("Cache-Control")).toBe(PUBLIC_READ_CACHE_CONTROL);
+  });
+
+  it("leaves locale-selected reads to the dispatcher instead of the default-language lane", async () => {
+    const event = anonEvent(`${LIST_PATH}&locale=de`);
+    expect(isSimpleCollectionRead(event)).toBe(false);
+    const resolve = vi.fn(async () => new Response("pipeline"));
+
+    const res = await tryCollectionReadLane({ event, resolve });
+
+    expect(resolve).toHaveBeenCalledWith(event);
+    expect(await res.text()).toBe("pipeline");
+    expect(findMock).not.toHaveBeenCalled();
   });
 });

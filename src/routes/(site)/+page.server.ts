@@ -1,6 +1,6 @@
 /**
  * @file src/routes/(site)/+page.server.ts
- * @description Homepage loader — public site for guests, CMS redirect for authenticated editors.
+ * @description Homepage loader — serves the public site to every visitor, including editors.
  */
 
 import { contentSystem } from "@src/content/index.server";
@@ -16,7 +16,7 @@ import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { isAdmin } from "@utils/hook-utils";
 import { publicEnv } from "@src/stores/global-settings.svelte";
-import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { safeRedirect } from "@utils/security/safe-redirect";
@@ -74,18 +74,9 @@ export const load: PageServerLoad = async ({
     return redirectAuthenticatedUserToCms(locals, url);
   }
 
-  // Do not redirect authenticated editors away from `/` when the request is a
-  // Live Preview iframe load (`?preview_token=...`) — let the site starter
-  // render the page so the bidirectional preview handshake can complete.
-  const isLivePreviewRequest = url.searchParams.has("preview_token");
-  if (!isLivePreviewRequest && user && !(user as { isAnonymous?: boolean }).isAnonymous) {
-    try {
-      return await redirectAuthenticatedUserToCms(locals, url);
-    } catch (err) {
-      if (isRedirect(err) || isHttpError(err)) throw err;
-      throw err;
-    }
-  }
+  // `/` is the public homepage for everyone — including signed-in admins and
+  // editors. The CMS lives at its own admin routes; don't bounce authenticated
+  // users into the first collection list just because they have a session.
 
   const parentData = await parent();
   const { tenantId } = locals as { tenantId?: string };

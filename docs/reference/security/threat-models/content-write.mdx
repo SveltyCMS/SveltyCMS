@@ -27,6 +27,14 @@ grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-21 (collection REST locale selector)** —
+> `handlers/collections.ts` accepts a validated optional `?locale=` on collection
+> list reads (underscore/case normalized, malformed input → 400
+> `INVALID_LOCALE`) and forwards it as the SDK `language`; a request with an
+> explicit locale bypasses the streaming read lane so rows come back in that
+> language. Write paths, permission checks, the publication filter and tenant
+> scoping are unchanged.
+
 > **Review 2026-12-20 (draft-discard audit + SSE chat:message + restore snapshots)** —
 > `collections.ts` now records non-fatal `DATA_DELETION` audit events (`draft_discarded`
 > / `entry_drafts_discarded`) after successful draft discards; `oauth/+page.server.ts`

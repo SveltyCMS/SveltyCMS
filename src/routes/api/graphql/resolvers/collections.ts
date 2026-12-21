@@ -38,6 +38,9 @@ import type { User } from "@src/databases/auth/types";
 import type { DatabaseAdapter } from "@src/databases/db-interface";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { clampPageSize } from "@utils/api-params";
+import { createCleanTypeName } from "@utils/api-playground/graphql-query";
+
+export { createCleanTypeName };
 import type { PublicationFilter } from "@src/utils/security/publication-policy";
 // Token Engine
 import { replaceTokens } from "@src/services/token/engine";
@@ -68,38 +71,9 @@ function getLocalizedValue(value: unknown, locale = "en"): unknown {
 
 /**
  * Creates a clean GraphQL type name from collection info
- * Uses collection name (converted to PascalCase) + optional short UUID suffix for uniqueness.
+ * (implemented in `@utils/api-playground/graphql-query` so the admin API
+ * playground's generated root fields stay in sync with the schema).
  */
-export function createCleanTypeName(collection: { _id?: string; name?: string | unknown }): string {
-  const rawName =
-    typeof collection.name === "string" ? collection.name : String(collection._id || "Collection");
-
-  // 1. Convert to PascalCase (handle underscores and hyphens)
-  const baseName = rawName.split("/").pop() || rawName;
-  const cleanName = baseName
-    .split(/[^a-zA-Z0-9]/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join("");
-
-  // GraphQL identifiers cannot start with a digit
-  if (/^[0-9]/.test(cleanName)) {
-    return "_" + cleanName;
-  }
-
-  const id = collection._id ?? "";
-  const normalizedId = id.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
-  const normalizedClean = cleanName.toLowerCase();
-
-  // 2. If the cleanName is essentially the same as the ID, return it directly
-  if (normalizedClean === normalizedId || normalizedId.startsWith(normalizedClean)) {
-    return cleanName;
-  }
-
-  // 3. Fallback: Append suffix for uniqueness
-  const idSuffix = id.length <= 6 ? id : id.substring(0, 6);
-  return `${cleanName}_${idSuffix}`;
-}
 
 export type CollectionInfoRow = {
   _id: string;
@@ -428,7 +402,7 @@ export async function registerCollections(tenantId?: string | null) {
 
     collectionSchemas.push(`${collectionSchema}\n`);
     queryFields.push(
-      `${cleanTypeName}(pagination: PaginationInput, limit: Int, page: Int, where: JSON, orderBy: String, take: Int): [${cleanTypeName}]`,
+      `${cleanTypeName}(pagination: PaginationInput, limit: Int, page: Int, skip: Int, locale: String, where: JSON, orderBy: String, take: Int): [${cleanTypeName}]`,
     );
   }
 
@@ -511,6 +485,8 @@ export async function collectionsResolvers(
         pagination?: { page?: number; limit?: number };
         page?: number;
         limit?: number;
+        skip?: number;
+        locale?: string;
         where?: unknown;
         orderBy?: string;
         take?: number;
@@ -555,6 +531,15 @@ export async function collectionsResolvers(
       // limit so an over-cap request still returns its first clamped page.
       const limit = clampPageSize(args.take ?? args.pagination?.limit ?? args.limit, 50);
       const page = args.pagination?.page ?? args.page ?? 1;
+      // `skip` wins over page-derived offset when supplied. Non-finite/negative
+      // values fall back to the page-based offset rather than throwing SQL errors.
+      const skipOffset =
+        typeof args.skip === "number" && args.skip >= 0 ? Math.floor(args.skip) : undefined;
+      const offset = skipOffset ?? (page - 1) * limit;
+      // Optional `locale` collapses translated fields to the requested language
+      // (e.g. `de` / `de-DE` → `de`). Omitted → keep the merged `{en,de}` shape.
+      const rawLocale = typeof args.locale === "string" ? args.locale.trim().toLowerCase() : "";
+      const language = rawLocale ? rawLocale.split(/[-,;]/)[0] : undefined;
       const fields = extractGraphQLFields(info);
       let sort: [string, "asc" | "desc"][] | undefined;
       if (args.orderBy) {
@@ -576,12 +561,13 @@ export async function collectionsResolvers(
         const result = await cms.collections.find(collection._id as string, {
           tenantId: ctx.tenantId,
           limit,
-          offset: (page - 1) * limit,
+          offset,
           publicationFilter: ctx.publicationFilter || "all",
           user: ctx.user,
           fields,
           filter: args.where,
           sort,
+          ...(language ? { language } : {}),
         });
         if (result?.success) {
           const header = cacheControlFor(collection.fields, fields);

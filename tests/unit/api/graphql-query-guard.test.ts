@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { getIntrospectionQuery } from "graphql";
 import {
   checkGraphqlQueryLimits,
   DEFAULT_MAX_ALIASES,
@@ -100,6 +101,52 @@ describe("GraphQL query-guard", () => {
       true,
     );
     expect(checkGraphqlQueryLimits("query { a { b } }", { maxDepth: 1 }).allowed).toBe(false);
+  });
+
+  it("exempts GraphiQL's introspection query at the endpoint depth limit (8)", () => {
+    const introspectionQuery = getIntrospectionQuery();
+    const result = checkGraphqlQueryLimits(introspectionQuery, {
+      maxDepth: 8,
+      exemptIntrospection: true,
+    });
+    expect(result.allowed).toBe(true);
+    expect(result.depth).toBe(0);
+    expect(result.aliases).toBe(0);
+
+    // Without the exemption (production) it is still depth-limited.
+    expect(checkGraphqlQueryLimits(introspectionQuery, { maxDepth: 8 }).allowed).toBe(false);
+  });
+
+  it("does not let mixed introspection + deep data queries bypass the depth limit", () => {
+    const mixed = `
+      query Mixed {
+        __schema { types { name } }
+        a { b { c { d { e { f { g { h { i } } } } } } } }
+      }
+    `;
+    const result = checkGraphqlQueryLimits(mixed, { maxDepth: 8, exemptIntrospection: true });
+    expect(result.allowed).toBe(false);
+    expect(result.code).toBe("GRAPHQL_DEPTH_EXCEEDED");
+  });
+
+  it("still caps aliases on pure introspection queries", () => {
+    const aliases = Array.from(
+      { length: 16 },
+      (_, i) => `s${i}: __schema { queryType { name } }`,
+    ).join("\n");
+    const result = checkGraphqlQueryLimits(`query { ${aliases} }`, {
+      maxDepth: 8,
+      exemptIntrospection: true,
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.code).toBe("GRAPHQL_ALIASES_EXCEEDED");
+  });
+
+  it("honours the endpoint's larger maxDepth (8) for ordinary queries", () => {
+    const depth7 = "query { a { b { c { d { e { f { g } } } } } } }";
+    const depth9 = "query { a { b { c { d { e { f { g { h { i } } } } } } } } }";
+    expect(checkGraphqlQueryLimits(depth7, { maxDepth: 8 }).allowed).toBe(true);
+    expect(checkGraphqlQueryLimits(depth9, { maxDepth: 8 }).allowed).toBe(false);
   });
 
   it("defers syntax errors to the GraphQL parser", () => {

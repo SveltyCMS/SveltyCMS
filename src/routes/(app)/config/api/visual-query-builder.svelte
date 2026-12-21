@@ -44,6 +44,7 @@
 		buildCollectionRestUrl,
 		type PlaygroundFilterRow
 	} from '@utils/api-playground/rest-query-url';
+	import { buildCollectionGraphqlQuery } from '@utils/api-playground/graphql-query';
 	import Input from '@components/ui/input.svelte';
 	import Select from '@components/ui/select.svelte';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -67,6 +68,15 @@
 	// returns all documents without assuming a hardcoded "published" status.
 	let customCollection = $state<string | null>(null);
 	const selectedCollection = $derived(customCollection ?? (collections[0]?.id || 'posts'));
+	// The schema registers collection root fields from the collection *name*
+	// (PascalCased by `createCleanTypeName`), not its raw id. Keep the metadata
+	// so the GraphQL generator emits the same field name the server exposes.
+	const selectedCollectionMeta = $derived(
+		collections.find((c) => c.id === selectedCollection) ?? {
+			id: selectedCollection,
+			name: selectedCollection
+		}
+	);
 	let filters = $state<FilterRow[]>([]);
 	let sortField = $state<string>('createdAt');
 	let sortOrder = $state<'desc' | 'asc'>('desc');
@@ -92,27 +102,19 @@
 		})
 	);
 
-	// Generated GraphQL query
-	const generatedGraphql = $derived.by(() => {
-		const filterArgs = filters
-			.filter((f) => f.field.trim() && f.value.trim())
-			.map((f) => `${f.field}: { ${f.operator}: "${f.value}" }`)
-			.join(', ');
-
-		return `query Get${selectedCollection.charAt(0).toUpperCase() + selectedCollection.slice(1)}Entries {
-  ${selectedCollection}(
-    filter: { ${filterArgs} }
-    sort: { ${sortField}: ${sortOrder.toUpperCase()} }
-    limit: ${limit}
-    skip: ${skip}
-  ) {
-    _id
-    status
-    createdAt
-    updatedAt
-  }
-}`;
-	});
+	// Generated GraphQL query — built by a pure helper that mirrors the registered
+	// schema (`Post` root field, `where`/`orderBy`/`limit`/`skip` args).
+	const generatedGraphql = $derived(
+		buildCollectionGraphqlQuery({
+			collectionId: selectedCollectionMeta.id,
+			collectionName: selectedCollectionMeta.name,
+			filters,
+			sortField,
+			sortOrder,
+			limit,
+			skip
+		})
+	);
 
 	function addFilter() {
 		filters = [

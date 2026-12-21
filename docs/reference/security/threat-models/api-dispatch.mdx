@@ -29,6 +29,18 @@ dispatcher entry, the GraphQL endpoint, the request classifier and the turbo
 pipeline — a change there fails the gate even when the rest of the surface is
 unchanged.
 
+> **Review 2026-12-21 (anonymous published reads, GraphQL introspection)** —
+> `handle-api-requests.ts` now admits the ephemeral guest actor (credential-less
+> GET/HEAD) to published content only: `isAnonymousReadAllowed()` /
+> `isAnonymousCollectionRead()` permit GET/HEAD collection list and point reads
+> and GraphQL query operations, while writes, GraphQL mutations,
+> `publicationFilter` other than published, `draft`, `preview`, `asOf`,
+> non-published `status`, exports, revisions, drafts and deep collection routes
+> still return 401. The guest actor is clamped to published-only rows and field
+> redaction. `graphql/+server.ts` passes the documented depth limit (8) into the
+> query guard and treats pure introspection documents as depth/cost 0 (fragment
+> roots included) while keeping the alias cap; no authenticated limit was raised.
+
 > **Review 2026-12-02** — the user-list response now returns identity fields
 > only (`_id`, `username`, `avatar`, first/last name) unless the caller holds
 > `user:manage`; e-mail, role/roleIds and permission data are no longer part

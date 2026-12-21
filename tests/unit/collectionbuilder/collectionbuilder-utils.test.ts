@@ -18,6 +18,8 @@ import {
   serializeCollectionFieldsPayload,
   uniqueDbFieldName,
   uniquePathForCategory,
+  widgetConfigKeys,
+  normalizeWidgetFlags,
   validateFieldSchema,
   validateMinimumCollectionFields,
   validateStructureOperation,
@@ -420,5 +422,45 @@ describe("uniqueDbFieldName", () => {
   it("falls back to field when the base is empty", () => {
     expect(uniqueDbFieldName("", [])).toBe("field");
     expect(uniqueDbFieldName("   ", ["field"])).toBe("field_1");
+  });
+});
+
+describe("widgetConfigKeys", () => {
+  it("adds the common field settings to a widget that declares only its own options", () => {
+    const keys = widgetConfigKeys(["folderId", "enableDropzone"]);
+    for (const key of ["label", "db_fieldName", "required", "translated", "icon", "helper"]) {
+      expect(keys).toContain(key);
+    }
+    expect(keys).toContain("folderId");
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keeps widget-specific keys and does not duplicate shared ones", () => {
+    const keys = widgetConfigKeys(["label", "minLength", "placeholder"]);
+    expect(keys.filter((k) => k === "label")).toHaveLength(1);
+    expect(keys.filter((k) => k === "placeholder")).toHaveLength(1);
+    expect(keys).toContain("minLength");
+  });
+});
+
+describe("normalizeWidgetFlags", () => {
+  it("turns missing required/translated flags into explicit false", () => {
+    const out = normalizeWidgetFlags({ label: "Photo", db_fieldName: "photo", widget: {} });
+    expect(out.required).toBe(false);
+    expect(out.translated).toBe(false);
+    // the original field object is not mutated
+    expect(out.label).toBe("Photo");
+  });
+
+  it("keeps explicit true flags and preserves other field props", () => {
+    const out = normalizeWidgetFlags({
+      label: "Name",
+      required: true,
+      translated: true,
+      icon: "user",
+    });
+    expect(out.required).toBe(true);
+    expect(out.translated).toBe(true);
+    expect(out.icon).toBe("user");
   });
 });

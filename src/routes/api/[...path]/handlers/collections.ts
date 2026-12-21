@@ -652,6 +652,20 @@ export async function handleCollectionList(
     : successResponse(event, result);
 }
 
+/** Supported locale selector on REST collection list reads (`?locale=de`). */
+const READ_LOCALE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+
+function parseReadLocale(url: URL): string | undefined {
+  const raw = url.searchParams.get("locale");
+  if (raw === null) return undefined;
+  const normalized = raw.trim().replace(/_/g, "-").toLowerCase();
+  if (!normalized) return undefined;
+  if (!READ_LOCALE_PATTERN.test(normalized)) {
+    raise(400, `Invalid locale: ${raw}`, "INVALID_LOCALE");
+  }
+  return normalized;
+}
+
 export async function handleCollectionFind(
   event: RequestEvent,
   cms: LocalCMS,
@@ -661,6 +675,7 @@ export async function handleCollectionFind(
   url: URL,
 ) {
   const params = parseCollectionQueryParams(url.searchParams);
+  const locale = parseReadLocale(url);
   const bypassEtag = params.bypassCache || url.searchParams.get("refresh") === "true";
 
   // API-10: `page` is the documented pagination spelling; derive the offset from
@@ -676,8 +691,10 @@ export async function handleCollectionFind(
   // Streaming for the largest page the parser can produce or explicit stream requests.
   // The client limit is clamped to MAX_PAGE_SIZE, so "large" is now "at the cap" —
   // the old `> 500` threshold could never be reached and the intent was silently lost.
+  // Streamed rows are not locale-mapped by the SDK, so a `?locale=` request takes
+  // the buffered path instead of silently returning default-language content.
   const isLargeRequest = params.limit >= MAX_PAGE_SIZE;
-  if (params.stream || isLargeRequest) {
+  if (!locale && (params.stream || isLargeRequest)) {
     const iteratorPromise = cms.collections.findStreaming(collectionId, {
       tenantId,
       user,
@@ -729,6 +746,7 @@ export async function handleCollectionFind(
     bypassCache: params.bypassCache,
     populate: params.populate,
     fields: params.fields,
+    ...(locale ? { language: locale } : {}),
   });
   return successResponse(
     event,

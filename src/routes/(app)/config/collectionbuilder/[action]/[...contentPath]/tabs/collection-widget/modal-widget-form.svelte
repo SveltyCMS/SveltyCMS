@@ -13,6 +13,7 @@
 	import Tabs from '@components/ui/tabs.svelte';
 	import {
 		labelToDbFieldName,
+		normalizeWidgetFlags,
 		sanitizeFieldSchemaSettings,
 		validateFieldSchema
 	} from '@src/routes/(app)/config/collectionbuilder/collectionbuilder-utils';
@@ -303,6 +304,11 @@
 			if (cloned.max === undefined && cloned.validation.max !== undefined)
 				cloned.max = cloned.validation.max;
 		}
+		// Palette fields arrive without the boolean flags; without an explicit
+		// `false` the widget defaults later mark Input/RichText as translated and
+		// the entry form shows a translation badge for an untranslated field.
+		cloned.required = Boolean(cloned.required);
+		cloned.translated = Boolean(cloned.translated);
 		return cloned;
 	}
 
@@ -549,6 +555,8 @@
 		} else {
 			delete local.validation;
 		}
+		local.required = Boolean(local.required);
+		local.translated = Boolean(local.translated);
 		const sanitized = sanitizeFieldSchemaSettings(local as Record<string, unknown>);
 		const validation = validateFieldSchema(sanitized);
 		if (!validation.ok) {
@@ -557,7 +565,7 @@
 			return;
 		}
 		setTargetWidget(sanitized as any);
-		resolve(local);
+		resolve(normalizeWidgetFlags(local));
 	}
 
 	// --- Delete ---

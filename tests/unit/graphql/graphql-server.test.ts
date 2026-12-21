@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { getIntrospectionQuery } from "graphql";
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks (vi.mock factories are invoked before module body execution)
@@ -81,10 +82,14 @@ vi.mock("@src/content/index.server", () => ({
   contentSystem: mockContentSystem,
 }));
 
-vi.mock("@src/routes/api/graphql/cost-analyzer", () => ({
-  analyzeQueryCost: mockAnalyzeQueryCost,
-  formatCostError: (cost: number, limit: number) => `Query cost ${cost} exceeds limit ${limit}`,
-}));
+vi.mock("@src/routes/api/graphql/cost-analyzer", async () => {
+  const { parse } = await import("graphql");
+  return {
+    analyzeQueryCost: mockAnalyzeQueryCost,
+    formatCostError: (cost: number, limit: number) => `Query cost ${cost} exceeds limit ${limit}`,
+    getOrParseDocument: (query: string) => parse(query, { noLocation: true }),
+  };
+});
 
 vi.mock("@src/services/cache/response-cache", () => ({
   responseCache: mockResponseCache,
@@ -396,6 +401,43 @@ describe("GraphQL Server Endpoint", () => {
       );
     });
 
+    it("allows nesting up to the configured depth limit (8)", async () => {
+      const adapter = createMockDbAdapter("tenant-depth-7");
+      const yogaApp = await _getYogaApp(adapter, "tenant-depth-7");
+
+      let depth7Query = "query Depth7 { ";
+      for (let i = 0; i < 7; i++) depth7Query += "me { ";
+      depth7Query += "id";
+      for (let i = 0; i < 7; i++) depth7Query += " }";
+      depth7Query += " }";
+
+      const response = await yogaApp.fetch("http://localhost/api/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: depth7Query }),
+      });
+
+      const body = await response.json();
+      expect(
+        (body.errors ?? []).some((e: any) => /exceeds maximum allowed depth/i.test(e.message)),
+      ).toBe(false);
+    });
+
+    it("accepts GraphiQL's full introspection query in non-production", async () => {
+      const adapter = createMockDbAdapter("tenant-graphiql");
+      const yogaApp = await _getYogaApp(adapter, "tenant-graphiql");
+
+      const response = await yogaApp.fetch("http://localhost/api/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: getIntrospectionQuery() }),
+      });
+
+      const body = await response.json();
+      expect(body.errors).toBeUndefined();
+      expect(body.data.__schema.types.length).toBeGreaterThan(0);
+    });
+
     it("enforces the alias count limit (max 15)", async () => {
       const adapter = createMockDbAdapter();
       const yogaApp = await _getYogaApp(adapter, "global");
@@ -412,7 +454,7 @@ describe("GraphQL Server Endpoint", () => {
 
       const body = await response.json();
       expect(body.errors).toBeDefined();
-      expect(body.errors[0].message).toMatch(/too many aliases/i);
+      expect(body.errors[0].message).toMatch(/alias count|too many aliases/i);
     });
   });
 
@@ -455,6 +497,56 @@ describe("GraphQL Server Endpoint", () => {
       expect(ctx.pubSub).toBe(mockPubSub);
       expect(ctx.publicationFilter).toBe("published");
       expect(ctx.loaders).toEqual({ fakeLoader: true });
+    });
+
+    it("merges per-collection type field resolvers for every root collection in one query", async () => {
+      registerCollections.mockResolvedValueOnce({
+        typeDefs: `
+          type Pages { title: String slug: String status: String }
+          type TeamMembers { namename: String rolerole: String status: String }
+        `,
+        queryFields: [
+          "Pages(limit: Int, locale: String, skip: Int): [Pages]",
+          "TeamMembers: [TeamMembers]",
+        ],
+      });
+      collectionsResolvers.mockResolvedValueOnce({
+        Query: {
+          Pages: () => [{ title: { en: "Home", de: "Start" }, slug: "home", status: "published" }],
+          TeamMembers: () => [
+            { namename: { en: "Ada", de: "Ada-DE" }, rolerole: "Admin", status: "active" },
+          ],
+        },
+        // Mirrors the real localized field resolvers registered per collection type.
+        Pages: { title: (p: any) => p.title?.en ?? null },
+        TeamMembers: { namename: (p: any) => p.namename?.en ?? null },
+        Mutation: {},
+      });
+
+      const adapter = createMockDbAdapter("tenant-localized-fields");
+      const yogaApp = await _getYogaApp(adapter, "tenant-localized-fields");
+
+      const response = await yogaApp.fetch("http://localhost/api/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query:
+            "{ Pages(limit: 5) { title slug status } TeamMembers { namename rolerole status } }",
+        }),
+      });
+
+      const body = await response.json();
+      expect(body.errors).toBeUndefined();
+      expect(body.data.Pages[0]).toEqual({
+        title: "Home",
+        slug: "home",
+        status: "published",
+      });
+      expect(body.data.TeamMembers[0]).toEqual({
+        namename: "Ada",
+        rolerole: "Admin",
+        status: "active",
+      });
     });
 
     it("returns a GraphQL error envelope for unknown fields", async () => {

@@ -227,6 +227,32 @@ describe("(site) page server loaders", () => {
     );
   });
 
+  it("serves the public homepage to a signed-in admin instead of redirecting to the CMS list", async () => {
+    mocks.isAdmin.mockReturnValue(true);
+    mocks.resolveSitePage.mockResolvedValue({ title: "Startseite", status: "publish" });
+
+    const pageData = await loadHome(
+      makeEvent<typeof loadHome>({
+        locals: {
+          tenantId: "tenant-1",
+          user: { _id: "admin-1", role: "admin", isAdmin: true },
+        },
+        parent: {
+          contentLanguage: "en",
+          isDraft: false,
+          isPreview: false,
+          siteName: "SveltyCMS",
+        },
+      }),
+    );
+
+    expect(pageData).toMatchObject({ page: { title: "Startseite", status: "publish" } });
+    expect(mocks.resolveSitePage).toHaveBeenCalledWith(
+      expect.objectContaining({ pathname: "/", tenantId: "tenant-1", draft: false }),
+    );
+    expect(mocks.getFirstCollectionRedirectUrl).not.toHaveBeenCalled();
+  });
+
   it("redirects an anonymous visitor to /login when the homepage cannot be resolved", async () => {
     mocks.resolveSitePage.mockResolvedValue(null);
 

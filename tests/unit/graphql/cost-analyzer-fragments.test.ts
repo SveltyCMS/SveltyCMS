@@ -13,6 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { getIntrospectionQuery } from "graphql";
 import { analyzeQueryCost, DEFAULT_MAX_COST } from "@src/routes/api/graphql/cost-analyzer";
 
 describe("analyzeQueryCost — fragment expansion", () => {
@@ -88,6 +89,22 @@ describe("analyzeQueryCost — fragment expansion", () => {
   it("ignores spreads of undefined fragments (validation rejects them later)", () => {
     const result = analyzeQueryCost("query CostUnknown { postsUnknown { ...Missing a } }");
     expect(result.cost).toBe(11);
+  });
+
+  it("exempts pure introspection queries from the cost budget", () => {
+    const result = analyzeQueryCost(getIntrospectionQuery());
+    expect(result.allowed).toBe(true);
+    expect(result.cost).toBe(0);
+  });
+
+  it("still charges mixed introspection + data queries", () => {
+    const result = analyzeQueryCost(`
+      query MixedCost {
+        __schema { types { name } }
+        posts { title body }
+      }
+    `);
+    expect(result.cost).toBeGreaterThan(0);
   });
 
   it("honours an explicit budget", () => {

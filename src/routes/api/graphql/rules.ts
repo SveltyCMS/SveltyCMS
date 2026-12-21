@@ -66,18 +66,20 @@ const isIntrospectionRoot = (name: string): boolean => name === "__schema" || na
 export function createDepthLimitRule(maxDepth: number = 8, options: DepthLimitOptions = {}) {
   return (context: ValidationContext): ASTVisitor => {
     let currentDepth = 0;
-    // >0 while inside an introspection subtree; those fields are neither counted
-    // nor depth-checked, and every leave inside the subtree decrements it.
-    let introspectionDepth = 0;
+    // Track fields skipped as part of an introspection subtree. `graphql-js`
+    // validates fragment definitions (GraphiQL's `TypeRef`/`FullType` fragments
+    // are defined separately and nest deeply), so a depth counter is not enough:
+    // we must recognise introspection fields by their parent type too.
+    const skippedFields = new WeakSet<object>();
     return {
       Field: {
         enter(node) {
-          if (
-            options.exemptIntrospection &&
-            (introspectionDepth > 0 || isIntrospectionRoot(node.name.value))
-          ) {
-            introspectionDepth++;
-            return;
+          if (options.exemptIntrospection) {
+            const parentTypeName = context.getParentType?.()?.name ?? "";
+            if (isIntrospectionRoot(node.name.value) || parentTypeName.startsWith("__")) {
+              skippedFields.add(node);
+              return;
+            }
           }
           currentDepth++;
           if (currentDepth > maxDepth) {
@@ -91,11 +93,8 @@ export function createDepthLimitRule(maxDepth: number = 8, options: DepthLimitOp
             );
           }
         },
-        leave() {
-          if (introspectionDepth > 0) {
-            introspectionDepth--;
-            return;
-          }
+        leave(node) {
+          if (skippedFields.has(node)) return;
           currentDepth--;
         },
       },

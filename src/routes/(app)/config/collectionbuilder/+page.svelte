@@ -290,9 +290,11 @@ None (TreeView has its own keyboard navigation)
 
 	/**
 	 * Stage deletions as `delete` ops + optimistically remove the nodes from the
-	 * local draft. Nothing touches the server until the user presses Save.
+	 * local draft. With `options.persist` the staged ops are flushed right away
+	 * so a confirmed deletion is durable without pressing Save again; otherwise
+	 * the ops wait for the Save button.
 	 */
-	function stageDeletes(idsToDelete: string[]) {
+	function stageDeletes(idsToDelete: string[], options: { persist?: boolean } = {}) {
 		const idSet = new SvelteSet(idsToDelete);
 		const ops: Record<string, NodeOperation> = { ...nodesToSave };
 		for (const node of currentConfig) {
@@ -303,6 +305,10 @@ None (TreeView has its own keyboard navigation)
 		currentConfig = currentConfig.filter((node) => !idSet.has(node._id?.toString() ?? ''));
 		setDraftContentStructure(currentConfig);
 		draftRevision++;
+		if (options.persist) {
+			void handleSave(idsToDelete.length > 1 ? 'Collections deleted' : 'Collection deleted');
+			return;
+		}
 		toast.success(
 			idsToDelete.length > 1
 				? 'Items staged for deletion. Click Save to persist.'
@@ -322,19 +328,19 @@ None (TreeView has its own keyboard navigation)
 			const attachedCount = idsToDelete.length - 1; // exclude the category itself
 			const body =
 				attachedCount > 0
-					? `Remove category "${node.name}" and all ${attachedCount} attached collection(s) and sub-categories? Click Save to persist. This cannot be undone.`
-					: `Remove category "${node.name}"? Click Save to persist. This cannot be undone.`;
+					? `Remove category "${node.name}" and all ${attachedCount} attached collection(s) and sub-categories? This permanently deletes their collections. This cannot be undone.`
+					: `Remove category "${node.name}"? This cannot be undone.`;
 
 			showConfirm({
 				title: 'Remove Category and Contents?',
 				body,
-				onConfirm: () => stageDeletes(idsToDelete)
+				onConfirm: () => stageDeletes(idsToDelete, { persist: true })
 			});
 		} else {
 			showConfirm({
 				title: 'Remove Item?',
-				body: `Remove "${node.name}"? Click Save to persist. This cannot be undone.`,
-				onConfirm: () => stageDeletes([nodeId])
+				body: `Remove "${node.name}"? This permanently deletes the collection. This cannot be undone.`,
+				onConfirm: () => stageDeletes([nodeId], { persist: true })
 			});
 		}
 	}
@@ -427,7 +433,11 @@ None (TreeView has its own keyboard navigation)
 		toast.success('Item duplicated. Click Save to persist change.');
 	}
 
-	async function handleSave() {
+	async function handleSave(successMessage?: string) {
+		const savedToast =
+			typeof successMessage === 'string' && successMessage
+				? successMessage
+				: 'Organization updated successfully';
 		const items = $state.snapshot(Object.values(nodesToSave)) as NodeOperation[];
 		const presetId = pendingPresetId;
 		const duplicates = $state.snapshot(pendingDuplicates) as Array<{
@@ -534,7 +544,7 @@ None (TreeView has its own keyboard navigation)
 					setDraftContentStructure(submittedStructure);
 					nodesToSave = {};
 					captureBaseline();
-					toast.success('Organization updated successfully');
+					toast.success(savedToast);
 				} else {
 					// A later drag happened while the request was in flight. The
 					// submitted revision saved successfully; the newer draft remains.
@@ -988,7 +998,7 @@ None (TreeView has its own keyboard navigation)
 				<Button
 					variant="primary"
 					data-testid="save-structure-button"
-					onclick={handleSave}
+					onclick={() => handleSave()}
 					disabled={isLoading ||
 						(pendingPresetId === null &&
 							pendingDuplicates.length === 0 &&

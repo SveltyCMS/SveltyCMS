@@ -29,6 +29,7 @@ import {
   type SelectionSetNode,
 } from "graphql";
 import { clampPageSize } from "@utils/api-params";
+import { isPureIntrospectionDocument } from "./introspection";
 
 /** Default maximum query cost before rejection. */
 export const DEFAULT_MAX_COST = 1000;
@@ -344,6 +345,12 @@ export function analyzeQueryCost(
     // If parsing fails, return a safe result — the GraphQL engine will
     // provide its own validation error downstream.
     return { cost: 0, allowed: true, fields: [] };
+  }
+
+  // GraphiQL's schema-fetch query is fixed-size; charging per introspection
+  // field (or its fragment definitions) made every playground load over budget.
+  if (isPureIntrospectionDocument(document)) {
+    return { cost: 0, allowed: true, fields: [], document };
   }
 
   const ctx: CostContext = {

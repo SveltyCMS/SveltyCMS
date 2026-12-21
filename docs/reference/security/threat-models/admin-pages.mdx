@@ -25,6 +25,20 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-21 (builder field settings, immediate delete)** —
+> the collection-builder save path now unions each widget's `GuiSchema` keys
+> with the common field settings (`widgetConfigKeys()` in
+> `collectionbuilder-utils.ts`), so widgets that declare only their own options
+> (MediaUpload) keep `label`, `db_fieldName`, `required` and `translated`
+> instead of falling back to `unnamed_field`; the widget dialog normalizes
+> `required`/`translated` to explicit booleans (`normalizeWidgetFlags()`), so an
+> untranslated field no longer inherits the Input/RichText default and shows a
+> stray translation badge. Confirmed collection and category deletions flush the
+> staged delete ops through the existing save action right away instead of
+> waiting for a separate Save press. The API playground visual builder now calls
+> the shared pure GraphQL query generator. No new server action, permission or
+> page-guard change.
+
 > **Review 2026-12-21 (collection builder field names)** — the field editor now
 > derives a new field's database name from its label (`labelToDbFieldName` +
 > `uniqueDbFieldName` in `collectionbuilder-utils.ts`: lower-case ASCII, spaces
