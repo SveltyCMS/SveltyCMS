@@ -1,0 +1,103 @@
+/**
+ * @file tests/unit/scripts/run-push-coverage.test.ts
+ * @description Pins the push-coverage planner: which unit tests run, whether
+ * coverage is collected, which P0 areas are compared, and the shared P0 path
+ * matcher. Pure functions only — no Vitest spawn, no coverage report needed.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  planPushCoverage,
+  type PushCoveragePlan,
+} from "../../../scripts/test/run-push-coverage.ts";
+import { isP0SourceFile, normalizeRepoPath } from "../../../scripts/test/lib/p0-coverage.ts";
+
+function plan(overrides: Partial<Parameters<typeof planPushCoverage>[0]> = {}): PushCoveragePlan {
+  return planPushCoverage({
+    changedPaths: [],
+    additions: new Map(),
+    ...overrides,
+  });
+}
+
+describe("planPushCoverage", () => {
+  it("runs the full suite when the test harness changed", () => {
+    const result = plan({ changedPaths: ["scripts/test/check-coverage-budget.ts"] });
+    expect(result.mode).toBe("full");
+    expect(result.coverage).toBe(true);
+    expect(result.testArgs).toEqual([]);
+    expect(result.changedSelection).toBe(false);
+  });
+
+  it("runs the full suite when the shared setup file changed", () => {
+    expect(plan({ changedPaths: ["tests/unit/setup.ts"] }).mode).toBe("full");
+  });
+
+  it("runs the full suite when the vitest config changed", () => {
+    const result = plan({ changedPaths: ["vitest.config.ts"] });
+    expect(result.mode).toBe("full");
+    expect(result.includeP0).toBe(true);
+    expect(result.changedSelection).toBe(false);
+  });
+
+  it("scopes to the touched P0 area and selects related tests", () => {
+    const result = plan({
+      changedPaths: ["src/utils/security/csrf.ts"],
+      additions: new Map([["src/utils/security/csrf.ts", new Set([10, 11])]]),
+    });
+    expect(result.mode).toBe("p0-scoped");
+    expect(result.budgetAreas).toEqual(["utils/security"]);
+    expect(result.changedSelection).toBe(true);
+    expect(result.addPatchTargets).toBe(true);
+  });
+
+  it("runs patch-only related tests for non-P0 source changes", () => {
+    const result = plan({
+      changedPaths: ["src/routes/health/+server.ts"],
+      additions: new Map([["src/routes/health/+server.ts", new Set([3])]]),
+    });
+    expect(result.mode).toBe("patch-only");
+    expect(result.budgetAreas).toEqual([]);
+    expect(result.includeP0).toBe(false);
+  });
+
+  it("skips coverage for test-only or docs-only pushes", () => {
+    const result = plan({ changedPaths: ["tests/unit/scripts/foo.test.ts"] });
+    expect(result.mode).toBe("scoped");
+    expect(result.coverage).toBe(false);
+  });
+
+  it("respects an explicit full gate flag", () => {
+    const result = plan({ changedPaths: [], full: true });
+    expect(result.mode).toBe("full");
+  });
+
+  it("supports the patch-only orchestrator mode", () => {
+    const result = plan({ changedPaths: ["src/routes/health/+server.ts"], patchOnly: true });
+    expect(result.mode).toBe("patch-only");
+    expect(result.changedSelection).toBe(true);
+  });
+});
+
+describe("planPushCoverage with hooks changes", () => {
+  it("scopes hooks changes to the hooks area instead of a full run", () => {
+    const result = plan({ changedPaths: ["src/hooks/authentication.ts"] });
+    expect(result.mode).toBe("p0-scoped");
+    expect(result.budgetAreas).toEqual(["hooks"]);
+  });
+});
+
+describe("p0-coverage matcher", () => {
+  it("matches P0 globs and rejects unrelated files", () => {
+    expect(isP0SourceFile("src/hooks/authentication.ts")).toBe(true);
+    expect(isP0SourceFile("src/utils/security/csrf.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/api/[...path]/+server.ts")).toBe(true);
+    expect(isP0SourceFile("src/utils/logger.ts")).toBe(false);
+    expect(isP0SourceFile("tests/unit/hooks/foo.test.ts")).toBe(false);
+  });
+
+  it("normalizes Windows separators and dot prefixes", () => {
+    expect(normalizeRepoPath(".\\src\\hooks\\x.ts")).toBe("src/hooks/x.ts");
+    expect(isP0SourceFile(".\\src\\hooks\\x.ts")).toBe(true);
+  });
+});

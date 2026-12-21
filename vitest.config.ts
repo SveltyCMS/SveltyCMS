@@ -12,24 +12,28 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pathAliases } from "./path-aliases.ts";
+import { P0_COVERAGE_INCLUDE } from "./scripts/test/lib/p0-coverage.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isCI = process.env.CI === "true" || process.env.CI === "1";
+/**
+ * Patch-coverage mode (`PATCH_COVERAGE_FILES=src/a.ts,src/b.ts`, set by
+ * `bun run test:coverage:patch` / `scripts/test/check-patch-coverage.ts --run`):
+ * instruments exactly the changed files into their own report directory so the
+ * diff gate can score statements on added lines without touching the P0 report
+ * or its thresholds (those are defined for the P0 set only).
+ */
+const patchCoverageFiles = (process.env.PATCH_COVERAGE_FILES ?? "")
+  .split(",")
+  .map((file) => file.trim())
+  .filter(Boolean);
 /**
  * Full-source mode (manual, not the gate): widens the report to every src file so
  * it can be unioned with the component/DOM report. Thresholds are P0-only and
  * are disabled in this mode.
  */
 const coverageAll = process.env.COVERAGE_ALL === "1";
-const p0CoverageInclude = [
-  "src/hooks/**/*.ts",
-  "src/databases/auth/**/*.ts",
-  "src/utils/test-bypass.server.ts",
-  "src/utils/error-handling.ts",
-  "src/utils/security/**/*.ts",
-  "src/routes/api/[...path]/+server.ts",
-  "src/routes/api/[...path]/response-headers.ts",
-];
+const p0CoverageInclude = [...P0_COVERAGE_INCLUDE];
 
 /**
  * Write-path coverage profile (`COVERAGE_WRITE_PATH=1`).
@@ -122,13 +126,15 @@ const localMaxWorkers = process.env.VITEST_MAX_WORKERS
  * v8 coverage is memory-heavy: on a high-core Windows box, a 4-fork coverage
  * run still hit an intermittent STATUS_STACK_BUFFER_OVERRUN (0xC0000409)
  * under the pre-push gate even though the same run passed standalone. A gate
- * must not depend on that race, so local coverage runs use two workers. CI
- * runners are 4 vCPU and keep Vitest's own pool.
+ * must not depend on that race, so local coverage runs on Windows are capped
+ * to two workers. Linux (the dev/pre-push host) and CI keep full workers —
+ * capping them throttled every local coverage gate for no measured benefit.
  */
 const isCoverageRun = process.argv.includes("--coverage");
-const coverageMaxWorkers = process.env.VITEST_MAX_WORKERS
-  ? localMaxWorkers
-  : Math.min(localMaxWorkers, 2);
+const coverageMaxWorkers =
+  process.platform === "win32" && !process.env.VITEST_MAX_WORKERS
+    ? Math.min(localMaxWorkers, 2)
+    : localMaxWorkers;
 
 export default defineConfig({
   plugins: [
@@ -186,15 +192,21 @@ export default defineConfig({
     silent: "passed-only",
     coverage: {
       provider: "v8",
-      reportsDirectory: "./.vitest/coverage",
+      reportsDirectory:
+        patchCoverageFiles.length > 0 ? "./.vitest/patch-coverage" : "./.vitest/coverage",
       reporter: coverageReporters,
       // P0 packages only — enterprise A++ gate focuses on security/core, not vanity % of all src.
       // COVERAGE_ALL=1 widens the scope for the unit ∪ DOM union report.
-      include: coverageAll
-        ? ["src/**/*.{ts,svelte}"]
-        : coverageWritePath
-          ? [...p0CoverageInclude, ...writePathCoverageInclude]
-          : p0CoverageInclude,
+      include:
+        patchCoverageFiles.length > 0
+          ? process.env.PATCH_COVERAGE_INCLUDE_P0 === "1"
+            ? [...new Set([...p0CoverageInclude, ...patchCoverageFiles])]
+            : patchCoverageFiles
+          : coverageAll
+            ? ["src/**/*.{ts,svelte}"]
+            : coverageWritePath
+              ? [...p0CoverageInclude, ...writePathCoverageInclude]
+              : p0CoverageInclude,
       exclude: ["src/paraglide/**", "src/**/*.d.ts", "src/**/*.test.ts"],
       // Applied when running `bun run test:unit:coverage` — keeps P0 floors
       // honest without blocking full-suite unit runs that omit --coverage.
@@ -202,16 +214,17 @@ export default defineConfig({
       // (1,023 files / 9,773 passed): lines 94.32, functions 94.20, branches 84.90,
       // statements 92.03. Floors sit ~4 points below so ordinary refactors do not
       // red the gate while every P0 metric stays locked well above 80%–90%.
-      thresholds: coverageAll
-        ? {}
-        : coverageWritePath
-          ? writePathThresholds
-          : {
-              lines: 90,
-              functions: 90,
-              branches: 80,
-              statements: 88,
-            },
+      thresholds:
+        patchCoverageFiles.length > 0 || coverageAll
+          ? {}
+          : coverageWritePath
+            ? writePathThresholds
+            : {
+                lines: 90,
+                functions: 90,
+                branches: 80,
+                statements: 88,
+              },
     },
     pool: "forks",
     isolate: true,

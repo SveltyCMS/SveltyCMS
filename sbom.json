@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:2e28717b-ec5b-4a46-943d-fa9bf76b35b9",
+  "serialNumber": "urn:uuid:f48716c0-8d26-4f43-ae85-642110ea48e5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T17:50:29.845Z",
+    "timestamp": "2026-12-21T21:07:52.213Z",
     "tools": [
       {
         "name": "sveltycms-sbom",

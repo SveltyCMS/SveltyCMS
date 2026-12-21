@@ -264,15 +264,20 @@ export function evaluateBudget(
   current: CoverageSummary,
   baseline: BudgetBaseline,
   tolerance = DEFAULT_TOLERANCE_PP,
+  onlyAreas?: readonly string[],
 ): BudgetResult {
+  const scope = onlyAreas && onlyAreas.length > 0 ? new Set(onlyAreas) : null;
   const names = new Set([...Object.keys(baseline.areas), ...Object.keys(current.areas)]);
   const rows: BudgetRow[] = [];
 
   for (const area of [...names].sort(byName)) {
+    if (scope && !scope.has(area)) continue;
     const baselinePercent = baseline.areas[area]?.percent ?? null;
     rows.push(toRow(area, baselinePercent, current.areas[area], tolerance));
   }
-  rows.push(toRow("total", baseline.total?.percent ?? null, current.total, tolerance));
+  // A scoped run only measured the touched areas; the total row would compare
+  // partial coverage against the full-suite baseline and fail falsely.
+  if (!scope) rows.push(toRow("total", baseline.total?.percent ?? null, current.total, tolerance));
 
   const violations = rows.filter((row) => !row.ok);
   return { ok: violations.length === 0, rows, violations };

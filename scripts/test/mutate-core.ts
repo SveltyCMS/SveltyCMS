@@ -75,7 +75,7 @@ export interface Mutation {
 
 export type Status = "killed" | "survived" | "invalid" | "aborted";
 
-interface Outcome {
+export interface Outcome {
   mutation: Mutation;
   status: Status;
   durationMs: number;
@@ -1239,6 +1239,37 @@ async function runMutation(mutation: Mutation): Promise<Outcome> {
   }
 
   return { mutation, status, durationMs: elapsed(), detail };
+}
+
+/**
+ * Run a pool of mutations against one persistent Vitest runner and return an
+ * outcome per mutation. Shared by the curated seam pool (`main`) and the
+ * diff-generated pool in `scripts/test/mutate-diff.ts`. Stops at the first
+ * aborted mutation so no further file is rewritten on an unsafe tree.
+ */
+export async function runMutationPool(selected: readonly Mutation[]): Promise<Outcome[]> {
+  const outcomes: Outcome[] = [];
+  if (selected.length === 0) return outcomes;
+  activeVitest = await createPersistentVitest();
+  try {
+    for (const mutation of selected) {
+      process.stdout.write(`▶ ${mutation.id} (${mutation.file}) … `);
+      const outcome = await runMutation(mutation);
+      outcomes.push(outcome);
+      console.log(`${outcome.status} [${outcome.durationMs}ms]`);
+      if (outcome.status === "aborted") break;
+    }
+  } finally {
+    const dirty = restoreAll();
+    if (dirty.length > 0) {
+      console.error(`\n🛑 restore left changes in: ${dirty.join(", ")}`);
+    }
+    if (activeVitest) {
+      await activeVitest.close().catch(() => {});
+      activeVitest = null;
+    }
+  }
+  return outcomes;
 }
 
 export interface CliOptions {

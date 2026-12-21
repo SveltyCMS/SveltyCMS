@@ -95,11 +95,11 @@ describe("pre-push hook", () => {
     expect(prePush).toContain("--ensure-build");
     // CI Unit parity: coverage + components + mutation, because a suite can be
     // 100 % green and still exit 1 on unhandled errors under the CI reporter.
-    expect(prePush).toContain("test:coverage");
+    expect(prePush).toContain("test:push:coverage");
     expect(prePush).toContain("test:unit:components");
     expect(prePush).toContain("scripts/test/mutate-core.ts");
     // Pre-commit runs changed-only unit tests for speed; pre-push runs the full suite.
-    expect(prePush).toMatch(/(?:pm_run|bun run) test:unit(?!:)/);
+    expect(prePush).toContain("test:push:coverage");
     expect(prePush).toContain("run-integration.ts");
     expect(prePush).not.toContain("run-integration-tests");
   });
@@ -147,12 +147,12 @@ describe("pre-push hook", () => {
     expect(lib).toContain("scripts/runs/gate-cache.ts");
     expect(preCommit).toContain("record_gate --index check");
     expect(prePush).toContain("gate_cached check");
-    expect(prePush).toContain("gate_cached coverage");
+    expect(prePush).toContain("gate_cached unit");
     // Diff-scoped gates must key on the diff base as well as the tree, so a
     // rebase re-runs them instead of borrowing a result from another diff.
     expect(prePush).toContain('gate_cached "integration@${DIFF_SCOPE}"');
     expect(prePush).toContain('gate_cached "e2e@${DIFF_SCOPE}"');
-    expect(prePush).toContain("No P0-covered paths changed");
+    expect(prePush).toContain("No source or test changes");
   });
 
   it("runs the independent probes concurrently and keeps the deploy probe late", () => {
@@ -178,8 +178,9 @@ describe("pre-push hook", () => {
     expect(prePush.indexOf("scripts/test/mutate-core.ts")).toBeGreaterThan(
       prePush.indexOf("E2E Browser Gate"),
     );
-    expect(prePush).toContain("MUTATION_CLEAN_BEFORE");
-    expect(prePush).toContain("git checkout -- $MUTATION_TARGETS");
+    expect(prePush).toContain("scripts/test/mutate-diff.ts");
+    expect(prePush).toContain("MUTATION_BEFORE");
+    expect(prePush).toContain("git checkout -- src");
   });
 });
 

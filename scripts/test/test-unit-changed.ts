@@ -42,6 +42,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput } from "../git-safe";
+import { collectChangedPaths, resolveDiffBase } from "./lib/diff-scope.ts";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -77,46 +78,11 @@ const EXIT_NO_BASE = 3;
  * base with HEAD — otherwise a rebased/force-pushed remote crashes the run instead of
  * letting the chain fall through to the next candidate.
  */
-function isRefUsable(ref: string): boolean {
-  if (!gitOutput(["rev-parse", "--verify", "--quiet", ref])) return false;
-  return gitOutput(["merge-base", ref, "HEAD"]) !== "";
-}
-
-function resolveBase(pinnedBase: string | null): string | null {
-  if (pinnedBase) return isRefUsable(pinnedBase) ? pinnedBase : null;
-  for (const ref of BASE_CANDIDATES) {
-    if (isRefUsable(ref)) return ref;
-  }
-  return null;
-}
-
 /** `@{upstream}` is a sentinel — show the concrete branch it points at. */
 function describeRef(ref: string): string {
   if (ref !== "@{upstream}") return ref;
   const concrete = gitOutput(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
   return concrete ? `@{upstream} → ${concrete}` : ref;
-}
-
-/**
- * Mirrors Vitest's `GitVCSProvider.findChangedFiles`: committed since the merge base
- * (`<base>...HEAD`), staged, and unstaged + untracked. An empty union means Vitest's
- * `related` list is empty, which makes `filterTestsBySource` select zero test files.
- */
-function collectChangedPaths(base: string): string[] {
-  const files = new Set<string>();
-  for (const args of [
-    ["diff", "--name-only", `${base}...HEAD`],
-    ["diff", "--cached", "--name-only"],
-    ["ls-files", "--other", "--modified", "--exclude-standard"],
-  ]) {
-    const out = gitOutput(args);
-    if (!out) continue;
-    for (const line of out.split("\n")) {
-      const trimmed = line.trim();
-      if (trimmed) files.add(trimmed.replace(/\\/g, "/"));
-    }
-  }
-  return [...files];
 }
 
 // ── Vitest JSON report ───────────────────────────────────────────────────────
@@ -187,7 +153,14 @@ function parseArgs(argv: string[]): ParsedArgs {
 
 function main(): number {
   const { base: pinnedBase, passthrough } = parseArgs(process.argv.slice(2));
-  const base = resolveBase(pinnedBase);
+  let base: string | null = null;
+  try {
+    base = resolveDiffBase(pinnedBase);
+    // Explicit bases must share history with HEAD (`<base>...HEAD`).
+    if (!gitOutput(["merge-base", base, "HEAD"])) throw new Error("no merge base with HEAD");
+  } catch {
+    base = null;
+  }
 
   if (!base) {
     console.error("");

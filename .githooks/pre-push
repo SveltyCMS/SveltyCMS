@@ -340,55 +340,25 @@ fi
 # scoped run can never satisfy it.
 UNIT_CORE_PATHS='^(src/databases/|src/hooks/|src/utils/security/|src/services/core/|scripts/test/|tests/config/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)'
 if gate_cached unit; then
-  info "Full unit tests already passed for this tree — skipping"
+  info "Full unit tests + coverage gates already passed for this tree — skipping"
   OK=$((OK + 1))
 elif ! has_push_changes '^(src/|tests/|vitest|package\.json|bun\.lock)'; then
   info "No source or test changes — skipping unit tests"
   OK=$((OK + 1))
-elif [ "${FULL_GATE:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
-  if run "🧪  Unit tests (full suite)" pm_run test:unit; then
+elif [ "${FULL_GATE:-0}" = "1" ] || [ "${PREPUSH_FULL:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
+  if run "🧪  Unit tests + coverage gates (full suite, one pass)" pm_run test:push:coverage --full; then
     OK=$((OK + 1))
     record_gate unit
   fi
-elif gate_cached unit-scoped; then
-  info "Changed-path unit tests already passed for this tree — skipping"
-  OK=$((OK + 1))
-elif run "🧪  Unit tests (changed paths)" pm_run test:unit:changed; then
-  OK=$((OK + 1))
-  record_gate unit-scoped
+else
+  if run "🧪  Unit tests + coverage gates (changed paths, one pass)" pm_run test:push:coverage; then
+    OK=$((OK + 1))
+    record_gate unit
+  fi
 fi
 
-# Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
-TENANT_PATHS='^(src/(databases|hooks|services|routes/api|utils/security)/|tests/unit/multi-tenancy/|package\.json|bun\.lock)'
-if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$TENANT_PATHS"; then
-  info "No backend/tenancy paths changed — skipping tenant isolation tests (PREPUSH_FULL=1 to force)"
-  OK=$((OK + 1))
-elif gate_cached tenant; then
-  info "Tenant isolation tests already passed for this tree — skipping"
-  OK=$((OK + 1))
-elif run "🏢  Tenant isolation tests" pm_run test:tenant; then
-  OK=$((OK + 1))
-  record_gate tenant
-fi
-
-# Step 4 — CI-parity unit job (coverage + budget + components)
-#
-# CI runs these under a different reporter, and a suite can be 100 % green and
-# still exit 1 on unhandled errors (jsdom teardown, icon timers, leaked
-# promises) or coverage floor regressions. Run the same commands before push.
-# Scope P0 coverage and component interactions to the paths they exercise;
-# PREPUSH_FULL=1 forces both and CI runs the full matrix.
-COVERAGE_P0_PATHS='^(src/(databases/auth|hooks|utils/security|routes/api)/|scripts/test/(check-coverage-budget\.ts|coverage-budget\.json)|vitest\.config\.ts|package\.json|bun\.lock)'
-if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$COVERAGE_P0_PATHS"; then
-  info "No P0-covered paths changed — skipping P0 coverage (PREPUSH_FULL=1 to force)"
-  OK=$((OK + 1))
-elif gate_cached coverage; then
-  info "Coverage already passed for this tree — skipping"
-  OK=$((OK + 1))
-elif run "🧪  Unit coverage + budget (P0 fast)" pm_run test:coverage:p0; then
-  OK=$((OK + 1))
-  record_gate coverage
-fi
+# Step 4 — CI-parity component interactions (the P0 budget and patch-coverage
+# gates run inside the unit pass above: they share that single coverage report).
 COMPONENT_PATHS='^(src/(components|routes|widgets|stores)/|tests/unit/components/|vitest\.dom\.config\.ts|package\.json|bun\.lock)|\.svelte(\.ts)?$'
 if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$COMPONENT_PATHS"; then
   info "No UI/component paths changed — skipping component interactions (PREPUSH_FULL=1 to force)"
@@ -628,29 +598,32 @@ if gate_cached "mutation@${DIFF_SCOPE}"; then
   info "Mutation gate already passed for this tree + diff base — skipping"
   OK=$((OK + 1))
 else
-  MUTATION_TARGETS="$(pm_run scripts/test/mutate-core.ts --list-targets 2>/dev/null | tr '\r\n' ' ' || echo 'src/utils/optimistic-lock.ts src/databases/core/drizzle-sql-helpers.ts')"
-  MUTATION_CLEAN_BEFORE=true
-  if ! git diff --quiet -- $MUTATION_TARGETS; then
-    MUTATION_CLEAN_BEFORE=false
-    warn "Mutation targets were dirty before the gate — leaving them untouched"
-  fi
-
-  MUTATION_ARGS="--changed"
+  MUTATION_BEFORE="$(git status --porcelain -- src || true)"
   if [ "${FULL_MUTATION:-false}" = "true" ]; then
-    MUTATION_ARGS=""
+    MUTATION_LABEL="🧬  Mutation (changed seams, full)"
+    MUTATION_CMD="scripts/test/mutate-core.ts"
+  else
+    MUTATION_LABEL="🧬  Mutation (changed seams)"
+    MUTATION_CMD="scripts/test/mutate-diff.ts"
   fi
 
-  if run "🧬  Mutation (changed seams)" pm_run scripts/test/mutate-core.ts $MUTATION_ARGS; then
-    if git diff --quiet -- $MUTATION_TARGETS; then
-      OK=$((OK + 1))
-      record_gate "mutation@${DIFF_SCOPE}"
-    elif [ "$MUTATION_CLEAN_BEFORE" = true ]; then
-      warn "Mutation harness left a target dirty — restoring from HEAD"
-      git checkout -- $MUTATION_TARGETS
+  MUTATION_RC=0
+  if run "$MUTATION_LABEL" pm_run $MUTATION_CMD; then
+    MUTATION_RC=0
+  else
+    MUTATION_RC=$?
+  fi
+  MUTATION_AFTER="$(git status --porcelain -- src || true)"
+  if [ "$MUTATION_AFTER" != "$MUTATION_BEFORE" ]; then
+    if [ -z "$MUTATION_BEFORE" ]; then
+      warn "Mutation harness left src dirty — restoring from HEAD"
+      git checkout -- src
+    else
+      warn "src was already dirty before mutation and changed further — inspect manually"
     fi
-  elif [ "$MUTATION_CLEAN_BEFORE" = true ] && ! git diff --quiet -- $MUTATION_TARGETS; then
-    warn "Mutation harness failed with a dirty target — restoring from HEAD"
-    git checkout -- $MUTATION_TARGETS
+  elif [ "$MUTATION_RC" -eq 0 ]; then
+    OK=$((OK + 1))
+    record_gate "mutation@${DIFF_SCOPE}"
   fi
 fi
 
