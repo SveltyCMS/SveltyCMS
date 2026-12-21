@@ -60,15 +60,21 @@ const SEG = "[^\\\\/]*";
 /** Start of the haystack or a space — top-level specs have no `routes/` prefix. */
 const TOP = "(?:^|\\s)";
 
-/** Files owned by the "Config — Ops & Extensions" shard (kept in one place so the
- * split stays a partition). New config specs fall into "Config & System" by
- * default instead of silently matching nothing. */
+/** Files owned by "Config — Ops & Extensions" and "Config — Appearance & Design"
+ * (kept in one place so the split stays a partition). New config specs fall into
+ * "Config & System" by default instead of silently matching nothing. */
 const CONFIG_OPS = "extensions|operations|redirects|route-breadth|unified-hub|webhooks|workflows";
+const CONFIG_DESIGN =
+  "appearance|appearance-golden|design-system|design-system-discard|email-previews-audit|surface-consistency";
 
 export const SHARD_GROUPS: Array<{ name: string; grep: string }> = [
   {
     name: "Config & System",
-    grep: `routes${S}config${S}(?!${SEG}(${CONFIG_OPS})\\.spec)`,
+    grep: `routes${S}config${S}(?!${SEG}(${CONFIG_OPS}|${CONFIG_DESIGN})\\.spec)`,
+  },
+  {
+    name: "Config — Appearance & Design",
+    grep: `routes${S}config${S}${SEG}(${CONFIG_DESIGN})\\.spec`,
   },
   {
     name: "Config — Ops & Extensions",

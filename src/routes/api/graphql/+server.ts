@@ -482,7 +482,9 @@ const securityValidationPlugin = {
           extensions: { code: guard.code },
         });
       }
-      const analysis = analyzeQueryCost(query);
+      const analysis = analyzeQueryCost(query, 1000, {
+        exemptIntrospection: !isIntrospectionBlocked(),
+      });
       if (!analysis.allowed) {
         throw new GraphQLError(formatCostError(analysis.cost, 1000), {
           extensions: { code: "QUERY_TOO_EXPENSIVE" },

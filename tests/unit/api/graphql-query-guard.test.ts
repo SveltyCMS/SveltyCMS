@@ -10,6 +10,7 @@ import {
   DEFAULT_MAX_ALIASES,
   DEFAULT_MAX_COMPLEXITY,
   DEFAULT_MAX_DEPTH,
+  MAX_INTROSPECTION_DEPTH,
 } from "@src/routes/api/graphql/query-guard";
 
 describe("GraphQL query-guard", () => {
@@ -140,6 +141,17 @@ describe("GraphQL query-guard", () => {
     });
     expect(result.allowed).toBe(false);
     expect(result.code).toBe("GRAPHQL_ALIASES_EXCEEDED");
+  });
+
+  it("still caps extreme nesting depth on pure introspection queries in dev", () => {
+    const deep = `query { __schema { types { fields { ${"type { ofType { ".repeat(10)}name${" } }".repeat(10)} } } } }`;
+    const result = checkGraphqlQueryLimits(deep, {
+      maxDepth: 8,
+      exemptIntrospection: true,
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.code).toBe("GRAPHQL_DEPTH_EXCEEDED");
+    expect(result.depth).toBeGreaterThan(MAX_INTROSPECTION_DEPTH);
   });
 
   it("honours the endpoint's larger maxDepth (8) for ordinary queries", () => {

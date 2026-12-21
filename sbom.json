@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7917e6df-669f-48be-8e44-8225d85dac84",
+  "serialNumber": "urn:uuid:2521fb06-7756-4f1a-8a9c-bd83ed43b2b0",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T18:34:10.334Z",
+    "timestamp": "2026-12-21T12:11:15.437Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -1239,57 +1239,57 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@graphql-tools/executor@4.2.0",
+      "bom-ref": "pkg:npm/@graphql-tools/executor@4.2.1",
       "name": "@graphql-tools/executor",
-      "version": "4.2.0",
-      "purl": "pkg:npm/@graphql-tools/executor@4.2.0",
+      "version": "4.2.1",
+      "purl": "pkg:npm/@graphql-tools/executor@4.2.1",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-+oV72TGwvGXcKzYGFIfoZ+GOouubGhso43BnooI1QP/AdE07LG8CLkcxdhAeplaYS7JaFNSVPdOefKlThOVyVw=="
+          "content": "sha512-PA2yGlh2qfF+ksWitvVdbfeqgPrQpPU2RqiTmdhfHiZwP+ZWPH7PGXkF7AUJc4F86MdXftyBnmevVZdd4ot7bA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@graphql-tools/merge@10.0.10",
+      "bom-ref": "pkg:npm/@graphql-tools/merge@10.0.11",
       "name": "@graphql-tools/merge",
-      "version": "10.0.10",
-      "purl": "pkg:npm/@graphql-tools/merge@10.0.10",
+      "version": "10.0.11",
+      "purl": "pkg:npm/@graphql-tools/merge@10.0.11",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-xtdL8VCbZGbnn2WsYFitkWi1xrnbVpCysovjaUCnZhR3j8pCiQ1KCMdDn8z9lOk+dzCJZpPlAvHr2kICvJ661Q=="
+          "content": "sha512-kJgLsZ1V+DqInl7FR6zi7gtOYfOyNwCFASuBKitfBXygLLpEicDSg2UzHojpsA5AC17I/jDiy07GCQptpjWLcg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@graphql-tools/schema@11.0.10",
+      "bom-ref": "pkg:npm/@graphql-tools/schema@11.0.11",
       "name": "@graphql-tools/schema",
-      "version": "11.0.10",
-      "purl": "pkg:npm/@graphql-tools/schema@11.0.10",
+      "version": "11.0.11",
+      "purl": "pkg:npm/@graphql-tools/schema@11.0.11",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-6jzkaird7rhFR9KDjUXFtGOuAGfOfcFdINCSp5X5AnodImEnC3CYj0+YauYBGmo6jW93lCuIxCKy8jDqzH/drg=="
+          "content": "sha512-UU+FdxyVWBYfvH01l6oQU3UjUhIqCtwbZEPVO1UThXpz/A9rSFpnORcmuLNEmWhS8diHW40uxlX76CALnHk5ug=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@graphql-tools/utils@13.2.3",
+      "bom-ref": "pkg:npm/@graphql-tools/utils@13.2.4",
       "name": "@graphql-tools/utils",
-      "version": "13.2.3",
-      "purl": "pkg:npm/@graphql-tools/utils@13.2.3",
+      "version": "13.2.4",
+      "purl": "pkg:npm/@graphql-tools/utils@13.2.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-QVM62avswur/KjQufsP2XMHw0JxIP60HK0vYOt9XMNzmhyO+QCwuutolivh5LE847blodInrfpIiwkVE4/tigw=="
+          "content": "sha512-O+9hvoRLZ3r+0TPxzFrjPzo2Qi8DD3i8czEJ6fkSod85rSC9y4n9tz3wkADo+KQRB2mhJdVeOOyU9s+lsat9cg=="
         }
       ]
     },
@@ -3283,99 +3283,99 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/core@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/core@4.7.0",
       "name": "@shikijs/core",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/core@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/core@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-uYEPnOiM5pR40dS6J1GpG3iL36M3VW884FTArGwI9rDqo9rYcEVyHhNHxiXVh/z0K3kcUC/m3cBVlQtzGCO/Ig=="
+          "content": "sha512-LY5M40iN+rAtwBhXewR1b+GegZRdk1wz58uGd8vP1cWcP1IBrCLKA9VcbKIBquiC1lwll18crWKNZkz64ZkEUQ=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/engine-javascript@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/engine-javascript@4.7.0",
       "name": "@shikijs/engine-javascript",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/engine-javascript@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/engine-javascript@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-d7Vncc6tOchNie/VwtPpGZwQkG3JObZssJW0Hx9/0aPYYxmYCHznV5nwr8UkYOIDqBcPgAluLQyVlvPnJCSpaQ=="
+          "content": "sha512-FTtzvVU53h7uD1p+Tf4YUtFntBhUs0PstVkliFLwaJBahymgY/zNrFvM+myYLhWgfQjJC4qbRxqxX1AOY7gs9w=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/engine-oniguruma@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/engine-oniguruma@4.7.0",
       "name": "@shikijs/engine-oniguruma",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/engine-oniguruma@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/engine-oniguruma@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-wunjYWBE9BPCWoGzS/kKFBJ9u0sX1a9nnxngZVXqvkF4/VwYwNmeBGxGKh329jNW6Y1U1B5mNyySedWVMPIPbA=="
+          "content": "sha512-OFd7gZPL9q4LNJSVnLV8KsXtY73yRr4uaEdVA0mrkT0ZYldeLddm/pZJ5vX+W9cSSvSokmzcrayMrKvvfacvpA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/langs@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/langs@4.7.0",
       "name": "@shikijs/langs",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/langs@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/langs@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-i03/MF+GCF4BlafJuojpJEcq6oDXNSRJ3BECJbts/C+s/EZG7m/T76RVxzOZloiKgxLyEt4pmfOvXgl2fJno7Q=="
+          "content": "sha512-MS2xZT7AIt7rT2CWCPEcamTnEt/rhOWs/gXUG2ZGJaZ3zJ1pJ5WkCj9t3AahePrgqoWa3Zrz2ck3GQTaBddkXw=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/primitive@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/primitive@4.7.0",
       "name": "@shikijs/primitive",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/primitive@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/primitive@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-iOKuil68JfiDNmdbPojpOCv0tuznlJVy2vQJv5RBrREw7mpQIedcvzMLjk+kWoHzIor80Xqq2BEv30QFnhc4fQ=="
+          "content": "sha512-hB1iE4ewiu/2J7TPnXoFq0p2gShaFwmD8o66or4OqO5Z6Fl7L9815o6OJcyTRXom8Pz51a4VMEuVeBCkOpUyDg=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/themes@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/themes@4.7.0",
       "name": "@shikijs/themes",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/themes@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/themes@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-o2HwYlLvvxmVug8UGrCTrMhgRhNSya393fgH5gZR2KKthhAUCmTHmUdME/qIGtSKlmWCtyoi8CCTjtpFEdTJJA=="
+          "content": "sha512-p9h0dbowWetA6MU+hmGD6MaP+cXxdeVYC6W/jXoyir6DNcd4kVg0RGiA0+fEcNeqpQMONCs0UoKhvuYCldZ4mA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@shikijs/types@4.6.1",
+      "bom-ref": "pkg:npm/@shikijs/types@4.7.0",
       "name": "@shikijs/types",
-      "version": "4.6.1",
-      "purl": "pkg:npm/@shikijs/types@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/@shikijs/types@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-0YTw9HSOBrPd+z8JzPr/z5HUWd8MqDDnud3zPtovcjtn+qxdEr03eWNRIN63PFDPZHfWeDEsi1J8r15LuENaPA=="
+          "content": "sha512-h5pChQb6WeJnEC6GmHArQdMTO95AO15pvBwz98Aafru6wcuik3AEC65VyIdImVEO628ctOyMQFdBkL+eHsicOg=="
         }
       ]
     },
@@ -7441,15 +7441,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/lru-cache@11.6.3",
+      "bom-ref": "pkg:npm/lru-cache@11.6.4",
       "name": "lru-cache",
-      "version": "11.6.3",
-      "purl": "pkg:npm/lru-cache@11.6.3",
+      "version": "11.6.4",
+      "purl": "pkg:npm/lru-cache@11.6.4",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg=="
+          "content": "sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w=="
         }
       ]
     },
@@ -7497,71 +7497,71 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@1.5.1",
+      "bom-ref": "pkg:npm/magic-string@1.5.2",
       "name": "magic-string",
-      "version": "1.5.1",
-      "purl": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.2",
+      "purl": "pkg:npm/magic-string@1.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA=="
+          "content": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@1.5.1",
+      "bom-ref": "pkg:npm/magic-string@1.5.2",
       "name": "magic-string",
-      "version": "1.5.1",
-      "purl": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.2",
+      "purl": "pkg:npm/magic-string@1.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA=="
+          "content": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@1.5.1",
+      "bom-ref": "pkg:npm/magic-string@1.5.2",
       "name": "magic-string",
-      "version": "1.5.1",
-      "purl": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.2",
+      "purl": "pkg:npm/magic-string@1.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA=="
+          "content": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@1.5.1",
+      "bom-ref": "pkg:npm/magic-string@1.5.2",
       "name": "magic-string",
-      "version": "1.5.1",
-      "purl": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.2",
+      "purl": "pkg:npm/magic-string@1.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA=="
+          "content": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA=="
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/magic-string@1.5.1",
+      "bom-ref": "pkg:npm/magic-string@1.5.2",
       "name": "magic-string",
-      "version": "1.5.1",
-      "purl": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.2",
+      "purl": "pkg:npm/magic-string@1.5.2",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA=="
+          "content": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA=="
         }
       ]
     },
@@ -7707,15 +7707,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/minimatch@11.0.19",
+      "bom-ref": "pkg:npm/minimatch@11.0.20",
       "name": "minimatch",
-      "version": "11.0.19",
-      "purl": "pkg:npm/minimatch@11.0.19",
+      "version": "11.0.20",
+      "purl": "pkg:npm/minimatch@11.0.20",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q=="
+          "content": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw=="
         }
       ]
     },
@@ -7973,15 +7973,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/nodemailer@10.6.8",
+      "bom-ref": "pkg:npm/nodemailer@10.6.10",
       "name": "nodemailer",
-      "version": "10.6.8",
-      "purl": "pkg:npm/nodemailer@10.6.8",
+      "version": "10.6.10",
+      "purl": "pkg:npm/nodemailer@10.6.10",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A=="
+          "content": "sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q=="
         }
       ]
     },
@@ -8967,15 +8967,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/shiki@4.6.1",
+      "bom-ref": "pkg:npm/shiki@4.7.0",
       "name": "shiki",
-      "version": "4.6.1",
-      "purl": "pkg:npm/shiki@4.6.1",
+      "version": "4.7.0",
+      "purl": "pkg:npm/shiki@4.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-5DTMpgkOtBExDcBueXJZ/KcJ9CJtmrlg43cRn/5NMpAHqVfArgwFWatKpG4aJw48t3lv+/8edZ/i/ieYpzaIRA=="
+          "content": "sha512-qdBKhmB4e61aXnz7u+FG/JwE4qOhv6O+ebisrIxCyu0eCaH3yZGmm20lgUltIOeY+JKUPNXNs5vic2kyLwfexA=="
         }
       ]
     },
@@ -9737,15 +9737,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/vite@8.4.4",
+      "bom-ref": "pkg:npm/vite@8.4.5",
       "name": "vite",
-      "version": "8.4.4",
-      "purl": "pkg:npm/vite@8.4.4",
+      "version": "8.4.5",
+      "purl": "pkg:npm/vite@8.4.5",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ=="
+          "content": "sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA=="
         }
       ]
     },
@@ -10740,9 +10740,9 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@graphql-tools/executor@4.2.0",
+      "ref": "pkg:npm/@graphql-tools/executor@4.2.1",
       "dependsOn": [
-        "pkg:npm/@graphql-tools/utils@13.2.3",
+        "pkg:npm/@graphql-tools/utils@13.2.4",
         "pkg:npm/@graphql-typed-document-node/core@3.3.0",
         "pkg:npm/@repeaterjs/repeater@3.1.0",
         "pkg:npm/@whatwg-node/disposablestack@0.1.0",
@@ -10751,22 +10751,22 @@
       ]
     },
     {
-      "ref": "pkg:npm/@graphql-tools/merge@10.0.10",
+      "ref": "pkg:npm/@graphql-tools/merge@10.0.11",
       "dependsOn": [
-        "pkg:npm/@graphql-tools/utils@13.2.3",
+        "pkg:npm/@graphql-tools/utils@13.2.4",
         "pkg:npm/tslib@2.9.1"
       ]
     },
     {
-      "ref": "pkg:npm/@graphql-tools/schema@11.0.10",
+      "ref": "pkg:npm/@graphql-tools/schema@11.0.11",
       "dependsOn": [
-        "pkg:npm/@graphql-tools/merge@10.0.10",
-        "pkg:npm/@graphql-tools/utils@13.2.3",
+        "pkg:npm/@graphql-tools/merge@10.0.11",
+        "pkg:npm/@graphql-tools/utils@13.2.4",
         "pkg:npm/tslib@2.9.1"
       ]
     },
     {
-      "ref": "pkg:npm/@graphql-tools/utils@13.2.3",
+      "ref": "pkg:npm/@graphql-tools/utils@13.2.4",
       "dependsOn": [
         "pkg:npm/@graphql-typed-document-node/core@3.3.0",
         "pkg:npm/@whatwg-node/promise-helpers@2.0.2",
@@ -11440,52 +11440,52 @@
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/core@4.6.1",
+      "ref": "pkg:npm/@shikijs/core@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/primitive@4.6.1",
-        "pkg:npm/@shikijs/types@4.6.1",
+        "pkg:npm/@shikijs/primitive@4.7.0",
+        "pkg:npm/@shikijs/types@4.7.0",
         "pkg:npm/@shikijs/vscode-textmate@10.1.0",
         "pkg:npm/@types/hast@3.0.5",
         "pkg:npm/hast-util-to-html@9.0.7"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/engine-javascript@4.6.1",
+      "ref": "pkg:npm/@shikijs/engine-javascript@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/types@4.6.1",
+        "pkg:npm/@shikijs/types@4.7.0",
         "pkg:npm/@shikijs/vscode-textmate@10.1.0",
         "pkg:npm/oniguruma-to-es@4.3.6"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/engine-oniguruma@4.6.1",
+      "ref": "pkg:npm/@shikijs/engine-oniguruma@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/types@4.6.1",
+        "pkg:npm/@shikijs/types@4.7.0",
         "pkg:npm/@shikijs/vscode-textmate@10.1.0"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/langs@4.6.1",
+      "ref": "pkg:npm/@shikijs/langs@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/types@4.6.1"
+        "pkg:npm/@shikijs/types@4.7.0"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/primitive@4.6.1",
+      "ref": "pkg:npm/@shikijs/primitive@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/types@4.6.1",
+        "pkg:npm/@shikijs/types@4.7.0",
         "pkg:npm/@shikijs/vscode-textmate@10.1.0",
         "pkg:npm/@types/hast@3.0.5"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/themes@4.6.1",
+      "ref": "pkg:npm/@shikijs/themes@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/types@4.6.1"
+        "pkg:npm/@shikijs/types@4.7.0"
       ]
     },
     {
-      "ref": "pkg:npm/@shikijs/types@4.6.1",
+      "ref": "pkg:npm/@shikijs/types@4.7.0",
       "dependsOn": [
         "pkg:npm/@shikijs/vscode-textmate@10.1.0",
         "pkg:npm/@types/hast@3.0.5"
@@ -11900,7 +11900,7 @@
     {
       "ref": "pkg:npm/@ts-morph/common@0.29.1",
       "dependsOn": [
-        "pkg:npm/minimatch@11.0.19",
+        "pkg:npm/minimatch@11.0.20",
         "pkg:npm/path-browserify@1.0.1",
         "pkg:npm/tinyglobby@0.2.17"
       ]
@@ -12743,9 +12743,9 @@
         "pkg:npm/@envelop/core@6.0.2",
         "pkg:npm/@envelop/instrumentation@2.0.1",
         "pkg:npm/@graphql-hive/logger@1.2.0",
-        "pkg:npm/@graphql-tools/executor@4.2.0",
-        "pkg:npm/@graphql-tools/schema@11.0.10",
-        "pkg:npm/@graphql-tools/utils@13.2.3",
+        "pkg:npm/@graphql-tools/executor@4.2.1",
+        "pkg:npm/@graphql-tools/schema@11.0.11",
+        "pkg:npm/@graphql-tools/utils@13.2.4",
         "pkg:npm/@graphql-yoga/subscription@6.0.0",
         "pkg:npm/@whatwg-node/fetch@0.12.1",
         "pkg:npm/@whatwg-node/promise-helpers@2.0.2",
@@ -13084,7 +13084,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/lru-cache@11.6.3",
+      "ref": "pkg:npm/lru-cache@11.6.4",
       "dependsOn": []
     },
     {
@@ -13102,31 +13102,31 @@
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@1.5.1",
+      "ref": "pkg:npm/magic-string@1.5.2",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@1.5.1",
+      "ref": "pkg:npm/magic-string@1.5.2",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@1.5.1",
+      "ref": "pkg:npm/magic-string@1.5.2",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@1.5.1",
+      "ref": "pkg:npm/magic-string@1.5.2",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
     },
     {
-      "ref": "pkg:npm/magic-string@1.5.1",
+      "ref": "pkg:npm/magic-string@1.5.2",
       "dependsOn": [
         "pkg:npm/@jridgewell/sourcemap-codec@1.6.0"
       ]
@@ -13212,7 +13212,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.19",
+      "ref": "pkg:npm/minimatch@11.0.20",
       "dependsOn": [
         "pkg:npm/@isaacs/nonrecursive-glob-match@1.1.9",
         "pkg:npm/brace-expansion@5.1.6"
@@ -13321,7 +13321,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/nodemailer@10.6.8",
+      "ref": "pkg:npm/nodemailer@10.6.10",
       "dependsOn": []
     },
     {
@@ -13719,14 +13719,14 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/shiki@4.6.1",
+      "ref": "pkg:npm/shiki@4.7.0",
       "dependsOn": [
-        "pkg:npm/@shikijs/core@4.6.1",
-        "pkg:npm/@shikijs/engine-javascript@4.6.1",
-        "pkg:npm/@shikijs/engine-oniguruma@4.6.1",
-        "pkg:npm/@shikijs/langs@4.6.1",
-        "pkg:npm/@shikijs/themes@4.6.1",
-        "pkg:npm/@shikijs/types@4.6.1",
+        "pkg:npm/@shikijs/core@4.7.0",
+        "pkg:npm/@shikijs/engine-javascript@4.7.0",
+        "pkg:npm/@shikijs/engine-oniguruma@4.7.0",
+        "pkg:npm/@shikijs/langs@4.7.0",
+        "pkg:npm/@shikijs/themes@4.7.0",
+        "pkg:npm/@shikijs/types@4.7.0",
         "pkg:npm/@shikijs/vscode-textmate@10.1.0",
         "pkg:npm/@types/hast@3.0.5"
       ]
@@ -14033,7 +14033,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/vite@8.4.4",
+      "ref": "pkg:npm/vite@8.4.5",
       "dependsOn": [
         "pkg:npm/lightningcss@1.33.0",
         "pkg:npm/picomatch@4.0.7",

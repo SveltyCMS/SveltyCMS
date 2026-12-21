@@ -616,12 +616,59 @@ test.describe("Production Delivery, Media & Migration E2E", () => {
       // 3. Unauthenticated isolation check (clean context with real auth enforcement)
       guestContext = await createGuestContext(browser, { enforceRealAuth: true });
 
+      // Anonymous GraphQL read operations are admitted for published content only;
+      // privileged fields must fail resolver authorization (HTTP 200 + GraphQL error,
+      // never data). Mutations stay rejected before the resolver runs.
       const unauthGqlRes = await guestContext.request.post("/api/graphql", {
         data: { query: "query { users { _id email } }" },
       });
       expect(
         unauthGqlRes.status(),
-        "Unauthenticated GraphQL POST /api/graphql must be rejected with 401",
+        "Anonymous GraphQL read operations are admitted and enforced by the resolver",
+      ).toBe(200);
+      const unauthGqlBody = (await unauthGqlRes.json()) as {
+        data?: { users?: unknown[] | null };
+        errors?: Array<{ message?: string }>;
+      };
+      expect(
+        unauthGqlBody.data?.users ?? [],
+        "Anonymous users query must not return accounts",
+      ).toHaveLength(0);
+      expect(
+        unauthGqlBody.errors?.length ?? 0,
+        "Anonymous users query must be rejected by resolver authorization",
+      ).toBeGreaterThan(0);
+      expect(JSON.stringify(unauthGqlBody)).not.toMatch(/@example\.com/);
+
+      // Anonymous collection reads are clamped to published entries: drafts never leak.
+      const unauthCollectionRes = await guestContext.request.post("/api/graphql", {
+        data: { query: `query { ${gqlField} { _id title summary slug status } }` },
+      });
+      expect(
+        unauthCollectionRes.status(),
+        `Anonymous collection GraphQL returned HTTP ${unauthCollectionRes.status()}`,
+      ).toBe(200);
+      const unauthCollectionBody = (await unauthCollectionRes.json()) as {
+        data?: { [key: string]: unknown };
+        errors?: Array<{ message?: string }>;
+      };
+      const unauthRows = (unauthCollectionBody.data?.[gqlField] ?? []) as CollectionEntryRecord[];
+      expect(
+        unauthRows.some((row) => row.slug === publishedEntry.slug),
+        "Anonymous GraphQL must expose published entries",
+      ).toBe(true);
+      expect(
+        unauthRows.some((row) => row.slug === draftEntry.slug),
+        "Anonymous GraphQL must never expose draft entries",
+      ).toBe(false);
+      expect(JSON.stringify(unauthCollectionBody)).not.toContain(draftEntry.title);
+
+      const unauthMutationRes = await guestContext.request.post("/api/graphql", {
+        data: { query: "mutation { __typename }" },
+      });
+      expect(
+        unauthMutationRes.status(),
+        "Unauthenticated GraphQL mutations must stay rejected with 401",
       ).toBe(401);
 
       const unauthRestRes = await guestContext.request.get(

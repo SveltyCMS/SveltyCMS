@@ -562,20 +562,28 @@ test.describe("Collection Builder (Testing 2026 — shell + golden)", () => {
 
     // Dropping opens the editor for the inserted widget.
     const dialog = page.locator("dialog[open]");
-    await expect(dialog.getByTestId("widget-field-label")).toBeVisible({ timeout: 15_000 });
+    // Freshly dropped fields start empty so the DB name follows the user's label.
+    const labelInput = dialog.getByTestId("widget-field-label");
+    await expect(labelInput).toBeVisible({ timeout: 15_000 });
+    await labelInput.fill("Inserted Title");
+    await expect(dialog.getByTestId("widget-field-name")).toHaveValue("inserted_title");
 
     // The tooltip must be portalled into the top-layer <dialog>, not behind it.
-    // The icon-only help trigger can be zero-sized when the Iconify glyph has not
-    // loaded, so dispatch the focusin event it listens for instead of hovering.
+    // Focus the help trigger from the page context so Svelte's delegated focusin
+    // handler runs (locator.focus() left the tooltip closed).
     const help = dialog.locator('button[aria-label="Help: Field Label"]');
     await expect(help).toHaveCount(1, { timeout: 5_000 });
-    await help.evaluate((el) => el.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLButtonElement>('dialog[open] button[aria-label="Help: Field Label"]')
+        ?.focus();
+    });
     await expect(dialog.locator('[role="tooltip"]')).toBeVisible({ timeout: 5_000 });
 
     await dialog.getByTestId("widget-field-apply").click({ timeout: 10_000 });
     await expect(dialog).toBeHidden({ timeout: 10_000 });
 
     await expect(rows).toHaveCount(3, { timeout: 10_000 });
-    await expect(rows.first()).toContainText(/new input/i);
+    await expect(rows.first()).toContainText(/inserted title/i);
   });
 });

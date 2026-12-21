@@ -169,4 +169,60 @@ describe("Tooltip component behavior", () => {
       cleanup();
     }
   });
+
+  it("makes title-only tooltips pointer-events-none and dismisses stale focus tooltips on sibling controls", async () => {
+    const children = createRawSnippet(() => ({
+      render: () => `<button type="button">Compare</button>`,
+    }));
+    const rotateTab = document.createElement("button");
+    rotateTab.setAttribute("role", "tab");
+    rotateTab.textContent = "Rotate";
+    document.body.appendChild(rotateTab);
+
+    const { target, cleanup } = renderComponent(Tooltip, {
+      title: "Compare before / after",
+      children,
+    });
+
+    try {
+      const btn = target.querySelector<HTMLButtonElement>("button");
+      btn?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await settle();
+      const tip = document.querySelector('[role="tooltip"]');
+      expect(tip).toBeTruthy();
+      expect(tip?.className).toContain("pointer-events-none");
+
+      rotateTab.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    } finally {
+      rotateTab.remove();
+      cleanup();
+    }
+  });
+
+  it("keeps content-snippet tooltips interactive", async () => {
+    const children = createRawSnippet(() => ({
+      render: () => `<button type="button">Help</button>`,
+    }));
+    const content = createRawSnippet(() => ({
+      render: () => `<a href="/config/access-management">Manage roles</a>`,
+    }));
+
+    const { target, cleanup } = renderComponent(Tooltip, {
+      children,
+      content,
+    });
+
+    try {
+      const btn = target.querySelector<HTMLButtonElement>("button");
+      btn?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await settle();
+      const tip = document.querySelector('[role="tooltip"]');
+      expect(tip).toBeTruthy();
+      expect(tip?.className).not.toContain("pointer-events-none");
+    } finally {
+      cleanup();
+    }
+  });
 });

@@ -16,6 +16,8 @@ import { isPureIntrospectionDocument } from "./introspection";
 export const DEFAULT_MAX_DEPTH = 6;
 export const DEFAULT_MAX_ALIASES = 15;
 export const DEFAULT_MAX_COMPLEXITY = 250;
+/** Generous cap for dev pure-introspection queries (blocks pathological nested `__schema` DoS). */
+export const MAX_INTROSPECTION_DEPTH = 20;
 
 export interface QueryGuardOptions {
   maxDepth?: number;
@@ -65,21 +67,42 @@ export function checkGraphqlQueryLimits(
     return { allowed: true, depth: 0, aliases: 0, complexity: 0 };
   }
 
-  // Pure introspection (GraphiQL schema fetch) is exempt from depth/complexity
+  // Pure introspection (GraphiQL schema fetch) is exempt from normal depth/complexity
   // in dev: its fragment definitions are visited as separate roots and used to
-  // report depth 10. Aliases are still capped so repeated `__schema` aliases
-  // cannot amplify the response.
+  // report depth 10. Still cap aliases and extreme nesting so repeated or deeply
+  // nested `__schema` queries cannot amplify responses or stall the validator.
   if (exemptIntrospection && isPureIntrospectionDocument(doc)) {
     let introspectionAliases = 0;
+    let introspectionDepth = 0;
+    let maxIntrospectionDepth = 0;
     visit(doc, {
-      Field(node) {
-        if (node.alias) introspectionAliases++;
+      Field: {
+        enter(node) {
+          introspectionDepth++;
+          if (introspectionDepth > maxIntrospectionDepth) {
+            maxIntrospectionDepth = introspectionDepth;
+          }
+          if (node.alias) introspectionAliases++;
+        },
+        leave() {
+          introspectionDepth--;
+        },
       },
     });
+    if (maxIntrospectionDepth > MAX_INTROSPECTION_DEPTH) {
+      return {
+        allowed: false,
+        depth: maxIntrospectionDepth,
+        aliases: introspectionAliases,
+        complexity: 0,
+        code: "GRAPHQL_DEPTH_EXCEEDED",
+        reason: `Introspection query depth ${maxIntrospectionDepth} exceeds maximum allowed depth of ${MAX_INTROSPECTION_DEPTH}.`,
+      };
+    }
     if (introspectionAliases > maxAliases) {
       return {
         allowed: false,
-        depth: 0,
+        depth: maxIntrospectionDepth,
         aliases: introspectionAliases,
         complexity: 0,
         code: "GRAPHQL_ALIASES_EXCEEDED",

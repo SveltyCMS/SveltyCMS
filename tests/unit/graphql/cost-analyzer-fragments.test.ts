@@ -91,10 +91,14 @@ describe("analyzeQueryCost — fragment expansion", () => {
     expect(result.cost).toBe(11);
   });
 
-  it("exempts pure introspection queries from the cost budget", () => {
-    const result = analyzeQueryCost(getIntrospectionQuery());
-    expect(result.allowed).toBe(true);
-    expect(result.cost).toBe(0);
+  it("exempts pure introspection queries only when exemptIntrospection is enabled", () => {
+    const query = getIntrospectionQuery();
+    const blocked = analyzeQueryCost(query, DEFAULT_MAX_COST, { exemptIntrospection: false });
+    expect(blocked.cost).toBeGreaterThan(0);
+
+    const exempt = analyzeQueryCost(query, DEFAULT_MAX_COST, { exemptIntrospection: true });
+    expect(exempt.allowed).toBe(true);
+    expect(exempt.cost).toBe(0);
   });
 
   it("still charges mixed introspection + data queries", () => {

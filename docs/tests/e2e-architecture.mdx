@@ -28,7 +28,7 @@ SveltyCMS uses a streamlined **4-project pipeline** to achieve high-concurrency 
 ## Pipeline Overview
 
 ```
-wizard → firstuser → auth-setup → chromium (11 shards)
+wizard → firstuser → auth-setup → chromium (12 shards)
 ```
 
 | Phase | Project      | Purpose                                                                         | Runs                                           |
@@ -93,7 +93,7 @@ Each named E2E matrix job boots **its own** preview server from the e2e-env arti
 
 | Metric                | Before (19 Projects) | After (4 Projects)   | Improvement              |
 | --------------------- | -------------------- | -------------------- | ------------------------ |
-| CI job count          | 19                   | 3 (11 sharded)       | **68% reduction**        |
+| CI job count          | 19                   | 3 (12 sharded)       | **68% reduction**        |
 | Server startups       | 19 (one per project) | 1 (shared)           | **95% reduction**        |
 | Total CI runtime      | ~70–110 min          | ~12–15 min           | **~85% faster**          |
 | Auth state generation | Repeated per-project | Once in `auth-setup` | Eliminates N× redundancy |
@@ -154,7 +154,7 @@ It runs the auth → CRUD → persistence smoke contract on Safari's engine, whe
 
 The key insight driving the simplification: **auth state is shared, not per-project**. Previously, each of the 19 projects repeated the login/setup flow independently, wasting ~3–5 minutes per project on redundant bootstrapping. By extracting setup into dedicated serial projects and sharing the resulting `storageState` files, the chromium tests start instantly with pre-authenticated sessions.
 
-The single-server model eliminates the dominant cost of the old architecture: **19 cold starts** of the SvelteKit preview server (~30s–2min each depending on adapter). One warm server serves all 11 shards concurrently.
+The single-server model eliminates the dominant cost of the old architecture: **19 cold starts** of the SvelteKit preview server (~30s–2min each depending on adapter). One warm server serves all 12 shards concurrently.
 
 ## Related
 

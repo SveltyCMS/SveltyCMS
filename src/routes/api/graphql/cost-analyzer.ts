@@ -321,19 +321,27 @@ function walkFields(fields: FieldNode[], depth: number, ctx: CostContext): void 
  * @param maxCost - Maximum allowed cost (defaults to DEFAULT_MAX_COST)
  * @returns Cost analysis result with cost, allowed flag, and field list
  */
+export interface CostAnalysisOptions {
+  /** Exempt pure introspection documents (`__schema` / `__type`) from cost budgeting (dev only). */
+  exemptIntrospection?: boolean;
+}
+
 export function analyzeQueryCost(
   queryString: string,
   maxCost: number = DEFAULT_MAX_COST,
+  options: CostAnalysisOptions = {},
 ): CostAnalysisResult {
+  const exemptIntrospection = options.exemptIntrospection ?? false;
   const normalized = normalizeQueryString(queryString);
+  const cacheKey = `${maxCost}:${exemptIntrospection ? 1 : 0}:${normalized}`;
   // Dual-map cache: check current → old → promote → compute
-  let cached = currentCache.get(normalized);
+  let cached = currentCache.get(cacheKey);
   if (cached) return cached;
 
-  cached = oldCache.get(normalized);
+  cached = oldCache.get(cacheKey);
   if (cached) {
     // Promote to fresh window
-    currentCache.set(normalized, cached);
+    currentCache.set(cacheKey, cached);
     return cached;
   }
 
@@ -347,9 +355,9 @@ export function analyzeQueryCost(
     return { cost: 0, allowed: true, fields: [] };
   }
 
-  // GraphiQL's schema-fetch query is fixed-size; charging per introspection
-  // field (or its fragment definitions) made every playground load over budget.
-  if (isPureIntrospectionDocument(document)) {
+  // GraphiQL's schema-fetch query is fixed-size; only exempt it when the caller
+  // explicitly allows introspection (dev playground). Production keeps full costing.
+  if (exemptIntrospection && isPureIntrospectionDocument(document)) {
     return { cost: 0, allowed: true, fields: [], document };
   }
 
@@ -394,7 +402,7 @@ export function analyzeQueryCost(
     oldCache = currentCache;
     currentCache = new Map();
   }
-  currentCache.set(normalized, result);
+  currentCache.set(cacheKey, result);
 
   return result;
 }

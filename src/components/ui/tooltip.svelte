@@ -44,6 +44,8 @@ reveal after position calculation prevents layout flash.
 		triggerClass?: string;
 		content?: Snippet;
 		children?: Snippet;
+		/** Allow pointer interaction inside the tooltip (auto-enabled when a `content` snippet is provided). */
+		interactive?: boolean;
 		role?: string | null;
 		tabindex?: number | string | null;
 		/** Never open (e.g. a thumbnail too small for the hint). */
@@ -58,11 +60,14 @@ reveal after position calculation prevents layout flash.
 		triggerClass,
 		content,
 		children,
+		interactive = false,
 		role = null,
 		tabindex = 0,
 		disabled = false,
 		...rest
 	}: Props = $props();
+
+	const isInteractive = $derived(interactive || Boolean(content));
 
 	let openByHover = $state(false);
 	let openByFocus = $state(false);
@@ -165,14 +170,22 @@ reveal after position calculation prevents layout flash.
 		return `left: ${floating.arrowX - half}px; top: ${floating.arrowY - half}px;`;
 	});
 
-	// Clear hover-opened tooltip when pointer moves outside trigger AND tooltip
-	// (keeps focus-opened tooltips open until blur or Escape).
+	// Clear tooltips when the pointer moves onto another element outside this trigger
+	// and tooltip. Hover-opened tooltips close on any outside element; focus-opened
+	// tooltips (e.g. dialog auto-focus on mount) close when the pointer moves onto
+	// another interactive control so they never linger over sibling buttons.
 	$effect(() => {
-		if (!openByHover) return;
+		if (!open) return;
 		const handler = (e: MouseEvent) => {
-			const target = e.target as Node | null;
-			if (target && !referenceEl?.contains(target) && !floatingEl?.contains(target)) {
-				openByHover = false;
+			const target = e.target as Element | null;
+			if (!target || referenceEl?.contains(target) || floatingEl?.contains(target)) return;
+			if (openByHover) openByHover = false;
+			if (
+				openByFocus &&
+				!isInteractive &&
+				target.closest('button, a, [role="tab"], input, select, textarea')
+			) {
+				openByFocus = false;
 			}
 		};
 		document.addEventListener('mouseover', handler, { capture: true });
@@ -277,6 +290,7 @@ reveal after position calculation prevents layout flash.
 				'z-300 overflow-visible rounded-(--admin-radius-input) px-2.5 py-1.5 text-xs font-medium shadow-xl fixed',
 				'bg-(--admin-bg-tooltip) text-(--admin-text-tooltip)',
 				'transition-opacity duration-150',
+				!isInteractive && 'pointer-events-none',
 				!floating.positionCalculated ? 'opacity-0' : 'opacity-100',
 				className
 			)}
