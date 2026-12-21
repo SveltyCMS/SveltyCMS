@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-15"
+updated: "2026-12-21"
 tags:
   - "security"
   - "threat-model"
@@ -52,6 +52,14 @@ when the rest of the surface is unchanged.
 > and `verify-prod-build-backdoor.ts --mode=deploy` fails the build gate if any
 > server chunk still reads either header. Session, authorization and the
 > secret-gated bypass rules are otherwise unchanged.
+
+> **Review 2026-12-21 (rate-limit cookie secret)** — the login page action and
+> `auth.remote.ts` now resolve the rate-limit cookie secret through
+> `src/utils/security/rate-limit-secret.ts`. Production fails closed when
+> `RATE_LIMIT_SECRET` is missing, shorter than 32 bytes, or identical to
+> `JWT_SECRET_KEY`; development keeps a deterministic local fallback instead of
+> the old `JWT_SECRET_KEY + "-ratelimit"` expression that could produce
+> `"undefined-ratelimit"`.
 
 ## STRIDE
 

@@ -372,7 +372,6 @@ const PUBLIC_ROUTE_CONTRACT: readonly PublicRouteExpectation[] = [
 
   // Unauthenticated API flows.
   { path: "/api/system/health", kind: "exact", reason: "liveness probe, read-only" },
-  { path: "/api/system/version", kind: "exact", reason: "version probe, read-only" },
   { path: "/api/user/login", kind: "exact", reason: "credential login (user alias)" },
   { path: "/api/user/2fa/verify", kind: "exact", reason: "second-factor submission (pre-session)" },
   { path: "/api/auth/login", kind: "exact", reason: "credential login" },
@@ -502,7 +501,6 @@ const PUBLIC_BRANCH_CONTRACT: readonly {
  */
 const PUBLIC_ROUTES_UMBRELLA: Record<string, string> = {
   "/api/auth": "umbrella for the login/logout/SSO paths declared above",
-  "/api/system": "umbrella for the health/version/prewarm paths declared above",
 };
 
 /**
@@ -630,9 +628,19 @@ const BOOTSTRAP_CONTRACT: readonly {
   },
   { literal: "/api/user/login", kind: "bootstrap-prefix", reason: "credential login alias" },
   {
-    literal: "/api/system",
+    literal: "/api/system/health",
     kind: "bootstrap-prefix",
-    reason: "health/version/prewarm probes used pre-login",
+    reason: "liveness probe; also a declared PUBLIC_EXACT_ROUTE",
+  },
+  {
+    literal: "/api/system/penalize-bounce",
+    kind: "bootstrap-prefix",
+    reason: "blue-green bounce landing route; public exact route",
+  },
+  {
+    literal: "/api/system/prewarm-route",
+    kind: "bootstrap-prefix",
+    reason: "cache prewarm probe used before login; public exact route",
   },
   {
     literal: "/api/debug",
@@ -674,10 +682,9 @@ const BOOTSTRAP_CONTRACT: readonly {
  * them for permissionless callers (asserted below).
  */
 const BOOTSTRAP_PREFIX_OVERMATCHES: Record<string, string> = {
-  "system-jobs": "alias of the system handler, matched by the /api/system prefix",
-  "system-settings": "alias of the settings handler, matched by the /api/system prefix",
-  "system-preferences": "alias of the preference handler, matched by the /api/system prefix",
-  "system-virtual-folder": "alias of the virtual-folder handler, matched by the /api/system prefix",
+  // Empty since bootstrap narrowed from the broad `/api/system` prefix to the
+  // three public probe paths. Keep the tripwire: any new broad prefix that
+  // captures sibling namespaces must be declared here.
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1214,6 +1221,16 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
       expect(isPublicRoute("/api/v1/token/some-token-id", false)).toBe(false);
     });
 
+    it("keeps the retired version probe out of public AND bootstrap classification", () => {
+      for (const path of ["/api/system/version", "/api/system/version/check"]) {
+        expect(isPublicRoute(path, false), `${path} must not be public`).toBe(false);
+        expect(isBootstrapRoute(path), `${path} must not be bootstrap`).toBe(false);
+      }
+      // The public probes stay bootstrap so they work during setup.
+      expect(isBootstrapRoute("/api/system/health")).toBe(true);
+      expect(isBootstrapRoute("/api/system/prewarm-route")).toBe(true);
+    });
+
     it("PUBLIC_ROUTES (docs surface) claims no undeclared /api path", () => {
       const claimedApiPaths = PUBLIC_ROUTES.filter((path) => path.startsWith("/api/"));
       expect(claimedApiPaths.length).toBeGreaterThan(20); // self-check: the export is populated
@@ -1287,7 +1304,7 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
       ).toEqual([]);
     });
 
-    it("declares the /api/system* prefix over-match and keeps the dispatcher gate on them", () => {
+    it("declares every bootstrap prefix that over-matches sibling namespaces", () => {
       const declaredPrefixes = BOOTSTRAP_CONTRACT.filter(
         (entry) => entry.kind === "bootstrap-prefix",
       ).map((entry) => entry.literal);

@@ -114,7 +114,6 @@ describe("handleSetup Middleware", () => {
       "/_app/immutable/chunks/index.js",
       "/static/logo.png",
       "/files/global/abc123/original/testthumb-abc123.png",
-      "/api/system/version",
       "/favicon.ico",
       "/health",
     ];
@@ -150,6 +149,14 @@ describe("handleSetup Middleware", () => {
         expectRedirect(response, 302, expected);
       });
     }
+
+    it("blocks /api/system/version during incomplete setup", async () => {
+      const event = createMockEvent("/api/system/version");
+      const response = await handleSetup({ event, resolve: mockResolve });
+      expect(response.status).toBe(503);
+      const data = await response.json();
+      expect(data.error).toContain("Setup incomplete");
+    });
 
     it("allows /.well-known/security.txt as a fast-bypass route", async () => {
       const event = createMockEvent("/.well-known/security.txt");

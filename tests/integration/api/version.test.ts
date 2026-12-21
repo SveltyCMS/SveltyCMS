@@ -44,19 +44,12 @@ beforeAll(async () => {
 });
 
 describe("Version API - GET /api/system/version", () => {
-  it("is a public read of the installed version", async () => {
-    // The bare endpoint is in the public exact-route allowlist (hook-utils.ts) and the
-    // installed version already ships to every page via publicEnv.PKG_VERSION, so it is
-    // deliberately unauthenticated. The GitHub-backed /version/check below is not.
+  it("requires authentication (no anonymous version disclosure)", async () => {
     const response = await safeFetch(`${BASE_URL}/api/system/version`, {
       headers: { Origin: BASE_URL },
     });
 
-    expect(response.status).toBe(200);
-
-    const body = await response.json();
-    expect(body.success).toBe(true);
-    expect(body.data.currentVersion).toMatch(/^\d+\.\d+\.\d+/);
+    expect(response.status).toBe(401);
   });
 
   it("should return the installed version in the success envelope", async () => {

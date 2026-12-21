@@ -156,7 +156,7 @@ git push origin next
 | Component                  | Path                                          | Role                                                                                                                                           |
 | -------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Version Service**        | `src/services/core/version-service.ts`        | Reads local version from `package.json`, checks GitHub Releases API for newer versions                                                         |
-| **Version Handler**        | `src/routes/api/[...path]/handlers/system.ts` | REST endpoints `/api/system/version` (public: installed version) and `/api/system/version/check` (authenticated: update check)                 |
+| **Version Handler**        | `src/routes/api/[...path]/handlers/system.ts` | REST endpoints `/api/system/version` (authenticated: installed version) and `/api/system/version/check` (authenticated: update check)          |
 | **VersionCheck Component** | `src/components/version-check.svelte`         | Admin UI badge — displays current version; the badge background carries the status (primary / warning / surface / error)                       |
 | **Version Tests**          | `tests/unit/api/version.test.ts`              | Unit tests for `compareVersions` (SemVer incl. prerelease precedence) and `checkForUpdates` — these import the real implementation, not a copy |
 | **Auto Release**           | `.github/workflows/auto-release.yaml`         | CI pass on `main` (or manual `v*` tag push / dispatch) → tag, GitHub Release, npm publish                                                      |
@@ -225,9 +225,10 @@ The `VersionCheck` component (`src/components/version-check.svelte`) appears in 
 
 The update check is **authenticated by design** (`system:read` via the fail-closed dispatcher, pinned by
 `tests/integration/api/version.test.ts` → _"should require authentication"_): the endpoint performs an outbound
-GitHub lookup, so an anonymous caller must not be able to trigger it. The installed version keeps its own public
-endpoint (`/api/system/version`). `/setup` mounts the badge before a session exists, so the component does not call
-the endpoint at all and presents the installed version in the brand-green (`primary`) colour with **no** status
+GitHub lookup, so an anonymous caller must not be able to trigger it. The bare installed-version endpoint
+(`/api/system/version`) is authenticated too, so anonymous callers cannot fingerprint the exact release. `/setup`
+mounts the badge before a session exists, so the component does not call the endpoint at all and presents the
+installed version in the brand-green (`primary`) colour with **no** status
 dot and **no** error alert — a pre-auth request could only answer 401, and a grey "unavailable" badge described
 the check rather than the version. `/login` keeps a fixed neutral transparent pill that never repaints (status colour, dots included, are gone there), and the authenticated surfaces
 (sidebar, config) keep the real check (`src/components/version-check.svelte`).

@@ -30,6 +30,9 @@ pipeline — a change there fails the gate even when the rest of the surface is
 unchanged.
 
 > **Review 2026-12-21** — current state of the public/anonymous read lane.
+> `/api/system/version` is no longer in the public exact-route allowlist (401
+> anonymously); the health fast lane returns only `status`, `overallStatus` and
+> `ready`, with diagnostics behind the test secret.
 > `handle-api-requests.ts` admits the ephemeral guest actor only for published
 > public reads: GET/HEAD collection list and point reads with allowlisted query
 > parameters (`limit`, `page`, `sortField`, `sortDirection`, `filter`, `locale`,

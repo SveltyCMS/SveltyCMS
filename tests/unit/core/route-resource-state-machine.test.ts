@@ -42,24 +42,21 @@ describe("RouteResourceStateMachine", () => {
     for (let i = 0; i < 10000; i++) {
       stateMachine.classifyRouteSpec("/mediagallery/view");
     }
-    // Take the best of three passes: a single pass can be stretched by a
-    // scheduler hiccup on a shared runner (114ms observed against a 100ms
-    // budget) while the underlying per-call cost stays in the nanoseconds.
-    // A real regression slows every pass, so the minimum still catches it.
-    let elapsed = Number.POSITIVE_INFINITY;
+    // Measure process CPU time instead of wall-clock time: parallel test files
+    // can deschedule this loop even though the classification work is unchanged.
+    // Best-of-three still filters one-off GC/JIT noise; 250ms of CPU for 100k
+    // calls leaves headroom for shared runners while an order-of-magnitude
+    // regression still fails (the microsecond contract is < 2.5us per call).
+    let cpuMs = Number.POSITIVE_INFINITY;
     for (let pass = 0; pass < 3; pass++) {
-      const start = performance.now();
+      const start = process.cpuUsage();
       for (let i = 0; i < 100000; i++) {
         stateMachine.classifyRouteSpec("/mediagallery/view");
       }
-      elapsed = Math.min(elapsed, performance.now() - start);
+      const used = process.cpuUsage(start);
+      cpuMs = Math.min(cpuMs, (used.user + used.system) / 1000);
     }
-    // CI runners are shared/virtualized — allow a generous multiplier so the
-    // microsecond-latency contract is not flaky under load. Best-of-three still
-    // measured 107ms on a busy runner (local runs stay ~2ms), so 250ms leaves
-    // headroom while an order-of-magnitude regression still fails.
-    const limit = process.env.CI === "true" ? 250 : 50;
-    expect(elapsed).toBeLessThan(limit);
+    expect(cpuMs).toBeLessThan(250);
   });
 });
 

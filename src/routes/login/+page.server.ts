@@ -22,6 +22,7 @@ import {
 } from "@src/databases/auth/google-auth";
 import { auth, dbInitPromise } from "@src/databases/db";
 import { readSessionCookie } from "@utils/security/session-cookie";
+import { resolveRateLimitSecret } from "@utils/security/rate-limit-secret";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
 import { isRedirect, type Actions, fail, redirect } from "@sveltejs/kit";
@@ -62,18 +63,21 @@ const AUTH_SERVICE_TIMEOUT_MS = 10_000;
 const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 const DB_HEALTH_CACHE_TTL_MS = 30_000;
 
-const rateLimitSecret = process.env.RATE_LIMIT_SECRET || process.env.JWT_SECRET_KEY + "-ratelimit";
+let limiterInstance: RateLimiter | undefined;
 
-const limiter = new RateLimiter({
-  IP: [10, "m"],
-  IPUA: [10, "m"],
-  cookie: {
-    name: "ratelimit",
-    secret: rateLimitSecret,
-    rate: [10, "m"],
-    preflight: true,
-  },
-});
+function getLimiter(): RateLimiter {
+  limiterInstance ??= new RateLimiter({
+    IP: [10, "m"],
+    IPUA: [10, "m"],
+    cookie: {
+      name: "ratelimit",
+      secret: resolveRateLimitSecret(),
+      rate: [10, "m"],
+      preflight: true,
+    },
+  });
+  return limiterInstance;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -302,8 +306,8 @@ export const load: PageServerLoad = async ({
       throw redirect(302, returnTo);
     }
 
-    if ((limiter as any).cookieLimiter?.preflight) {
-      await (limiter as any).cookieLimiter.preflight({ request, cookies } as any);
+    if ((getLimiter() as any).cookieLimiter?.preflight) {
+      await (getLimiter() as any).cookieLimiter.preflight({ request, cookies } as any);
     }
 
     // Magic Link Verification
@@ -600,7 +604,7 @@ export const actions: Actions = {
   prefetch: async () => prefetchFn(),
 
   signInOAuth: async (event) => {
-    if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
+    if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
       event.setHeaders({ "Retry-After": "60" });
       return fail(429, { message: "Too many requests." });
     }
@@ -610,7 +614,7 @@ export const actions: Actions = {
   },
 
   signInOAuthGithub: async (event) => {
-    if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
+    if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
       event.setHeaders({ "Retry-After": "60" });
       return fail(429, { message: "Too many requests." });
     }

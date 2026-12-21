@@ -8,12 +8,13 @@
  *
  * Tests:
  * - Base security headers (X-Frame-Options, nosniff, Referrer-Policy, …)
+ * - Upstream stack-fingerprinting headers (`X-Powered-By`, `Server`) stripped
  * - Permissions-Policy lockdown values
  * - Strict-Transport-Security (HSTS) only when isHttps
  * - Cross-origin isolation (COOP/COEP/CORP) on API routes
  * - Email-preview COEP relaxation (sandboxed template iframe) and the logo asset CORP
  * - CSP variants: page (preserves SvelteKit), /api/, /api/graphql
- * - CORS: Vary: Origin on API routes
+ * - CORS: Vary: Origin on API routes; no Access-Control-* for disallowed origins
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -37,6 +38,22 @@ function headersFor(
 
 describe("applyAllSecurityHeaders", () => {
   describe("Base security headers", () => {
+    it("strips upstream stack-fingerprinting headers", () => {
+      const h = headersFor("/dashboard", {
+        preexisting: [
+          ["X-Powered-By", "Phusion Passenger(R) 6.2.2"],
+          ["Server", "nginx"],
+        ],
+      });
+      expect(h.get("X-Powered-By")).toBeNull();
+      expect(h.get("Server")).toBeNull();
+    });
+
+    it("omits Access-Control-Allow-Origin for disallowed origins (never echoes null)", () => {
+      const h = headersFor("/api/system/version", { origin: "https://evil.example" });
+      expect(h.get("Access-Control-Allow-Origin")).toBeNull();
+    });
+
     it("sets X-Frame-Options: DENY", () => {
       expect(headersFor("/dashboard").get("X-Frame-Options")).toBe("DENY");
     });

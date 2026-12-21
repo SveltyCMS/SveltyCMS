@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:rocket-launch"
 author: "SveltyCMS Team"
 created: "2025-10-30"
-updated: "2026-11-29"
+updated: "2026-12-21"
 tags:
   - "production"
   - "deployment"
@@ -84,6 +84,7 @@ server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
     server_name your-domain.com;
+    server_tokens off;
 
     # SSL Configuration
     ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
@@ -94,12 +95,13 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 10m;
 
-    # Security Headers (defense in depth)
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header X-XSS-Protection "1; mode=block" always;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+    # Security headers are owned by SveltyCMS (applyAllSecurityHeaders): CSP,
+    # X-Frame-Options, X-Content-Type-Options, Referrer-Policy, HSTS. Do NOT
+    # add them here too — duplicated headers (e.g. two CSPs or
+    # X-Frame-Options DENY + SAMEORIGIN) are ambiguous and hard to audit.
+    # Hide the upstream framework banner; with Passenger also set
+    # `passenger_show_version_in_header off;` in the http/server block.
+    proxy_hide_header X-Powered-By;
 
     # Root directory
     root /var/www/sveltycms/build/client;

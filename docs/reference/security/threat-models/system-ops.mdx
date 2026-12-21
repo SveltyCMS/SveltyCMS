@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-20"
+updated: "2026-12-21"
 tags:
   - "security"
   - "threat-model"
@@ -90,6 +90,18 @@ a change there fails the gate even when a supporting endpoint changes.
 > every server chunk for `.get(...)` / `getHeader(ctx, ...)` reads of
 > `x-tenant-id` or `x-test-tenant-id` and fails if one remains; outgoing
 > `X-Tenant-ID` headers set by API clients are unaffected.
+
+> **Review 2026-12-21 (fingerprint hardening)** — anonymous `GET /health` and
+> `GET /api/system/health` now return liveness/readiness only (`status`,
+> `overallStatus`, `ready`); uptime, database connection state, DB engine type and
+> timestamp moved behind the diagnostics test secret. `GET /api/system/version`
+> was removed from the public exact-route allowlist and requires authentication.
+> `handle-security-headers.ts` strips upstream `X-Powered-By`/`Server` banners;
+> disallowed CORS origins receive no `Access-Control-Allow-*` headers (never a
+> literal `null` origin). The nginx deployment guide no longer duplicates
+> app-owned security headers and documents `server_tokens off` plus
+> `proxy_hide_header X-Powered-By` (and Passenger's
+> `passenger_show_version_in_header off`).
 
 ## STRIDE
 

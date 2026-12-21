@@ -499,8 +499,7 @@ describe("Security Utils Baseline — pure per-request modules", () => {
     expect(allowed?.["Access-Control-Allow-Credentials"]).toBe("true");
 
     const disallowed = getCorsHeaders("https://evil.example.com", true);
-    expect(disallowed?.["Access-Control-Allow-Origin"]).toBe("null");
-    expect(disallowed?.["Access-Control-Allow-Methods"]).toBe("");
+    expect(disallowed).toBeNull();
 
     expect(getCorsHeaders(null, true)).toBeNull();
 

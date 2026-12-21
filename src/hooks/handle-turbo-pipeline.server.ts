@@ -117,10 +117,6 @@ const logRequest = (event: RequestEvent, duration: number, status: number) => {
   logger.debug(`[Turbo] ${method} ${path} (${status}) - ${duration.toFixed(2)}ms [ID:${id}]`);
 };
 
-let turboHealthUptimeAt = -1;
-let turboHealthUptimeStr = "0";
-let turboHealthDbType = "";
-let turboHealthDbTypeJson = '"unknown"';
 let turboHealthState = "";
 let turboHealthStateJson = '"SETUP"';
 
@@ -176,7 +172,6 @@ function isSetupPath(pathname: string): boolean {
  * Builds a health-check response (de-duplicated from test bypass and regular paths).
  */
 function buildHealthResponse(
-  db: DatabaseAdapter | null,
   searchParams: URLSearchParams,
   providedTestSecret: string | null,
 ): Response {
@@ -212,22 +207,14 @@ function buildHealthResponse(
   const ready = isSystemReady();
 
   if (!diagnosticsEnabled) {
-    const now = Date.now();
-    if (turboHealthUptimeAt < 0 || now - turboHealthUptimeAt >= 200) {
-      turboHealthUptimeAt = now;
-      turboHealthUptimeStr = String(Math.round(process.uptime() * 1000) / 1000);
-    }
-    const rawDbType = DB_TYPE || "unknown";
-    if (rawDbType !== turboHealthDbType) {
-      turboHealthDbType = rawDbType;
-      turboHealthDbTypeJson = JSON.stringify(rawDbType);
-    }
     const rawState = String(overallState);
     if (rawState !== turboHealthState) {
       turboHealthState = rawState;
       turboHealthStateJson = JSON.stringify(rawState);
     }
-    const fastBody = `{"status":"${ready ? "healthy" : "initializing"}","overallStatus":${turboHealthStateJson},"ready":${ready},"database":${!!db},"timestamp":${now},"uptime":${turboHealthUptimeStr},"dbType":${turboHealthDbTypeJson}}`;
+    // Minimal liveness payload: no uptime, DB engine, connection state or
+    // version details for anonymous callers.
+    const fastBody = `{"status":"${ready ? "healthy" : "initializing"}","overallStatus":${turboHealthStateJson},"ready":${ready}}`;
     return new Response(fastBody, { status: 200, headers: healthHeaders });
   }
 
@@ -235,10 +222,6 @@ function buildHealthResponse(
     status: ready ? "healthy" : "initializing",
     overallStatus: overallState,
     ready,
-    database: !!db,
-    timestamp: Date.now(),
-    uptime: process.uptime(),
-    dbType: DB_TYPE || "unknown",
   };
 
   // Everything below is diagnostics-only: the fast branch above already returned.
@@ -373,11 +356,6 @@ async function getCorsHeadersInline(
 // 🛡️ The test-mode flag comes from `hook-utils` (single source of truth): it is
 // production-gated on a non-empty TEST_API_SECRET or ALLOW_TEST_MODE_IN_PROD=true.
 const IS_PROD_ENV = typeof process !== "undefined" && process.env?.NODE_ENV === "production";
-const DB_TYPE =
-  typeof globalThis !== "undefined"
-    ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-        ?.DB_TYPE
-    : "unknown";
 const IS_STRICT_SETUP_CHECK =
   typeof globalThis !== "undefined" &&
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
@@ -481,11 +459,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         /* ignore */
       }
     }
-    return buildHealthResponse(
-      cachedDbAdapter,
-      event.url.searchParams,
-      event.request.headers.get("x-test-secret"),
-    );
+    return buildHealthResponse(event.url.searchParams, event.request.headers.get("x-test-secret"));
   }
 
   // ── 0b. TERMINAL TEST BYPASS ──────────────────────────────────────────

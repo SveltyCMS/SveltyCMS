@@ -127,7 +127,7 @@ Send emails directly via the API using the system mail service.
 
 ### Version Check
 
-Checks for available updates. **Authenticated** (unlike the public `/api/system/version`).
+Checks for available updates. **Authenticated**, like the installed-version endpoint `GET /api/system/version` (exact version is no longer disclosed to anonymous callers).
 
 **Endpoint**: `GET /api/version-check` — dispatcher alias of `GET /api/system/version/check`.
 

@@ -97,19 +97,18 @@ describe("cors-utils — shared constants and single-slot memo", () => {
     expect(headers?.["Access-Control-Allow-Credentials"]).toBe("true");
   });
 
-  it("returns restrictive headers for disallowed origins and stays consistent across repeats", () => {
+  it("omits CORS headers for disallowed origins and never echoes null", () => {
     const a = getCorsHeaders("https://evil.example.com", true);
     const b = getCorsHeaders("https://evil.example.com", true);
-    expect(a?.["Access-Control-Allow-Origin"]).toBe("null");
-    expect(a?.["Access-Control-Allow-Methods"]).toBe("");
-    expect(b).toEqual(a);
+    expect(a).toBeNull();
+    expect(b).toBeNull();
   });
 
   it("does not leak a cached allowed origin to a disallowed one", () => {
     const allowed = getCorsHeaders("http://localhost:5173", true);
     expect(allowed?.["Access-Control-Allow-Origin"]).toBe("http://localhost:5173");
     const disallowed = getCorsHeaders("https://evil.example.com", true);
-    expect(disallowed?.["Access-Control-Allow-Origin"]).toBe("null");
+    expect(disallowed).toBeNull();
     const again = getCorsHeaders("http://localhost:5173", true);
     expect(again?.["Access-Control-Allow-Origin"]).toBe("http://localhost:5173");
   });

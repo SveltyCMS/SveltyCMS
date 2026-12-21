@@ -249,15 +249,9 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
         });
         expect(res.status).toBe(200);
         const body = (await res.json()) as Record<string, unknown>;
-        expect(Object.keys(body).sort()).toEqual([
-          "database",
-          "dbType",
-          "overallStatus",
-          "ready",
-          "status",
-          "timestamp",
-          "uptime",
-        ]);
+        // Anonymous/fast health: liveness and readiness only — no uptime, DB
+        // connection state, engine type or timestamp disclosure.
+        expect(Object.keys(body).sort()).toEqual(["overallStatus", "ready", "status"]);
         expect(body.memory).toBeUndefined();
         expect(body.hardware).toBeUndefined();
         expect(body.hooks).toBeUndefined();

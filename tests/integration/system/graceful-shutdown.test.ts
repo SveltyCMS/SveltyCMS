@@ -43,12 +43,14 @@ describe("System Graceful Shutdown & Lifecycle Resilience (Integration)", () => 
     const body = (await res.json()) as {
       status?: string;
       overallStatus?: string;
-      database?: string;
-      data?: { status?: string; overallStatus?: string; database?: string };
+      data?: { status?: string; overallStatus?: string };
     };
     const payload = body.data ?? body;
     expect(payload.status).toBe("healthy");
-    expect(payload.database).toBe("connected");
+    // Public health must not disclose DB engine/connection state or uptime.
+    expect(payload).not.toHaveProperty("database");
+    expect(payload).not.toHaveProperty("dbType");
+    expect(payload).not.toHaveProperty("uptime");
   });
 
   it("completes concurrent in-flight authenticated requests without dropping responses", async () => {
@@ -74,11 +76,7 @@ describe("System Graceful Shutdown & Lifecycle Resilience (Integration)", () => 
 
     const healthAfter = await authGet("/api/system/health", freshCookie);
     expect(healthAfter.status).toBe(200);
-    const payload = (healthAfter.body?.data ?? healthAfter.body) as {
-      status?: string;
-      database?: string;
-    };
+    const payload = (healthAfter.body?.data ?? healthAfter.body) as { status?: string };
     expect(payload.status).toBe("healthy");
-    expect(payload.database).toBe("connected");
   });
 });

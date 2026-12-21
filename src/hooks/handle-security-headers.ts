@@ -155,6 +155,12 @@ export function applyAllSecurityHeaders(
   const isPageRoute = !isApi;
   const svelteKitCsp = isPageRoute ? headers.get("Content-Security-Policy") : null;
 
+  // Stack fingerprinting: drop framework/runtime banners inherited from an
+  // upstream proxy or adapter. The nginx/Passenger layer is handled in docs
+  // (server_tokens off, proxy_hide_header X-Powered-By).
+  headers.delete("X-Powered-By");
+  headers.delete("Server");
+
   const staticPairs = isApi ? PRECOMPILED_API_STATIC_HEADERS : PRECOMPILED_PAGE_STATIC_HEADERS;
   for (let i = 0; i < staticPairs.length; i++) {
     const pair = staticPairs[i];

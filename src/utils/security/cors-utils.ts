@@ -23,17 +23,6 @@ const PRODUCTION_ALLOWED_ORIGINS = [
     .filter(Boolean) || []),
 ];
 
-/**
- * Restrictive CORS response for disallowed origins — precomputed once.
- * Every consumer only reads the returned object (see handle-security-headers),
- * so sharing one instance across calls is safe.
- */
-const RESTRICTIVE_CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "null",
-  "Access-Control-Allow-Methods": "",
-  "Access-Control-Allow-Headers": "",
-};
-
 // Single-slot memo for the last allowed origin: repeated requests from the
 // same browser origin (the common case) skip both the origin check and the
 // per-call headers-object allocation. Scalar state — bounded, no growth.
@@ -78,8 +67,10 @@ export function getCorsHeaders(
   }
 
   if (!isAllowedOrigin(origin)) {
-    // Return restrictive CORS — blocks cross-origin requests from unknown origins
-    return RESTRICTIVE_CORS_HEADERS;
+    // No Access-Control-Allow-* headers at all: the browser blocks the
+    // cross-origin read without us ever echoing a literal "null" origin
+    // (which sandboxed/data: contexts can also send).
+    return null;
   }
 
   const headers: Record<string, string> = {

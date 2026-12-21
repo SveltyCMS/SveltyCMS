@@ -210,7 +210,6 @@ const PUBLIC_EXACT_ROUTES = new Set([
   "/setup",
   "/share",
   "/api/system/health",
-  "/api/system/version",
   "/api/user/login",
   "/api/user/2fa/verify",
   "/api/auth/login",
@@ -274,7 +273,6 @@ export const PUBLIC_ROUTES: readonly string[] = [
   ...PUBLIC_EXACT_ROUTES,
   ...PUBLIC_PREFIX_ROUTES,
   "/api/auth",
-  "/api/system",
   "/register",
   "/login",
   "/setup",
@@ -779,7 +777,12 @@ export function isBootstrapRoute(pathname: string): boolean {
     return true;
 
   if (
-    pathname.startsWith("/api/system") ||
+    // Only the public system probes are bootstrap. The old broad
+    // `/api/system` prefix also classified admin endpoints (including the
+    // retired anonymous version probe) as public before the dispatcher gate.
+    pathname === "/api/system/health" ||
+    pathname === "/api/system/penalize-bounce" ||
+    pathname === "/api/system/prewarm-route" ||
     pathname.startsWith("/api/debug") ||
     pathname.startsWith("/api/testing") ||
     pathname.startsWith("/api/settings/public") ||
