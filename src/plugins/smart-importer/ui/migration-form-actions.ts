@@ -158,6 +158,9 @@ export function postDetectAction(formData: FormData) {
       action?: string;
     }>;
     contentTypes?: string[];
+    contentTypeCounts?: Record<string, number>;
+    mediaCount?: number;
+    skippedCount?: number;
     suggestedTargetCollection?: string;
     license?: { tier?: string };
     licenseBlocked?: boolean;

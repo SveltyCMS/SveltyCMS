@@ -28,6 +28,7 @@ import {
 import { getKnownMappingsForFormat } from "@plugins/smart-importer/known-mappings";
 import { detectCsv } from "@plugins/smart-importer/csv-detect";
 import { detectJsonFormat } from "@plugins/smart-importer/json-detect";
+import { detectWordPressContentTypes } from "@plugins/smart-importer/parsers/wordpress";
 import {
   inferTargetCollectionFromMigration,
   resolveTargetCollection,
@@ -90,6 +91,9 @@ export const actions = {
       let contentTypes: string[] = [];
       let fieldMappings = getKnownMappingsForFormat(format);
       let estimatedCount = 0;
+      let contentTypeCounts: Record<string, number> = {};
+      let mediaCount = 0;
+      let skippedCount = 0;
 
       // ── Format Detection ──
       if (
@@ -100,11 +104,14 @@ export const actions = {
         ext === "wxr"
       ) {
         format = "wordpress";
-        estimatedCount = (text.match(/<item>/g) || []).length;
-        const typeMatch = text.match(/<wp:post_type>(\w+)<\/wp:post_type>/g);
-        contentTypes = typeMatch
-          ? [...new Set(Array.from(typeMatch, (m) => m.replace(/<\/?wp:post_type>/g, "")))]
-          : ["post"];
+        const detected = detectWordPressContentTypes(text);
+        contentTypes = detected.contentTypes.map((entry) => entry.type);
+        contentTypeCounts = Object.fromEntries(
+          detected.contentTypes.map((entry) => [entry.type, entry.count]),
+        );
+        estimatedCount = detected.entryCount;
+        mediaCount = detected.mediaCount;
+        skippedCount = detected.skippedCount;
         fieldMappings = getKnownMappingsForFormat("wordpress");
         const productOnly =
           contentTypes.includes("product") &&
@@ -113,6 +120,8 @@ export const actions = {
           format = "woocommerce";
           fieldMappings = getKnownMappingsForFormat("woocommerce");
           contentTypes = contentTypes.filter((t) => t === "product" || t === "product_variation");
+          // Variations are nested on their parent product, not imported as entries.
+          estimatedCount = contentTypeCounts["product"] ?? 0;
         }
       } else if (header.includes('"regular_price"') || header.includes('"type":"variable"')) {
         format = "woocommerce";
@@ -231,6 +240,9 @@ export const actions = {
         estimatedCount,
         fieldMappings,
         contentTypes: normalizedContentTypes,
+        contentTypeCounts,
+        mediaCount,
+        skippedCount,
         suggestedTargetCollection,
         fileName: file.name,
         fileSize: file.size,

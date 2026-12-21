@@ -246,3 +246,110 @@ describe("WordPress WXR full-file regression", () => {
     expect(envelope!.entries[0].createdAt).toBe("2024-01-01 12:00:00");
   });
 });
+
+// ============================================================================
+// Content-type detection (CDATA) and attachment handling
+// ============================================================================
+
+/**
+ * Export shaped like a real WordPress download: every value wrapped in CDATA,
+ * attachments among the items and one navigation menu entry.
+ * Two posts (11 with featured image 101), one page (13), two attachments
+ * (101, 102) and a nav_menu_item (90).
+ */
+const CDATA_WXR = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/">
+<channel>
+  <item>
+    <title><![CDATA[First Post]]></title>
+    <wp:post_id><![CDATA[11]]></wp:post_id>
+    <wp:post_name><![CDATA[first-post]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-01 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>First body.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[101]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+  <item>
+    <title><![CDATA[Second Post]]></title>
+    <wp:post_id><![CDATA[12]]></wp:post_id>
+    <wp:post_name><![CDATA[second-post]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-02 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>Second body.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title><![CDATA[Landing Page]]></title>
+    <wp:post_id><![CDATA[13]]></wp:post_id>
+    <wp:post_name><![CDATA[landing-page]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[page]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-03 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>Landing page body.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title><![CDATA[Hero Image]]></title>
+    <wp:post_id><![CDATA[101]]></wp:post_id>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.com/wp-content/uploads/hero.jpg]]></wp:attachment_url>
+  </item>
+  <item>
+    <title><![CDATA[Unused Image]]></title>
+    <wp:post_id><![CDATA[102]]></wp:post_id>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.com/wp-content/uploads/unused.jpg]]></wp:attachment_url>
+  </item>
+  <item>
+    <title><![CDATA[Home]]></title>
+    <wp:post_id><![CDATA[90]]></wp:post_id>
+    <wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+  </item>
+</channel>
+</rss>`;
+
+describe("WordPress WXR content-type detection", () => {
+  it("reads CDATA-wrapped post types and reports media + skipped items separately", async () => {
+    const { detectWordPressContentTypes } =
+      await import("@plugins/smart-importer/parsers/wordpress");
+
+    const detection = detectWordPressContentTypes(CDATA_WXR);
+    expect(detection.contentTypes).toEqual([
+      { type: "post", count: 2 },
+      { type: "page", count: 1 },
+    ]);
+    expect(detection.entryCount).toBe(3);
+    expect(detection.mediaCount).toBe(2);
+    expect(detection.skippedCount).toBe(1);
+  });
+});
+
+describe("WordPress WXR attachment handling", () => {
+  it("never turns an attachment into an entry but still resolves the featured image", async () => {
+    const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+
+    const envelope = parseWordPressWXR(CDATA_WXR, "txn_wxr_cdata_attachments");
+    expect(envelope).not.toBeNull();
+    expect(envelope!.entries.map((entry) => entry.slug)).toEqual([
+      "first-post",
+      "second-post",
+      "landing-page",
+    ]);
+    expect(envelope!.entries.some((entry) => entry.rawCustomFields.type === "attachment")).toBe(
+      false,
+    );
+
+    const first = envelope!.entries.find((entry) => entry.slug === "first-post");
+    expect(first).toBeDefined();
+    expect(first!.assetsToMirror).toHaveLength(1);
+    expect(first!.assetsToMirror[0]).toMatchObject({
+      externalUrl: "https://example.com/wp-content/uploads/hero.jpg",
+      originalId: "101",
+      fieldTarget: "featuredImage",
+      altText: "Hero Image",
+    });
+  });
+});

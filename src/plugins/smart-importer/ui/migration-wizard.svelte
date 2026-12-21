@@ -67,6 +67,9 @@
 	// Selection state
 	let selectedContentTypes = $state<Set<string>>(new Set());
 	let availableContentTypes = $state<string[]>([]);
+	let contentTypeCounts = $state<Record<string, number>>({});
+	let mediaCount = $state(0);
+	let skippedCount = $state(0);
 
 	// Import progress (SSE)
 	let importPhase = $state('');
@@ -153,6 +156,9 @@
 				fieldMappings = data.fieldMappings || [];
 				availableContentTypes = data.contentTypes || [];
 				selectedContentTypes = new Set(availableContentTypes);
+				contentTypeCounts = data.contentTypeCounts || {};
+				mediaCount = data.mediaCount || 0;
+				skippedCount = data.skippedCount || 0;
 				if (data.suggestedTargetCollection) {
 					targetCollection = data.suggestedTargetCollection;
 				} else {
@@ -173,6 +179,12 @@
 	function clearFile() {
 		file = null;
 		detectedFormat = '';
+		estimatedCount = 0;
+		availableContentTypes = [];
+		selectedContentTypes = new Set();
+		contentTypeCounts = {};
+		mediaCount = 0;
+		skippedCount = 0;
 		step = 1;
 		fieldMappings = [];
 	}
@@ -709,10 +721,29 @@
 													aria-pressed={selectedContentTypes.has(ct)}
 													aria-label="Toggle {ct}"
 												>
-													{ct}
+													{ct}{#if contentTypeCounts[ct] !== undefined}
+														<span class="opacity-70">({formatNumber(contentTypeCounts[ct])})</span>
+													{/if}
 												</button>
 											{/each}
 										</div>
+										{#if mediaCount > 0 || skippedCount > 0}
+											<p
+												class="mt-2 text-xs text-(--admin-text-muted)"
+												data-testid="migration-skipped-items"
+											>
+												{[
+													mediaCount > 0
+														? `${formatNumber(mediaCount)} attachment${mediaCount === 1 ? '' : 's'} handled as media, not content`
+														: '',
+													skippedCount > 0
+														? `${formatNumber(skippedCount)} navigation item${skippedCount === 1 ? '' : 's'} skipped`
+														: ''
+												]
+													.filter(Boolean)
+													.join(' · ')}
+											</p>
+										{/if}
 									</div>
 								{/if}
 

@@ -50,6 +50,69 @@ function assertCompleteWXR(xmlText: string): void {
 }
 
 // ============================================================================
+// Content Type Detection
+// ============================================================================
+
+/** Matches every `<item>` block; tolerates attributes on the opening tag. */
+function wxrItemRegex(): RegExp {
+  return /<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/g;
+}
+
+/** Post types that become media sources instead of content entries. */
+const WXR_MEDIA_POST_TYPE = "attachment";
+
+/** Post types the parser drops entirely (e.g. WordPress navigation menus). */
+const WXR_SKIPPED_POST_TYPES = new Set(["nav_menu_item"]);
+
+export interface WordPressContentTypeCount {
+  type: string;
+  count: number;
+}
+
+export interface WordPressDetection {
+  /** Importable entry types, most frequent first. */
+  contentTypes: WordPressContentTypeCount[];
+  /** Total importable entries (sum of `contentTypes[].count`). */
+  entryCount: number;
+  /** Attachment items: media sources for referenced images, never entries. */
+  mediaCount: number;
+  /** Items the parser drops (e.g. navigation menu entries). */
+  skippedCount: number;
+}
+
+/**
+ * Counts the content types of a WXR export without building the entries.
+ * Reads `<wp:post_type>` through the same CDATA-aware extractor as the parser:
+ * WordPress wraps most values in `<![CDATA[...]]>`, which a plain-text match
+ * misses and silently reports as "post" for the whole export.
+ */
+export function detectWordPressContentTypes(xmlText: string): WordPressDetection {
+  const counts = new Map<string, number>();
+  let mediaCount = 0;
+  let skippedCount = 0;
+
+  const itemRegex = wxrItemRegex();
+  let itemMatch: RegExpExecArray | null;
+  while ((itemMatch = itemRegex.exec(xmlText)) !== null) {
+    const postType = extractCData(itemMatch[1], "wp:post_type") || "post";
+    if (postType === WXR_MEDIA_POST_TYPE) {
+      mediaCount++;
+    } else if (WXR_SKIPPED_POST_TYPES.has(postType)) {
+      skippedCount++;
+    } else {
+      counts.set(postType, (counts.get(postType) ?? 0) + 1);
+    }
+  }
+
+  const contentTypes = [...counts.entries()]
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+  const entryCount = contentTypes.reduce((sum, entry) => sum + entry.count, 0);
+
+  return { contentTypes, entryCount, mediaCount, skippedCount };
+}
+
+// ============================================================================
 // Main WXR Parser
 // ============================================================================
 
@@ -99,17 +162,19 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
     }
 
     // ── Parse items (posts, pages, attachments, custom post types) ──
-    const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+    const itemRegex = wxrItemRegex();
     let itemMatch: RegExpExecArray | null;
     let itemIndex = 0;
+    let itemsSeen = 0;
     const seenFallbackIds = new Map<string, number>();
 
     while ((itemMatch = itemRegex.exec(xmlText)) !== null) {
+      itemsSeen++;
       const itemXml = itemMatch[1];
       const postType = extractCData(itemXml, "wp:post_type") || "post";
 
       // Skip navigation menu items
-      if (postType === "nav_menu_item") continue;
+      if (WXR_SKIPPED_POST_TYPES.has(postType)) continue;
       itemIndex++;
 
       const title = decodeHtmlEntities(extractTag(itemXml, "title") || "Untitled");
@@ -277,8 +342,8 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
         entry.ecommerce = buildWooCommerceEcommerce(entry.rawCustomFields);
       }
 
-      // ── Handle attachments (media items) ──
-      if (postType === "attachment") {
+      // ── Attachments are media sources, never content entries ──
+      if (postType === WXR_MEDIA_POST_TYPE) {
         const attUrl = extractCData(itemXml, "wp:attachment_url");
         const attTitle = extractTag(itemXml, "title") || "";
         if (attUrl) {
@@ -288,8 +353,7 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
             alt: extractExcerpt(itemXml) || attTitle,
           });
         }
-        // Don't add attachments as entries unless explicitly requested
-        // They're referenced via _thumbnail_id from posts
+        continue;
       }
 
       // ── Detect content format ──
@@ -300,10 +364,10 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
       entries.push(entry);
     }
 
-    // `<item>` markup that produced no entries means the payload was cut off
-    // mid-item or the document is not a WXR export. Fail instead of importing
+    // `<item>` markup that never yielded an item block means the payload was cut
+    // off mid-item or the document is not a WXR export. Fail instead of importing
     // an empty/partial result.
-    if (entries.length === 0 && /<item[\s>/]/.test(xmlText)) {
+    if (itemsSeen === 0 && /<item[\s>/]/.test(xmlText)) {
       throw new WXRParseError();
     }
 
