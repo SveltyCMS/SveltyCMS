@@ -145,6 +145,17 @@ describe("findBrokenDocReferences", () => {
     expect(find(root, ["docs/guides/placeholders.mdx"])).toEqual([]);
   });
 
+  it("skips the generated typegen output path", () => {
+    const root = createRoot();
+    writeFixture(
+      root,
+      "docs/guides/generated-types.mdx",
+      "`src/types/sveltycms-types.ts` is written by bun run typegen and never committed.\n",
+    );
+
+    expect(find(root, ["docs/guides/generated-types.mdx"])).toEqual([]);
+  });
+
   it("accepts .mdx and .md fallbacks for docs references", () => {
     const root = createRoot();
     writeFixture(root, "docs/foo.mdx", "# Foo\n");

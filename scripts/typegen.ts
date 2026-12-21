@@ -167,7 +167,15 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (schemas.length === 0) {
-    console.warn(`typegen: no compiled collection schemas found in ${relativeToCwd(compiledDir)}`);
+    // Fail closed: with zero compiled schemas we would render a near-empty module and
+    // overwrite good output, so refuse instead - no write, no --stdout print, exit 1.
+    console.error(
+      `typegen: no compiled collection schemas found in ${relativeToCwd(compiledDir)}; nothing written`,
+    );
+    console.error(
+      "typegen: compile collections first (Collections Builder save or the compiler CLI)",
+    );
+    return 1;
   }
 
   const output = generateTypegen(schemas);
