@@ -5,9 +5,12 @@
  * Called from Vite HMR after a successful collection compile (when processed > 0).
  * Safe to call when no collections exist — writes a permissive union.
  *
+ * Field types come from the shared typegen engine (`src/utils/typegen/typegen.ts`),
+ * so the generated map reflects widget shapes instead of a blanket `string`.
+ *
  * ### Features:
  * - Scans the `.compiledCollections` directory tree for `*.js` files (and optional tenant subdirs)
- * - Builds `ContentTypes` string-union + `CollectionMap` field stubs
+ * - Builds `ContentTypes` string-union + `CollectionMap` field types
  * - Atomic write via temp file when content changes
  */
 
@@ -15,19 +18,17 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ViteDevServer } from "vite";
+import { fieldPropertyName, fieldValueType, type TypegenField } from "../src/utils/typegen/typegen";
 
 const GENERATED_PATH = path.resolve(process.cwd(), "src/content/types.generated.ts");
 const COMPILED_DIR = path.resolve(process.cwd(), ".compiledCollections");
 
-interface FieldStub {
-  db_fieldName?: string;
-  name?: string;
-  type?: string;
-}
+type FieldStub = TypegenField;
 
 interface SchemaStub {
   name?: string;
   _id?: string;
+  slug?: string;
   fields?: FieldStub[];
 }
 
@@ -66,12 +67,7 @@ async function loadSchemaStub(filePath: string): Promise<SchemaStub | null> {
   }
 }
 
-function fieldTsType(_field: FieldStub): string {
-  // Best-effort stubs for generated map — keep loose for dynamic CMS
-  return "string";
-}
-
-function buildGeneratedSource(schemas: SchemaStub[]): string {
+export function buildGeneratedSource(schemas: SchemaStub[]): string {
   const names = [
     ...new Set(
       schemas
@@ -92,13 +88,9 @@ function buildGeneratedSource(schemas: SchemaStub[]): string {
         (s) => String(s.name || s._id || "").replace(/[^a-zA-Z0-9_]/g, "_") === name,
       );
       const fields = schema?.fields || [];
+      const used = new Set<string>();
       const props = fields
-        .map((f) => {
-          const key = (f.db_fieldName || f.name || "").replace(/[^a-zA-Z0-9_]/g, "_");
-          if (!key) return null;
-          return `    ${key}: ${fieldTsType(f)};`;
-        })
-        .filter(Boolean)
+        .map((field) => `    ${fieldPropertyName(field, used)}: ${fieldValueType(field, "    ")};`)
         .join("\n");
       if (!props) {
         return `  ${name}: CollectionEntry & Record<string, any>;`;

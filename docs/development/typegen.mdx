@@ -1,0 +1,132 @@
+---
+path: "docs/development/typegen.mdx"
+title: "Schema-Driven Type Generation (typegen)"
+description: "Generate standalone TypeScript entry types from compiled collection schemas with one command, and keep them fresh in CI."
+order: 21
+icon: "mdi:code-braces"
+author: "SveltyCMS Team"
+created: "2026-12-21"
+updated: "2026-12-21"
+tags:
+  - "development"
+  - "types"
+  - "typegen"
+  - "collections"
+  - "typescript"
+---
+
+# Schema-Driven Type Generation
+
+`bun run typegen` reads every compiled collection schema from
+`.compiledCollections/` and writes a standalone TypeScript module
+(`src/types/sveltycms-types.ts`): one interface per collection, a
+`CollectionTypes` map keyed by slug, and `CollectionSlug` / `EntryOf<C>`
+helpers. It is the consumer-facing counterpart to the internal
+`src/content/types.generated.ts` map described in
+[Content Type System & Code Generation](../reference/architecture/content-type-system.mdx).
+
+## Quick start
+
+```bash
+bun run typegen                      # write src/types/sveltycms-types.ts
+bun run typegen --check              # exit 1 when the file is missing or stale
+bun run typegen --stdout             # print instead of writing
+bun run typegen --out types/api.ts   # custom output path
+bun run typegen --compiled .worktrees/<name>/.compiledCollections
+```
+
+| Option         | Default                        | Meaning                                       |
+| :------------- | :----------------------------- | :-------------------------------------------- |
+| `--out`        | `src/types/sveltycms-types.ts` | Output file                                   |
+| `--compiled`   | `.compiledCollections`         | Directory scanned for compiled schema `*.js`  |
+| `--check`      | off                            | Compare with the output file, exit 1 if stale |
+| `--stdout`     | off                            | Print the module and skip writing             |
+| `--help`, `-h` | off                            | Show usage                                    |
+
+Run a collection compile first (Collection Builder save or the Vite watcher):
+typegen never compiles TypeScript collections itself.
+
+## Output shape
+
+```typescript
+/** Collection `posts`. */
+export interface PostsEntry extends SystemFields {
+  title: string;
+  slug?: string;
+  status?: "draft" | "published";
+  body?: Localized<RichTextValue>;
+  meta?: {
+    metaTitle?: string;
+  };
+}
+
+export interface CollectionTypes {
+  posts: PostsEntry;
+}
+
+export type CollectionSlug = keyof CollectionTypes;
+export type EntryOf<C extends CollectionSlug> = CollectionTypes[C];
+```
+
+The generated module also exports the shared prelude: `ISODateString`,
+`EntryId`, `Localized<T>`, `SystemFields` (`_id`, `createdAt`, `updatedAt`,
+plus optional `status`, `createdBy`, `updatedBy`, `tenantId`, `deletedAt`,
+`deletedBy`, `isDeleted`), and named value shapes (`RichTextValue`,
+`SeoData`, `AddressValue`, `GeoPoint`, `DateRangeValue`, `PriceValue`,
+`RemoteVideoEmbed`, `BlockBuilderBlock`, `MegaMenuEntry`).
+
+## Widget to type mapping
+
+| Widget                                                                                                       | Generated type                                              |
+| :----------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| `Input`, `Slug`, `Email`, `PhoneNumber`, `ColorPicker`, `Markdown`                                           | `string`                                                    |
+| `Number`, `Currency`, `Rating`                                                                               | `number`                                                    |
+| `Checkbox`                                                                                                   | `boolean`                                                   |
+| `DateTime`                                                                                                   | `ISODateString`                                             |
+| `Tags`                                                                                                       | `Array<string>`                                             |
+| `Select`, `Radio`                                                                                            | literal union of `options[].value`, else `string`           |
+| `Relation`                                                                                                   | `EntryId`, or `Array<EntryId>` with `multiple`              |
+| `MediaUpload`                                                                                                | `EntryId`, or `Array<EntryId>` with `multiupload`           |
+| `ManyToMany`                                                                                                 | `Array<EntryId>` or edge objects `{ id, sort?, metadata? }` |
+| `Group`                                                                                                      | inline object of its child fields                           |
+| `Repeater`                                                                                                   | `Array<inline object of its child fields>`                  |
+| `RichText`, `SEO`, `Address`, `Geolocation`, `DateRange`, `Price`, `RemoteVideo`, `BlockBuilder`, `MegaMenu` | named value interface                                       |
+| `JsonEditor`                                                                                                 | `unknown`                                                   |
+| unknown widget name                                                                                          | `unknown`                                                   |
+
+`translated: true` wraps the field type in `Localized<T>`.
+
+## Naming and optionality
+
+- Property keys follow the runtime field name: `db_fieldName` wins, otherwise
+  the snake_case form of `label`. Keys that are not valid identifiers are
+  quoted, and duplicate keys inside one object get a `_2`, `_3`, ... suffix.
+- A field with `required: true` is emitted without `?`; every other field is
+  optional.
+- Collection interfaces are named `<PascalCaseSlug>Entry` (`blog-posts` becomes
+  `BlogPostsEntry`; leading digits get a `_` prefix).
+- Duplicate slugs or two slugs mapping to the same interface name abort the
+  run with an error instead of writing ambiguous output.
+
+## Determinism and CI
+
+Collections are sorted by slug, schema field order is kept, and the CLI only
+writes when the content changes. `bun run typegen --check` (also exposed as
+`bun run check:typegen`) exits 1 when the output file is missing or stale, so
+a CI step can fail on un-regenerated types. The output is formatted to pass
+`oxfmt --check` as-is.
+
+## Files
+
+| Path                                | Purpose                                                                                 |
+| :---------------------------------- | :-------------------------------------------------------------------------------------- |
+| `src/utils/typegen/typegen.ts`      | Pure renderer plus `fieldValueType`, `fieldPropertyName`, `canonicalWidgetName` exports |
+| `scripts/typegen.ts`                | CLI: loads compiled schemas, writes or checks output                                    |
+| `scripts/generate-content-types.ts` | Internal map generator; reuses the typegen field renderer                               |
+| `tests/unit/typegen/`               | Unit tests for renderer, CLI args, and integration                                      |
+
+## Related
+
+- [Content Type System & Code Generation](../reference/architecture/content-type-system.mdx)
+- [Compilation Pipeline](../reference/architecture/compilation-pipeline.mdx)
+- [Development Guide](./index.mdx)

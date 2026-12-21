@@ -134,6 +134,8 @@
     "extension:generate": "bun run scripts/generate-extension.ts",
     "extension:extract": "bun run scripts/extract-extension.ts",
     "extension:manifests": "bun run scripts/generate-plugin-manifests.ts",
+    "typegen": "bun run scripts/typegen.ts",
+    "check:typegen": "bun run scripts/typegen.ts --check",
     "lint:design": "bun run scripts/lint/lint-design.ts",
     "lint:testids": "bun run scripts/lint/lint-duplicate-testids.ts",
     "lint:leaks": "bun run scripts/lint/scan-anonymous-leaks.ts",

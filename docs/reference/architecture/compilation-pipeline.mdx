@@ -4,7 +4,7 @@ title: Compilation Pipeline
 description: Detailed architecture of the SveltyCMS compilation system — TypeScript collections to runtime JS, unified ContentSync HMR, atomic writes, and hash-backed drift detection.
 author: "SveltyCMS Team"
 created: "2025-12-29"
-updated: "2026-11-06"
+updated: "2026-12-21"
 tags:
   - "architecture"
   - "compilation"
@@ -180,7 +180,9 @@ Presets / quick-start use **`invalidate("app:content")`** — no `window.locatio
 
 ### Content types generation
 
-`scripts/generate-content-types.ts` rewrites `src/content/types.generated.ts` after a successful non-no-op compile (best-effort; missing/failing script must not break HMR).
+`scripts/generate-content-types.ts` rewrites `src/content/types.generated.ts` after a successful non-no-op compile (best-effort; missing/failing script must not break HMR). Field types are rendered by the shared `src/utils/typegen/typegen.ts` engine, so the map carries widget-accurate shapes.
+
+The same engine backs the standalone consumer types: `bun run typegen` (`scripts/typegen.ts`) writes `src/types/sveltycms-types.ts` with one interface per collection plus `CollectionTypes`/`EntryOf`; `bun run typegen --check` fails on stale output. See [Type Generation](../../development/typegen.mdx).
 
 ## Logging & metrics
 
@@ -260,6 +262,7 @@ Sidebar + Collection Builder (via contentStructure store)
 - [Collection Builder Architecture](./collection-builder-architecture.mdx) — GUI ↔ filesystem reconciliation
 - [Collection Builder Guide](/docs/guides/content/collection-builder) — Visual builder UX
 - [Initialization Workflow](./initialization-workflow.mdx) — Boot compile + drift
+- [Type Generation](../../development/typegen.mdx) — `bun run typegen` consumer types
 - [Widget Architecture](/docs/development/widgets/development) — Widget transform surface
 
 ### Tests
