@@ -10,11 +10,13 @@ import type { ContentNodeInput, ContentNodeOperation } from "@src/content/types"
 import {
   findDuplicateDatabaseFieldNames,
   getDescendantIds,
+  labelToDbFieldName,
   parseIdList,
   parseJsonArray,
   parseOperations,
   sanitizeFieldSchemaSettings,
   serializeCollectionFieldsPayload,
+  uniqueDbFieldName,
   uniquePathForCategory,
   validateFieldSchema,
   validateMinimumCollectionFields,
@@ -364,5 +366,59 @@ describe("Collection Builder Utilities", () => {
       expect(res.ok).toBe(true);
       expect(res.errors).toEqual({});
     });
+  });
+});
+
+describe("labelToDbFieldName", () => {
+  it("derives a single, lower-case identifier from the label", () => {
+    expect(labelToDbFieldName("Name")).toBe("name");
+    expect(labelToDbFieldName("Role")).toBe("role");
+    expect(labelToDbFieldName("Bio")).toBe("bio");
+    expect(labelToDbFieldName("Order")).toBe("order");
+    expect(labelToDbFieldName("Team Member")).toBe("team_member");
+    expect(labelToDbFieldName("  Photo  ")).toBe("photo");
+  });
+
+  it("never doubles the label into the name", () => {
+    // Regression: the builder produced names like "namename", "rolerole".
+    for (const label of ["Name", "Role", "Bio", "Order"]) {
+      const name = labelToDbFieldName(label);
+      expect(name).toBe(label.toLowerCase());
+      expect(name).not.toBe(`${label.toLowerCase()}${label.toLowerCase()}`);
+    }
+  });
+
+  it("transliterates umlauts and strips punctuation", () => {
+    expect(labelToDbFieldName("Größe")).toBe("grosse");
+    expect(labelToDbFieldName("Überschrift!")).toBe("uberschrift");
+    expect(labelToDbFieldName("E-Mail Adresse")).toBe("email_adresse");
+  });
+
+  it("returns an empty string for labels without usable characters", () => {
+    expect(labelToDbFieldName("")).toBe("");
+    expect(labelToDbFieldName("   ")).toBe("");
+    expect(labelToDbFieldName("!!!")).toBe("");
+  });
+
+  it("prefixes names that start with a digit", () => {
+    expect(labelToDbFieldName("123")).toBe("f_123");
+  });
+});
+
+describe("uniqueDbFieldName", () => {
+  it("keeps the base name when it is free", () => {
+    expect(uniqueDbFieldName("name", [])).toBe("name");
+    expect(uniqueDbFieldName("name", ["role", "bio"])).toBe("name");
+  });
+
+  it("appends a numeric suffix on collision (case-insensitive)", () => {
+    expect(uniqueDbFieldName("name", ["name"])).toBe("name_1");
+    expect(uniqueDbFieldName("name", ["name", "name_1"])).toBe("name_2");
+    expect(uniqueDbFieldName("Name", ["name"])).toBe("name_1");
+  });
+
+  it("falls back to field when the base is empty", () => {
+    expect(uniqueDbFieldName("", [])).toBe("field");
+    expect(uniqueDbFieldName("   ", ["field"])).toBe("field_1");
   });
 });

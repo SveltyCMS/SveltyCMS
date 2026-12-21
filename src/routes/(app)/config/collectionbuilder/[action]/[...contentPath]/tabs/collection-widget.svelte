@@ -360,16 +360,6 @@
 		}
 		key = resolvedKey;
 
-		const existing = new SvelteSet(items.map((i) => i.db_fieldName).filter(Boolean) as string[]);
-		const base =
-			key
-				.toLowerCase()
-				.replace(/\s+/g, '_')
-				.replace(/[^a-z0-9_]/g, '') || 'field';
-		let dbName = `new_${base}`;
-		let n = 0;
-		while (existing.has(dbName)) dbName = `new_${base}_${++n}`;
-
 		const newDragId = generateUUID();
 		const insertAt =
 			atIndex === undefined ? items.length : Math.max(0, Math.min(atIndex, items.length));
@@ -377,8 +367,10 @@
 		const newWidget = {
 			id: insertAt + 1,
 			_dragId: newDragId,
-			label: `New ${key}`,
-			db_fieldName: dbName,
+			// Left empty on purpose: the field editor derives the database name from
+			// the label the user types (and follows it until a name is typed by hand).
+			label: '',
+			db_fieldName: '',
 			widget: { key, Name: key } as any,
 			icon: (widgetInstance as any).Icon || 'mdi:widgets',
 			GuiFields: getGuiFields({ key }, widgetInstance.GuiSchema as any),

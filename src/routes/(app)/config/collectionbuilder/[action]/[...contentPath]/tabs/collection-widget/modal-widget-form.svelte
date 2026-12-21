@@ -12,6 +12,7 @@
 <script lang="ts">
 	import Tabs from '@components/ui/tabs.svelte';
 	import {
+		labelToDbFieldName,
 		sanitizeFieldSchemaSettings,
 		validateFieldSchema
 	} from '@src/routes/(app)/config/collectionbuilder/collectionbuilder-utils';
@@ -315,6 +316,9 @@
 
 	let originalDbName = '';
 	let incomingRenamedFrom = '';
+	// True while the database name is still derived from the label. Typing into
+	// the database name box turns this off so a manual rename is never overwritten.
+	let dbNameAuto = $state(false);
 
 	$effect(() => {
 		// Re-sync when DialogManager re-opens with a new field payload.
@@ -323,6 +327,7 @@
 		local = next;
 		originalDbName = typeof next?.db_fieldName === 'string' ? next.db_fieldName : '';
 		incomingRenamedFrom = typeof next?.renamedFrom === 'string' ? next.renamedFrom : '';
+		dbNameAuto = !(typeof next?.db_fieldName === 'string' && next.db_fieldName.trim());
 
 		showIfEnabled = !!next?.showIf;
 		if (next?.showIf && typeof next.showIf === 'object' && 'field' in next.showIf) {
@@ -449,19 +454,13 @@
 	}
 
 	// --- Auto-generate db_fieldName from label ---
-	function labelToDbName(label: string): string {
-		return (
-			label
-				.trim()
-				.toLowerCase()
-				.replace(/\s+/g, '_')
-				.replace(/[^a-z0-9_]/g, '') || 'field'
-		);
-	}
-
+	// Keeps the database name in sync with the label while the user has not
+	// typed a database name by hand (a fresh field starts without one).
 	$effect(() => {
-		if (local && !local.db_fieldName && local.label) {
-			local.db_fieldName = labelToDbName(local.label);
+		if (!local || !dbNameAuto) return;
+		const derived = labelToDbFieldName(local.label ?? '');
+		if (derived && local.db_fieldName !== derived) {
+			local.db_fieldName = derived;
 		}
 	});
 
@@ -708,8 +707,8 @@
 							placeholder={widget_form_field_label_placeholder()}
 							data-testid="widget-field-label"
 							oninput={() => {
-								if (!local.db_fieldName) {
-									local.db_fieldName = labelToDbName(local.label);
+								if (dbNameAuto) {
+									local.db_fieldName = labelToDbFieldName(local.label ?? '');
 								}
 							}}
 						/>
@@ -731,6 +730,9 @@
 							placeholder={widget_form_db_name_placeholder()}
 							data-testid="widget-field-name"
 							class="font-mono"
+							oninput={() => {
+								dbNameAuto = !(local.db_fieldName ?? '').trim();
+							}}
 						/>
 					</div>
 

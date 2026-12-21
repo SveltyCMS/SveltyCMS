@@ -6,7 +6,7 @@ order: 74
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-20"
+updated: "2026-12-21"
 tags:
   - "security"
   - "threat-model"
@@ -24,6 +24,17 @@ The admin layout owns the session-aware page payload; the authorization hook
 pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
+
+> **Review 2026-12-21 (collection builder field names)** — the field editor now
+> derives a new field's database name from its label (`labelToDbFieldName` +
+> `uniqueDbFieldName` in `collectionbuilder-utils.ts`: lower-case ASCII, spaces
+> to `_`, leading digits prefixed `f_`, collisions suffixed `_1`, `_2`, …) and
+> keeps it in sync until the admin types a database name by hand (a cleared box
+> returns to auto). New widgets start with an empty label and database name
+> instead of the previous `new_<widget>` placeholder. This is a client-side
+> naming convenience only: the value is still a field identifier that
+> `validateFieldSchema` checks and the server-side schema write path sanitises,
+> and the admin page guard, permissions and payload shape are unchanged.
 
 > **Review 2026-12-20 (workflow builder)** — `/config/workflows` moved its page
 > actions (Add State, Add Transition, Auto Layout, Save, Delete definition) from a

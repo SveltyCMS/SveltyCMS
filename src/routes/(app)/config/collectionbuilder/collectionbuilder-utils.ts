@@ -368,3 +368,40 @@ export function uniquePathForCategory(
   }
   return path;
 }
+
+// --- Field name helpers -------------------------------------------------------
+
+/**
+ * Derive a database field name from a free-text field label.
+ * "Team Member" -> "team_member", "Größe" -> "grosse". Returns "" when the
+ * label has no usable characters so callers can keep the previous name.
+ */
+export function labelToDbFieldName(label: string): string {
+  const ascii = String(label ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss");
+  const slug = ascii
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!slug) return "";
+  return /^[0-9]/.test(slug) ? `f_${slug}` : slug;
+}
+
+/**
+ * Return `base` when unused, otherwise `base_1`, `base_2`, … (case-insensitive).
+ * The root is never concatenated with itself, so a label never yields
+ * doubled names such as "namename".
+ */
+export function uniqueDbFieldName(base: string, existing: readonly string[]): string {
+  const root = (base.trim() || "field").toLowerCase();
+  const taken = new Set(existing.map((name) => name.trim().toLowerCase()));
+  if (!taken.has(root.toLowerCase())) return root;
+  let n = 1;
+  let candidate = `${root}_${n}`;
+  while (taken.has(candidate.toLowerCase())) candidate = `${root}_${++n}`;
+  return candidate;
+}
