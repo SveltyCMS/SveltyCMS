@@ -396,34 +396,39 @@ class MetricsService {
     }
     const global = this.globalCounters;
     const report = this.getReport();
-
-    return (
-      [
-        `# HELP svelty_requests_total Total requests`,
-        `# TYPE svelty_requests_total counter`,
-        `svelty_requests_total ${global.requests.total}`,
-
-        `# HELP svelty_requests_errors_total Total request errors`,
-        `# TYPE svelty_requests_errors_total counter`,
-        `svelty_requests_errors_total ${global.requests.errors}`,
-
-        `# HELP svelty_auth_cache_hit_rate Authentication cache hit rate`,
-        `# TYPE svelty_auth_cache_hit_rate gauge`,
-        `svelty_auth_cache_hit_rate ${report.authentication.cacheHitRate / 100}`,
-
-        `# HELP svelty_api_cache_hit_rate API cache hit rate`,
-        `# TYPE svelty_api_cache_hit_rate gauge`,
-        `svelty_api_cache_hit_rate ${report.api.cacheHitRate / 100}`,
-
-        `# HELP svelty_security_violations_total Security violations`,
-        `# TYPE svelty_security_violations_total counter`,
-        `svelty_security_violations_total{type="rate_limit"} ${report.security.rateLimitViolations}`,
-        `# TYPE svelty_security_violations_total counter`,
-        `svelty_security_violations_total{type="csp"} ${report.security.cspViolations}`,
-        `# TYPE svelty_security_violations_total counter`,
-        `svelty_security_violations_total{type="security"} ${report.security.securityViolations}`,
-      ].join("\n") + "\n"
-    );
+    const lines = [
+      `# HELP svelty_requests_total Total requests`,
+      `# TYPE svelty_requests_total counter`,
+      `svelty_requests_total ${global.requests.total}`,
+      `# HELP svelty_requests_errors_total Total request errors`,
+      `# TYPE svelty_requests_errors_total counter`,
+      `svelty_requests_errors_total ${global.requests.errors}`,
+      `# HELP svelty_auth_cache_hit_rate Authentication cache hit rate`,
+      `# TYPE svelty_auth_cache_hit_rate gauge`,
+      `svelty_auth_cache_hit_rate ${report.authentication.cacheHitRate / 100}`,
+      `# HELP svelty_api_cache_hit_rate API cache hit rate`,
+      `# TYPE svelty_api_cache_hit_rate gauge`,
+      `svelty_api_cache_hit_rate ${report.api.cacheHitRate / 100}`,
+      `# HELP svelty_security_violations_total Security violations`,
+      `# TYPE svelty_security_violations_total counter`,
+      `svelty_security_violations_total{type="rate_limit"} ${report.security.rateLimitViolations}`,
+      `svelty_security_violations_total{type="csp"} ${report.security.cspViolations}`,
+      `svelty_security_violations_total{type="security"} ${report.security.securityViolations}`,
+    ];
+    // Per-tenant request counters carry a tenant label so tenant isolation
+    // violations stay attributable in dashboards without mixing tenants.
+    const tenants = [...this.tenantCounters.keys()].sort();
+    for (const tenant of tenants) {
+      const escaped = tenant
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"')
+        .replace(/\n/g, "\\n")
+        .replace(/\r/g, "\\r");
+      const counters = this.tenantCounters.get(tenant)!;
+      lines.push(`svelty_requests_total{tenant="${escaped}"} ${counters.requests.total}`);
+      lines.push(`svelty_requests_errors_total{tenant="${escaped}"} ${counters.requests.errors}`);
+    }
+    return lines.join("\n") + "\n";
   }
 }
 
