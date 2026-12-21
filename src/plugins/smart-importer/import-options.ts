@@ -16,6 +16,8 @@ export interface WizardImportOptions {
   sampleCount?: number;
   deltaMode?: boolean;
   scrubPii?: boolean;
+  /** Write source statuses instead of forcing drafts (default: true). */
+  preserveStatus?: boolean;
 }
 
 /** Parse JSON from wizard form field */

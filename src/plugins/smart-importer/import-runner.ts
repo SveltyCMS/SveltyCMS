@@ -298,6 +298,8 @@ export async function runMigrationImport(
     // workflow instance on the old copy.
     replaceExisting: params.replaceExisting !== false,
     tenantId: params.tenantId ?? null,
+    // Preserve the export's status unless the wizard explicitly asked for drafts.
+    preserveStatus: options.preserveStatus !== false,
   };
 
   if (prepared.envelope.entries.length >= BACKGROUND_JOB_THRESHOLD) {

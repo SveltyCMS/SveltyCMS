@@ -168,10 +168,10 @@ describe("WordPress WXR taxonomy mapping", () => {
     expect(post!.categories).toEqual(["Technology"]);
     expect(post!.tags).toEqual(["Tutorial"]);
 
-    // Existing behaviour stays intact: rich text is preserved and the
-    // draft-by-default airgap still wins over the source status.
+    // Existing behaviour stays intact: rich text is preserved and the source
+    // status (publish) is written instead of a forced draft.
     expect(String(post!.content)).toContain("Welcome to the first post.");
-    expect(post!.status).toBe("draft");
+    expect(post!.status).toBe("publish");
   });
 
   it("does not invent taxonomy values when no mapping targets them", async () => {

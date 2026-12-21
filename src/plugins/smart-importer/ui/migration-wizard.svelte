@@ -960,7 +960,7 @@
 								>
 									{completionSummary ? completionSummary.heading : 'Ready to Import'}
 									{@render helpTrigger(
-										'Import writes the entries as drafts and streams progress. The source file stays unchanged; roll back the whole transaction when Pro rollback is available.',
+										'Import keeps each entry\u2019s source status and streams progress. The source file stays unchanged; roll back the whole transaction when Pro rollback is available.',
 										'Import and rollback'
 									)}
 								</h3>
@@ -1068,7 +1068,7 @@
 								<p class="mt-1 text-sm text-surface-500">
 									{completionSummary && completionSummary.failed > 0
 										? 'Some entries could not be imported — review the reasons below.'
-										: 'All entries imported as drafts for review'}
+										: 'All entries imported with their source status'}
 								</p>
 							</div>
 
@@ -1112,8 +1112,8 @@
 								>
 									<p class="text-xs font-mono text-surface-500">Transaction: {transactionToken}</p>
 									<p class="mt-1 text-xs text-surface-500">
-										All entries are in <strong class="text-warning-500">Draft</strong> status. Review
-										before publishing.
+										Imported entries keep the status from the source export. Review them before
+										publishing.
 									</p>
 								</div>
 							{/if}

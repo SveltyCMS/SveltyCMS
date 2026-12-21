@@ -19,6 +19,7 @@
 
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
+import { StatusTypes, type StatusType } from "@content/status";
 import { sanitizeHtml } from "@src/utils/sanitize-html.server";
 import type { PluginLifecycleHooks } from "../types";
 import { generateUUID } from "@utils/native-utils";
@@ -54,14 +55,20 @@ export { migrations } from "./migrations/001_ledger_and_dlq";
 
 export const hooks: PluginLifecycleHooks = {
   /**
-   * Draft-by-Default Airgap: forces all migration payloads to draft status.
+   * Draft-by-Default Airgap, opt-in: a migration payload without a preserved
+   * source status is forced to draft. Importers that keep the source status
+   * mark the payload `_preserveImportStatus`.
    */
   beforeSave: async (_context, _collection, data) => {
     if (data._isMigrationPayload) {
-      data.status = "draft";
-      logger.info(
-        `[SmartImporter] Enforced Airgap Safety on [${data.title || data._externalId}]. State: DRAFT.`,
-      );
+      if (data._preserveImportStatus === true) {
+        data.status = importedStatusFor(data.status as SNCEntry["status"]);
+      } else {
+        data.status = "draft";
+        logger.info(
+          `[SmartImporter] Enforced Airgap Safety on [${data.title || data._externalId}]. State: DRAFT.`,
+        );
+      }
       if (data._importerAutoTag) {
         const { autoTagOnSave } = await import("@utils/auto-tag");
         const existingTags = Array.isArray(data.tags)
@@ -330,6 +337,12 @@ export interface IngestionOptions {
   tenantId?: string | null;
   /** Enrolment seam (defaults to the workflow service); tests inject a recorder. */
   enrol?: WorkflowEnrolFn;
+  /**
+   * Write each row with the status its source carried (default: true).
+   * Forcing every import to draft left a freshly migrated site with no visible
+   * posts. Pass `false` for the old draft-only airgap.
+   */
+  preserveStatus?: boolean;
 }
 
 /** Build parent→child dependency graph from entries in the same import batch */
@@ -386,6 +399,29 @@ function sanitizeImportedHtml(
   return result ?? payload;
 }
 
+/**
+ * Status an imported row is written with.
+ *
+ * Importers speak the adjective vocabulary (`published` | `draft` | `pending` |
+ * `archived`); content rows store `publish` | `draft` | `archive`. Every import
+ * used to be flattened to draft, so a migrated site showed no published posts.
+ * `pending` (awaiting review in the source) has no row equivalent and stays draft.
+ */
+export function importedStatusFor(
+  status: SNCEntry["status"] | undefined,
+  preserveStatus = true,
+): StatusType {
+  if (!preserveStatus) return StatusTypes.draft;
+  switch (status) {
+    case "published":
+      return StatusTypes.publish;
+    case "archived":
+      return StatusTypes.archive;
+    default:
+      return StatusTypes.draft;
+  }
+}
+
 async function prepareEntryPayload(
   dbAdapter: unknown,
   entry: SNCEntry,
@@ -434,7 +470,10 @@ async function prepareEntryPayload(
   processedPayload._isMigrationPayload = true;
   processedPayload._externalId = entry.externalId;
   processedPayload._transactionToken = transactionToken;
-  processedPayload.status = "draft";
+  // Keep the source status unless the caller asked for the draft airgap.
+  const preserveStatus = options.preserveStatus !== false;
+  processedPayload.status = importedStatusFor(entry.status, preserveStatus);
+  if (preserveStatus) processedPayload._preserveImportStatus = true;
 
   if (resolveStubs && entry.parentExternalId) {
     const { ensureRelationStub } = await import("./advanced-features");

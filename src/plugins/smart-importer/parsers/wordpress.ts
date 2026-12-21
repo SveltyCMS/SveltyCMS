@@ -162,6 +162,9 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
     }
 
     // ── Parse items (posts, pages, attachments, custom post types) ──
+    // Drafts carry no GMT stamp, so the site offset is learned from the items
+    // that do before any date is read.
+    const siteOffsets = deriveWordPressSiteOffsets(xmlText);
     const itemRegex = wxrItemRegex();
     let itemMatch: RegExpExecArray | null;
     let itemIndex = 0;
@@ -200,12 +203,12 @@ export function parseWordPressWXR(xmlText: string, transactionToken: string): SN
         excerpt: extractExcerpt(itemXml),
         createdAt:
           parseWordPressGmtDate(extractTag(itemXml, "wp:post_date_gmt")) ||
-          extractTag(itemXml, "wp:post_date") ||
+          parseWordPressLocalDate(extractTag(itemXml, "wp:post_date"), siteOffsets) ||
           extractTag(itemXml, "pubDate") ||
           nowISODateString(),
         updatedAt:
           parseWordPressGmtDate(extractTag(itemXml, "wp:post_modified_gmt")) ||
-          extractTag(itemXml, "wp:post_modified") ||
+          parseWordPressLocalDate(extractTag(itemXml, "wp:post_modified"), siteOffsets) ||
           nowISODateString(),
         authorName:
           authors.get(extractCData(itemXml, "dc:creator") || "") ||
@@ -423,6 +426,101 @@ function parseWordPressGmtDate(raw: string | null | undefined): string | null {
   // WordPress uses `0000-00-00 00:00:00` for an unset date.
   if (match[1] === "0000" || match[2] === "00" || match[3] === "00") return null;
   return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`;
+}
+
+/**
+ * Minutes the WordPress site clock was ahead of UTC, per calendar month (DST
+ * months keep their own offset) plus the most frequent value overall.
+ */
+interface WpSiteOffsets {
+  byMonth: Map<number, number>;
+  overall: number | null;
+}
+
+const WP_WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
+
+/** Wall-clock `YYYY-MM-DD HH:MM:SS` as if it were UTC; null when unset/malformed. */
+function wpWallClockAsUtcMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const match = WP_WALL_CLOCK_RE.exec(raw.trim());
+  if (!match) return null;
+  if (match[1] === "0000" || match[2] === "00" || match[3] === "00") return null;
+  return Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6]),
+  );
+}
+
+function pickMode(counts: Map<number, number> | undefined): number | null {
+  if (!counts) return null;
+  let best: number | null = null;
+  let bestCount = 0;
+  for (const [value, count] of counts) {
+    if (count > bestCount) {
+      best = value;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * WordPress stores `wp:post_date` as the site's local wall clock and
+ * `wp:post_date_gmt` in UTC, but drafts never get a GMT stamp
+ * (`0000-00-00 00:00:00`). Reading the local clock as UTC moved every draft by
+ * the site offset (4 h in the reported export). Learn the offset from the items
+ * that carry both stamps instead of guessing a timezone.
+ */
+function deriveWordPressSiteOffsets(xmlText: string): WpSiteOffsets {
+  const perMonth = new Map<number, Map<number, number>>();
+  const overallCounts = new Map<number, number>();
+  const itemRegex = wxrItemRegex();
+  let match: RegExpExecArray | null;
+
+  while ((match = itemRegex.exec(xmlText)) !== null) {
+    const itemXml = match[1];
+    const localMs = wpWallClockAsUtcMs(extractTag(itemXml, "wp:post_date"));
+    const gmtMs = wpWallClockAsUtcMs(extractTag(itemXml, "wp:post_date_gmt"));
+    if (localMs === null || gmtMs === null) continue;
+    const offsetMinutes = Math.round((localMs - gmtMs) / 60000);
+    // A real site offset is inside ±14 h; anything else is not a date pair.
+    if (Math.abs(offsetMinutes) > 14 * 60) continue;
+    const month = new Date(localMs).getUTCMonth();
+    const monthCounts = perMonth.get(month) ?? new Map<number, number>();
+    monthCounts.set(offsetMinutes, (monthCounts.get(offsetMinutes) ?? 0) + 1);
+    perMonth.set(month, monthCounts);
+    overallCounts.set(offsetMinutes, (overallCounts.get(offsetMinutes) ?? 0) + 1);
+  }
+
+  const byMonth = new Map<number, number>();
+  for (const [month, counts] of perMonth) {
+    const offset = pickMode(counts);
+    if (offset !== null) byMonth.set(month, offset);
+  }
+  return { byMonth, overall: pickMode(overallCounts) };
+}
+
+/**
+ * Converts a site-local `wp:post_date` into an ISO-8601 UTC timestamp using the
+ * offset learned from the export. Without a paired stamp to learn from, the raw
+ * value is kept (nothing to convert with).
+ */
+function parseWordPressLocalDate(
+  raw: string | null | undefined,
+  offsets: WpSiteOffsets,
+): string | null {
+  if (!raw) return null;
+  const value = raw.trim();
+  if (!value) return null;
+  const localMs = wpWallClockAsUtcMs(value);
+  if (localMs === null) return null;
+  const offset = offsets.byMonth.get(new Date(localMs).getUTCMonth()) ?? offsets.overall;
+  if (offset === null) return value;
+  return new Date(localMs - offset * 60000).toISOString().slice(0, 19) + "Z";
 }
 
 function parseWPComments(itemXml: string): Array<{

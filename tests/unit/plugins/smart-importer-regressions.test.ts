@@ -79,6 +79,57 @@ const WP_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 </channel>
 </rss>`;
 
+const WXR_STATUS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <item>
+    <title>Published summer</title>
+    <wp:post_id>201</wp:post_id>
+    <wp:post_name>published-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>2026-06-08 07:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Draft summer</title>
+    <wp:post_id>202</wp:post_id>
+    <wp:post_name>draft-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Pending summer</title>
+    <wp:post_id>203</wp:post_id>
+    <wp:post_name>pending-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>pending</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Published winter</title>
+    <wp:post_id>204</wp:post_id>
+    <wp:post_name>published-winter</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_date>2026-01-15 11:00:00</wp:post_date>
+    <wp:post_date_gmt>2026-01-15 10:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Draft winter</title>
+    <wp:post_id>205</wp:post_id>
+    <wp:post_name>draft-winter</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <wp:post_date>2026-01-15 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+</channel>
+</rss>`;
+
 describe("Smart Importer regressions", () => {
   const ingestOptions = {
     importMedia: false,
@@ -91,6 +142,56 @@ describe("Smart Importer regressions", () => {
     const envelope = parseWordPressWXR(WP_FIXTURE, "txn");
     expect(envelope?.entries[0]?.createdAt).toBe("2020-01-02T01:04:05Z");
     expect(envelope?.entries[0]?.updatedAt).toBe("2020-01-03T01:04:05Z");
+  });
+
+  it("keeps the source status of imported entries and leaves the draft airgap opt-in", async () => {
+    const envelope = parseWordPressWXR(WXR_STATUS_FIXTURE, "txn");
+    expect(envelope).not.toBeNull();
+    expect(envelope!.entries.map((entry) => entry.status)).toEqual([
+      "published",
+      "draft",
+      "pending",
+      "published",
+      "draft",
+    ]);
+
+    const db = createMockDB();
+    await executeUCPIngestion(db as never, envelope!, [], "posts", ingestOptions);
+    expect(db.rows("posts").map((row) => row.status)).toEqual([
+      "publish",
+      "draft",
+      "draft",
+      "publish",
+      "draft",
+    ]);
+
+    const airgap = createMockDB();
+    await executeUCPIngestion(airgap as never, envelope!, [], "posts", {
+      ...ingestOptions,
+      preserveStatus: false,
+    });
+    expect(airgap.rows("posts").map((row) => row.status)).toEqual([
+      "draft",
+      "draft",
+      "draft",
+      "draft",
+      "draft",
+    ]);
+  });
+
+  it("converts draft wall-clock dates with the site offset learned from stamped items", () => {
+    const envelope = parseWordPressWXR(WXR_STATUS_FIXTURE, "txn");
+    expect(envelope).not.toBeNull();
+
+    // June: the site was UTC+4; January: UTC+1. Drafts carry no GMT stamp and
+    // used to be read verbatim as UTC, moving them by the site offset.
+    expect(envelope!.entries.map((entry) => entry.createdAt)).toEqual([
+      "2026-06-08T07:00:00Z",
+      "2026-06-08T07:00:00Z",
+      "2026-06-08T07:00:00Z",
+      "2026-01-15T10:00:00Z",
+      "2026-01-15T10:00:00Z",
+    ]);
   });
 
   it("sanitizes WordPress rich text through the shared HTML allowlist", async () => {

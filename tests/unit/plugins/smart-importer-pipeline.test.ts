@@ -189,7 +189,7 @@ describe("UCP Pipeline — End-to-End", () => {
     const post1 = allEntries.data.find((e: any) => e.slug === "hello-world");
     expect(post1).toBeDefined();
     expect(post1.title).toBe("Hello World");
-    expect(post1.status).toBe("draft"); // Draft-by-Default Airgap
+    expect(post1.status).toBe("publish"); // source status preserved
     expect(post1._transactionToken).toBe(txnToken);
 
     const page1 = allEntries.data.find((e: any) => e.slug === "about-us");
