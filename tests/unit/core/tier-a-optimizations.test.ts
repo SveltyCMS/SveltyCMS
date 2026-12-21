@@ -80,11 +80,21 @@ describe("Tier A Optimizations — User-Aware Turbo & Dispatcher Cache Keys", ()
     expect(keyUserA).not.toEqual(keyUserB);
   });
 
-  it("treats GraphQL query POSTs as reads so they do not invalidate the response cache", () => {
+  it("treats selected GraphQL query operations as reads so they do not invalidate the response cache", () => {
     expect(isGraphqlReadOperation("{ posts { id } }")).toBe(true);
     expect(isGraphqlReadOperation("query GetPosts { posts { id } }")).toBe(true);
-    expect(isGraphqlReadOperation("")).toBe(true);
-    expect(isGraphqlReadOperation(undefined)).toBe(true);
+    expect(
+      isGraphqlReadOperation("query A { posts { id } } mutation B { deletePost(id: 1) }", "A"),
+    ).toBe(true);
+    expect(
+      isGraphqlReadOperation("query A { posts { id } } mutation B { deletePost(id: 1) }", "B"),
+    ).toBe(false);
+    expect(
+      isGraphqlReadOperation("query A { posts { id } } mutation B { deletePost(id: 1) }"),
+    ).toBe(false);
+    expect(isGraphqlReadOperation("")).toBe(false);
+    expect(isGraphqlReadOperation(undefined)).toBe(false);
+    expect(isGraphqlReadOperation("not valid graphql {")).toBe(false);
     expect(isGraphqlReadOperation('mutation { createPost(title: "x") { id } }')).toBe(false);
     expect(isGraphqlReadOperation("subscription { entryUpdated }")).toBe(false);
   });

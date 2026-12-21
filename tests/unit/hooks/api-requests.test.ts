@@ -340,6 +340,75 @@ describe("handleApiRequests middleware paths", () => {
     expect(draftRes.status).toBe(401);
   });
 
+  it("classifies anonymous GraphQL by the selected operation and rejects write-bearing documents", async () => {
+    const anon = { _id: "anon-1", role: "guest", isAnonymous: true };
+    const multiOperation = `
+      query ReadPages { pages { id } }
+      mutation DeletePage { deletePage(id: "1") }
+    `;
+
+    // operationName selects the mutation: write → 401.
+    const mutationEvent = createMockEvent("/api/graphql", { method: "POST", user: anon });
+    mutationEvent.locals.__graphqlParsedBody = {
+      query: multiOperation,
+      operationName: "DeletePage",
+    };
+    const mutationRes = await handleApiRequests({ event: mutationEvent, resolve: vi.fn() });
+    expect(mutationRes.status).toBe(401);
+    expect(await mutationRes.json()).toMatchObject({ code: "UNAUTHORIZED" });
+
+    // Even when operationName selects the query, anonymous callers may not send a
+    // document that defines a mutation or subscription anywhere.
+    const mixedEvent = createMockEvent("/api/graphql", { method: "POST", user: anon });
+    mixedEvent.locals.__graphqlParsedBody = {
+      query: multiOperation,
+      operationName: "ReadPages",
+    };
+    const mixedRes = await handleApiRequests({ event: mixedEvent, resolve: vi.fn() });
+    expect(mixedRes.status).toBe(401);
+
+    // Multiple operations without operationName are ambiguous and fail closed.
+    const ambiguousEvent = createMockEvent("/api/graphql", { method: "POST", user: anon });
+    ambiguousEvent.locals.__graphqlParsedBody = { query: multiOperation };
+    const ambiguousRes = await handleApiRequests({ event: ambiguousEvent, resolve: vi.fn() });
+    expect(ambiguousRes.status).toBe(401);
+
+    // A single query operation selected by operationName is admitted.
+    const queryEvent = createMockEvent("/api/graphql", { method: "POST", user: anon });
+    queryEvent.locals.__graphqlParsedBody = {
+      query: "query ReadPages { pages { id } }",
+      operationName: "ReadPages",
+    };
+    const queryResolve = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const queryRes = await handleApiRequests({ event: queryEvent, resolve: queryResolve });
+    expect(queryRes.status).toBe(200);
+    expect(queryResolve).toHaveBeenCalledWith(queryEvent);
+  });
+
+  it("rejects unknown query parameters on anonymous collection reads", async () => {
+    const anon = { _id: "anon-1", role: "guest", isAnonymous: true };
+    for (const search of ["raw=true", "includeFields=true", "refresh=true", "permanent=true"]) {
+      const event = createMockEvent(`/api/collections/pages?${search}`, {
+        method: "GET",
+        user: anon,
+      });
+      const resolve = vi.fn();
+      const res = await handleApiRequests({ event, resolve });
+      expect(res.status, search).toBe(401);
+      expect(await res.json()).toMatchObject({ code: "UNAUTHORIZED" });
+      expect(resolve, search).not.toHaveBeenCalled();
+    }
+
+    const allowedEvent = createMockEvent(
+      "/api/collections/pages?limit=10&page=2&sortField=title&sortDirection=asc&locale=de&filter[published]=true",
+      { method: "GET", user: anon },
+    );
+    const allowedResolve = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    const allowedRes = await handleApiRequests({ event: allowedEvent, resolve: allowedResolve });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedResolve).toHaveBeenCalledWith(allowedEvent);
+  });
+
   it("serves a cached GET response without resolving", async () => {
     const event = createMockEvent("/api/collections/Articles", { method: "GET", user: admin });
     vi.mocked(cacheService.get).mockResolvedValue({

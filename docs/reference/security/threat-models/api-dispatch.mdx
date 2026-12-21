@@ -6,7 +6,7 @@ order: 70
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-12"
+updated: "2026-12-21"
 tags:
   - "security"
   - "threat-model"
@@ -29,83 +29,26 @@ dispatcher entry, the GraphQL endpoint, the request classifier and the turbo
 pipeline — a change there fails the gate even when the rest of the surface is
 unchanged.
 
-> **Review 2026-12-21 (anonymous published reads, GraphQL introspection)** —
-> `handle-api-requests.ts` now admits the ephemeral guest actor (credential-less
-> GET/HEAD) to published content only: `isAnonymousReadAllowed()` /
-> `isAnonymousCollectionRead()` permit GET/HEAD collection list and point reads
-> and GraphQL query operations, while writes, GraphQL mutations,
-> `publicationFilter` other than published, `draft`, `preview`, `asOf`,
-> non-published `status`, exports, revisions, drafts and deep collection routes
-> still return 401. The guest actor is clamped to published-only rows and field
-> redaction. `graphql/+server.ts` passes the documented depth limit (8) into the
-> query guard and treats pure introspection documents as depth/cost 0 (fragment
-> roots included) while keeping the alias cap; no authenticated limit was raised.
-
-> **Review 2026-12-02** — the user-list response now returns identity fields
-> only (`_id`, `username`, `avatar`, first/last name) unless the caller holds
-> `user:manage`; e-mail, role/roleIds and permission data are no longer part
-> of a non-manager listing. API dispatch still fail-closes unmapped namespaces.
-
-> **Review 2026-12-06** — cross-tenant authority is now a server-owned claim.
-> The REST dispatcher (`?tenantId=`) and the GraphQL tenant resolver share
-> `evaluateSystemAdmin()` (`src/databases/auth/system-admin.ts`): a master must
-> have the server-owned `isAdmin` flag, no tenant binding and a `role`/`roleIds`
-> reference to an installed GLOBAL admin role row. The client-writable
-> `super-admin` role string grants nothing; a missing user, role set or role row
-> fails closed, and cross-tenant attempts are audited.
-
-> **Review 2026-12-11** — the pre-handler field-level write guard skips
-> `PATCH`/`PUT`. Updates are guarded by the SDK against the stored row, so an
-> unchanged restricted field no longer 403s the save (ENTRY-13); creates and
-> deletes still run the pre-handler guard first.
-
-> **Review 2026-12-12** — type-boundary hardening, no authorization change. The
-> REST dispatcher and GraphQL entry shed their `as any` escapes: `locals.dbAdapter`,
-> `locals.user`, `tenantId` and the parsed-body cache are now read through their
-> declared `App.Locals` types, and name-driven handler dispatch uses a typed
-> `ApiHandler` signature instead of `Record<string, any>`. Virtual API-key and
-> website-token users gained explicit `isApiKey`/`isApiToken` markers on `User`
-> so the CSRF bypass check no longer casts. Endpoint permission resolution,
-> fail-closed unmapped namespaces, CSRF and MFA checks are unchanged.
-
-> **Review 2026-12-12 (self-read)** — the `/api/user/:id` self check compares the
-> URL segment and `user._id` as strings. `_id` is a branded `DatabaseId` that can
-> be an ObjectId or numeric id at runtime on some adapters; a strict `===` turned a
-> legitimate self-read into a `user:read` denial. Cross-user reads still require
-> `user:read`, and the handler's own cross-user guards are unchanged.
-
-> **Review 2026-12-12 (plugin state tenant key)** — plugin state and settings now
-> resolve their tenant through `resolvePluginTenantKey()`
-> (`src/plugins/tenant-key.ts`): a missing tenant maps to `"default"`, and legacy
-> `"null"`/`"undefined"` keys are read as `"default"`. The dispatcher, the plugin
-> toggle route, the site layout, the settings handler and the search/captcha
-> consumers previously used four different spellings, so an admin could enable a
-> plugin (or save its keys) while the runtime read a different row — a
-> fail-safe-looking misconfiguration that made the gate evaluate the wrong state.
-> Authorization is unchanged: the dispatcher still rejects a disabled plugin route
-> with 403 and the settings route still requires the plugin-settings capability.
-> The settings handler also validates against the declaration read from `parts`
-> and merges stored values, so a default-disabled plugin can no longer persist an
-> unvalidated secret (secrets are encrypted/masked on that path). No
-> `ENDPOINT_PERMISSIONS` entry changed.
-
-> **Review 2026-12-14** — the HTTP method is normalized once at the pipeline
-> boundary (`hooks.server.ts` → `locals.__method` via `normalizeHttpMethod()`) and
-> every dispatcher, endpoint-permission and API-key-scope decision compares that
-> same value. Case-insensitive behaviour is unchanged for probes (`get`, `Post`);
-> the `OPTIONS` fail-closed exemption, the mutation/CSRF method sets and unknown-verb
-> write default are identical, and the locale-prefix strip now uses the configured
-> locale list with a `/`/end boundary instead of a per-path regex. Health gained a
-> `lanes` block (`registry`/`entry`/`active`) that reports build/runtime state only.
-
-> **Review 2026-12-14 (namespace cache invalidation)** — turbo/response-cache
-> entries for non-collection API namespaces (`/api/website-tokens`, `/api/roles`, …)
-> are now classified by their first path segment, epoch-fenced, and tagged for
-> invalidation; the plain API cache entry is fenced under the same namespace
-> scope. A mutation clears the stale list immediately instead of waiting for the
-> response-cache TTL, so a newly created credential appears on reload (API-05).
-> Authorization, CSRF and permission decisions are unchanged — only cache
-> invalidation scope changed.
+> **Review 2026-12-21** — current state of the public/anonymous read lane.
+> `handle-api-requests.ts` admits the ephemeral guest actor only for published
+> public reads: GET/HEAD collection list and point reads with allowlisted query
+> parameters (`limit`, `page`, `sortField`, `sortDirection`, `filter`, `locale`,
+> `q`, `keyset`; unknown parameters fail closed) and GraphQL read operations.
+> GraphQL classification parses the document and selects the executed operation
+> with `getOperationAST(doc, operationName)` (`isGraphqlReadOperation()` /
+> `isAnonymousGraphqlReadOperation()` in `src/utils/hook-utils.ts`); empty,
+> invalid and ambiguous documents fail closed, and anonymous admission rejects
+> any document that defines a mutation or subscription even when a query is
+> selected. Non-published `x-publication-filter` headers, `publicationFilter`
+> other than published, `draft`, `preview`, `asOf`, non-published `status`,
+> writes, mutations, exports, revisions, drafts and deep collection routes still
+> return 401. The guest actor is clamped to published rows with guarded-field
+> redaction; the endpoint-permission lane and post-mutation cache eviction use
+> the same selected-operation classification. `graphql/+server.ts` passes depth
+> limit 8 to the query guard and exempts pure introspection documents from
+> depth/cost while keeping the alias cap and a 20-level introspection depth cap
+> (exemptions gated on `exemptIntrospection: !isIntrospectionBlocked()`; cache
+> key includes `maxCost` and `exemptIntrospection`).
 
 ## STRIDE
 

@@ -23,7 +23,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-21",
-      "fingerprint": "bc14c528935ad5ae0b7e6263a2f4d792469c6cdd3dc2eb78acc39300e6e2768a",
+      "fingerprint": "b7ac3ff5407107e2d7ef4ccfcee565ce01a593965e8a757c99a58a8db076dc4e",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
@@ -34,7 +34,7 @@
         "src/hooks/handle-request-classifier.ts",
         "src/databases/auth/endpoint-authorization.ts"
       ],
-      "critical_fingerprint": "df63c3cb03f23728f06406c0b3c4287b10e83a6b122c1b3473facc0fa50979b4",
+      "critical_fingerprint": "7a52eb454729eafa40c0083484a56edc8bd6423223ae293f76e653bdec75df5a",
       "related_surfaces": ["auth-session", "content-write", "system-ops"]
     },
     {

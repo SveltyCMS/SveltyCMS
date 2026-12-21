@@ -14,6 +14,7 @@
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/error-handling";
 import { timingSafeEqual } from "node:crypto";
+import { getOperationAST, Kind, parse, type DocumentNode } from "graphql";
 import { isSiteStarterPublicPath } from "@src/services/site/site-config.server";
 import type { RequestEvent } from "@sveltejs/kit";
 import { json } from "@sveltejs/kit";
@@ -75,33 +76,100 @@ export const WRITE_HTTP_METHODS = new Set(["POST", "PUT", "PATCH"]);
 /**
  * GraphQL is almost always POST, including read-only queries. Treating those
  * POSTs as mutations wipes the GraphQL response cache on every query.
- * Empty/missing query is treated as read (fail-open for cache; Yoga still rejects).
+ *
+ * Classification uses the parsed document and `getOperationAST(doc, operationName)`
+ * so the operation that will actually execute decides — never the first keyword.
+ * Invalid/empty documents fail closed (not a read).
  */
-export function isGraphqlReadOperation(query: string | null | undefined): boolean {
-  if (!query) return true;
-  const len = query.length;
-  let i = 0;
-  while (i < len) {
-    const ch = query.charCodeAt(i);
-    if (ch <= 32 || ch === 44 /* ',' */ || ch === 0xfeff) {
-      i++;
-      continue;
+export interface GraphqlOperationClassification {
+  /** The operation selected by `operationName` (or the sole operation) is a query. */
+  isQuery: boolean;
+  /** The document defines at least one mutation or subscription operation. */
+  hasNonQueryDefinition: boolean;
+}
+
+/** Bounded parse cache — classification runs on every GraphQL request. */
+const GRAPHQL_DOCUMENT_CACHE_LIMIT = 500;
+const graphqlDocumentCache = new Map<string, DocumentNode | null>();
+
+function getGraphqlDocument(query: string): DocumentNode | null {
+  const cached = graphqlDocumentCache.get(query);
+  if (cached !== undefined) return cached;
+
+  let document: DocumentNode | null;
+  try {
+    document = parse(query);
+  } catch {
+    // Invalid documents never execute; fail closed so a malformed payload is
+    // never classified as a read.
+    document = null;
+  }
+
+  if (graphqlDocumentCache.size >= GRAPHQL_DOCUMENT_CACHE_LIMIT) {
+    const oldestKey = graphqlDocumentCache.keys().next().value;
+    if (oldestKey !== undefined) graphqlDocumentCache.delete(oldestKey);
+  }
+  graphqlDocumentCache.set(query, document);
+  return document;
+}
+
+/**
+ * Classify a GraphQL document by the operation that will execute.
+ *
+ * A document with `query A { ... } mutation B { ... }` and `operationName: "B"`
+ * is a write; multiple operations without an `operationName` are ambiguous and
+ * fail closed. `hasNonQueryDefinition` lets callers reject write-bearing
+ * documents outright (anonymous admission).
+ */
+export function classifyGraphqlOperation(
+  query: string | null | undefined,
+  operationName?: string | null,
+  document?: DocumentNode | null,
+): GraphqlOperationClassification {
+  if (typeof query !== "string" || query.trim().length === 0) {
+    return { isQuery: false, hasNonQueryDefinition: false };
+  }
+
+  const parsed = document ?? getGraphqlDocument(query);
+  if (!parsed) return { isQuery: false, hasNonQueryDefinition: false };
+
+  let hasNonQueryDefinition = false;
+  for (const definition of parsed.definitions) {
+    if (definition.kind === Kind.OPERATION_DEFINITION && definition.operation !== "query") {
+      hasNonQueryDefinition = true;
+      break;
     }
-    if (ch === 35 /* '#' */) {
-      while (i < len && query.charCodeAt(i) !== 10 && query.charCodeAt(i) !== 13) i++;
-      continue;
-    }
-    break;
   }
-  if (i >= len) return true;
-  const first = query.charCodeAt(i) | 32;
-  if (first === 109 /* 'm' */ && query.slice(i, i + 8).toLowerCase() === "mutation") {
-    return false;
-  }
-  if (first === 115 /* 's' */ && query.slice(i, i + 12).toLowerCase() === "subscription") {
-    return false;
-  }
-  return true;
+
+  const selected = getOperationAST(parsed, operationName ?? undefined);
+  return { isQuery: selected?.operation === "query", hasNonQueryDefinition };
+}
+
+/**
+ * True when the operation that will execute is read-only (the selected operation
+ * is a query). Empty/invalid documents and ambiguous multi-operation documents
+ * return false (fail closed).
+ */
+export function isGraphqlReadOperation(
+  query: string | null | undefined,
+  operationName?: string | null,
+  document?: DocumentNode | null,
+): boolean {
+  return classifyGraphqlOperation(query, operationName, document).isQuery;
+}
+
+/**
+ * Anonymous GraphQL admission is stricter than the cache/endpoint classifier:
+ * the document may not define a mutation or subscription anywhere, even when a
+ * query operation is selected.
+ */
+export function isAnonymousGraphqlReadOperation(
+  query: string | null | undefined,
+  operationName?: string | null,
+  document?: DocumentNode | null,
+): boolean {
+  const classification = classifyGraphqlOperation(query, operationName, document);
+  return classification.isQuery && !classification.hasNonQueryDefinition;
 }
 
 /** Standardized user ID string extraction for cache key isolation. */

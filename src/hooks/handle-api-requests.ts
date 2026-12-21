@@ -33,6 +33,7 @@ import {
   buildUserCacheKey,
   MUTATION_HTTP_METHODS,
   WRITE_HTTP_METHODS,
+  isAnonymousGraphqlReadOperation,
   isGraphqlReadOperation,
   isTestBypassRequest,
 } from "@utils/hook-utils";
@@ -101,6 +102,61 @@ function requestsUnpublished(url: URL): boolean {
 }
 
 /**
+ * Query parameters an anonymous collection read may carry.
+ *
+ * Allowlist — not a denylist — so a parameter the collections handler learns to
+ * read later (e.g. `raw`, `includeFields`, `refresh`, `permanent`, `stream`,
+ * `bypassCache`) cannot widen anonymous access by accident. `filter[field]` /
+ * `filter[field][op]` are the bracket form of `filter`.
+ */
+const ANONYMOUS_COLLECTION_READ_PARAMS = new Set([
+  "limit",
+  "page",
+  "sortField",
+  "sortDirection",
+  "filter",
+  "locale",
+  "q",
+  "keyset",
+]);
+
+function hasOnlyAnonymousCollectionReadParams(url: URL): boolean {
+  for (const key of url.searchParams.keys()) {
+    if (ANONYMOUS_COLLECTION_READ_PARAMS.has(key)) continue;
+    if (key.startsWith("filter[")) continue;
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Query + operationName + parsed AST for a GraphQL request: the JSON body for
+ * POST/PUT/PATCH (parsed by the security hook) or the URL for GET/HEAD.
+ * `locals.__graphqlAst` is the security hook's parsed document when present.
+ */
+function getGraphqlRequestOperation(event: { url: URL; request: Request; locals: App.Locals }): {
+  query: string;
+  operationName?: string;
+  document?: import("graphql").DocumentNode;
+} {
+  const method = event.request.method;
+  const isBodyMethod = method === "POST" || method === "PUT" || method === "PATCH";
+  if (isBodyMethod) {
+    const parsed = event.locals.__graphqlParsedBody;
+    return {
+      query: typeof parsed?.query === "string" ? parsed.query : "",
+      operationName: typeof parsed?.operationName === "string" ? parsed.operationName : undefined,
+      document: event.locals.__graphqlAst,
+    };
+  }
+  return {
+    query: event.url.searchParams.get("query") ?? "",
+    operationName: event.url.searchParams.get("operationName") ?? undefined,
+    document: event.locals.__graphqlAst,
+  };
+}
+
+/**
  * Narrow anonymous admission for published public reads.
  *
  * `handleAuthentication` injects an ephemeral `guest` actor for credential-less
@@ -113,24 +169,22 @@ function isAnonymousReadAllowed(event: {
   request: Request;
   locals: App.Locals;
 }): boolean {
-  const { url, request, locals } = event;
+  const { url, request } = event;
   const method = request.method;
 
   if (url.pathname === "/api/graphql") {
-    if (method === "GET" || method === "HEAD") {
-      const query = url.searchParams.get("query");
-      return Boolean(query && isGraphqlReadOperation(query)) && !requestsUnpublished(url);
-    }
-    if (method !== "POST") return false;
-    const parsed = locals.__graphqlParsedBody;
-    const query = typeof parsed?.query === "string" ? parsed.query : "";
+    if (method !== "GET" && method !== "HEAD" && method !== "POST") return false;
     const headerFilter = request.headers.get("x-publication-filter")?.trim().toLowerCase();
     if (headerFilter && headerFilter !== "published") return false;
-    return query.length > 0 && isGraphqlReadOperation(query) && !requestsUnpublished(url);
+    if (requestsUnpublished(url)) return false;
+    const { query, operationName, document } = getGraphqlRequestOperation(event);
+    return (
+      query.trim().length > 0 && isAnonymousGraphqlReadOperation(query, operationName, document)
+    );
   }
 
   if (method !== "GET" && method !== "HEAD") return false;
-  if (requestsUnpublished(url)) return false;
+  if (!hasOnlyAnonymousCollectionReadParams(url)) return false;
   return isAnonymousCollectionRead(url.pathname);
 }
 
@@ -384,12 +438,18 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       // Unmapped namespaces stay fail-closed in the dispatcher's own block —
       // never pre-authorize one here.
       if (namespace && isMappedEndpointNamespace(namespace)) {
-        // GraphQL POSTs carry both reads and mutations; the security lane has
-        // already parsed the body, so classify the operation for the read gate.
-        const gqlAuthBody = locals.__graphqlParsedBody;
+        // GraphQL multiplexes reads and writes on POST; classify the operation
+        // that will actually execute (selected by `operationName`). An empty
+        // query leaves the gate to the HTTP method (GET/HEAD read, POST write).
+        const gqlOperation = namespace === "graphql" ? getGraphqlRequestOperation(event) : null;
         const graphqlRead =
-          namespace === "graphql" &&
-          isGraphqlReadOperation(typeof gqlAuthBody?.query === "string" ? gqlAuthBody.query : "");
+          gqlOperation && gqlOperation.query.trim().length > 0
+            ? isGraphqlReadOperation(
+                gqlOperation.query,
+                gqlOperation.operationName,
+                gqlOperation.document,
+              )
+            : undefined;
         if (
           !checkEndpointPermission(
             locals.user,
@@ -769,10 +829,11 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
       }
     }
 
-    const gqlParsed = locals.__graphqlParsedBody;
+    const gqlOperation = apiEndpoint === "graphql" ? getGraphqlRequestOperation(event) : null;
     const graphqlIsRead =
-      apiEndpoint === "graphql" &&
-      isGraphqlReadOperation(typeof gqlParsed?.query === "string" ? gqlParsed.query : "");
+      gqlOperation !== null &&
+      gqlOperation.query.trim().length > 0 &&
+      isGraphqlReadOperation(gqlOperation.query, gqlOperation.operationName, gqlOperation.document);
 
     const response = await resolve(event);
     if (
