@@ -7,13 +7,18 @@
  *   for MFA-enrolled and role-mandated users
  * - Token login for a plain user mints an explicit non-MFA `["otp"]` session
  * - Passkey login mints a `["webauthn"]` session with `mfaVerifiedAt`
+ * - `verify2FA` resolves the adapter auth interface, forwards the request
+ *   tenant, and mints a `["pwd", "mfa"]` session on success
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { signIn, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
+import { signIn, verify2FA, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
 import { auth } from "@src/databases/db";
 import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
-import { verifyPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import {
+  signPending2faToken,
+  verifyPending2faToken,
+} from "@src/utils/server/pending-2fa-token.server";
 import {
   consumeWebAuthnChallenge,
   verifyAuthenticationResponse,
@@ -87,6 +92,13 @@ vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
   verifyAuthenticationResponse: vi.fn(),
   findAuthenticatorByCredentialId: vi.fn(),
   resolveRpId: vi.fn(() => "localhost"),
+}));
+
+const verify2FAMock = vi.hoisted(() => vi.fn());
+const getTwoFactorServiceMock = vi.hoisted(() => vi.fn(() => ({ verify2FA: verify2FAMock })));
+
+vi.mock("@src/databases/auth/two-factor-auth", () => ({
+  getDefaultTwoFactorAuthService: getTwoFactorServiceMock,
 }));
 
 vi.mock("@src/services/core/settings-service", () => ({
@@ -278,6 +290,86 @@ describe("password login MFA gating", () => {
       message: "2FA required",
     });
     expect(auth.createSessionCookie).not.toHaveBeenCalled();
+  });
+});
+
+describe("verify2FA completion", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = { tenantId: "tenant-1" };
+    testEnv.cookies.get.mockReturnValue(undefined);
+    getTwoFactorServiceMock.mockReturnValue({ verify2FA: verify2FAMock });
+    verify2FAMock.mockResolvedValue({ success: true, message: "ok" });
+    (auth.getUserById as any).mockResolvedValue({
+      _id: "user-2fa",
+      email: "u@test.com",
+      role: "user",
+      permissions: [],
+      tenantId: "tenant-1",
+      blocked: false,
+    });
+    (auth.createSession as any).mockResolvedValue({ _id: "sess-2fa" });
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-2fa",
+      attributes: {},
+    });
+    (auth.updateUserAttributes as any).mockResolvedValue({ success: true });
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("mints a pwd+mfa session bound to the request tenant", async () => {
+    const pending2faToken = signPending2faToken("user-2fa");
+
+    const result = (await verify2FA({
+      userId: "user-2fa",
+      code: "123456",
+      trustDevice: false,
+      pending2faToken,
+    })) as any;
+
+    expect(result.success).toBe(true);
+    expect(typeof result.redirectPath).toBe("string");
+    expect(getTwoFactorServiceMock).toHaveBeenCalledWith(auth);
+    expect(verify2FAMock).toHaveBeenCalledWith("user-2fa", "123456", "tenant-1", undefined);
+    expect(auth.getUserById).toHaveBeenCalledWith("user-2fa", { tenantId: "tenant-1" });
+    expect(auth.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: "user-2fa",
+        tenantId: "tenant-1",
+        amr: ["pwd", "mfa"],
+      }),
+    );
+    expect(testEnv.cookies.set).toHaveBeenCalledWith(
+      "session_id",
+      "sess-2fa",
+      expect.objectContaining({ path: "/" }),
+    );
+  });
+
+  it("prefers the adapter authInterface when the facade exposes one", async () => {
+    const adapterAuthInterface = { kind: "adapter-auth-interface" };
+    (auth as any).authInterface = adapterAuthInterface;
+    try {
+      const pending2faToken = signPending2faToken("user-2fa");
+
+      const result = (await verify2FA({
+        userId: "user-2fa",
+        code: "123456",
+        trustDevice: false,
+        pending2faToken,
+      })) as any;
+
+      expect(result.success).toBe(true);
+      expect(getTwoFactorServiceMock).toHaveBeenCalledWith(adapterAuthInterface);
+    } finally {
+      delete (auth as any).authInterface;
+    }
   });
 });
 
