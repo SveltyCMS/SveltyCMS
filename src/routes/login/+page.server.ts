@@ -68,7 +68,7 @@ const limiter = new RateLimiter({
   IPUA: [10, "m"],
   cookie: {
     name: "ratelimit",
-    secret: () => resolveRateLimitSecret(),
+    secret: resolveRateLimitSecret,
     rate: [10, "m"],
     preflight: true,
   },

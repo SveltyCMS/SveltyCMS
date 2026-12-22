@@ -42,22 +42,24 @@ describe("RouteResourceStateMachine", () => {
     for (let i = 0; i < 10000; i++) {
       stateMachine.classifyRouteSpec("/mediagallery/view");
     }
-    // Measure process CPU time instead of wall-clock time: parallel test files
-    // can deschedule this loop even though the classification work is unchanged,
-    // so CPU seconds are the honest metric. Best-of-three still filters one-off
-    // GC/JIT noise. The budget stays split: local runs keep the 50ms contract
-    // (~2ms measured) and shared CI runners get 250ms — an order-of-magnitude
+    // Measure this thread's CPU time instead of wall-clock time: parallel test
+    // files can deschedule this loop even though the classification work is
+    // unchanged, so CPU seconds are the honest metric. Best-of-three filters
+    // one-off noise. Plain runs measure 7-10ms; v8 coverage instrumentation
+    // costs 4-5x (36ms isolated, 52ms in the full coverage sweep), so coverage
+    // runs and CI runners use the 250ms budget — an order-of-magnitude
     // regression still fails in both.
     let cpuMs = Number.POSITIVE_INFINITY;
     for (let pass = 0; pass < 3; pass++) {
-      const start = process.cpuUsage();
+      const start = process.threadCpuUsage();
       for (let i = 0; i < 100000; i++) {
         stateMachine.classifyRouteSpec("/mediagallery/view");
       }
-      const used = process.cpuUsage(start);
+      const used = process.threadCpuUsage(start);
       cpuMs = Math.min(cpuMs, (used.user + used.system) / 1000);
     }
-    const limit = process.env.CI === "true" || process.env.CI === "1" ? 250 : 50;
+    const coverageRun = process.env.VITEST_COVERAGE_RUN === "1";
+    const limit = coverageRun || process.env.CI === "true" || process.env.CI === "1" ? 250 : 50;
     expect(cpuMs).toBeLessThan(limit);
   });
 });

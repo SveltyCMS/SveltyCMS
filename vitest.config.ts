@@ -131,6 +131,9 @@ const localMaxWorkers = process.env.VITEST_MAX_WORKERS
  * capping them throttled every local coverage gate for no measured benefit.
  */
 const isCoverageRun = process.argv.includes("--coverage");
+// Workers inherit the parent env: lets CPU-budget tests tell an instrumented
+// coverage run (4-5x CPU overhead) from a plain unit run.
+if (isCoverageRun) process.env.VITEST_COVERAGE_RUN = "1";
 const coverageMaxWorkers =
   process.platform === "win32" && !process.env.VITEST_MAX_WORKERS
     ? Math.min(localMaxWorkers, 2)
