@@ -359,6 +359,10 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
           event.locals.roles = roles;
           event.locals.callerRoles = getCallerRoles(user, roles);
         }
+        // Hydrate the turbo-auth context with the loaded role policy. Without
+        // this, the session primed at login keeps `mfaPolicyKnown: false` and
+        // every warm read/write lane falls through to this pipeline forever.
+        _populateTurboAuth(event, user, event.locals.roles || []);
       }
       return resolve(event);
     }
@@ -438,6 +442,10 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
         locals.roles = roles;
         locals.callerRoles = getCallerRoles(user, roles);
       }
+      // Hydrate the turbo-auth context with the loaded role policy. Without
+      // this, the session primed at login keeps `mfaPolicyKnown: false` and
+      // every warm read/write lane falls through to this pipeline forever.
+      _populateTurboAuth(event, user, locals.roles || []);
     }
     return await resolve(event);
   }

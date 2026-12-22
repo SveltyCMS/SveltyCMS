@@ -104,6 +104,14 @@ when the rest of the surface is unchanged.
 > unit/integration suites pin the magic-link challenge, AMR default, guard
 > strictness, turbo path and remote-path enforcement.
 
+> **Review 2026-12-22 (warm-lane turbo context hydration)** — the API
+> test-bypass branch of `handle-authorization.ts` now repopulates the turbo-auth
+> context with the loaded role catalog after resolving roles. Without it, the
+> session primed at login kept `mfaPolicyKnown: false` and every warm read/write
+> lane declined to the full pipeline in test mode; the role-MFA gate itself is
+> unchanged and still requires `mfaPolicyKnown: true` plus an interactive AMR for
+> role-mandated policies.
+
 ## STRIDE
 
 | Threat                                                                                                                                      | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

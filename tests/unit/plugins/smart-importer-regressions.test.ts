@@ -12,7 +12,7 @@ import { parseDrupalCSV } from "@src/plugins/smart-importer/parsers/drupal";
 import { parseJSONDatabase, parseSpreadsheet } from "@src/plugins/smart-importer/parsers/universal";
 import { executeUCPIngestion } from "@src/plugins/smart-importer/index.server";
 import { detectCsv } from "@src/plugins/smart-importer/csv-detect";
-import { createMockDB } from "./helpers/smart-importer-mock-db";
+import { createMockDB, type SmartImporterMockRow } from "./helpers/smart-importer-mock-db";
 
 const WP_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -110,7 +110,7 @@ describe("Smart Importer regressions", () => {
 
     const db = createMockDB();
     await executeUCPIngestion(db as never, envelope!, [], "posts", ingestOptions);
-    expect(db.rows("posts").map((row) => row.status)).toEqual([
+    expect(db.rows("posts").map((row: SmartImporterMockRow) => row.status)).toEqual([
       "publish",
       "draft",
       "draft",
@@ -123,7 +123,7 @@ describe("Smart Importer regressions", () => {
       ...ingestOptions,
       preserveStatus: false,
     });
-    expect(airgap.rows("posts").map((row) => row.status)).toEqual([
+    expect(airgap.rows("posts").map((row: SmartImporterMockRow) => row.status)).toEqual([
       "draft",
       "draft",
       "draft",

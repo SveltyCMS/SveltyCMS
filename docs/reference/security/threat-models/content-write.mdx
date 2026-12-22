@@ -27,6 +27,12 @@ grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-22 (HEAD read parity)** — `handlers/collections.ts` routes
+> `HEAD` requests through the `GET` read branches (search, revisions, list and
+> point reads) and reports the corrected path in its 404 message. SvelteKit
+> strips the body for `HEAD`; permissions, publication clamps and tenant scope
+> are the same as `GET`.
+
 > **Review 2026-12-22 (collection permission matrix + author labels)** — the
 > Collection Builder role matrix (`collection.permissions[role] = { view, edit,
 write }`) is now enforced server-side as a restrictive layer on top of RBAC:

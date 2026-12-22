@@ -312,18 +312,32 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       // decisions (evaluateSystemAdmin) resolve the caller role ROW, and the
       // terminal turbo test-bypass otherwise leaves the claim unresolvable.
       mocks.authGetAllRoles.mockClear();
+      mocks.setTurboAuthContext.mockClear();
       const apiEv = createAuthzEvent("/api/collections/posts", {
         user: { _id: "u3", role: "editor" },
         tenantId: "tenant-api-bypass",
-        localsExtra: { __testBypass: true },
+        localsExtra: { __testBypass: true, session_id: "sess-api-bypass" },
       });
       await handleAuthorization({ event: apiEv, resolve });
       expect(mocks.authGetAllRoles).toHaveBeenCalledTimes(1);
       expect(apiEv.locals.roles).toEqual(ROLES_FIXTURE);
       expect(apiEv.locals.callerRoles).toBeDefined();
+      // The warm lanes depend on the policy-known flag; an unhydrated context
+      // makes every lane decline and silently re-serve through the pipeline.
+      expect(mocks.setTurboAuthContext).toHaveBeenCalledWith(
+        "sess-api-bypass",
+        { _id: "u3", role: "editor" },
+        ROLES_FIXTURE,
+        "tenant-api-bypass",
+        undefined,
+        undefined,
+        expect.objectContaining({ mfaPolicyKnown: true }),
+        expect.anything(),
+      );
 
       // /api/testing never evaluates authority, so it stays zero-cost.
       mocks.authGetAllRoles.mockClear();
+      mocks.setTurboAuthContext.mockClear();
       const testingEv = createAuthzEvent("/api/testing", {
         user: { _id: "u4", role: "editor" },
         tenantId: "tenant-api-bypass",
@@ -331,6 +345,7 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       });
       await handleAuthorization({ event: testingEv, resolve });
       expect(mocks.authGetAllRoles).not.toHaveBeenCalled();
+      expect(mocks.setTurboAuthContext).not.toHaveBeenCalled();
     });
 
     it("hydrates empty roles on __turboAuth and tolerates role lookup errors", async () => {

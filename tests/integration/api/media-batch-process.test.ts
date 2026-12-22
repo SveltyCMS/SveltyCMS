@@ -163,7 +163,16 @@ describe("POST /api/media/batch-process — baked batch transform", () => {
     expect(status, JSON.stringify(body)).toBe(200);
     expect((body.data as { processed?: number } | undefined)?.processed).toBe(1);
 
-    const dimensions = await storedDimensions(authCookie, source);
+    // The in-place overwrite releases the previous filename, so reload the
+    // record first and read the new URL instead of the stale upload echo.
+    const reloaded = await safeFetch(`${API_BASE_URL}/api/media/${source._id}`, {
+      headers: { Cookie: authCookie, Origin: API_BASE_URL },
+    });
+    expect(reloaded.status).toBe(200);
+    const reloadedBody = (await reloaded.json()) as { data?: MediaRecord };
+    expect(reloadedBody.data).toBeTruthy();
+
+    const dimensions = await storedDimensions(authCookie, reloadedBody.data as MediaRecord);
     expect(dimensions).toEqual({ width: 400, height: 300 });
   });
 

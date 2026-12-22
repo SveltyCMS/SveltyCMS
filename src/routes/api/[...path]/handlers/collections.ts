@@ -272,15 +272,18 @@ export async function handleCollectionsRoutes(
   const collectionId = segments[1];
   const entryId = segments[2];
   const subAction = segments[3];
+  // SvelteKit invokes the GET handler for HEAD requests (and strips the body),
+  // so route by the effective read method instead of the raw request verb.
+  const method = request.method === "HEAD" ? "GET" : request.method;
 
   try {
     // ── Cross-collection search ──
-    if (collectionId === "search" && request.method === "GET") {
+    if (collectionId === "search" && method === "GET") {
       return handleCollectionSearch(event, cms, tenantId, user, url, locals);
     }
 
     // ── Collection order persistence ──
-    if (collectionId === "reorder" && request.method === "POST") {
+    if (collectionId === "reorder" && method === "POST") {
       return handleCollectionReorder(event, tenantId);
     }
 
@@ -308,7 +311,7 @@ export async function handleCollectionsRoutes(
     // ── Revision history ──
     // GET /api/collections/:id/revisions  or  GET /api/collections/:id/:entryId/revisions
     if (
-      request.method === "GET" &&
+      method === "GET" &&
       collectionId &&
       (entryId === "revisions" || subAction === "revisions")
     ) {
@@ -325,7 +328,7 @@ export async function handleCollectionsRoutes(
     // ── Restore a revision ──
     // POST /api/collections/:id/:entryId/revisions/:version/restore
     if (
-      request.method === "POST" &&
+      method === "POST" &&
       collectionId &&
       entryId &&
       subAction === "revisions" &&
@@ -347,7 +350,7 @@ export async function handleCollectionsRoutes(
     }
 
     // ── CRUD routing ──
-    switch (request.method) {
+    switch (method) {
       case "GET":
         return handleGetRoutes(event, cms, tenantId, user, collectionId, entryId, url);
 
@@ -363,7 +366,7 @@ export async function handleCollectionsRoutes(
     }
 
     throw new AppError(
-      `Collections endpoint /api/collections/${segments.join("/")} not implemented`,
+      `Collections endpoint /api/collections/${segments.slice(1).join("/")} not implemented`,
       404,
     );
   } catch (err: unknown) {
