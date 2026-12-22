@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { SNCEntry } from "@plugins/smart-importer/types";
+import type { SNCEntry, SNCEnvelope } from "@plugins/smart-importer/types";
 
 const h = vi.hoisted(() => {
   const PNG_BYTES = Uint8Array.from(
@@ -213,5 +213,41 @@ describe("smart-importer media mirroring", () => {
     expect(result.imported).toBe(1);
     // The entry still lands; every media asset is recorded as a failure.
     expect(result.media).toEqual({ mirrored: 0, failed: 2 });
+  });
+
+  it("does not attempt embedded-image mirroring when an entry has no content", async () => {
+    const { executeUCPIngestion } = await import("@plugins/smart-importer/index.server");
+
+    const entry: SNCEntry = {
+      externalId: "plain-1",
+      title: "Plain Post",
+      slug: "plain-post",
+      status: "draft",
+      taxonomies: { vocabularies: [], terms: {} },
+      rawCustomFields: {},
+      assetsToMirror: [],
+    };
+    const envelope: SNCEnvelope = {
+      sourcePlatform: "wordpress",
+      version: "WXR 1.2",
+      transactionToken: "txn_media_empty",
+      entries: [entry],
+    };
+
+    const db = createMockDB();
+    const result = await executeUCPIngestion(db, envelope, [], "posts", {
+      importMedia: true,
+      overwrite: false,
+      batchSize: 100,
+      useBulk: true,
+      enrol: async () => undefined,
+      resolveTargetSchema: () => null,
+      tenantId: "t1",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imported).toBe(1);
+    expect(result.media).toEqual({ mirrored: 0, failed: 0 });
+    expect(h.persistMock).not.toHaveBeenCalled();
   });
 });

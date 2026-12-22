@@ -9,7 +9,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { generateDiffMutations, parseArgs } from "../../../scripts/test/mutate-diff";
+import {
+  findRelatedTests,
+  generateDiffMutations,
+  parseArgs,
+} from "../../../scripts/test/mutate-diff";
 
 const lines = (start: number, end: number) =>
   new Set(Array.from({ length: end - start + 1 }, (_, i) => start + i));
@@ -89,6 +93,17 @@ describe("generateDiffMutations", () => {
     });
     expect(mutations).toHaveLength(2);
     expect(new Set(mutations.map((m) => m.id)).size).toBe(2);
+  });
+});
+
+describe("findRelatedTests", () => {
+  it("maps source files to tests that import them through an @ path alias", () => {
+    expect(findRelatedTests("src/plugins/smart-importer/schema-aware.ts")).toContain(
+      "tests/unit/plugins/smart-importer-schema-aware.test.ts",
+    );
+    expect(findRelatedTests("src/plugins/smart-importer/migration-page.server.ts")).toContain(
+      "tests/unit/plugins/smart-importer-permissions.test.ts",
+    );
   });
 });
 

@@ -12,10 +12,28 @@ import { automationService } from "@src/services/background/automation/automatio
 import { webhookService } from "@src/services/background/webhook-service";
 import { TokenRegistry } from "@src/services/token/engine";
 import * as TokenEngine from "@src/services/token/engine";
+import { sendMail } from "@utils/email.server";
+import { aiService } from "@src/services/core/ai-service";
+
+// Operation executors that reach out to external collaborators are mocked so the
+// chain resolves to its `return { result: true }` branch without real network/DB I/O.
+vi.mock("@utils/email.server", () => ({
+  sendMail: vi.fn().mockResolvedValue({ success: true }),
+}));
+vi.mock("@src/services/core/ai-service", () => ({
+  aiService: {
+    process: vi.fn().mockResolvedValue("Concise summary"),
+    translate: vi.fn().mockResolvedValue("Übersetzter Text"),
+    enrichText: vi.fn().mockResolvedValue("Enriched text"),
+  },
+}));
 
 // Access global mocks from bun-preload.ts
 const mockDbAdapter = (globalThis as any).mockDbAdapter;
 const mockEventBus = (globalThis as any).mockEventBus;
+
+/** Flush pending microtasks so fire-and-forget `persistLogs` settles. */
+const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("AutomationService", () => {
   beforeEach(() => {
@@ -44,6 +62,9 @@ describe("AutomationService", () => {
     mockDbAdapter.crud.update.mockClear();
     mockEventBus.on.mockClear();
     automationService.invalidateCache();
+    // The in-memory run-history buffer is a singleton on the service and would
+    // otherwise leak between tests in this file.
+    (automationService as any).executionLogsByTenant?.clear();
     // Reset initialized state for testing
     (automationService as any).initialized = false;
   });
@@ -303,6 +324,257 @@ describe("AutomationService", () => {
       expect(result.status).toBe("skipped");
       expect(result.operationResults).toHaveLength(1);
       expect(result.operationResults[0].status).toBe("skipped");
+    });
+  });
+
+  describe("Operation executors report success", () => {
+    it("executes an email operation and reaches the success return", async () => {
+      const flow = {
+        id: "flow-email",
+        name: "Email Flow",
+        tenantId: "tenant-1",
+        operations: [
+          {
+            id: "op-email",
+            type: "email",
+            config: { to: "ops@example.test", subject: "Heads up", body: "<p>Body</p>" },
+          },
+        ],
+      } as any;
+      const payload = {
+        event: "entry:publish",
+        tenantId: "tenant-1",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      const result = await automationService.executeFlow(flow, payload);
+
+      expect(result.status).toBe("success");
+      expect(result.operationResults[0].status).toBe("success");
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ recipientEmail: "ops@example.test", subject: "Heads up" }),
+      );
+    });
+
+    it("executes a set_field operation and writes the entry field", async () => {
+      const flow = {
+        id: "flow-set-field",
+        name: "Set Field Flow",
+        tenantId: "tenant-1",
+        operations: [
+          { id: "op-set", type: "set_field", config: { field: "status", value: "published" } },
+        ],
+      } as any;
+      const payload = {
+        event: "entry:create",
+        tenantId: "tenant-1",
+        entryId: "entry-1",
+        collection: "posts",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      const result = await automationService.executeFlow(flow, payload);
+
+      expect(result.status).toBe("success");
+      expect(result.operationResults[0].status).toBe("success");
+      expect(mockDbAdapter.crud.update).toHaveBeenCalledWith(
+        "posts",
+        "entry-1",
+        { status: "published" },
+        { tenantId: "tenant-1" },
+      );
+    });
+
+    it("executes an agentic_task operation via the AI service", async () => {
+      const flow = {
+        id: "flow-agentic",
+        name: "Agentic Flow",
+        tenantId: "tenant-1",
+        operations: [
+          {
+            id: "op-ai",
+            type: "agentic_task",
+            config: { taskType: "summarize", prompt: "Summarize this article" },
+          },
+        ],
+      } as any;
+      const payload = {
+        event: "entry:create",
+        tenantId: "tenant-1",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      const result = await automationService.executeFlow(flow, payload);
+
+      expect(result.status).toBe("success");
+      expect(result.operationResults[0].status).toBe("success");
+      expect(aiService.process).toHaveBeenCalledWith(
+        "Summarize this content concisely.",
+        "Summarize this article",
+      );
+    });
+
+    it("treats an unknown operation type as a no-op success", async () => {
+      const flow = {
+        id: "flow-unknown",
+        name: "Unknown Flow",
+        tenantId: "tenant-1",
+        operations: [{ id: "op-unknown", type: "made-up-operation", config: {} }],
+      } as any;
+      const payload = {
+        event: "entry:create",
+        tenantId: "tenant-1",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      const result = await automationService.executeFlow(flow, payload);
+
+      expect(result.status).toBe("success");
+      expect(result.operationResults[0].status).toBe("success");
+    });
+  });
+
+  describe("Execution log ring buffer", () => {
+    it("bounds the in-memory history to MAX_LOGS and isolates tenants", async () => {
+      (automationService as any).executionLogsByTenant.clear();
+      const flow = {
+        id: "flow-buffer",
+        name: "Buffer Flow",
+        tenantId: "tenant-buffer",
+        operations: [{ id: "op-log", type: "log", config: { message: "x", level: "info" } }],
+      } as any;
+      const payload = {
+        event: "entry:create",
+        tenantId: "tenant-buffer",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      // 101 runs: the 101st insert triggers the ring-buffer trim (`buffer.length = MAX_LOGS`).
+      for (let i = 0; i < 101; i += 1) {
+        await automationService.executeFlow(flow, payload);
+      }
+
+      const bounded = await automationService.getLogs(undefined, "tenant-buffer");
+      expect(bounded).toHaveLength(100);
+
+      // A different tenant owns its own bucket — the trimmed buffer never leaks across.
+      expect((automationService as any).executionLogsByTenant.get("tenant-buffer")).toHaveLength(
+        100,
+      );
+      expect((automationService as any).executionLogsByTenant.get("tenant-other")).toBeUndefined();
+    });
+  });
+
+  describe("Execution log persistence", () => {
+    it("persists a bounded tenant-scoped run history after a run", async () => {
+      mockDbAdapter.system.preferences.set.mockClear();
+      const flow = {
+        id: "flow-persist",
+        name: "Persist Flow",
+        tenantId: "tenant-persist",
+        operations: [{ id: "op-log", type: "log", config: { message: "hi", level: "info" } }],
+      } as any;
+      const payload = {
+        event: "entry:create",
+        tenantId: "tenant-persist",
+        timestamp: new Date().toISOString(),
+      } as any;
+
+      const result = await automationService.executeFlow(flow, payload);
+      await flushMicrotasks();
+
+      const persistCall = mockDbAdapter.system.preferences.set.mock.calls.find(
+        (call: any[]) => call[0] === "automations_execution_logs",
+      );
+      expect(persistCall).toBeDefined();
+      expect(persistCall[1]).toHaveLength(1);
+      expect(persistCall[1][0].id).toBe(result.id);
+      expect(persistCall[2]).toEqual({ scope: "system", tenantId: "tenant-persist" });
+    });
+
+    it("skips persistence when the adapter has no system namespace", async () => {
+      const originalSystem = mockDbAdapter.system;
+      mockDbAdapter.system = null;
+      try {
+        await expect(
+          (automationService as any).persistLogs("tenant-x", []),
+        ).resolves.toBeUndefined();
+      } finally {
+        mockDbAdapter.system = originalSystem;
+      }
+    });
+
+    it("swallows a throwing preferences.set during persistence", async () => {
+      mockDbAdapter.system.preferences.set.mockRejectedValueOnce(new Error("boom"));
+      await expect((automationService as any).persistLogs("tenant-x", [])).resolves.toBeUndefined();
+    });
+
+    it("loadLogs returns [] when the adapter has no system namespace", async () => {
+      const originalSystem = mockDbAdapter.system;
+      mockDbAdapter.system = null;
+      try {
+        await expect((automationService as any).loadLogs("tenant-x")).resolves.toEqual([]);
+      } finally {
+        mockDbAdapter.system = originalSystem;
+      }
+    });
+
+    it("loadLogs returns [] when preferences.get throws", async () => {
+      mockDbAdapter.system.preferences.get.mockRejectedValueOnce(new Error("boom"));
+      await expect((automationService as any).loadLogs("tenant-x")).resolves.toEqual([]);
+    });
+
+    it("loadLogs returns [] when the stored value is not an array", async () => {
+      mockDbAdapter.system.preferences.get.mockResolvedValueOnce({
+        success: true,
+        data: { not: "an array" },
+      });
+      await expect((automationService as any).loadLogs("tenant-x")).resolves.toEqual([]);
+    });
+  });
+
+  describe("getLogs first-load from preferences", () => {
+    it("loads persisted logs on first access and caches them", async () => {
+      const stored: any[] = [
+        { id: "log-1", automationId: "flow-a" },
+        { id: "log-2", automationId: "flow-b" },
+      ];
+      mockDbAdapter.system.preferences.get.mockClear();
+      mockDbAdapter.system.preferences.get.mockResolvedValueOnce({ success: true, data: stored });
+      (automationService as any).executionLogsByTenant.clear();
+
+      const first = await automationService.getLogs(undefined, "tenant-first-load");
+      expect(first).toEqual(stored);
+
+      const second = await automationService.getLogs(undefined, "tenant-first-load");
+      expect(second).toEqual(stored);
+      expect(mockDbAdapter.system.preferences.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("filters persisted logs by automationId", async () => {
+      const stored = [
+        { id: "log-1", automationId: "flow-a" },
+        { id: "log-2", automationId: "flow-b" },
+      ];
+      mockDbAdapter.system.preferences.get.mockResolvedValueOnce({ success: true, data: stored });
+      (automationService as any).executionLogsByTenant.clear();
+
+      const filtered = await automationService.getLogs("flow-a", "tenant-filter");
+      expect(filtered.map((log: any) => log.id)).toEqual(["log-1"]);
+    });
+
+    it("defaults to the global tenant bucket when no tenant is passed", async () => {
+      const stored: any[] = [{ id: "log-global", automationId: "flow-global" }];
+      mockDbAdapter.system.preferences.get.mockClear();
+      mockDbAdapter.system.preferences.get.mockResolvedValueOnce({ success: true, data: stored });
+      (automationService as any).executionLogsByTenant.clear();
+
+      const logs = await automationService.getLogs(undefined);
+      expect(logs).toEqual(stored);
+      expect(mockDbAdapter.system.preferences.get).toHaveBeenCalledWith(
+        "automations_execution_logs",
+        { scope: "system", tenantId: "global" },
+      );
     });
   });
 });

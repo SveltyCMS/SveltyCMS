@@ -102,4 +102,12 @@ describe("smart-importer action permission gate", () => {
     const result = (await actions.import(makeEvent(makeLocals({ user: null })))) as ActionFailure;
     expect(result.status).toBe(401);
   });
+
+  it("lets a builder/admin caller past the gate (dryRun proceeds to validation)", async () => {
+    vi.mocked(hasCollectionBuilderPermission).mockReturnValue(true);
+    const result = (await actions.dryRun(makeEvent(makeLocals()))) as ActionFailure;
+    // Not 401/403: the gate passed, so dryRun reaches its file/format check.
+    expect(result.status).toBe(400);
+    expect(String(result.data.error)).toContain("File and format required");
+  });
 });

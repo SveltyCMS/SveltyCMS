@@ -252,7 +252,7 @@ function importingTests(file: string, cwd: string): string[] {
         "grep",
         "-l",
         "-E",
-        `(^|[/"'])${escaped}(["'/.]|$)`,
+        `(^|[/"'@])${escaped}(["'/.]|$)`, // `@` admits `@plugins/...` / `@widgets/...` path-alias imports
         "--",
         "tests/unit",
         "tests/mutation",

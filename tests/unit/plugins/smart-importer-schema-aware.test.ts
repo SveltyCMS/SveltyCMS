@@ -107,4 +107,10 @@ describe("extractSchemaFieldMeta / isRichtextWidget", () => {
     expect(meta.get("pageType")?.defaultValue).toBe("static");
     expect(meta.get("template")?.required).toBe(false);
   });
+
+  it("returns an empty map for a missing or fieldless schema", () => {
+    expect(extractSchemaFieldMeta(null)).toEqual(new Map());
+    expect(extractSchemaFieldMeta(undefined)).toEqual(new Map());
+    expect(extractSchemaFieldMeta({ fields: [] })).toEqual(new Map());
+  });
 });
