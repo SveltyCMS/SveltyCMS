@@ -58,6 +58,83 @@ import type { PageServerLoad } from "./$types";
 
 const SYSTEM_PAGES = new Set(["config", "user", "dashboard", "imageEditor", "email-previews"]);
 const UUID_REGEX = /^[a-f0-9]{32}$/i;
+/** Matches the UUID/dashless-UUID display guard used by the editor chrome. */
+const DISPLAY_ID_REGEX = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+
+/** Display-name priority for entry authorship: username → full name → email. */
+function authorDisplayName(user: {
+  username?: unknown;
+  firstName?: unknown;
+  lastName?: unknown;
+  email?: unknown;
+}): string {
+  const username = typeof user.username === "string" ? user.username.trim() : "";
+  const fullName = [user.firstName, user.lastName]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .map((part) => part.trim())
+    .join(" ");
+  const email = typeof user.email === "string" ? user.email.trim() : "";
+  if (username && !DISPLAY_ID_REGEX.test(username)) return username;
+  return fullName || email;
+}
+
+/** Distinct `createdBy` / `updatedBy` user ids referenced by a page of entries. */
+function collectAuthorIds(entries: readonly unknown[]): string[] {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const row = entry as Record<string, unknown>;
+    for (const key of ["createdBy", "updatedBy"] as const) {
+      const raw = row[key];
+      if (typeof raw !== "string") continue;
+      const id = raw.trim();
+      if (!id || id.toLowerCase() === "system") continue;
+      ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Resolve entry author ids to display names for the editor chrome
+ * (header, right sidebar, footer).
+ *
+ * Bounded to the distinct ids on the current page and tenant-scoped. Only the
+ * label leaves this function — never the user record (password hash, 2FA
+ * secrets, lockout state). Lookup failures stay unresolved so the UI falls
+ * back to a shortened id instead of failing the page load.
+ */
+async function resolveAuthorNames(
+  entries: readonly unknown[],
+  cms: NonNullable<App.Locals["cms"]>,
+  tenantId: App.Locals["tenantId"],
+  currentUser: User | null,
+): Promise<Record<string, string>> {
+  const names: Record<string, string> = {};
+  if (currentUser?._id) {
+    const selfId = String(currentUser._id);
+    const selfLabel = authorDisplayName(currentUser);
+    if (selfLabel) names[selfId] = selfLabel;
+  }
+
+  const ids = collectAuthorIds(entries).filter((id) => !(id in names));
+  if (ids.length === 0) return names;
+
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const result = await cms.auth.getUserById(id, { tenantId });
+        const user = result?.success ? result.data : null;
+        const label = user ? authorDisplayName(user) : "";
+        if (label) names[id] = label;
+      } catch (err) {
+        logger.debug(`[collection load] could not resolve author ${id}`, err);
+      }
+    }),
+  );
+
+  return names;
+}
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
   const returnUrl = `${url.pathname}${url.search}`;
@@ -286,6 +363,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     const contentLanguage = listResult.contentLanguage ?? language;
     const collectionSchema = listResult.collectionSchema ?? currentCollection;
 
+    // Editor chrome resolves `createdBy` / `updatedBy` to names. The map ships
+    // with the list load because opening a row from the list loads the entry
+    // client-side (`history.pushState`, no reload) — without it, editors who
+    // lack `user:read` only ever see “User <id8>…”.
+    const authorNames = await resolveAuthorNames(entries, cms, tenantId, typedUser);
+
     // Status facets for filter chips — streamed so the list paints without
     // waiting for the 5 × crud.count chain. Soft-fail is preserved: the
     // promise resolves to {} on any error and never rejects, so consumers can
@@ -334,6 +417,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       contentLanguage,
       collectionSchema,
       entries,
+      authorNames,
       pagination,
       revisions,
       // null = no draft to resume / drafts lane not mounted yet (see

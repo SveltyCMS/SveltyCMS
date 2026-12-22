@@ -63,6 +63,31 @@ const LEGACY_BUILTIN_ROLE_PERMISSION_SETS: Readonly<
     ],
   ],
   editor: [
+    // Shipped default before `content:publish` was granted to Editor (the
+    // WordPress-parity publish fix). An install seeded with this exact set is
+    // pristine and gains the publish grant on the next boot.
+    [
+      "collections:read",
+      "collections:read_drafts",
+      "collections:update",
+      "collections:create",
+      "content:editor",
+      "content:read_drafts",
+      "content:images",
+      "content:delete",
+      "system:dashboard",
+      "api:systemInfo",
+      "api:collections",
+      "api:user",
+      "api:userActivity",
+      "api:media",
+      "media:read",
+      "media:write",
+      "media:delete",
+      "ai:use",
+      "workflow:transition",
+      "config:themeManagement",
+    ],
     // Original seed before the media capabilities / ai:use grant.
     [
       "collections:read",

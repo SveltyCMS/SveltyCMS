@@ -34,6 +34,7 @@ import { safeParse } from "valibot";
 import type { DatabaseId, ISODateString, IDBAdapter } from "@src/databases/db-interface";
 import { lazyModule } from "@utils/lazy-module";
 import { verifySetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
+import { normalizeProductionUrl } from "./setup-utils";
 
 export interface DbConfig {
   type: string;
@@ -45,6 +46,7 @@ export interface DbConfig {
 }
 export interface SystemSettings {
   preset?: string | null;
+  hostProd?: string;
   multiTenant?: boolean;
   demoMode?: boolean;
   themePreset?: import("@src/themes/preset-catalog").BuiltinThemePresetId;
@@ -703,6 +705,15 @@ async function completeSetupInternal(
 
       if (system.siteName)
         await p.set("SITE_NAME", system.siteName, {
+          ...opts,
+          category: "public",
+        });
+      // The wizard seeds `HOST_PROD` from the request origin (client-side), so
+      // persist it here — otherwise the seeded placeholder `https://sveltycms.com`
+      // stays active and every email/OAuth/preview origin points at the vendor.
+      const productionUrl = normalizeProductionUrl(system.hostProd);
+      if (productionUrl)
+        await p.set("HOST_PROD", productionUrl, {
           ...opts,
           category: "public",
         });

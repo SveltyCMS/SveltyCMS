@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { join } from "node:path";
 import {
   canonicalWidgetName,
   collectionSlug,
@@ -227,7 +228,7 @@ describe("typegen", () => {
 describe("typegen CLI arguments", () => {
   it("parses defaults and flags", () => {
     expect(parseArgs([])).toEqual({
-      out: "src/types/sveltycms-types.ts",
+      out: join("src", "types", "sveltycms-types.ts"),
       compiled: ".compiledCollections",
       check: false,
       stdout: false,

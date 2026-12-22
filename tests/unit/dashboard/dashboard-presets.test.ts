@@ -9,6 +9,7 @@ import { join } from "node:path";
 import {
   buildPresetWidgets,
   DASHBOARD_PRESETS,
+  resolveAccessiblePresets,
   resolvePresetWidgets,
 } from "@src/routes/(app)/dashboard/widget-presets";
 
@@ -34,6 +35,18 @@ const shippedWidgetIds = new Set(
     })
     .map((entry) => entry.name),
 );
+
+const shippedRequirements: Record<
+  string,
+  { requiresPermission?: string; requiresAdmin?: boolean }
+> = {};
+for (const id of shippedWidgetIds) {
+  const manifest = JSON.parse(readFileSync(join(WIDGET_ROOT, id, "widget.json"), "utf8"));
+  shippedRequirements[id] = {
+    requiresPermission: manifest.requiresPermission,
+    requiresAdmin: manifest.requiresAdmin,
+  };
+}
 
 describe("DASHBOARD_PRESETS", () => {
   it("defines standard curated presets", () => {
@@ -86,5 +99,59 @@ describe("preset ↔ shipped widget registry", () => {
 
     expect(widgets).toEqual([]);
     expect(unavailable).toEqual(preset.widgets.map((w) => w.component));
+  });
+});
+
+describe("resolveAccessiblePresets", () => {
+  const adminUser = { role: "admin", isAdmin: true, permissions: [] };
+  const editorUser = {
+    role: "editor",
+    isAdmin: false,
+    permissions: ["dashboard:read", "collections:read", "media:read"],
+  };
+
+  it("returns every preset in full for an admin", () => {
+    const presets = resolveAccessiblePresets(
+      DASHBOARD_PRESETS,
+      shippedWidgetIds,
+      shippedRequirements,
+      adminUser,
+    );
+
+    expect(presets.map((p) => p.preset.id)).toEqual(DASHBOARD_PRESETS.map((p) => p.id));
+    const monitoring = presets.find((p) => p.preset.id === "monitoring")!;
+    expect(monitoring.widgets.length).toBe(monitoring.preset.widgets.length);
+  });
+
+  it("hides system-only presets from an editor without system access", () => {
+    const presets = resolveAccessiblePresets(
+      DASHBOARD_PRESETS,
+      shippedWidgetIds,
+      shippedRequirements,
+      editorUser,
+    );
+
+    const ids = presets.map((p) => p.preset.id);
+    expect(ids).not.toContain("monitoring");
+    expect(ids).not.toContain("governance");
+    expect(ids).not.toContain("minimal");
+    expect(ids).toContain("default");
+    expect(ids).toContain("editorial");
+  });
+
+  it("filters gated widgets out of a partially-accessible preset", () => {
+    const presets = resolveAccessiblePresets(
+      DASHBOARD_PRESETS,
+      shippedWidgetIds,
+      shippedRequirements,
+      editorUser,
+    );
+
+    const editorial = presets.find((p) => p.preset.id === "editorial")!;
+    const components = editorial.widgets.map((w) => w.component);
+    // `user-online` requires `user:manage`, which the editor lacks.
+    expect(components).not.toContain("user-online");
+    expect(components).toContain("last5-content");
+    expect(components).toContain("todo-list");
   });
 });

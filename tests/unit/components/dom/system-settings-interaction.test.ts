@@ -215,6 +215,19 @@ describe("System Settings group form (client interaction)", () => {
     }
   });
 
+  it("labels the status-bar count as fields, not groups", async () => {
+    const { rendered } = await mount();
+    try {
+      // The status bar previously printed `group.fields.length` under the
+      // `settings_status_groups` ("Groups:") label — a field count mislabeled as
+      // a group count. It must now read "Fields:".
+      expect(rendered.target.textContent).toContain("Fields:");
+      expect(rendered.target.textContent).not.toContain("Groups:");
+    } finally {
+      rendered.cleanup();
+    }
+  });
+
   it("tracks dirty state and enables Save after an edit", async () => {
     const { rendered, onUnsavedChanges } = await mount();
     try {

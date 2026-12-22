@@ -10,6 +10,7 @@ import {
   deleteAutomation,
   saveAutomation,
   testAutomation,
+  testUnsavedAutomation,
 } from "../../../src/routes/(app)/config/automations/automations-api";
 import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
 
@@ -55,5 +56,16 @@ describe("automations-api mutations attach CSRF", () => {
     await saveAutomation({ id: "z", name: "edit" }, false);
     expect(fetchMock.mock.calls[1][0]).toBe("/api/automations/z");
     expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+  });
+
+  it("testUnsavedAutomation posts the full flow to /api/automations/test", async () => {
+    await testUnsavedAutomation({ name: "Draft", operations: [] }, { title: "Sample" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/automations/test");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toEqual({
+      flow: { name: "Draft", operations: [] },
+      payload: { title: "Sample" },
+    });
   });
 });

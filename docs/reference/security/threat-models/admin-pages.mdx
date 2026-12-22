@@ -6,7 +6,7 @@ order: 74
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-21"
+updated: "2026-12-22"
 tags:
   - "security"
   - "threat-model"
@@ -24,6 +24,19 @@ The admin layout owns the session-aware page payload; the authorization hook
 pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
+
+> **Review 2026-12-22 (dashboard presets by RBAC + automation config)** —
+> dashboard presets now resolve through the same `checkWidgetAccess` gate as the
+> widget renderer and presets with no accessible widget are omitted (an editor
+> no longer sees a System Monitoring layout); the Todo widget no longer ships
+> hardcoded developer to-dos, and last-5-content resolves a fallback title
+> (`title` → `name` → `label` → `slug` → `path`) instead of “Untitled”. The
+> Automation config page can dry-run an unsaved draft through the admin-only
+> `/api/automations/test` route (existing admin guard and validation schema),
+> renders persisted tenant-scoped run history and Log Message output, and makes
+> the whole event row a checkbox target. System Settings labels the active
+> group's field count as “Fields:” so it no longer contradicts the header's
+> logical-group count. No page guard or authorization path was loosened.
 
 > **Review 2026-12-21 (builder field settings, immediate delete)** —
 > the collection-builder save path now unions each widget's `GuiSchema` keys

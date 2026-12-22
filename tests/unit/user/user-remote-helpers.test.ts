@@ -8,6 +8,7 @@
  * - remoteJsonHeaders
  * - mapActiveSessions
  * - sanitizeUserTableRow
+ * - maskTokenCell
  * - convertLegacyExpiresFormat / convertExpiresToHours / convertDateToExpiresFormat
  */
 
@@ -18,8 +19,10 @@ import {
   convertExpiresToHours,
   convertLegacyExpiresFormat,
   mapActiveSessions,
+  maskTokenCell,
   remoteJsonHeaders,
   sanitizeUserTableRow,
+  TOKEN_CELL_MASK,
 } from "../../../src/routes/(app)/user/user-remote-utils";
 import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
@@ -130,6 +133,23 @@ describe("sanitizeUserTableRow", () => {
   it("returns null for non-objects", () => {
     expect(sanitizeUserTableRow(null)).toBeNull();
     expect(sanitizeUserTableRow("invalid")).toBeNull();
+  });
+});
+
+describe("maskTokenCell", () => {
+  it("never echoes the stored hash, only a fixed mask", () => {
+    const hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    const rendered = maskTokenCell(hash);
+    expect(rendered).toBe(TOKEN_CELL_MASK);
+    expect(rendered).not.toContain(hash);
+    expect(rendered).not.toContain("9f86d08");
+  });
+
+  it("renders an em dash when the row carries no token", () => {
+    expect(maskTokenCell(undefined)).toBe("—");
+    expect(maskTokenCell(null)).toBe("—");
+    expect(maskTokenCell("   ")).toBe("—");
+    expect(maskTokenCell(123)).toBe("—");
   });
 });
 

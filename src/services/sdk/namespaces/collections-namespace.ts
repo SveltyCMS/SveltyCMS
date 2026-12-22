@@ -54,6 +54,10 @@ import {
   getWriteConstraint,
   mergeAccessConstraint,
 } from "@src/services/security/access-rule-service";
+import {
+  assertCollectionMatrixAllowsForActor,
+  collectionMatrixDecisionForActor,
+} from "./collections/collection-permission-matrix";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { defaultListSortOption } from "@src/databases/core/page-utils";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
@@ -773,6 +777,15 @@ export class CollectionsNamespace {
     // Shared getSchema path — findStreaming previously bypassed the schema cache
     // via cs.getCollection, causing duplicate resolution per stream.
     const schema = await this.schemaOf(collectionId, tenantId);
+    if (
+      collectionMatrixDecisionForActor(
+        schema.permissions,
+        { user, roles: options.roles, system: options.system },
+        "read",
+      ) === "deny"
+    ) {
+      return (async function* emptyStream() {})();
+    }
     let streamInputFilter = options.filter as Record<string, unknown> | undefined;
     if (options.validateFilter === true) {
       assertFilterableFields(schema, options.filter);
@@ -1086,6 +1099,12 @@ export class CollectionsNamespace {
         role: (user as { role?: string } | undefined)?.role,
         tenantId: tenantId ? String(tenantId) : null,
       });
+      assertCollectionMatrixAllowsForActor(
+        schema.permissions,
+        { user, roles: options.roles, system },
+        "create",
+        collectionId,
+      );
     }
 
     // 🚪 Publication gate:
@@ -1325,6 +1344,17 @@ export class CollectionsNamespace {
       hot = ensureSchemaHotFlags(schema);
     }
     markWritePhase(options, "schema", tSchema);
+
+    // Per-collection role permission matrix: an additional deny on top of RBAC
+    // for the CRUD action (create/update/delete). System/admins bypass.
+    if (!system) {
+      assertCollectionMatrixAllowsForActor(
+        schema.permissions,
+        { user, roles: options.roles, system },
+        "update",
+        collectionId,
+      );
+    }
 
     // Resolve the write scope once and thread the loaded row through the whole
     // pre-write pipeline. Ownership, the optimistic-lock comparison, required

@@ -239,6 +239,7 @@
 	let isEditingCaption = $state(false);
 	let editCaption = $state('');
 	let captionSaveStatus = $state<'idle' | 'saving' | 'saved'>('idle');
+	let captionInputEl = $state<HTMLInputElement | null>(null);
 
 	// 🛡️ Debounced auto-save: fires 300ms after user stops typing.
 	// Eliminates the manual-save-button antipattern (aphex #246).
@@ -503,9 +504,15 @@
 		}
 	}
 
-	function startEditCaption() {
+	async function startEditCaption() {
 		editCaption = file.metadata?.caption || '';
 		isEditingCaption = true;
+		// The input only exists after the state change, so wait for the DOM before
+		// moving focus — otherwise focus stayed on <body> and the author had to
+		// click the field a second time (retest m8 parity with alt text).
+		await tick();
+		captionInputEl?.focus();
+		if (editCaption) captionInputEl?.select();
 	}
 
 	// ── Info Tab logic ──────────────────────────────────────────────────────────
@@ -1231,6 +1238,8 @@
 											<Input
 												type="text"
 												bind:value={editCaption}
+												bind:inputRef={captionInputEl}
+												aria-label="Caption"
 												class="flex-1"
 												oninput={() => {
 													captionSaveStatus = 'saving';

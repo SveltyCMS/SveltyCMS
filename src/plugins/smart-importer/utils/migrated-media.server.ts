@@ -12,7 +12,7 @@ import path from "node:path";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import type { ResizedImage } from "@src/utils/media/media-models";
-import { buildOriginalRelPath } from "@src/utils/media/media-utils";
+import { buildOriginalRelPath, resolveMediaPublicPath } from "@src/utils/media/media-utils";
 import { saveFile, saveResizedImages } from "@src/utils/media/media-storage.server";
 import { hashFileContent } from "@src/utils/media/media-processing.server";
 import { generateAltText } from "./media-optimize";
@@ -26,6 +26,12 @@ export interface PersistMigratedAssetParams {
   tenantId?: string | null;
   /** Thumbnail base directory (default: `migrated`, separate from user `global` uploads) */
   variantBaseDir?: string;
+}
+
+/** A persisted media record plus its public URL for HTML/featured-image rewriting. */
+export interface PersistedMigratedAsset {
+  id: string;
+  url: string;
 }
 
 function isRasterImage(mimeType: string, filename: string): boolean {
@@ -69,7 +75,7 @@ function hasMediaFilesApi(dbAdapter: unknown): dbAdapter is {
 export async function persistMigratedAsset(
   dbAdapter: unknown,
   params: PersistMigratedAssetParams,
-): Promise<string | null> {
+): Promise<PersistedMigratedAsset | null> {
   const {
     buffer,
     filename,
@@ -82,8 +88,9 @@ export async function persistMigratedAsset(
 
   try {
     const hash = await hashFileContent(buffer);
-    const relPath = buildOriginalRelPath(hash, filename);
+    const relPath = buildOriginalRelPath(hash, filename, tenantId);
     await saveFile(buffer, relPath);
+    const publicUrl = resolveMediaPublicPath({ path: relPath });
 
     const ext = path.extname(filename).slice(1) || "jpg";
     const baseName = path.basename(filename, `.${ext}`);
@@ -117,13 +124,13 @@ export async function persistMigratedAsset(
       if (dbAdapter.media.files.getByHash) {
         const existing = await dbAdapter.media.files.getByHash(hash, mediaOpts);
         if (existing.success && existing.data?._id) {
-          return String(existing.data._id);
+          return { id: String(existing.data._id), url: publicUrl };
         }
       }
 
       const uploaded = await dbAdapter.media.files.upload(mediaPayload, mediaOpts);
       if (uploaded.success && uploaded.data?._id) {
-        return String(uploaded.data._id);
+        return { id: String(uploaded.data._id), url: publicUrl };
       }
       logger.warn("[MigratedMedia] media.files.upload failed:", uploaded);
       return null;
@@ -146,7 +153,7 @@ export async function persistMigratedAsset(
       absolutePath: `/media/migrated/${filename}`,
     });
     if (mediaResult.success && mediaResult.data?._id) {
-      return String(mediaResult.data._id);
+      return { id: String(mediaResult.data._id), url: publicUrl };
     }
 
     return null;

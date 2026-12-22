@@ -31,6 +31,7 @@
 	import HelpIcon from '@components/ui/help-icon.svelte';
 	import Button from '@components/ui/button.svelte';
 	import Input from '@components/ui/input.svelte';
+	import Checkbox from '@components/ui/checkbox.svelte';
 	import Progress from '@components/ui/progress.svelte';
 	import { inferTargetCollectionFromMigration } from '@plugins/smart-importer/infer-collection';
 	import {
@@ -70,6 +71,13 @@
 	let contentTypeCounts = $state<Record<string, number>>({});
 	let mediaCount = $state(0);
 	let skippedCount = $state(0);
+	// Mirror referenced attachments + featured images + embedded <img> (default on).
+	let importMedia = $state(true);
+	const importMediaDescription = $derived(
+		mediaCount > 0
+			? `${formatNumber(mediaCount)} attachment(s) and featured images referenced in this export will be downloaded into the media library.`
+			: 'Download attachments, featured images, and embedded images into the media library.'
+	);
 
 	// Import progress (SSE)
 	let importPhase = $state('');
@@ -290,6 +298,7 @@
 			formData.set('targetCollection', targetCollection);
 			formData.set('contentTypes', JSON.stringify([...selectedContentTypes]));
 			formData.set('mappings', JSON.stringify(fieldMappings));
+			formData.set('importMedia', importMedia ? 'true' : 'false');
 
 			addLog('info', 'Starting import (SSE stream)...');
 
@@ -997,6 +1006,15 @@
 									</div>
 								{/if}
 							</div>
+
+							{#if !importResult}
+								<Checkbox
+									bind:checked={importMedia}
+									variant="card"
+									label="Import media"
+									description={importMediaDescription}
+								/>
+							{/if}
 
 							<!-- Progress Bar -->
 							<div class="space-y-2">

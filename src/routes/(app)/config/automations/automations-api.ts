@@ -45,6 +45,16 @@ export async function testAutomation(
   });
 }
 
+export async function testUnsavedAutomation(
+  flow: Partial<AutomationFlow>,
+  payload: Record<string, unknown> = {},
+): Promise<ApiResponse<unknown>> {
+  return fetchApi("/api/automations/test", {
+    method: "POST",
+    body: JSON.stringify({ flow, payload }),
+  });
+}
+
 export async function saveAutomation(
   flow: Partial<AutomationFlow>,
   isNew: boolean,

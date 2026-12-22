@@ -33,6 +33,7 @@ import type {
 } from "./types";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
+import type { DatabaseId } from "@src/content/types";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 
@@ -50,9 +51,10 @@ export class AutomationService {
   private eventIndex = new Map<string, Map<string, AutomationFlow[]>>();
   private initialized = false;
 
-  /** Recent execution logs (in-memory ring buffer, max 100) */
-  private executionLogs: ExecutionLogEntry[] = [];
+  /** Recent execution logs, per tenant (in-memory ring buffer, max `MAX_LOGS`). */
+  private executionLogsByTenant = new Map<string, ExecutionLogEntry[]>();
   private readonly MAX_LOGS = 100;
+  private readonly LOGS_PREF_KEY = "automations_execution_logs";
 
   constructor() {}
 
@@ -329,17 +331,18 @@ export class AutomationService {
     for (const operation of flow.operations) {
       const opStart = Date.now();
       try {
-        const result = await this.executeOperation(operation, payload, flow);
+        const outcome = await this.executeOperation(operation, payload, flow);
 
         logEntry.operationResults.push({
           operationId: operation.id,
           type: operation.type,
-          status: result ? "success" : "skipped",
+          status: outcome.result ? "success" : "skipped",
           duration: Date.now() - opStart,
+          output: outcome.output,
         });
 
         // If condition returned false, stop chain
-        if (result === false) {
+        if (outcome.result === false) {
           logEntry.status = "skipped";
           break;
         }
@@ -377,13 +380,15 @@ export class AutomationService {
 
   /**
    * Execute a single operation.
-   * Returns true for success, false for condition-not-met (skip rest).
+   * Returns `{ result, output }` — `result` is false when a condition is not
+   * met (skip the rest of the chain), and `output` carries the resolved message
+   * for `log` operations so the run history can surface it.
    */
   private async executeOperation(
     operation: AutomationOperation,
     payload: AutomationEventPayload,
     flow: AutomationFlow,
-  ): Promise<boolean> {
+  ): Promise<{ result: boolean; output?: string }> {
     const resolvedConfig = await this.resolveTokensInConfig(
       operation.config as unknown as Record<string, unknown>,
       payload,
@@ -396,36 +401,40 @@ export class AutomationService {
           payload,
           flow,
         );
-        return true;
+        return { result: true };
 
       case "email":
         await this.executeEmail(resolvedConfig as unknown as EmailOperationConfig, payload);
-        return true;
+        return { result: true };
 
       case "log":
-        this.executeLog(resolvedConfig as unknown as LogOperationConfig);
-        return true;
+        return {
+          result: true,
+          output: this.executeLog(resolvedConfig as unknown as LogOperationConfig),
+        };
 
       case "set_field":
         await this.executeSetField(resolvedConfig as unknown as SetFieldOperationConfig, payload);
-        return true;
+        return { result: true };
 
       case "condition":
-        return this.evaluateCondition(
-          resolvedConfig as unknown as ConditionOperationConfig,
-          payload,
-        );
+        return {
+          result: this.evaluateCondition(
+            resolvedConfig as unknown as ConditionOperationConfig,
+            payload,
+          ),
+        };
 
       case "agentic_task":
         await this.executeAgenticTask(
           resolvedConfig as unknown as AgenticTaskOperationConfig,
           payload,
         );
-        return true;
+        return { result: true };
 
       default:
         logger.warn(`Unknown operation type: ${operation.type}`);
-        return true;
+        return { result: true };
     }
   }
 
@@ -496,10 +505,12 @@ export class AutomationService {
     }
   }
 
-  /** Execute a log operation */
-  private executeLog(config: LogOperationConfig): void {
+  /** Execute a log operation and return the resolved message for the run history. */
+  private executeLog(config: LogOperationConfig): string {
     const level = config.level || "info";
-    logger[level](`[Automation] ${config.message}`);
+    const message = config.message || "";
+    logger[level](`[Automation] ${message}`);
+    return message;
   }
 
   /** Execute a set_field operation */
@@ -712,9 +723,43 @@ export class AutomationService {
   }
 
   private addLogEntry(entry: ExecutionLogEntry): void {
-    this.executionLogs.unshift(entry);
-    if (this.executionLogs.length > this.MAX_LOGS) {
-      this.executionLogs.pop(); // Faster than slice(0, MAX_LOGS)
+    const tid = entry.tenantId || "global";
+    const buffer = this.executionLogsByTenant.get(tid) ?? [];
+    buffer.unshift(entry);
+    if (buffer.length > this.MAX_LOGS) {
+      buffer.length = this.MAX_LOGS;
+    }
+    this.executionLogsByTenant.set(tid, buffer);
+
+    // Persist the bounded, tenant-scoped run history so it survives restarts.
+    void this.persistLogs(tid, buffer);
+  }
+
+  private async persistLogs(tid: string, logs: ExecutionLogEntry[]): Promise<void> {
+    try {
+      const db = await getDbAdapter();
+      if (!db?.system) return;
+      await db.system.preferences.set(this.LOGS_PREF_KEY, logs, {
+        scope: "system",
+        tenantId: tid as DatabaseId,
+      });
+    } catch (err) {
+      logger.debug("Automation execution log persistence failed", err);
+    }
+  }
+
+  private async loadLogs(tid: string): Promise<ExecutionLogEntry[]> {
+    try {
+      const db = await getDbAdapter();
+      if (!db?.system) return [];
+      const result = await db.system.preferences.get<ExecutionLogEntry[]>(this.LOGS_PREF_KEY, {
+        scope: "system",
+        tenantId: tid as DatabaseId,
+      });
+      return result.success && Array.isArray(result.data) ? result.data : [];
+    } catch (err) {
+      logger.debug("Automation execution log load failed", err);
+      return [];
     }
   }
 
@@ -746,10 +791,12 @@ export class AutomationService {
   }
 
   /** Get recent execution logs (optionally filtered by automation ID and tenant) */
-  public getLogs(automationId?: string, tenantId?: string): ExecutionLogEntry[] {
-    let logs = this.executionLogs;
-    if (tenantId) {
-      logs = logs.filter((l) => l.tenantId === tenantId);
+  public async getLogs(automationId?: string, tenantId?: string): Promise<ExecutionLogEntry[]> {
+    const tid = tenantId || "global";
+    let logs = this.executionLogsByTenant.get(tid);
+    if (!logs) {
+      logs = await this.loadLogs(tid);
+      this.executionLogsByTenant.set(tid, logs);
     }
     if (automationId) {
       logs = logs.filter((l) => l.automationId === automationId);

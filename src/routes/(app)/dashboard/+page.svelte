@@ -110,7 +110,6 @@
 		dashboard_layout_presets,
 		dashboard_license_all,
 		dashboard_no_widgets,
-		dashboard_preset_empty,
 		dashboard_preset_replace_body,
 		dashboard_preset_replace_title,
 		dashboard_preset_save_failed,
@@ -130,7 +129,7 @@
 	} from '@src/paraglide/messages';
 	import { page } from '$app/state';
 	import { dashboardEvents } from './widget-events.svelte';
-	import { DASHBOARD_PRESETS, resolvePresetWidgets } from './widget-presets';
+	import { DASHBOARD_PRESETS, resolveAccessiblePresets } from './widget-presets';
 	import type { DashboardWidgetCategory, DashboardWidgetLicense } from './widget-contract';
 
 	const { data }: { data: PageData } = $props();
@@ -198,9 +197,6 @@
 	let presetConfirmOpen = $state(false);
 	let pendingPresetId = $state<string | null>(null);
 	let presetNotice = $state<string>('');
-	const pendingPreset = $derived(
-		DASHBOARD_PRESETS.find((preset) => preset.id === pendingPresetId) ?? null
-	);
 
 	function announce(msg: string) {
 		liveAnnouncement = '';
@@ -210,23 +206,13 @@
 	}
 
 	async function applyPreset(presetId: string) {
-		const preset = DASHBOARD_PRESETS.find((p) => p.id === presetId);
-		if (!preset) return;
-		const installedNames = new Set(Object.keys(widgetRegistry));
-		const { widgets: newWidgets } = resolvePresetWidgets(preset, installedNames);
+		const entry = accessiblePresets.find((p) => p.preset.id === presetId);
+		if (!entry) return;
+		const { preset, widgets: newWidgets } = entry;
 
 		presetsOpen = false;
 		presetConfirmOpen = false;
 		pendingPresetId = null;
-
-		// An empty resolution means every package in the preset is gated for this
-		// account (RBAC or plugin). Persisting `[]` would look like a successful no-op
-		// and leave the dashboard untouched, so fail loudly instead.
-		if (newWidgets.length === 0) {
-			presetNotice = dashboard_preset_empty({ name: preset.name });
-			announce(presetNotice);
-			return;
-		}
 
 		try {
 			await systemPreferences.updateWidgets(newWidgets);
@@ -246,7 +232,7 @@
 
 	/** One-click for an empty dashboard; confirm before replacing existing widgets. */
 	function requestPreset(presetId: string) {
-		if (!DASHBOARD_PRESETS.some((preset) => preset.id === presetId)) return;
+		if (!accessiblePresets.some((entry) => entry.preset.id === presetId)) return;
 		if (currentPreferences.length === 0) {
 			applyPreset(presetId);
 			return;
@@ -258,15 +244,32 @@
 		pickerListToRegistry((data.availableWidgets ?? []) as DashboardWidgetPickerInfo[])
 	);
 
-	/** Widgets each preset can materialise for this account's registry (0 ⇒ gated). */
-	const presetAvailability = $derived.by(() => {
-		const registryKeys = new Set(Object.keys(widgetRegistry));
-		const counts = new Map<string, number>();
-		for (const preset of DASHBOARD_PRESETS) {
-			counts.set(preset.id, resolvePresetWidgets(preset, registryKeys).widgets.length);
-		}
-		return counts;
+	const gateUser = $derived({
+		role: data.pageData?.user?.role,
+		isAdmin: data.pageData?.isAdmin ?? false,
+		permissions: data.pageData?.user?.permissions ?? []
 	});
+
+	/**
+	 * Presets this account can actually use, resolved with the same RBAC
+	 * decision as `widget-scope.svelte` (`checkWidgetAccess` + manifest
+	 * `requiresPermission`/`requiresAdmin`). Presets whose every widget is gated
+	 * are omitted, so an editor no longer sees system-only layouts such as
+	 * System Monitoring.
+	 */
+	const accessiblePresets = $derived.by(() =>
+		resolveAccessiblePresets(
+			DASHBOARD_PRESETS,
+			new Set(Object.keys(widgetRegistry)),
+			data.widgetRequirements ?? {},
+			gateUser
+		)
+	);
+
+	/** Currently selected preset in the replace-layout confirmation modal. */
+	const pendingPreset = $derived(
+		accessiblePresets.find((entry) => entry.preset.id === pendingPresetId)?.preset ?? null
+	);
 
 	const categoryOptions = $derived.by(() => {
 		const categories = new Set<string>();
@@ -1111,8 +1114,7 @@
 						>
 							{dashboard_layout_presets()}
 						</div>
-						{#each DASHBOARD_PRESETS as preset (preset.id)}
-							{const presetCount = $derived(presetAvailability.get(preset.id) ?? 0)}
+						{#each accessiblePresets as { preset } (preset.id)}
 							<Button
 								variant="ghost"
 								role="menuitem"
@@ -1127,11 +1129,7 @@
 								<div class="min-w-0 flex-1">
 									<div class="font-semibold text-(--admin-text-body)">{preset.name}</div>
 									<div class="truncate text-[11px] text-(--admin-text-muted)">
-										{#if presetCount === 0}
-											{dashboard_preset_empty({ name: preset.name })}
-										{:else}
-											{preset.description}
-										{/if}
+										{preset.description}
 									</div>
 								</div>
 							</Button>
@@ -1535,7 +1533,7 @@
 								{dashboard_presets_hint()}
 							</span>
 							<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-								{#each DASHBOARD_PRESETS.slice(0, 3) as preset (preset.id)}
+								{#each accessiblePresets.slice(0, 3) as { preset } (preset.id)}
 									<Button
 										variant="transparent"
 										class="h-auto! w-full flex-col items-center gap-1! rounded border border-(--admin-border-default) bg-(--admin-bg-card)! p-3! text-center font-normal! transition-all hover:border-tertiary-500/50 hover:shadow-md dark:hover:border-primary-500/50"

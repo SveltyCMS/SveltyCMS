@@ -143,6 +143,56 @@ export function suggestMarket(countryRaw: unknown, contentLanguageRaw?: unknown)
   };
 }
 
+/**
+ * Deterministic IANA timezone per market country. Multi-zone countries (US,
+ * CA, AU) default to a representative eastern zone; the operator can always
+ * override the value in the wizard. Used to prefill the System step timezone
+ * from the country chosen on the Project step, so selecting Germany no longer
+ * leaves the timezone at the UTC placeholder.
+ */
+const COUNTRY_TIMEZONES: Record<string, string> = {
+  AT: "Europe/Vienna",
+  AU: "Australia/Sydney",
+  BE: "Europe/Brussels",
+  BG: "Europe/Sofia",
+  CA: "America/Toronto",
+  CH: "Europe/Zurich",
+  CY: "Asia/Nicosia",
+  CZ: "Europe/Prague",
+  DE: "Europe/Berlin",
+  DK: "Europe/Copenhagen",
+  EE: "Europe/Tallinn",
+  ES: "Europe/Madrid",
+  FI: "Europe/Helsinki",
+  FR: "Europe/Paris",
+  GB: "Europe/London",
+  GR: "Europe/Athens",
+  HR: "Europe/Zagreb",
+  HU: "Europe/Budapest",
+  IE: "Europe/Dublin",
+  IT: "Europe/Rome",
+  JP: "Asia/Tokyo",
+  LT: "Europe/Vilnius",
+  LU: "Europe/Luxembourg",
+  LV: "Europe/Riga",
+  MT: "Europe/Malta",
+  NL: "Europe/Amsterdam",
+  NO: "Europe/Oslo",
+  NZ: "Pacific/Auckland",
+  PL: "Europe/Warsaw",
+  PT: "Europe/Lisbon",
+  RO: "Europe/Bucharest",
+  SE: "Europe/Stockholm",
+  SI: "Europe/Ljubljana",
+  SK: "Europe/Bratislava",
+  US: "America/New_York",
+};
+
+/** IANA timezone for a country code, or `null` when there is no suggestion. */
+export function suggestTimezone(countryRaw: unknown): string | null {
+  return COUNTRY_TIMEZONES[normalizeCountry(countryRaw)] ?? null;
+}
+
 export function legalPageBody(siteName: string, countryRaw: unknown): string {
   const site = siteName.trim() || "this site";
   const country = normalizeCountry(countryRaw);

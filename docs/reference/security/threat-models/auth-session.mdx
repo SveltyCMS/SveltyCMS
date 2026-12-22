@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-21"
+updated: "2026-12-22"
 tags:
   - "security"
   - "threat-model"
@@ -60,6 +60,16 @@ when the rest of the surface is unchanged.
 > `JWT_SECRET_KEY`; development keeps a deterministic local fallback instead of
 > the old `JWT_SECRET_KEY + "-ratelimit"` expression that could produce
 > `"undefined-ratelimit"`.
+
+> **Review 2026-12-22 (editor publish parity + invitation token masking)** — the
+> built-in `editor` role now grants `content:publish` alongside `content:delete`
+> (publishing and deleting are both ordinary editing rights; deployments that
+> want to split them keep using a custom role). `role-permissions-reconcile.ts`
+> recognises the pristine pre-publish Editor set and upgrades it on boot; a role
+> an admin customised is left untouched because the database remains the source
+> of truth. The admin Invitations table masks the stored SHA-256 token hash
+> (`maskTokenCell`) instead of painting it; invitation tokens remain hashed at
+> rest and the raw credential is still shown only once at creation.
 
 ## STRIDE
 

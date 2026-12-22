@@ -28,6 +28,9 @@
 		if (header.key === 'blocked') {
 			return '';
 		}
+		if (header.key === 'token') {
+			return maskTokenCell(isToken(row) ? row.token : undefined);
+		}
 		if (isUser(row)) {
 			return String(row[header.key as keyof User] ?? '-');
 		}
@@ -71,7 +74,11 @@
 	import { TAB_ROW, TAB_STRIP_FLUSH, tabTrigger } from '@components/ui/tabs/chrome';
 	// Types
 	import type { Role as RoleType, Token, User } from '@src/databases/auth/types';
-	import { convertDateToExpiresFormat, type UserTableRow } from '../user-remote-utils';
+	import {
+		convertDateToExpiresFormat,
+		maskTokenCell,
+		type UserTableRow
+	} from '../user-remote-utils';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { isAdmin } from '@src/databases/auth/constants';
 	// Types
@@ -1213,10 +1220,11 @@
 										{/if}
 									</div>
 								{:else if header.key === 'token'}
-									<!-- Token with clipboard functionality -->
+									<!-- Token with clipboard functionality. The stored value is a server hash:
+									     never paint it, only signal that the row carries one. -->
 									<div class="flex items-center justify-center gap-2">
 										<span class="max-w-50 truncate font-mono text-sm">
-											{isToken(row) && header.key === 'token' ? row.token : '-'}
+											{maskTokenCell(isToken(row) ? row.token : undefined)}
 										</span>
 										<SystemTooltip title={useradmin_copy_token_tooltip()}>
 											<Button

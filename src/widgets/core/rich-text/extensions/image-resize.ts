@@ -90,8 +90,11 @@ const ImageResize = ImageExtension.extend({
         parseHTML: (element: HTMLElement) => (element as HTMLElement).style.float,
       },
       w: {
-        default: "200px",
-        parseHTML: (element: HTMLElement) => (element as HTMLElement).style.width,
+        // Natural width by default: no fixed 200px. Only an explicit user resize
+        // (or a source `style="width: …"`) stores a width, so a freshly inserted
+        // image renders at its natural size and stays fluid like the public page.
+        default: null,
+        parseHTML: (element: HTMLElement) => (element as HTMLElement).style.width || null,
       },
       h: {
         default: null,
@@ -146,12 +149,19 @@ const ImageResize = ImageExtension.extend({
     // never synced the image or text typed after it).
     const imgSpec = ["img", { ...this.options.HTMLAttributes, ...rest }];
     const captionText = caption || description || "";
+    // Responsive sizing: a natural-width image must not serialize a fixed 200px.
+    // Only an explicit resize emits `width` (and `height` when set); otherwise the
+    // image stays fluid (`max-width: 100%; height: auto`) so it renders at its
+    // natural size — matching the public page.
+    const dimensions = w
+      ? `width: ${w};${h ? ` height: ${h};` : ""}`
+      : "max-width: 100%; height: auto;";
     if (captionText) {
       return [
         "figure",
         {
           class: "image-figure",
-          style: `text-align: ${textAlign || "center"}; float: ${float}; width: ${w}; height: ${h}; margin: ${margin || "1em auto"}; position: relative; display: inline-block;`,
+          style: `text-align: ${textAlign || "center"}; float: ${float}; ${dimensions} margin: ${margin || "1em auto"}; position: relative; display: inline-block;`,
         },
         imgSpec,
         [
@@ -167,7 +177,7 @@ const ImageResize = ImageExtension.extend({
     return [
       "div",
       {
-        style: `text-align: ${textAlign};float: ${float};width: ${w};height: ${h}; margin: ${margin}; position: relative; display: inline-block;`,
+        style: `text-align: ${textAlign};float: ${float};${dimensions} margin: ${margin}; position: relative; display: inline-block;`,
       },
       imgSpec,
     ];
@@ -188,7 +198,7 @@ const ImageResize = ImageExtension.extend({
             caption: figcaption ? figcaption.innerText : "",
             description: figcaption ? figcaption.innerText : "",
             float: el.style.float || "unset",
-            w: el.style.width || img.style.width || "200px",
+            w: el.style.width || img.style.width || null,
             h: el.style.height || img.style.height || null,
           };
         },
@@ -235,13 +245,15 @@ const ImageResize = ImageExtension.extend({
       const resizer = document.createElement("div");
       resizer.style.position = "relative";
       // SECURITY: Validate dimensions to prevent CSS injection
-      // Only allow numeric values with px/% units
-      const safeWidth = String(nodeAttrs.w || "200px").match(/^\d+(%|px)$/)
-        ? String(nodeAttrs.w)
-        : "200px";
+      // Only allow numeric values with px/% units. A missing width means the
+      // image keeps its natural size (fluid: max-width 100%, height auto) — the
+      // same behaviour as the public rendering, not a fixed 200px box.
+      const hasExplicitWidth = Boolean(nodeAttrs.w && String(nodeAttrs.w).match(/^\d+(%|px)$/));
+      const safeWidth = hasExplicitWidth ? String(nodeAttrs.w) : "auto";
       const safeHeight =
         nodeAttrs.h && String(nodeAttrs.h).match(/^\d+(%|px)$/) ? String(nodeAttrs.h) : "auto";
       resizer.style.width = safeWidth;
+      resizer.style.maxWidth = "100%";
       resizer.style.height = safeHeight;
       resizer.style.display = "inline-block";
       resizer.style.touchAction = "none";
@@ -249,8 +261,11 @@ const ImageResize = ImageExtension.extend({
       const img = document.createElement("img");
       img.setAttribute("src", nodeAttrs.src as string);
       img.setAttribute("alt", nodeAttrs.alt as string);
-      img.style.width = "100%";
-      img.style.height = "100%";
+      // Natural size when not explicitly resized; an explicit width fills the
+      // resizer and the image stays capped to its container either way.
+      img.style.width = hasExplicitWidth ? "100%" : "auto";
+      img.style.maxWidth = "100%";
+      img.style.height = hasExplicitWidth ? "100%" : "auto";
       img.style.cursor = "pointer";
       img.style.touchAction = "none";
 

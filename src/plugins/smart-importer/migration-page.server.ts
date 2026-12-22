@@ -68,6 +68,19 @@ function resolveTargetFromForm(data: FormData, format: string): string {
   });
 }
 
+/**
+ * Gate every mutation action on the collection-builder permission (admins
+ * bypass). Returns a `fail` result to short-circuit, or `null` to proceed.
+ */
+function gateCollectionBuilder(locals: RequestEvent["locals"]) {
+  const user = locals.user;
+  if (!user) return fail(401, { error: "Unauthorized" });
+  if (!hasCollectionBuilderPermission(user, locals.roles ?? [], locals.isAdmin)) {
+    return fail(403, { error: "config:collectionbuilder permission required" });
+  }
+  return null;
+}
+
 // ============================================================================
 // Actions
 // ============================================================================
@@ -263,6 +276,9 @@ export const actions = {
    * Step 3: Dry-run validation
    */
   dryRun: async ({ request, locals }: RequestEvent) => {
+    const gate = gateCollectionBuilder(locals);
+    if (gate) return gate;
+
     const data = await request.formData();
     const file = data.get("file") as File | null;
     const format = data.get("format") as string;
@@ -421,6 +437,9 @@ export const actions = {
    * Step 4: Import — gated by license for Pro platforms
    */
   import: async ({ request, locals }: RequestEvent) => {
+    const gate = gateCollectionBuilder(locals);
+    if (gate) return gate;
+
     const data = await request.formData();
     const file = data.get("file") as File | null;
     const format = data.get("format") as string;
@@ -440,22 +459,6 @@ export const actions = {
     const license = await getMigrationLicenseTier(locals);
 
     try {
-      if (mappingsRaw) {
-        const { normalizeCollectionId } =
-          await import("@plugins/smart-importer/collection-scaffold");
-        const { contentSystem } = await loadContentModule();
-        const collectionId = normalizeCollectionId(targetCollection);
-        const tenantId = locals.tenantId ?? null;
-        if (!contentSystem.getCollection(collectionId, tenantId)) {
-          const user = locals.user;
-          if (!user || !hasCollectionBuilderPermission(user, locals.roles ?? [], locals.isAdmin)) {
-            return fail(403, {
-              error: "config:collectionbuilder permission required to import into a new collection",
-            });
-          }
-        }
-      }
-
       const result = await runMigrationImport({
         dbAdapter,
         fileText: await file.text(),
@@ -488,6 +491,9 @@ export const actions = {
    * Step 5: Rollback — Pro only
    */
   rollback: async ({ request, locals }: RequestEvent) => {
+    const gate = gateCollectionBuilder(locals);
+    if (gate) return gate;
+
     const data = await request.formData();
     const transactionToken = data.get("transactionToken") as string;
     const dbAdapter = (locals as any)?.dbAdapter;

@@ -7,6 +7,7 @@
  * - remoteJsonHeaders — JSON + optional CSRF from request cookies
  * - mapActiveSessions — one session view-model shared by the remote query and the SSR load
  * - sanitizeUserTableRow — admin-table row without credentials/lockout state
+ * - maskTokenCell — masked invitation-token cell (stored value is a server hash)
  * - convertDateToExpiresFormat / convertLegacyExpiresFormat / convertExpiresToHours — shared token validity helpers
  */
 
@@ -101,6 +102,24 @@ export function sanitizeUserTableRow(value: unknown): UserTableRow | null {
   if (!value || typeof value !== "object") return null;
   const safe = sanitizeUserForClient(value as Record<string, unknown>);
   return { ...safe, _id: safe._id != null ? String(safe._id) : "" };
+}
+
+/**
+ * Fixed mask rendered in place of a stored invitation token.
+ *
+ * Invitation tokens are SHA-256 hashed server-side, so the list row only ever
+ * carries a hash (unusable as a credential, and still not something the table
+ * should paint). Row identity and actions keep reading the raw `row.token`;
+ * only the rendered cell is masked.
+ */
+export const TOKEN_CELL_MASK = "••••••••";
+
+/**
+ * Render-safe representation of an invitation-token cell: masked when a token
+ * value exists, an em dash when the row has none.
+ */
+export function maskTokenCell(value: unknown): string {
+  return typeof value === "string" && value.trim().length > 0 ? TOKEN_CELL_MASK : "—";
 }
 
 /** Valid token expiration labels accepted by `addUserTokenSchema` and `ModalEditToken`. */

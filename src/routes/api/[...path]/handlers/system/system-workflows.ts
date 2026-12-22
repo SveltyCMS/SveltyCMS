@@ -4,7 +4,7 @@
  */
 
 import { logger } from "@src/utils/logger";
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Role } from "@src/databases/auth/types";
 import type { LocalCMS } from "@src/services/sdk";
@@ -30,6 +30,7 @@ import {
   resolveRequestTenant,
 } from "./system-shared";
 import { nowISODateString } from "@utils/date";
+import { generateUUID as uuidv4 } from "@utils/native-utils";
 
 // Prototype-pollution guard for request-derived merges. `JSON.parse` can carry an
 // own `__proto__` / `constructor` / `prototype` key that a later spread or assign
@@ -83,6 +84,16 @@ const AutomationFlowInputSchema = object({
   createdAt: optional(string()),
   updatedAt: optional(string()),
   tenantId: optional(string()),
+});
+
+/**
+ * Body for an unsaved-flow test: the full flow payload plus an optional trigger
+ * payload snapshot. The flow is never persisted — `executeFlow` runs it
+ * in-memory so admins can dry-run a draft before creating it.
+ */
+const AutomationTestInputSchema = object({
+  flow: AutomationFlowInputSchema,
+  payload: optional(record(string(), unknown())),
 });
 
 /**
@@ -295,6 +306,47 @@ export async function handleAutomationRoutes(
   }
 
   if (request.method === "POST") {
+    // Unsaved-flow test: `/api/automations/test` (no persisted id). Accepts the
+    // full flow payload so an admin can dry-run a draft before creating it.
+    if (id === "test" && segments.length === 2) {
+      const body = await validateRequestBody(event, AutomationTestInputSchema);
+      const flow = body.flow;
+      const testPayload = body.payload ?? {};
+
+      if (!Array.isArray(flow.operations) || flow.operations.length === 0) {
+        raise(400, "Automation must have at least one operation to test");
+      }
+      if (!flow.trigger || typeof flow.trigger !== "object") {
+        raise(400, "Automation must have a trigger to test");
+      }
+
+      const tempFlow: AutomationFlow = {
+        id: uuidv4(),
+        name: typeof flow.name === "string" && flow.name.trim() ? flow.name : "Untitled automation",
+        description: typeof flow.description === "string" ? flow.description : undefined,
+        active: true,
+        trigger: {
+          type: flow.trigger.type ?? "manual",
+          events: flow.trigger.events ?? [],
+          collections: flow.trigger.collections ?? [],
+          cron: flow.trigger.cron,
+          cronLabel: flow.trigger.cronLabel,
+        } as unknown as AutomationFlow["trigger"],
+        operations: flow.operations as unknown as AutomationFlow["operations"],
+        createdAt: nowISODateString(),
+        updatedAt: nowISODateString(),
+        tenantId: effectiveTenantId as string,
+      };
+
+      const result = await service.executeFlow(tempFlow, {
+        event: "entry:create",
+        data: testPayload,
+        timestamp: nowISODateString(),
+        tenantId: effectiveTenantId,
+      });
+      return successResponse(event, result);
+    }
+
     if (segments[2] === "test") {
       const flow = await service.getFlow(id, effectiveTenantId);
       if (!flow) throw new AppError("Automation flow not found", 404);

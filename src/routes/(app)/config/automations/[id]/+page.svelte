@@ -82,7 +82,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 		button_next,
 		common_saving
 	} from '@src/paraglide/messages';
-	import { saveAutomation, testAutomation } from '../automations-api';
+	import { saveAutomation, testAutomation, testUnsavedAutomation } from '../automations-api';
 	import { automationBlockReason, type AutomationBlockReason } from '../automation-step-guard';
 	import type { AutomationTestResult } from './preview-test.svelte';
 
@@ -147,15 +147,10 @@ and preview/test functionality. Reuses TokenPicker patterns.
 	}
 
 	async function testFlow() {
-		if (isNew) {
-			toast.warning('Save the automation first to test it');
-			return;
-		}
-
 		isTesting = true;
 		testResult = null;
 		try {
-			const result = await testAutomation(flow.id);
+			const result = isNew ? await testUnsavedAutomation(flow) : await testAutomation(flow.id);
 			if (result.success) {
 				const d = result.data as AutomationTestResult | null | undefined;
 				if (d) {
@@ -538,27 +533,26 @@ and preview/test functionality. Reuses TokenPicker patterns.
 										<p class="text-xs opacity-60">{automation_select_events_hint()}</p>
 										<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
 											{#each AUTOMATION_EVENTS as eventMeta (eventMeta.event)}
-												<div
-													class="flex items-center gap-3 p-3 rounded transition-colors hover:bg-(--admin-bg-chip) border {flow.trigger.events?.includes(
-														eventMeta.event
-													)
-														? 'border-tertiary-500 bg-tertiary-500/10 dark:border-primary-500 dark:bg-primary-500/10'
-														: 'border-transparent'}"
+												<Checkbox
+													variant="card"
+													checked={flow.trigger.events?.includes(eventMeta.event)}
+													onchange={() => toggleEvent(eventMeta.event)}
+													label={eventMeta.label}
+													class="w-full"
 												>
-													<!-- Visible text is the span below; the Checkbox keeps it as an sr-only accessible name -->
-													<Checkbox
-														hideLabel
-														checked={flow.trigger.events?.includes(eventMeta.event)}
-														onchange={() => toggleEvent(eventMeta.event)}
-														label={eventMeta.label}
-													/>
-													<iconify-icon icon={eventMeta.icon} class="shrink-0 text-lg"
-													></iconify-icon>
-													<span class="min-w-0 flex-1 text-sm font-medium">{eventMeta.label}</span>
-													<Badge preset="tonal" color="surface" size="sm" class="shrink-0">
-														{eventMeta.category}
-													</Badge>
-												</div>
+													{#snippet labelSnippet()}
+														<span class="flex w-full items-center gap-3">
+															<iconify-icon icon={eventMeta.icon} class="shrink-0 text-lg"
+															></iconify-icon>
+															<span class="min-w-0 flex-1 text-sm font-medium">
+																{eventMeta.label}
+															</span>
+															<Badge preset="tonal" color="surface" size="sm" class="shrink-0">
+																{eventMeta.category}
+															</Badge>
+														</span>
+													{/snippet}
+												</Checkbox>
 											{/each}
 										</div>
 									</div>
@@ -644,7 +638,13 @@ and preview/test functionality. Reuses TokenPicker patterns.
 					{#if activeStep === 3}
 						<svelte:boundary>
 							{const { default: PreviewTest } = await loadPreviewTest()}
-							<PreviewTest {flow} {isNew} {isTesting} {testResult} onTest={testFlow} />
+							<PreviewTest
+								{flow}
+								{isTesting}
+								{testResult}
+								onTest={testFlow}
+								executionLogs={data.executionLogs ?? []}
+							/>
 						</svelte:boundary>
 					{/if}
 				</AdminCard>

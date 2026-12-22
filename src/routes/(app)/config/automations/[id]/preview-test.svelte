@@ -9,14 +9,15 @@ token reference stay out of the initial chunk.
 
 ### Props
 - `flow`: The parent-owned automation flow (read-only here).
-- `isNew`: Unsaved automations cannot run a test.
 - `isTesting`: Test request in flight.
 - `testResult`: Last execution result, or `null`.
 - `onTest`: Parent-owned test request (shared with the Ctrl/Cmd+Enter shortcut).
+- `executionLogs`: Persisted run history (latest first), shown under the test panel.
 
 ### Features
 - Flow summary (name, active state, trigger, operation chain)
-- Test execution with per-operation result rendering
+- Test execution (including unsaved drafts) with per-operation result rendering
+- Log Message output surfaced in the result and in the recent-run history
 - Token reference panel
 -->
 
@@ -30,6 +31,8 @@ token reference stay out of the initial chunk.
 			status: string;
 			duration: number;
 			error?: string;
+			/** Resolved message written by a Log Message operation. */
+			output?: string;
 		}[];
 	}
 </script>
@@ -38,9 +41,14 @@ token reference stay out of the initial chunk.
 	import AdminCard from '@components/admin-card.svelte';
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
-	import type { AutomationFlow, OperationType } from '@src/services/background/automation/types';
+	import type {
+		AutomationFlow,
+		ExecutionLogEntry,
+		OperationType
+	} from '@src/services/background/automation/types';
 	import { AUTOMATION_EVENTS, OPERATION_TYPES } from '@src/services/background/automation/types';
 	import { fade, slide } from 'svelte/transition';
+	import { formatRelativeDate } from '@utils/date';
 	import {
 		automation_chain_label,
 		automation_ctrl_enter,
@@ -51,7 +59,6 @@ token reference stay out of the initial chunk.
 		automation_preview_test,
 		automation_run_test,
 		automation_run_test_aria,
-		automation_save_first_hint,
 		automation_show_details,
 		automation_test_warning,
 		automation_testing,
@@ -61,21 +68,43 @@ token reference stay out of the initial chunk.
 		automation_tokens_trigger,
 		automation_tokens_user,
 		automation_trigger_label,
-		common_active
+		common_active,
+		global_search_section_recent
 	} from '@src/paraglide/messages';
 
 	interface Props {
 		flow: AutomationFlow;
-		isNew: boolean;
 		isTesting: boolean;
 		testResult: AutomationTestResult | null;
 		onTest: () => void;
+		/** Persisted run history for this flow (latest first), if any. */
+		executionLogs?: ExecutionLogEntry[];
 	}
 
-	let { flow, isNew, isTesting, testResult, onTest }: Props = $props();
+	let { flow, isTesting, testResult, onTest, executionLogs = [] }: Props = $props();
+
+	/** A draft can be tested without saving once it has a real trigger and chain. */
+	const canTest = $derived(
+		flow.operations.length > 0 &&
+			(flow.trigger.type === 'event'
+				? (flow.trigger.events?.length ?? 0) > 0
+				: flow.trigger.type === 'schedule'
+					? Boolean(flow.trigger.cron)
+					: true)
+	);
 
 	function getOperationMeta(type: OperationType) {
 		return OPERATION_TYPES.find((t) => t.type === type);
+	}
+
+	/** Log messages written by this run's operations, in chain order. */
+	function runLogMessages(
+		results: { type: string; status: string; output?: string }[] | undefined
+	): string[] {
+		if (!results) return [];
+		return results
+			.filter((r) => r.type === 'log' && typeof r.output === 'string' && r.output.trim() !== '')
+			.map((r) => r.output as string);
 	}
 </script>
 
@@ -157,7 +186,7 @@ token reference stay out of the initial chunk.
 			<Button
 				variant="tertiary"
 				onclick={onTest}
-				disabled={isTesting || isNew}
+				disabled={isTesting || !canTest}
 				aria-label={automation_run_test_aria()}
 			>
 				{#if isTesting}
@@ -171,9 +200,6 @@ token reference stay out of the initial chunk.
 					</span>
 				{/if}
 			</Button>
-			{#if isNew}
-				<p class="text-xs opacity-50">{automation_save_first_hint()}</p>
-			{/if}
 		</div>
 
 		<!-- Test Results -->
@@ -228,6 +254,14 @@ token reference stay out of the initial chunk.
 						{#if opResult.error}
 							<div class="text-xs text-error-600 mb-1">{opResult.error}</div>
 						{/if}
+						{#if opResult.type === 'log' && opResult.output}
+							<div
+								class="text-xs text-(--admin-text-body) bg-surface-500/10 rounded p-2 mb-1 font-mono"
+								data-testid="automation-log-output"
+							>
+								{opResult.output}
+							</div>
+						{/if}
 
 						<details class="text-[10px] opacity-60">
 							<summary class="cursor-pointer hover:opacity-100">
@@ -245,6 +279,41 @@ token reference stay out of the initial chunk.
 			</div>
 		{/if}
 	</div>
+
+	<!-- Recent runs (persisted, tenant-scoped) -->
+	{#if executionLogs.length > 0}
+		<div class="space-y-2" data-testid="automation-recent-runs">
+			<h4 class="text-sm font-semibold text-(--admin-text-body)">
+				{global_search_section_recent()}
+			</h4>
+			{#each executionLogs.slice(0, 5) as run (run.id)}
+				<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3 text-xs">
+					<div class="flex items-center gap-2 mb-1">
+						<iconify-icon
+							icon={run.status === 'success'
+								? 'mdi:check-circle'
+								: run.status === 'failure'
+									? 'mdi:close-circle'
+									: 'mdi:skip-next-circle'}
+							class={run.status === 'success'
+								? 'text-success-600'
+								: run.status === 'failure'
+									? 'text-error-600'
+									: 'text-warning-600'}
+						></iconify-icon>
+						<span class="font-bold uppercase">{run.status}</span>
+						<span class="opacity-50">{formatRelativeDate(run.timestamp)}</span>
+						<span class="opacity-50 ms-auto">{run.duration}ms</span>
+					</div>
+					{#each runLogMessages(run.operationResults) as msg (msg)}
+						<div class="font-mono text-(--admin-text-body) bg-surface-500/10 rounded p-1.5 mt-1">
+							{msg}
+						</div>
+					{/each}
+				</div>
+			{/each}
+		</div>
+	{/if}
 
 	<!-- Token Reference -->
 	<details class="rounded border border-surface-500/20 bg-surface-500/10">

@@ -27,6 +27,7 @@
 	import { formatRelativeDate } from '@utils/date';
 	import BaseWidget from '../../base-widget.svelte';
 	import { contentLanguage } from '@src/stores/locale-store.svelte';
+	import { resolveContentTitle } from './title';
 	import {
 		widget_last5_recent_items,
 		widget_last5_recent_content,
@@ -38,7 +39,11 @@
 
 	interface ContentItem {
 		id: string;
-		title: string;
+		title?: unknown;
+		name?: unknown;
+		label?: unknown;
+		slug?: unknown;
+		path?: unknown;
 		collection: string;
 		createdAt: string;
 		createdBy: string;
@@ -83,23 +88,6 @@
 	function getStatusLabel(status: string): string {
 		if (!status) return 'Unknown';
 		return status.charAt(0).toUpperCase() + status.slice(1);
-	}
-
-	function resolveTitle(title: unknown, currentLang: string): string {
-		if (!title) return 'Untitled';
-		if (typeof title === 'string') return title;
-		if (typeof title === 'object') {
-			const record = title as Record<string, unknown>;
-			if (typeof record[currentLang] === 'string' && record[currentLang]) {
-				return record[currentLang] as string;
-			}
-			if (typeof record.en === 'string' && record.en) {
-				return record.en;
-			}
-			const firstVal = Object.values(record).find((v) => typeof v === 'string' && v);
-			if (firstVal) return String(firstVal);
-		}
-		return 'Untitled';
 	}
 </script>
 
@@ -149,7 +137,7 @@
 									<div
 										class="font-medium text-sm text-(--admin-text-body) truncate group-hover:text-tertiary-600 dark:group-hover:text-tertiary-400 transition-colors"
 									>
-										{resolveTitle(item.title, contentLanguage.value)}
+										{resolveContentTitle(item, contentLanguage.value)}
 									</div>
 									<div
 										class="text-xs text-(--admin-text-muted) dark:text-(--admin-text-muted) mt-0.5 flex items-center gap-1.5"

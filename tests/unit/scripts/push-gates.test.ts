@@ -7,6 +7,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { collectChangedPaths } from "../../../scripts/test/lib/diff-scope.ts";
 import { evaluateBudget } from "../../../scripts/test/check-coverage-budget.ts";
@@ -109,7 +110,7 @@ const GATE_SCRIPTS = [
 
 describe("gate script test coverage", () => {
   it("references every gate script from at least one unit test", () => {
-    const dir = new URL("./", import.meta.url).pathname;
+    const dir = fileURLToPath(new URL("./", import.meta.url));
     const tests = [
       "run-push-coverage.test.ts",
       "push-gates.test.ts",

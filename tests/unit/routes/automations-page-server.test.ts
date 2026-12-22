@@ -5,12 +5,16 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const getFlow = vi.fn();
+const getFlow = vi.fn<(id?: string, tenantId?: string) => Promise<unknown>>();
+const getLogs = vi.fn<(id?: string, tenantId?: string) => Promise<unknown[]>>(() =>
+  Promise.resolve([]),
+);
 
 vi.mock("@src/services/background/automation/automation-service", () => ({
   automationService: {
     getFlows: vi.fn(() => Promise.resolve([])),
-    getFlow: (...args: unknown[]) => getFlow(...args),
+    getFlow: (...args: [string?, string?]) => getFlow(...args),
+    getLogs: (...args: [string?, string?]) => getLogs(...args),
   },
 }));
 
@@ -43,13 +47,14 @@ describe("automations/[id] +page.server load", () => {
       params: { id: "new" },
     } as any);
 
-    expect(data).toEqual({ isNew: true, flow: null });
+    expect(data).toEqual({ isNew: true, flow: null, executionLogs: [] });
     expect(getFlow).not.toHaveBeenCalled();
   });
 
   it("loads a tenant-scoped flow", async () => {
     const flow = { _id: "f1", name: "Nightly sync" };
     getFlow.mockResolvedValueOnce(flow);
+    getLogs.mockResolvedValueOnce([{ id: "r1", automationId: "f1" }]);
 
     const data: any = await loadEditor({
       locals: { user: { _id: "u1" }, isAdmin: true, tenantId: "t1" },
@@ -57,7 +62,12 @@ describe("automations/[id] +page.server load", () => {
     } as any);
 
     expect(getFlow).toHaveBeenCalledWith("f1", "t1");
-    expect(data).toEqual({ isNew: false, flow });
+    expect(getLogs).toHaveBeenCalledWith("f1", "t1");
+    expect(data).toEqual({
+      isNew: false,
+      flow,
+      executionLogs: [{ id: "r1", automationId: "f1" }],
+    });
   });
 
   it("404s for an unknown flow", async () => {

@@ -24,6 +24,7 @@ Features:
 	// Paraglide Messages
 	import {
 		button_add,
+		common_advanced,
 		setup_help_content_languages,
 		setup_help_default_content_language,
 		setup_help_default_system_language,
@@ -97,6 +98,7 @@ Features:
 	import { logger } from '@utils/logger';
 	import { safeParse } from 'valibot';
 	import { BUILTIN_THEME_PRESETS, type BuiltinThemePresetId } from '@src/themes/preset-catalog';
+	import { suggestTimezone } from '@src/services/setup/market';
 
 	// --- PROPS ---
 	let { systemSettings = $bindable(), validationErrors } = $props();
@@ -281,9 +283,21 @@ Features:
 	}
 
 	$effect(() => {
-		// Auto-detect timezone if set to default UTC. Skip automated/headless
-		// browsers: their ICU default is not the operator's zone (round-1: setup
-		// proposed "America/Los_Angeles" with no explanation).
+		// Prefill the timezone from the selected country first — deterministic, so
+		// Germany maps to Europe/Berlin even when browser auto-detection is
+		// unavailable (headless webdriver). Only applies while the value is still
+		// the UTC placeholder: an explicit user choice or a previously detected
+		// zone is preserved.
+		if (systemSettings.timezone === 'UTC') {
+			const fromCountry = suggestTimezone(systemSettings.homeCountry);
+			if (fromCountry) {
+				systemSettings.timezone = fromCountry;
+				return;
+			}
+		}
+
+		// Auto-detect the browser timezone if still at the default UTC. Skip
+		// automated/headless browsers: their ICU default is not the operator's zone.
 		if (typeof navigator !== 'undefined' && navigator.webdriver) return;
 		if (systemSettings.timezone === 'UTC') {
 			try {
@@ -348,6 +362,11 @@ Features:
 	// storage type is selected (which is when the cloud-credentials notice appears).
 	let showCdn = $state(false);
 	const cdnExpanded = $derived(showCdn || systemSettings.mediaStorageType !== 'local');
+
+	// Infrastructure/mode toggles are advanced settings a first-time operator does
+	// not need on the main step — collapsed behind an "Advanced" disclosure so the
+	// required fields above stay the focus (SV-05x).
+	let showAdvanced = $state(false);
 
 	const mediaStorageOptions = $derived([
 		{ value: 'local', label: mediaLabel(setup_media_type_local?.(), 'Local Storage') },
@@ -1029,59 +1048,83 @@ Features:
 			</div>
 		</section>
 
-		<!-- System Infrastructure / Mode -->
+		<!-- System Infrastructure / Mode (Advanced) -->
 		<section
 			id="infrastructure-section"
 			class="space-y-4 border-t border-(--admin-border-default) pt-4"
 		>
-			<h4
-				class="flex items-center gap-2 text-sm font-semibold text-(--admin-text-muted) dark:text-primary-500"
-			>
-				<iconify-icon icon="mdi:server-network" width="18"></iconify-icon>
-				{setup_system_infrastructure_mode?.() || 'System Infrastructure / Mode'}
-			</h4>
-
-			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-				<!-- Multi-Tenant Toggle -->
-				<Checkbox
-					bind:checked={systemSettings.multiTenant}
-					label={setup_system_multi_tenant?.() || 'Multi-Tenant Mode'}
-					description={setup_system_multi_tenant_desc?.() ||
-						'Enables support for multiple isolated tenants...'}
-					variant="card"
-					onchange={(checked) => {
-						if (!checked && systemSettings.demoMode) {
-							systemSettings.demoMode = false;
-						}
-					}}
-				/>
-
-				<!-- Demo Mode Toggle -->
-				<div class="space-y-2">
-					<Checkbox
-						bind:checked={systemSettings.demoMode}
-						label={setup_system_demo_mode?.() || 'Demo Mode'}
-						description={(
-							setup_system_demo_mode_desc?.() ||
-							'Warning: Creates ephemeral environments for visitors.'
-						).replace(/<\/?[^>]+(>|$)/g, '')}
-						variant="card"
-						onchange={(checked) => {
-							if (checked && !systemSettings.multiTenant) {
-								systemSettings.multiTenant = true;
-							}
-						}}
-					/>
-					<span
-						class="text-xs font-bold {systemSettings.demoMode && !systemSettings.multiTenant
-							? 'text-warning-600 dark:text-warning-400'
-							: 'hidden'}"
-						aria-hidden={!(systemSettings.demoMode && !systemSettings.multiTenant)}
-					>
-						({setup_note_demo_requires_multitenant?.() || 'Enables Multi-Tenant'})
-					</span>
-				</div>
+			<div class="flex flex-wrap items-center gap-2">
+				<Button
+					variant="transparent"
+					type="button"
+					onclick={() => (showAdvanced = !showAdvanced)}
+					aria-expanded={showAdvanced}
+					aria-controls="infrastructure-advanced"
+					aria-label={showAdvanced
+						? 'Collapse Advanced: System Infrastructure / Mode'
+						: 'Expand Advanced: System Infrastructure / Mode'}
+					class="flex items-center gap-2 p-0! h-auto! min-w-0! text-sm font-medium! text-(--admin-text-body)"
+				>
+					<iconify-icon icon={showAdvanced ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18"
+					></iconify-icon>
+					<iconify-icon
+						icon="mdi:server-network"
+						width="18"
+						class="text-tertiary-500 dark:text-primary-500"
+					></iconify-icon>
+					{common_advanced()}: {setup_system_infrastructure_mode?.() ||
+						'System Infrastructure / Mode'}
+				</Button>
 			</div>
+
+			{#if showAdvanced}
+				<div
+					id="infrastructure-advanced"
+					class="space-y-4 rounded border border-(--admin-border-default) p-4"
+				>
+					<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+						<!-- Multi-Tenant Toggle -->
+						<Checkbox
+							bind:checked={systemSettings.multiTenant}
+							label={setup_system_multi_tenant?.() || 'Multi-Tenant Mode'}
+							description={setup_system_multi_tenant_desc?.() ||
+								'Enables support for multiple isolated tenants...'}
+							variant="card"
+							onchange={(checked) => {
+								if (!checked && systemSettings.demoMode) {
+									systemSettings.demoMode = false;
+								}
+							}}
+						/>
+
+						<!-- Demo Mode Toggle -->
+						<div class="space-y-2">
+							<Checkbox
+								bind:checked={systemSettings.demoMode}
+								label={setup_system_demo_mode?.() || 'Demo Mode'}
+								description={(
+									setup_system_demo_mode_desc?.() ||
+									'Warning: Creates ephemeral environments for visitors.'
+								).replace(/<\/?[^>]+(>|$)/g, '')}
+								variant="card"
+								onchange={(checked) => {
+									if (checked && !systemSettings.multiTenant) {
+										systemSettings.multiTenant = true;
+									}
+								}}
+							/>
+							<span
+								class="text-xs font-bold {systemSettings.demoMode && !systemSettings.multiTenant
+									? 'text-warning-600 dark:text-warning-400'
+									: 'hidden'}"
+								aria-hidden={!(systemSettings.demoMode && !systemSettings.multiTenant)}
+							>
+								({setup_note_demo_requires_multitenant?.() || 'Enables Multi-Tenant'})
+							</span>
+						</div>
+					</div>
+				</div>
+			{/if}
 		</section>
 	</div>
 </form>

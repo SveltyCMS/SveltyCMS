@@ -955,7 +955,10 @@
 		});
 	}
 
-	async function handleEditorSave(detail: { mediaId?: string; manipulations?: unknown }) {
+	async function handleEditorSave(detail: {
+		mediaId?: string;
+		manipulations?: Record<string, unknown>;
+	}) {
 		try {
 			const { mediaId, manipulations } = detail;
 			if (!mediaId) {
@@ -964,13 +967,20 @@
 			}
 
 			// --- SERVER-SIDE BAKING ---
+			// Editing an existing asset is a versioned, in-place update: force
+			// `overwrite` so the bake preserves metadata and records the previous
+			// file under `metadata.versions` instead of creating a second gallery
+			// tile. (The editor's default `saveBehavior: "new"` duplicated assets
+			// and dropped alt/caption/tags.)
 			const response = await fetch(`/api/media/manipulate/${mediaId}`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
 					'X-CSRF-Token': page.data.csrfToken ?? ''
 				},
-				body: JSON.stringify({ manipulations })
+				body: JSON.stringify({
+					manipulations: { ...manipulations, saveBehavior: 'overwrite' }
+				})
 			});
 
 			if (response.ok) {

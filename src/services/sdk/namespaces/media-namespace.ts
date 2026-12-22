@@ -154,6 +154,23 @@ export class MediaNamespace {
       return MediaNamespace._requestCache.get(cacheKey);
     }
 
+    // A recursive root listing (`recursive=true`, no `folderId`) must surface
+    // every tenant asset. `getByFolder` only honors `recursive` on the MongoDB
+    // adapter — the relational adapters collapse it to "root folder only", which
+    // left the media picker empty whenever assets live in a subfolder. Query the
+    // CRUD layer folder-agnostically and rebuild the paginated shape instead.
+    if (recursive && !folderId) {
+      const result = await this.findAcrossFolders(
+        tenantId,
+        limit,
+        sortField,
+        sortDirection,
+        prefix,
+      );
+      MediaNamespace._requestCache.set(cacheKey, result);
+      return result;
+    }
+
     const getByFolder = this._dbAdapter?.media?.files?.getByFolder;
     if (typeof getByFolder !== "function") {
       throw new AppError(
@@ -180,6 +197,97 @@ export class MediaNamespace {
     }
 
     return result;
+  }
+
+  /**
+   * Folder-agnostic listing used when a caller asks for a recursive root listing.
+   *
+   * Mirrors `getByFolder`'s paginated `{ items, total }` contract and its sort
+   * semantics without depending on an adapter-level `recursive` implementation
+   * (only the MongoDB adapter applies it; the relational adapters ignore it).
+   */
+  private async findAcrossFolders(
+    tenantId: DatabaseId | null | undefined,
+    limit: number,
+    sortField: "size" | "filename" | "updatedAt" | "createdAt" | "mimeType",
+    sortDirection: "asc" | "desc",
+    prefix?: string,
+  ): Promise<
+    DatabaseResult<{
+      items: MediaItem[];
+      total: number;
+      page: number;
+      pageSize: number;
+      hasNextPage: boolean;
+      hasPreviousPage: boolean;
+    }>
+  > {
+    const crud = this._dbAdapter?.crud;
+    if (typeof crud?.findMany !== "function") {
+      throw new AppError(
+        "Media adapter is not available (crud.findMany missing)",
+        503,
+        "MEDIA_ADAPTER_UNAVAILABLE",
+      );
+    }
+
+    // Fetch `limit + 1` rows so `hasNextPage` needs no second COUNT query.
+    const res = await crud.findMany<MediaItem>(
+      "media",
+      {},
+      {
+        tenantId: tenantId as DatabaseId,
+        limit: limit + 1,
+      },
+    );
+
+    if (!res.success || !Array.isArray(res.data)) {
+      return res as unknown as DatabaseResult<{
+        items: MediaItem[];
+        total: number;
+        page: number;
+        pageSize: number;
+        hasNextPage: boolean;
+        hasPreviousPage: boolean;
+      }>;
+    }
+
+    const rows = res.data as unknown as Array<Record<string, unknown>>;
+    const direction = sortDirection === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      const av = a[sortField];
+      const bv = b[sortField];
+      if (av === bv) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const cmp =
+        typeof av === "number" && typeof bv === "number"
+          ? av - bv
+          : String(av).localeCompare(String(bv));
+      return cmp * direction;
+    });
+
+    const hasNextPage = rows.length > limit;
+    const pageRows = hasNextPage ? rows.slice(0, limit) : rows;
+    const items = pageRows.map(
+      (row) =>
+        this.mediaService.enrichMediaWithUrl(
+          row as unknown as Record<string, unknown>,
+          prefix,
+        ) as unknown as MediaItem,
+    );
+
+    return {
+      success: true,
+      data: {
+        items,
+        total: items.length,
+        page: 1,
+        pageSize: limit,
+        hasNextPage,
+        hasPreviousPage: false,
+      },
+    };
   }
 
   /**

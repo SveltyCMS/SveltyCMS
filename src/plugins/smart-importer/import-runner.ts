@@ -124,6 +124,8 @@ export interface MigrationImportResult {
   transactionToken: string;
   timestamp: string;
   delta?: { new: number; changed: number; skipped: number };
+  /** Media mirroring summary (mirrored / failed), populated when importMedia is on. */
+  media?: { mirrored: number; failed: number };
   background?: boolean;
   jobId?: string;
   scaffold?: {

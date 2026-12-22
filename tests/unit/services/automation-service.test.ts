@@ -167,6 +167,7 @@ describe("AutomationService", () => {
 
       expect(result.status).toBe("success");
       expect(result.operationResults[0].status).toBe("success");
+      expect(result.operationResults[0].output).toBe("Hello");
     });
 
     it("dispatches only event-indexed flows (skips unmatched events)", async () => {

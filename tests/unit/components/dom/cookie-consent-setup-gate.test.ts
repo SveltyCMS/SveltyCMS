@@ -60,4 +60,16 @@ describe("Cookie consent banner — setup gating", () => {
 
     expect(consentBanner()).not.toBeNull();
   });
+
+  it("does not open inside a Live Preview iframe (preview_token)", async () => {
+    // The preview iframe loads the public site with a signed preview_token; the
+    // banner must not cover the page being previewed. Normal public pages never
+    // carry the token, so consent logging there is unaffected.
+    h.page.url = new URL("http://localhost/?preview_token=abc123&lang=en");
+    rendered = renderComponent(CookieConsent);
+
+    await waitForBannerWindow();
+
+    expect(consentBanner()).toBeNull();
+  });
 });

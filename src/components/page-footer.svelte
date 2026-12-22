@@ -7,7 +7,7 @@ Shows the persisted timestamps, authors, and revision count in the desktop
 footer when the right sidebar is unavailable. View routes render nothing.
 
 ### Features
-- Created / updated timestamps with their authors (UUIDs are shortened)
+- Created / updated timestamps with their authors (resolved display names, shortened IDs as fallback)
 - Revision count from the current route's `revisions` data
 - Hidden outside entry edit/create/modify modes
 -->
@@ -27,6 +27,12 @@ footer when the right sidebar is unavailable. View routes render nothing.
 	}
 
 	const user = $derived(page.data?.user);
+
+	// Server-resolved display names keyed by user id (`createdBy` / `updatedBy`).
+	const authorNames = $derived.by(() => {
+		const value = (page.data as { authorNames?: unknown } | undefined)?.authorNames;
+		return value && typeof value === 'object' ? (value as Record<string, string>) : {};
+	});
 
 	const activeEntry = $derived(collections.activeValue as EntryMeta | undefined);
 
@@ -48,8 +54,10 @@ footer when the right sidebar is unavailable. View routes render nothing.
 	/** Persisted author or the signing-in user when the entry predates authorship. */
 	function displayAuthor(value: string | undefined): string {
 		if (!value) return user?.username || 'Unknown';
-		if (!isUuid(value)) return value;
 		if (value === user?._id) return user.username || user.email?.split('@')[0] || 'You';
+		const resolved = authorNames[value]?.trim();
+		if (resolved) return resolved;
+		if (!isUuid(value)) return value;
 		return `User ${value.substring(0, 8)}…`;
 	}
 

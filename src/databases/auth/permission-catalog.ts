@@ -484,6 +484,11 @@ export const DEFAULT_ROLE_GRANTS = {
   // accounts and roles) is NOT an editing right. An install that wants editors to
   // administer users defines a custom role in Access Management instead of
   // widening the built-in default.
+  //
+  // Publishing and deleting are both ordinary editing rights (WordPress
+  // parity): `content:publish` gates the HTTP publish branch and direct status
+  // writes, `content:delete` gates delete. They are separate capabilities so a
+  // custom role can still split them.
   editor: [
     "collections:read",
     "collections:read_drafts",
@@ -492,6 +497,7 @@ export const DEFAULT_ROLE_GRANTS = {
     "content:editor",
     "content:read_drafts",
     "content:images",
+    "content:publish",
     "content:delete",
     "system:dashboard",
     "api:systemInfo",

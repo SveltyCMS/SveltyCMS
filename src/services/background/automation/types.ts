@@ -403,6 +403,8 @@ export interface ExecutionLogEntry {
     status: ExecutionStatus;
     duration: number;
     error?: string;
+    /** Resolved output of a `log` operation (the written message). */
+    output?: string;
   }[];
   status: ExecutionStatus;
   timestamp: string;

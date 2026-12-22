@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     }
 
     if (params.id === "new") {
-      return { isNew: true, flow: null };
+      return { isNew: true, flow: null, executionLogs: [] };
     }
 
     const flow = await automationService.getFlow(params.id, locals.tenantId ?? undefined);
@@ -32,7 +32,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
       throw error(404, "Automation not found");
     }
 
-    return { isNew: false, flow };
+    const executionLogs = await automationService.getLogs(params.id, locals.tenantId ?? undefined);
+    return { isNew: false, flow, executionLogs };
   } catch (err) {
     rethrow(err);
     if (isHttpError(err)) throw err;

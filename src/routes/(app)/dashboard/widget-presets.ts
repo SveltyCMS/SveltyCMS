@@ -9,6 +9,7 @@
  */
 
 import type { DashboardWidgetConfig, WidgetSize } from "@src/content/types";
+import { checkWidgetAccess } from "./widget-sandbox";
 
 export interface DashboardLayoutPreset {
   id: string;
@@ -248,4 +249,54 @@ export function buildPresetWidgets(
   availableComponentNames?: ReadonlySet<string>,
 ): DashboardWidgetConfig[] {
   return resolvePresetWidgets(preset, availableComponentNames).widgets;
+}
+
+/** Identity the dashboard gate evaluates (role + permissions + admin flag). */
+export interface WidgetGateUser {
+  role?: string;
+  isAdmin?: boolean;
+  permissions?: string[];
+}
+
+/** Manifest RBAC requirement for a single widget package. */
+export interface WidgetRequirement {
+  requiresPermission?: string;
+  requiresAdmin?: boolean;
+}
+
+export interface AccessiblePreset {
+  preset: DashboardLayoutPreset;
+  widgets: DashboardWidgetConfig[];
+}
+
+/**
+ * Resolves each preset to the widgets the current account can actually
+ * materialise. A widget counts only when it is in `registryKeys` (installed
+ * and plugin-enabled) AND its manifest requirement passes the RBAC gate — the
+ * same decision as `widget-scope.svelte` via `checkWidgetAccess`. Presets with
+ * no accessible widget are omitted entirely, so an editor never sees
+ * system-only layouts such as System Monitoring.
+ */
+export function resolveAccessiblePresets(
+  presets: readonly DashboardLayoutPreset[],
+  registryKeys: ReadonlySet<string>,
+  requirements: Readonly<Record<string, WidgetRequirement | undefined>>,
+  user: WidgetGateUser | undefined,
+): AccessiblePreset[] {
+  const accessible = new Set<string>();
+  for (const component of registryKeys) {
+    const requirement = requirements[component];
+    if (checkWidgetAccess(user, requirement?.requiresPermission, requirement?.requiresAdmin)) {
+      accessible.add(component);
+    }
+  }
+
+  const out: AccessiblePreset[] = [];
+  for (const preset of presets) {
+    const { widgets } = resolvePresetWidgets(preset, accessible);
+    if (widgets.length > 0) {
+      out.push({ preset, widgets });
+    }
+  }
+  return out;
 }

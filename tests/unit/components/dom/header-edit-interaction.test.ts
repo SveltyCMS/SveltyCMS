@@ -7,10 +7,25 @@
  * - Mobile `showMore` Publish `<Toggle>` is disabled when `!canPublish` and enabled when `canPublish`
  * - `getDisplayName` truncates non-current UUIDs (`User <8 chars>...`)
  * - `getDisplayName` resolves the current user's name when `value === user._id`
+ * - `getDisplayName` resolves co-authors from the server-provided `authorNames` map
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectionEntry, Schema } from "@src/content/types";
+
+interface MockPageUser {
+  _id: string;
+  username: string;
+  role: string;
+  permissions: string[];
+}
+
+interface MockPageDataShape {
+  user: MockPageUser;
+  layoutUser: MockPageUser;
+  isAdmin: boolean;
+  authorNames?: Record<string, string>;
+}
 
 const mockPageData = vi.hoisted(() => ({
   data: {
@@ -27,7 +42,7 @@ const mockPageData = vi.hoisted(() => ({
       permissions: [] as string[],
     },
     isAdmin: false,
-  },
+  } as MockPageDataShape,
 }));
 
 vi.mock("$app/state", () => ({
@@ -149,5 +164,21 @@ describe("HeaderEdit (mobile showMore & authorship)", () => {
     expect(rendered.target.textContent).not.toContain(OTHER_USER_UUID);
     expect(rendered.target.textContent).toContain("Last updated by: ada-editor");
     expect(rendered.target.textContent).not.toContain(CURRENT_USER_UUID);
+  });
+
+  it("resolves co-author display names from the server-provided authorNames map", async () => {
+    mockPageData.data = {
+      ...mockPageData.data,
+      authorNames: { [OTHER_USER_UUID]: "Admin Grace" },
+    };
+
+    rendered = renderComponent(HeaderEdit);
+    await settle();
+
+    await click(rendered.target.querySelector<HTMLButtonElement>('button[aria-label="Show more"]'));
+
+    expect(rendered.target.textContent).toContain("Created by: Admin Grace");
+    expect(rendered.target.textContent).not.toContain("User abcdef12...");
+    expect(rendered.target.textContent).not.toContain(OTHER_USER_UUID);
   });
 });

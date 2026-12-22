@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,22 @@ preview API entries, the collection/content handlers in
 grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-22 (collection permission matrix + author labels)** — the
+> Collection Builder role matrix (`collection.permissions[role] = { view, edit,
+write }`) is now enforced server-side as a restrictive layer on top of RBAC:
+> `view` → read, `edit` → create/update, `write` → delete, applied in the REST
+> collection handler (single and bulk writes) and in the SDK collection
+> namespace (`find-many`, `find-one`, `create`, update, delete and bulk ops; the
+> REST list/detail paths go through those SDK reads). Admins and system callers
+> bypass the matrix, a collection with no matrix or the legacy
+> `read/create/write/delete` shape defers to RBAC unchanged, and a named role
+> with a falsy or missing flag is denied (fail closed). The matrix is read from
+> the resolved collection schema, never from the request body. The
+> `[...collection]` list load resolves the distinct `createdBy`/`updatedBy` ids
+> on the page to display labels within the request tenant and ships only the
+> label map (never user records), so the editor chrome shows names instead of
+> `User <id8>…`; lookup failures fall back to the shortened id.
 
 > **Review 2026-12-21 (collection REST locale selector)** —
 > `handlers/collections.ts` accepts a validated optional `?locale=` on collection

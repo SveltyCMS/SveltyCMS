@@ -50,6 +50,7 @@ import { ensureSchemaHotFlags, type SchemaHotFlags } from "./schema-store";
 import { shouldSkipWriteSideEffects, invalidateCache } from "./post-write";
 import { getWorkflowServiceLazy, getPubSubLazy } from "./lazy-services";
 import { ownershipFilter, ownerValue } from "./access-filter";
+import { assertCollectionMatrixAllowsForActor } from "./collection-permission-matrix";
 
 export interface BulkContext {
   _dbAdapter: IDBAdapter;
@@ -393,6 +394,14 @@ export async function executeBulkCreate(
   // permission is missing — the refusal precedes the schema load.
   await assertBulkBasePermission(ctx, "create", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
+  if (!system) {
+    assertCollectionMatrixAllowsForActor(
+      schema.permissions,
+      { user, roles: options.roles, system },
+      "create",
+      collectionId,
+    );
+  }
   const hot = ensureSchemaHotFlags(schema);
   assertBulkSupportsJunctionFields(schema, data, "create");
 
@@ -578,6 +587,14 @@ export async function executeBulkUpdate(
   if (!user && !system) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
   await assertBulkBasePermission(ctx, "update", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
+  if (!system) {
+    assertCollectionMatrixAllowsForActor(
+      schema.permissions,
+      { user, roles: options.roles, system },
+      "update",
+      collectionId,
+    );
+  }
   const hot = ensureSchemaHotFlags(schema);
   assertBulkSupportsJunctionFields(
     schema,
@@ -722,6 +739,14 @@ export async function executeBulkDelete(
   if (!user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
   await assertBulkBasePermission(ctx, "delete", options);
   const schema = await ctx.schemaOf(collectionId, tenantId);
+  if (!options.system) {
+    assertCollectionMatrixAllowsForActor(
+      schema.permissions,
+      { user, roles: options.roles, system: options.system },
+      "delete",
+      collectionId,
+    );
+  }
   if (schema?.disableBulkDelete) {
     throw new AppError(
       `Bulk delete is disabled for collection "${schema.name || collectionId}"`,

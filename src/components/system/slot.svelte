@@ -5,7 +5,8 @@
 
 <script lang="ts">
 	import '@src/plugins/client';
-	import { slotRegistry } from '@src/plugins/slot-registry.svelte.ts';
+	import { page } from '$app/state';
+	import { slotRegistry, type SlotActor } from '@src/plugins/slot-registry.svelte.ts';
 	import type { InjectionZone } from '@src/plugins/types';
 	import { memoizeLazyLoader, type LazyComponent } from '@utils/lazy-module';
 
@@ -17,6 +18,17 @@
 	}
 
 	const { name, props = {}, inline = false }: Props = $props();
+
+	// Permission-gated actor: a slot that declares `permissions` (e.g. the Smart
+	// Importer workspace `["admin", "developer"]`) is only rendered when the
+	// current user's role matches. Admins are always admitted. `layoutUser` is
+	// the full record; `user` may be a slim page-level override.
+	const user = $derived(page.data.layoutUser ?? page.data.user);
+	const actor = $derived<SlotActor>({
+		isAdmin: page.data.isAdmin === true,
+		role: user?.role ?? null,
+		roleIds: user?.roleIds ?? null
+	});
 
 	// In a real implementation, this would be reactive to registry changes if we had a comprehensive store.
 	// For now, we fetch on mount/reactivity.
@@ -46,7 +58,9 @@
 	// after first render never appear.
 	const slots = $derived.by(() => {
 		void slotRegistry.version;
-		return slotRegistry.getSlots(name).filter((slot) => !slot.condition || slot.condition(props));
+		return slotRegistry
+			.getSlotsForActor(name, actor)
+			.filter((slot) => !slot.condition || slot.condition(props));
 	});
 </script>
 

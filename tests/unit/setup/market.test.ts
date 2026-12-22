@@ -8,6 +8,7 @@ import {
   legalPageBody,
   marketFromForm,
   suggestMarket,
+  suggestTimezone,
 } from "@src/services/setup/market";
 import { describe, expect, it } from "vitest";
 
@@ -84,5 +85,25 @@ describe("dbConfigForHint", () => {
       name: "sveltycms",
     });
     expect(dbConfigForHint("nope")).toBeNull();
+  });
+});
+
+describe("suggestTimezone", () => {
+  it("maps Germany to Europe/Berlin", () => {
+    expect(suggestTimezone("DE")).toBe("Europe/Berlin");
+    expect(suggestTimezone("de")).toBe("Europe/Berlin");
+  });
+
+  it("maps common countries to their IANA zone", () => {
+    expect(suggestTimezone("AT")).toBe("Europe/Vienna");
+    expect(suggestTimezone("GB")).toBe("Europe/London");
+    expect(suggestTimezone("US")).toBe("America/New_York");
+    expect(suggestTimezone("JP")).toBe("Asia/Tokyo");
+  });
+
+  it("returns null for an unknown or blank country", () => {
+    expect(suggestTimezone("ZZ")).toBeNull();
+    expect(suggestTimezone("")).toBeNull();
+    expect(suggestTimezone(undefined)).toBeNull();
   });
 });

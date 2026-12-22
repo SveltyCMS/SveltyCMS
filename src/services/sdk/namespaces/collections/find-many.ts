@@ -59,6 +59,7 @@ import {
   getReadConstraint,
   mergeAccessConstraint,
 } from "@src/services/security/access-rule-service";
+import { collectionMatrixDecisionForActor } from "./collection-permission-matrix";
 import { buildCollectionCacheTags, collectionTableName } from "@src/databases/core/collection-name";
 import {
   coerceFilterValues,
@@ -349,6 +350,15 @@ export async function countEntries(
 ) {
   const { tenantId, filter = {} } = options;
   const schema = await ctx.schemaOf(collectionId, tenantId);
+  if (
+    collectionMatrixDecisionForActor(
+      schema.permissions,
+      { user: options.user, roles: options.roles, system: options.system },
+      "read",
+    ) === "deny"
+  ) {
+    return { success: true, data: 0 };
+  }
   let countInputFilter = filter as Record<string, unknown>;
   if (options.validateFilter === true) {
     assertFilterableFields(schema, filter);
@@ -893,6 +903,15 @@ export async function executeFind(
   const effectivePage = options.page ?? Math.floor(offset / limit) + 1;
   const ttl = options.ttl ? Number(options.ttl) : undefined;
   const schema = options.collection ?? (await ctx.schemaOf(collectionId, tenantId));
+  if (
+    collectionMatrixDecisionForActor(
+      schema.permissions,
+      { user: options.user, roles: options.roles, system: options.system },
+      "read",
+    ) === "deny"
+  ) {
+    return { success: true, data: [] };
+  }
   const plan: CollectionExecutionPlan = getCollectionExecutionPlan(schema);
 
   const hasFilterKeys =

@@ -188,9 +188,9 @@ describe("P7 — catalog entries and built-in grants", () => {
     expect(PERMISSION_BITS["content:delete"]).toBe(1n << 17n);
   });
 
-  it("grants content:publish to developer only (admin is implicit; reviewer publishes via workflow:transition)", () => {
+  it("grants content:publish to developer and editor (admin is implicit; reviewer publishes via workflow:transition)", () => {
     expect(DEFAULT_ROLE_GRANTS.developer).toContain("content:publish");
-    expect(DEFAULT_ROLE_GRANTS.editor).not.toContain("content:publish");
+    expect(DEFAULT_ROLE_GRANTS.editor).toContain("content:publish");
     expect(DEFAULT_ROLE_GRANTS.reviewer).not.toContain("content:publish");
     expect(DEFAULT_ROLE_GRANTS.reviewer).toContain("workflow:transition");
   });
@@ -205,6 +205,7 @@ describe("P7 — catalog entries and built-in grants", () => {
 describe("P7 — content:publish enforced on the publish path", () => {
   const cmsFixture = () => ({
     collections: {
+      getSchema: vi.fn(async () => null),
       update: vi.fn(async () => ({ success: true, data: { _id: "e1" } })),
       create: vi.fn(async () => ({ success: true, data: { _id: "e1" } })),
       delete: vi.fn(async () => ({ success: true })),
@@ -283,7 +284,12 @@ describe("P7 — content:publish enforced on the publish path", () => {
     expect(cms.collections.create).not.toHaveBeenCalled();
   });
   it("denies a bulk create containing publish rows without content:publish", async () => {
-    const cms = { collections: { bulkCreate: vi.fn(async () => ({ success: true })) } };
+    const cms = {
+      collections: {
+        getSchema: vi.fn(async () => null),
+        bulkCreate: vi.fn(async () => ({ success: true })),
+      },
+    };
     const event = createMockRequestEvent({
       method: "POST",
       path: "collections/c1/bulk",
@@ -308,7 +314,7 @@ describe("P7 — content:publish enforced on the publish path", () => {
   it("denies a staged-draft promotion without content:publish", async () => {
     const cms = {
       drafts: { promoteDraft: vi.fn(async () => ({ success: true })) },
-      collections: {},
+      collections: { getSchema: vi.fn(async () => null) },
     };
     const event = createMockRequestEvent({
       method: "POST",
@@ -340,6 +346,7 @@ describe("P7 — content:publish enforced on the publish path", () => {
 describe("P7 — content:delete enforced on the delete path", () => {
   const cmsFixture = () => ({
     collections: {
+      getSchema: vi.fn(async () => null),
       delete: vi.fn(async () => ({ success: true })),
       bulkDelete: vi.fn(async () => ({ success: true })),
     },

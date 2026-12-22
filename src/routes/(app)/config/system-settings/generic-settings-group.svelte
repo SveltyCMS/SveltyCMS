@@ -62,7 +62,7 @@ Handles all field types and validation automatically
 		settings_search_languages,
 		settings_status_dynamic,
 		settings_status_environment,
-		settings_status_groups,
+		settings_status_fields,
 		settings_status_loaded,
 		settings_status_settings,
 		settings_system_operational
@@ -1884,7 +1884,7 @@ Handles all field types and validation automatically
 							<span class="hidden sm:inline text-surface-500/40">|</span>
 							<div class="flex items-center gap-1 shrink-0">
 								<span class="text-(--admin-text-muted) dark:text-surface-50">
-									{settings_status_groups()}
+									{settings_status_fields()}
 								</span>
 								<span class="font-semibold text-tertiary-500 dark:text-primary-500">
 									{group.fields?.length ?? 0}

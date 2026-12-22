@@ -1040,6 +1040,12 @@
 	:global(.ProseMirror > *:last-child) {
 		margin-bottom: 0;
 	}
+	/* Inserted images render at natural width (responsive), matching the public
+	   page, instead of a fixed 200px box. Resized images keep their inline width. */
+	:global(.ProseMirror img) {
+		max-width: 100%;
+		height: auto;
+	}
 	/* Dark mode cursor visibility */
 	:global(.dark .ProseMirror) {
 		color: #f9fafb; /* gray-50 - high contrast white text */

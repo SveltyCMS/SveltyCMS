@@ -149,6 +149,13 @@
 	// --- Helpers ---
 	let resolvedUserNames = $state<Record<string, string>>({});
 
+	// Server-resolved display names keyed by user id (`createdBy` / `updatedBy`),
+	// passed by the collection route load. Covers co-authors without `user:read`.
+	let authorNames = $derived.by(() => {
+		const value = (page.data as { authorNames?: unknown } | undefined)?.authorNames;
+		return value && typeof value === 'object' ? (value as Record<string, string>) : {};
+	});
+
 	function isUUID(str: string): boolean {
 		// Support both standard UUIDs (with dashes) and dashless UUIDs (32 hex chars)
 		return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(str);
@@ -171,26 +178,19 @@
 			return 'system';
 		}
 
+		// The signed-in user's own snapshot is always the freshest label.
+		if (user && user._id === value) {
+			const self = currentUserLabel();
+			if (self) return self;
+		}
+
+		// Server-resolved names (collection load) win; client lookups fill the rest.
+		const resolved = (authorNames[value] ?? resolvedUserNames[value] ?? '').trim();
+		if (resolved) return resolved;
+
 		if (isUUID(value)) {
-			// If it matches the current user's ID, show their details
-			if (user && user._id === value) {
-				if (user.username && !isUUID(user.username)) {
-					return user.username;
-				}
-				if (user.firstName || user.lastName) {
-					return [user.firstName, user.lastName].filter(Boolean).join(' ');
-				}
-				if (user.email) {
-					return user.email.split('@')[0];
-				}
-			}
-			if (resolvedUserNames[value]) {
-				return resolvedUserNames[value];
-			}
-			// UUID fallback: show truncated ID instead of raw UUID for non-current users
-			if (isUUID(value) && user && user._id !== value) {
-				return `User ${value.substring(0, 8)}...`;
-			}
+			// UUID fallback: show truncated ID instead of raw UUID for unresolved users
+			return `User ${value.substring(0, 8)}...`;
 		}
 
 		return value;
@@ -203,6 +203,7 @@
 				typeof id === 'string' &&
 				isUUID(id) &&
 				(!user || user._id !== id) &&
+				!(id in authorNames) &&
 				!(id in resolvedUserNames)
 		);
 		if (ids.length === 0) return;

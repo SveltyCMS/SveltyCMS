@@ -6,7 +6,7 @@ order: 73
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-05"
+updated: "2026-12-22"
 tags:
   - "security"
   - "threat-model"
@@ -23,6 +23,17 @@ media handlers (`media.ts`, `media-permissions.ts`, `media-transcode.ts`).
 fields), system-ops (file delivery and security headers). **Critical paths:** the
 media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
 a change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-22 (image edit overwrite + caption focus)** — the Image
+> Editor save path (Media Gallery and MediaUpload widget) now forces
+> `saveBehavior: "overwrite"` on `POST /api/media/manipulate/:id`, so an edit
+> updates the existing asset in place (metadata preserved, previous file
+> recorded under `metadata.versions`) instead of creating a duplicate row that
+> dropped alt/caption/tags. The overwrite path stays inside the existing
+> permission-gated, tenant-scoped media handler. The details modal focuses the
+> caption input after it mounts. Recursive root media listings now query across
+> folders in the SDK media namespace so the MediaUpload picker sees assets stored
+> in subfolders; read scoping and redaction are unchanged.
 
 > **Review 2026-12-04** — bulk archives use a per-request UUID for their temp
 > files, so concurrent downloads cannot overwrite or delete each other;

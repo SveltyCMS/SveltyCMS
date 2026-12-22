@@ -49,6 +49,12 @@ Features:
 	let user = $derived(page.data.layoutUser ?? page.data.user);
 	let isAdmin = $derived(page.data.isAdmin === true);
 
+	// Server-resolved display names keyed by user id (`createdBy` / `updatedBy`).
+	let authorNames = $derived.by(() => {
+		const value = (page.data as { authorNames?: unknown } | undefined)?.authorNames;
+		return value && typeof value === 'object' ? (value as Record<string, string>) : {};
+	});
+
 	let currentMode = $derived(collections.mode);
 	let currentCollection = $derived(collections.active);
 	let currentEntry = $derived(collections.activeValue as CollectionEntry | null);
@@ -122,10 +128,13 @@ Features:
 			if (currentMode === 'create') return currentUserLabel() ?? 'system';
 			return 'system';
 		}
+		if (user && user._id === value) {
+			const self = currentUserLabel();
+			if (self) return self;
+		}
+		const resolved = authorNames[value]?.trim();
+		if (resolved) return resolved;
 		if (isUUID(value)) {
-			if (user && user._id === value) {
-				return currentUserLabel() ?? `User ${value.substring(0, 8)}...`;
-			}
 			return `User ${value.substring(0, 8)}...`;
 		}
 		return value;

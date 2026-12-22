@@ -13,6 +13,9 @@
 	import { onMount } from 'svelte';
 	import { dev } from '$app/env';
 	import Modal from '@components/ui/modal.svelte';
+	// Payload #20632 parity — shared ids source of truth lives in @src/utils/dialog-a11y-ids.ts.
+	import { CONFIRM_DIALOG_DESC_ID, CONFIRM_DIALOG_TITLE_ID } from '@src/utils/dialog-a11y-ids';
+	import ConfirmDialog from '@components/system/confirm-dialog.svelte';
 	import { modalState } from '@utils/modal.svelte';
 	import { logger } from '@utils/logger';
 
@@ -90,6 +93,18 @@
 	function closeWithResult(result?: unknown) {
 		modalState.close(result);
 	}
+
+	// Every `showConfirm` (delete/archive/bulk delete/status change) renders ConfirmDialog inside this single <Modal>: an alertdialog role + aria-labelledby/aria-describedby on the confirm title/body makes ALL destructive confirms announce as needing attention — one shared point, no per-callsite wiring. Ids come from @src/utils/dialog-a11y-ids.ts.
+	const isConfirmDialog = $derived(modalState.active?.component === ConfirmDialog);
+	const confirmHasTitle = $derived.by(() => {
+		const value = modalState.active?.props?.htmlTitle;
+		return typeof value === 'string' && value.trim().length > 0;
+	});
+	const confirmHasBody = $derived.by(() => {
+		const value = modalState.active?.props?.body;
+		// ConfirmDialog defaults `body` to 'Are you sure?' when omitted; only an explicit empty string removes the <p>.
+		return value === undefined || (typeof value === 'string' && value.length > 0);
+	});
 </script>
 
 <Modal
@@ -100,6 +115,9 @@
 	{dialogClass}
 	{contentClass}
 	{...!title && ariaLabel ? { 'aria-label': ariaLabel } : {}}
+	role={isConfirmDialog ? 'alertdialog' : undefined}
+	aria-labelledby={isConfirmDialog && confirmHasTitle ? CONFIRM_DIALOG_TITLE_ID : undefined}
+	aria-describedby={isConfirmDialog && confirmHasBody ? CONFIRM_DIALOG_DESC_ID : undefined}
 >
 	{#if ActiveComponent}
 		<div

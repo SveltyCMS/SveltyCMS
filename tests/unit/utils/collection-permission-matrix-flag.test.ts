@@ -1,17 +1,17 @@
 /**
  * @file tests/unit/utils/collection-permission-matrix-flag.test.ts
  * @description
- * Pins the Collection Builder role matrix shut until a server path enforces the
- * shape it writes. The matrix persists `collection.permissions[roleName] =
- * { view, edit, write }`, but core authorization reads the role permission set and
- * `can()` - so an operator who revoked access in the builder still saw the API
- * serve the request. Shipping the control would advertise enforcement that does
- * not exist; the flag below keeps it out of the GUI until that changes.
+ * Pins the Collection Builder role matrix open only while a server path enforces
+ * the shape it writes. The matrix persists `collection.permissions[roleName] =
+ * { view, edit, write }`; the SDK/API authorization layer reads that exact shape
+ * through `collection-permission-matrix.ts` (restrictive on top of RBAC), so the
+ * flag below may ship enabled.
  *
  * ### Features:
- * - flag is off
+ * - flag is on
+ * - the flags source names the server reader that makes the control truthful
  * - the matrix block is gated by the flag
- * - the disabled state sends operators to Access Management
+ * - the disabled fallback still sends operators to Access Management
  */
 
 import { describe, expect, it } from "vitest";
@@ -27,14 +27,15 @@ const TAB = resolve(
 const tabSource = readFileSync(TAB, "utf8");
 
 describe("collection permission matrix flag", () => {
-  it("ships disabled", () => {
-    expect(COLLECTION_PERMISSION_MATRIX_ENABLED).toBe(false);
+  it("ships enabled because the server enforces the matrix", () => {
+    expect(COLLECTION_PERMISSION_MATRIX_ENABLED).toBe(true);
   });
 
-  it("names the value it would write, so the reason survives edits", () => {
+  it("names the value it writes and the server reader that enforces it", () => {
     const flags = readFileSync(resolve(process.cwd(), "src/utils/feature-flags.ts"), "utf8");
     expect(flags).toContain("collection.permissions");
-    expect(flags).toContain("COLLECTION_PERMISSION_MATRIX_ENABLED = false");
+    expect(flags).toContain("COLLECTION_PERMISSION_MATRIX_ENABLED = true");
+    expect(flags).toContain("collection-permission-matrix");
   });
 
   it("gates the role matrix - not the public form toggle - behind the flag", () => {

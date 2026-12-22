@@ -11,6 +11,60 @@
 import { logger } from "@utils/logger";
 import type { InjectionZone, PluginSlot } from "./types";
 
+/** Actor identity used to gate a slot by its `permissions` role list. */
+export interface SlotActor {
+  isAdmin?: boolean;
+  role?: string | null;
+  roleIds?: readonly unknown[] | null;
+  roles?: readonly { _id?: unknown; name?: unknown }[] | null;
+}
+
+/**
+ * Decide whether a slot's `permissions` role list admits the given actor.
+ *
+ * A slot with no `permissions` (or an empty list) is unrestricted. Otherwise an
+ * admin is always admitted (override), and a non-admin is admitted only when one
+ * of their role ids / role names matches an entry in the list (case-insensitive).
+ *
+ * ### Fail-closed
+ * A restricted slot denies an unknown/unauthenticated actor: the registry never
+ * renders a slot whose declared roles it cannot match.
+ */
+export function slotAllowedForActor(
+  permissions: readonly string[] | undefined,
+  actor: SlotActor | null | undefined,
+): boolean {
+  if (!permissions || permissions.length === 0) return true;
+  if (actor?.isAdmin === true) return true;
+  if (!actor) return false;
+
+  const allowed = new Set<string>();
+  for (const raw of permissions) {
+    const value = typeof raw === "string" ? raw : String(raw);
+    const trimmed = value.trim().toLowerCase();
+    if (trimmed) allowed.add(trimmed);
+  }
+  if (allowed.size === 0) return true;
+
+  const keys: string[] = [];
+  const push = (value: unknown): void => {
+    if (value === undefined || value === null) return;
+    const text = typeof value === "string" ? value : String(value);
+    const trimmed = text.trim().toLowerCase();
+    if (trimmed) keys.push(trimmed);
+  };
+  push(actor.role);
+  if (Array.isArray(actor.roleIds)) for (const id of actor.roleIds) push(id);
+  if (Array.isArray(actor.roles)) {
+    for (const role of actor.roles) {
+      if (!role || typeof role !== "object") continue;
+      push(role._id);
+      push(role.name);
+    }
+  }
+  return keys.some((key) => allowed.has(key));
+}
+
 class SlotRegistry {
   private readonly slots: Map<InjectionZone, PluginSlot[]> = new Map();
   /** Bumped on every register so reactive consumers re-read the registry. */
@@ -41,6 +95,15 @@ class SlotRegistry {
    */
   getSlots(zone: InjectionZone): PluginSlot[] {
     return this.slots.get(zone) || [];
+  }
+
+  /**
+   * Get the slots for a zone that the given actor may render (see
+   * `slotAllowedForActor`). Unrestricted slots and admin callers pass through;
+   * a restricted slot is dropped when the actor's roles do not match.
+   */
+  getSlotsForActor(zone: InjectionZone, actor: SlotActor | null | undefined): PluginSlot[] {
+    return this.getSlots(zone).filter((slot) => slotAllowedForActor(slot.permissions, actor));
   }
 
   /**

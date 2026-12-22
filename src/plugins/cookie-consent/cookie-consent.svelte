@@ -45,6 +45,13 @@
 	// sidebar footer controls. Consent is only asked on the public site (SV-051).
 	const inAdminBackend = $derived(page.route?.id?.startsWith('/(app)') ?? false);
 
+	// A Live Preview iframe renders the public site through a signed `preview_token`;
+	// the banner must not cover the page being previewed (the operator already
+	// consented on the real public site, and a consent dock inside the frame hides
+	// the content they are editing). The normal public site never carries the token,
+	// so GDPR consent logging on real visitors is unaffected.
+	const inPreview = $derived(page.url.searchParams.has('preview_token'));
+
 	// Trigger banner appearance after a short delay if no response yet.
 	// The setup wizard is deliberately excluded: its API surface sits behind the
 	// system-state gate (POST /api/plugins/cookie-consent/consent ⇒ 503 while the
@@ -52,7 +59,7 @@
 	// site exists. After setup the banner appears on every other route, so GDPR
 	// audit logging is unaffected.
 	$effect(() => {
-		if (onSetup || onLogin || inAdminBackend || consentStore.responded) {
+		if (onSetup || onLogin || inAdminBackend || inPreview || consentStore.responded) {
 			showBanner = false;
 			return;
 		}
@@ -94,7 +101,7 @@
 	}
 </script>
 
-{#if showBanner && !onSetup && !onLogin && !inAdminBackend && !consentStore.responded}
+{#if showBanner && !onSetup && !onLogin && !inAdminBackend && !inPreview && !consentStore.responded}
 	<div
 		transition:fade={{ duration: 300 }}
 		class="fixed inset-x-0 z-9999 p-2 sm:p-4 md:w-full md:max-w-md {onSetup

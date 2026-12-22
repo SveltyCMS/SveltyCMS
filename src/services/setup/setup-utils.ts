@@ -15,6 +15,29 @@ import { getHardwareProfile } from "@utils/hardware-profile";
 import { resolveSqlitePath } from "@src/databases/config-state";
 
 /**
+ * Normalize a wizard-supplied production URL to a bare `scheme://host[:port]`
+ * origin, or return `null` when the value is not a usable http(s) URL.
+ *
+ * Setup seeds `HOST_PROD` with a placeholder (`https://sveltycms.com`) that must
+ * never survive into the live installation — the operator's real origin is what
+ * emails, OAuth redirects and live-preview origins resolve against. This helper
+ * is the one gate that decides whether a value is worth persisting, so a
+ * malformed/empty entry falls back to leaving the placeholder untouched instead
+ * of activating a vendor URL.
+ */
+export function normalizeProductionUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const candidate = raw.trim();
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Database connection string builder for supported database types.
  * Currently supports: MongoDB (standard and Atlas SRV), MariaDB
  * Future support planned: PostgreSQL

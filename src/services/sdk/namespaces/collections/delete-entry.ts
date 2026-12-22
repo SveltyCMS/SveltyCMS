@@ -22,6 +22,7 @@ import { persistWithOutbox, schedulePostWrite, shouldSkipWriteSideEffects } from
 import { scheduleDefaultListWarm } from "./list-warm";
 import { deleteJunctionLinksForEntry } from "./junction-fields";
 import { applyOnDeleteAfterDelete, enforceOnDeleteBeforeDelete } from "./relation-integrity";
+import { assertCollectionMatrixAllowsForActor } from "./collection-permission-matrix";
 
 /** What the delete lane needs from the namespace — no class instance required. */
 export interface DeleteEntryContext {
@@ -53,6 +54,12 @@ export async function executeDelete(
   if (!user && !system) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
   const schema = await ctx.schemaOf(collectionId, tenantId);
   if (!system) {
+    assertCollectionMatrixAllowsForActor(
+      schema.permissions,
+      { user, roles: options.roles, system },
+      "delete",
+      collectionId,
+    );
     const ownP = ctx.assertEntryOwnership(schema, entryId, tenantId, user, system, "delete");
     if (ownP) await ownP;
   }

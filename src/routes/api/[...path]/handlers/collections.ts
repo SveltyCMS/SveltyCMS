@@ -27,6 +27,11 @@ import { assertIncrementableField } from "@src/content/increment-field";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import {
+  assertCollectionMatrixAllowsForActor,
+  type CollectionPermissionAction,
+} from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
+import type { Role } from "@src/databases/auth/types";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadAuditServiceModule = /* @__PURE__ */ lazyModule(
@@ -909,8 +914,10 @@ async function assertCollectionPermission(args: {
   entryId?: string;
   /** For a create: the owner the new row will carry (the actor). */
   createOwnerId?: string | null;
+  /** The CRUD action being authorised, used to consult the per-collection matrix. */
+  matrixAction?: CollectionPermissionAction;
 }): Promise<void> {
-  const { event, cms, tenantId, user, permissionId, collectionId, entryId } = args;
+  const { event, cms, tenantId, user, permissionId, collectionId, entryId, matrixAction } = args;
   const tenant = tenantId ? String(tenantId) : null;
   // The handler's `tenantId` is the request's resolved tenant (set by the auth
   // hooks); it is authoritative for this actor, so the decision is scoped to it
@@ -920,8 +927,17 @@ async function assertCollectionPermission(args: {
     tenantId: tenant,
   };
 
+  // A matrix grant (if requested) runs only after RBAC has passed, so the
+  // per-collection restriction is an additional layer, never a substitute.
+  const allowWithMatrix = (): Promise<void> =>
+    matrixAction
+      ? assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: matrixAction })
+      : Promise.resolve();
+
   // Tenant-wide grant (the common case): mask / unscoped string grant.
-  if (can(actor, permissionId, { tenantId: tenant, sectionId: collectionId })) return;
+  if (can(actor, permissionId, { tenantId: tenant, sectionId: collectionId })) {
+    return allowWithMatrix();
+  }
 
   // Row-scoped grants: only pay the owner read when the actor holds one.
   if (holdsScopedGrant(actor, permissionId, "own")) {
@@ -931,7 +947,7 @@ async function assertCollectionPermission(args: {
     if (
       can(actor, permissionId, { scope: "own", ownerId, tenantId: tenant, sectionId: collectionId })
     ) {
-      return;
+      return allowWithMatrix();
     }
   }
 
@@ -944,7 +960,7 @@ async function assertCollectionPermission(args: {
         sectionId: collectionId,
       })
     ) {
-      return;
+      return allowWithMatrix();
     }
   }
 
@@ -954,6 +970,33 @@ async function assertCollectionPermission(args: {
     }`,
   );
   raise(403, "Forbidden: insufficient permission for this content operation", "FORBIDDEN");
+}
+
+/**
+ * Enforce the per-collection role permission matrix (`collection.permissions`)
+ * on top of RBAC. Called after `can()` has already passed; the matrix can only
+ * further deny. Admins are exempt, and a collection with no matrix (or with the
+ * legacy `read/create/write/delete` shape) is left to RBAC exactly as before.
+ */
+async function assertCollectionMatrix(args: {
+  event: RequestEvent;
+  cms: LocalCMS;
+  tenantId: DatabaseId;
+  user: HandlerUser;
+  collectionId: string;
+  action: CollectionPermissionAction;
+}): Promise<void> {
+  const { event, cms, tenantId, user, collectionId, action } = args;
+
+  const schema =
+    peekReadySchema(tenantId, collectionId) ??
+    ((await cms.collections.getSchema(collectionId, tenantId)) as Schema | null);
+  assertCollectionMatrixAllowsForActor(
+    schema?.permissions,
+    { user, roles: (event.locals as { roles?: Role[] }).roles, system: false },
+    action,
+    collectionId,
+  );
 }
 
 /** Reads the row owner (`createdBy`) for an `own`-scoped decision. */
@@ -1090,6 +1133,7 @@ async function executeCollectionCreate(
     // A created row is stamped `createdBy: user._id`, so an `own`-scoped grant
     // ("you may create rows you own") is decided without reading anything.
     createOwnerId: user?._id ? String(user._id) : null,
+    matrixAction: "create",
   });
 
   const rawData = unwrapWritePayload(
@@ -1211,6 +1255,7 @@ export async function handleCollectionUpdate(
     permissionId: "collections:write",
     collectionId,
     entryId,
+    matrixAction: "update",
   });
 
   // 🚀 SKIP DOUBLE SCHEMA FETCH: validateWritePayload resolves the schema,
@@ -1373,6 +1418,7 @@ export async function handleCollectionDelete(
     permissionId: "collections:write",
     collectionId,
     entryId,
+    matrixAction: "delete",
   });
 
   const permanent = url.searchParams.get("permanent") === "true";
@@ -1466,6 +1512,7 @@ export async function handleCollectionBulkCreate(
 ) {
   const rawData: unknown = await readJsonBody(event);
   assertBulkArrayPayload(rawData);
+  await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "create" });
   if (rawData.some(isPublishPayload)) {
     assertContentPublishAllowed(event, user);
   }
@@ -1488,6 +1535,7 @@ export async function handleCollectionBulkUpdate(
 ) {
   const payload: unknown = await readJsonBody(event);
   assertBulkArrayPayload(payload);
+  await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "update" });
   const publishing = payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data));
   if (publishing) assertContentPublishAllowed(event, user);
   if (payload.length > MAX_BULK_ITEMS) {
@@ -1518,6 +1566,7 @@ export async function handleCollectionBulkUpdate(
 
   // 🛡️ Permission check: verify delete permission when bulk update includes deletion markers
   if (hasDeleteIntent && user) {
+    await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "delete" });
     // One decision function: the mask fast path for a live session, string
     // grants for an epoch-stale one. `content:delete` is the capability the
     // catalog grants to developer + editor; reviewer and guest do not hold it.
@@ -1821,8 +1870,8 @@ async function runBulkDelete(
     user,
     permissionId: "collections:write",
     collectionId,
+    matrixAction: "delete",
   });
-
   // Schema disableBulkDelete + tenant-scoped DELETE/UPDATE WHERE _id IN (...) live in the SDK.
   // `permanent: false` = move to Trash (soft delete), the default for the UI.
   return successResponse(
@@ -1854,6 +1903,7 @@ async function runBulkStatusUpdate(
       413,
     );
   }
+  await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "update" });
 
   if (requiresPublishPermission(status)) assertContentPublishAllowed(event, user);
   else await assertOfflineStatusAllowed(event, cms, tenantId, user, collectionId, ids, status);
@@ -1861,6 +1911,7 @@ async function runBulkStatusUpdate(
   const extra = extraStatusFields(body);
   const lowerStatus = status.toLowerCase();
   if (lowerStatus === "deleted" || lowerStatus === "trashed" || extra._deleted === true) {
+    await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "delete" });
     const schema = (await cms.collections.getSchema(collectionId, tenantId)) as Schema | null;
     if (schema?.disableBulkDelete) {
       raise(
@@ -1895,6 +1946,7 @@ async function runBulkClone(
   collectionId: string,
   body: Record<string, unknown>,
 ) {
+  await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "create" });
   let clones: Record<string, unknown>[] = [];
 
   if (Array.isArray(body.entries) && body.entries.length > 0) {
@@ -1986,6 +2038,7 @@ export async function handleCollectionIncrement(
     permissionId: "collections:write",
     collectionId,
     entryId,
+    matrixAction: "update",
   });
 
   const body = (await event.request.json()) as { field?: unknown; amount?: unknown };

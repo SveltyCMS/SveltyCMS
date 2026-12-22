@@ -323,10 +323,17 @@
 		if (!mediaId || !detail.manipulations) return;
 
 		try {
+			// Editing an existing asset is a versioned, in-place update: force
+			// `overwrite` so the bake preserves metadata and records the previous
+			// file under `metadata.versions` instead of creating a second gallery
+			// tile (the editor's default `saveBehavior: "new"` duplicated assets
+			// and dropped alt/caption/tags).
 			const response = await fetch(`/api/media/manipulate/${encodeURIComponent(mediaId)}`, {
 				method: 'POST',
 				headers: clientJsonHeaders(page.data.csrfToken),
-				body: JSON.stringify({ manipulations: detail.manipulations })
+				body: JSON.stringify({
+					manipulations: { ...detail.manipulations, saveBehavior: 'overwrite' }
+				})
 			});
 			const payload = (await response.json().catch(() => null)) as {
 				success?: boolean;

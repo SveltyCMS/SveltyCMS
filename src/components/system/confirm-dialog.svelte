@@ -10,11 +10,18 @@
   button instead of the same blue/neutral confirm as every other dialog (SV-026).
 - Cancel stays a soft neutral so it never competes with the confirm action.
 - Title/body are sanitized through `Sanitize profile="strict"`.
+- The title/body carry stable element ids (`CONFIRM_DIALOG_DESC_ID` / `CONFIRM_DIALOG_TITLE_ID`
+  from `@src/utils/dialog-a11y-ids.ts`) so hosts can point an accessible name and description
+  at them — every destructive confirm gets payload #20632 parity without duplicate markup.
 -->
 
 <script lang="ts">
 	import Button from '@components/ui/button.svelte';
 	import Sanitize from '@src/utils/sanitize.svelte';
+	// Stable element ids on the title/body so any host can wire an accessible name and
+	// description onto them (payload #20632 parity). Source of truth: @src/utils/dialog-a11y-ids.ts —
+	// shared by confirm-dialog (renderer) and dialog-manager (host).
+	import { CONFIRM_DIALOG_DESC_ID, CONFIRM_DIALOG_TITLE_ID } from '@src/utils/dialog-a11y-ids';
 
 	type ConfirmVariant =
 		| 'primary'
@@ -78,10 +85,12 @@
 
 <div class="space-y-4">
 	{#if htmlTitle}
-		<h3 class="h3 font-bold text-center"><Sanitize html={htmlTitle} profile="strict" /></h3>
+		<h3 id={CONFIRM_DIALOG_TITLE_ID} class="h3 font-bold text-center">
+			<Sanitize html={htmlTitle} profile="strict" />
+		</h3>
 	{/if}
 	{#if body}
-		<p class="text-surface-600 dark:text-surface-50 text-center">
+		<p id={CONFIRM_DIALOG_DESC_ID} class="text-surface-600 dark:text-surface-50 text-center">
 			<Sanitize html={body} profile="strict" />
 		</p>
 	{/if}

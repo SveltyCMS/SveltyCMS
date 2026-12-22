@@ -32,6 +32,7 @@ import { getRequestCache, setRequestCache } from "./request-cache";
 import { applyWidgetPipeline } from "./write-pipeline";
 import { presentRead, readEncryptionContext } from "./read-pipeline";
 import { hydrateJunctionFields, junctionFieldsOf } from "./junction-fields";
+import { collectionMatrixDecisionForActor } from "./collection-permission-matrix";
 
 /** What the point-read lane needs from the namespace — no class instance required. */
 export interface FindOneContext {
@@ -225,6 +226,16 @@ export async function executeFindById(
     }));
 
   if (!schema) return { success: true, data: null };
+
+  if (
+    collectionMatrixDecisionForActor(
+      schema.permissions,
+      { user: options.user, roles: options.roles, system: options.system },
+      "read",
+    ) === "deny"
+  ) {
+    return { success: true, data: null };
+  }
 
   // Freeze hot flags once. Until the named factories are loaded, the scan
   // refuses to cache its result and would repeat on every random id.

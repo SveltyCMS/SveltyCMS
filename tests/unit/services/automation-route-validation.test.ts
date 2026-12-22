@@ -25,12 +25,13 @@ const FLOW_A = {
 
 const FLOW_B = { ...FLOW_A, id: "flow-b", name: "Flow B" };
 
-const { saveFlow, getFlow } = vi.hoisted(() => ({
+const { saveFlow, getFlow, executeFlow } = vi.hoisted(() => ({
   saveFlow: vi.fn().mockImplementation((flow: Record<string, unknown>) => ({
     ...flow,
     id: flow.id ?? "generated-id",
   })),
   getFlow: vi.fn(),
+  executeFlow: vi.fn().mockResolvedValue({ status: "success" }),
 }));
 
 vi.mock("@src/services/background/automation/automation-service", () => ({
@@ -39,7 +40,7 @@ vi.mock("@src/services/background/automation/automation-service", () => ({
     getLogs: vi.fn().mockResolvedValue([]),
     saveFlow,
     deleteFlow: vi.fn().mockResolvedValue(undefined),
-    executeFlow: vi.fn().mockResolvedValue({ status: "success" }),
+    executeFlow,
   },
 }));
 
@@ -50,6 +51,7 @@ function segments(id?: string): string[] {
 describe("automation write validation", () => {
   beforeEach(() => {
     saveFlow.mockClear();
+    executeFlow.mockClear();
     getFlow.mockReset();
     getFlow.mockImplementation(async (id: string) => {
       if (id === "flow-a") return FLOW_A;
@@ -112,5 +114,55 @@ describe("automation write validation", () => {
       handleAutomationRoutes(event, {} as LocalCMS, "t1" as never, segments("flow-a")),
     ).rejects.toMatchObject({ status: 400 });
     expect(saveFlow).not.toHaveBeenCalled();
+  });
+});
+
+describe("unsaved automation test", () => {
+  beforeEach(() => {
+    saveFlow.mockClear();
+    executeFlow.mockClear();
+  });
+
+  it("runs a draft flow without persisting it", async () => {
+    const event = createMockRequestEvent({
+      method: "POST",
+      path: "automations/test",
+      body: {
+        flow: {
+          name: "Draft flow",
+          trigger: { type: "manual" },
+          operations: [{ id: "op-1", type: "log", config: { message: "Hello", level: "info" } }],
+        },
+        payload: { title: "Sample" },
+      },
+    });
+
+    const response = await handleAutomationRoutes(
+      event,
+      {} as LocalCMS,
+      "t1" as never,
+      segments("test"),
+    );
+
+    expect(response).toBeInstanceOf(Response);
+    expect(executeFlow).toHaveBeenCalledTimes(1);
+    expect(saveFlow).not.toHaveBeenCalled();
+
+    const [executedFlow] = executeFlow.mock.calls[0] as [Record<string, unknown>];
+    expect(executedFlow.name).toBe("Draft flow");
+    expect(Array.isArray(executedFlow.operations)).toBe(true);
+  });
+
+  it("rejects a draft flow with no operations", async () => {
+    const event = createMockRequestEvent({
+      method: "POST",
+      path: "automations/test",
+      body: { flow: { name: "Draft", trigger: { type: "manual" }, operations: [] } },
+    });
+
+    await expect(
+      handleAutomationRoutes(event, {} as LocalCMS, "t1" as never, segments("test")),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(executeFlow).not.toHaveBeenCalled();
   });
 });

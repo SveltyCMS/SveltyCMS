@@ -342,7 +342,13 @@ export async function handleDashboardLast5Content({
     const col = item._collection as { name?: string; id?: string } | undefined;
     return {
       id: item._id || item.id,
-      title: item.title || item.name || item.slug || "Untitled",
+      // Pass the raw candidate fields through so the widget can resolve a
+      // display title with the active language (title/name/label/slug/path).
+      title: item.title ?? null,
+      name: item.name ?? null,
+      label: item.label ?? null,
+      slug: item.slug ?? null,
+      path: item.path ?? null,
       collection: col?.name || col?.id || "unknown",
       createdAt: item.createdAt || item.updatedAt,
       createdBy: displayAuthor,

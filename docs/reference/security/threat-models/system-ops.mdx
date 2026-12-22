@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-21"
+updated: "2026-12-22"
 tags:
   - "security"
   - "threat-model"
@@ -27,6 +27,17 @@ setup/test-isolation gates. **Related surfaces:** api-dispatch, auth-session,
 content-write. **Critical paths:** `hooks.server.ts`, the fast lane and state
 gate, security headers, test isolation, the setup handler and the test bypass —
 a change there fails the gate even when a supporting endpoint changes.
+
+> **Review 2026-12-22 (setup origin + draft automation test)** — setup completion
+> persists the installation's real production origin into public `HOST_PROD`
+> after `normalizeProductionUrl()` reduces it to a bare `http(s)` origin (the
+> wizard seeds it from the request origin; invalid input leaves the existing
+> value untouched). The optional multi-tenant/demo infrastructure toggles
+> collapse behind an Advanced disclosure and the System step prefills a
+> country-derived IANA timezone instead of leaving UTC. The new
+> `/api/automations/test` branch runs an unsaved draft through the existing
+> admin-only automation route guard and validation schema; automation run history
+> is persisted per tenant via system preferences.
 
 > **Review 2026-12-20 (language routing)** — `hooks.server.ts` exports a server-side
 > `reroute` hook that feeds the public `AVAILABLE_CONTENT_LANGUAGES` setting into

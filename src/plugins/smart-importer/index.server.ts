@@ -24,6 +24,8 @@ import { sanitizeHtml } from "@src/utils/sanitize-html.server";
 import type { PluginLifecycleHooks } from "../types";
 import { generateUUID } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
+import type { Schema } from "@src/content/types";
+import { normalizePayloadForSchema } from "./schema-aware";
 import type {
   SNCEnvelope,
   SNCEntry,
@@ -41,6 +43,13 @@ const loadMigratedMediaModule = /* @__PURE__ */ lazyModule(
 );
 const loadSlimSnifferModule = /* @__PURE__ */ lazyModule(
   () => import("@src/utils/media/slim-sniffer.server"),
+);
+const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/index.server"));
+const loadResponseCacheModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/services/cache/response-cache"),
+);
+const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/databases/cache/cache-service"),
 );
 
 // ============================================================================
@@ -335,6 +344,28 @@ export interface IngestionOptions {
   replaceExisting?: boolean;
   /** Tenant used for workflow enrolment of imported rows. */
   tenantId?: string | null;
+  /**
+   * Target collection schema used for schema-aware normalization (richtext
+   * remapping + required-default backfill). When omitted, resolved once per run
+   * from `contentSystem.getCollection`.
+   */
+  targetSchema?: Schema | null;
+  /**
+   * Schema resolution seam (defaults to `contentSystem.getCollection`); tests
+   * inject a resolver to avoid wiring up the content store.
+   */
+  resolveTargetSchema?: (
+    collectionId: string,
+    tenantId: string | null | undefined,
+  ) => Schema | null | undefined | Promise<Schema | null | undefined>;
+  /**
+   * Collection-cache invalidation seam (defaults to the response-cache service);
+   * tests inject a recorder to assert both bulk and single paths invalidate.
+   */
+  invalidateCollectionCache?: (
+    collectionId: string,
+    tenantId: string | null | undefined,
+  ) => void | Promise<void>;
   /** Enrolment seam (defaults to the workflow service); tests inject a recorder. */
   enrol?: WorkflowEnrolFn;
   /**
@@ -422,6 +453,92 @@ export function importedStatusFor(
   }
 }
 
+/**
+ * Extract absolute `http(s)` URLs referenced by `<img src="…">` in imported HTML,
+ * so migrated bodies can be rewritten to local media URLs after mirroring.
+ */
+function extractEmbeddedImageUrls(html: string | undefined): string[] {
+  if (!html) return [];
+  const urls: string[] = [];
+  const regex = /<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(html)) !== null) {
+    const src = match[2];
+    if (/^https?:\/\//i.test(src) && !urls.includes(src)) urls.push(src);
+  }
+  return urls;
+}
+
+/** Rewrite `<img src>` attributes whose URL was successfully mirrored. */
+function rewriteEmbeddedImageUrls(html: string, urlMap: Map<string, string>): string {
+  if (urlMap.size === 0) return html;
+  return html.replace(
+    /(<img\b[^>]*\bsrc\s*=\s*)(["'])(.*?)\2/gi,
+    (full, prefix: string, quote: string, src: string) => {
+      const local = urlMap.get(src);
+      return local ? `${prefix}${quote}${local}${quote}` : full;
+    },
+  );
+}
+
+/** Rewrite `<img src>` URLs in every HTML-bearing payload field. */
+function rewritePayloadEmbeddedImages(
+  payload: Record<string, unknown>,
+  mappings: FieldMapping[],
+  urlMap: Map<string, string>,
+): Record<string, unknown> {
+  if (urlMap.size === 0) return payload;
+  let result: Record<string, unknown> | null = null;
+  for (const field of htmlTargetsFor(mappings)) {
+    const value = payload[field];
+    if (typeof value !== "string" || !value.includes("<img")) continue;
+    const rewritten = rewriteEmbeddedImageUrls(value, urlMap);
+    if (rewritten === value) continue;
+    result ??= { ...payload };
+    result[field] = rewritten;
+  }
+  return result ?? payload;
+}
+
+/**
+ * Bump the collection epoch + clear the tenant-scoped collection response cache.
+ * The importer writes through raw CRUD, so nothing in the SDK post-write path
+ * invalidates the list/GraphQL caches — without this, imported rows stay hidden
+ * until the collection-list SWR window expires.
+ */
+async function invalidateImportedCollectionCache(
+  collectionId: string,
+  tenantId: string | null | undefined,
+): Promise<void> {
+  try {
+    const [{ responseCache }, { cacheService }] = await Promise.all([
+      loadResponseCacheModule(),
+      loadCacheServiceModule(),
+    ]);
+    cacheService.bumpCollectionEpoch(collectionId, tenantId ?? null);
+    await responseCache.invalidateCollection(collectionId, tenantId ?? null);
+  } catch (err) {
+    logger.warn(
+      `[SmartImporter] Collection cache invalidation skipped for "${collectionId}": ${String(err)}`,
+    );
+  }
+}
+
+/** Resolve the target collection schema from the content store. */
+async function resolveTargetCollectionSchema(
+  collectionId: string,
+  tenantId: string | null | undefined,
+): Promise<Schema | null | undefined> {
+  const { contentSystem } = await loadContentModule();
+  return contentSystem.getCollection(collectionId, tenantId ?? null);
+}
+
+interface PreparedEntryPayload {
+  payload: Record<string, unknown>;
+  mirroredCount: number;
+  failedCount: number;
+}
+
 async function prepareEntryPayload(
   dbAdapter: unknown,
   entry: SNCEntry,
@@ -432,12 +549,17 @@ async function prepareEntryPayload(
   options: IngestionOptions,
   mirroredPaths: string[],
   resolveStubs: boolean,
-): Promise<Record<string, unknown>> {
+  targetSchema: Schema | null,
+): Promise<PreparedEntryPayload> {
   let processedPayload = applyPlatformTransformations(entry, mappings, platform);
 
   // The importer writes through raw CRUD (no SDK write pipeline), so rich-text
   // values must run through the same allowlist normal API writes use.
   processedPayload = sanitizeImportedHtml(processedPayload, mappings);
+
+  // Reconcile the payload against the target schema: move HTML onto a declared
+  // richtext field (`content` → `body`) and backfill required schema defaults.
+  processedPayload = normalizePayloadForSchema(processedPayload, targetSchema, mappings);
 
   if (options.scrubPii) {
     const { scrubPII } = await import("./enterprise");
@@ -445,15 +567,58 @@ async function prepareEntryPayload(
     processedPayload = cleaned;
   }
 
-  if (options.importMedia && entry.assetsToMirror.length > 0) {
-    const localMediaIds = await mirrorAssetsLocally(
-      dbAdapter,
-      entry.assetsToMirror,
-      mirroredPaths,
-      options.optimizeMedia !== false,
-    );
-    if (localMediaIds.length > 0) {
-      processedPayload.featuredImage = localMediaIds[0];
+  let mirroredCount = 0;
+  let failedCount = 0;
+  const tenantId = options.tenantId ?? null;
+
+  if (options.importMedia) {
+    // Featured image + parser-declared assets first, so the entry's featured
+    // image is never silently taken from an embedded body image.
+    if (entry.assetsToMirror.length > 0) {
+      const featured = await mirrorAssetsLocally(
+        dbAdapter,
+        entry.assetsToMirror,
+        mirroredPaths,
+        tenantId,
+        options.optimizeMedia !== false,
+      );
+      mirroredCount += featured.mirroredCount;
+      failedCount += featured.failedCount;
+      if (featured.localIds.length > 0) {
+        processedPayload.featuredImage = featured.localIds[0];
+        const declared = entry.assetsToMirror[0]?.fieldTarget;
+        if (declared && declared !== "featuredImage") {
+          processedPayload[declared] = featured.localIds[0];
+        }
+      }
+    }
+
+    // Mirror `<img>` URLs embedded in the source HTML and rewrite them to local
+    // media URLs so migrated bodies do not hotlink the origin server.
+    const embeddedUrls = extractEmbeddedImageUrls(entry.content);
+    if (embeddedUrls.length > 0) {
+      const embeddedAssets: SNCEntry["assetsToMirror"] = embeddedUrls.map((url) => ({
+        externalUrl: url,
+        originalId: `embed:${url}`,
+        fieldTarget: "content",
+        altText: "",
+      }));
+      const embedded = await mirrorAssetsLocally(
+        dbAdapter,
+        embeddedAssets,
+        mirroredPaths,
+        tenantId,
+        options.optimizeMedia !== false,
+      );
+      mirroredCount += embedded.mirroredCount;
+      failedCount += embedded.failedCount;
+      if (embedded.urlMap.size > 0) {
+        processedPayload = rewritePayloadEmbeddedImages(
+          processedPayload,
+          mappings,
+          embedded.urlMap,
+        );
+      }
     }
   }
 
@@ -486,7 +651,7 @@ async function prepareEntryPayload(
     processedPayload.parentId = stub.id;
   }
 
-  return processedPayload;
+  return { payload: processedPayload, mirroredCount, failedCount };
 }
 
 /**
@@ -588,6 +753,14 @@ export async function orderEntriesForIngestion(entries: SNCEntry[]): Promise<{
   return { ordered, cycles: cyclesDetected };
 }
 
+export interface UCPIngestionResult {
+  success: boolean;
+  imported: number;
+  failed: number;
+  failures: ImportFailure[];
+  media?: { mirrored: number; failed: number };
+}
+
 export async function executeUCPIngestion(
   dbAdapter: any,
   envelope: SNCEnvelope,
@@ -595,10 +768,20 @@ export async function executeUCPIngestion(
   targetCollection: string,
   options: IngestionOptions,
   onProgress?: (progress: MigrationProgress) => void,
-): Promise<{ success: boolean; imported: number; failed: number; failures: ImportFailure[] }> {
+): Promise<UCPIngestionResult> {
   const batchSize = options.batchSize || 100;
   const useBulk = options.useBulk !== false;
   const resolveStubs = options.resolveStubs !== false;
+  const tenantId = options.tenantId ?? null;
+
+  // Resolve the target schema once (not per entry) for schema-aware payload
+  // reconciliation. Tests inject `options.resolveTargetSchema` / `targetSchema`.
+  const resolveSchema = options.resolveTargetSchema ?? resolveTargetCollectionSchema;
+  const targetSchema =
+    options.targetSchema !== undefined
+      ? options.targetSchema
+      : ((await resolveSchema(targetCollection, tenantId)) ?? null);
+  const invalidateCache = options.invalidateCollectionCache ?? invalidateImportedCollectionCache;
 
   const { ordered, cycles } = await orderEntriesForIngestion(envelope.entries);
   if (cycles.length > 0) {
@@ -610,6 +793,8 @@ export async function executeUCPIngestion(
   const totalEntries = ordered.length;
   let imported = 0;
   let failed = 0;
+  let mediaMirrored = 0;
+  let mediaFailed = 0;
   const failures: ImportFailure[] = [];
   const recordFailure = (entry: SNCEntry, err: unknown) => {
     failed++;
@@ -639,7 +824,7 @@ export async function executeUCPIngestion(
 
     for (const entry of chunk) {
       try {
-        const payload = await prepareEntryPayload(
+        const preparedPayload = await prepareEntryPayload(
           dbAdapter,
           entry,
           mappings,
@@ -649,8 +834,11 @@ export async function executeUCPIngestion(
           options,
           mirroredPaths,
           resolveStubs,
+          targetSchema,
         );
-        prepared.push({ entry, payload });
+        mediaMirrored += preparedPayload.mirroredCount;
+        mediaFailed += preparedPayload.failedCount;
+        prepared.push({ entry, payload: preparedPayload.payload });
       } catch (err) {
         recordFailure(entry, err);
         await pushToDlq(dbAdapter, envelope.transactionToken, entry, err);
@@ -709,6 +897,11 @@ export async function executeUCPIngestion(
       }
     }
 
+    // Raw CRUD writes bypass the SDK post-write invalidation — bump the epoch
+    // and clear the tenant-scoped collection cache so imported rows show up
+    // immediately instead of after the list SWR window (~1 min).
+    await invalidateCache(targetCollection, tenantId);
+
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
@@ -726,6 +919,10 @@ export async function executeUCPIngestion(
     logger.error("[SmartImporter] Failed to write ledger record:", err);
   }
 
+  // Successful import: invalidate once more so the final batch's rows are visible
+  // even when the loop above was empty or a background enqueue took over.
+  await invalidateCache(targetCollection, tenantId);
+
   if (onProgress) {
     onProgress({
       current: imported + failed,
@@ -735,7 +932,13 @@ export async function executeUCPIngestion(
     });
   }
 
-  return { success: true, imported, failed, failures };
+  return {
+    success: true,
+    imported,
+    failed,
+    failures,
+    media: { mirrored: mediaMirrored, failed: mediaFailed },
+  };
 }
 
 /**
@@ -922,13 +1125,25 @@ function applyPlatformTransformations(
   return output;
 }
 
+interface MirroredAssetsResult {
+  localIds: string[];
+  /** externalUrl → local public media URL, for `<img>` rewriting. */
+  urlMap: Map<string, string>;
+  mirroredCount: number;
+  failedCount: number;
+}
+
 async function mirrorAssetsLocally(
-  dbAdapter: any,
+  dbAdapter: unknown,
   assets: SNCEntry["assetsToMirror"],
   mirroredPaths: string[],
+  tenantId: string | null | undefined,
   _optimize = true,
-): Promise<string[]> {
+): Promise<MirroredAssetsResult> {
   const localIds: string[] = [];
+  const urlMap = new Map<string, string>();
+  let mirroredCount = 0;
+  let failedCount = 0;
   const [{ validateEgressUrl, safeFetch }, { persistMigratedAsset }, { resolveRemoteAssetMime }] =
     await Promise.all([
       loadEgressGuardModule(),
@@ -960,29 +1175,36 @@ async function mirrorAssetsLocally(
       const filename =
         asset.externalUrl.split("/").pop()?.split("?")[0] || `migrated_${asset.originalId}.png`;
       const buffer = Buffer.from(arrayBuffer);
+      // Enforces MIME sniff + `isAllowedUploadMime` (throws on scriptable / SVG).
       const mimeType = resolveRemoteAssetMime({
         filename,
         declaredMime: resp.headers?.["content-type"] ?? null,
         buffer,
       });
 
-      const mediaId = await persistMigratedAsset(dbAdapter, {
+      const media = await persistMigratedAsset(dbAdapter, {
         buffer,
         filename,
         mimeType,
         altText: asset.altText,
         userId: "migration",
+        tenantId,
       });
 
-      if (mediaId) {
-        localIds.push(mediaId);
-        mirroredPaths.push(`/media/migrated/${filename}`);
+      if (media) {
+        localIds.push(media.id);
+        urlMap.set(asset.externalUrl, media.url);
+        mirroredPaths.push(media.url);
+        mirroredCount++;
+      } else {
+        failedCount++;
       }
     } catch (err) {
+      failedCount++;
       logger.error(`[SmartImporter] Media download failed for [${asset.externalUrl}]`, err);
     }
   }
-  return localIds;
+  return { localIds, urlMap, mirroredCount, failedCount };
 }
 
 // ============================================================================

@@ -67,4 +67,33 @@ describe("rich-text image serialization (MEDIA-02)", () => {
     editor.destroy();
     el.remove();
   });
+
+  it("serializes a fresh image at natural width instead of a fixed 200px", () => {
+    const { editor, el } = mountEditor("<p></p>");
+
+    editor.commands.setImage({ src: "/files/c.png", alt: "c" });
+    const html = editor.getHTML();
+
+    expect(html).toContain('src="/files/c.png"');
+    // Natural-width images must not carry the old fixed 200px box — they render
+    // fluid so the editor matches the public page (issue 2).
+    expect(html).not.toContain("width: 200px");
+    expect(html).toContain("max-width: 100%");
+    expect(html).toContain("height: auto");
+
+    editor.destroy();
+    el.remove();
+  });
+
+  it("parses imported WordPress image HTML (figure + link + caption) without throwing", () => {
+    const { editor, el } = mountEditor(
+      '<figure class="wp-block-image"><a href="https://example.com"><img src="/files/a.png" alt="a" class="wp-image-1"/></a><figcaption>Caption</figcaption></figure>',
+    );
+
+    const html = editor.getHTML();
+    expect(html).toContain('src="/files/a.png"');
+
+    editor.destroy();
+    el.remove();
+  });
 });

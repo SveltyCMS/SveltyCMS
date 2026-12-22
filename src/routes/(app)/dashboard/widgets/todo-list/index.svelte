@@ -58,11 +58,7 @@
 	} = $props();
 
 	let newTodoText = $state('');
-	let todos = $state<{ id: string; text: string; done: boolean }[]>([
-		{ id: '1', text: 'Review marketplace submission guidelines', done: false },
-		{ id: '2', text: 'Configure telemetry database fallback', done: true },
-		{ id: '3', text: 'Update CMS Widget documentation', done: false }
-	]);
+	let todos = $state<{ id: string; text: string; done: boolean }[]>([]);
 
 	function addTodo() {
 		if (!newTodoText.trim()) return;
@@ -150,6 +146,18 @@
 						>
 							<iconify-icon icon="mdi:trash-can-outline" width="14"></iconify-icon>
 						</Button>
+					</div>
+				{:else}
+					<div
+						class="flex h-full flex-col items-center justify-center py-6 text-center"
+						role="status"
+					>
+						<iconify-icon
+							icon="mdi:checkbox-marked-outline"
+							width={28}
+							class="mb-2 text-(--admin-text-muted)"
+						></iconify-icon>
+						<span class="text-xs text-(--admin-text-muted)">{widget_todo_placeholder()}</span>
 					</div>
 				{/each}
 			</div>
