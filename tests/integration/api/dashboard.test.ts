@@ -53,26 +53,13 @@ describe("System Health (via /health)", () => {
     expect([200, 503]).toContain(response.status);
     const body = await response.json();
 
-    // /health returns flat JSON (no success/data envelope)
-    expect(body).toHaveProperty("overallStatus");
-    expect(body).toHaveProperty("timestamp");
-    expect(body).toHaveProperty("uptime");
-
-    // overallStatus should be one of the valid states
-    expect([
-      "READY",
-      "WARMING",
-      "WARMED",
-      "INITIALIZING",
-      "DEGRADED",
-      "FAILED",
-      "IDLE",
-      "SETUP",
-    ]).toContain(body.overallStatus);
-
-    // uptime should be a positive number
-    expect(typeof body.uptime).toBe("number");
-    expect(body.uptime).toBeGreaterThan(0);
+    // Anonymous /health is a liveness probe: flat JSON, no diagnostics.
+    expect(Object.keys(body).sort()).toEqual(["overallStatus", "ready", "status"]);
+    expect(["healthy", "unhealthy"]).toContain(body.status);
+    expect(typeof body.ready).toBe("boolean");
+    expect(body).not.toHaveProperty("timestamp");
+    expect(body).not.toHaveProperty("uptime");
+    expect(body).not.toHaveProperty("lanes");
   });
 
   test("should return 200 for operational states", async () => {
@@ -83,13 +70,14 @@ describe("System Health (via /health)", () => {
     expect(response.status).toBe(200);
   });
 
-  test("should include service health details", async () => {
+  test("does not expose service health details anonymously", async () => {
     const response = await safeFetch(HEALTH_URL);
     const body = await response.json();
 
-    // /health returns database connectivity status
-    expect(body).toHaveProperty("database");
-    expect(["connected", "disconnected"]).toContain(body.database);
+    // Diagnostics (database/lanes/uptime) are opt-in behind the diagnostics gate.
+    expect(body).not.toHaveProperty("database");
+    expect(body).not.toHaveProperty("lanes");
+    expect(body).not.toHaveProperty("uptime");
   });
 });
 

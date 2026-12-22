@@ -67,7 +67,9 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   // Content Management - Admin and Editor
   "api:collections": ["admin", "editor", "reviewer"], // Collection/content management
   "api:media": ["admin", "editor", "reviewer"], // Media management
-  "api:system-virtual-folder": ["admin", "editor"], // System virtual folders
+  // Read-only roles reach the namespace so the dispatcher capability gate
+  // (media:read vs write/delete per method) decides; writes stay denied there.
+  "api:system-virtual-folder": ["admin", "editor", "reviewer", "guest"],
 
   // Dashboard & Analytics - Admin, Developer, Editor, and Reviewer
   "api:dashboard": ["admin", "developer", "editor", "reviewer"], // Dashboard data

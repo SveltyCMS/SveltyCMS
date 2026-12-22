@@ -29,12 +29,20 @@ describe("Request Lane Router HTTP headers", () => {
     expect(res.headers.get("x-svelty-lane")).toBe(RequestLane.HEALTH);
 
     const body = await res.json();
-    expect(body).toHaveProperty("overallStatus");
-    expect(body).toHaveProperty("uptime");
-    expect(typeof body.uptime).toBe("number");
+    expect(Object.keys(body).sort()).toEqual(["overallStatus", "ready", "status"]);
+    expect(body).not.toHaveProperty("uptime");
+    expect(body).not.toHaveProperty("lanes");
+  });
+
+  it("GET /health?verbose=1 → diagnostics under test mode report live lanes", async () => {
     // G2: the built adapter entry must report both fast-lane halves live. A
     // missed post-build patch leaves `entry` false — the silent perf cliff this
-    // probe turns into an explicit contract.
+    // probe turns into an explicit contract. Diagnostics need the test-mode gate.
+    const res = await safeFetch(`${API_BASE_URL}/health?verbose=1`);
+    expect([200, 503]).toContain(res.status);
+    const body = await res.json();
+    expect(body).toHaveProperty("overallStatus");
+    expect(typeof body.uptime).toBe("number");
     expect(body.lanes).toMatchObject({ registry: true, entry: true, active: true });
   });
 

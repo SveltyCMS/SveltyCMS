@@ -36,6 +36,8 @@ describe("hasApiPermission RBAC evaluation", () => {
     expect(hasApiPermission("editor", "collections")).toBe(true);
     expect(hasApiPermission("editor", "user")).toBe(true);
     expect(hasApiPermission(["editor"], "media")).toBe(true);
+    expect(hasApiPermission("guest", "system-virtual-folder")).toBe(true);
+    expect(hasApiPermission("reviewer", "system-virtual-folder")).toBe(true);
   });
 
   it("denies access when user role is not permitted", () => {
