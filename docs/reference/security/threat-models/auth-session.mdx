@@ -37,6 +37,25 @@ when the rest of the surface is unchanged.
 > the global slot only when it still owns it); session storage semantics are
 > unchanged.
 
+> **Review 2026-12-22 (pending-2FA factor binding, pre-MFA cleanup, token/OAuth hardening) —**
+> `pending-2fa-token.server.ts` now binds the login factor (`pwd`/`otp`/`oauth`)
+> inside the signed token; remote `verify2FA` and API `/api/auth/2fa/verify`
+> derive the completed session's AMR from that factor (`["pwd","mfa"]`,
+> `["otp","mfa"]`, `["oauth","mfa"]`) instead of always claiming `pwd`.
+> Password login destroys the session minted by `Auth.authenticate()` before
+> returning a 2FA challenge or a plugin denial (logout + session-cache
+> invalidation). The `isToken` remote branch now checks `blocked`, consumes an
+> explicit `access` token, and stores tenant, user-agent, IP and configured TTL;
+> magic-link pending tokens are bound to `otp`. Legacy `/login?code=` Google
+> callbacks redirect to `/login/oauth` (signed state + browser-bound nonce
+> cookie) instead of minting sessions on the login page. `createUserAndSession`
+> defaults AMR to `["pwd"]` and propagates it to all adapters; setup's direct
+> session call declares `["pwd"]`. A static gate
+> (`scripts/check/check-auth-session-creation.ts`) fails any `.createSession(`
+> call outside the approved session owners or without explicit `amr:`. The
+> authorization guard now checks all caller roles for `mfaRequired` (including
+> secondary `roleIds`), not only the primary role.
+
 > **Review 2026-12-02** — a role-assignment change re-derives the stored
 > `isAdmin` flag from the assigned role rows (demotion clears admin authority in
 > the same session), the assigned `roleIds` stay in step with `role`, and role

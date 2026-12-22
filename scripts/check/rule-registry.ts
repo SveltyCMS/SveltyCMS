@@ -171,6 +171,12 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     owner: "api",
   },
   {
+    id: "check-auth-session-creation",
+    script: "scripts/check/check-auth-session-creation.ts",
+    kind: "static",
+    owner: "security",
+  },
+  {
     id: "check-source-lints",
     script: "scripts/check/run-source-lints.ts",
     kind: "ast",

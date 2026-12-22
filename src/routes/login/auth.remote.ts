@@ -6,7 +6,7 @@
  */
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
-import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
 const loadPluginsModule = /* @__PURE__ */ lazyModule(() => import("@src/plugins"));
@@ -79,8 +79,8 @@ const limiter = new RateLimiter({
  * cannot mint a session.
  */
 import {
+  readPending2faMethod,
   signPending2faToken,
-  verifyPending2faToken,
 } from "@src/utils/server/pending-2fa-token.server";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
@@ -189,12 +189,15 @@ export const verify2FA = command(
     // 🛡️ HARDENING: a TOTP code alone must NOT mint a session. The challenge
     // token is issued only after a successful password login (signInInternal
     // requires2FA branch) — a passwordless attacker cannot obtain one.
-    if (!verifyPending2faToken(pending2faToken, userId)) {
+    const pendingMethod = readPending2faMethod(pending2faToken, userId);
+    if (!pendingMethod) {
       return {
         success: false,
         message: "Session expired. Please sign in again.",
       };
     }
+    // Truthful AMR: keep the login factor proven before the challenge (pwd/otp/oauth).
+    const sessionAmr = [pendingMethod, "mfa"];
 
     const tenantId = (event.locals.tenantId as DatabaseId | null | undefined) ?? null;
     const { getDefaultTwoFactorAuthService } = await import("@src/databases/auth/two-factor-auth");
@@ -246,7 +249,7 @@ export const verify2FA = command(
       tenantId: user.tenantId ?? null,
       userAgent: ua,
       ipAddress: ip,
-      amr: ["pwd", "mfa"],
+      amr: sessionAmr,
       mfaVerifiedAt: nowISODateString() as ISODateString,
     });
 
@@ -261,10 +264,12 @@ export const verify2FA = command(
     }
     bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
     try {
-      primeSessionMemoryCache(session._id, user, event.locals.tenantId ?? user.tenantId ?? null, [
-        "pwd",
-        "mfa",
-      ]);
+      primeSessionMemoryCache(
+        session._id,
+        user,
+        event.locals.tenantId ?? user.tenantId ?? null,
+        sessionAmr,
+      );
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);
     }
@@ -455,6 +460,23 @@ async function signInInternal(event: RequestEvent, input: any) {
   await dbInitPromise;
   if (!auth) return { success: false, message: "Authentication system unavailable." };
 
+  // A password login that still needs a second factor must not leave the
+  // session minted by `authenticate()` alive — it was never delivered to the
+  // client and would otherwise be a usable pre-MFA session.
+  const discardPreMfaSession = async (sessionId?: string | null, tenantId?: DatabaseId | null) => {
+    if (!sessionId) return;
+    try {
+      await auth.logOut(sessionId as DatabaseId);
+    } catch (error) {
+      logger.debug("[auth.remote] suppressed error", error);
+    }
+    try {
+      invalidateSessionCache(sessionId, tenantId ?? null);
+    } catch (error) {
+      logger.debug("[auth.remote] suppressed error", error);
+    }
+  };
+
   const email = input.email as string;
   const password = (input.security || input.password) as string;
   const isToken = input.isToken === true;
@@ -479,7 +501,13 @@ async function signInInternal(event: RequestEvent, input: any) {
       await verifyDummyPassword(p);
       return { success: false, message: "Invalid credentials." };
     }
-    const tr = await auth.consumeToken(p, tu._id);
+    if (tu.blocked) {
+      return {
+        success: false,
+        message: "Your account has been suspended. Please contact an administrator.",
+      };
+    }
+    const tr = await auth.consumeToken(p, tu._id, "access");
     if (tr.status) {
       user = tu;
       ok = true;
@@ -525,6 +553,10 @@ async function signInInternal(event: RequestEvent, input: any) {
 
       // Plugin can deny the login
       if (authHookResult?.deny) {
+        await discardPreMfaSession(
+          ar.sessionId,
+          (user.tenantId as DatabaseId | null | undefined) ?? null,
+        );
         return { success: false, message: authHookResult.message || "Access denied." };
       }
 
@@ -551,29 +583,41 @@ async function signInInternal(event: RequestEvent, input: any) {
             usedTrustedDevice = true;
             // Fall through to cookie issuance
           } else {
+            await discardPreMfaSession(
+              ar.sessionId,
+              (user.tenantId as DatabaseId | null | undefined) ?? null,
+            );
             return {
               success: false,
               requires2FA: true,
               userId: user._id,
-              pending2faToken: signPending2faToken(String(user._id)),
+              pending2faToken: signPending2faToken(String(user._id), "pwd"),
               message: "2FA required",
             };
           }
         } else {
+          await discardPreMfaSession(
+            ar.sessionId,
+            (user.tenantId as DatabaseId | null | undefined) ?? null,
+          );
           return {
             success: false,
             requires2FA: true,
             userId: user._id,
-            pending2faToken: signPending2faToken(String(user._id)),
+            pending2faToken: signPending2faToken(String(user._id), "pwd"),
             message: "2FA required",
           };
         }
       } else if (requires2FA) {
+        await discardPreMfaSession(
+          ar.sessionId,
+          (user.tenantId as DatabaseId | null | undefined) ?? null,
+        );
         return {
           success: false,
           requires2FA: true,
           userId: user._id,
-          pending2faToken: signPending2faToken(String(user._id)),
+          pending2faToken: signPending2faToken(String(user._id), "pwd"),
           message: "2FA required",
         };
       }
@@ -619,13 +663,22 @@ async function signInInternal(event: RequestEvent, input: any) {
         success: false,
         requires2FA: true,
         userId: user._id,
-        pending2faToken: signPending2faToken(String(user._id)),
+        pending2faToken: signPending2faToken(String(user._id), "otp"),
         message: "2FA required",
       };
     }
+    const tokenTenantId =
+      (user.tenantId as DatabaseId | null | undefined) ??
+      (event.locals.tenantId as DatabaseId | null | undefined) ??
+      null;
     const s = await auth.createSession({
       user_id: user._id,
-      expires: new Date(Date.now() + 86400000).toISOString() as ISODateString,
+      expires: dateToISODateString(
+        new Date(Date.now() + sessionTtlMs(getPrivateSettingSync("SESSION_TTL_HOURS"))),
+      ),
+      tenantId: tokenTenantId,
+      userAgent: event.request.headers.get("user-agent") || "",
+      ipAddress: getClientIp(event),
       amr: ["otp"],
     });
     const sc = auth.createSessionCookie(s._id, isSecureConnection(event));

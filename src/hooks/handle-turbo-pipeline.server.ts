@@ -178,6 +178,7 @@ function isSetupPath(pathname: string): boolean {
 function buildHealthResponse(
   searchParams: URLSearchParams,
   providedTestSecret: string | null,
+  databaseConnected = false,
 ): Response {
   if (!healthHeaders) {
     healthHeaders = {
@@ -237,6 +238,7 @@ function buildHealthResponse(
       Bun.gc(true);
     }
   }
+  health.database = databaseConnected ? "connected" : "disconnected";
   health.memory = process.memoryUsage();
   // 🖥️ HARDWARE: what THIS machine derived (pools, caches, workers, compression)
   // plus the actionable heap-alignment verdict — the same payload the API
@@ -463,7 +465,16 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         /* ignore */
       }
     }
-    return buildHealthResponse(event.url.searchParams, event.request.headers.get("x-test-secret"));
+    const databaseConnected = Boolean(
+      cachedDbAdapter &&
+      typeof cachedDbAdapter.isConnected === "function" &&
+      cachedDbAdapter.isConnected(),
+    );
+    return buildHealthResponse(
+      event.url.searchParams,
+      event.request.headers.get("x-test-secret"),
+      databaseConnected,
+    );
   }
 
   // ── 0b. TERMINAL TEST BYPASS ──────────────────────────────────────────

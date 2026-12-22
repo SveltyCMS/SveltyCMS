@@ -221,17 +221,17 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-images
-          key: docker-db-images-${{ runner.os }}-mongo9-mariadb13-pg19-redis-v1
+          key: docker-db-images-${{ runner.os }}-mongo9-mariadb12-pg19-redis-v1
       - name: Pull and save DB images
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/docker-images
           docker pull mongo:9.0
-          docker pull mariadb:13.2
+          docker pull mariadb:12.3
           docker pull postgres:19
           docker pull redis:latest
           docker save mongo:9.0 -o /tmp/docker-images/mongo.tar
-          docker save mariadb:13.2 -o /tmp/docker-images/mariadb.tar
+          docker save mariadb:12.3 -o /tmp/docker-images/mariadb.tar
           docker save postgres:19 -o /tmp/docker-images/postgres.tar
           docker save redis:latest -o /tmp/docker-images/redis.tar
 
@@ -337,7 +337,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-images
-          key: docker-db-images-${{ runner.os }}-mongo9-mariadb13-pg19-redis-v1
+          key: docker-db-images-${{ runner.os }}-mongo9-mariadb12-pg19-redis-v1
           restore-keys: |
             docker-db-images-${{ runner.os }}-
       - name: Load cached Redis image
@@ -484,7 +484,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-images
-          key: docker-db-images-${{ runner.os }}-mongo9-mariadb13-pg19-redis-v1
+          key: docker-db-images-${{ runner.os }}-mongo9-mariadb12-pg19-redis-v1
       - name: Load DB images (cache or network pull)
         run: |
           shopt -s nullglob
@@ -586,7 +586,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-images
-          key: docker-db-images-${{ runner.os }}-mongo9-mariadb13-pg19-redis-v1
+          key: docker-db-images-${{ runner.os }}-mongo9-mariadb12-pg19-redis-v1
       - name: Load DB images (cache or network pull)
         run: |
           shopt -s nullglob

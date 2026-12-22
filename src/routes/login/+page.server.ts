@@ -15,23 +15,14 @@ const loadSsoSessionModule = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/auth/sso-session"),
 );
 
-import {
-  generateGithubAuthUrl,
-  generateGoogleAuthUrl,
-  googleAuth,
-} from "@src/databases/auth/google-auth";
+import { generateGithubAuthUrl, generateGoogleAuthUrl } from "@src/databases/auth/google-auth";
 import { auth, dbInitPromise } from "@src/databases/db";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { resolveRateLimitSecret } from "@utils/security/rate-limit-secret";
-import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
-import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
-import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
-import type { User } from "@src/databases/auth/types";
 import { isRedirect, type Actions, fail, redirect } from "@sveltejs/kit";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import type { PageServerLoad } from "./$types";
-import type { ISODateString, DatabaseId } from "@src/content/types";
 import {
   getPrivateSettingSync,
   getPublicSetting,
@@ -41,7 +32,6 @@ import { adminThemeService } from "@src/services/core/admin-theme-service";
 import { resolveLoginBranding, type LoginBranding } from "@utils/theme-merge";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
-import { sendMail } from "@utils/email.server";
 import { safeRedirect } from "@src/utils/security/safe-redirect";
 
 import { getSystemState } from "@src/stores/system/state.svelte.ts";
@@ -55,7 +45,6 @@ import {
   resetPW as resetPWFn,
   prefetch as prefetchFn,
 } from "./auth.remote";
-import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
 
 // ---------------------------------------------------------------------------
@@ -63,7 +52,6 @@ import { lazyModule } from "@utils/lazy-module";
 // ---------------------------------------------------------------------------
 
 const AUTH_SERVICE_TIMEOUT_MS = 10_000;
-const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 const DB_HEALTH_CACHE_TTL_MS = 30_000;
 
 const limiter = new RateLimiter({
@@ -189,14 +177,7 @@ async function shouldShowGithubOAuth(_hasInvite?: boolean): Promise<boolean> {
 // Load
 // ---------------------------------------------------------------------------
 
-export const load: PageServerLoad = async ({
-  url,
-  cookies,
-  fetch,
-  request,
-  locals,
-  getClientAddress,
-}) => {
+export const load: PageServerLoad = async ({ url, cookies, request, locals, getClientAddress }) => {
   const userLanguage = getUserLanguage();
 
   // Start branding now: it only reads settings/theme and never rejects, so it
@@ -371,137 +352,12 @@ export const load: PageServerLoad = async ({
       };
     }
 
-    // Google OAuth callback
+    // Legacy Google OAuth callback entrypoint (`/login?code=...`) only
+    // redirects to the hardened `/login/oauth` handler, which validates the
+    // signed state and browser-bound nonce cookie before exchanging the code.
     const code = url.searchParams.get("code");
     if (publicEnv.USE_GOOGLE_OAUTH && code) {
-      try {
-        const googleAuthInstance = await googleAuth();
-        if (!googleAuthInstance) throw new Error("Google OAuth client is not initialised");
-        const { tokens } = await googleAuthInstance.getToken(code);
-        if (!tokens) throw new Error("Failed to retrieve Google OAuth tokens.");
-        googleAuthInstance.setCredentials(tokens);
-
-        const userInfoResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-          headers: { Authorization: `Bearer ${tokens.access_token}` },
-        });
-        if (!userInfoResponse.ok) throw new Error("Failed to retrieve Google user information.");
-        const googleUser = await userInfoResponse.json();
-
-        const { verifyOAuthState } = await import("@src/databases/auth/google-auth");
-        const stateParam = url.searchParams.get("state");
-        const oauthInviteToken = verifyOAuthState(stateParam);
-        if (stateParam && !oauthInviteToken)
-          throw new Error("Invalid or tampered OAuth state parameter.");
-        if (!auth) throw new Error("Auth service is not initialised");
-
-        const email = googleUser.email;
-        if (!email) throw new Error("Google did not return an email address.");
-        const existingUser = await auth.checkUser({ email });
-
-        if (!existingUser && oauthInviteToken) {
-          const tokenData: any = await auth.validateRegistrationToken(oauthInviteToken);
-          if (
-            tokenData.isValid &&
-            tokenData.details &&
-            tokenData.details.email.toLowerCase() === email.toLowerCase()
-          ) {
-            const newUser = await auth.createUser({
-              email,
-              username: googleUser.name || email.split("@")[0],
-              role: tokenData.details.role || "user",
-              permissions: [],
-              isRegistered: true,
-              lastAuthMethod: "google",
-            });
-            await auth.consumeRegistrationToken(oauthInviteToken);
-
-            const hostLink = publicEnv.HOST_PROD || `https://${request.headers.get("host")}`;
-            const sitename = publicEnv.SITE_NAME || "SveltyCMS";
-            sendMail({
-              recipientEmail: email,
-              subject: `Welcome to ${sitename}`,
-              templateName: "welcomeUser",
-              props: {
-                username: googleUser.name || newUser?.username || "",
-                email,
-                hostLink,
-                sitename,
-              },
-              languageTag: userLanguage,
-            }).catch(() => {
-              logger.debug("Welcome email sending failed silently");
-            });
-          }
-        }
-
-        if (existingUser) {
-          if (existingUser.blocked) {
-            return {
-              success: false,
-              message: "Your account has been suspended. Please contact an administrator.",
-            };
-          }
-          const mfaPolicy = await resolveLoginMfaPolicy(existingUser as User);
-          if (mfaPolicy.requires2FA) {
-            return {
-              ...errorDefaults(defaultBranding),
-              twoFAChallenge: {
-                userId: String(existingUser._id),
-                pending2faToken: signPending2faToken(String(existingUser._id)),
-              },
-            };
-          }
-          const session = await auth.createSession({
-            user_id: existingUser._id as DatabaseId,
-            expires: new Date(Date.now() + SESSION_DURATION_MS).toISOString() as ISODateString,
-            amr: ["oauth"],
-          });
-          const isSecure = (await loadAuthConstantsModule()).isSecureCookieContext(
-            url.protocol,
-            url.hostname,
-          );
-          const sessionCookie = auth.createSessionCookie(session._id as DatabaseId, isSecure);
-          cookies.set(sessionCookie.name, sessionCookie.value, {
-            ...(sessionCookie.attributes as Record<string, unknown>),
-            path: "/",
-          });
-          bindCsrfToSession(cookies, isSecure, session._id, { rebind: true });
-
-          auth
-            .updateUserAttributes(
-              existingUser._id as any,
-              {
-                lastAuthMethod: "google",
-                lastActiveAt: nowISODateString() as any,
-              },
-              withSystemScope("bootstrap"),
-            )
-            .catch(() => {
-              logger.debug("Google user attribute update failed silently");
-            });
-
-          throw redirect(
-            303,
-            resolveUserPostAuthLanding(existingUser, {
-              roles: locals.roles,
-              isAdmin: locals.isAdmin === true,
-            }),
-          );
-        }
-      } catch (err: any) {
-        if (isRedirect(err)) throw err;
-        logger.error("OAuth error:", err.message);
-        const [showGoogleOAuth, showGithubOAuth] = await Promise.all([
-          shouldShowGoogleOAuth(),
-          shouldShowGithubOAuth(),
-        ]);
-        return {
-          ...errorDefaults(defaultBranding),
-          showGoogleOAuth,
-          showGithubOAuth,
-          oauthError: "OAuth authentication failed. Please try again.",
-        };
-      }
+      throw redirect(302, `/login/oauth${url.search}`);
     }
 
     // Run all 10 independent login page config/branding/SSO/admin lookups concurrently.

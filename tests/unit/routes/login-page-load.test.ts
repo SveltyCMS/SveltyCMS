@@ -203,40 +203,21 @@ describe("login page magic-link verification", () => {
 });
 
 describe("login page Google OAuth callback", () => {
-  it("challenges an existing MFA-enrolled user instead of creating a session", async () => {
+  it("redirects legacy /login?code= callbacks to the hardened /login/oauth handler", async () => {
     mocks.publicEnv.USE_GOOGLE_OAUTH = true;
-    mocks.resolveLoginMfaPolicy.mockResolvedValueOnce({
-      requires2FA: true,
-      roleMfaRequired: false,
-      totpRequired: false,
-      webauthnRequired: false,
-    });
-    mocks.auth.checkUser.mockResolvedValueOnce({
-      _id: "user-oauth",
-      email: "oauth@example.com",
-      role: "editor",
-      blocked: false,
-    });
-    mocks.googleAuth.mockResolvedValueOnce({
-      getToken: vi.fn(async () => ({ tokens: { access_token: "access-token" } })),
-      setCredentials: vi.fn(),
-    });
-    const fetchImpl = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ email: "oauth@example.com", name: "OAuth User" }),
-    }));
 
-    const result = (await load(
-      makeEvent("http://localhost/login?code=oauth-code", fetchImpl),
-    )) as Record<string, unknown>;
+    let thrown: unknown;
+    try {
+      await load(makeEvent("http://localhost/login?code=oauth-code&state=abc"));
+    } catch (error) {
+      thrown = error;
+    }
 
-    expect(mocks.resolveLoginMfaPolicy).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: "user-oauth" }),
-    );
-    expect(result.twoFAChallenge).toEqual({
-      userId: "user-oauth",
-      pending2faToken: "pending-2fa-token",
+    expect(thrown).toMatchObject({
+      status: 302,
+      location: "/login/oauth?code=oauth-code&state=abc",
     });
+    expect(mocks.googleAuth).not.toHaveBeenCalled();
     expect(mocks.auth.createSession).not.toHaveBeenCalled();
   });
 });

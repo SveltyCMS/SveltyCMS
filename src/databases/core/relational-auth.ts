@@ -1544,7 +1544,12 @@ export class RelationalAuthModule implements IAuthAdapter {
 
   async createUserAndSession(
     userData: Partial<User>,
-    sessionData: { expires: ISODateString; tenantId?: DatabaseId | null },
+    sessionData: {
+      expires: ISODateString;
+      tenantId?: DatabaseId | null;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    },
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ user: User; session: Session }>> {
     const runWork = async (tx: any) => {
@@ -1561,6 +1566,8 @@ export class RelationalAuthModule implements IAuthAdapter {
           user_id: userRes.data._id,
           expires: sessionData.expires,
           tenantId: sessionData.tenantId ?? options?.tenantId,
+          amr: sessionData.amr ?? ["pwd"],
+          ...(sessionData.mfaVerifiedAt ? { mfaVerifiedAt: sessionData.mfaVerifiedAt } : {}),
         },
         { transaction: tx },
       );

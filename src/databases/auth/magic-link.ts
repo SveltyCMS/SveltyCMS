@@ -211,7 +211,7 @@ export async function verifyMagicLink({
         success: false,
         requires2FA: true,
         userId: String(user._id),
-        pending2faToken: signPending2faToken(String(user._id)),
+        pending2faToken: signPending2faToken(String(user._id), "otp"),
         message: "2FA required",
       };
     }

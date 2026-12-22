@@ -147,7 +147,12 @@ export class Auth {
   // Combined Performance-Optimized Methods (wrapper for db.auth methods)
   async createUserAndSession(
     userData: Partial<User>,
-    sessionData: { expires: ISODateString; tenantId?: DatabaseId | null },
+    sessionData: {
+      expires: ISODateString;
+      tenantId?: DatabaseId | null;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    },
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<{ user: User; session: Session }>> {
     try {
@@ -162,12 +167,17 @@ export class Auth {
         userData.password = await cryptoHashPassword(password);
       }
 
+      const sessionAmr =
+        Array.isArray(sessionData.amr) && sessionData.amr.length > 0
+          ? [...sessionData.amr]
+          : ["pwd"];
+
       // Delegate to adapter — each adapter has its own manual rollback.
       // MongoDB: auth-module.ts createUserAndSession (deleteUser on session failure).
       // SQL: relational-auth.ts createUserAndSession (same pattern).
       return await this.db.auth.createUserAndSession(
         userData,
-        sessionData,
+        { ...sessionData, amr: sessionAmr },
         withAuthWriteScope(userData, sessionData, options),
       );
     } catch (err: any) {

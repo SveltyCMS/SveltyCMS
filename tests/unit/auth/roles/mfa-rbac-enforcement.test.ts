@@ -205,6 +205,26 @@ describe("P0 MFA-RBAC: Per-Role Multi-Factor Authentication", () => {
       expect(isMfaRequiredForUser(strictUser, [regularRole, strictRole])).toBe(true);
     });
 
+    it("checks secondary roleIds and hydrated roles as well as the primary role", () => {
+      const secondaryMfaUser: User = {
+        ...regularUser,
+        roleIds: [strictRole._id],
+      };
+      expect(isMfaRequiredForUser(secondaryMfaUser, [regularRole, strictRole])).toBe(true);
+      expect(
+        validateSessionMfaRequirement(secondaryMfaUser, [regularRole, strictRole], ["pwd"]),
+      ).toBe(false);
+      expect(
+        validateSessionMfaRequirement(secondaryMfaUser, [regularRole, strictRole], ["webauthn"]),
+      ).toBe(true);
+
+      const hydratedMfaUser = {
+        ...regularUser,
+        roles: [{ _id: strictRole._id, name: strictRole.name }],
+      } as unknown as User;
+      expect(isMfaRequiredForUser(hydratedMfaUser, [regularRole, strictRole])).toBe(true);
+    });
+
     it("validates session AMR requirement against user roles", () => {
       expect(validateSessionMfaRequirement(regularUser, [regularRole], ["pwd"])).toBe(true);
       expect(validateSessionMfaRequirement(strictUser, [strictRole], ["pwd"])).toBe(false);

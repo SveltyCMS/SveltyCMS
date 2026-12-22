@@ -341,15 +341,47 @@ export function hasCollectionBuilderPermission(
  */
 export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[] = []): boolean {
   if (!user) return false;
-  const userRoleLower = (user.role || "").toLowerCase();
-  const defaultRoleName = DEFAULT_ROLE_NAMES[userRoleLower];
+  const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
+  const primaryLower = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
+  const defaultRoleName = primaryLower ? DEFAULT_ROLE_NAMES[primaryLower] : undefined;
+
+  // Every role the caller holds counts: primary role, secondary roleIds, and
+  // hydrated `user.roles` objects when a caller attaches them.
+  const callerIds = new Set<string>();
+  const callerNames = new Set<string>();
+  if (primaryLower) {
+    callerIds.add(primaryLower);
+    callerNames.add(primaryLower);
+  }
+  if (defaultRoleName) callerNames.add(String(defaultRoleName).toLowerCase());
+  if (Array.isArray(user.roleIds)) {
+    for (const roleId of user.roleIds) {
+      const normalized = String(roleId ?? "")
+        .trim()
+        .toLowerCase();
+      if (normalized) callerIds.add(normalized);
+    }
+  }
+  if (Array.isArray(withRoles.roles)) {
+    for (const hydrated of withRoles.roles) {
+      if (hydrated?._id !== undefined) {
+        const id = String(hydrated._id).trim().toLowerCase();
+        if (id) callerIds.add(id);
+      }
+      if (hydrated?.name !== undefined) {
+        const name = String(hydrated.name).trim().toLowerCase();
+        if (name) callerNames.add(name);
+      }
+    }
+  }
+
   for (const role of roles) {
-    const matches =
-      role._id === user.role ||
-      (typeof role._id === "string" && role._id.toLowerCase() === userRoleLower) ||
-      (defaultRoleName ? role.name === defaultRoleName : false) ||
-      (role.name && role.name.toLowerCase() === userRoleLower);
-    if (matches && role.mfaRequired) {
+    if (!role?.mfaRequired) continue;
+    const roleId = String(role._id ?? "")
+      .trim()
+      .toLowerCase();
+    const roleName = typeof role.name === "string" ? role.name.trim().toLowerCase() : "";
+    if ((roleId && callerIds.has(roleId)) || (roleName && callerNames.has(roleName))) {
       return true;
     }
   }

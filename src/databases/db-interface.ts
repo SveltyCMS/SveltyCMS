@@ -781,7 +781,12 @@ export interface IAuthAdapter {
   createUser(userData: Partial<User>, options?: BaseQueryOptions): Promise<DatabaseResult<User>>;
   createUserAndSession(
     userData: Partial<User>,
-    sessionData: { expires: ISODateString; tenantId?: DatabaseId | null },
+    sessionData: {
+      expires: ISODateString;
+      tenantId?: DatabaseId | null;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    },
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ user: User; session: Session }>>;
   createApiKey(

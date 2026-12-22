@@ -795,6 +795,72 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       expect(() =>
         checkMfaRequirement(enrolledUser, mfaRole, "/api/collections/posts", true, ["webauthn"]),
       ).not.toThrow();
+
+      // Any role in the caller's role list can mandate MFA.
+      expect(() =>
+        checkMfaRequirement(
+          enrolledUser,
+          [ROLES_FIXTURE[1], mfaRole],
+          "/api/collections/posts",
+          true,
+          ["pwd"],
+        ),
+      ).toThrowError(expect.objectContaining({ status: 403, code: "MFA_REQUIRED" }));
+      expect(() =>
+        checkMfaRequirement(enrolledUser, [ROLES_FIXTURE[1]], "/api/collections/posts", true, [
+          "pwd",
+        ]),
+      ).not.toThrow();
+    });
+
+    it("enforces the mfaRequired role matrix across page, _app/remote and API", async () => {
+      const { checkMfaRequirement } = await loadAuthzModule({ testMode: false });
+      const mfaRole = ROLES_FIXTURE[3];
+      const user = { _id: "u-matrix", email: "matrix@test.com", is2FAEnabled: true };
+      const nonInteractiveMethods = [
+        ["password", ["pwd"]],
+        ["magic_link", ["otp"]],
+        ["token", ["otp"]],
+        ["oauth", ["oauth"]],
+        ["oidc", ["oidc"]],
+        ["saml", ["saml"]],
+        ["trusted_device", ["pwd", "trusted_device"]],
+      ] as const;
+      const surfaces = [
+        ["/dashboard", false, 302],
+        ["/_app/remote/abc/secretFn", true, 403],
+        ["/api/collections/posts", true, 403],
+      ] as const;
+
+      for (const [method, amr] of nonInteractiveMethods) {
+        for (const [path, isApi, expectedStatus] of surfaces) {
+          let caught: unknown;
+          try {
+            checkMfaRequirement(user, mfaRole, path, isApi, [...amr]);
+          } catch (error) {
+            caught = error;
+          }
+          expect(caught, `${method} on ${path}`).toMatchObject({ status: expectedStatus });
+          if (expectedStatus === 403) {
+            expect(caught, `${method} on ${path}`).toMatchObject({ code: "MFA_REQUIRED" });
+          }
+        }
+      }
+
+      const interactiveMethods = [
+        ["password+totp", ["pwd", "mfa"]],
+        ["magic_link+totp", ["otp", "mfa"]],
+        ["oauth+totp", ["oauth", "mfa"]],
+        ["passkey", ["webauthn"]],
+      ] as const;
+      for (const [method, amr] of interactiveMethods) {
+        for (const [path, isApi] of surfaces) {
+          expect(
+            () => checkMfaRequirement(user, mfaRole, path, isApi, [...amr]),
+            `${method} on ${path}`,
+          ).not.toThrow();
+        }
+      }
     });
   });
 
@@ -903,6 +969,24 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       const okRes = await handleAuthorization({ event: okEv, resolve });
       expect(okRes.status).toBe(200);
       expect(resolve).toHaveBeenCalledTimes(1);
+
+      // A secondary role with mfaRequired blocks a primary non-MFA role too.
+      resolve.mockClear();
+      const secondaryMfaEv = createAuthzEvent("/api/collections/posts", {
+        user: {
+          _id: "u-secondary-mfa",
+          email: "secondary@test.com",
+          role: "editor",
+          roleIds: ["role_mfa_editor"],
+          permissions: [],
+        } as any,
+        tenantId: "t-secondary-mfa",
+        localsExtra: { sessionAmr: ["pwd"] },
+      });
+      const secondaryMfaRes = await handleAuthorization({ event: secondaryMfaEv, resolve });
+      expect(secondaryMfaRes.status).toBe(403);
+      expect(await secondaryMfaRes.json()).toMatchObject({ code: "MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
     });
 
     it("gates public remote-function transports by role MFA but exempts auth bootstrap", async () => {

@@ -109,7 +109,7 @@ async function waitForDatabaseReady(page: Page, timeoutMs = 20_000): Promise<voi
   let lastError: unknown = null;
   while (Date.now() < deadline) {
     try {
-      const res = await page.request.get("/api/system/health", {
+      const res = await page.request.get("/api/system/health?verbose=true", {
         headers: { "x-refresh": "true" },
       });
       const body = await res.json().catch(() => null);

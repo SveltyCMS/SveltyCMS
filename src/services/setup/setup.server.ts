@@ -913,6 +913,7 @@ async function completeSetupInternal(
       {
         user_id: existing._id,
         expires: new Date(Date.now() + 86400000).toISOString() as ISODateString,
+        amr: ["pwd"],
         ...(effectiveTenantId ? { tenantId: effectiveTenantId as DatabaseId } : {}),
       },
       withSystemScope("bootstrap"),

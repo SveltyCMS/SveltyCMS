@@ -127,7 +127,7 @@ export async function handleLogin(
           success: false,
           requires2FA: true,
           userId: result.user._id || result.user.id,
-          pending2faToken: signPending2faToken(String(result.user._id || result.user.id)),
+          pending2faToken: signPending2faToken(String(result.user._id || result.user.id), "pwd"),
           message: "2FA required",
         },
         401,

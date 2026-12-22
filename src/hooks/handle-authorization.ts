@@ -96,13 +96,19 @@ const REMOTE_AUTH_BOOTSTRAP_PATH_RE =
 
 export function checkMfaRequirement(
   user: unknown,
-  userRole: Role | undefined,
+  userRoleOrRoles: Role | readonly Role[] | undefined,
   pathname: string,
   isApi: boolean,
   sessionAmr?: string[],
 ): void {
   const mfaUser = user as { is2FAEnabled?: boolean; email?: string } | null | undefined;
-  if (!userRole?.mfaRequired) return;
+  const roles: readonly Role[] = Array.isArray(userRoleOrRoles)
+    ? (userRoleOrRoles as readonly Role[])
+    : userRoleOrRoles
+      ? ([userRoleOrRoles] as readonly Role[])
+      : [];
+  const userRole = roles.find((role) => role?.mfaRequired);
+  if (!userRole) return;
 
   const isMfaExemptPath =
     pathname.startsWith("/user") ||
@@ -406,9 +412,12 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     // functions full admin context for a role-mandated session that never
     // completed its second factor. Enforce the same rule here.
     if (user) {
-      const userRole = findMatchingRole(event.locals.roles || [], user.role);
+      const callerRoles =
+        Array.isArray(event.locals.callerRoles) && event.locals.callerRoles.length > 0
+          ? event.locals.callerRoles
+          : getCallerRoles(user, event.locals.roles || []);
       try {
-        checkMfaRequirement(user, userRole, pathname, isApiLike, event.locals.sessionAmr);
+        checkMfaRequirement(user, callerRoles, pathname, isApiLike, event.locals.sessionAmr);
       } catch (err) {
         if (isApiLike) return handleApiError(err, event);
         if (err instanceof AppError) throw error(err.status, err.message);
@@ -478,8 +487,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
           if (roles.length > 0) locals.roles = roles;
         }
         locals.callerRoles = getCallerRoles(user, locals.roles || []);
-        const userRole = findMatchingRole(locals.roles || [], user.role);
-        checkMfaRequirement(user, userRole, pathname, true, locals.sessionAmr);
+        checkMfaRequirement(user, locals.callerRoles, pathname, true, locals.sessionAmr);
       } catch (err) {
         return handleApiError(err, event);
       }
@@ -527,9 +535,14 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
       event.locals.roles = activeRoles;
     }
     event.locals.callerRoles = getCallerRoles(user, activeRoles);
-    const adminRole = findMatchingRole(activeRoles, user.role);
     try {
-      checkMfaRequirement(user, adminRole, pathname, isApiLike, event.locals.sessionAmr);
+      checkMfaRequirement(
+        user,
+        event.locals.callerRoles,
+        pathname,
+        isApiLike,
+        event.locals.sessionAmr,
+      );
     } catch (err) {
       if (isApiLike) return handleApiError(err, event);
       if (err instanceof AppError) throw error(err.status, err.message);
@@ -562,7 +575,13 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     if (user) {
       event.locals.callerRoles = getCallerRoles(user, activeRoles);
       const userRole = findMatchingRole(activeRoles, user.role);
-      checkMfaRequirement(user, userRole, pathname, isApiLike, event.locals.sessionAmr);
+      checkMfaRequirement(
+        user,
+        event.locals.callerRoles,
+        pathname,
+        isApiLike,
+        event.locals.sessionAmr,
+      );
       const isAdminUser = !!userRole?.isAdmin || isAdmin(user);
       user.isAdmin = isAdminUser;
       locals.isAdmin = isAdminUser;

@@ -102,6 +102,8 @@ vi.mock("@src/databases/auth", () => ({
 vi.mock("@src/utils/server/pending-2fa-token.server", () => ({
   PENDING_2FA_TTL_MS: 5 * 60 * 1000,
   signPending2faToken: (userId: string) => `test-pending2fa:${userId}`,
+  readPending2faMethod: (token?: string | null, userId?: string) =>
+    token === `test-pending2fa:${userId}` ? "pwd" : null,
   verifyPending2faToken: (token?: string | null, userId?: string) =>
     token === `test-pending2fa:${userId}`,
 }));

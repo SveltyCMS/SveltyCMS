@@ -115,7 +115,12 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
   // ─── Combined User + Session Operations ───────────────────────────────────────
   async createUserAndSession(
     userData: Partial<User>,
-    sessionData: { expires: ISODateString; tenantId?: DatabaseId | null },
+    sessionData: {
+      expires: ISODateString;
+      tenantId?: DatabaseId | null;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    },
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ user: User; session: Session }>> {
     try {
@@ -128,6 +133,8 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
         user_id: userResult.data._id,
         expires: sessionData.expires,
         tenantId: sessionData.tenantId,
+        amr: sessionData.amr ?? ["pwd"],
+        ...(sessionData.mfaVerifiedAt ? { mfaVerifiedAt: sessionData.mfaVerifiedAt } : {}),
       });
 
       if (!sessionResult.success) {
@@ -201,7 +208,10 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
     amr?: string[];
     mfaVerifiedAt?: ISODateString;
   }) {
-    return this.sessionAdapter.createSession(sessionData);
+    return this.sessionAdapter.createSession({
+      ...sessionData,
+      amr: sessionData.amr ?? ["pwd"],
+    });
   }
   updateSessionExpiry(sessionId: DatabaseId, expires: ISODateString, options?: BaseQueryOptions) {
     return this.sessionAdapter.updateSessionExpiry(

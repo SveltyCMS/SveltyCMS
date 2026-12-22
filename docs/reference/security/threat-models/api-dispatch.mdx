@@ -72,6 +72,19 @@ unchanged.
 > honored only after `previewService.validateToken()` succeeds; unsigned pages
 > keep `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
 
+> **Review 2026-12-22 (health diagnostics database field + multi-role MFA gate)** —
+> the turbo health exit now passes the live adapter connectivity into
+> `buildHealthResponse`, so the diagnostics-gated payload (`?verbose` with
+> `TEST_MODE`/test secret/`HEALTH_DIAGNOSTICS`) includes
+> `database: "connected" | "disconnected"`; the anonymous fast body remains
+> exactly `status`, `overallStatus` and `ready`. The E2E readiness helper now
+> requests `?verbose=true` instead of relying on the stripped anonymous field.
+> `handle-authorization.ts` passes the caller's full role set (`getCallerRoles`)
+> into `checkMfaRequirement` instead of only the primary role, so a secondary
+> `roleIds` role with `mfaRequired: true` cannot be bypassed; the login policy
+> resolver (`isMfaRequiredForUser`) likewise checks primary, secondary and
+> hydrated roles.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

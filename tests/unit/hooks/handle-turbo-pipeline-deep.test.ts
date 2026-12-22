@@ -212,6 +212,7 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       const verboseData = (await resVerbose.json()) as Record<string, unknown>;
       expect(verboseData.memory).toBeDefined();
       expect(verboseData.hardware).toBeDefined();
+      expect(["connected", "disconnected"]).toContain(verboseData.database);
       expect(gcSpy).not.toHaveBeenCalled();
 
       const resGc = await handleTurboPipeline({

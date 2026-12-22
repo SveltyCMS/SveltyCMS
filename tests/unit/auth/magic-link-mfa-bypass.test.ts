@@ -14,7 +14,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { signIn, verify2FA, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
 import { auth } from "@src/databases/db";
-import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import { pluginRegistry } from "@src/plugins";
 import {
   signPending2faToken,
   verifyPending2faToken,
@@ -53,7 +54,7 @@ vi.mock("$app/server", () => ({
 
 vi.mock("@src/databases/auth/session-cache", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@src/databases/auth/session-cache")>();
-  return { ...actual, primeSessionMemoryCache: vi.fn() };
+  return { ...actual, primeSessionMemoryCache: vi.fn(), invalidateSessionCache: vi.fn() };
 });
 
 vi.mock("@src/plugins", () => ({
@@ -72,6 +73,7 @@ vi.mock("@src/databases/db", () => ({
     updateSessionAmr: vi.fn().mockResolvedValue(undefined),
     getAllRoles: vi.fn().mockResolvedValue([]),
     getUserById: vi.fn(),
+    logOut: vi.fn().mockResolvedValue(undefined),
   },
   dbInitPromise: Promise.resolve(),
   dbAdapter: {
@@ -241,10 +243,37 @@ describe("isToken login MFA gating", () => {
     })) as any;
 
     expect(result.success).toBe(true);
+    expect(auth.consumeToken).toHaveBeenCalledWith("magic-token", "user-token-plain", "access");
     expect(auth.createSession).toHaveBeenCalledTimes(1);
     const sessionArgs = (auth.createSession as any).mock.calls[0][0];
     expect(sessionArgs.amr).toEqual(["otp"]);
     expect(sessionArgs.amr).not.toContain("mfa");
+    expect(sessionArgs.tenantId).toBeNull();
+  });
+
+  it("rejects a blocked user even with a valid token", async () => {
+    const user = {
+      _id: "user-token-blocked",
+      email: "blocked@test.com",
+      role: "user",
+      is2FAEnabled: false,
+      tenantId: null,
+      blocked: true,
+    };
+    (auth.checkUser as any).mockResolvedValue(user);
+
+    const result = (await signIn({
+      email: "blocked@test.com",
+      password: "magic-token",
+      isToken: true,
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Your account has been suspended. Please contact an administrator.",
+    });
+    expect(auth.consumeToken).not.toHaveBeenCalled();
+    expect(auth.createSession).not.toHaveBeenCalled();
   });
 });
 
@@ -290,6 +319,75 @@ describe("password login MFA gating", () => {
       message: "2FA required",
     });
     expect(auth.createSessionCookie).not.toHaveBeenCalled();
+    // The session minted by authenticate() must be destroyed before the challenge.
+    expect(auth.logOut).toHaveBeenCalledWith("sess-pwd");
+    expect(invalidateSessionCache).toHaveBeenCalledWith("sess-pwd", null);
+  });
+
+  it("destroys the pre-MFA session for a role-mandated challenge", async () => {
+    const user = {
+      _id: "user-pwd-role",
+      email: "pwd-role@test.com",
+      role: "editor-mfa",
+      is2FAEnabled: true,
+      tenantId: "tenant-1",
+    };
+    (auth.getAllRoles as any).mockResolvedValue([
+      { _id: "editor-mfa", name: "Editor", permissions: [], mfaRequired: true },
+    ]);
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-role" });
+
+    const result = (await signIn({
+      email: "pwd-role@test.com",
+      password: "Password123!",
+    })) as any;
+
+    expect(result).toMatchObject({ success: false, requires2FA: true });
+    expect(auth.logOut).toHaveBeenCalledWith("sess-role");
+    expect(invalidateSessionCache).toHaveBeenCalledWith("sess-role", "tenant-1");
+  });
+
+  it("destroys the pre-MFA session when the trusted-device cookie does not verify", async () => {
+    const user = {
+      _id: "user-pwd-trusted",
+      email: "pwd-trusted@test.com",
+      role: "user",
+      is2FAEnabled: true,
+      tenantId: null,
+    };
+    testEnv.cookies.get.mockReturnValue("invalid-trusted-cookie");
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-trusted" });
+
+    const result = (await signIn({
+      email: "pwd-trusted@test.com",
+      password: "Password123!",
+    })) as any;
+
+    expect(result).toMatchObject({ success: false, requires2FA: true });
+    expect(auth.logOut).toHaveBeenCalledWith("sess-trusted");
+  });
+
+  it("destroys the pre-MFA session when a plugin denies the login", async () => {
+    const user = {
+      _id: "user-pwd-deny",
+      email: "pwd-deny@test.com",
+      role: "user",
+      is2FAEnabled: false,
+      tenantId: null,
+    };
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-deny" });
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce({
+      deny: true,
+      message: "Denied by plugin",
+    } as any);
+
+    const result = (await signIn({
+      email: "pwd-deny@test.com",
+      password: "Password123!",
+    })) as any;
+
+    expect(result).toEqual({ success: false, message: "Denied by plugin" });
+    expect(auth.logOut).toHaveBeenCalledWith("sess-deny");
   });
 });
 
@@ -350,6 +448,21 @@ describe("verify2FA completion", () => {
       "sess-2fa",
       expect.objectContaining({ path: "/" }),
     );
+  });
+
+  it("rejects an invalid or expired pending-2FA token", async () => {
+    const result = (await verify2FA({
+      userId: "user-2fa",
+      code: "123456",
+      trustDevice: false,
+      pending2faToken: "tampered-token",
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Session expired. Please sign in again.",
+    });
+    expect(auth.createSession).not.toHaveBeenCalled();
   });
 
   it("prefers the adapter authInterface when the facade exposes one", async () => {

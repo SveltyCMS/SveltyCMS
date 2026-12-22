@@ -14,7 +14,7 @@ import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";
 import { buildDeviceFingerprint, getTrustedDeviceCookieConfig } from "@src/databases/auth/totp";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
-import { verifyPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import { readPending2faMethod } from "@src/utils/server/pending-2fa-token.server";
 import { getClientIp } from "@utils/hook-utils";
 import { nowISODateString } from "@utils/date";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
@@ -136,7 +136,8 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       if (!userId || typeof userId !== "string" || !code || typeof code !== "string") {
         throw new AppError("User ID and code required", 400);
       }
-      if (!verifyPending2faToken(pending2faToken, userId)) {
+      const pendingMethod = readPending2faMethod(pending2faToken, userId);
+      if (!pendingMethod) {
         throw new AppError("Session expired. Please sign in again.", 401);
       }
       await enforceRateLimit(event, twoFaLimiter, "Too many requests. Try again in a minute.");
@@ -165,11 +166,12 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       if (freshUser.blocked) throw new AppError("Account is blocked", 403);
 
       const mfaVerifiedAt = nowISODateString() as ISODateString;
+      const sessionAmr = [pendingMethod, "mfa"];
       const sessionResult = await cms.db.auth.createSession({
         user_id: userId as DatabaseId,
         tenantId,
         expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
-        amr: ["pwd", "mfa"],
+        amr: sessionAmr,
         mfaVerifiedAt,
       });
       const created = (sessionResult?.success ? sessionResult.data : null) as {
@@ -180,7 +182,7 @@ const TWO_FA_ACTION_MAP = new Map<string, TwoFaActionHandler>([
       if (!sessionId) throw new AppError("Failed to create session", 500);
 
       establishSessionCookies(event, sessionId);
-      primeSessionMemoryCache(sessionId, freshUser, tenantId, ["pwd", "mfa"]);
+      primeSessionMemoryCache(sessionId, freshUser, tenantId, sessionAmr);
 
       if (trustDevice && result.trustedDeviceToken) {
         try {

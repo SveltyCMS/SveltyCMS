@@ -32,7 +32,7 @@ This guide covers the **MariaDB-specific** implementation in SveltyCMS using Dri
 ### Current Status
 
 > [!NOTE]
-> The MariaDB adapter is **production-ready** and runs in the CI DB matrix (Docker `mariadb:13.2`). It shares the `SqlAdapterCore` CRUD core with SQLite/PostgreSQL and adds MariaDB-specific fast paths documented below.
+> The MariaDB adapter is **production-ready** and runs in the CI DB matrix (Docker `mariadb:12.3`). It shares the `SqlAdapterCore` CRUD core with SQLite/PostgreSQL and adds MariaDB-specific fast paths documented below.
 
 > [!NOTE]
 > **Version window.** The boot floor is MariaDB **11.4**; the supported window is **11.4–13.2**. The server banner from `SELECT VERSION()` is parsed fail-closed (the `5.5.5-` compatibility prefix is stripped, MariaDB must be named, and Oracle MySQL/garbage are rejected). `INSERT`/`REPLACE`/`DELETE ... RETURNING` is guaranteed across the supported window, but single-table `UPDATE ... RETURNING` only arrived in **13.0** — 11.4–12.x uses the 2-round-trip update fallback. Oracle MySQL 8 is rejected at boot (MariaDB-specific `RETURNING` and `CREATE INDEX IF NOT EXISTS` DDL).

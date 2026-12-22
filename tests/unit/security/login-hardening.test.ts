@@ -16,6 +16,7 @@ import { createHmac } from "node:crypto";
 import { AuthNamespace } from "@src/services/sdk/namespaces/auth-namespace";
 import { hashPassword } from "@utils/security/crypto";
 import {
+  readPending2faMethod,
   signPending2faToken,
   verifyPending2faToken,
   PENDING_2FA_TTL_MS,
@@ -198,6 +199,13 @@ describe("pending-2FA token — verify2FA gate (High #2 regression)", () => {
   it("round-trips a freshly signed token for the same user", () => {
     const token = signPending2faToken("usr_123");
     expect(verifyPending2faToken(token, "usr_123")).toBe(true);
+    expect(readPending2faMethod(token, "usr_123")).toBe("pwd");
+  });
+
+  it("binds and reads each supported login factor", () => {
+    expect(readPending2faMethod(signPending2faToken("usr_123", "otp"), "usr_123")).toBe("otp");
+    expect(readPending2faMethod(signPending2faToken("usr_123", "oauth"), "usr_123")).toBe("oauth");
+    expect(readPending2faMethod(signPending2faToken("usr_123", "otp"), "usr_456")).toBeNull();
   });
 
   it("rejects a token signed for a different user", () => {
@@ -221,7 +229,7 @@ describe("pending-2FA token — verify2FA gate (High #2 regression)", () => {
   it("rejects an expired pending-2FA token", () => {
     const exp = Date.now() - 1000;
     const sig = createHmac("sha256", "test-jwt-secret")
-      .update(`pending2fa:usr_123:${exp}`)
+      .update(`pending2fa:usr_123:pwd:${exp}`)
       .digest("base64url");
     expect(verifyPending2faToken(`${exp}:${sig}`, "usr_123")).toBe(false);
   });
@@ -229,7 +237,7 @@ describe("pending-2FA token — verify2FA gate (High #2 regression)", () => {
   it("rejects a token whose expiry is far in the future (> TTL + tolerance)", () => {
     const exp = Date.now() + PENDING_2FA_TTL_MS + 60_000;
     const sig = createHmac("sha256", "test-jwt-secret")
-      .update(`pending2fa:usr_123:${exp}`)
+      .update(`pending2fa:usr_123:pwd:${exp}`)
       .digest("base64url");
     expect(verifyPending2faToken(`${exp}:${sig}`, "usr_123")).toBe(false);
   });

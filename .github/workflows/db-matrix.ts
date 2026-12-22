@@ -52,7 +52,7 @@ const dbMatrix: DbMatrix = {
     },
     {
       db: "mariadb",
-      image: "mariadb:13.2",
+      image: "mariadb:12.3",
       port: 3306,
       db_user: "root",
       db_password: "mariadb",
