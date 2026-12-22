@@ -158,6 +158,7 @@ if (DIAGNOSE_MODE) {
   DIAGNOSTIC_ENV.SVELTY_SRV_SPLIT = process.env.SVELTY_SRV_SPLIT;
   DIAGNOSTIC_ENV.SVELTY_SRV_DUR = process.env.SVELTY_SRV_DUR;
   DIAGNOSTIC_ENV.PROFILE_WRITE = process.env.PROFILE_WRITE;
+  DIAGNOSTIC_ENV.BENCH_MIX_BREAKDOWN = process.env.BENCH_MIX_BREAKDOWN;
 }
 
 const tierArg = process.argv
@@ -513,6 +514,90 @@ async function waitForServerReady(url: string, maxAttempts = 90): Promise<boolea
   return false;
 }
 
+/**
+ * Print the diagnostic tables a benchmark test wrote to stdout. The test process
+ * output is captured for the progress UI, so without this the phase breakdown
+ * and mixed-cycle attribution never reach the operator in shared-server mode.
+ */
+function printDiagnosticSections(output: string): void {
+  const lines = output.split(/\r?\n/);
+  const markers = ["MIXED CYCLE — CLIENT-SIDE OP ATTRIBUTION", "SERVER-SIDE PHASE DECOMPOSITION"];
+  for (const marker of markers) {
+    const start = lines.findIndex((line) => line.includes(marker));
+    if (start < 0) continue;
+    console.log(`\n  ${lines[start]!.trim()}`);
+    let printed = 0;
+    for (let i = start + 1; i < lines.length && printed < 36; i++) {
+      const line = lines[i]!;
+      if (line.startsWith("╔") || line.startsWith("╚")) break;
+      if (line.startsWith("===") && printed > 0) break;
+      console.log(line);
+      printed++;
+    }
+  }
+}
+
+interface WriteProfileSpanSummary {
+  label: string;
+  count: number;
+  totalMs: number;
+  avgMs: number;
+  p95Ms: number;
+}
+
+/**
+ * Parse `[WRITE-PROFILE-SUMMARY]` aggregate lines (last snapshot wins) with a
+ * fallback to per-span `[WRITE-PROFILE]` lines for PROFILE_WRITE_STREAM runs.
+ */
+function parseWriteProfileSpans(logText: string): WriteProfileSpanSummary[] {
+  const summaries = new Map<string, WriteProfileSpanSummary>();
+  const summaryRegex =
+    /^\[WRITE-PROFILE-SUMMARY\] label=(.+?) count=(\d+) avgMs=([\d.]+) p95Ms=([\d.]+) totalMs=([\d.]+)/gm;
+  let match: RegExpExecArray | null;
+  while ((match = summaryRegex.exec(logText)) !== null) {
+    const label = match[1]!.trim();
+    const count = Number(match[2]);
+    const avgMs = Number(match[3]);
+    const p95Ms = Number(match[4]);
+    const totalMs = Number(match[5]);
+    if ([count, avgMs, p95Ms, totalMs].every(Number.isFinite)) {
+      summaries.set(label, { label, count, totalMs, avgMs, p95Ms });
+    }
+  }
+  if (summaries.size > 0) {
+    return [...summaries.values()].sort((a, b) => b.totalMs - a.totalMs).slice(0, 8);
+  }
+
+  // Span labels carry their own colons (`db:ins:prepare-values`), so the label
+  // must be lazy up to the colon that precedes the numeric value — `[^:]+`
+  // matched only `db` and silently produced an empty attribution table.
+  const spanRegex = /^\[WRITE-PROFILE\]\s+(.+?):\s+([\d.]+)ms/gm;
+  const spanBuckets = new Map<string, number[]>();
+  while ((match = spanRegex.exec(logText)) !== null) {
+    const label = match[1]!.trim();
+    const ms = Number(match[2]);
+    if (Number.isFinite(ms)) {
+      const arr = spanBuckets.get(label) ?? [];
+      arr.push(ms);
+      spanBuckets.set(label, arr);
+    }
+  }
+  return [...spanBuckets.entries()]
+    .map(([label, vals]) => {
+      const sorted = [...vals].sort((a, b) => a - b);
+      const sum = vals.reduce((a, b) => a + b, 0);
+      return {
+        label,
+        count: vals.length,
+        totalMs: sum,
+        avgMs: sum / vals.length,
+        p95Ms: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]!,
+      };
+    })
+    .sort((a, b) => b.totalMs - a.totalMs)
+    .slice(0, 8);
+}
+
 function spawnTestProcess(
   file: string,
   serverEnv: Record<string, string>,
@@ -752,6 +837,24 @@ async function run() {
         BENCHMARK_AUDIT_MODE: process.env.BENCHMARK_AUDIT_MODE || "production",
         AUDIT_CHAIN_SYNC: process.env.BENCHMARK_AUDIT_MODE === "compliance" ? "true" : "false",
         DISABLE_AUDIT_LOGS: process.env.BENCHMARK_AUDIT_MODE === "compliance" ? "false" : "true",
+        // Parity with the standalone harness (`setupBenchmarkServer`): the
+        // buffered webhook outbox flushes background batches into the DB on a
+        // 25 ms debounce, which collides with timed create/update lanes and
+        // showed up as matrix-only write tail spikes. Fast write lane stays on.
+        DISABLE_OUTBOX: process.env.DISABLE_OUTBOX || "true",
+        SVELTY_FAST_LANE_WRITE: process.env.SVELTY_FAST_LANE_WRITE || "1",
+        // Tier parity: the published container runs with 1 GB, so pin the same
+        // medium hardware profile instead of letting an unbounded dev host
+        // profile as xlarge (different L1 cache ceiling and threadpool sizing).
+        HARDWARE_MEM_LIMIT_MB: process.env.HARDWARE_MEM_LIMIT_MB || "1024",
+        // Libuv blocking-I/O threads: pin the historical default so matrix rows
+        // stay comparable with standalone/container runs on many-core hosts.
+        UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || "4",
+        HEADERS_TIMEOUT: process.env.HEADERS_TIMEOUT || "600",
+        KEEP_ALIVE_TIMEOUT: process.env.KEEP_ALIVE_TIMEOUT || "75",
+        HTTP_HEADERS_TIMEOUT_MS: process.env.HTTP_HEADERS_TIMEOUT_MS || "600000",
+        HTTP_REQUEST_TIMEOUT_MS: process.env.HTTP_REQUEST_TIMEOUT_MS || "600000",
+        HTTP_KEEPALIVE_TIMEOUT_MS: process.env.HTTP_KEEPALIVE_TIMEOUT_MS || "75000",
         // Deployment-tuned rate ceilings for load-testing (bucket machinery stays active)
         RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "200000",
         SECURITY_RATE_LIMIT_SCALE: process.env.SECURITY_RATE_LIMIT_SCALE || "100",
@@ -1154,6 +1257,9 @@ async function run() {
                   console.log(
                     `  ${seqNum.toString().padEnd(2)} ${name.padEnd(35)} \u2705  ${durationSec}s`,
                   );
+                  if (DIAGNOSE_MODE && file.includes("competitive-workload-replica")) {
+                    printDiagnosticSections(output);
+                  }
                   if (DESTRUCTIVE_OR_STRESS_TESTS.has(name)) {
                     if (ALWAYS_RESTART_AFTER.has(name)) {
                       // Verified empirically (full 4-DB runs, 2026-08-23): these
@@ -1347,32 +1453,8 @@ async function run() {
         }
         if (DIAGNOSE_MODE && diagnosticLogPath && fs.existsSync(diagnosticLogPath)) {
           const logText = fs.readFileSync(diagnosticLogPath, "utf8");
-          // Span labels carry their own colons (`db:ins:prepare-values`), so the label
-          // must be lazy up to the colon that precedes the numeric value — `[^:]+`
-          // matched only `db` and silently produced an empty attribution table.
-          const spanRegex = /^\[WRITE-PROFILE\]\s+(.+?):\s+([\d.]+)ms/gm;
-          const spanBuckets = new Map<string, number[]>();
-          let match: RegExpExecArray | null;
-          while ((match = spanRegex.exec(logText)) !== null) {
-            const label = match[1]!.trim();
-            const ms = Number(match[2]);
-            if (Number.isFinite(ms)) {
-              const arr = spanBuckets.get(label) ?? [];
-              arr.push(ms);
-              spanBuckets.set(label, arr);
-            }
-          }
-          if (spanBuckets.size > 0) {
-            const spanSummary = [...spanBuckets.entries()]
-              .map(([label, vals]) => {
-                const sorted = [...vals].sort((a, b) => a - b);
-                const sum = vals.reduce((a, b) => a + b, 0);
-                const avg = sum / vals.length;
-                const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]!;
-                return { label, count: vals.length, totalMs: sum, avgMs: avg, p95Ms: p95 };
-              })
-              .sort((a, b) => b.totalMs - a.totalMs)
-              .slice(0, 8);
+          const spanSummary = parseWriteProfileSpans(logText);
+          if (spanSummary.length > 0) {
             console.log(
               `\n  🔬 Server-Side Span Attribution ([WRITE-PROFILE] top cumulative spans)`,
             );
@@ -1384,6 +1466,24 @@ async function run() {
               console.log(
                 `  ${s.label.slice(0, 36).padEnd(36)} ${String(s.count).padStart(8)} ${(s.avgMs.toFixed(3) + "ms").padStart(10)} ${(s.p95Ms.toFixed(3) + "ms").padStart(10)} ${(s.totalMs.toFixed(1) + "ms").padStart(12)}`,
               );
+            }
+            try {
+              const summaryDir = path.join(process.cwd(), "tests", "benchmarks", "results", db);
+              fs.mkdirSync(summaryDir, { recursive: true });
+              fs.writeFileSync(
+                path.join(summaryDir, "diagnostic-summary.json"),
+                JSON.stringify(
+                  {
+                    sampledAt: new Date().toISOString(),
+                    runId: BENCHMARK_RUN_ID,
+                    spans: spanSummary,
+                  },
+                  null,
+                  2,
+                ) + "\n",
+              );
+            } catch {
+              /* best-effort diagnostic export */
             }
           }
         }

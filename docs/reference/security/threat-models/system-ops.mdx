@@ -142,6 +142,15 @@ a change there fails the gate even when a supporting endpoint changes.
 > same-origin flag. `applyPreviewFrameHeaders()` normalizes the origin and fails
 > closed on malformed values; default page responses remain `DENY`/`'none'`.
 
+> **Review 2026-12-22 (benchmark-tail profiling and cache sizing)** —
+> `src/utils/write-profiler.ts` aggregates spans into per-label stats with a
+> bounded ring (streaming stays opt-in via `PROFILE_WRITE_STREAM=1`);
+> `src/databases/cache/cache-service.ts` adds an exact-size fast path for cache
+> entries with a string `body`; `src/hooks/response-compression-stash.ts`
+> builds `br`/`gzip`/`zstd` variants asynchronously for all cached bodies in
+> the stash window. None of these touch authz, headers, or persistence
+> semantics; the security gates remain unchanged.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Residual risk                                                                                                                                                                        |

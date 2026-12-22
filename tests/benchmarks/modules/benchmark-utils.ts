@@ -781,6 +781,7 @@ export async function runBenchmark(config: any) {
     onSetup,
     abortOnErrors = true,
     warmupIterations: _warmupIterations = 0,
+    warmupConcurrency = 1,
     onSuccess,
     onWarmupError,
   } = config;
@@ -822,7 +823,7 @@ export async function runBenchmark(config: any) {
   const warmupLatencies: number[] = [];
   let warmupErrors = 0;
   if (effectiveWarmup > 0) {
-    for (let i = 0; i < effectiveWarmup; i++) {
+    const runWarmupIteration = async (i: number): Promise<void> => {
       const w0 = performance.now();
       try {
         await onIteration(i);
@@ -837,6 +838,27 @@ export async function runBenchmark(config: any) {
         if (onWarmupError) {
           onWarmupError(i, err);
         }
+      }
+    };
+    const warmWorkers = Math.max(1, Math.min(Number(warmupConcurrency) || 1, effectiveWarmup));
+    if (warmWorkers > 1) {
+      // Concurrent warmup primes the multi-connection client pool + concurrent
+      // request path the timed stage actually uses. Sequential-only warmup left
+      // the first 8-way wave opening fresh connections and JIT-compiling, which
+      // showed up as a deterministic p99 cluster on otherwise fast workloads.
+      let nextWarmup = 0;
+      await Promise.all(
+        Array.from({ length: warmWorkers }, async () => {
+          for (;;) {
+            const i = nextWarmup++;
+            if (i >= effectiveWarmup) break;
+            await runWarmupIteration(i);
+          }
+        }),
+      );
+    } else {
+      for (let i = 0; i < effectiveWarmup; i++) {
+        await runWarmupIteration(i);
       }
     }
     if (warmupErrors > effectiveWarmup * 0.5) {

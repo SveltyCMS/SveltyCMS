@@ -141,6 +141,14 @@ when the rest of the surface is unchanged.
 > unchanged and still requires `mfaPolicyKnown: true` plus an interactive AMR for
 > role-mandated policies.
 
+> **Review 2026-12-22 (MFA lookup fast path + profiling instrumentation)** —
+> `isMfaRequiredForUser()` in `src/databases/auth/permissions.ts` now returns
+> early for an empty role list and uses a single-role fast path that skips
+> building lookup `Set`s; the decision still checks the primary role, `roleIds`
+> and hydrated `user.roles` identically. `src/hooks/handle-security.ts` only
+> swaps the raw stderr GraphQL-complexity write for `profileMark()` (same
+> profiling gate, no change to any security decision or header).
+
 ## STRIDE
 
 | Threat                                                                                                                                      | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

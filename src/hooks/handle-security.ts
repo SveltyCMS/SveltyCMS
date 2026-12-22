@@ -26,7 +26,7 @@ import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { getClientIp, isTestBypassRequest } from "@utils/hook-utils";
 import { isAiOrScannerBot, isHoneypotPath } from "@src/services/security/threat-scan";
 import { wafGuard } from "./handle-waf-guard";
-import { PROFILE_WRITE_ENABLED } from "@utils/write-profiler";
+import { profileMark } from "@utils/write-profiler";
 import {
   SUBMISSION_GUARD_HEADER,
   decideSubmissionGuard,
@@ -433,15 +433,11 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
       }
 
       if (typeof queryText === "string") {
-        const t0 = PROFILE_WRITE_ENABLED ? performance.now() : 0;
+        const endComplexityMark = profileMark("sec:gql-complexity");
         const result = await calculateGraphqlComplexity(queryText);
+        endComplexityMark();
         if (result.ast) {
           event.locals.__graphqlAst = result.ast;
-        }
-        if (PROFILE_WRITE_ENABLED) {
-          process.stderr.write(
-            `[WRITE-PROFILE] sec:gql-complexity: ${(performance.now() - t0).toFixed(3)}ms\n`,
-          );
         }
         if (result.complexity > MAX_COMPLEXITY) {
           metricsService.incrementSecurityViolations(tenantId);

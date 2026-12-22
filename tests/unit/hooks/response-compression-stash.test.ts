@@ -57,14 +57,18 @@ describe("buildCompressionVariants", () => {
     expect(variants.zstd).toBeDefined();
   });
 
-  it("drops the sync-only br/gzip above SYNC_MAX_SIZE but still runs async zstd", async () => {
+  it("builds async br/gzip/zstd variants for large cached bodies above SYNC_MAX_SIZE", async () => {
+    // Large cached lists (> 64 KiB) must not fall back to identity bytes just
+    // because a client does not advertise zstd. Every encoder runs off-thread.
     const body = payload(1400);
     const size = Buffer.byteLength(body, "utf8");
     expect(size).toBeGreaterThan(SYNC_MAX_SIZE);
 
     const variants = await buildCompressionVariants(body, size);
-    expect(variants.br).toBeUndefined();
-    expect(variants.gzip).toBeUndefined();
+    expect(variants.br).toBeDefined();
+    expect(variants.gzip).toBeDefined();
+    expect(variants.br!.byteLength).toBeLessThan(size);
+    expect(variants.gzip!.byteLength).toBeLessThan(size);
     if (hasAsyncZstd()) {
       expect(variants.zstd).toBeDefined();
       expect(variants.zstd!.byteLength).toBeLessThan(size);

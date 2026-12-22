@@ -87,7 +87,9 @@ const SWEEP_CONCURRENCY = (process.env.SWEEP_CONCURRENCY || "")
 const SWEEP_ITERS = Number(process.env.SWEEP_ITERS) || 2000;
 
 const gcSync = async () => {
-  if (typeof globalThis.gc === "function") globalThis.gc();
+  const bunGc = (globalThis as { Bun?: { gc?: (force?: boolean) => void } }).Bun?.gc;
+  if (typeof bunGc === "function") bunGc(true);
+  else if (typeof globalThis.gc === "function") globalThis.gc();
   return new Promise((r) => setTimeout(r, 200));
 };
 
@@ -465,8 +467,25 @@ test("Competitive 11-Workload Replica Benchmark", async () => {
     let updateCursor = 0;
     let randomCursor = 0;
 
+    // Read lanes discard the body; reading compressed wire bytes (Bun's
+    // `decompress: false`, ~4 KB zstd vs ~127 KB inflated JSON) keeps the
+    // harness client's JS-heap GC pauses out of server latency. The server
+    // still serializes and compresses the full response. `decompress: false`
+    // also suppresses Bun's implicit Accept-Encoding, so set it explicitly.
+    const wireFetch = (url: string, init: RequestInit = {}) => {
+      const initHeaders = (init.headers ?? headers) as Record<string, string>;
+      return fetch(url, {
+        ...init,
+        headers: {
+          "accept-encoding": process.env.BENCH_ACCEPT_ENCODING || "gzip, deflate, br, zstd",
+          ...initHeaders,
+        },
+        decompress: false,
+      } as RequestInit);
+    };
+
     const findById = async () => {
-      const res = await fetch(`${collectionUrl}/${stableId}`, { headers });
+      const res = await wireFetch(`${collectionUrl}/${stableId}`, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("findById", res);
       await res.arrayBuffer();
@@ -474,49 +493,49 @@ test("Competitive 11-Workload Replica Benchmark", async () => {
 
     const findByIdRandom = async () => {
       const targetId = createdIds[randomCursor++ % idCount] || stableId;
-      const res = await fetch(`${collectionUrl}/${targetId}`, { headers });
+      const res = await wireFetch(`${collectionUrl}/${targetId}`, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("findByIdRandom", res);
       await res.arrayBuffer();
     };
 
     const listPlain = async () => {
-      const res = await fetch(listPlainUrl, { headers });
+      const res = await wireFetch(listPlainUrl, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("listPlain", res);
       await res.arrayBuffer();
     };
 
     const listPopulated = async () => {
-      const res = await fetch(listPopulatedUrl, { headers });
+      const res = await wireFetch(listPopulatedUrl, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("listPopulated", res);
       await res.arrayBuffer();
     };
 
     const listPopulatedLarge = async () => {
-      const res = await fetch(listPopulatedLargeUrl, { headers });
+      const res = await wireFetch(listPopulatedLargeUrl, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("listPopulatedLarge", res);
       await res.arrayBuffer();
     };
 
     const listFilterSort = async () => {
-      const res = await fetch(listFilterUrl, { headers });
+      const res = await wireFetch(listFilterUrl, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("listFilterSort", res);
       await res.arrayBuffer();
     };
 
     const listLarge = async () => {
-      const res = await fetch(listLargeUrl, { headers });
+      const res = await wireFetch(listLargeUrl, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       recordSplitSample("listLarge", res);
       await res.arrayBuffer();
     };
 
     const findMissing = async () => {
-      const res = await fetch(missingUrl, { headers });
+      const res = await wireFetch(missingUrl, { headers });
       if (res.status !== 404 && !res.ok) throw new Error(`Unexpected HTTP ${res.status}`);
       recordSplitSample("findMissing", res);
       await res.arrayBuffer();
@@ -748,7 +767,11 @@ test("Competitive 11-Workload Replica Benchmark", async () => {
         });
         const con = await runBenchmark({
           name: `${w.shortLabel} (Warm Concurrent ${CONCURRENCY}c)`,
-          warmupIterations: 0,
+          // Warm the concurrent path too: the sequential warmup above only ever
+          // opens one HTTP connection, so an un-warmed concurrent stage measured
+          // connection/pool cold-start as server tail on listLarge.
+          warmupIterations: r === 0 ? WARMUP : 0,
+          warmupConcurrency: CONCURRENCY,
           iterations: iters,
           concurrency: CONCURRENCY,
           onIteration: w.fn,

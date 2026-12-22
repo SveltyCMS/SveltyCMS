@@ -12,9 +12,10 @@
  * ### Contract
  * - **One compression per cached body, off the request path.** The stash runs
  *   after the response is on the wire; miss latency and the event loop are never
- *   charged. zstd prefers the native async API (libuv worker pool, CMS
- *   dictionary); br/gzip are only attempted at/below `SYNC_MAX_SIZE` because
- *   their runtimes offer no async API (the FIX 7/8 size guard).
+ *   charged. zstd, br and gzip all use the native async APIs (libuv worker pool,
+ *   zstd with the CMS dictionary) for every size the cache accepts. The old
+ *   `SYNC_MAX_SIZE` gate on br/gzip left large cached lists (> 64 KiB) shipping
+ *   identity bytes to every client that does not advertise zstd.
  * - **Point-read misses are skipped**: per-id keys are high-cardinality, so
  *   variant CPU on the miss path would be spent on entries evicted long before a
  *   re-read. A point read that IS re-read (a turbo HIT) schedules the stash
@@ -63,10 +64,10 @@ export function shouldStashVariants(byteLength: number, skipPointRead: boolean):
  * Build the negotiable variants for one body. Algorithms already present in
  * `have` (e.g. the variant a miss-response was served with) are not rebuilt.
  *
- * br/gzip are only attempted at or below `SYNC_MAX_SIZE` (synchronous APIs —
- * above the cap they would block the request thread, the FIX 7/8 contract).
- * zstd prefers the async API and falls back to a size-gated sync call inside
- * `compressZstd`. A variant that did not shrink the body is dropped.
+ * All three encoders run through the callback APIs (`compressAsync` → node:zlib
+ * `brotliCompress`/`gzip`; `compressZstd` → native `zstdCompress`) so a large
+ * body never blocks the request thread. The sync fallback inside `compressZstd`
+ * stays size-gated. A variant that did not shrink the body is dropped.
  */
 export async function buildCompressionVariants(
   body: string,
@@ -81,12 +82,7 @@ export async function buildCompressionVariants(
   const want = algorithms ? new Set<CompressionAlgorithm>(algorithms) : null;
   const tasks: Promise<void>[] = [];
 
-  if (
-    (!want || want.has("br")) &&
-    !variants.br &&
-    hasNativeCompression() &&
-    byteLength <= SYNC_MAX_SIZE
-  ) {
+  if ((!want || want.has("br")) && !variants.br && hasNativeCompression()) {
     tasks.push(
       compressAsync(body, "br", byteLength)
         .then((br) => {
@@ -95,12 +91,7 @@ export async function buildCompressionVariants(
         .catch(() => {}),
     );
   }
-  if (
-    (!want || want.has("gzip")) &&
-    !variants.gzip &&
-    hasNativeCompression() &&
-    byteLength <= SYNC_MAX_SIZE
-  ) {
+  if ((!want || want.has("gzip")) && !variants.gzip && hasNativeCompression()) {
     tasks.push(
       compressAsync(body, "gzip", byteLength)
         .then((gz) => {

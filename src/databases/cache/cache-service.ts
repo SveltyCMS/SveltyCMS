@@ -84,6 +84,34 @@ function estimateEntryBytes(value: unknown, key: string, capBytes: number): numb
   }
   if (typeof value === "function" || typeof value === "symbol") return size + 32;
 
+  // Hot path: serialized cache entries carry their payload in `body`. Sizing the
+  // string + attached buffers/variants directly avoids allocating a WeakSet +
+  // traversal stack on every API/response cache write.
+  const record = value as Record<string, unknown>;
+  const body = record.body;
+  if (typeof body === "string") {
+    size += 128 + body.length * 2 + 16;
+    const buffer = record.buffer;
+    if (buffer && typeof buffer === "object" && "byteLength" in buffer) {
+      const bytes = Number((buffer as { byteLength?: unknown }).byteLength);
+      if (Number.isFinite(bytes) && bytes > 0) size += bytes;
+    }
+    const compressed = record.compressed;
+    if (compressed && typeof compressed === "object" && !Array.isArray(compressed)) {
+      const variants = compressed as Record<string, unknown>;
+      for (const keyName of Object.keys(variants)) {
+        const variant = variants[keyName];
+        if (variant && typeof variant === "object" && "byteLength" in variant) {
+          const bytes = Number((variant as { byteLength?: unknown }).byteLength);
+          if (Number.isFinite(bytes) && bytes > 0) size += bytes;
+        }
+      }
+    }
+    // Metadata allowance for headers/etag/expiry fields.
+    size += 512;
+    return size > capBytes ? capBytes + 1 : size;
+  }
+
   const seen = new WeakSet<object>();
   const stack: unknown[] = [value];
   const nodeCap = Math.min(MAX_SIZE_WALK_NODES, Math.max(4096, Math.ceil(capBytes / 16)));

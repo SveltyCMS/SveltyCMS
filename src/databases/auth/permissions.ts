@@ -340,10 +340,34 @@ export function hasCollectionBuilderPermission(
  * Returns true if ANY active role for the user has mfaRequired === true.
  */
 export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[] = []): boolean {
-  if (!user) return false;
+  if (!user || roles.length === 0) return false;
   const withRoles = user as User & { roles?: Array<{ _id?: unknown; name?: unknown }> };
   const primaryLower = typeof user.role === "string" ? user.role.trim().toLowerCase() : "";
   const defaultRoleName = primaryLower ? DEFAULT_ROLE_NAMES[primaryLower] : undefined;
+  const defaultRoleLower = defaultRoleName ? String(defaultRoleName).toLowerCase() : "";
+  const roleIds = Array.isArray(user.roleIds) ? user.roleIds : null;
+  const hydratedRoles = Array.isArray(withRoles.roles) ? withRoles.roles : null;
+  const hasSecondary =
+    (roleIds !== null && roleIds.length > 0) ||
+    (hydratedRoles !== null && hydratedRoles.length > 0);
+
+  if (!primaryLower && !hasSecondary) return false;
+
+  // Fast path: the overwhelmingly common single-role caller. Avoids allocating
+  // a caller-id/name Set pair on every warm write request.
+  if (!hasSecondary) {
+    for (let i = 0; i < roles.length; i++) {
+      const role = roles[i];
+      if (!role?.mfaRequired) continue;
+      const roleId = String(role._id ?? "")
+        .trim()
+        .toLowerCase();
+      if (roleId && roleId === primaryLower) return true;
+      const roleName = typeof role.name === "string" ? role.name.trim().toLowerCase() : "";
+      if (roleName && (roleName === primaryLower || roleName === defaultRoleLower)) return true;
+    }
+    return false;
+  }
 
   // Every role the caller holds counts: primary role, secondary roleIds, and
   // hydrated `user.roles` objects when a caller attaches them.
@@ -353,17 +377,17 @@ export function isMfaRequiredForUser(user: User | null | undefined, roles: Role[
     callerIds.add(primaryLower);
     callerNames.add(primaryLower);
   }
-  if (defaultRoleName) callerNames.add(String(defaultRoleName).toLowerCase());
-  if (Array.isArray(user.roleIds)) {
-    for (const roleId of user.roleIds) {
+  if (defaultRoleLower) callerNames.add(defaultRoleLower);
+  if (roleIds) {
+    for (const roleId of roleIds) {
       const normalized = String(roleId ?? "")
         .trim()
         .toLowerCase();
       if (normalized) callerIds.add(normalized);
     }
   }
-  if (Array.isArray(withRoles.roles)) {
-    for (const hydrated of withRoles.roles) {
+  if (hydratedRoles) {
+    for (const hydrated of hydratedRoles) {
       if (hydrated?._id !== undefined) {
         const id = String(hydrated._id).trim().toLowerCase();
         if (id) callerIds.add(id);

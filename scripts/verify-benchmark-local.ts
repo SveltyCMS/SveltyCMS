@@ -134,6 +134,64 @@ const CONCURRENCY_WORKERS = 8;
  */
 const CONTENTION_THRESHOLDS = { write: 2.2, graphql: 3.0, list: 2.5 } as const;
 
+interface DiagnosticSpan {
+  label: string;
+  count: number;
+  avgMs: number;
+  p95Ms: number;
+  totalMs: number;
+}
+
+interface DiagnosticSummary {
+  sampledAt: string;
+  runId?: string;
+  spans: DiagnosticSpan[];
+}
+
+/** Last `--diagnose` server-side span snapshot, when one was exported for this DB. */
+function loadDiagnosticSummary(db: string): DiagnosticSummary | null {
+  const file = join(ROOT, "tests", "benchmarks", "results", db, "diagnostic-summary.json");
+  if (!existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<DiagnosticSummary>;
+    if (!parsed || !Array.isArray(parsed.spans)) return null;
+    const spans = parsed.spans.filter(
+      (span): span is DiagnosticSpan =>
+        Boolean(span) &&
+        typeof span.label === "string" &&
+        Number.isFinite(span.count) &&
+        Number.isFinite(span.avgMs) &&
+        Number.isFinite(span.p95Ms) &&
+        Number.isFinite(span.totalMs),
+    );
+    if (spans.length === 0) return null;
+    return {
+      sampledAt: typeof parsed.sampledAt === "string" ? parsed.sampledAt : "",
+      runId: typeof parsed.runId === "string" ? parsed.runId : undefined,
+      spans,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formatDiagnosticEvidence(
+  summary: DiagnosticSummary,
+  labels: readonly string[],
+): string | null {
+  const rows: string[] = [];
+  for (const label of labels) {
+    const span = summary.spans.find((entry) => entry.label === label);
+    if (span && span.count > 0) {
+      rows.push(`${label} avg ${span.avgMs.toFixed(3)}ms / p95 ${span.p95Ms.toFixed(3)}ms`);
+    }
+  }
+  if (rows.length === 0) return null;
+  const age = ageInDays(summary.sampledAt);
+  const ageNote = age === null ? "" : ` · sampled ${age}d ago`;
+  return `${rows.join(" · ")}${ageNote}`;
+}
+
 /** Usable cores for this process — the divisor of the oversubscription floor. */
 const usableCores: number = (() => {
   try {
@@ -668,7 +726,8 @@ export function printLatencyVarianceReport(db: string = "sqlite", dbDir?: string
 
   if (hotspots.length > 0) {
     console.log("\n🔬 Automated Bottleneck & Contention Attribution");
-    console.log("─".repeat(112));
+    console.log("—".repeat(112));
+    const diagnostic = loadDiagnosticSummary(db);
     for (const h of hotspots) {
       const base = h.workload.replace(/\s*\([^)]*\)/g, "").trim();
       const seqTwin = seqByBase.get(base);
@@ -682,12 +741,14 @@ export function printLatencyVarianceReport(db: string = "sqlite", dbDir?: string
       const contentionAmp = amp === null ? null : Number((amp / expectedFloor).toFixed(2));
       let classification = "Tail jitter (GC / OS scheduling spike)";
       let probeCmd = `SVELTY_SRV_SPLIT=1 SVELTY_SRV_DUR=1 bun test tests/benchmarks/competitive-workload-replica.test.ts`;
+      let evidenceLabels: readonly string[] = [];
       if (/^(create|update)\b/i.test(base)) {
         classification =
           contentionAmp && contentionAmp > CONTENTION_THRESHOLDS.write
             ? `Write-lock / group-commit queueing amplification (${contentionAmp}× beyond ${expectedFloor}× oversubscription floor)`
             : "Write-lane persistence + fsync / WAL tail";
         probeCmd = `PROFILE_WRITE=1 SVELTY_SRV_SPLIT=1 SVELTY_SRV_DUR=1 bun test tests/benchmarks/probe-write-split.test.ts`;
+        evidenceLabels = ["ns:persist", "ns:persist:adapter-write", "db:ins:stmt", "db:upd:stmt"];
       } else if (/^graphql\b/i.test(base)) {
         classification =
           contentionAmp && contentionAmp > CONTENTION_THRESHOLDS.graphql
@@ -697,11 +758,13 @@ export function printLatencyVarianceReport(db: string = "sqlite", dbDir?: string
         classification =
           "Mixed read/write cache-invalidation churn (writes evicting L1 list/GraphQL cache)";
         probeCmd = `BENCH_MIX_BREAKDOWN=1 SVELTY_SRV_SPLIT=1 SVELTY_SRV_DUR=1 bun test tests/benchmarks/competitive-workload-replica.test.ts`;
+        evidenceLabels = ["ns:persist", "ns:persist:adapter-write"];
       } else if (/^list/i.test(base)) {
         classification =
           contentionAmp && contentionAmp > CONTENTION_THRESHOLDS.list
             ? `Concurrent list wire-stream payload serialization / socket backpressure (${contentionAmp}× beyond ${expectedFloor}× oversubscription floor)`
             : "List wire-stream / response-cache rebuild tail";
+        probeCmd = `SVELTY_SRV_SPLIT=1 SVELTY_SRV_DUR=1 bun test tests/benchmarks/competitive-workload-replica.test.ts`;
       }
       const ampLabel =
         amp === null
@@ -711,6 +774,8 @@ export function printLatencyVarianceReport(db: string = "sqlite", dbDir?: string
         `  • ${h.workload.padEnd(34)} +${(h.tailExcessMs ?? 0).toFixed(2)}ms tail (P99 ${h.p99Ms}ms, SLOW‰ ${(h.slowRatePer1000 ?? 0).toFixed(1)}${ampLabel})`,
       );
       console.log(`    ↳ Diagnosis: ${classification}`);
+      const evidence = diagnostic ? formatDiagnosticEvidence(diagnostic, evidenceLabels) : null;
+      if (evidence) console.log(`    ↳ Measured (last --diagnose): ${evidence}`);
       console.log(`    ↳ Deep Probe: ${probeCmd}`);
     }
   }
